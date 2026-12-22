@@ -17,6 +17,18 @@ fn guards(source: &str) -> Vec<String> {
         .collect()
 }
 
+/// Each member a function reads for a fallback, as `function param .member operator line`.
+fn reads(source: &str) -> Vec<String> {
+    guards_of(source, "f.ts")
+        .expect("it parses")
+        .into_iter()
+        .flat_map(|function| {
+            let name = function.address.split('\0').next().unwrap_or_default().to_owned();
+            function.reads.into_iter().map(move |it| format!("{name} {} .{} {} {}", it.name, it.member, it.operator, it.line))
+        })
+        .collect()
+}
+
 /// Each function as its address, with `\0` shown as `/`, and its parameters.
 fn parameters(source: &str) -> Vec<String> {
     guards_of(source, "f.ts")
@@ -369,4 +381,24 @@ fn a_value_a_comment_leaves_out_has_no_guard_and_a_function_there_lends_its_neig
     assert_eq!(guards(source), ["f a value truthy 6"]);
     let functions = guards_of(source, "f.ts").expect("it parses");
     assert_eq!(functions.iter().map(|it| it.parameters.clone()).collect::<Vec<_>>(), [["a"]]);
+}
+
+#[test]
+fn a_member_a_fallback_stands_in_for_is_named_with_the_parameter_or_path_it_is_read_of() {
+    let source = "export function f(r, c, o) {\n  a(r.method || 'GET');\n  a((c.request as Request)?.url ?? '');\n  a(o['size'] || 1);\n  const { held } = o;\n  if (held.on || r.length) return 1;\n}\n";
+    assert_eq!(reads(source), ["f r .method || 2", "f c.request .url ?? 3", "f o .size || 4", "f o.held .on || 6"]);
+}
+
+#[test]
+fn each_member_of_a_chain_of_fallbacks_is_named_and_so_is_one_read_behind_its_object_s_own_test() {
+    let source = "export function f(a, b, c) {\n  const v = a.x || b.y || 1;\n  return (c && c.z) || v;\n}\n";
+    let mut found = reads(source);
+    found.sort_unstable();
+    assert_eq!(found, ["f a .x || 2", "f b .y || 2", "f c .z || 3"]);
+}
+
+#[test]
+fn a_member_read_with_no_fallback_or_of_a_value_the_function_replaced_is_not_named() {
+    let source = "export function f(a, b, c, d) {\n  if (a.x) return a.y && 1;\n  b = make();\n  c.p = make();\n  return [b.x || 1, c.p.q || 1, d.e.f.g || 1, make().h || 1, d[a] || 1];\n}\n";
+    assert_eq!(reads(source), Vec::<String>::new());
 }

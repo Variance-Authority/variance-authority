@@ -54,7 +54,7 @@ use oxc_span::{GetSpan, Span};
 use oxc_syntax::symbol::SymbolId;
 use oxc_ast_visit::walk;
 use oxc_syntax::scope::ScopeFlags;
-use variance_sense_instrument::native::{bare, bounded, member_path, noted, parameters, spelled_literal, symbol_of, Block, Kind, Noted, Passes, Sites, Subject, Tests, Unprobed};
+use variance_sense_instrument::native::{bare, bounded, member_path, noted, parameters, path_of, spelled_literal, symbol_of, Block, Kind, Noted, Passes, Sites, Subject, Tests, Unprobed};
 
 use crate::read::Lines;
 use crate::block_owner::innermost_function;
@@ -72,8 +72,23 @@ pub struct FunctionGuards {
     pub guards: Vec<ParameterGuard>,
     /// The tests whose members, pattern pieces and steps can be asked for one at a time.
     pub tests: Vec<ParameterTest>,
+    /// The members it reads of a parameter with a `||` or `??` to stand in for a missing one.
+    pub reads: Vec<MemberRead>,
     /// Whether it is a generator, whose calls the story tap hands nothing of.
     pub generator: bool,
+}
+
+/// A member read of a parameter, or of a path one level below it, that a fallback stands in for: `r.method || 'GET'`.
+#[napi(object)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct MemberRead {
+    /// What it is read of, as a guard names it: `r`, `ctx.request`.
+    pub name: String,
+    pub member: String,
+    /// `||` or `??`.
+    pub operator: String,
+    /// The read's line, from 1.
+    pub line: u32,
 }
 
 /// One test a function makes of one of its parameters.
@@ -121,7 +136,7 @@ pub(crate) fn guards_of(source: &str, file: &str) -> Option<Vec<FunctionGuards>>
 
 fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &Semantic<'a>, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
     let scoping = semantic.scoping();
-    let mut visit = Guards { source, scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), defaulted: HashSet::new(), returned: HashMap::new(), found: Vec::new() };
+    let mut visit = Guards { source, scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), defaulted: HashSet::new(), returned: HashMap::new(), found: Vec::new(), reads: Vec::new() };
     Sites::new(&mut visit).visit_program(program);
 
     let mut out: Vec<FunctionGuards> = Vec::new();
@@ -129,7 +144,7 @@ fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &
     for (ordinal, address) in addresses(blocks).into_iter().enumerate() {
         if blocks[ordinal].kind == Kind::Function {
             at_ordinal.insert(ordinal, out.len());
-            out.push(FunctionGuards { address, parameters: Vec::new(), guards: Vec::new(), tests: Vec::new(), generator: false });
+            out.push(FunctionGuards { address, parameters: Vec::new(), guards: Vec::new(), tests: Vec::new(), reads: Vec::new(), generator: false });
         }
     }
     // A function a comment leaves out has no region: what it binds is not its neighbour's.
@@ -167,6 +182,22 @@ fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &
         test.name = format!("{name}{}", path.unwrap_or_default());
         if !out[at].tests.contains(&test) {
             out[at].tests.push(test);
+        }
+    }
+    for Read { symbol, path, member, operator, at: read_at } in visit.reads {
+        let (symbol, path) = match (root(symbol), path) {
+            (Some((symbol, None)), path) => (symbol, path),
+            (Some(held), None) => held,
+            _ => continue,
+        };
+        let Some((name, bound_at)) = visit.params.get(&symbol) else { continue };
+        if rewritten(symbol) || moved(symbol, path.as_deref()) {
+            continue;
+        }
+        let Some(at) = own(*bound_at) else { continue };
+        let read = MemberRead { name: format!("{name}{}", path.unwrap_or_default()), member, operator: operator.to_owned(), line: lines.at(read_at) };
+        if !out[at].reads.contains(&read) {
+            out[at].reads.push(read);
         }
     }
     for found in visit.found {
@@ -286,6 +317,15 @@ struct Found {
     at: u32,
 }
 
+/// A member a fallback stands in for, read of a local or parameter, or of its `path`.
+struct Read {
+    symbol: SymbolId,
+    path: Option<String>,
+    member: String,
+    operator: &'static str,
+    at: u32,
+}
+
 struct Guards<'s> {
     source: &'s str,
     scoping: &'s Scoping,
@@ -310,6 +350,7 @@ struct Guards<'s> {
     /// Each local a declaration statement assigns from a call: its name, where it is bound, and the call.
     returned: HashMap<SymbolId, (String, u32, String)>,
     found: Vec<Found>,
+    reads: Vec<Read>,
 }
 
 impl Guards<'_> {
@@ -382,6 +423,13 @@ impl<'a> Tests<'a> for Guards<'_> {
             self.defaulted.insert((symbol, path.clone()));
             let literal = Some("undefined".to_owned());
             self.found.push(Found { symbol, path: Some(path), subject: Subject::Value, test: "compare", operator: Some("==="), literal, spelled: None, at });
+        }
+    }
+
+    fn falls_back(&mut self, object: &Expression<'a>, member: &str, operator: &'static str, at: u32) {
+        let (object, path) = path_of(object).map_or((object, None), |(object, path)| (object, Some(path)));
+        if let Some(symbol) = self.symbol(object) {
+            self.reads.push(Read { symbol, path, member: member.to_owned(), operator, at });
         }
     }
 
