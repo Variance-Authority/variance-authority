@@ -29,7 +29,7 @@ import { layEyes, readableEyes } from './eyes-record.js';
 import { decodeTestCoverage } from './format.js';
 import { layCoverage } from './format-layer.js';
 import { openTestCoverage, wholeCoverage } from './format-view.js';
-import { keptByMove, moveRefused, type IsAncestor, type MoveRefusal, type RepinDrop } from './kept-by-move.js';
+import { commitsOf, keptByMove, moveRefused, offLine, type Ancestry, type MoveRefusal, type RepinDrop } from './kept-by-move.js';
 import { editsBetween } from './region-edit.js';
 import { withIndexLock } from './index-lock.js';
 import type { TestCoverage } from './coverage.js';
@@ -68,27 +68,21 @@ export type RepinRefusal =
  * record, which only over-claims tests as this checkout's.
  */
 export async function repinOwnLayer(coverageFile: string, record: LastFetched, root: string): Promise<Repin> {
-  // One process per pair of commits, however many states stand on one, and
-  // across the checks before the lock and under it.
-  const asked = new Map<string, boolean | undefined>();
-  const isAncestor: IsAncestor = (older, newer) => {
-    const key = `${older}..${newer}`;
-    if (!asked.has(key)) asked.set(key, ancestor(root, older, newer));
-    return asked.get(key);
-  };
   const to = pinOf(record);
-  const why = moveRefused(await readOwnLayer(coverageFile), to, isAncestor);
+  const refusal = (layer: OwnLayer | undefined): MoveRefusal | undefined =>
+    moveRefused(layer, to) ?? offLine(ancestor(root, to.commit, 'HEAD'), ancestor(root, layer!.pinned!.commit, to.commit));
+  const why = refusal(await readOwnLayer(coverageFile));
   if (why !== undefined) return { repinned: false, why };
   // Re-read under the lock since a landing can change the ledger.
   const locked = await withIndexLock(coverageFile, async (): Promise<Repin> => {
     const layer = await readOwnLayer(coverageFile);
-    const refused = moveRefused(layer, to, isAncestor);
-    return refused === undefined ? repin(coverageFile, record, root, layer!, isAncestor) : { repinned: false, why: refused };
+    const refused = refusal(layer);
+    return refused === undefined ? repin(coverageFile, record, root, layer!) : { repinned: false, why: refused };
   });
   return locked.held ? locked.value : { repinned: false, why: 'busy' };
 }
 
-async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer, isAncestor: IsAncestor): Promise<Repin> {
+async function repin(coverageFile: string, record: LastFetched, root: string, layer: OwnLayer): Promise<Repin> {
   let ownBytes: Buffer;
   let own: TestCoverage;
   let milestone: Buffer;
@@ -114,13 +108,13 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
     return { repinned: false, why: 'unreadable' };
   }
   const runsBefore = await readCommitRuns(coverageFile);
-  let cut: boolean | undefined;
+  const held = { layer, commit: own.commit, runs: runsBefore };
   const { whole, partly, ran, cased, dropped, commit, runs } = keptByMove({
-    layer, commit: own.commit, runs: runsBefore, tests: [...new Set(own.tests.map((test) => test.file))],
+    ...held, tests: [...new Set(own.tests.map((test) => test.file))],
     sameProbes: instrumentation === own.instrumentation,
     to: { commit: record.commit, tests: milestoneTests, runs: published },
-    isAncestor,
-    isShallow: () => (cut ??= shallow(root)),
+    git: new Map([...commitsOf(held)].map((at) => [at, ancestry(root, at, record.commit, layer.pinned!.commit)])),
+    shallow: shallow(root),
   });
   const kept = new Set(ran.flatMap((state) => state.files));
   const casedKept = new Set(cased.flatMap((state) => state.files));
@@ -200,6 +194,13 @@ function repinnedEyes(milestone: Uint8Array | undefined, own: Uint8Array | undef
     journals: held.journals.filter((row) => ours.has(row.case)),
   };
   return layEyes(milestone, fresh, () => index.tests.map((test) => test.id), kept);
+}
+
+/** What Git says of the commit `at`, asked no further than the first answer that settles it. */
+function ancestry(root: string, at: string, milestone: string, pin: string): Ancestry {
+  const holdsMilestone = ancestor(root, milestone, at);
+  const inMilestone = holdsMilestone === false ? ancestor(root, at, milestone) : undefined;
+  return { holdsMilestone, inMilestone, holdsPin: inMilestone === false ? ancestor(root, pin, at) : undefined };
 }
 
 /** Whether `older` is an ancestor of `newer` in `root`, or `undefined` when Git cannot say. */

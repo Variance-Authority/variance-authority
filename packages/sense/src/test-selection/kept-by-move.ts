@@ -1,9 +1,9 @@
 /**
  * Whether a checkout's record moves onto a newer milestone, and what it says
  * then: what it keeps of its own runs, the commit it names, and its runs record.
- * Decided from the ledger, both runs records, and what git says of the commits,
- * which the caller passes in as functions. It reads nothing itself:
- * `milestone-repin.ts` does, and applies the answer.
+ * Decided from the ledger, both runs records, and what git said of the commits
+ * `commitsOf` names. `milestone-repin.ts` reads them, asks git, and applies the
+ * answer.
  */
 
 // compass: variance-authority.reach
@@ -33,22 +33,31 @@ export type MoveRefusal =
   /** Git could not say: a shallow clone, or a commit this clone lacks. */
   | 'unknown';
 
-/** Whether `older` is an ancestor of `newer`; `undefined` when Git cannot say. */
-export type IsAncestor = (older: string, newer: string) => boolean | undefined;
-
-/** Why a record with this ledger does not move `to` a milestone, or `undefined` when it does. */
-export function moveRefused(layer: OwnLayer | undefined, to: Pinned, isAncestor: IsAncestor): MoveRefusal | undefined {
+/** Why a record with this ledger does not move `to` a milestone, wherever their commits stand; `undefined` when that decides. */
+export function moveRefused(layer: OwnLayer | undefined, to: Pinned): MoveRefusal | undefined {
   const pinned = layer?.pinned;
   if (pinned === undefined) return 'unpinned';
   // A whole record at the pinned commit replaces the partial one the pin stands on.
   if (pinned.commit === to.commit && (pinned.partial !== true || to.partial === true)) return 'current';
-  if (pinned.mainline !== to.mainline) return 'other-mainline';
-  const contained = isAncestor(to.commit, 'HEAD');
-  if (contained === undefined) return 'unknown';
-  if (!contained) return 'not-ancestor';
-  const ahead = isAncestor(pinned.commit, to.commit);
-  if (ahead === undefined) return 'unknown';
-  return ahead ? undefined : 'behind';
+  return pinned.mainline === to.mainline ? undefined : 'other-mainline';
+}
+
+/** Why the record does not move, from whether HEAD holds the milestone and whether the milestone holds the pin. */
+export function offLine(inHead: boolean | undefined, holdsPin: boolean | undefined): MoveRefusal | undefined {
+  if (inHead === undefined) return 'unknown';
+  if (!inHead) return 'not-ancestor';
+  if (holdsPin === undefined) return 'unknown';
+  return holdsPin ? undefined : 'behind';
+}
+
+/**
+ * What Git says of a commit in a move. Each is `undefined` when Git cannot say,
+ * and may be when the one before it is not `false`, which settles the commit.
+ */
+export interface Ancestry {
+  readonly holdsMilestone: boolean | undefined;
+  readonly inMilestone: boolean | undefined;
+  readonly holdsPin: boolean | undefined;
 }
 
 /** Where a commit stands to the milestone: at it or after it, before it, on another line, or not known. */
@@ -66,9 +75,21 @@ export interface Moving {
   readonly sameProbes: boolean;
   /** The milestone moved onto: its commit, every test it holds, and the runs record it came with. */
   readonly to: { readonly commit: string; readonly tests: readonly string[]; readonly runs: CommitRuns | undefined };
-  readonly isAncestor: IsAncestor;
+  /** Of each commit {@link commitsOf} names. */
+  readonly git: ReadonlyMap<string, Ancestry>;
   /** Whether the clone's history is cut, so that Git's "not an ancestor" may be wrong. */
-  readonly isShallow: () => boolean;
+  readonly shallow: boolean;
+}
+
+/** The commits {@link keptByMove} places: the ledger's, and those the record says a file of it ran at. */
+export function commitsOf({ layer, commit, runs }: Pick<Moving, 'layer' | 'commit' | 'runs'>): ReadonlySet<string> {
+  const ran = new Set(layer.ran.flatMap((state) => state.files));
+  const stands = (runs?.standing ?? []).filter((entry) => [...entry.files, ...(entry.partly ?? [])].some((file) => ran.has(file)));
+  return new Set([
+    ...[...layer.ran, ...(layer.cased ?? [])].flatMap((state) => [state.commit, ...(state.carriedFrom ?? [])]),
+    ...[commit, runs?.commit, runs?.over].filter((at) => at !== undefined),
+    ...stands.map((entry) => entry.commit),
+  ]);
 }
 
 /** What the record keeps of the checkout's runs, and what the milestone answers for instead. */
@@ -180,18 +201,17 @@ export function keptByMove(moving: Moving): Kept {
 }
 
 /** Where the commit `at` stands to the milestone the record moves onto. */
-function standsTo(at: string, { to, isAncestor, isShallow }: Moving): ToMilestone {
-  const follows = isAncestor(to.commit, at);
-  if (follows === true) return 'since';
-  const precedes = follows === undefined ? undefined : isAncestor(at, to.commit);
-  if (precedes === true) return 'before';
+function standsTo(at: string, { git, shallow }: Pick<Moving, 'git' | 'shallow'>): ToMilestone {
+  const said = git.get(at);
+  if (said?.holdsMilestone === true) return 'since';
+  if (said?.inMilestone === true) return 'before';
   // A negative ancestry check in a shallow clone can hide an older ancestor.
-  return precedes === undefined || isShallow() ? 'unknown' : 'apart';
+  return said?.holdsMilestone === undefined || said.inMilestone === undefined || shallow ? 'unknown' : 'apart';
 }
 
 /** Which runs count for the files of `ledger`, one list of the checkout's ledger. */
 function refusalIn(ledger: readonly OwnState[], moving: Moving): Refusal {
-  const { layer, isAncestor } = moving;
+  const { layer, git } = moving;
   if (!moving.sameProbes) return () => 'probes';
   const verified = new Set([...layer.ran, ...(layer.cased ?? [])]
     .flatMap((state) => state.carriedFrom ?? [])
@@ -203,7 +223,7 @@ function refusalIn(ledger: readonly OwnState[], moving: Moving): Refusal {
     const stands = standsTo(commit, moving);
     if (stands === 'since') return undefined;
     if (stands === 'before') return 'newer-record';
-    const carried = stands === 'apart' && vouched.has(file) && (verified.has(commit) || listed.has(commit) || isAncestor(layer.pinned!.commit, commit) === true);
+    const carried = stands === 'apart' && vouched.has(file) && (verified.has(commit) || listed.has(commit) || git.get(commit)?.holdsPin === true);
     return carried ? undefined : 'unplaceable';
   };
 }

@@ -1,29 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { keptByMove, type Moving } from './kept-by-move.js';
+import { commitsOf, keptByMove, moveRefused, offLine, type Ancestry, type Moving } from './kept-by-move.js';
 
 // One file, `a`, that the checkout's run at `ran` finished, moving onto a newer milestone.
 const FILE = 'test/a.test.ts';
 const PINNED = { commit: 'pin', mainline: 'main' } as Moving['layer']['pinned'];
 
-/** What git says of `ran` for each way it can stand to the milestone `new`, whose commit descends from the pin. */
+/** What git says of `ran` for each way it can stand to the milestone. */
 const GIT = {
-  since: { isAncestor: (older) => older === 'new' || older === 'pin', isShallow: () => false },
-  before: { isAncestor: (older) => older !== 'new', isShallow: () => false },
-  apart: { isAncestor: (older) => older === 'pin', isShallow: () => false },
-  'apart in a cut history': { isAncestor: (older) => older === 'pin', isShallow: () => true },
-  unknown: { isAncestor: () => undefined, isShallow: () => false },
-} satisfies Record<string, Pick<Moving, 'isAncestor' | 'isShallow'>>;
+  since: { said: { holdsMilestone: true, inMilestone: undefined, holdsPin: undefined }, shallow: false },
+  before: { said: { holdsMilestone: false, inMilestone: true, holdsPin: undefined }, shallow: false },
+  apart: { said: { holdsMilestone: false, inMilestone: false, holdsPin: true }, shallow: false },
+  'apart in a cut history': { said: { holdsMilestone: false, inMilestone: false, holdsPin: true }, shallow: true },
+  unknown: { said: { holdsMilestone: undefined, inMilestone: undefined, holdsPin: undefined }, shallow: false },
+} satisfies Record<string, { said: Ancestry; shallow: boolean }>;
 
 function kept(at: keyof typeof GIT, moving: Partial<Moving> = {}) {
+  const held = { layer: { pinned: PINNED, ran: [{ commit: 'ran', files: [FILE] }] } as Moving['layer'], commit: 'ran', runs: undefined, ...moving };
   const { whole, partly, ran, dropped } = keptByMove({
-    layer: { pinned: PINNED, ran: [{ commit: 'ran', files: [FILE] }] } as Moving['layer'],
-    commit: 'ran',
-    runs: undefined,
     tests: [FILE],
     sameProbes: true,
     to: { commit: 'new', tests: [FILE], runs: undefined },
-    ...GIT[at],
-    ...moving,
+    // Every commit the decision asks to have placed stands where `ran` does.
+    git: new Map([...commitsOf(held)].map((commit) => [commit, GIT[at].said])),
+    shallow: GIT[at].shallow,
+    ...held,
   });
   return { whole: [...whole], partly: [...partly.keys()], ran, dropped: [...dropped] };
 }
@@ -54,5 +54,30 @@ describe('what a record keeps when it moves', () => {
 
   it('drops a file the record holds no row of', () => {
     expect(kept('since', { tests: [] })).toMatchObject({ whole: [], ran: [], dropped: [[FILE, 'no-row']] });
+  });
+});
+
+describe('whether a record moves', () => {
+  const to = { commit: 'new', mainline: 'main' };
+  const pinnedAt = (pinned: Moving['layer']['pinned']) => ({ pinned, ran: [] }) as unknown as Moving['layer'];
+
+  it.each([
+    { why: 'unpinned', layer: undefined },
+    { why: 'current', layer: pinnedAt(to) },
+    { why: 'other-mainline', layer: pinnedAt({ commit: 'pin', mainline: 'release' }) },
+    { why: undefined, layer: pinnedAt({ ...to, partial: true }) },
+    { why: undefined, layer: pinnedAt({ commit: 'pin', mainline: 'main' }) },
+  ])('answers $why from the ledger alone', ({ why, layer }) => {
+    expect(moveRefused(layer, to)).toBe(why);
+  });
+
+  it.each([
+    { why: undefined, inHead: true, holdsPin: true },
+    { why: 'not-ancestor', inHead: false, holdsPin: true },
+    { why: 'behind', inHead: true, holdsPin: false },
+    { why: 'unknown', inHead: undefined, holdsPin: true },
+    { why: 'unknown', inHead: true, holdsPin: undefined },
+  ])('answers $why where HEAD holds the milestone: $inHead, and the milestone holds the pin: $holdsPin', ({ why, inHead, holdsPin }) => {
+    expect(offLine(inHead, holdsPin)).toBe(why);
   });
 });
