@@ -1,4 +1,4 @@
-/// <depends path="../../../../tools/runner-selection.ts" />
+/// <depends path="../../../sense/src/test-selection/vitest.ts" />
 /// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 /// <depends path="../../../sense/src/test-selection/shard-placement.ts" />
 import { execFile } from 'node:child_process';

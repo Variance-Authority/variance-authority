@@ -1,5 +1,5 @@
 // compass: variance-authority.reach
-/// <depends path="../../../../tools/runner-selection.ts" />
+/// <depends path="../../../sense/src/test-selection/vitest.ts" />
 /// <depends path="../bin.ts" />
 /// <depends path="../../../sense/src/test-selection/suite-selection.ts" />
 import { execFileSync, spawnSync } from 'node:child_process';
