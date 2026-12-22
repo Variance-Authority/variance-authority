@@ -120,5 +120,12 @@ export async function filesBetween(from: string, to: string, root: string, top?:
 
 /** Whether a test file is on disk in `repository`, the checkout {@link diffFromBase} diffed the base in. */
 export function stillThere(repository: string): (testFile: string) => boolean {
-  return (testFile) => existsSync(join(repository, testFile));
+  const known = new Map<string, boolean>();
+  return (testFile) => {
+    const answered = known.get(testFile);
+    if (answered !== undefined) return answered;
+    const there = existsSync(join(repository, testFile));
+    known.set(testFile, there);
+    return there;
+  };
 }

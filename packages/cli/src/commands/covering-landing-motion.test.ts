@@ -184,18 +184,17 @@ describe('the before layer of a landing', () => {
       return { tests: ran.map(({ test }) => test), modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', 1, by('applyDiscount')), block('refund', 7, by('refund'))] }] };
     }
 
-    /** What one run of `total.test.ts` over `over` leaves of the record `previous`. */
+    /** What one run of `total.test.ts` over `over`, recorded as `ran`, leaves of the record `previous`. */
     async function land(
       root: string,
       previous: Awaited<ReturnType<typeof landCases>>['sections'],
-      { entered, finished }: (typeof RUNS)[keyof typeof RUNS],
+      { ran, finished }: { readonly ran: ExecutionIndex; readonly finished: boolean },
       commit: string,
       over: string,
       before?: { readonly text: string; readonly commit: string },
     ) {
       const dir = await records();
       const path = join(dir, 'run.bin');
-      const ran = enteredIn(entered);
       await keep(path, ran, { last: { commit, at: '2026-09-25T00:00:00.000Z', files: [DISCOUNTS.file], cases: ran.tests.map((test) => test.id) } });
       const execution = join(dir, 'coverage.bin');
       const { sections } = await landCases(execution, previous, root, {
@@ -205,6 +204,8 @@ describe('the before layer of a landing', () => {
       await writeTestCoverage(execution, { version: 3, instrumentation: 'fixture-instrumentation', commit, tests: [], modules: [] }, sections);
       return { execution, sections };
     }
+
+    const runOf = (run: keyof typeof RUNS) => ({ ran: enteredIn(RUNS[run].entered), finished: RUNS[run].finished });
 
     const said = (motion: CoveringMotion) => ({
       lost: motion.moved?.regions.map((region) => `${region.name} ${region.motion}`),
@@ -227,7 +228,7 @@ describe('the before layer of a landing', () => {
       };
       const base = await commit();
       let head = base;
-      const whole = await land(root, {}, RUNS.whole, base, over);
+      const whole = await land(root, {}, runOf('whole'), base, over);
       let last = whole;
       for (const { edited, committed, run } of history) {
         const before = { text: over, commit: head };
@@ -235,7 +236,7 @@ describe('the before layer of a landing', () => {
         over = text(edits);
         await writeFile(join(root, 'src/total.ts'), over);
         if (committed) head = await commit();
-        last = await land(root, last.sections, RUNS[run as keyof typeof RUNS], head, over, before);
+        last = await land(root, last.sections, runOf(run as keyof typeof RUNS), head, over, before);
       }
 
       const regionsOf = (outcome: string) => (['discounts', 'refunds'] as const).filter((name) => answer[name] === outcome).map((name) => REGION[name]);
@@ -249,6 +250,35 @@ describe('the before layer of a landing', () => {
       expect(said(await motionOfRuns(full, last.execution, wrote, root))).toEqual(expected);
       expect(said(await motionOfLast(full, last.execution, [DISCOUNTS.id], root))).toEqual(expected);
       expect(said(await motionOfLast(full, last.execution, [DISCOUNTS.id], root, 'src/total.ts'))).toEqual(expected);
+    });
+
+    it('calls no region lost when the edit also wrote a region of its name above it', async () => {
+      const { root } = await checkout();
+      const method = (name: string, by = '1') => `export const ${name} = { render(price: number) {\n  const by = ${by};\n  const kept = price;\n  return kept - by;\n} };\n`;
+      const before = [method('cart'), method('refund')].join('\n');
+      const after = [method('added'), method('cart'), method('refund', '2')].join('\n');
+      const commit = async (over: string) => {
+        await writeFile(join(root, 'src/total.ts'), over);
+        git(root, ['commit', '--quiet', '-am', 'step']);
+        return git(root, ['rev-parse', 'HEAD']);
+      };
+      // An instrumenter numbers no name: every one of these methods is `render`.
+      const top: ExecutionBlock = { ...block('<module>', 1, []), kind: 'module', endLine: 17 };
+      const base = await commit(before);
+      const whole = await land(root, {}, {
+        ran: { tests: [DISCOUNTS, REFUNDS], modules: [{ file: 'src/total.ts', blocks: [{ ...top, endLine: 11 }, block('render', 1, [0]), block('render', 7, [1])] }] },
+        finished: true,
+      }, base, before);
+      const head = await commit(after);
+      const part = await land(root, whole.sections, {
+        ran: { tests: [DISCOUNTS], modules: [{ file: 'src/total.ts', blocks: [top, block('render', 1, []), block('render', 7, [0]), block('render', 13, [])] }] },
+        finished: false,
+      }, head, after, { text: before, commit: base });
+
+      const motion = await motionAgainst(part.execution, whole.execution, { since: base, mergeBase: base }, root);
+
+      expect(motion.moved?.regions).toEqual([]);
+      expect(motion.moved?.unmeasured?.map((region) => [region.name, region.startLine])).toEqual([['render', 13]]);
     });
   });
 });

@@ -102,7 +102,7 @@ impl Layer<'_> {
     /// the run recorded as its `run_module`-th.
     ///
     /// A held case the edit overwrote — a case of the region the pairing says
-    /// it overwrote, one the held index held as overwritten, or every held case
+    /// it overwrote or may be, one the held index held as overwritten, or every held case
     /// of the module where the edit is unread — ran a text this one does not
     /// hold. It is written into the region's overwritten set unless the region
     /// names it or the run measured it at this text.
@@ -146,7 +146,15 @@ impl Layer<'_> {
                 }
                 _ => EMPTY,
             };
-            let either = self.sets.union(landed_over, overwrote);
+            let mut either = self.sets.union(landed_over, overwrote);
+            if let Some(over) = held {
+                for &from in &over.pairing.contested[block] {
+                    let ran = self.sets.translate(&mut self.from_held, over.module.called[from as usize])?;
+                    let was = self.held_over(over.module, from as usize)?;
+                    let both = self.sets.union(ran, was);
+                    either = self.sets.union(either, both);
+                }
+            }
             let unknown = self.sets.union(unread, either);
             let own_over = match (own.as_deref_mut(), recorded.overwritten.get(block)) {
                 (Some(source), Some(set)) => self.sets.translate(source, *set)?,

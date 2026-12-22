@@ -12,3 +12,6 @@ left out.
 `caseMotion` and `coverageChange` read which cases are not known to run a region
 from the newer index, where they are marked `overwritten`. The `stands` option
 is gone. `present`, which says whether a test file is still there, is new.
+
+The recording marks a left-out case also where an edit wrote another region of
+the same name, so that its region cannot be told from the new one.

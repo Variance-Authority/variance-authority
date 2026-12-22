@@ -32,7 +32,7 @@ fn lands_each_region_on_the_one_at_its_lines_when_the_text_did_not_change() {
 #[test]
 fn lands_nothing_when_the_edit_could_not_be_had_and_says_so() {
     let regions = module(&[("module", 1, 9), ("function", 2, 4)]);
-    assert_eq!(landed_through(&regions, &regions, None, None), Pairing { lands: vec![-1, -1], inherits: vec![false, false], overwrote: vec![-1, -1], unread: true });
+    assert_eq!(landed_through(&regions, &regions, None, None), Pairing { lands: vec![-1, -1], inherits: vec![false, false], overwrote: vec![-1, -1], contested: vec![vec![], vec![]], unread: true });
     assert!(!landed_through(&regions, &regions, None, Some(&Edit::default())).unread);
 }
 
@@ -131,6 +131,21 @@ fn pairs_no_repeated_address_by_occurrence_where_the_cuts_hold_it_a_different_nu
         at("function", "c/useEffect.arg0", "", 7, 10),
     ];
     assert_eq!(lands(&held, &recorded, Some(&[N, 0, 1, 1]), &edit(&[hunk(7, 0, 8, 1)], Some("none"))), [0, 1, 1, 1]);
+}
+
+#[test]
+fn names_every_held_region_an_edited_one_may_be_when_the_edit_wrote_another_of_its_name() {
+    let held = [at("module", "", "", 1, 9), at("function", "render", "", 2, 4), at("function", "render", "", 6, 8)];
+    let recorded = [
+        at("module", "", "", 1, 13),
+        at("function", "render", "", 2, 4),
+        at("function", "render", "", 6, 8),
+        at("function", "render", "", 10, 12),
+    ];
+    let change = edit(&[hunk(1, 0, 2, 4), hunk(7, 1, 11, 1)], Some("bodies"));
+    let pairing = landed_through(&held, &recorded, Some(&[N, 0, 0, 0]), Some(&change));
+    assert_eq!(pairing.lands, [0, -1, 1, -1]);
+    assert_eq!(pairing.contested, [vec![], vec![2], vec![], vec![2]]);
 }
 
 #[test]
