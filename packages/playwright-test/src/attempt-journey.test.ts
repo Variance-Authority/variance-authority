@@ -16,7 +16,7 @@ interface Answered {
   readonly served?: { readonly address: object | null; readonly worker?: boolean } | null;
   readonly started?: number;
   readonly bytes?: number;
-  readonly redirected?: boolean;
+  readonly status?: number;
 }
 
 /** A context whose jar and client a test drives by hand */
@@ -29,6 +29,8 @@ function contextWithJar() {
   const closing = new Set<(context: object) => void>();
   const workers: object[] = [];
   let closed = false;
+  let tell = (): void => {};
+  const told = new Promise<void>((resolve) => (tell = resolve));
   const context = {
     serviceWorkers: () => workers,
     on: (event: string, hear: (request: object) => void) => void (event === 'close' ? closing : hearing).add(hear),
@@ -54,23 +56,24 @@ function contextWithJar() {
       for (const listener of listeners) listener.onApiCallEnd(made);
     };
   };
-  /** One request a page sends, with what is in the jar; `answer` is what the browser says when asked for its headers. */
+  /** One request a page sends, with what is in the jar; `answer` is what the browser says when asked for its headers, `late` once `tell` is called. */
   const request = async (url: string, answer: 'headers' | 'nothing' | 'refusal' | 'late' = 'headers', answered: Answered = { host: 'shop.test' }): Promise<void> => {
-    const { host, served = null, started = -1, bytes = 0, redirected = false } = answered;
+    const { host, served = null, started = -1, bytes = 0, status = 200 } = answered;
     const headers = { ...(host === undefined ? {} : { host }), cookie: [...jar].map((name) => `${name}=${values.get(name) ?? ''}`).join('; ') };
     const answers = {
       headers: async () => headers,
-      late: () => new Promise((resolve, reject) => setTimeout(() => (closed ? reject(new Error('closed')) : resolve(headers)), 5)),
+      late: () => told.then(() => (closed ? Promise.reject(new Error('closed')) : headers)),
       nothing: () => new Promise(() => {}),
       refusal: () => Promise.reject(new Error('Target page, context or browser has been closed')),
     };
-    const made = {
+    const made: object = {
       url: () => url,
       allHeaders: answers[answer],
-      response: async () => served && { serverAddr: async () => served.address, fromServiceWorker: () => served.worker === true },
+      method: () => 'GET',
+      response: async () => served && { request: () => made, status: () => status, serverAddr: async () => served.address, fromServiceWorker: () => served.worker === true },
       timing: () => ({ requestStart: started, responseEnd: answer === 'nothing' ? -1 : 9 }),
-      sizes: async () => ({ responseHeadersSize: bytes, responseBodySize: 0 }),
-      redirectedTo: () => (redirected ? {} : null),
+      // A cached answer counts the headers it read, and no byte moved.
+      sizes: async () => ({ responseHeadersSize: 120, responseBodySize: bytes - 120 }),
     };
     hearing.forEach((hear) => hear(made));
     await new Promise((resolve) => setImmediate(resolve));
@@ -79,7 +82,7 @@ function contextWithJar() {
     closed = true;
     closing.forEach((hear) => hear(context));
   };
-  return { context, jar, written, listeners, closing, hearing, workers, call, request, close };
+  return { context, jar, written, listeners, closing, hearing, workers, call, request, tell, close };
 }
 
 const attempt = (lose = () => {}) =>
@@ -262,7 +265,7 @@ describe('an attempt\'s journey', () => {
     ['the test answered itself', 0, { served: { address: null } }],
     ['the browser answered from its cache', 0, { served: { address } }],
     ['left, though its headers are not told', 1, { served: { address }, bytes: 120 }],
-    ['was redirected by the service, where the browser says nothing else of it', 1, { served: { address: null }, redirected: true }],
+    ['the service redirected, where the browser says nothing else of it and the page does not follow', 1, { served: { address: null }, status: 302 }],
     ['left and was cut off', 1, { served: { address: null }, started: 3 }],
     ['a service worker answered', 1, { served: { address: null, worker: true } }],
     ['got no answer', 1, {}],
@@ -284,14 +287,15 @@ describe('an attempt\'s journey', () => {
     ['waits for the same when the attempt ends', 'late', false, 0],
     ['loses a request still unanswered when a context closes', 'nothing', true, 1],
   ] as const)('%s', async (_, answer, closes, expected) => {
-    const { context, request, close } = contextWithJar();
+    const { context, request, tell, close } = contextWithJar();
     let lost = 0;
     const journey = attempt(() => void (lost += 1));
     await journey.carry(context);
     await request('http://shop.test/api/price', answer);
-    if (closes) await journey.leave(context);
-    if (closes) close();
-    await journey.end();
+    const over = closes ? journey.leave(context).then(close).then(() => journey.end()) : journey.end();
+    await new Promise((resolve) => setImmediate(resolve));
+    tell();
+    await over;
     expect(lost).toBe(expected);
   });
 

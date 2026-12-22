@@ -751,6 +751,31 @@
   },
   {
     "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/cached.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/cross-port.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/elsewhere.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/mocked.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/omit.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
     "at": "cases/page-broker-case/src/spec/arrival.spec.ts",
     "count": 20
   },

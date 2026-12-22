@@ -1024,15 +1024,19 @@ cookies. A request the page sends to the service during such a call may leave
 without the journey: the spec is then recorded as incomplete and runs next time. On a page
 with a service worker it always is, because the worker's own requests may not be heard.
 
-A request to the service's host, on any port, that leaves without the cookies makes the spec
-incomplete, and it runs every time. `credentials: 'omit'` leaves them behind, and so does a
-plain `fetch` from a page on another port: send it with `credentials: 'include'`. A request to another
-host does not count, and neither does one the test answers with `route.fulfill()` or the
-browser answers from its cache. A request nobody can judge does count, in a spec that asks
-for `events` too: a long poll still unanswered when its page closes, one a navigation
-cancels, one that `route.abort()` ends or a service worker answers, and one that `route.continue()`
-lets through where the browser then tells none of its cookies, as WebKit does. So does a
-redirect the service answers in WebKit.
+A request to the host of your `baseURL`, or of `origin` where you set it, on any port, that
+leaves without the cookies makes the spec incomplete, and it runs every time. `credentials:
+'omit'` leaves them behind, and so does a plain `fetch` from a page on another port: send it
+with `credentials: 'include'`. One the test answers with `route.fulfill()` or the browser
+answers from its cache does not count. A request nobody can judge does count, in a spec that
+asks for `events` too: a long poll still unanswered when its page closes, one a navigation
+cancels, one that `route.abort()` ends or a service worker answers, the script of a
+`SharedWorker` in Chromium, and a redirect the service answers in WebKit. WebKit also tells the
+cookies of no request on a page with any `page.route`, so such a spec runs every time there.
+
+A request to another host does not count, and carries no journey, also when a service `heads`
+names answers it: the spec can then be skipped when the lines it ran there change. `localhost`
+and `127.0.0.1` are two hosts, so ask for the service by the one your `baseURL` has.
 
 `document.cookie` in the page does show both cookies. An application that drops
 every cookie, at logout for example, drops these too, and its spec is also recorded as

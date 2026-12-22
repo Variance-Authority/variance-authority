@@ -22,6 +22,7 @@ import type { MintedJourney } from '@variance-authority/sense/journal';
 import { cookieIn } from '@variance-authority/wire';
 import { clientOf, hear as hearClient, type ClientListener } from './playwright-client.js';
 import { quietly } from './quiet.js';
+import { sourceOf } from './requests.js';
 
 export interface AttemptJourney {
   /** The journey, minted once, for whoever it takes over from. */
@@ -77,8 +78,8 @@ export interface Asker extends Pick<AttemptJourney, 'mint' | 'held'> {
  * behind, and so does a plain `fetch` to the service from another port.
  *
  * Without them, only proof that nothing left clears it: the test answered it, or
- * the browser did from its cache, which transfers no byte. A header a browser or
- * a route keeps back, a service worker's answer and no answer prove nothing.
+ * the browser did from its cache. A header a browser or a route keeps back, a
+ * service worker's answer and no answer prove nothing.
  */
 async function leftWithout(request: Request, names: readonly string[]): Promise<boolean> {
   const headers = await request.allHeaders();
@@ -86,11 +87,8 @@ async function leftWithout(request: Request, names: readonly string[]): Promise<
   if (names.every((name) => cookieIn(headers['cookie'], name) !== undefined)) return false;
   if ('host' in headers || ':authority' in headers) return true;
   const response = await request.response();
-  if (response === null || response.fromServiceWorker()) return true;
-  // No address and no time it was sent; WebKit has neither for a redirect, which was sent.
-  if ((await response.serverAddr()) === null) return request.timing().requestStart >= 0 || request.redirectedTo() !== null;
-  const { responseHeadersSize, responseBodySize } = await request.sizes();
-  return responseHeadersSize + responseBodySize !== 0;
+  const source = response === null ? undefined : await sourceOf(response);
+  return source !== 'unsent' && source !== 'cached';
 }
 
 /**
