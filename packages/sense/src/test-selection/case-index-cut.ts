@@ -12,7 +12,7 @@
 
 import { native } from '../addon.js';
 import { whyAbsent } from './native-modules.js';
-import { placeInTexts, type Placement } from './placed.js';
+import { placeInTexts, stalePlacement, type Placement } from './placed.js';
 import type { Cut } from './region-landing.js';
 
 /** A case index's module, as {@link casesCutApart} reads it. */
@@ -58,6 +58,6 @@ export function placeCases(
 ): ReadonlyMap<string, Placement> {
   const apart = casesCutApart(coverageFile, modules.filter((module) => texts.has(module.file)));
   return new Map([...placeInTexts(coverageFile, root, texts)].map(([file, placement]) => [file, apart.has(file)
-    ? { frame: 'stale', ...(placement.at === undefined ? {} : { at: placement.at }), cutApart: true, place: () => undefined, recordedLine: () => undefined }
+    ? { ...stalePlacement(placement.at === undefined ? {} : { at: placement.at }), cutApart: true }
     : placement]));
 }

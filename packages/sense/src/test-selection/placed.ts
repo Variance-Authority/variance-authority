@@ -45,6 +45,11 @@ export interface Placement {
   unplacedLines?(): readonly number[];
 }
 
+/** A placement no recorded line has a place under, in a record made at the commit `at` names. */
+export function stalePlacement(at: Pick<Placement, 'at'>): Placement {
+  return { frame: 'stale', ...at, place: () => undefined, recordedLine: () => undefined };
+}
+
 /**
  * Frame each held text against the snapshot that recorded its file, by the
  * digest the recorder wrote beside its rows (`frameOf`), and map its lines from
@@ -76,7 +81,7 @@ export function placeInTexts(snapshot: string, root: string, texts: ReadonlyMap<
   for (const [file, framed] of asked.frames) {
     const text = texts.get(file)!;
     if (framed.frame === 'stale') {
-      placements.set(file, { frame: 'stale', ...at, place: () => undefined, recordedLine: () => undefined });
+      placements.set(file, stalePlacement(at));
     } else if (framed.frame === 'recorded') {
       placements.set(file, { frame: 'recorded', ...at, recorded: text, place: (lines) => ({ lines, moved: false }), recordedLine: (line) => line });
     } else {
