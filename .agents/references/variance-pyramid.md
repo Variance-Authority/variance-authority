@@ -98,6 +98,7 @@ promise. The gap column is what the step says when it does not know.
 | [budget-admission](../../tools/tla-test-plans/budget-admission.json) | running the files that fit, and leaving the rest to CI | this test file concerns this change | a collected file the record never saw is not in the plan, and the run gives only the count |
 | [review-action-selection](../../tools/tla-test-plans/review-action-selection.json) | running only the files the action selected | this file has to run here, or does not | with no record that answers, every file runs |
 | [pr-top-up](../../tools/tla-test-plans/pr-top-up.json) | leaving unselected tests unrun on a later push | this test was last seen at this commit, and is as it was | the test runs |
+| [partial-spec](../../tools/tla-test-plans/partial-spec.json) | leaving a Playwright spec out of a later run | this run reached the whole spec, or did not; this case last showed what it enters in this run | the spec is recorded incomplete, so it runs |
 | [pr-top-up-lifecycle](../../tools/tla-test-plans/pr-top-up-lifecycle.json) | trusting a record folded from the last push's shards | each case's row stands at the commit it names | the case runs |
 | [shard-fold](../../tools/tla-test-plans/shard-fold.json) | selecting from the folded record | this shard observed this file, from this start | the fold lands and names a shard whose start is unknown as unchecked; parts that do not belong together are refused, and the held record stays |
 | [queue-reuse](../../tools/tla-test-plans/queue-reuse.json) | starting no shard for a file | this file passes on this merged tree | the file goes into a shard |
@@ -126,6 +127,15 @@ historical provenance, and the edited line has a recording gap. After the run,
 the changed function has its own visit. Both model-derived inputs catch the
 wrong operator. Restoring the original operator leaves all three cases passing
 and recorded.
+
+**A run of part of a spec.** The [partial spec plan](../../tools/tla-test-plans/partial-spec.json)
+asks whether a Playwright run reached a whole spec file and which run last
+showed what each of its cases enters. A case a filter left out, one a stopped
+run never started, one that failed before its fixtures and one that passed in a
+worker that died all leave no mark. The plan rejects reading that silence as a
+whole file, counting only what the run planned, and taking a pass for evidence.
+The [reporter replay](../../packages/playwright-test/src/partial-spec.test.ts)
+records every run and every pair of runs, and reads the kept rows back.
 
 **Acquisition, stability and comparison.** The
 [sweep plan](../../tools/tla-test-plans/stability-sweep.json) asks for the first
