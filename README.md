@@ -69,7 +69,9 @@ You need Node.js 22.15 or newer.
    [JUnit on the JVM](docs/jvm.md) · [pytest](docs/python.md) ·
    [Cargo](docs/rust.md)
 2. Run the whole suite once. That run writes the record.
-3. Change a line and run your tests again with one variable set:
+3. Change a line and run your tests again with `VARIANCE_AUTHORITY_SINCE` set.
+   Left empty, as here, it compares your files with the commit the record was
+   made at:
 
 ```bash
 $ VARIANCE_AUTHORITY_SINCE= npm test
