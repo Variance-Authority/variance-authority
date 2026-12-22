@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { withTestSelection, type TestSelectionOptions } from '@variance-authority/sense/vitest';
+import { tmpdir } from 'node:os';
+import { relative } from 'node:path';
+import { withTestSelection } from '@variance-authority/sense/vitest';
 import { isolator } from '@variance-authority/isolator/vite';
 import picomatch from 'picomatch';
 import type { slice } from '../vitest.config.mts';
@@ -15,7 +17,7 @@ const ROOT = import.meta.dirname.replace(/[/\\]tools$/, '');
  * A measurement of CI time only: a record made on shared modules credits a
  * module to the first file that loaded it, so nothing may select from it.
  */
-export function onSharedModules(config: ReturnType<typeof slice>, selection: TestSelectionOptions) {
+export function onSharedModules(config: ReturnType<typeof slice>, selection: Parameters<typeof withTestSelection>[1]) {
   const { include, exclude, maxWorkers, minWorkers } = config.test;
   const ours = picomatch(include, { ignore: exclude, dot: true });
   const alone = execFileSync(
@@ -27,8 +29,9 @@ export function onSharedModules(config: ReturnType<typeof slice>, selection: Tes
   const shared = {
     ...config,
     // Sense's generated runner loads before it installs the probes' root, and rewritten it would
-    // import the isolator's runtime, which is probed.
-    plugins: [...(config.plugins ?? []), isolator({ exclude: ['tools/**', '.variance-authority/**'] })],
+    // import the isolator's runtime, which is probed. A module a test writes to the
+    // temporary directory cannot resolve that runtime.
+    plugins: [...(config.plugins ?? []), isolator({ exclude: ['tools/**', '.variance-authority/**', `${relative(ROOT, tmpdir())}/**`] })],
     test: {
       ...config.test,
       name: 'shared',
