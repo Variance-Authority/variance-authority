@@ -2,10 +2,12 @@
  * The plugin for Vite and Vitest: isolate each module before Vite's own
  * transforms read it. It speaks the plugin hooks they call and imports neither.
  * Under Vitest, Vitest answers which files are tests, and they and the setup
- * files stay as they are, since each runs once for every file anyway. Under
- * Vite alone, as in Storybook, every module loads once for the page, so every
- * one is rewritten. Both follow the rule every seam shares, which `skips.ts`
- * holds; a declaration it leaves is a warning.
+ * files stay as they are, since each runs once for every file anyway. So does
+ * the runner: it starts and ends the tests, so what it holds outlives them, and
+ * it loads before the setup file that installs the reset. Under Vite alone, as
+ * in Storybook, every module loads once for the page, so every one is
+ * rewritten. Both follow the rule every seam shares, which `skips.ts` holds; a
+ * declaration it leaves is a warning.
  */
 
 import { relative } from 'node:path';
@@ -20,7 +22,7 @@ export interface IsolatorPluginOptions {
 
 /** The part of a Vitest project this reads. */
 export interface IsolatorProject {
-  readonly config: { readonly setupFiles: readonly string[] };
+  readonly config: { readonly setupFiles: readonly string[]; readonly runner?: string | undefined };
   readonly matchesTestGlob: (moduleId: string, source?: () => string) => boolean;
 }
 
@@ -47,7 +49,8 @@ const SCRIPT = /\.[cm]?[jt]sx?$/;
 export function isolator(options: IsolatorPluginOptions = {}): IsolatorPlugin {
   // A plugin of the root config serves every project that extends it.
   const projects: IsolatorProject[] = [];
-  const setupFiles = new Set<string>();
+  // What runs the tests rather than being tested: the setup files and the runner.
+  const harness = new Set<string>();
   let root = '';
   let skipped: ((path: string) => boolean) | undefined;
   return {
@@ -59,7 +62,8 @@ export function isolator(options: IsolatorPluginOptions = {}): IsolatorPlugin {
     },
     configureVitest({ project, vitest }) {
       projects.push(project);
-      for (const file of project.config.setupFiles) setupFiles.add(file);
+      for (const file of project.config.setupFiles) harness.add(file);
+      if (project.config.runner !== undefined) harness.add(project.config.runner);
       // Vite resolved each project's own root first; Vitest's is the one `exclude` is read from.
       if (root !== vitest.config.root) skipped = skipper(vitest.config.root, options.exclude);
       root = vitest.config.root;
@@ -68,7 +72,7 @@ export function isolator(options: IsolatorPluginOptions = {}): IsolatorPlugin {
       const path = id.split('?')[0]!;
       if (id.startsWith('\0') || !SCRIPT.test(path)) return undefined;
       if (skipped === undefined) throw new Error(`${path} reached the isolator before Vite resolved its config: the plugin runs under Vite or Vitest`);
-      if (setupFiles.has(path) || skipped(path) || projects.some((project) => project.matchesTestGlob(path, () => code))) return undefined;
+      if (harness.has(path) || skipped(path) || projects.some((project) => project.matchesTestGlob(path, () => code))) return undefined;
       const { code: rewritten, map, left } = isolate(code, path);
       for (const { line, name, reason } of left) this.warn(`isolator: ${relative(root, path).replaceAll('\\', '/')}:${line} \`${name}\` stays shared: ${reason}`);
       return { code: rewritten, map };

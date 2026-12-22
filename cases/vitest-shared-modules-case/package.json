@@ -6,6 +6,7 @@
   "devDependencies": {
     "@variance-authority/ioc": "workspace:^",
     "@variance-authority/isolator": "workspace:^",
+    "@variance-authority/sense": "workspace:^",
     "vitest": "^5.1.0"
   }
 }

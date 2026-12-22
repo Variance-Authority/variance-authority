@@ -5198,6 +5198,7 @@ __metadata:
   dependencies:
     "@variance-authority/ioc": "workspace:^"
     "@variance-authority/isolator": "workspace:^"
+    "@variance-authority/sense": "workspace:^"
     vitest: "npm:^5.1.0"
   languageName: unknown
   linkType: soft
