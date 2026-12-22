@@ -14,6 +14,3 @@ callback and names the region that case ran.
 `caseMotion` returns these regions as `unplaced`, `SuiteChange` counts them as
 `unplaced`, and `GrowArea` lists them as `unsettled`. A `GrowRegion` that an
 older case may have run names the suites in its own `unsettled`.
-
-`covering --format refs` numbers a case that only a region it cannot compare or
-has not measured names, where it printed `undefined`.

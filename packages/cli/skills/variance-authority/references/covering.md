@@ -463,8 +463,8 @@ that test file whole and ask again. A region under `Not measured at the base`
 is run now, and the base marks a case that may have run it before: do not
 report it as newly tested.
 
-A region under `Not compared` ran at the base, and the diff does not say which
-region it is now: an edit wrote or removed another of its name on the same lines, or
+A region under `Not compared` ran at the base, or may be a region a case runs
+now, and the diff does not say which region it is: an edit wrote or removed another of its name on the same lines, or
 moved it onto a region of another path. Report it as unknown, never as lost, and read the regions of its
 name in the file to see which one its cases run.
 

@@ -136,8 +136,8 @@ describe('an answer with every case named once', () => {
     expect(text.split(RESET).length - 1).toBe(1);
   });
 
-  it('numbers a case that only a region not compared or not measured names', () => {
-    const [was, may, now, other] = ['opens', 'closes', 'draws', 'hides'].map((name) => at(name));
+  it('numbers a case that only a region not compared names', () => {
+    const was = at('opens');
     const region = { file: WHOLE_FILE.file, kind: 'function', name: 'reset', startLine: 1, endLine: 5 };
     const text = formatCovering({
       ...WHOLE_FILE,
@@ -146,15 +146,12 @@ describe('an answer with every case named once', () => {
         base: { from: 'base.json', kind: 'record' },
         moved: {
           regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [],
-          unplaced: [{ ...region, before: [was!] }],
-          unmeasured: [{ ...region, before: [], now: [now!], unknown: [may!] }, { ...region, before: [other!], now: [] }],
+          unplaced: [{ ...region, before: [was] }],
         },
       },
     }, 'refs', Date.now());
 
-    expect(text).toContain('function reset — was 4');
-    expect(text).toContain('function reset — maybe 1, now 2');
-    expect(text).toContain('function reset — was 3');
+    expect(text).toContain('function reset — was 1');
     expect(text).not.toContain('undefined');
   });
 });

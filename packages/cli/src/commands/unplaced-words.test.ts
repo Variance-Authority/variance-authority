@@ -4,6 +4,7 @@ import type { SuiteChange } from '@variance-authority/sense/coverage-count';
 import type { Coverage } from './coverage.js';
 import { motionText } from './covering-motion-text.js';
 import { formatCoverage } from './coverage-text.js';
+import { formatReview } from './review-text.js';
 
 /** An edit wrote a branch that may be the one the base's case ran, or not: no answer calls it lost, stopped or added. */
 
@@ -34,7 +35,7 @@ describe('a region an edit leaves more than one place for, in words', () => {
 
     expect(motionText({ base: { from: 'base.json', kind: 'record' }, moved })).toEqual([
       '',
-      'Against base.json, no region moved.',
+      'Against base.json, no region is known to have moved.',
       'Not compared, 1 base region edited where the diff does not say which region it is now:',
       '  src/panel.ts 2-4 function panel/when.arg0 — was panel.spec.ts > opens',
     ]);
@@ -49,6 +50,20 @@ describe('a region an edit leaves more than one place for, in words', () => {
     expect(motionText({ base: { from: 'base.json', kind: 'record' }, moved }).at(-1)).toBe(
       '  src/panel.ts 2-4 function panel/when.arg0 — no case ran it; one runs a region it may be now',
     );
+  });
+
+  it('is listed in the comment a review posts, and not among the regions no longer run', () => {
+    const before = [{ id: 'panel.spec.ts > opens', file: 'panel.spec.ts', name: 'opens', stopped: false }];
+    const moved = {
+      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [],
+      unplaced: [{ file: 'src/panel.ts', kind: 'function', name: 'panel/when.arg0', startLine: 2, endLine: 4, before }],
+    };
+    const comment = formatReview({
+      from: 'f'.repeat(40), base: 'since', record: 'ran', files: [], suite: 1, motion: { base: { from: 'base.json', kind: 'record' }, moved },
+    }, 'markdown');
+
+    expect(comment).toContain('src/panel.ts 2-4 function panel/when.arg0 — was panel.spec.ts > opens');
+    expect(comment).not.toMatch(MOVED);
   });
 
   it('is its own part of the coverage change, on both sides, and the parts add up', () => {

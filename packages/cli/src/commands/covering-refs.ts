@@ -165,7 +165,6 @@ function everyCase(answer: Covering): readonly Case[] {
   const moved = answer.motion?.moved;
   for (const region of moved?.regions ?? []) lists.push(region.before, region.now, region.stopped ?? []);
   for (const region of moved?.unplaced ?? []) lists.push(region.before);
-  for (const region of moved?.unmeasured ?? []) lists.push(region.before, region.now, region.unknown ?? []);
   return lists.flat();
 }
 
