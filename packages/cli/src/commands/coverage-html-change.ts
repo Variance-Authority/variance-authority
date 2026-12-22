@@ -12,7 +12,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { FileChange } from '@variance-authority/sense/coverage-count';
 import type { TestFileMotion } from '@variance-authority/sense/cases';
-import { files, grouped, paired, ratio, short, startedStopped } from './coverage-summary.js';
+import { files, grouped, paired, ratio, short, startedStopped, unplacedRegions } from './coverage-summary.js';
 import { section, text } from './report-html-elements.js';
 import type { Coverage } from './coverage.js';
 
@@ -44,12 +44,14 @@ export function changeSection(answer: Coverage): string {
     if (suite.base === undefined) return `${head}<span class="nil">${text(suite.baseMissed ?? 'no base')}</span></div>`;
     const { started, stopped } = startedStopped(suite.base.change);
     const before = was === undefined || answer.base === undefined ? '' : `${ratio(was.run, answer.base.regions)} → `;
+    const unplaced = unplacedRegions(suite.base.change);
+    const none = unplaced ?? 'no region started or stopped running';
     return (
       `${head}<b>${text(`${before}${ratio(now.run, answer.count.regions)}`)}</b>` +
       (started + stopped === 0
-        ? '<span class="moves nil">no region started or stopped running</span></div>'
+        ? `<span class="moves nil">${text(none)}</span></div>`
         : diverge(started, stopped, widest) +
-          `<span class="moves"><span class="up">${text(`+${grouped(started)} started`)}</span> <span class="down">${text(`−${grouped(stopped)} stopped`)}</span></span></div>`)
+          `<span class="moves"><span class="up">${text(`+${grouped(started)} started`)}</span> <span class="down">${text(`−${grouped(stopped)} stopped`)}</span>${unplaced === undefined ? '' : ` <span class="nil">${text(unplaced)}</span>`}</span></div>`)
     );
   });
   body.push(`<div class="suites">${rows.join('')}</div>`);

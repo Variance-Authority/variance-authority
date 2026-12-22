@@ -20,6 +20,7 @@ const AMPLIFIERS: Amplifiers = {
       callsPerEntry: [4, 16],
       visitsPerCall: [3.5, 9.5],
       quadratic: true,
+      driven: false,
       growing: 1,
       growingIn: [{ file: 'src/list.test.ts', name: 'appends 16' }],
       worst: [worst(16), worst(8)],
@@ -34,6 +35,7 @@ const AMPLIFIERS: Amplifiers = {
       callsPerEntry: [1, 2],
       visitsPerCall: [30, 62],
       quadratic: false,
+      driven: false,
       growing: 0,
       growingIn: [],
       worst: [{ file: 'src/land.test.ts', name: 'lands two shards', callsPerEntry: 2, visitsPerCall: 62 }],
@@ -49,6 +51,7 @@ const AMPLIFIERS: Amplifiers = {
       callsPerEntry: [3, 3],
       visitsPerCall: [1, 1],
       quadratic: false,
+      driven: false,
       growing: 0,
       growingIn: [],
       worst: [{ file: 'src/list.test.ts', name: 'sizes', project: 'node', callsPerEntry: 3, visitsPerCall: 1 }],
@@ -91,6 +94,22 @@ describe('the callers that multiply work across the stories the flags name', () 
     );
   });
 
+  it('says a row no instrumented function was seen calling is driven by the runner, and when that work is quadratic', () => {
+    const row = {
+      callee: { file: 'src/store.ts', name: 'Store/update', startLine: 8, endLine: 12 },
+      through: { file: 'src/store.ts', name: 'Store/dispatch', startLine: 14, endLine: 16 },
+      stories: 4, beyond: 60000, callsPerEntry: [16, 128], visitsPerCall: [49, 385], quadratic: false, driven: true, growing: 0, growingIn: [], worst: [], scale: [],
+    } as const;
+    const amplifiers: Amplifiers = { stories: 4, edges: 1, partial: 0, unresolved: 0, unreadable: 0, found: [row] };
+    const text = formatStory({ amplifiers }, 'text');
+    expect(text).toContain(
+      '  driven by the runner, 1 of those shown: across three sizes or more of one test, each size makes more calls and more visits each call, and no instrumented function was seen making the calls: the test\'s own loop did, a library, or the function the row says they may have come through; the work is quadratic if the application makes as many calls on one input\n',
+    );
+    expect(text).toContain('  quadratic, 0 of those shown');
+    expect(text).toContain('16-128 calls each run  49-385 visits each call  in 4 stories  driven by the runner\n      the runner, through src/store.ts:14-16 Store/dispatch or directly\n        calls src/store.ts:8-12 Store/update\n');
+    expect(JSON.parse(formatStory({ amplifiers }, 'json')).amplifiers.found).toEqual([row]);
+  });
+
   it('says in json what the text says, and how many rows were left out', () => {
     const { found, ...counts } = AMPLIFIERS;
     expect(JSON.parse(formatStory({ amplifiers: AMPLIFIERS }, 'json'))).toEqual({ amplifiers: { ...counts, found, more: 1, limit: CALL_LIMIT } });
@@ -103,7 +122,7 @@ describe('the callers that multiply work across the stories the flags name', () 
   });
 
   it('keeps an edge whose overlapping calls leave no per-run figures', () => {
-    const row = { callee: { file: 'src/list.ts', name: 'List/size' }, stories: 1, beyond: 2, quadratic: false, growing: 0, growingIn: [], worst: [], scale: [] };
+    const row = { callee: { file: 'src/list.ts', name: 'List/size' }, stories: 1, beyond: 2, quadratic: false, driven: false, growing: 0, growingIn: [], worst: [], scale: [] };
     const amplifiers: Amplifiers = { stories: 1, edges: 1, partial: 0, unresolved: 0, unreadable: 0, found: [row] };
     expect(formatStory({ amplifiers }, 'text')).toContain('beyond 2  per-run figures unavailable  in 1 story');
     expect(JSON.parse(formatStory({ amplifiers }, 'json')).amplifiers.found).toEqual([row]);

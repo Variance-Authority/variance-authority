@@ -55,7 +55,7 @@ describe('the nullish classes the source never makes', () => {
       .toMatchObject({ 'keys@3:10': [], 'keys@3:32': [] });
   });
 
-  it('asks for both of a value a story noted holding a class the source says it never does, at every place it is read', async () => {
+  it('asks for both of a value a story noted holding a class the source says it never does, wherever it was noted, at its first place', async () => {
     const text = lines(
       'export function charge(a: object): unknown {',
       '  const keys = Object.keys(a);',
@@ -68,6 +68,6 @@ describe('the nullish classes the source never makes', () => {
       .toMatchObject({ 'keys@3:7': [], 'keys@4:10': [] });
     // A test that mocks `Object.keys`: what ran is what is so, of the local and not of one place that reads it.
     expect(await asked(text, first, ['handed a=ref3 Object', 'returned keys@4:10=null']))
-      .toMatchObject({ 'keys@3:7': ['undefined', 'null'], 'keys@4:10': ['undefined'] });
+      .toMatchObject({ 'keys@3:7': ['undefined', 'null'], 'keys@4:10': [] });
   });
 });

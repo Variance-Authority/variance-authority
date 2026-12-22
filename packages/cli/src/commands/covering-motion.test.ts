@@ -352,7 +352,7 @@ describe('what a change moved against the base', () => {
   it('names a base row the diff put on a region of another path as not compared, with where it landed', () => {
     const row = { file: 'src/total.ts', kind: 'branch', name: 'apply', startLine: 12, endLine: 12, path: 'if#0/then' };
     const moved = {
-      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [],
+      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [], unplaced: [],
       mismatched: [{ ...row, now: { ...row, startLine: 13, endLine: 13, path: 'if#1/then' } }],
     };
 
@@ -368,7 +368,7 @@ describe('what a change moved against the base', () => {
     const region = { file: 'src/total.ts', kind: 'module', name: '', startLine: 1, endLine: 20 };
     const carried = { id: 'b.test.ts > two', file: 'b.test.ts', name: 'two', stopped: false };
     const moved = {
-      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [],
+      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [], unplaced: [],
       unmeasured: [{ ...region, before: [carried], now: [] }],
     };
 
@@ -384,7 +384,7 @@ describe('what a change moved against the base', () => {
     const region = { file: 'src/total.ts', kind: 'function', name: 'apply', startLine: 1, endLine: 20 };
     const named = (name: string) => ({ id: `b.test.ts > ${name}`, file: 'b.test.ts', name, stopped: false });
     const moved = {
-      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [],
+      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [], unplaced: [],
       unmeasured: [{ ...region, before: [named('two')], now: [], unknown: [named('one')] }],
     };
 
