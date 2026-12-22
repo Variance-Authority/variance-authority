@@ -50,9 +50,9 @@ pub(crate) struct Walked {
 
 /// Where one file's requests land: the target of each, in request order and
 /// empty where it lands nowhere, and every further file a request reaches,
-/// by the request's index. A Swift import is a whole target's directory, and
-/// a Java wildcard its package's: the first is the request's target and the
-/// rest are edges too.
+/// by the request's index. A Swift import is a whole target's directory, a
+/// Java wildcard its package's, and an `import.meta.glob` every file it matches:
+/// the first is the request's target and the rest are edges too.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reached {
     pub first: Vec<String>,
@@ -436,6 +436,9 @@ pub(super) fn resolve_all(
                     let landed: Vec<String> = match language {
                         Language::Style => {
                             resolvers.resolve_style(root, &from, &request.value, known, &mut reached.candidates).into_iter().collect()
+                        },
+                        Language::Module if crate::resolve_glob::is_glob(&request.value) => {
+                            crate::resolve_glob::matched(world, file, &request.value, &mut reached.candidates)
                         },
                         Language::Module => {
                             let requests = if request.kind == crate::read::Kind::Type { &compiler } else { &runtime };

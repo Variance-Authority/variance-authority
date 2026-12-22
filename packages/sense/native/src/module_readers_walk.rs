@@ -10,7 +10,7 @@ use oxc_syntax::scope::ScopeFlags;
 
 use oxc_semantic::SemanticBuilder;
 
-use crate::loads::{factories, Requires};
+use crate::loads::{factories, globs, Requires};
 use crate::module_shape::{plain_class, pure, Lines};
 
 use variance_sense_instrument::native::LeftOut;
@@ -334,7 +334,7 @@ impl<'a> Visit<'a> for Walker<'_> {
     }
 
     fn visit_call_expression(&mut self, it: &CallExpression<'a>) {
-        if self.requires.load(&it.callee).is_some() {
+        if self.requires.load(&it.callee).is_some() || globs(&it.callee) {
             self.reading.untraced = true;
         }
         walk::walk_call_expression(self, it);

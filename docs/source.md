@@ -428,7 +428,7 @@ file reaches importers and components together.
 |---|---|
 | `imports` | Value import. |
 | `reexports` | Import that also republishes. |
-| `dynamic` | Literal `import()`. |
+| `dynamic` | Literal `import()`, or an `import.meta.glob` to each file it matches. With `eager: true` those edges are `imports`. |
 | `type` | Type-only request, erased before runtime. |
 | `asset` | Stylesheet request, font, image, JSON, or another target the scan does not open. |
 | `declared-in` | Component to the file declaring it. |

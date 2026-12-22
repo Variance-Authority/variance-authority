@@ -321,6 +321,11 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
     if unread > 0 {
         reasons.push(format!("{unread} import(s) or export(s) with a specifier this cannot read"));
     }
+    // Past every request a member read is indexed by.
+    requests.extend(loads.globs);
+    if loads.unread_globs > 0 {
+        reasons.push(format!("{} `import.meta.glob()` call(s) with a pattern or an option this cannot read", loads.unread_globs));
+    }
     let depends = crate::depends::depends_in(source, &parsed.program.comments, &lines);
     requests.extend(depends.requests);
     if depends.pathless > 0 {
