@@ -14,7 +14,7 @@ import { readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { readOwnLayer, testCoverageFile } from '@variance-authority/sense/record-location';
 import { beforeAll, expect, vi } from 'vitest';
 import { distinct, replaysTogether } from '../../../../tools/tla-replay.js';
-import { VITEST_SELECTION } from '../../../../tools/vitest-selection.js';
+import { VITEST_SELECTION } from '../../../../tools/runner-selection.js';
 import lifecycle from './__fixtures__/carry-top-up-lifecycle.cases.json' with { type: 'json' };
 import queueCarry from './__fixtures__/queue-carry.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';

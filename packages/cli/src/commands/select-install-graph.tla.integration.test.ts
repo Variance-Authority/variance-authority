@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect } from 'vitest';
 import { replaysTogether } from '../../../../tools/tla-replay.js';
-import { VITEST_SELECTION } from '../../../../tools/vitest-selection.js';
+import { VITEST_SELECTION } from '../../../../tools/runner-selection.js';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import { indexOutput } from './index-command.js';

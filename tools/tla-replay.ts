@@ -66,7 +66,7 @@ export function replays<Case extends ExportedCase>(
 export function replaysTogether<Case extends ExportedCase>(
   title: string,
   cases: readonly Case[],
-  observe: (questions: readonly Case['question'][]) => Promise<readonly Observed<Case['answers']>[]>,
+  observe: (questions: readonly Case['question'][]) => Promise<readonly Observed<Case['answers']>[]> | readonly Observed<Case['answers']>[],
   timeout?: number,
 ): void {
   const questions = cases.map(({ question }) => question);

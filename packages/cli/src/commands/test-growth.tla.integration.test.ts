@@ -7,7 +7,7 @@ import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { distinct, replays } from '../../../../tools/tla-replay.js';
-import { VITEST_SELECTION } from '../../../../tools/vitest-selection.js';
+import { VITEST_SELECTION } from '../../../../tools/runner-selection.js';
 import cases from './__fixtures__/test-growth.cases.json' with { type: 'json' };
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import type { Covering } from './covering.js';

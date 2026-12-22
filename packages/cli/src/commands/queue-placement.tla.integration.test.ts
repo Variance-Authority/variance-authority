@@ -10,7 +10,7 @@ import { kept } from '@variance-authority/sense/suites';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { expect, vi } from 'vitest';
 import { distinct, replaysTogether } from '../../../../tools/tla-replay.js';
-import { VITEST_SELECTION } from '../../../../tools/vitest-selection.js';
+import { VITEST_SELECTION } from '../../../../tools/runner-selection.js';
 import cases from './__fixtures__/queue-placement.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
 import { GIT_SHARE, git, originAndCi, publishRaw } from './mainline-fixture.js';
