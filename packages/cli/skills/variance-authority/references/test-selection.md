@@ -34,7 +34,7 @@ The first that fails is the whole answer.
 ## Where the recording is, and what refreshes it
 
 It is `coverage.bin` in this checkout's directory under
-`<cache>/test-selection/`, with `<cache>` as `SKILL.md` describes. When the root
+`<cache>/test-selection/`, with `<cache>` as [the cache](commands.md#the-cache) says. When the root
 `variance.config.json` declares `suites`, each suite records its own, at
 `suites/<name>/coverage.bin`. Do not compose the path:
 `readableTestCoverage(root, { suite })` from

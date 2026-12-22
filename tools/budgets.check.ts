@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { HELP } from '@variance-authority/help/tools';
 import { EYES, handle, OBSERVABILITY, PRESENTATIONS, REPORTS, SCENARIOS, VANTAGE } from '@variance-authority/mcp/protocol';
 import type { Served } from '@variance-authority/mcp/tools';
@@ -7,6 +8,7 @@ import {
   BASELINE,
   BUDGET,
   DEFINITION_BYTES,
+  SKILL_BYTES,
   definitionsOver,
   judge,
   leadOf,
@@ -15,6 +17,7 @@ import {
   surfacesOf,
 } from './budgets.mjs';
 import { MODULES, tracked } from './modules.js';
+import { ROOT } from './modules.mjs';
 import { SERVED } from '../packages/cli/dist/commands/serve.js';
 
 /**
@@ -219,6 +222,13 @@ describe('the repository', () => {
             'Say what the tool answers, its inputs and when to pick it over its neighbours; ' +
             'the answer shows its own layout.',
     ).toBe('');
+  });
+
+  it.each(Object.entries(SKILL_BYTES))('holds %s within its bytes', (path, budget) => {
+    expect(
+      statSync(join(ROOT, path)).size,
+      'Move what one question needs to a reference and link it from the routing table; keep one of two sections that say the same.',
+    ).toBeLessThanOrEqual(budget);
   });
 
   const { surfaces, debt, where } = overBudget(MODULES, tracked('*.md'));

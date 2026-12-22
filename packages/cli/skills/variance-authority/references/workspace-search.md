@@ -103,6 +103,10 @@ printed before the installed packages: they never change the sections above
 them, and they do not find a word the repository never writes. For that, expand the query as
 `SKILL.md` describes under *Matching is lexical*.
 
+**A word under three letters has no stem**, so the reading of a description only
+keeps its place: ask `session store`, not `session id store`. It still counts as
+written, so keep it when it spells a name or a phrase: `node id` finds `NodeId`.
+
 **A start point removes names; it does not rank them down.** A path that
 holds no source file is refused by name, so you are never answered about the
 whole repository without knowing it. An empty answer under a start point is a
