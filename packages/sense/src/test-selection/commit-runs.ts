@@ -63,6 +63,7 @@ import type { TestCoverage } from './coverage.js';
 import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
+import type { HeldTests } from './left-out.js';
 import type { Machine } from './machine.js';
 import { recordOwnCases, recordOwnRun } from './own-layer.js';
 import { recordBase, takeReadFor } from './record-base.js';
@@ -196,11 +197,11 @@ export function laidProbes(current: Pick<TestCoverage, 'instrumentation' | 'modu
   return current.modules.length === 0 && current.tests.every((test) => test.complete) ? undefined : current.instrumentation;
 }
 
-/** The cases the record at `coverageFile` names, none where there is no record and nothing where it names no case; the caller holds its lock. */
-export function heldCases(coverageFile: string): readonly { readonly id: string; readonly file: string }[] | undefined {
-  if (!existsSync(coverageFile)) return [];
+/** The files and the cases the record at `coverageFile` holds, none where there is no record; the caller holds its lock. */
+export async function heldTests(coverageFile: string): Promise<HeldTests> {
+  if (!existsSync(coverageFile)) return { files: [], cases: [] };
   const { index } = casesRecordedOver(coverageFile, ['index']);
-  return index === undefined ? undefined : decodeExecutionTests(index);
+  return { files: (await recordedSnapshot(coverageFile))?.tests ?? [], cases: index === undefined ? [] : decodeExecutionTests(index) };
 }
 
 /**

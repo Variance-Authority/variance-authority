@@ -487,12 +487,14 @@ test failed, timed out or was interrupted is recorded as incomplete — its
 crossings still count, and it can never justify skipping itself later. So is a
 spec the run did not reach whole: `--grep`, `--last-failed`, a line number or
 `.only` left a test of it out, `--project` left out a project in which the
-record holds tests of it, or `--max-failures` stopped the run first. So is a spec with a
+record holds tests of it, or may hold them because `createVariance` recorded it
+and names no test, or `--max-failures` stopped the run first. So is a spec with a
 test that passed and recorded nothing, because its worker process died before it
 wrote, or because the test used neither this package's `test` nor
 `createVariance`. The tests that finished replace what they recorded before, and
 the others keep theirs. The next selection runs the whole spec, which records it
-whole again. A skipped test leaves the file whole: it covered nothing, and where
+whole again. A spec that a project stopped taking runs every time while the
+record holds tests of it in that project. A skipped test leaves the file whole: it covered nothing, and where
 the source decides the skip, every way it ends edits either the spec file or a
 module the file already reaches, both of which select it anyway. A skip the
 environment decides, such as `test.skip(!process.env.FEATURE)`, can end with no

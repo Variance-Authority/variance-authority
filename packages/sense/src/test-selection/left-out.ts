@@ -6,8 +6,10 @@
  * Each project's cases are cases of their own, so the run of one says nothing
  * of the others: while the record holds the file's cases in a left-out project,
  * the file's row is incomplete, which keeps its crossings and selects it until
- * every project ran. A file the record never held in that project has nothing to
- * lose, so a record that one project alone feeds still narrows.
+ * every project ran. A file it holds without a case does not say which project
+ * entered what, so its row is incomplete too. A file the record never held in
+ * that project has nothing to lose, so a record that one project alone feeds
+ * still narrows.
  */
 
 // TODO: only Playwright's recording names the projects a run left out. Jest's
@@ -16,20 +18,27 @@
 import { idPrefix } from './cases.js';
 import type { CoverageTest } from './coverage.js';
 
+/** The files a record holds a row of, and the cases it names. */
+export interface HeldTests {
+  readonly files: readonly { readonly file: string }[];
+  readonly cases: readonly { readonly id: string; readonly file: string }[];
+}
+
 /**
- * The run's rows, each incomplete where `held`, the cases of the record it lands
- * on, has one of its file in a project that `leftOut` names for that file. A
- * record that names no case (`held` absent) may hold any project's crossings.
+ * The run's rows, each incomplete where the record it lands on holds its file
+ * and may hold it in a project that `leftOut` names for that file: `cases` has
+ * one there, or `files` has the file and `cases` has none of it.
  */
 export function unlessLeftOut(
   tests: readonly CoverageTest[],
   leftOut: ReadonlyMap<string, readonly string[]>,
-  held: readonly { readonly id: string; readonly file: string }[] | undefined,
+  held: HeldTests,
 ): readonly CoverageTest[] {
-  const kept = held === undefined
-    ? new Set(leftOut.keys())
-    : new Set(held.filter(({ id, file }) =>
-      // A case's id starts with its project, the only place the index names one.
-      leftOut.get(file)?.some((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project)))).map(({ file }) => file));
-  return tests.map((test) => (kept.has(test.file) ? { ...test, complete: false } : test));
+  const named = new Set(held.cases.map(({ file }) => file));
+  const kept = new Set([
+    ...held.files.filter(({ file }) => !named.has(file)),
+    // A case's id starts with its project, the only place the index names one.
+    ...held.cases.filter(({ id, file }) => leftOut.get(file)?.some((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project)))),
+  ].map(({ file }) => file));
+  return tests.map((test) => (leftOut.has(test.file) && kept.has(test.file) ? { ...test, complete: false } : test));
 }

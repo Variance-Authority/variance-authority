@@ -12,10 +12,8 @@ import { createExecutionRecorder } from './execution.js';
 import type { Landing } from './execution-recorder.js';
 import type { ExecutionRecording } from './execution-recording.js';
 import { AGENT } from './page-agent.js';
-import { takes } from './playwright-answers.js';
 import { enterDescribes } from './preconditions.js';
 import { asRun, type VarianceRun } from './run.js';
-import { landedRun } from './whole-specs.js';
 import { unreported } from './worker-landing.js';
 
 export interface CreateVarianceOptions {
@@ -107,7 +105,7 @@ export async function createVariance(
   // no session lands its spec whole. Only the reporter sees them all.
   const landing: Landing = (seen) => {
     if (info !== undefined) unreported();
-    return landedRun(seen, [], [], takes);
+    return { subjects: seen.subjects.map((subject) => ({ ...subject, complete: false })) };
   };
   const recorder =
     options.tests === undefined || options.tests === false

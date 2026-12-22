@@ -20,6 +20,8 @@ interface Recorded {
   readonly projects: readonly Project[];
   readonly named?: boolean;
   readonly leftOut?: readonly Project[];
+  /** Whether the run also names a case of `OTHER`. */
+  readonly beside?: true;
 }
 
 /** Whether the record holds `SPEC` whole after `runs`, and which branches select it. */
@@ -32,14 +34,18 @@ async function after(...runs: readonly Recorded[]) {
     // A case whose file is gone from the checkout is retired, so the files are there.
     await mkdir(resolve(root, 'e2e'));
     await Promise.all([SPEC, OTHER].map((file) => writeFile(resolve(root, file), '')));
-    for (const { file = SPEC, projects, named = true, leftOut } of runs) {
+    for (const { file = SPEC, projects, named = true, leftOut, beside } of runs) {
       const entered = projects.map((project) => ({ project, journal: project === 'desktop' ? page.plain : page.premium }));
+      const cases = [
+        ...(named ? entered.map(({ project, journal }) => ({ file, name: 'pays', id: project, project, journal, stopped: false })) : []),
+        ...(beside ? [{ file: OTHER, name: 'pays', id: 'beside', journal: page.plain, stopped: false }] : []),
+      ];
       await recordExecution({
         root,
         cacheRoot: resolve(root, 'cache'),
         coverageFile,
-        subjects: entered.map(({ journal }) => ({ owner: file, journal, complete: true })),
-        ...(named ? { cases: entered.map(({ project, journal }) => ({ file, name: 'pays', id: project, project, journal, stopped: false })) } : {}),
+        subjects: [...entered.map(({ journal }) => ({ owner: file, journal, complete: true })), ...(beside ? [{ owner: OTHER, journal: page.plain, complete: true }] : [])],
+        ...(cases.length === 0 ? {} : { cases }),
         ...(leftOut === undefined ? {} : { leftOut: new Map([[file, leftOut]]) }),
       });
     }
@@ -77,6 +83,13 @@ describe('a run that left a project of a file out', () => {
       .toMatchObject({ whole: true });
     expect(await after({ projects: ['desktop'] }, { file: OTHER, projects: ['mobile'] }, { projects: ['desktop'], leftOut: ['mobile'] }))
       .toMatchObject({ whole: true });
+  });
+
+  it('cannot tell whose crossings a file without cases has, though the record names the cases of another', async () => {
+    expect(await after(
+      { projects: ['desktop', 'mobile'], named: false, beside: true },
+      { projects: ['desktop'], named: false, leftOut: ['mobile'] },
+    )).toEqual({ whole: false, plain: true, premium: true });
   });
 
   it.each([

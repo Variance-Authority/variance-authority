@@ -121,6 +121,15 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright run that reached part of a spec'
     expect(await held(part, SERIAL)).toEqual({ whole: false, enters: EVERYTHING.enters });
   }, 180_000);
 
+  it('keeps what a spec of the additive helper entered when `--project` left a project out and another spec has cases', async () => {
+    const env = { FIXTURE_PROJECTS: '1' };
+    const all = await run(['direct.spec.ts', 'narrow.spec.ts'], { env, project: PROJECT });
+    expect(await held(all, DIRECT)).toEqual({ whole: true, enters: EVERYTHING.enters });
+
+    const part = await run(['direct.spec.ts', '--project', 'desktop'], { recorded: all.coverageFile, env, project: PROJECT });
+    expect(await held(part, DIRECT)).toEqual({ whole: false, enters: EVERYTHING.enters });
+  }, 180_000);
+
   it('counts a spec the additive helper records the same way', async () => {
     const all = await run(['direct.spec.ts'], { project: PROJECT });
     expect(await held(all, DIRECT)).toEqual({ whole: true, enters: EVERYTHING.enters });
