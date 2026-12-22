@@ -19,6 +19,17 @@ export interface LineRange {
   readonly added?: string;
 }
 
+/** Ranges in order, those that overlap or touch made one. */
+export function merged(ranges: readonly LineRange[]): readonly LineRange[] {
+  const out: { start: number; end: number }[] = [];
+  for (const range of [...ranges].sort((one, other) => one.start - other.start || one.end - other.end)) {
+    const last = out.at(-1);
+    if (last !== undefined && range.start <= last.end + 1) last.end = Math.max(last.end, range.end);
+    else out.push({ ...range });
+  }
+  return out;
+}
+
 /** The lines either side of a gap opened after `line`: the first line alone when no line stands above it. */
 export const gapAfter = (line: number): LineRange => ({ start: Math.max(line, 1), end: Math.max(line + 1, 1) });
 

@@ -99,3 +99,26 @@ fn an_edit_that_changed_nothing_leaves_every_line() {
     assert_eq!(LineMap::UNCHANGED.place(4, 9), Some((4, 9, false)));
     assert_eq!(LineMap::UNCHANGED.back(7), Some(7));
 }
+
+#[test]
+fn says_one_hunk_wrote_a_range_only_when_it_wrote_every_line_of_it() {
+    for seed in 0..2000 {
+        let Text { was, hunks, .. } = text(seed);
+        let map: LineMap = hunks.iter().copied().collect();
+        for start in 1..=was.len() {
+            for end in start..=was.len() {
+                // An unchanged line stands between any two hunks, so a range with none is one hunk's.
+                assert_eq!(map.wrote(start as i64, end as i64), was[start - 1..end].iter().all(Option::is_none), "seed {seed}, {start}..={end} over {hunks:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn names_the_gap_each_removal_in_a_range_left() {
+    let hunk = |old_start, old_count, new_start, new_count| Hunk { old_start, old_count, new_start, new_count };
+    let map: LineMap = [hunk(3, 2, 2, 0), hunk(8, 1, 6, 1), hunk(12, 0, 11, 2), hunk(15, 1, 15, 0)].into_iter().collect();
+    assert_eq!(map.gaps(1, 20), [2, 15]);
+    assert_eq!(map.gaps(4, 4), [2]);
+    assert!(map.gaps(5, 14).is_empty());
+}

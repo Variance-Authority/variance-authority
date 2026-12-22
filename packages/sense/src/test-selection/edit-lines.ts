@@ -20,6 +20,10 @@ export interface EditLines {
   place(range: HeldLines): PlacedLines | undefined;
   /** The old line a new one was, or absent when the edit wrote it. */
   back(line: number): number | undefined;
+  /** Whether one hunk wrote every line of a new range. */
+  wrote(range: HeldLines): boolean;
+  /** The new line each hunk that only removed, among an old range, left its gap after. */
+  gaps(range: HeldLines): readonly number[];
   /** Whether a hunk of another edit to the same new text shares a line with one of this edit's. A pure removal has no line, so its position meets what touches it. */
   meets(hunk: Hunk): boolean;
 }
@@ -48,6 +52,8 @@ function over(map: NativeEditLinesHeld): EditLines {
       return placed === null ? undefined : { lines: { startLine: placed.startLine, endLine: placed.endLine }, moved: placed.moved };
     },
     back: (line) => map.back(line) ?? undefined,
+    wrote: ({ startLine, endLine }) => map.wrote(startLine, endLine),
+    gaps: ({ startLine, endLine }) => map.gaps(startLine, endLine),
     meets: (hunk) => map.meets(hunk),
   };
 }

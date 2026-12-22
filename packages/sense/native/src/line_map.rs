@@ -81,6 +81,20 @@ impl LineMap {
         (!wrote).then(|| line - self.shift(before))
     }
 
+    /// Whether one hunk wrote every one of the new lines `start..=end`.
+    pub fn wrote(&self, start: i64, end: i64) -> bool {
+        let at = self.hunks.partition_point(|(hunk, _)| hunk.span().1 < end);
+        self.hunks.get(at).is_some_and(|(hunk, _)| hunk.span().0 < start && end <= hunk.span().1)
+    }
+
+    /// The new line each hunk that only removed, among the old lines
+    /// `start..=end`, left its gap after.
+    pub fn gaps(&self, start: i64, end: i64) -> Vec<i64> {
+        let from = self.hunks.partition_point(|(hunk, _)| hunk.old_last() < start);
+        let met = self.hunks[from..].iter().take_while(|(hunk, _)| hunk.old_start <= end);
+        met.filter(|(hunk, _)| hunk.new_count == 0).map(|(hunk, _)| hunk.new_start).collect()
+    }
+
     /// Whether a hunk of another edit to the same new text shares a line with
     /// one of these. A pure removal has no line, so its position meets what
     /// touches it.
@@ -91,6 +105,23 @@ impl LineMap {
             let gap = hunk.new_count == 0 || other.new_count == 0;
             gap || (span.0 < end && start < span.1)
         })
+    }
+}
+
+/// The map of one file's `git diff -U0`. A header that does not read is skipped.
+impl From<&str> for LineMap {
+    fn from(diff: &str) -> Self {
+        let side = |part: Option<&str>| -> Option<(i64, i64)> {
+            let part = part?.get(1..)?;
+            let (from, count) = part.split_once(',').unwrap_or((part, "1"));
+            Some((from.parse().ok()?, count.parse().ok()?))
+        };
+        let hunk = |header: &str| -> Option<Hunk> {
+            let mut parts = header.split(' ').skip(1);
+            let ((old_start, old_count), (new_start, new_count)) = (side(parts.next())?, side(parts.next())?);
+            Some(Hunk { old_start, old_count, new_start, new_count })
+        };
+        diff.lines().filter(|text| text.starts_with("@@ ")).filter_map(hunk).collect()
     }
 }
 

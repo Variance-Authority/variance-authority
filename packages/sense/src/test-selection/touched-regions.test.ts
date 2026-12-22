@@ -32,4 +32,29 @@ describe('the regions a change lands in', () => {
   it('names nothing when no line changed', () => {
     expect(touchedRegions(REGIONS, []).size).toBe(0);
   });
+
+  it('names every function of a line that several share, but not the one around them', () => {
+    const [one, other] = [region('function', 'outer/a', 6, 6), region('function', 'outer/b', 6, 6)];
+    expect([...touchedRegions([file, outer, one, other], [{ start: 6, end: 6 }])]).toEqual([one, other]);
+  });
+
+  // Reads of a region's lines, counted and not timed, so a busy machine cannot turn it red.
+  const reads = (count: number, linesOf: (at: number) => readonly [number, number], nameOf: (at: number) => string): number => {
+    let read = 0;
+    const counted = Array.from({ length: count }, (_, at): CoveringRegion => ({
+      ...region('function', nameOf(at), 0, 0), address: `src/total.ts\0${at}`, get startLine() { read += 1; return linesOf(at)[0]; }, get endLine() { read += 1; return linesOf(at)[1]; },
+    }));
+    touchedRegions([region('module', 'src/total.ts', 1, count * 2), ...counted], [{ start: 1, end: count * 2 }]);
+    return read;
+  };
+
+  it.each([
+    ['share one line', () => [1, 1], (at: number) => `f${at}`],
+    ['share one line and one name', () => [1, 1], () => 'map.arg0'],
+    ['stand side by side', (at: number) => [at + 1, at + 1], () => 'map.arg0'],
+    ['stand inside one function', (at: number) => at === 0 ? [1, 10_000] : [at + 1, at + 1], (at: number) => at === 0 ? 'outer' : `outer/f${at}`],
+  ] as const)('reads each region about as often in a file eight times the size, when its functions %s', (_, linesOf, nameOf) => {
+    // Sorting alone reads up to twice as often a region at this size; a scan of every region for each reads eight times.
+    expect(reads(1600, linesOf, nameOf) / reads(200, linesOf, nameOf)).toBeLessThan(16);
+  });
 });

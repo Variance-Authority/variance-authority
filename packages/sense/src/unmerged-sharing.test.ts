@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { meeting, merged, sharingOf, together, type UnmergedPlace } from './unmerged-sharing.js';
+import { merged } from './test-selection/diff-lines.js';
+import { meeting, sharingOf, together, type UnmergedPlace } from './unmerged-sharing.js';
 
 const place: UnmergedPlace = { kind: 'branch', ref: 'origin/seven', branch: 'seven' };
 const at = (start: number, end = start) => ({ start, end });

@@ -58,6 +58,18 @@ impl EditLines {
         self.map.back(line)
     }
 
+    /// Whether one hunk wrote every one of the new lines `start_line..=end_line`.
+    #[napi]
+    pub fn wrote(&self, start_line: i64, end_line: i64) -> bool {
+        self.map.wrote(start_line, end_line)
+    }
+
+    /// The new line each hunk that only removed, among the old lines `start_line..=end_line`, left its gap after.
+    #[napi]
+    pub fn gaps(&self, start_line: i64, end_line: i64) -> Vec<i64> {
+        self.map.gaps(start_line, end_line)
+    }
+
     /// Whether another edit's hunk to the same new text shares a line with one of this edit's.
     #[napi]
     pub fn meets(&self, hunk: EditHunk) -> bool {

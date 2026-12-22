@@ -23,7 +23,6 @@ import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { gapAfter, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
 import { editLines } from './test-selection/edit-lines.js';
-import { firstAt } from './test-selection/first-at.js';
 import { changeInRecord, changeReadOf, type ChangeRead, type Hunk } from './test-selection/placed.js';
 import { editsWithin, gitDirectoryOf, pushedCopies, remoteBranches, worktreeMoved } from './active-work.js';
 import { readChangeNames, type ChangeNamed } from './unmerged-reads.js';
@@ -212,19 +211,11 @@ function plannedAt(planned: readonly PlannedPlace[], mine: AskedChange): Readonl
     if (lines === undefined) continue;
     const back = backs.get(file) ?? inverse(mine.hunks.get(file) ?? []);
     backs.set(file, back);
-    const placed = editLines(back).place({ startLine: lines.start, endLine: lines.end });
+    const [edit, held] = [editLines(back), { startLine: lines.start, endLine: lines.end }];
+    const placed = edit.place(held);
     if (placed !== undefined) ranges.push({ start: placed.lines.startLine, end: placed.lines.endLine });
-    ranges.push(...written(back, lines));
-  }
-  return out;
-}
-
-/** Where in the base a change inserted the lines of `range`: after the line its insertion follows. */
-function written(back: readonly Hunk[], range: LineRange): readonly LineRange[] {
-  const out: LineRange[] = [];
-  // Git lists hunks in order, so those on the range stand together.
-  for (let at = firstAt(back.length, (hunk) => back[hunk]!.oldStart + back[hunk]!.oldCount - 1 >= range.start); at < back.length && back[at]!.oldStart <= range.end; at += 1) {
-    if (back[at]!.newCount === 0) out.push(gapAfter(back[at]!.newStart));
+    // Read back, an insertion is a removal: it stands after the base line it follows.
+    ranges.push(...edit.gaps(held).map(gapAfter));
   }
   return out;
 }
