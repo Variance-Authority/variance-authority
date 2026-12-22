@@ -45,8 +45,10 @@ fn a_negated_class_gives_a_character_it_does_not_list() {
 
 #[test]
 fn a_pattern_a_short_string_can_hold_for_seconds_is_not_replayed() {
-    for source in ["/^(a+)+$/", "/^(?:a|a)*b$/", "/(a?){20}$/", r"/(a)\1/", "/(?<name>a)\\k<name>/", "/(?=a)b/", "/(?<!a)b/", "/a/g", "/a/y", "/(?i:a)b?/", "/^a*b*c*d*e*$/"] {
+    for source in ["/^(a+)+$/", "/^(?:a|a)*b$/", "/(a?){20}$/", r"/(a)\1/", "/(?<name>a)\\k<name>/", "/(?=a)b/", "/(?<!a)b/", "/a/g", "/a/y", "/(?i:a)b?/", "/^a*b*c*d*e*$/", "/^(?:(?:a?){4}){4}(?:(?:a?){4}){4}(?:(?:a?){4}){4}$/"] {
         assert_eq!(read(source), None, "{source}");
     }
-    assert!(read(r"/^(\d{1,3}\.){3}\d{1,3}$/").is_some());
+    for source in [r"/^(\d{1,3}\.){3}\d{1,3}$/", "/^(?:a|b){5}$/", "/^a*b*c*$/"] {
+        assert!(read(source).is_some(), "{source}");
+    }
 }

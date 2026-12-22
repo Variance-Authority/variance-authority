@@ -5,8 +5,8 @@
 //!
 //! The reader replays a pattern on what the cases handed, so one a short string
 //! can hold for seconds is none of its business: a pattern with lookaround, a
-//! back reference, a sticky or global flag, or a choice inside a repetition is
-//! not cut and not replayed.
+//! back reference, a sticky or global flag, or too many ways through it is not
+//! cut and not replayed.
 
 use napi_derive::napi;
 use oxc_allocator::Allocator;
@@ -40,11 +40,11 @@ pub struct TestPattern {
     pub parts: Vec<PatternPart>,
 }
 
-/// The most times a repeated body holding a choice of its own may repeat and still be replayed.
-const REPEATS: u64 = 4;
+/// How long a string a pattern is tried on: what a story notes of a value, and no more.
+const LONG: u32 = 40;
 
-/// The most open repetitions one way through a pattern may pass: each multiplies the steps a failing string takes.
-const OPEN: usize = 4;
+/// The most ways through a pattern a failing string may try and still be quick: three open repetitions in a row.
+const WAYS: u64 = 100_000;
 
 /// The parts of `literal`, or none where it is not replayed.
 pub(crate) fn pattern(literal: &RegExpLiteral) -> Option<TestPattern> {
@@ -55,7 +55,7 @@ pub(crate) fn pattern(literal: &RegExpLiteral) -> Option<TestPattern> {
     let flags = literal.regex.flags.to_string();
     let allocator = Allocator::default();
     let parsed = LiteralParser::new(&allocator, source, Some(&flags), Options::default()).parse().ok()?;
-    if open(&parsed.body) > OPEN || !parsed.body.body.iter().all(|one| replayable(one, false)) {
+    if ways(&parsed.body).is_none_or(|ways| ways > WAYS) {
         return None;
     }
     let mut cuts = Cuts { source, whole: &parsed.body, parts: Vec::new() };
@@ -64,46 +64,29 @@ pub(crate) fn pattern(literal: &RegExpLiteral) -> Option<TestPattern> {
     Some(TestPattern { source: source.to_owned(), flags, sample: shortest(&parsed.body, None), parts })
 }
 
-/// Whether trying the terms on a short string is quick: `repeated` inside a body that may run many times.
-fn replayable(alternative: &Alternative, repeated: bool) -> bool {
-    alternative.body.iter().all(|term| match term {
-        Term::LookAroundAssertion(_) | Term::IndexedReference(_) | Term::NamedReference(_) => false,
-        Term::CapturingGroup(it) => chosen(&it.body, repeated),
+/// How many ways there are through a pattern, at most, for a string [`LONG`] long; none where it holds what is not counted.
+fn ways(it: &Disjunction) -> Option<u64> {
+    it.body.iter().try_fold(0, |sum: u64, one| Some(sum.saturating_add(through(one)?)))
+}
+
+fn through(it: &Alternative) -> Option<u64> {
+    it.body.iter().try_fold(1, |product: u64, term| Some(product.saturating_mul(of(term)?)))
+}
+
+fn of(term: &Term) -> Option<u64> {
+    match term {
+        Term::LookAroundAssertion(_) | Term::IndexedReference(_) | Term::NamedReference(_) => None,
+        Term::CapturingGroup(it) => ways(&it.body),
         // Not every engine that replays the pattern reads a group's own flags.
-        Term::IgnoreGroup(it) => it.modifiers.is_none() && chosen(&it.body, repeated),
+        Term::IgnoreGroup(it) => it.modifiers.is_none().then(|| ways(&it.body))?,
         Term::Quantifier(it) => {
-            if repeated && it.max != Some(it.min) {
-                return false;
-            }
-            let repeats = repeated || it.max.is_none_or(|max| max > REPEATS);
-            match &it.body {
-                Term::CapturingGroup(group) => chosen(&group.body, repeats),
-                Term::IgnoreGroup(group) => group.modifiers.is_none() && chosen(&group.body, repeats),
-                _ => true,
-            }
+            let one = of(&it.body)?;
+            let least = u32::try_from(it.min).map_or(LONG, |min| min.min(LONG));
+            let most = it.max.and_then(|max| u32::try_from(max).ok()).map_or(LONG, |max| max.min(LONG));
+            Some((least..=most).fold(0, |sum: u64, times| sum.saturating_add(one.saturating_pow(times))))
         }
-        _ => true,
-    })
-}
-
-fn chosen(body: &Disjunction, repeated: bool) -> bool {
-    !(repeated && body.body.len() > 1) && body.body.iter().all(|one| replayable(one, repeated))
-}
-
-/// The most open repetitions one way through passes.
-fn open(it: &Disjunction) -> usize {
-    let of = |term: &Term| match term {
-        Term::CapturingGroup(it) => open(&it.body),
-        Term::IgnoreGroup(it) => open(&it.body),
-        Term::Quantifier(it) if it.max.is_none_or(|max| max > REPEATS) => 1,
-        Term::Quantifier(it) => match &it.body {
-            Term::CapturingGroup(group) => open(&group.body) * it.max.unwrap_or(1) as usize,
-            Term::IgnoreGroup(group) => open(&group.body) * it.max.unwrap_or(1) as usize,
-            _ => 0,
-        },
-        _ => 0,
-    };
-    it.body.iter().map(|one| one.body.iter().map(of).sum()).max().unwrap_or(0)
+        _ => Some(1),
+    }
 }
 
 struct Cuts<'s, 'p, 'a> {

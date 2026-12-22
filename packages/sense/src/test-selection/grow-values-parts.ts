@@ -71,7 +71,13 @@ export interface UnneededParts {
 
 /** A value, or the name of the error its steps threw. */
 type Arrived = { readonly value: unknown } | { readonly threw: string };
-type Asked = (value: unknown) => boolean;
+/** `undefined` where the start of a string cut short does not settle the answer. */
+type Asked = (value: unknown) => boolean | undefined;
+
+/** A string a note cuts short: it starts with `start`, and what follows is not known. */
+class Cut {
+  constructor(readonly start: string) {}
+}
 
 /** The rows of each test in `tests`, in line order, on the values `handed` notes of its name. */
 export function partsOf(parameters: readonly string[], tests: readonly ParameterTest[], handed: readonly HandedNotes[]): readonly UnneededParts[] {
@@ -118,8 +124,9 @@ export function partsOf(parameters: readonly string[], tests: readonly Parameter
 }
 
 /**
- * The distinct values the notes show whole of a name, and how many notes show it cut short, ambiguously, as a
- * reference or not at all. A path below `undefined` or `null` is none of these: no value was there to note.
+ * The distinct values the notes show of a name, and how many notes do not show it whole: a string cut short or with
+ * an ambiguous spelling is a value known by its start, a reference or a name left out is none. A path below
+ * `undefined` or `null` is not counted: no value was there to note.
  */
 function readable(name: string, noted: readonly ReadonlyMap<string, string>[]): { readonly values: readonly unknown[]; readonly unreadable: number } {
   const values = new Map<string, unknown>();
@@ -127,11 +134,19 @@ function readable(name: string, noted: readonly ReadonlyMap<string, string>[]): 
   for (const note of noted) {
     const shown = note.get(name), object = note.get(BINDING.exec(name)![0]);
     if (shown === undefined && object !== undefined && THROWS.has(classOf(object))) continue;
-    const read = shown === undefined || ambiguous(shown) ? undefined : valueOf(shown);
-    if (read === undefined || read.partly !== undefined) unreadable += 1;
-    else values.set(shown!, read.value);
+    const read = shown === undefined ? undefined : known(shown);
+    if (read === undefined || read.value instanceof Cut) unreadable += 1;
+    if (read !== undefined) values.set(shown!, read.value);
   }
   return { values: [...values.values()], unreadable };
+}
+
+/** What a note says of a value: all of it, a string's start, or nothing. */
+function known(shown: string): { readonly value: unknown } | undefined {
+  if (ambiguous(shown)) return { value: new Cut(shown.slice(1, shown.search(/\\[nr]/u))) };
+  const { value, partly } = valueOf(shown);
+  if (partly === undefined) return { value };
+  return partly === 'clipped' ? { value: new Cut(value as string) } : undefined;
 }
 
 const SHAPES: Readonly<Record<string, (value: string) => string>> = {
@@ -159,19 +174,46 @@ function arrive(steps: readonly ChainStep[], handed: unknown, without?: string):
 }
 
 function shape({ op, literal }: ChainStep, value: unknown): unknown {
+  if (value instanceof Cut) return shapeCut(op, value.start, literal);
   if (op === 'or') return value || literalOf(literal!);
   if (op === 'coalesce') return value ?? literalOf(literal!);
   if (op === 'first') return (value as string).split(literalOf(literal!) as string)[0];
   return SHAPES[op]!(value as string);
 }
 
+/** What a step makes of a string known by its start: whole where the start holds all the step reads, else a shorter start. */
+function shapeCut(op: string, start: string, literal: ChainStep['literal']): unknown {
+  if (op === 'or' || op === 'coalesce') return new Cut(start);
+  if (op !== 'first') return new Cut(SHAPES[op]!(start));
+  const separator = literalOf(literal!) as string;
+  if (start !== '' && start.includes(separator)) return start.split(separator)[0];
+  // The separator may begin in the start and end after it.
+  return new Cut(start.slice(0, Math.max(0, start.length - separator.length + 1)));
+}
+
 /** The test's own question, of a value its steps have shaped. */
-function question({ kind, members, literal, pattern }: ParameterTest): Asked {
+function question(test: ParameterTest): Asked {
+  const { kind, members, literal, pattern } = test;
+  if (kind === 'matches') return matching(pattern!.source, pattern!.flags);
+  const asks = wholly(test);
+  const texts = (kind === 'member' ? members! : [literal!]).map(literalOf).filter((one): one is string => typeof one === 'string');
+  return (value) => (value instanceof Cut ? startsSay(kind, texts, value.start) : asks(value));
+}
+
+/** The answer the start of a string settles, whatever follows it. */
+function startsSay(kind: string, texts: readonly string[], start: string): boolean | undefined {
+  if (kind === 'startsWith' && start.startsWith(texts[0]!)) return true;
+  if (kind === 'includes' && start.includes(texts[0]!)) return true;
+  if (kind === 'includes' || kind === 'endsWith') return undefined;
+  return texts.some((text) => text.startsWith(start)) ? undefined : false;
+}
+
+/** The question of any kind but a pattern's, of a value known whole. */
+function wholly({ kind, members, literal }: ParameterTest): (value: unknown) => boolean {
   if (kind === 'member') {
     const listed = new Set(members!.map(literalOf));
     return (value) => listed.has(value);
   }
-  if (kind === 'matches') return matching(pattern!.source, pattern!.flags);
   const against = literalOf(literal!) as string;
   if (kind === 'startsWith') return (value) => (value as string).startsWith(against);
   if (kind === 'endsWith') return (value) => (value as string).endsWith(against);
@@ -191,11 +233,11 @@ function builds({ pattern }: ParameterTest): boolean {
 
 function matching(source: string, flags: string): Asked {
   const pattern = new RegExp(source, flags);
-  return (value) => pattern.test(value as string);
+  return (value) => (value instanceof Cut ? undefined : pattern.test(value as string));
 }
 
-/** What the test comes to: its answer, or the name of the error it or a step before it throws. */
-function answer(asked: Asked, arrived: Arrived): boolean | string {
+/** What the test comes to: its answer, `undefined` where a value cut short leaves it open, or the name of the error it or a step before it throws. */
+function answer(asked: Asked, arrived: Arrived): boolean | string | undefined {
   if ('threw' in arrived) return arrived.threw;
   try {
     return asked(arrived.value);
@@ -211,8 +253,11 @@ const cased = (text: string): readonly string[] => [text, text.toLowerCase(), te
 function unneededMembers(test: ParameterTest, arrived: readonly Arrived[]): readonly { spelled: string; input: unknown }[] {
   if (test.kind !== 'member') return [];
   const members = test.members!.map(literalOf);
-  const seen = new Set(arrived.flatMap((one) => ('threw' in one ? [] : [one.value])));
-  return [...new Set(members)].filter((member) => !seen.has(member)).flatMap((member) => {
+  const seen = arrived.flatMap((one) => ('threw' in one ? [] : [one.value]));
+  const held = new Set(seen);
+  const starts = seen.flatMap((one) => (one instanceof Cut ? [one.start] : []));
+  const needed = (member: unknown): boolean => held.has(member) || (typeof member === 'string' && starts.some((start) => member.startsWith(start)));
+  return [...new Set(members)].filter((member) => !needed(member)).flatMap((member) => {
     const inputs = (typeof member === 'string' ? cased(member) : [member]).filter((one) => {
       const reached = arrive(test.steps, one);
       return !('threw' in reached) && new Set([reached.value]).has(member);
@@ -237,7 +282,7 @@ function unneededPieces(test: ParameterTest, arrived: readonly Arrived[]): reado
     }
     const without = matching(part.without, flags);
     const input = part.sample;
-    if (input == null || arrived.some((one, at) => answer(without, one) !== answers[at])) return [];
+    if (input == null || arrived.some((one, at) => answers[at] === undefined || answer(without, one) !== answers[at])) return [];
     const reached = arrive(test.steps, input);
     if (answer(whole, reached) === answer(without, reached)) return [];
     told.add(index);
@@ -248,7 +293,10 @@ function unneededPieces(test: ParameterTest, arrived: readonly Arrived[]): reado
 /** An input `tests` answer otherwise without the step at `at`, where they answer every noted value the same. */
 function unneededStep(at: string, tests: readonly ParameterTest[], inputs: readonly string[], values: readonly unknown[]): string | undefined {
   const asked = tests.map((test) => ({ test, asks: question(test) }));
-  const tells = (value: unknown): boolean => asked.some(({ test, asks }) => answer(asks, arrive(test.steps, value)) !== answer(asks, arrive(test.steps, value, at)));
+  const tells = (value: unknown): boolean => asked.some(({ test, asks }) => {
+    const whole = answer(asks, arrive(test.steps, value));
+    return whole === undefined || whole !== answer(asks, arrive(test.steps, value, at));
+  });
   return values.some(tells) ? undefined : inputs.find(tells);
 }
 
@@ -268,6 +316,8 @@ function literalInputs(tests: readonly ParameterTest[]): readonly string[] {
 function secondYes(test: ParameterTest, arrived: readonly Arrived[]): string | undefined {
   if (test.kind === 'member' || test.kind === 'equals') return undefined;
   const asks = question(test);
+  // A value cut short that may have said yes may be a second one.
+  if (arrived.some((one) => 'value' in one && one.value instanceof Cut && answer(asks, one) !== false)) return undefined;
   const said = new Set(arrived.flatMap((one) => ('threw' in one || answer(asks, one) !== true ? [] : [one.value])));
   if (said.size !== 1) return undefined;
   const literal = test.kind === 'matches' ? test.pattern!.sample ?? undefined : literalOf(test.literal!) as string;

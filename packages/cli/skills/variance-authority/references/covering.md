@@ -789,8 +789,9 @@ line 78, contentType.startsWith("text/"): every yes came from one value, so no c
 - A part no computed input tells apart gets no row: it may be redundant.
 - A string method whose result the function also uses outside these tests gets
   no row.
-- A note cut short is not replayed, nor is a string with a line break in it. The
-  row counts each as not read whole.
+- A note cut short, or of a string with a line break in it, is asked only what
+  its start settles. A row it might refute is withheld, and the others count it
+  as not read whole.
 
 A row says that no noted value makes this one test answer differently without
 the part. Another test that shares the list or the pattern may still need it,
@@ -800,8 +801,12 @@ a test, and assert the result the requirement names.
 
 No row is given for a pattern, a prefix, a suffix or a substring that no noted
 value matched, for a list or pattern the module does not spell out, or for a
-pattern that cannot be replayed safely: one with a lookaround, a back reference,
-flags inside a group, or more than four open repetitions in a row.
+member such as `o.kind` that no guard of the function tests, since no story
+notes it. A pattern is not replayed when it holds a lookaround, a back
+reference or flags inside a group, when it is global or sticky, or when a string
+that fails it can be tried in too many ways, as with `(a+)+` or four open
+repetitions in a row. A value changed in place before the test, by a call,
+`Object.assign` or an alias, is replayed as it was handed.
 
 Then the function's calls are read as states. A call is one `handed` note, and
 its state is where each guard, in line order, would send what it was handed: `truthy`

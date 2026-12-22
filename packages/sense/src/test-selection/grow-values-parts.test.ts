@@ -16,6 +16,9 @@ function rows(source: string, ...shown: readonly string[]): readonly UnneededPar
   return partsOf(own.parameters, own.tests, shown.map((one, at) => ({ case: `case ${at}`, notes: [`handed kind=${one}`, 'returned true'] })));
 }
 
+/** A string that starts with `start`, as a note cuts it short. */
+const clipped = (start: string): string => `'${start.padEnd(39, 'a')}…'`;
+
 const fn = (body: string): string => `export function read(kind) {\n  ${body}\n}\n`;
 
 describe('the parts of a test no handed value needed', () => {
@@ -62,11 +65,32 @@ describe('the parts of a test no handed value needed', () => {
 
   it('counts a value the note cuts short, holds as a reference or leaves out as unreadable, and asks the others', () => {
     const source = fn('return ["a", "b"].includes(kind);');
-    const clipped = `'${'a'.repeat(39)}…'`;
-    expect(rows(source, clipped, 'ref1 Object')).toEqual([]);
-    expect(rows(source, clipped, 'ref1 Object', "'a'")).toEqual([
+    expect(rows(source, 'ref1 Object')).toEqual([]);
+    expect(rows(source, clipped('a'), 'ref1 Object', "'a'")).toEqual([
       { name: 'kind', line: 2, spelled: '["a", "b"].includes(kind)', unneeded: ["'b'"], computed: ["'b'"], unreadable: 2 },
     ]);
+  });
+
+  it('says nothing of a prefix a value cut short may be a second yes of', () => {
+    const source = fn('return kind.startsWith("https://");');
+    expect(rows(source, "'https://a'", clipped('https://b'))).toEqual([]);
+    expect(rows(source, "'https://a'", clipped('http://b'))).toMatchObject([{ secondYes: "'https://x'", unreadable: 1 }]);
+    expect(rows(fn(`return kind.startsWith("https://${'a'.repeat(40)}");`), `'https://${'a'.repeat(41)}'`, clipped('https://'))).toEqual([]);
+    for (const test of ['kind.endsWith(".ts")', '/[.]ts$/.test(kind)', 'kind.includes(".ts")']) expect(rows(fn(`return ${test};`), "'a.ts'", clipped('b'))).toEqual([]);
+  });
+
+  it('says nothing of a member, a piece or a step a value cut short may need', () => {
+    const long = `multipart/${'a'.repeat(40)}`;
+    expect(rows(fn(`return ["a", "${long}"].includes(kind);`), "'a'", clipped('multipart/'))).toEqual([]);
+    expect(rows(fn('return /^a(?:b)?/.test(kind);'), "'a'", clipped('ab'))).toEqual([]);
+    expect(rows(fn('return kind.trim() === "a";'), "'a'", clipped(' '.repeat(39)))).toEqual([]);
+    expect(rows(fn('return ["a", "form"].includes(kind.split(";").shift());'), "'a'", clipped('form; b'))).toEqual([]);
+  });
+
+  it('asks a value cut short what its start settles', () => {
+    expect(rows(fn('return ["a", "form"].includes(kind.split(";").shift());'), "'a;'", clipped('text; b'))).toMatchObject([{ unneeded: ["'form'"], unreadable: 1 }]);
+    expect(rows(fn('return ["A", "B"].includes(kind.toUpperCase());'), "'a'", clipped('a'))).toMatchObject([{ unneeded: ["'B'"], unreadable: 1 }]);
+    expect(rows(fn('return (kind || "a").trim() === "a";'), "'a'", clipped('b'))).toMatchObject([{ unneeded: ['.trim()'], unreadable: 1 }]);
   });
 
   it('counts a string whose spelling merges a line break and backslash text as unreadable', () => {

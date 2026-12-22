@@ -21,11 +21,12 @@ use oxc_syntax::operator::{BinaryOperator, LogicalOperator};
 use oxc_syntax::reference::ReferenceId;
 use oxc_syntax::symbol::SymbolId;
 
-use variance_sense_instrument::native::{bare, method_of, path_of, spelled_literal};
+use variance_sense_instrument::native::{bare, method_of, path_of, spelled_literal, symbol_of};
 
 use crate::read::Lines;
-use crate::region_effects::exported_symbols;
+use crate::region_effects::{exported_symbols, global_of};
 use crate::region_pattern::{pattern, TestPattern};
+use crate::route_declarations::constant_of;
 
 /// What shapes a value before a test reads it.
 #[napi(object)]
@@ -134,25 +135,6 @@ struct Reader<'s, 'p, 'a> {
 }
 
 impl<'a> Reader<'_, '_, 'a> {
-    fn symbol(&self, it: &IdentifierReference) -> Option<SymbolId> {
-        it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())
-    }
-
-    fn global(&self, expression: &Expression, name: &str) -> bool {
-        matches!(bare(expression), Expression::Identifier(it) if it.name == name && self.symbol(it).is_none())
-    }
-
-    /// What a constant bound to one name was initialised with.
-    fn constant(&self, symbol: SymbolId) -> Option<&'a Expression<'a>> {
-        if !self.scoping.symbol_flags(symbol).is_const_variable() {
-            return None;
-        }
-        match self.semantic.nodes().kind(self.scoping.symbol_declaration(symbol)) {
-            AstKind::VariableDeclarator(it) if it.id.is_binding_identifier() => it.init.as_ref(),
-            _ => None,
-        }
-    }
-
     fn string(&self, expression: &Expression) -> Option<String> {
         spelled_literal(self.scoping, expression).filter(|literal| literal.starts_with('"'))
     }
@@ -186,11 +168,11 @@ impl<'a> Reader<'_, '_, 'a> {
         let after = |from: &Expression| Span::new(from.span().end, expression.span().end);
         match expression {
             Expression::Identifier(it) => {
-                let symbol = self.symbol(it)?;
+                let symbol = symbol_of(self.scoping, it)?;
                 if let Some((symbol, path)) = (self.root)(symbol) {
                     return Some(Chain::of(symbol, path));
                 }
-                let mut chain = self.chain(self.constant(symbol).filter(|_| hops > 0)?, Some(symbol), hops - 1)?;
+                let mut chain = self.chain(constant_of(self.semantic, symbol).filter(|_| hops > 0)?, Some(symbol), hops - 1)?;
                 chain.through.push((symbol, chain.steps.len()));
                 chain.reads.push((it.reference_id.get()?, into));
                 Some(chain)
@@ -213,7 +195,7 @@ impl<'a> Reader<'_, '_, 'a> {
                 // A path below a parameter, and no deeper: the story names one level.
                 let (object, path) = path_of(expression)?;
                 match bare(object) {
-                    Expression::Identifier(it) => match (self.root)(self.symbol(it)?)? {
+                    Expression::Identifier(it) => match (self.root)(symbol_of(self.scoping, it)?)? {
                         (symbol, None) => Some(Chain::of(symbol, Some(path))),
                         _ => None,
                     },
@@ -245,29 +227,26 @@ impl<'a> Reader<'_, '_, 'a> {
 
     /// The expression a name of a fixed list or pattern stands for: itself, or the initialiser of a constant that is
     /// only ever asked, so nothing adds to it or hands it out.
-    fn fixed<'e>(&self, expression: &'e Expression<'a>) -> Option<&'e Expression<'a>>
-    where
-        'a: 'e,
-    {
+    fn fixed<'e>(&'e self, expression: &'e Expression<'a>) -> Option<&'e Expression<'a>> {
         let Expression::Identifier(it) = bare(expression) else { return Some(bare(expression)) };
-        let symbol = self.symbol(it).filter(|symbol| !self.exported.contains(symbol))?;
+        let symbol = symbol_of(self.scoping, it).filter(|symbol| !self.exported.contains(symbol))?;
         let nodes = self.semantic.nodes();
         let asked = self.scoping.get_resolved_references(symbol).all(|reference| {
             matches!(nodes.parent_kind(reference.node_id()), AstKind::StaticMemberExpression(member)
                 if matches!(member.property.name.as_str(), "has" | "includes" | "test" | "size"))
         });
-        self.constant(symbol).filter(|_| asked).map(bare)
+        constant_of(self.semantic, symbol).filter(|_| asked).map(bare)
     }
 
     /// A list's members, where each is a literal.
     fn members(&self, list: &Expression<'a>, set: bool) -> Option<Vec<String>> {
         match list {
-            Expression::NewExpression(it) if set && self.global(&it.callee, "Set") => match it.arguments.as_slice() {
+            Expression::NewExpression(it) if set && global_of(self.scoping, &it.callee) == Some("Set") => match it.arguments.as_slice() {
                 [one] => self.members(bare(one.as_expression()?), false),
                 _ => None,
             },
             Expression::CallExpression(it) => match (called(it)?, it.arguments.as_slice()) {
-                ((object, "freeze"), [one]) if self.global(object, "Object") => self.members(bare(one.as_expression()?), set),
+                ((object, "freeze"), [one]) if global_of(self.scoping, object) == Some("Object") => self.members(bare(one.as_expression()?), set),
                 _ => None,
             },
             Expression::ArrayExpression(it) if !set => {

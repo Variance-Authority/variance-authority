@@ -54,7 +54,7 @@ use oxc_span::{GetSpan, Span};
 use oxc_syntax::symbol::SymbolId;
 use oxc_ast_visit::walk;
 use oxc_syntax::scope::ScopeFlags;
-use variance_sense_instrument::native::{bare, bounded, member_path, noted, parameters, spelled_literal, Block, Kind, Noted, Passes, Sites, Subject, Tests, Unprobed};
+use variance_sense_instrument::native::{bare, bounded, member_path, noted, parameters, spelled_literal, symbol_of, Block, Kind, Noted, Passes, Sites, Subject, Tests, Unprobed};
 
 use crate::read::Lines;
 use crate::block_owner::innermost_function;
@@ -320,7 +320,7 @@ impl Guards<'_> {
 
     fn symbol(&self, expression: &Expression) -> Option<SymbolId> {
         let Expression::Identifier(it) = bare(expression) else { return None };
-        it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())
+        symbol_of(self.scoping, it)
     }
 
     /// A parameter's length ordered against what no literal spells, as `index >= second.length - 1`: [`bounded`].

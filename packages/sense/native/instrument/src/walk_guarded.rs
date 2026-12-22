@@ -70,8 +70,6 @@ pub trait Tests<'a> {
     /// One test: of `object`'s `subject`, as `test` (`truthy`, `nullish`, `compare`, `member`), with a comparison's
     /// operator read with the subject on its left and what it compares with.
     fn tested(&mut self, object: &Expression<'a>, subject: Subject, test: &'static str, operator: Option<&'static str>, with: Option<&Expression<'a>>, at: u32);
-    /// What a call asks a list or a pattern for, as `o.kind` in `KINDS.includes(o.kind)`.
-    fn asked(&mut self, _value: &Expression<'a>) {}
     /// A local declared to hold `object`'s `path`, as `const ctor = o.constructor`.
     fn holds(&mut self, _local: &BindingIdentifier<'a>, _object: &Expression<'a>, _path: String) {}
     /// A destructuring default of `object`'s `path`, starting at `at`: a test of it `=== undefined`.
@@ -329,10 +327,6 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
         if let Some((object, method)) = method_of(&it.callee) {
             if MUTATING.contains(&method) || REORDERING.contains(&method) {
                 self.tests.mutating_call(object, MUTATING.contains(&method));
-            }
-            let named = matches!(bare(object), Expression::Identifier(_) | Expression::ArrayExpression(_) | Expression::RegExpLiteral(_));
-            if let ("has" | "includes" | "test", true, [one]) = (method, named, it.arguments.as_slice()) {
-                one.as_expression().into_iter().for_each(|value| self.tests.asked(value));
             }
         }
         walk::walk_call_expression(self, it);

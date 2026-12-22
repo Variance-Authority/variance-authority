@@ -40,7 +40,7 @@ use oxc_semantic::{AstNodes, NodeId, Scoping, Semantic, SemanticBuilder};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::scope::ScopeFlags;
 use oxc_syntax::symbol::{SymbolFlags, SymbolId};
-use variance_sense_instrument::native::{cut, dialect, Block, Kind, LeftOut, Utf16};
+use variance_sense_instrument::native::{cut, dialect, symbol_of, Block, Kind, LeftOut, Utf16};
 
 use crate::block_owner::innermost_function;
 
@@ -263,24 +263,20 @@ struct Sites<'s, 'a> {
     returning: HashSet<u32>,
 }
 
-impl Sites<'_, '_> {
-    /// Whether `it` resolves to no binding: the global of its name.
-    fn unbound(&self, it: &IdentifierReference) -> bool {
-        it.reference_id.get().is_none_or(|id| self.scoping.get_reference(id).symbol_id().is_none())
-    }
-
-    /// The global an expression names: `name`, or `globalThis.name`, `window.name` or `self.name`, each unbound.
-    fn global<'e>(&self, expression: &'e Expression) -> Option<&'e str> {
-        match expression.get_inner_expression() {
-            Expression::Identifier(it) if self.unbound(it) => Some(it.name.as_str()),
-            Expression::StaticMemberExpression(member) => {
-                let Expression::Identifier(object) = member.object.get_inner_expression() else { return None };
-                (matches!(object.name.as_str(), "globalThis" | "window" | "self") && self.unbound(object)).then(|| member.property.name.as_str())
-            }
-            _ => None,
+/// The global an expression names: `name`, or `globalThis.name`, `window.name` or `self.name`, each resolving to no binding.
+pub(crate) fn global_of<'e>(scoping: &Scoping, expression: &'e Expression) -> Option<&'e str> {
+    let unbound = |it: &IdentifierReference| symbol_of(scoping, it).is_none();
+    match expression.get_inner_expression() {
+        Expression::Identifier(it) if unbound(it) => Some(it.name.as_str()),
+        Expression::StaticMemberExpression(member) => {
+            let Expression::Identifier(object) = member.object.get_inner_expression() else { return None };
+            (matches!(object.name.as_str(), "globalThis" | "window" | "self") && unbound(object)).then(|| member.property.name.as_str())
         }
+        _ => None,
     }
+}
 
+impl Sites<'_, '_> {
     /// Whether `it` names a binding this module declares at its top level: an import is another module's.
     fn module_level(&self, it: &IdentifierReference) -> bool {
         let Some(symbol) = it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id()) else { return false };
@@ -314,7 +310,7 @@ impl Sites<'_, '_> {
 
     /// The direct read a call's callee makes, if it makes one.
     fn direct(&self, callee: &Expression, arguments: usize, new: bool) -> Option<Site> {
-        match self.global(callee) {
+        match global_of(self.scoping, callee) {
             Some("fetch") if !new => return Some(Site::Fetch),
             // `Date()` reads the clock whatever it is given; `new Date(x)` makes a date of `x`.
             Some("Date") if !new || arguments == 0 => return Some(Site::Clock),
@@ -324,7 +320,7 @@ impl Sites<'_, '_> {
         if new {
             return None;
         }
-        match (self.global(&member.object)?, member.property.name.as_str()) {
+        match (global_of(self.scoping, &member.object)?, member.property.name.as_str()) {
             ("Date" | "performance", "now") => Some(Site::Clock),
             ("Math", "random") | ("crypto", "getRandomValues" | "randomUUID") => Some(Site::Random),
             _ => None,

@@ -222,6 +222,17 @@ fn reference<'e, 'a>(value: &'e Expression<'a>) -> Option<(&'e IdentifierReferen
     }
 }
 
+/// What a constant bound to one name is initialised with.
+pub(crate) fn constant_of<'e, 'a>(semantic: &'e Semantic<'a>, symbol: SymbolId) -> Option<&'e Expression<'a>> {
+    if !semantic.scoping().symbol_flags(symbol).is_const_variable() {
+        return None;
+    }
+    match semantic.symbol_declaration(symbol).kind() {
+        AstKind::VariableDeclarator(it) if it.id.is_binding_identifier() => it.init.as_ref(),
+        _ => None,
+    }
+}
+
 /// What a name stands for in the module.
 enum Bound<'e, 'a> {
     Import { specifier: &'a str, name: &'e str },
@@ -265,7 +276,6 @@ impl<'e, 'a> Module<'e, 'a> {
 
     /// What the declaration of `symbol` makes it.
     fn declared_at(&self, symbol: SymbolId) -> Option<Bound<'e, 'a>> {
-        let scoping = self.semantic.scoping();
         let declaration = self.semantic.symbol_declaration(symbol);
         let name = match declaration.kind() {
             AstKind::ImportSpecifier(it) => match &it.imported {
@@ -275,13 +285,7 @@ impl<'e, 'a> Module<'e, 'a> {
             },
             AstKind::ImportDefaultSpecifier(_) => "default",
             AstKind::ImportNamespaceSpecifier(_) => "*",
-            AstKind::VariableDeclarator(it) => {
-                let plain = scoping.symbol_flags(symbol).is_const_variable() && matches!(it.id, BindingPattern::BindingIdentifier(_));
-                return Some(match &it.init {
-                    Some(init) if plain => Bound::Constant(init),
-                    _ => Bound::Variable,
-                });
-            }
+            AstKind::VariableDeclarator(_) => return Some(constant_of(self.semantic, symbol).map_or(Bound::Variable, Bound::Constant)),
             kind @ (AstKind::Function(_) | AstKind::Class(_)) => return Some(Bound::Declared(kind)),
             _ => return None,
         };
