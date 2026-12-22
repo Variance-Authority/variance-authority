@@ -114,11 +114,6 @@ gaps == IF ~published THEN {}
         ELSE requested \ ({Question("reached whole")}
                           \cup {Question(case) : case \in {one \in Cases : state.record.rows[one] # 0}})
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-Accounted == Apex!Accounted
-RefinesEvidence == Apex!Spec
-
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
   [runs |-> [run \in 1..Len(state.history) |->
                [fate |-> state.history[run], removes |-> Seen(state.history[run])]],

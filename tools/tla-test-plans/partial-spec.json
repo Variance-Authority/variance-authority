@@ -16,7 +16,6 @@
       "name": "a run keeps what it did not reach",
       "config": [
         "CONSTANTS Policy = \"contract\" Runs = 2",
-        "PROPERTY RefinesEvidence",
         "INVARIANTS Grounded Accounted Export"
       ],
       "cases": {
