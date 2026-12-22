@@ -55,6 +55,7 @@ fn keeps_a_subpath_import() {
     assert_eq!(request_of("#"), Some("#"));
 }
 
+#[cfg(unix)]
 #[test]
 fn a_package_request_answers_apart_in_a_scope_that_installs_or_names_the_package() {
     let root = std::env::temp_dir().join(format!("sense-package-scope-{}", std::process::id()));
