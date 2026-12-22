@@ -10,7 +10,8 @@ state [`@variance-authority/ioc`](../../packages/ioc) and
 ## The files
 
 ```
-fixture/vitest.config.ts               one worker, isolate: false, and what resets state read from FIXTURE_RESETS
+fixture/vitest.config.ts               one worker, isolate: false, and what resets state read from FIXTURE_RESETS;
+                                       recorded when FIXTURE_RECORD names a file
 fixture/counter.ts                     a `let` and a `Set` no handler resets; logs each evaluation to FIXTURE_LOADS
 fixture/tally.ts                       a `let` its module resets with registerResetHandler
 fixture/reset.setup.ts                 ioc's driver on beforeEach, run again by Vitest for every file
@@ -46,6 +47,9 @@ yarn vitest run --config vitest.integration.config.mts cases/vitest-shared-modul
 - With the isolator rewriting the application modules, every test in both files
   starts from the values each module was loaded with, and the worker still
   evaluates `counter.ts` once.
+- Recorded by `withTestSelection` from
+  [`@variance-authority/sense`](../../packages/sense), the same run gives every
+  test the same values, and the record holds both files.
 - With the isolator, a file collects against its modules as they were loaded,
   though the file before it counted, and each test reads what its enclosing
   `beforeAll` hooks seeded, though the test before it wrote over it: what a
