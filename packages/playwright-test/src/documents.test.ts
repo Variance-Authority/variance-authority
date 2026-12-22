@@ -97,6 +97,21 @@ describe('the `context` fixture', () => {
     expect(installed).toEqual([claimPageSource()]);
   });
 
+  it('hears no context, and hands the test\'s own on as it came, in a run that records nothing', async () => {
+    const heard: unknown[] = [];
+    const playwright = { _instrumentation: { addListener: (listener: unknown) => heard.push(listener), removeListener: () => {} } };
+    const [documents] = varianceDocumentFixtures.varianceDocuments as unknown as [DocumentsFixture];
+    const context = varianceDocumentFixtures.context as unknown as ContextFixture;
+    const own = contextOfOneFrame();
+    const used: BrowserContext[] = [];
+    await documents(
+      { playwright, varianceRecorder: undefined, varianceEvents: {} },
+      (handed) => context({ context: own, varianceDocuments: handed }, async (given) => void used.push(given), testInfo),
+      testInfo,
+    );
+    expect({ heard, installed, own: used[0] === own }).toEqual({ heard: [], installed: [], own: true });
+  });
+
   it('puts one journey on every context of a test before it is handed on, and mints none for a test that opens none', async () => {
     const asked: unknown[][] = [];
     const recorder = {
