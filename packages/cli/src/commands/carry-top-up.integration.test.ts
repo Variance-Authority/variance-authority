@@ -21,7 +21,7 @@ import { git } from './milestone-pin.fixture.js';
 import { selectSuite } from './select-command.js';
 import { suiteBase } from './suite-base.js';
 
-/** @spec TLA+ ./__fixtures__/TopUp.tla */
+/** @spec TLA+ ../../../../tools/tla-test-plans/evidence/TopUp.tla */
 
 const PULL_REQUEST = 'test/pr.test.ts';
 const MAIN_ADVANCE = 'test/main.test.ts';

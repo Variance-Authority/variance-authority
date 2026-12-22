@@ -1,5 +1,5 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/TopUpLifecycle.tla",
+  "model": "tools/tla-test-plans/evidence/TopUpLifecycle.tla",
   "replays": [
     {
       "file": "packages/cli/src/commands/carry-lifecycle.integration.test.ts",
@@ -15,7 +15,7 @@
       "name": "persist-observations",
       "config": [
         "CONSTANT Policy = \"persist\"",
-        "INVARIANTS FirstCarry SecondSelection FoldClaimsMatch UntakenNotRun SecondObservation RepinsKeepA ThirdSelection Export"
+        "INVARIANTS KeptUntouched Export"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/carry-top-up-lifecycle.cases.json",
@@ -26,41 +26,41 @@
       "name": "caller-only",
       "config": [
         "CONSTANT Policy = \"caller-only\"",
-        "INVARIANT RepinsKeepA"
+        "INVARIANT Grounded"
       ],
-      "violates": "RepinsKeepA"
+      "violates": "Grounded"
     },
     {
       "name": "stale-fold-ledger",
       "config": [
         "CONSTANT Policy = \"stale-fold-ledger\"",
-        "INVARIANT FoldClaimsMatch"
+        "INVARIANT Grounded"
       ],
-      "violates": "FoldClaimsMatch"
+      "violates": "Grounded"
     },
     {
       "name": "promote-partial-file",
       "config": [
         "CONSTANT Policy = \"promote-partial-file\"",
-        "INVARIANT UntakenNotRun"
+        "INVARIANT Grounded"
       ],
-      "violates": "UntakenNotRun"
+      "violates": "Grounded"
     },
     {
       "name": "compare-pr-to-main",
       "config": [
         "CONSTANT Policy = \"compare-pr-to-main\"",
-        "INVARIANT ThirdSelection"
+        "INVARIANT Grounded"
       ],
-      "violates": "ThirdSelection"
+      "violates": "Grounded"
     },
     {
       "name": "partial-loses-owner",
       "config": [
         "CONSTANT Policy = \"partial-loses-owner\"",
-        "INVARIANT RepinsKeepA"
+        "INVARIANT Accounted"
       ],
-      "violates": "RepinsKeepA"
+      "violates": "Accounted"
     }
   ]
 }

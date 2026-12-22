@@ -120,24 +120,43 @@ Next == Keep1 \/ Main2 \/ Take2 \/ Select2 \/ Shard2 \/ Fold2 \/ Keep2 \/
         Take3BeforePublication \/ PartialAlpha \/ Main3 \/ OrdinaryRepin \/ Take3AfterPublication \/
         Select3 \/ Done
 
-\* Contract stated as independent concrete observations and expected cases.
-\* These checks do not call ReadAt, MainObservation, Source, or Dependency.
-FirstCarry == phase \in {"taken-2", "selected-2"} =>
-   obs["A"] = "P1" /\ obs["B1"] = "M2" /\ obs["B2"] = "M2" /\ obs["main"] = "M2"
-SecondSelection == phase = "selected-2" => selected = {"B1", "B2"}
-FoldClaimsMatch == phase = "folded-2" =>
-   /\ \A c \in ran : ownedAt[c] = "P2"
-   /\ ownedAt["A"] = "P1"
-   /\ \A c \in B \ ran : ownedAt[c] = ""
-UntakenNotRun == phase \in {"folded-2", "kept-2", "published-3", "ready-3", "selected-3"} =>
-   \A c \in B \ ran :
-      obs[c] = "M2"
-SecondObservation == phase \in {"folded-2", "kept-2", "published-3", "ready-3", "selected-3"} =>
-   \A c \in ran : obs[c] = "P2"
-RepinsKeepA == phase \in {"ready-3", "selected-3"} =>
-   obs["A"] = "P1" /\ obs["main"] = "M3"
-ThirdSelection == phase = "selected-3" =>
-   selected = (({"B1", "B2"} \ ran) \cup (IF undo THEN {"A"} ELSE {}))
+\* What is true by the time each answer is published, written down as plain facts, without
+\* ReadAt, MainObservation, Ledger, Source or Dependency. The pull request ran A at P1 and `ran` at P2.
+\* Main ran the rest. A file kept for one case keeps its unrun sibling at main's M2.
+Third == phase \in {"kept-2", "taken-3-early", "repeated-a", "published-3", "ready-3", "selected-3"}
+Folding == phase \in {"sharded-2", "folded-2"}
+RanByNow == {"A"} \cup (IF Third \/ Folding THEN ran ELSE {})
+SeenAt == [c \in Cases |-> CASE c = "A" -> "P1" [] c \in RanByNow -> "P2"
+                              [] c = "main" /\ Third -> "M3" [] OTHER -> "M2"]
+OwnRun == [c \in Cases |-> CASE c = "A" -> "P1" [] c \in RanByNow -> "P2" [] OTHER -> ""]
+Moved == IF Third THEN (B \ ran) \cup (IF undo THEN {"A"} ELSE {}) ELSE B
+
+\* The record is asked three times: by push 2, by the fold of its shards, and by push 3. Each
+\* asks where a case was last seen and where this pull request ran it itself. A push also asks
+\* whether the head leaves a case as it was, so that it need not run: a case selected to run is
+\* a gap there. The fold selects nothing, so it is not asked that.
+Judged == IF Folding THEN {} ELSE Cases
+Push == IF Third THEN "third push" ELSE "second push"
+Finding(c, question, outcome) ==
+    [subject |-> c, scope |-> Push, question |-> question, outcome |-> outcome]
+Findings(seen, own, still) == {Finding(c, "seen at", seen[c]) : c \in Cases}
+    \cup {Finding(c, "own run at", own[c]) : c \in Cases}
+    \cup {Finding(c, "as it was", "yes") : c \in still}
+
+published == phase \in {"selected-2", "folded-2", "selected-3"}
+pending == phase # "recorded-1" /\ ~published
+requested == IF pending \/ published
+             THEN (Cases \X {Push} \X {"seen at", "own run at"})
+                      \cup (Judged \X {Push} \X {"as it was"})
+             ELSE {}
+readings == IF requested = {} THEN {}
+            ELSE Findings(SeenAt, OwnRun, Judged \ Moved)
+claims == IF published THEN Findings(obs, ownedAt, Judged \ selected) ELSE {}
+gaps == IF published THEN (selected \cap Judged) \X {Push} \X {"as it was"} ELSE {}
+
+\* Keeping the fold for the next push answers nothing, and must leave this checkout's record alone.
+KeptUntouched == phase = "kept-2" => \A c \in B : obs[c] = SeenAt[c]
+
 ReplayProfile == phase = "selected-3" /\ ran = {"B1"} /\ undo
 Export ==
     IF ReplayProfile

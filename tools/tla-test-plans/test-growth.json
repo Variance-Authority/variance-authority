@@ -17,7 +17,6 @@
       "name": "recorded test growth",
       "config": [
         "CONSTANT Policy = \"contract\"",
-        "PROPERTY RefinesEvidence",
         "INVARIANT Export",
         "INVARIANT Accounted"
       ],

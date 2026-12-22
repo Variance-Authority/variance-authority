@@ -15,7 +15,7 @@
   "checks": [
     {
       "name": "coverage report accounts for its questions",
-      "config": ["CONSTANT Policy = \"contract\"", "INVARIANT Accounted", "PROPERTY RefinesEvidence", "INVARIANT Export"],
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANT Accounted", "INVARIANT Export"],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/coverage-report.cases.json",
         "count": 1

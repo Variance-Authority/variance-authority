@@ -1,6 +1,6 @@
 # README example
 
-This directory is the executable source of the comparison at the top of the
+This directory is the executable source of the visual comparison in the
 [repository README](../../README.md), at the smallest scale that still gives
 an answer. One `Button` keeps the same text, role, size, props and DOM structure
 while its `background-color` changes, and the report names the component and the

@@ -6,11 +6,11 @@ import { withinBudget } from './select-budget.js';
 import { suiteOf } from './select-suite.js';
 import type { SelectInput } from './select.js';
 
-/** @spec TLA+ ./__fixtures__/BudgetAdmission.tla */
+/** @spec TLA+ ../../../../tools/tla-test-plans/evidence/BudgetAdmission.tla */
 
 type Edit = 'none' | 'new' | 'fast' | 'slow';
 type File = 'edited' | 'far' | 'near' | 'stranger';
-type Plan = { edit: Edit; collection: boolean; runs: Record<File, boolean> };
+type Plan = { edit: Edit; collection: boolean; runs: Record<File, boolean>; left: Record<File, boolean> };
 
 const paths: Record<File, string> = {
   edited: 'test/edited.test.ts',
@@ -50,7 +50,9 @@ for (const plan of cases as readonly Plan[]) {
     const budget = { seconds: 2, asked: true, ...(plan.collection ? { collected: new Set(discovered) } : {}) };
     const cut = withinBudget(selection(plan.edit), times(plan.edit), budget, home);
 
-    const expected = (Object.keys(paths) as File[]).filter((file) => plan.runs[file]).map((file) => paths[file]).sort();
-    expect([...kept(cut, discovered)].sort()).toEqual(expected);
+    const named = (files: Record<File, boolean>) => (Object.keys(paths) as File[]).filter((file) => files[file]).map((file) => paths[file]).sort();
+    expect([...kept(cut, discovered)].sort()).toEqual(named(plan.runs));
+    expect(cut.reading.left ?? []).toEqual(named(plan.left));
+    expect([...(cut.left ?? [])].sort()).toEqual(named(plan.left));
   });
 }
