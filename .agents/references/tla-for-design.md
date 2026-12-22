@@ -89,6 +89,11 @@ model that is wrong in the same way as the code.
 A replay that starts a program or reads a file it does not import names it with
 `/// <depends path="…" />`, or the recording cannot choose the replay for it.
 
+TLC stops a check after 30 s, and CI's runner is several times slower than a
+desk machine. When a model takes seconds here, ask which histories no law can
+tell apart, and leave out all but one of each. Show that the larger and the
+smaller model give the same answers before the larger one goes.
+
 After a deliberate contract change, regenerate the affected witnesses in the
 same shell, inspect the fixture diff, then verify and replay again.
 

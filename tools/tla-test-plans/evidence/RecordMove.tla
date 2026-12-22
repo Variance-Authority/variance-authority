@@ -91,12 +91,18 @@ Move ==
 Carry == /\ state.last # Nobody
          /\ state' = [state EXCEPT !.history = Append(@, [did |-> "carry"]), !.vouched = TRUE]
 
+\* A move compares a run's commit only with the mainline it moves to, so a run
+\* over a newer mainline than the last one moved to answers as one over that.
+\* Such a history is not asked about, and none is walked that must end as one.
+Longest == 4
+Reachable(over) == over <= state.base + (Longest - Len(state.history) - 1)
 Ask == /\ state.history # <<>>
+       /\ \A n \in DOMAIN state.history : IsRun(state.history[n]) => state.history[n].over <= state.base
        /\ state' = [state EXCEPT !.phase = "asked"]
 Publish == /\ state.phase = "asked"
            /\ state' = [state EXCEPT !.phase = "answered"]
-Next == \/ /\ state.phase = "running" /\ Len(state.history) < 4
-           /\ (\E step \in Steps : step.over >= state.last.over /\ Run(step)) \/ Move \/ Carry
+Next == \/ /\ state.phase = "running" /\ Len(state.history) < Longest
+           /\ (\E step \in Steps : step.over >= state.last.over /\ Reachable(step.over) /\ Run(step)) \/ Move \/ Carry
         \/ state.phase = "running" /\ Ask
         \/ Publish
 
