@@ -117,17 +117,6 @@ claims ==
   ELSE BaseFindings(state.base, state.selected)
 gaps == IF published /\ Queue /\ state.placement.refused /\ Policy # "hide-refusal-gaps" THEN QueueQuestions ELSE {}
 
-QuestionsOf(findings) == {<<finding.subject, finding.scope, finding.question>> : finding \in findings}
-AnswersRequested ==
-  published =>
-    /\ QuestionsOf(claims) \cup gaps = requested
-    /\ QuestionsOf(claims) \cap gaps = {}
-    /\ QuestionsOf(readings) \cap gaps = {}
-
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-RefinesEvidence == Apex!Spec
-
 BoundFold ==
   state.foldRead # Unbound =>
     /\ ~state.placement.refused

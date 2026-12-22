@@ -7,11 +7,27 @@ The product composes evidence from the tools that already own it.
 [First principles](../../docs/first-principles.md) ·
 [Why Variance answers can differ](../../docs/evidence-field.md)
 
-| Level | What it owns |
-| --- | --- |
-| Product promises | What a person can rely on when making a decision about a change. |
-| Composed contracts | What each participant can observe, what it guarantees, and what it hands to the next participant. |
-| Executions | Named cases, observed outcomes and recordings from real entry points. |
+It is a pyramid because each level is a refinement of the one above. The lower
+level has more steps, more state and more ways to fail, and every behaviour it
+allows is still one the upper level allows. So a promise is written once, at the
+top, and every level below says only how its own state is read as that promise.
+The last level is sampled: a replay shows the code obeying one case, not every
+behaviour. The verifier refuses a plan that exports no case, or whose replay
+does not name the file its cases are in; it does not yet show that the replay
+ran each of them. Two decisions in a row are also proved apart. Nothing yet proves that
+what `queue-reuse` claims is what `queue-handoff` reads.
+
+| Level | What it owns | How it refines the level above |
+| --- | --- | --- |
+| Promise | What a person can rely on when they decide about a change: [`EvidenceClaims`](../../tools/tla-test-plans/evidence/EvidenceClaims.tla). | — |
+| Decision | What one step may answer from the evidence it can reach, with every stale, partial, foreign and missing case. | A mapping to the promise. TLC checks it for every reachable state inside the model's bounds. |
+| Execution | A real command, runner and record on one path. | A replay of a case the model exported. It holds for that case and shows nothing about the paths between. |
+
+Two things follow. A bug is a broken edge, and the level it broke at says what
+to do: when the decision contradicts the promise, the design is wrong and every
+caller has it; when the execution contradicts the decision, the code is wrong
+and the replay is the red test. And a decision that maps to nothing has no claim
+to be right, however many of its own laws it keeps.
 
 ## Start from a product question
 
@@ -42,23 +58,57 @@ directory, and reads those scopes again after the build expires. The exact
 renderer returns comparable bytes; the other renderer returns the baseline
 as incomparable. The approval history still names the original build and subject.
 
-## Refine the promise
+## The promise
 
-Map concrete state and actions to what the upper contract observes. An internal
-step can leave that projection unchanged. Include the subject, scope and outcome
-in the mapping. Preserve the difference between a reading that found nothing,
-a reading that could not be taken, and an older one that can still explain the
-past. A narrower reading may still be useful, provided its claim stays narrow.
+A step is asked about some questions, reads what evidence it can, and answers.
+Two laws hold in every state.
 
-The executable [evidence rule](../../tools/tla-test-plans/evidence/EvidenceClaims.tla)
-checks the support for definite claims. An answer accounts for the scope accepted
-when its request started. Each requested item with applicable evidence has a supported claim. Each item
-without applicable evidence has an explicit gap. A measured absence is a claim. A historical reading can support a statement
-about its own version and leave a gap in the current one. The product map above
-also describes obligations about stability, coverage of the planned subject set,
-approval and retention. Those obligations have their own boundaries and checks.
+- **Grounded.** Every claim is a reading that applies: the same subject, the
+  same scope, the same question and the outcome that was seen. A measured
+  absence is a claim. An old reading supports a claim about its own version and
+  leaves a gap in the current one.
+- **Accounted.** A published answer covers what was asked when it began. Each
+  question with applicable evidence has its claim, and each one without has a
+  gap that somebody is told about.
 
-## Check three paths against the same rule
+Most answers that people act on are claims in disguise, and the mapping is where
+that becomes visible. A test left out of a run is the claim that it passes on
+this tree. A cache hit is the claim that a fresh run would give this result. A
+refusal is a gap with a name, which is why refusing is a correct answer and
+exiting 0 over an unread file is not.
+
+The product map above also carries obligations the promise does not state, such
+as a time budget or who may approve. Those are laws of the decision that has
+them, stated beside it.
+
+## The edges
+
+[Verifying a plan](tla-for-design.md#run-the-plan) refuses one that has no edge.
+
+Each row is one step of the product and the plan that proves it refines the
+promise. The gap column is what the step says when it does not know.
+
+| Plan | Somebody acts on it by | Claim | Gap |
+| --- | --- | --- | --- |
+| [source-graph-selection](../../tools/tla-test-plans/source-graph-selection.json) | leaving a test out of a run | this test does not reach the change, on this graph | an unread graph or a missing record runs the test |
+| [budget-admission](../../tools/tla-test-plans/budget-admission.json) | running the files that fit, and leaving the rest to CI | this test file concerns this change | a collected file the record never saw is not in the plan, and the run gives only the count |
+| [review-action-selection](../../tools/tla-test-plans/review-action-selection.json) | running only the files the action selected | this file has to run here, or does not | with no record that answers, every file runs |
+| [pr-top-up](../../tools/tla-test-plans/pr-top-up.json) | leaving unselected tests unrun on a later push | this test was last seen at this commit, and is as it was | the test runs |
+| [pr-top-up-lifecycle](../../tools/tla-test-plans/pr-top-up-lifecycle.json) | trusting a record folded from the last push's shards | each case's row stands at the commit it names | the case runs |
+| [shard-fold](../../tools/tla-test-plans/shard-fold.json) | selecting from the folded record | this shard observed this file, from this start | the fold lands and names a shard whose start is unknown as unchecked; parts that do not belong together are refused, and the held record stays |
+| [queue-reuse](../../tools/tla-test-plans/queue-reuse.json) | starting no shard for a file | this file passes on this merged tree | the file goes into a shard |
+| [queue-handoff](../../tools/tla-test-plans/queue-handoff.json) | taking this shard's part of the queued commit's files | this file is assigned to this shard, from the reading the planner used | a shard with no reading, or a foreign one, is red |
+| [queue-carry](../../tools/tla-test-plans/queue-carry.json) | landing a shard's results, and choosing the next run from them | this shard ran this file; this case last ran at this commit | a shard whose recording is not the planner's refuses, and its files have no result |
+| [test-growth](../../tools/tla-test-plans/test-growth.json) | writing the test that is missing | this case entered this version, and failed when the code was broken | an edited function no case has run since is named |
+| [proves-served-text](../../tools/tla-test-plans/proves-served-text.json) | trusting a test with a region, or writing the one that is missing | this test ran the broken region in this break's own text, and noticed it or passed | the break goes again alone, and one still unanswered reads `not judged` |
+| [coverage-report](../../tools/tla-test-plans/coverage-report.json) | reading which lines no test entered | this line was, or was not, entered | an overwritten line is unknown |
+| [stability-sweep](../../tools/tla-test-plans/stability-sweep.json) | trusting a subject as stable | the first pair is unchanged; two captures agree, or disagree | a missing first capture fails the run, and a disabled sweep is refused |
+| [sweep-history](../../tools/tla-test-plans/sweep-history.json) | deciding whether an unstable subject still is | this sweep disagreed, and these since held | a logged run nobody examined |
+| [sweep-history-read](../../tools/tla-test-plans/sweep-history-read.json) | comparing figures on one page | every count is from one version of the record | none: a read answers whole |
+| [visual-evidence](../../tools/tla-test-plans/visual-evidence.json) | approving a change from its signals | the document changed, and the pixels did not | none: it asks only about the signals it was given |
+| [retained-approval](../../tools/tla-test-plans/retained-approval.json) | passing a build on an earlier approval | this image was approved for this subject and renderer | none: another renderer is answered as incomparable |
+
+## Walk an edge down to a run
 
 **Execution and test growth.** In the [admission example](../../docs/own-fewer-tests.md#turn-a-reported-bug-into-a-regression-test),
 a zero cut and a cheap option must both hold. The original case supplies both,
@@ -111,10 +161,6 @@ before placing any files. The
 checks the queue reading's identity on the recorded shard before folding.
 It checks the partial run's case commits after repin and rebase. The unrun sibling keeps its older standing and still schedules its
 file. Removing the first edit reschedules the earlier file after either base update.
-
-Keep the plan at the test file or describe boundary. Verify the models outside
-the runner and read the measured replay separately from bounded model coverage.
-[TLA+ for design](tla-for-design.md)
 
 ## Selection at the gate
 

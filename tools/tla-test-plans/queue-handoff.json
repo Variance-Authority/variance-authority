@@ -1,5 +1,5 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/QueueHandoff.tla",
+  "model": "tools/tla-test-plans/evidence/QueueHandoff.tla",
   "replays": [
     {
       "file": "packages/cli/src/commands/select-tested-hand.test.ts",
@@ -10,7 +10,7 @@
     "INIT Init",
     "NEXT Next",
     "CHECK_DEADLOCK FALSE",
-    "INVARIANTS RefusesWithoutReading RefusesForeignReading OnePlacement Export"
+    "INVARIANTS Grounded Accounted Export"
   ],
   "checks": [
     {
@@ -24,17 +24,17 @@
     {
       "name": "read-local-git",
       "config": ["CONSTANT Policy = \"read-local-git\""],
-      "violates": "OnePlacement"
+      "violates": "Grounded"
     },
     {
       "name": "run-without-reading",
       "config": ["CONSTANT Policy = \"run-without-reading\""],
-      "violates": "RefusesWithoutReading"
+      "violates": "Grounded"
     },
     {
       "name": "accept-foreign-reading",
       "config": ["CONSTANT Policy = \"accept-foreign-reading\""],
-      "violates": "RefusesForeignReading"
+      "violates": "Grounded"
     }
   ]
 }

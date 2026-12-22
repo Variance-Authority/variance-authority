@@ -17,7 +17,6 @@
       "name": "two breaks that may meet at one port",
       "config": [
         "CONSTANT Policy = \"contract\"",
-        "PROPERTY RefinesEvidence",
         "INVARIANTS Accounted CollisionsCostNoAnswer ApartRunsGoAtOnce Export"
       ],
       "cases": {

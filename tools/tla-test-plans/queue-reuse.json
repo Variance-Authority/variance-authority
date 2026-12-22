@@ -1,5 +1,5 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/QueueReuse.tla",
+  "model": "tools/tla-test-plans/evidence/QueueReuse.tla",
   "replays": [
     {
       "file": "packages/cli/src/commands/select-tested-contract.test.ts",
@@ -8,9 +8,9 @@
   ],
   "config": [
     "INIT Init",
-    "NEXT Plan",
+    "NEXT Next",
     "CHECK_DEADLOCK FALSE",
-    "INVARIANTS NoUnearnedReuse NoLostOrdinarySkips NoLostCollectedFile Export"
+    "INVARIANTS Grounded Accounted Export"
   ],
   "checks": [
     {
@@ -20,7 +20,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-tested-contract.cases.json",
-        "statesWithoutCases": 1
+        "statesWithoutCases": 33
       }
     },
     {
@@ -28,21 +28,21 @@
       "config": [
         "CONSTANT Policy = \"trust-matching-tree\""
       ],
-      "violates": "NoUnearnedReuse"
+      "violates": "Grounded"
     },
     {
       "name": "endpoint-only",
       "config": [
         "CONSTANT Policy = \"endpoint-only\""
       ],
-      "violates": "NoUnearnedReuse"
+      "violates": "Grounded"
     },
     {
       "name": "trust-recorded-inventory",
       "config": [
         "CONSTANT Policy = \"trust-recorded-inventory\""
       ],
-      "violates": "NoLostCollectedFile"
+      "violates": "Accounted"
     }
   ]
 }

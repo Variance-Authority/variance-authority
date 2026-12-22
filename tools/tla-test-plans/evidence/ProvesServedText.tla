@@ -139,14 +139,6 @@ readings == {Finding(each, state.truth[each]) : each \in state.over}
 claims == IF ~published THEN {} ELSE {Finding(each, Said(each)) : each \in {one \in Breaks : Said(one) # "nothing"}}
 gaps == IF ~published THEN {} ELSE {Question(each) : each \in {one \in Breaks : Said(one) = "nothing"}}
 
-Apex == INSTANCE EvidenceClaims
-Grounded == Apex!Grounded
-RefinesEvidence == Apex!Spec
-QuestionsOf(findings) == {<<finding.subject, finding.scope, finding.question>> : finding \in findings}
-Accounted == published => /\ QuestionsOf(claims) \cup gaps = requested
-                         /\ QuestionsOf(claims) \cap gaps = {}
-                         /\ QuestionsOf(readings) \cap gaps = {}
-
 \* With no server of anybody else's, a collision costs a run, not an answer.
 CollisionsCostNoAnswer ==
   published /\ ~state.foreign =>

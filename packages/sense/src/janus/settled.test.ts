@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { EXTREME, overOwnText, saysNothing, type Served } from './extreme-policy.js';
+import plan from './settled.cases.json' with { type: 'json' };
 import { settleEach } from './settled.js';
 
 /** What the record of a run says ran of the broken region, in the words of `ProvesServedText.tla`. */
@@ -21,7 +21,7 @@ interface Case {
   readonly expected: readonly string[];
 }
 
-const cases = JSON.parse(readFileSync(new URL('./settled.cases.json', import.meta.url), 'utf8')) as readonly Case[];
+const cases = plan as unknown as readonly Case[];
 
 /** What the verdict says of the test, in the plan's words. */
 const SAID = { proven: 'noticed', noticed: 'noticed', failed: 'noticed', survived: 'survived', notReached: 'not reached', unjudged: 'nothing' } as const;
