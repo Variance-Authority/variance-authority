@@ -7,7 +7,7 @@
  */
 
 import type { Candidate } from './grow-values-classes.js';
-import type { Operator, ParameterGuard } from './grow-values.js';
+import type { MemberRead, Operator, ParameterGuard } from './grow-values.js';
 
 /** The operators whose outcome on an object or a clipped string depends on what the note does not show of it. */
 const CONTENT: ReadonlySet<string> = new Set(['==', '!=', '<', '<=', '>', '>=']);
@@ -88,6 +88,11 @@ export function guardText(guard: ParameterGuard): string {
   if (guard.test === 'nullish') return `${subject} ?? …`;
   if (guard.test === 'member') return `a member of ${subject}`;
   return `${subject} as a condition`;
+}
+
+/** A member read as its line reads it, with the fallback that stands in for it. */
+export function readText({ name, member, operator }: MemberRead): string {
+  return `${name}.${member} ${operator} …`;
 }
 
 export function literalOf(literal: string): unknown {

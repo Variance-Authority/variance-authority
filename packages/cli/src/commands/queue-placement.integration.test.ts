@@ -7,6 +7,7 @@ import { updateSourceIndex } from '@variance-authority/sense/published';
 import { kept } from '@variance-authority/sense/suites';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { expect, it, vi } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import plans from './__fixtures__/queue-carry.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
 import { GIT_SHARE, git, originAndCi, publishRaw } from './mainline-fixture.js';
@@ -123,7 +124,8 @@ it('refuses a queue shard missing the record that priced its placement', async (
 
     const witnesses = plans.filter((row) => row.placement !== undefined);
     expect(witnesses).toHaveLength(4);
-    for (const { scenario, admitted, placement } of witnesses) {
+    for (const witness of witnesses) {
+      const { scenario, admitted, placement } = replaying(witness);
       const handed = scenario === 'absent' || scenario === 'foreign' ? without : reading;
       const received = scenario === 'absent' || scenario === 'missing' ? absent : base;
       const selected = await selectSuite({ root: fork, suite, since, ranAt: tested, atDistance, reading: handed });

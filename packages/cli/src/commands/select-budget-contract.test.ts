@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import { kept, type SuiteTimes } from '@variance-authority/sense/suites';
 import type { ExecutionNarrowing, TestDistance } from '@variance-authority/sense/narrowing';
 import cases from './__fixtures__/select-budget-contract.cases.json' with { type: 'json' };
@@ -46,6 +47,7 @@ function times(edit: Edit): SuiteTimes {
 
 for (const plan of cases as readonly Plan[]) {
   it(`matches the generated budget admission case for a ${plan.edit} edit, collected first: ${plan.collection}`, () => {
+    replaying(plan);
     const discovered = [paths.far, paths.near, paths.stranger, ...(plan.edit === 'none' ? [] : [paths.edited])];
     const budget = { seconds: 2, asked: true, ...(plan.collection ? { collected: new Set(discovered) } : {}) };
     const cut = withinBudget(selection(plan.edit), times(plan.edit), budget, home);

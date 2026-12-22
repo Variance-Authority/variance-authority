@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { replaying } from '../../../tools/tla-plan-replaying.js';
 import type { D1PreparedLike } from './bindings.js';
 import snapshotCases from './sweep-history-read.cases.json' with { type: 'json' };
 import { createTribunal, type Tribunal } from './worker.js';
@@ -226,6 +227,7 @@ describe('the whole history protocol, not the half a run happens to call first',
 
   /** @spec TLA+ ../../../tools/tla-test-plans/evidence/SweepHistoryRead.tla */
   it.each(snapshotCases)('reads one snapshot when the commit precedes the read: $appendBeforeRead', async (plan) => {
+    replaying(plan);
     const scoped = run('concurrent', { swept: true, examinedSubjects: ['story:card'] });
     const commit = async () => {
       const result = await call('/v1/observations', {

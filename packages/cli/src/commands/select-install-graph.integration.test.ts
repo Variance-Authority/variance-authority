@@ -3,6 +3,7 @@ import { appendFile, cp, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/p
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, it } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import { indexOutput } from './index-command.js';
@@ -43,7 +44,7 @@ async function selected(root: string): Promise<GateReading> {
 }
 
 function replay(name: string, reading: GateReading, file = testFile) {
-  const expected = cases.find((scenario) => scenario.name === name)!;
+  const expected = replaying(cases.find((scenario) => scenario.name === name)!);
   const admits = !reading.skip.includes(file);
   const hasGap = reading.widened !== undefined || reading.incomplete?.includes(file) === true;
   expect({ admits, decision: !admits ? 'skip' : hasGap ? 'gap' : 'keep' }, name)

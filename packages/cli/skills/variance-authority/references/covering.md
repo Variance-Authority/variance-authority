@@ -703,7 +703,13 @@ it before; one declared once from a call, `const parts = split(value)` or with
 what the call returned. A member read of such a local, `o.k`, is a guard of it,
 which throws on `undefined` and `null`, unless another guard already tests the
 local. Its candidates are the classes it never was, put to its guards as a
-parameter's are.
+parameter's are, without a nullish one the file itself never makes it:
+`Object.keys(o)` and a local that only ever holds an object literal are asked
+for neither `undefined` nor `null`, and `Object.getPrototypeOf(o)` is asked for
+`null` and not for `undefined`. What the file does not settle keeps both: a
+parameter, a property, a destructured name, an awaited call or a call to a
+function of the project's own. So does a value a story noted holding a class
+the file says it never is, as under a test that mocks `Object.keys`.
 
 Each class comes with the [fast-check](https://fast-check.dev) arbitrary that
 generates it and no other, as source to paste into a property:
@@ -751,9 +757,14 @@ guard that compares the length with a literal and lists the empty one keeps
 it at its own line. A
 local's length counts too, as `lines.length > maxLines` lists `Array(0)` for
 `lines`, returned or held, beside the nullish two its member read there tells
-apart. The guard is shown with the length on its left. A falsy candidate that a condition or `??` sends where a
-handed falsy value of another family went is listed as read as that handed
-class. A candidate no guard tells apart is left
+apart. The guard is shown with the length on its left. A member read with a
+fallback, such as `(ctx.request as Request)?.method || 'GET'` or the same with
+`??`, tests what it is read of. Where every handed value is a primitive without
+that member, so no case read one, `a value with .method` is listed at the line of
+its first such read, with no arbitrary. A handed object, whatever it
+holds, a handed `undefined` or `null`, or a string the record cut short leaves
+it out. A falsy candidate that a condition or `??` sends where a handed falsy
+value of another family went is listed as read as that handed class. A candidate no guard tells apart is left
 out, so a parameter no guard reads lists only its handed classes.
 
 The candidates of a function are listed in one order. First come those of a

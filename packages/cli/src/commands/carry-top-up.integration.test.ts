@@ -14,6 +14,7 @@ import { sourceCut, writeTestCoverage, type TestCoverage } from '@variance-autho
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { withIndexLock } from '@variance-authority/sense/record-upkeep';
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
+import { replaying } from '../../../../tools/tla-plan-replaying.js';
 import plans from './__fixtures__/carry-top-up.cases.json' with { type: 'json' };
 import { keepPushed, takePushed, takenLines } from './carry-pushed.js';
 import { GIT_SHARE, originAndCi, publishRaw } from './mainline-fixture.js';
@@ -117,6 +118,7 @@ it.each(replays)('takes a divergent last-push record with $cuts', async ({ cuts,
   home = await realpath(directory);
   const plan = plansByCut.get(cuts);
   if (plan === undefined) throw new Error('Expected a TLC TopUp plan for ' + cuts + '.');
+  replaying(plan);
   const selected = new Set(filesInPlan(plan.selected));
   const kept = filesInPlan(plan.kept);
   const skipped = TESTS.filter((file) => !selected.has(file)).sort(codeUnitOrder);

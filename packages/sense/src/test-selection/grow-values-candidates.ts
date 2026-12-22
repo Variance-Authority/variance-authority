@@ -10,8 +10,8 @@ import { constants } from 'node:buffer';
 import {
   classOf, FAMILIES, LONGEST_ARRAY, NULLISH, SAMPLE, sparse, valueOf, type Candidate, type HandedCandidate,
 } from './grow-values-classes.js';
-import { EQUALITY, compared, literalOf } from './grow-values-outcome.js';
-import type { ParameterGuard } from './grow-values.js';
+import { EQUALITY, compared, literalOf, readText } from './grow-values-outcome.js';
+import type { MemberRead, ParameterGuard, UnhandedClass } from './grow-values.js';
 
 /** Which way a relational guard's literal is crossed: one up for `>` and `<=`, one down for `<` and `>=`. */
 const ACROSS: Readonly<Record<string, number>> = { '>': 1, '<=': 1, '<': -1, '>=': -1 };
@@ -76,6 +76,18 @@ function candidates(observed: readonly Candidate[], guards: readonly ParameterGu
   }
   for (const kind of NULLISH) add(kind, SAMPLE.get(kind));
   return out;
+}
+
+/**
+ * Each member read with a fallback that no handed value has, so no case read one. Only where each value is a
+ * primitive the note shows whole and neither nullish one: an object's members are not noted, so it may hold any.
+ */
+export function lacking(handed: readonly HandedCandidate[], reads: readonly MemberRead[]): readonly UnhandedClass[] {
+  if (handed.length === 0 || handed.some(({ value, partly }) => partly !== undefined || Object(value) === value || value === undefined || value === null)) return [];
+  const first = new Map<string, MemberRead>();
+  for (const read of [...reads].sort((a, b) => a.line - b.line)) if (!first.has(read.member)) first.set(read.member, read);
+  return [...first.values()].filter(({ member }) => !handed.some(({ value }) => member in Object(value)))
+    .map((read) => ({ class: `a value with .${read.member}`, tier: 1, line: read.line, guard: readText(read) }));
 }
 
 /** What a comparison asks for: its literal and, as a sample need not cross a relational one, the number just across it. */

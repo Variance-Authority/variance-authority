@@ -6,9 +6,9 @@ import { isolator, type IsolatorProject } from './vite.js';
 
 const STATE = 'const counts = new Map();\nexport const seen = (key) => counts.has(key);\n';
 
-/** A project that calls the files `tests` names its tests, with the setup files given. */
-const project = (tests: readonly string[], setupFiles: readonly string[] = []): IsolatorProject => ({
-  config: { setupFiles },
+/** A project that calls the files `tests` names its tests, with the setup files and the runner given. */
+const project = (tests: readonly string[], setupFiles: readonly string[] = [], runner?: string): IsolatorProject => ({
+  config: { setupFiles, runner },
   matchesTestGlob: (id) => tests.includes(id),
 });
 
@@ -28,6 +28,12 @@ describe('the isolator under Vitest', () => {
     const { transform } = configured(root, [project([join(root, 'a.test.ts')]), project([join(root, 'b.spec.ts')], [join(root, 'setup.ts')])]);
     expect(transform(STATE, join(root, 'state.ts'))?.code).toContain('@variance-authority/isolator/runtime');
     expect([transform(STATE, join(root, 'a.test.ts')), transform(STATE, join(root, 'b.spec.ts')), transform(STATE, join(root, 'setup.ts'))]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('leaves the runner any project names, and warns of nothing in it', () => {
+    const { transform, warnings } = configured(root, [project([]), project([], [], join(root, 'runner.ts'))]);
+    expect(transform(`${STATE}export let count = 0;\nexport const bump = () => { count += 1; };\n`, join(root, 'runner.ts'))).toBeUndefined();
+    expect(warnings).toEqual([]);
   });
 
   it('leaves the globs it is handed, relative to the run root, and a module a query names by its path', () => {
