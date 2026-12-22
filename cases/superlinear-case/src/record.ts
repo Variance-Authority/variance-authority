@@ -1,6 +1,8 @@
+/// <depends path="../fixture/scenarios/dispatch-driven.test.js" />
 /// <depends path="../fixture/scenarios/dispatch-global.test.js" />
 /// <depends path="../fixture/scenarios/dispatch-indexed.test.js" />
 /// <depends path="../fixture/scenarios/dispatches-only.test.js" />
+/// <depends path="../fixture/scenarios/listening-rows.test.js" />
 /// <depends path="../fixture/scenarios/mounted-rows-only.test.js" />
 /// <depends path="../fixture/scenarios/react-placement.test.js" />
 
@@ -84,7 +86,7 @@ export function growthOf(root: string, scenario: string) {
 
 export function amplifiersOf(root: string, scenario: string) {
   return asked(root, ['--file', scenarioFile(scenario), '--amplifiers']).amplifiers as {
-    found: { caller?: Named; callee: Named; quadratic: boolean; growing?: number }[];
+    found: { caller?: Named; callee: Named; quadratic: boolean; driven: boolean; growing?: number }[];
     more?: number;
     partial: number;
     stories: number;
@@ -106,9 +108,10 @@ export function read(root: string, scenario: string): Read {
   for (const row of foundAll(growth, '--growth', () => true)) marks.push({ signal: 'growth', callee: spelled(row) });
   for (const row of growth.sized?.hidden ?? []) marks.push({ signal: 'growth:hidden', callee: spelled(row) });
   const amplifiers = amplifiersOf(root, scenario);
-  for (const row of foundAll(amplifiers, '--amplifiers', (row) => row.quadratic || (row.growing ?? 0) > 0)) {
+  for (const row of foundAll(amplifiers, '--amplifiers', (row) => row.quadratic || row.driven || (row.growing ?? 0) > 0)) {
     const caller = row.caller === undefined ? undefined : spelled(row.caller);
     if (row.quadratic) marks.push({ signal: 'amplifiers:quadratic', caller, callee: spelled(row.callee) });
+    if (row.driven) marks.push({ signal: 'amplifiers:driven', caller, callee: spelled(row.callee) });
     if ((row.growing ?? 0) > 0) marks.push({ signal: 'amplifiers:growing', caller, callee: spelled(row.callee) });
   }
   const listed = asked(root, ['--file', file, '--repeats']).stories as { name: string; readings: { visits: number }[] }[];

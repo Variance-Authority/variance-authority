@@ -253,7 +253,7 @@ describe('a served change compared over a whole run, on the stories Vitest write
     expect(amplifiers.found[0]).toEqual({
       caller: { file: 'src/match.js', name: 'match', startLine: 1, endLine: 3 },
       callee: { file: 'src/match.js', name: 'match/filter.arg0', startLine: 2, endLine: 2 },
-      stories: 2, beyond: 3 * 4 - 4 + 6 * 7 - 7, callsPerEntry: [3, 6], visitsPerCall: [4, 7], quadratic: false, growing: 0, growingIn: [],
+      stories: 2, beyond: 3 * 4 - 4 + 6 * 7 - 7, callsPerEntry: [3, 6], visitsPerCall: [4, 7], quadratic: false, driven: false, growing: 0, growingIn: [],
       worst: [
         { file: 'src/match.test.js', name: 'matches six', callsPerEntry: 6, visitsPerCall: 7 },
         { file: 'src/match.test.js', name: 'matches three', callsPerEntry: 3, visitsPerCall: 4 },

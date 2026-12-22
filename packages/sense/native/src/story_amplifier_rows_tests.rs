@@ -152,7 +152,40 @@ fn the_runner_crossing_a_row_from_tests_at_one_size_each_names_nothing_to_scale(
     let reads = [(1, 91), (2, 400), (3, 2277)];
     let reads: Vec<Read> = reads.iter().enumerate().map(|(story, (calls, visits))| crossing(story, story, (None, G), *calls, *visits)).collect();
     let rows = amplifiers(&reads);
-    assert!(rows[0].scale.is_empty(), "{:?}", rows[0]);
+    assert!(!rows[0].driven && rows[0].scale.is_empty(), "{:?}", rows[0]);
+}
+
+/// `G` called from a test's own body, one point a size of one test, each `(calls, visits each call)`.
+fn called_by_the_test(points: &[(u64, u64)]) -> Vec<Read> {
+    points.iter().enumerate().map(|(story, (calls, visits))| crossing(story, 0, (None, G), *calls, *visits)).collect()
+}
+
+#[test]
+fn a_test_whose_own_loop_calls_once_an_item_and_each_call_reads_every_item_is_driven_and_not_quadratic() {
+    // A store updated n times by the test, each update calling n subscribers: the calls are the test's, the cost the code's.
+    let rows = amplifiers(&called_by_the_test(&[(16, 49), (32, 97), (64, 193), (128, 385)]));
+    assert_eq!((rows[0].driven, rows[0].quadratic), (true, false), "{:?}", rows[0]);
+}
+
+#[test]
+fn a_test_whose_own_loop_makes_calls_of_one_cost_is_not_driven() {
+    let rows = amplifiers(&called_by_the_test(&[(16, 49), (32, 49), (64, 49), (128, 49)]));
+    assert!(!rows[0].driven, "{:?}", rows[0]);
+}
+
+#[test]
+fn a_row_the_code_calls_is_quadratic_and_not_driven() {
+    let reads: Vec<Read> = [(16, 49), (32, 97), (64, 193)].iter().enumerate().map(|(story, (calls, visits))| crossing(story, 0, (Some(F), G), *calls, *visits)).collect();
+    let rows = amplifiers(&reads);
+    assert_eq!((rows[0].driven, rows[0].quadratic), (false, true), "{:?}", rows[0]);
+}
+
+#[test]
+fn a_driven_row_ranks_before_an_unmarked_one_that_makes_more_visits() {
+    let mut reads = called_by_the_test(&[(4, 4), (8, 8), (16, 16)]);
+    reads.push(crossing(3, 3, (Some(F), 20), 500, 50));
+    let rows = amplifiers(&reads);
+    assert_eq!((rows[0].callee, rows[0].driven), (G, true), "{rows:?}");
 }
 
 #[test]
