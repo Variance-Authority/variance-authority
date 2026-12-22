@@ -421,9 +421,9 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
           const recorded = judgedBy(root, file, test, cache, count, { files, alone, region: { module: each.region.file, key: identity.key, apart: at.apart } });
           const early = count === 1 && !recorded.cases ? finished?.get(testName) : undefined;
           const end = early ?? recorded;
-          // Beside other runs a test may have waited on the server of one, so a hang there is asked again alone.
-          silent ||= saysNothing(end);
+          // A hang is an answer and is never kept, so a second run would pay its whole deadline again on every ask.
           if (served.late && end.stopped === undefined) return [testName, { verdict: 'hung' }];
+          silent ||= saysNothing(end);
           // A run of its own sees the function entered, not the fine site reached: the break a shared run hung or exited under was reached there, as was one the test's clean attempt there hit, so only a fine break the shared runs left unjudged and saw no clean attempt reach is unseen.
           const verdict = judging.verdict({ ...end, unseen: !own(item) && hits.get(testName)?.has(index) !== true, fine: row.site !== undefined });
           const stop = verdict === 'proven' || verdict === 'noticed' || verdict === 'failed' ? placed(policy.stop(end)) : undefined;

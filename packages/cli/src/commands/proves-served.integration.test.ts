@@ -160,13 +160,13 @@ if (sign(5) !== 1) process.exit(1);
     expect(answered.out).toContain(TOTAL_FAILS);
   });
 
-  it('judges a break by a run alone where its test waited on another run\'s server, which never answered', async () => {
+  it('reads a break as hung, and runs it no second time, where its test waited on another run\'s server, which never answered', async () => {
     await recorded({ 'test/page.check.mjs': answersAt(await freePort(), { later: 'src/log.mjs', answers: 'if (total(2, 3) === 5) response.end(\'5\')' }) });
 
     const answered = await run(asked('test/page.check.mjs'));
 
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out).toContain(LOG_SURVIVES);
+    expect(answered.out).toContain('\n  src/log.mjs:1-3  function log  returns nothing  0/1 failed; 1 hung\n');
     expect(answered.out).toContain('\n  src/total.mjs:1-3  function total  returns nothing  0/1 failed; 1 hung\n');
   });
 

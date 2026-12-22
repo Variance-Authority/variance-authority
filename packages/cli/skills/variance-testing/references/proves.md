@@ -64,9 +64,8 @@ time, and so does a later ask that reuses its answer: it costs time and asks
 nothing of the configuration. When it keeps no more, those tests are left out.
 Runs can also collide and still pass, when a test asks a server that another run
 started. So a test judges a break only when it entered the region in the text its
-own run was served. Any other end, a hang among them, may be about another run's
-text and judges nothing. One case can still be judged wrongly: a test that
-runs the region in its own process and also asks a server that another run holds
+own run was served. Any other end may be about another run's text and judges
+nothing. One case can still be judged wrongly: a test that runs the region in its own process and also asks a server that another run holds
 ends as that run's break decides. Have such a test start its server on a free
 port, or check its verdict by hand. A break that no run judged so goes once more,
 alone, after the others, which costs at most one more run of it; the first line
@@ -220,9 +219,10 @@ enter the region in its own run's text of the file, or a pass in the run of its
 own of a fine break the shared runs left unjudged, which never shows the break
 reached. `Hung` is a break
 that kept the test going past its deadline, so it was stopped after it read
-the broken file: neither a pass nor a failure. A break that hung beside other
-runs is asked again alone first. Where the test repeats in a run
-its file's tests share, the deadline is three times its own attempt with
+the broken file: neither a pass nor a failure. It is not kept, so the next ask
+tries it again. Beside other runs the test may have waited on another run's
+server: ask about that one function with `--function` to tell. Where the test
+repeats in a run its file's tests share, the deadline is three times its own attempt with
 nothing broken and at least a quarter of a second, so a test of one second may
 take two under a break but not five; in a run of its own, and for a break that
 never yields to the runner in a shared run, it is five times the slower of the
