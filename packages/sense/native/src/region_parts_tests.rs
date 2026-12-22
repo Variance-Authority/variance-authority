@@ -121,3 +121,20 @@ fn a_plain_comparison_is_the_guard_reader_s_and_a_shaped_one_is_read_here() {
     assert_eq!(read("'a' !== x.trim()"), (0, 1));
     assert_eq!(read("x.trim() == 'a'"), (0, 0));
 }
+
+#[test]
+fn the_guard_reader_says_the_same_of_two_fallbacks_that_answer_differently() {
+    let read = |body: &str| {
+        let function = guards_of(&format!("function f(x) {{ return {body}; }}\n"), "f.ts").expect("it parses").remove(0);
+        let guards: Vec<_> = function.guards.iter().map(|it| (it.name.clone(), it.subject.clone(), it.test.clone(), it.literal.clone())).collect();
+        let steps: Vec<_> = function.tests[0].steps.iter().map(|it| (it.op.clone(), it.literal.clone())).collect();
+        (guards, steps)
+    };
+    // On `undefined` the first of each pair answers no and the second yes.
+    for (op, none, own) in [("or", "(x || '').startsWith('a')", "(x || 'ab').startsWith('a')"), ("coalesce", "(x ?? '').startsWith('a')", "(x ?? 'ab').startsWith('a')")] {
+        let (none, own) = (read(none), read(own));
+        assert_eq!(none.0, own.0);
+        assert_eq!(none.1, [(op.to_owned(), Some("\"\"".to_owned()))]);
+        assert_eq!(own.1, [(op.to_owned(), Some("\"ab\"".to_owned()))]);
+    }
+}

@@ -73,6 +73,29 @@ export interface UnneededParts {
   readonly unreadable: number;
 }
 
+/** One thing a row says: `said`, then the names it is said of. */
+export interface PartsClaim {
+  readonly said: string;
+  readonly names: readonly string[];
+}
+
+/** What a row says, in order: the parts no noted value needed, the second yes no case handed, the values not read whole. */
+export function claimsOf(row: UnneededParts): { readonly where: string; readonly claims: readonly PartsClaim[] } {
+  const { kind, name, line, spelled, unneeded, computed, computedAreParts, secondYes, unreadable } = row;
+  const claims: PartsClaim[] = [];
+  if (unneeded.length > 0 && kind === 'step') {
+    claims.push({ said: 'no noted value needs it; computed, would answer differently without it: ', names: computed });
+  } else if (unneeded.length > 0) {
+    claims.push({ said: 'no noted value needs ', names: unneeded });
+    claims.push({ said: 'computed, would answer differently without: ', names: computedAreParts ? ['the same'] : computed });
+  }
+  if (secondYes !== undefined) {
+    claims.push({ said: 'every yes came from one value, so no case tells the test from === that value; computed second yes: ', names: [secondYes] });
+  }
+  if (unreadable > 0) claims.push({ said: `${unreadable} noted ${unreadable === 1 ? 'value' : 'values'} not read whole`, names: [] });
+  return { where: `line ${line}, ${spelled}${kind === 'step' ? ` of ${name}` : ''}`, claims };
+}
+
 /** A value, or the name of the error its steps threw. */
 type Arrived = { readonly value: unknown } | { readonly threw: string };
 /** `undefined` where the start of a string cut short does not settle the answer. */

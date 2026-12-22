@@ -13,7 +13,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { firstNames, plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
-import type { FunctionStates, FunctionValues, UnneededParts } from '@variance-authority/sense/grow';
+import { claimsOf, type FunctionStates, type FunctionValues, type UnneededParts } from '@variance-authority/sense/grow';
 
 export function valuesText(values: readonly FunctionValues[]): readonly string[] {
   // A function no story reached says so on a line of its own; the heading names what only a story can say.
@@ -72,16 +72,8 @@ const NAMED_PARTS = 6;
 
 /** A line for each test, or step several share, that no noted value needed whole. */
 function partsText(parts: readonly UnneededParts[]): readonly string[] {
-  return parts.map(({ kind, name, line, spelled, unneeded, computed, computedAreParts, secondYes, unreadable }) => {
-    const said = [
-      ...(unneeded.length === 0 ? [] : [kind === 'step'
-        ? `no noted value needs it; computed, would answer differently without it: ${firstNames(computed, NAMED_PARTS)}`
-        : `no noted value needs ${firstNames(unneeded, NAMED_PARTS)}; computed, would answer differently without: ${computedAreParts ? 'the same' : firstNames(computed, NAMED_PARTS)}`]),
-      ...(secondYes === undefined ? [] : [`every yes came from one value, so no case tells the test from === that value; computed second yes: ${secondYes}`]),
-      ...(unreadable === 0 ? [] : [`${unreadable} noted ${unreadable === 1 ? 'value' : 'values'} not read whole`]),
-    ];
-    return `    line ${line}, ${spelled}${kind === 'step' ? ` of ${name}` : ''}: ${said.join('; ')}`;
-  });
+  return parts.map(claimsOf).map(({ where, claims }) =>
+    `    ${where}: ${claims.map(({ said, names }) => `${said}${firstNames(names, NAMED_PARTS)}`).join('; ')}`);
 }
 
 /**

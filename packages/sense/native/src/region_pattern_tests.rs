@@ -60,3 +60,13 @@ fn a_repetition_that_spells_a_long_string_has_no_sample_however_it_is_nested() {
     assert_eq!(sample("/^a{1000000000}$/"), None);
     assert_eq!(sample("/^(?:(?:a{64}){64}){64}$/"), None);
 }
+
+#[test]
+fn a_character_of_a_class_is_one_the_pattern_accepts_under_its_flags() {
+    let sample = |source: &str| read(source).expect("it is replayed").sample;
+    assert_eq!(sample("/^[^X]$/").as_deref(), Some("x"));
+    assert_eq!(sample("/^[^X]$/i").as_deref(), Some("0"));
+    assert_eq!(sample(r"/^[[a-z]--[a-w]]$/v").as_deref(), Some("x"));
+    assert_eq!(sample(r"/^[\w-]\d\s\W\D\S$/").as_deref(), Some("x0 -xx"));
+    assert_eq!(sample(r"/^[^\s\S]$/"), None);
+}

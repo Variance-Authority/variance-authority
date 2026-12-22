@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { partsOf, type ParameterTest, type UnneededParts } from './grow-values-parts.js';
+import { claimsOf, partsOf, type ParameterTest, type UnneededParts } from './grow-values-parts.js';
 import { regionGuards } from './region-effects.js';
 
 /** The rows of the one function of `source`, whose cases handed each of `shown` as `kind`. */
@@ -163,5 +163,31 @@ describe('the parts of a test no handed value needed', () => {
     const source = fn('return /^a(?:b(?:c)?)?$/.test(kind);');
     expect(rows(source, "'a'")).toMatchObject([{ unneeded: ['(?:b(?:c)?)?'] }]);
     expect(rows(source, "'a'", "'ab'")).toMatchObject([{ unneeded: ['(?:c)?'], computed: ["'abc'"] }]);
+  });
+});
+
+describe('what a row says', () => {
+  const row: UnneededParts = { kind: 'test', name: 'kind', line: 2, spelled: 'KINDS.has(kind)', unneeded: [], computed: [], computedAreParts: false, unreadable: 0 };
+
+  it('names the parts of a test, and the inputs apart from them only where they differ', () => {
+    expect(claimsOf({ ...row, unneeded: ["'a'", "'b'"], computed: ["'a'", "'b'"], computedAreParts: true })).toEqual({
+      where: 'line 2, KINDS.has(kind)',
+      claims: [{ said: 'no noted value needs ', names: ["'a'", "'b'"] }, { said: 'computed, would answer differently without: ', names: ['the same'] }],
+    });
+    expect(claimsOf({ ...row, unneeded: ['(?:b)?'], computed: ["'ab'"], unreadable: 1 }).claims).toEqual([
+      { said: 'no noted value needs ', names: ['(?:b)?'] },
+      { said: 'computed, would answer differently without: ', names: ["'ab'"] },
+      { said: '1 noted value not read whole', names: [] },
+    ]);
+  });
+
+  it('names the parameter of a shared step, and the second yes of a test every yes of which was one value', () => {
+    expect(claimsOf({ ...row, kind: 'step', spelled: '.trim()', unneeded: ['.trim()'], computed: ["' a'"], unreadable: 2 })).toEqual({
+      where: 'line 2, .trim() of kind',
+      claims: [{ said: 'no noted value needs it; computed, would answer differently without it: ', names: ["' a'"] }, { said: '2 noted values not read whole', names: [] }],
+    });
+    expect(claimsOf({ ...row, secondYes: "'text/x'" }).claims).toEqual([
+      { said: 'every yes came from one value, so no case tells the test from === that value; computed second yes: ', names: ["'text/x'"] },
+    ]);
   });
 });
