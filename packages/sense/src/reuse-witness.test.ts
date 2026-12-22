@@ -84,13 +84,25 @@ const APPEARING: readonly Appearing[] = [
     before: 'src/theme/index.scss',
     added: 'src/theme/built/sheet.css',
   },
+  {
+    name: 'a value import mapped to a folder that is absent',
+    importer: 'src/mapped.ts',
+    files: {
+      'tsconfig.json': '{ "compilerOptions": { "paths": { "@kit/*": ["./made/*", "./src/kit/*"] } } }\n',
+      'src/kit/value.ts': 'export const value = 1;\n',
+      'src/mapped.ts': "import { value } from '@kit/value';\nexport const used = value;\n",
+    },
+    kind: 'imports',
+    before: 'src/kit/value.ts',
+    added: 'made/value.ts',
+  },
 ];
 
 describe.each([
   { project: 'a named project', config: NAMED },
   { project: 'automatic lookup', config: {} },
 ])('an earlier target that appears, under $project', ({ config }) => {
-  it.each(APPEARING)('moves $name to it, and the next update reads nothing', async ({ importer, files, kind, before, added }) => {
+  it.each(APPEARING)('moves $name to it, and back when it is deleted', async ({ importer, files, kind, before, added }) => {
     const at: Checkout = await indexedCheckout({ ...files, ...config }, 'packages/provider/package.json' in files ? ['provider'] : []);
     const edges = async () => {
       const { warm, cold } = await at.answers();
@@ -110,5 +122,12 @@ describe.each([
     expect(after.same.warm).toEqual(after.same.cold);
     expect(reread).toBe(2);
     expect(await at.update()).toBe(0);
+
+    await at.remove(added);
+    at.commit();
+    await at.update();
+    const deleted = await edges();
+    expect(deleted.warm).toEqual([{ to: before, kind }]);
+    expect(deleted.same.warm).toEqual(deleted.same.cold);
   });
 });

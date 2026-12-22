@@ -127,9 +127,6 @@ impl Resolvers {
         for path in paths.config.resolve_path_alias(request) {
             let path = path.normalize();
             let Some(mapped) = path.to_str() else { continue };
-            if let (Some(candidates), Ok(relative)) = (candidates.as_deref_mut(), path.strip_prefix(root)) {
-                candidates.push(relative.to_string_lossy().replace('\\', "/"));
-            }
             match self.lookup(&paths.resolver, &paths.resolver, from, mapped, ResolutionKind::Runtime, (root, candidates.as_deref_mut()), Some(root)) {
                 None => continue,
                 Some(Target::File(file)) => {

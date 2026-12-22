@@ -1,5 +1,5 @@
 //! Files whose appearance can change an ordinary or configured resolution.
-// compass: variance-authority.reach.source-index
+// compass: variance-authority.reach.source-scan
 
 use super::Resolvers;
 use std::path::Path;
