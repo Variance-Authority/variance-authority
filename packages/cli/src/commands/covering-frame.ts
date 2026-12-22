@@ -21,20 +21,17 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { declaredSuites } from '@variance-authority/sense/suites';
 import {
-  coveringTestsInFile,
-  innermostAt,
   outermostOf,
   reachOf,
   regionRecord,
   stateOf,
-  type CoveringOptions,
   type ExecutionBlock,
   type ExecutionIndex,
   type RangeState,
   type Reach,
   type SourceTestRange,
 } from '@variance-authority/sense/execution';
-import { placeRegions, type HeldLines, type Placement } from '@variance-authority/sense/change';
+import type { Placement } from '@variance-authority/sense/change';
 import { placeCases } from '@variance-authority/sense/cases';
 import { readableTestCoverage } from '@variance-authority/sense/mainline';
 import { recordedCommit } from '@variance-authority/sense/coverage';
@@ -42,7 +39,6 @@ import type { Covering } from './covering.js';
 import type { CoveringRegion } from '@variance-authority/sense/covering';
 import type { LeftOutLines } from '@variance-authority/sense/grow-area';
 import { OperatorError } from '../exit.js';
-import { carriedLines } from './left-out.js';
 import type { CoveringAt, CoveringQuestion, CoveringSource } from '../covering-args.js';
 
 /** A recorded range where it stands in the held text, and the one state it is painted as. */
@@ -132,58 +128,6 @@ async function readStandardInput(): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
   return Buffer.concat(chunks).toString('utf8');
-}
-
-/**
- * The ranges of `file` where they stand now, each with its state. The regions
- * are placed first and the ranges read from them, since a range can span two
- * functions and only a region has a place of its own ({@link placeRegions}).
- * What an edit removed whole has nowhere in the held text to paint it.
- */
-export function placedRanges(
-  index: ExecutionIndex,
-  file: string,
-  options: CoveringOptions,
-  placement: Placement | undefined,
-  leftOut: LeftOutLines['functions'] = [],
-): readonly CoveringRange[] {
-  const module = index.modules.find((one) => one.file === file);
-  if (module === undefined || placement === undefined || placement.frame === 'recorded') return statedRanges(coveringTestsInFile(index, file, options), leftOut);
-  const placed = placeRegions(module, placement);
-  const recordedAs = new Map<string, ExecutionBlock[]>();
-  const blocks = module.blocks.flatMap((block) => {
-    const lines = placed.get(block)?.lines;
-    if (lines === undefined) return [];
-    const now = { ...block, startLine: lines.startLine, endLine: lines.endLine };
-    recordedAs.set(regionKey(now), [...(recordedAs.get(regionKey(now)) ?? []), block]);
-    return [now];
-  });
-  const { loadedIn } = options;
-  const ranges = coveringTestsInFile(
-    { ...index, modules: index.modules.map((one) => (one === module ? { ...module, blocks } : one)) },
-    file,
-    { ...options, ...(loadedIn === undefined ? {} : { loadedIn: (block) => (recordedAs.get(regionKey(block)) ?? []).flatMap(loadedIn) }) },
-  );
-  /** The recorded regions a line of the held text lies in, innermost only. */
-  const heldIn = (line: number) => innermostAt(blocks, line).flatMap((block) => recordedAs.get(regionKey(block)) ?? []);
-  const touched = ({ startLine, endLine }: HeldLines): boolean => {
-    let last = placement.recordedLine(startLine - 1);
-    for (let line = startLine; line <= endLine + 1; line += 1) {
-      const recorded = placement.recordedLine(line);
-      if (recorded === undefined && line <= endLine) return true;
-      // Lines an edit removed at the range's edge are its own where they lay in the region it lies in.
-      if (last !== undefined && recorded !== undefined && recorded > last + 1) {
-        if (line > startLine && line <= endLine) return true;
-        const own = heldIn(line === startLine ? startLine : endLine);
-        for (let gone = last + 1; gone < recorded; gone += 1) {
-          if (innermostAt(module.blocks, gone).some((block) => own.includes(block))) return true;
-        }
-      }
-      last = recorded;
-    }
-    return false;
-  };
-  return statedRanges(ranges, carriedLines(leftOut, placement.place)).map((range) => (touched(range) ? { ...range, moved: true } : range));
 }
 
 /** What tells one region of a file from another, wherever its lines are numbered. */

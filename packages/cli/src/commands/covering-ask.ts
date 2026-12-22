@@ -10,10 +10,10 @@
  */
 
 import { coveringChange } from '@variance-authority/sense/covering';
-import { coveringTestsInFile, type ExecutionIndex, type ExecutionTest } from '@variance-authority/sense/execution';
+import { coveringTestsInFile, innermostAt, type CoveringOptions, type ExecutionBlock, type ExecutionIndex, type ExecutionTest } from '@variance-authority/sense/execution';
 import { keepsCases } from '@variance-authority/sense/cases';
-import type { LineRange } from '@variance-authority/sense/change';
-import type { RecordOfRows } from '@variance-authority/sense/grow-area';
+import { placeRegions, type HeldLines, type LineRange, type Placement } from '@variance-authority/sense/change';
+import type { LeftOutLines, RecordOfRows } from '@variance-authority/sense/grow-area';
 import { existedAt, existingAt } from '@variance-authority/sense/checkout-path';
 import { testFileEntered } from '@variance-authority/sense/journeys';
 import { OperatorError } from '../exit.js';
@@ -23,9 +23,9 @@ import { identities, nearbyWitnesses } from './covering-reach.js';
 import { addedSince, testFile, unloadedFile, unreadCommit, unreadPreconditions } from './covering-unloaded.js';
 import { heldAsPrecondition } from './held-as-precondition.js';
 import { listedIn } from './covering-where.js';
-import { leftOutFunctions } from './left-out.js';
+import { carriedLines, leftOutFunctions } from './left-out.js';
 import { staleAnswer } from './covering-stale.js';
-import { framedBy, placedRanges, statedRanges, type placementFor, type CoveringRange } from './covering-frame.js';
+import { framedBy, regionKey, statedRanges, type placementFor, type CoveringRange } from './covering-frame.js';
 import { changeSince, stated, stoodOn, withCommits } from './covering-since.js';
 import { coveringAt, countOf, loadersOf } from './covering-at.js';
 import type { AskedLines } from './covering-lines.js';
@@ -138,10 +138,11 @@ export async function ask(
     before === undefined ? undefined : { index: before, tests: found.flatMap((range) => range.tests) });
   if (narrower !== undefined) return { ...narrower.answer, ...unheld };
   if (before !== undefined) reach?.(listedIn({ tests: found.flatMap((range) => range.tests).filter(near.keep) }));
-  const ranges = near.whole && placement?.frame !== 'mapped'
-    ? statedRanges(found, leftOut)
-    // The narrowing is read inside the fold, so a range boundary still marks where the claim changes.
-    : placedRanges(before ?? index, file, near.whole ? loading : { ...loading, keep: near.keep }, placement, leftOut);
+  // The narrowing is read inside the fold, so a range boundary still marks where the claim changes.
+  const kept = near.whole ? loading : { ...loading, keep: near.keep };
+  const ranges = placement?.frame === 'mapped'
+    ? placedRanges(before ?? index, file, kept, placement, leftOut)
+    : statedRanges(near.whole ? found : coveringTestsInFile(before ?? index, file, kept), leftOut);
   const named = listing(found).flatMap((range) => range.tests);
   return {
     file: file,
@@ -150,6 +151,59 @@ export async function ask(
     from,
     ...countOf(near, identities(named.filter(near.keep)), identities(named)),
   };
+}
+
+/**
+ * The ranges of an edited file where they stand now, each with its state. The
+ * regions are placed first and the ranges read from them, since a range can
+ * span two functions and only a region has a place of its own
+ * ({@link placeRegions}).
+ * What an edit removed whole has nowhere in the held text to paint it.
+ */
+function placedRanges(
+  index: ExecutionIndex,
+  file: string,
+  options: CoveringOptions,
+  placement: Placement,
+  leftOut: LeftOutLines['functions'],
+): readonly CoveringRange[] {
+  const module = index.modules.find((one) => one.file === file);
+  if (module === undefined) return [];
+  const placed = placeRegions(module, placement);
+  const recordedAs = new Map<string, ExecutionBlock[]>();
+  const blocks = module.blocks.flatMap((block) => {
+    const lines = placed.get(block)?.lines;
+    if (lines === undefined) return [];
+    const now = { ...block, startLine: lines.startLine, endLine: lines.endLine };
+    recordedAs.set(regionKey(now), [...(recordedAs.get(regionKey(now)) ?? []), block]);
+    return [now];
+  });
+  const { loadedIn } = options;
+  const ranges = coveringTestsInFile(
+    { ...index, modules: index.modules.map((one) => (one === module ? { ...module, blocks } : one)) },
+    file,
+    { ...options, ...(loadedIn === undefined ? {} : { loadedIn: (block) => (recordedAs.get(regionKey(block)) ?? []).flatMap(loadedIn) }) },
+  );
+  /** The recorded regions a line of the held text lies in, innermost only. */
+  const heldIn = (line: number) => innermostAt(blocks, line).flatMap((block) => recordedAs.get(regionKey(block)) ?? []);
+  const touched = ({ startLine, endLine }: HeldLines): boolean => {
+    let last = placement.recordedLine(startLine - 1);
+    for (let line = startLine; line <= endLine + 1; line += 1) {
+      const recorded = placement.recordedLine(line);
+      if (recorded === undefined && line <= endLine) return true;
+      // Lines an edit removed at the range's edge are its own where they lay in the region it lies in.
+      if (last !== undefined && recorded !== undefined && recorded > last + 1) {
+        if (line > startLine && line <= endLine) return true;
+        const own = heldIn(line === startLine ? startLine : endLine);
+        for (let gone = last + 1; gone < recorded; gone += 1) {
+          if (innermostAt(module.blocks, gone).some((block) => own.includes(block))) return true;
+        }
+      }
+      last = recorded;
+    }
+    return false;
+  };
+  return statedRanges(ranges, carriedLines(leftOut, placement.place)).map((range) => (touched(range) ? { ...range, moved: true } : range));
 }
 
 /**
