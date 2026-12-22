@@ -2,6 +2,7 @@
 /// <depends path="../fixture/scenarios/dispatch-global.test.js" />
 /// <depends path="../fixture/scenarios/dispatch-indexed.test.js" />
 /// <depends path="../fixture/scenarios/dispatches-only.test.js" />
+/// <depends path="../fixture/scenarios/listening-rows.test.js" />
 /// <depends path="../fixture/scenarios/mounted-rows-only.test.js" />
 /// <depends path="../fixture/scenarios/react-placement.test.js" />
 

@@ -117,7 +117,7 @@ pub struct AmplifierRow {
     pub calls_per_entry: Option<Vec<f64>>,
     pub visits_per_call: Option<Vec<f64>>,
     pub quadratic: bool,
-    /// The same reading of a row with no caller: the test's own loop made the calls.
+    /// The same reading of a row with no caller.
     pub driven: bool,
     /// How many whole stories found each call along the edge costing more than the calls before it.
     pub growing: u32,

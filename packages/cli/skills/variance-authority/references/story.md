@@ -377,11 +377,14 @@ not: later calls handed larger inputs grow too, as a caller run over larger
 tables one after another does. The other cases under a row are where it did the
 most: read those first.
 
-A row `driven by the test` passes the `quadratic` comparison with the runner as
-its caller: the test's own loop made the calls, as a benchmark that updates one
-store n times does. Read the test. Calls that share one input make the
-application's work quadratic if it calls as often; a new input for each call
-makes each call linear in what it was handed.
+A row `driven by the runner` passes the `quadratic` comparison with `the runner`
+as its caller. Read who made the calls. The test's own loop, as in a benchmark
+that updates one store n times: the work is quadratic if the application calls
+as often on one input; if the test builds a new input for each call, no call
+pays for the others, and the callee's own growth is a separate question. A
+library the run did not instrument, such as a framework rendering n rows: the
+application's work is quadratic already. Where the row is also `growing`, the
+calls share state.
 
 A row marked `unproven` is a lead, not a mark: across three stories or more of
 different tests, its calls each run span at least twice, a call's median cost
@@ -398,8 +401,8 @@ runs already reach at three sizes of one test, has no `scale` line.
 
 - A test file the run did not instrument is not a caller: what it calls is
   called by `the runner`, and a loop in the test is that row's calls. A row of
-  the runner is never `quadratic` or `unproven`; it can be `driven by the test`,
-  or `growing`, where a call costs more for the calls before it.
+  the runner is never `quadratic` or `unproven`; it can be `driven by the
+  runner`, or `growing`, where a call costs more for the calls before it.
 - A call whose recorded return can be matched to its entry is nested as it ran. A
   call that threw, or of an unnamed, async or generator function, or one that
   returned with a `finally` block or iterator cleanup still to run, has none:
@@ -414,7 +417,7 @@ runs already reach at three sizes of one test, has no `scale` line.
   omitted runs and still reads their complete runs. If too many calls remain open, the recorder keeps
   region counts and stops placing calls for that case. The recorder also keeps
   the order of up to 256 calls in a caller activation for the `growing` mark.
-- Two sizes are never `quadratic` or `driven by the test`, fewer than eight
+- Two sizes are never `quadratic` or `driven by the runner`, fewer than eight
   calls in one run of the caller never `growing`. A story `--amplifiers` reports as incomplete,
   a story with another test's work in the middle, and a story with
   unresolved source supply no evidence for marks. Neither does a run of

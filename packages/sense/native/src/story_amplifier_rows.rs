@@ -36,8 +36,8 @@ pub(crate) struct Amplifier<F> {
     /// Whether one test family's activations of the caller, at three call counts or more, make the square. Never the
     /// runner's: see `driven`.
     pub quadratic: bool,
-    /// The same reading of a row the runner calls. The test's own loop chose how many calls to make, over one store it
-    /// keeps or inputs it built afresh, which the counts cannot tell apart: a condition, not the code's square.
+    /// The same reading of a row with no caller: a test's own loop, over one store or a new input for each call, or a
+    /// library the run did not instrument. The counts are one shape, so they do not say which.
     pub driven: bool,
     /// How many whole stories hold one activation whose calls cost more the later they come.
     pub growing: usize,

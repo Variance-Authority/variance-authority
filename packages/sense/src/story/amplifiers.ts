@@ -8,7 +8,7 @@
  * the square of the list; across one test recorded at three sizes or more, a
  * call's cost ranks with the calls each run and the visits rise against them
  * with a log-log slope of 1.5 or more, and that is the quadratic mark; where
- * the calls are the test's own loop, the same reading is `driven` instead; within
+ * the row has no caller, the same reading is `driven` instead; within
  * one run of the caller each call costs more the
  * later it comes, and that is the growing mark. A row whose calls and costs rise
  * together only across different tests is unproven: it names the tests to run
@@ -118,9 +118,9 @@ export interface Amplifier {
   /** Whether, across at least three sizes of one test, each size makes more of both: the work grows with the square of what the calls are made for. Never on a row with no caller, which is `driven` instead. */
   readonly quadratic: boolean;
   /**
-   * The same reading where the row has no caller: the test's own loop chose how many calls to make, and each costs more
-   * at a larger size. The work is quadratic if the application calls it as often on one input of that size; a test that
-   * builds a new input for each call reads the same.
+   * The same reading where the row has no caller, so the record cannot say who chose how many calls to make. The test's
+   * own loop did, and the work is quadratic if the application calls it as often on one input; a test that builds a new
+   * input for each call reads the same. Or a library the run did not instrument did, for the application.
    */
   readonly driven: boolean;
   /** How many whole stories found each call along the edge, in call order, costing more than the calls before it: call `i` walking `i` items, read within one run of the caller. */

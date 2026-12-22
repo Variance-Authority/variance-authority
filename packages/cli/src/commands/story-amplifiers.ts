@@ -5,9 +5,9 @@
  * rows first. It carries two marks: quadratic where, across three sizes or more
  * of one test, each size makes more calls each time the caller runs and more
  * visits each call; growing where, within one run of the caller, each call along
- * it makes more visits the later it comes. A row the test calls itself, whose
- * calls and visits grow as quadratic reads them, is driven by the test instead:
- * the test's loop chose the count, so the row states a condition. A row whose
+ * it makes more visits the later it comes. A row with no
+ * caller, whose calls and visits grow as quadratic reads them, is driven by the
+ * runner instead (`Amplifier.driven`). A row whose
  * calls and visits rise together only across different tests is unproven, a
  * state and not a mark: it names the tests to run at three sizes or more.
  */
@@ -39,7 +39,7 @@ export function amplifiersText({ found, edges, stories, partial, storiesWithOmit
       ...(driven === 0
         ? []
         : [
-            `  driven by the test, ${driven} of those shown: across three sizes or more of one test, each size makes more calls and more visits each call, and the test chose how many calls to make; the work is quadratic if the application calls it as often on one input`,
+            `  driven by the runner, ${driven} of those shown: across three sizes or more of one test, each size makes more calls and more visits each call, and no instrumented function made the calls; where the test's own loop made them, the work is quadratic if the application calls it as often on one input, and where a library made them for the application, it already is`,
           ]),
       `  growing, ${growing} of those shown: within one run of the caller, over eight calls or more, each call makes more visits the later it comes`,
       ...(unproven === 0
@@ -78,7 +78,7 @@ function rowsText(rows: readonly Amplifier[]): string[] {
       ? 'per-run figures unavailable'
       : `${counted(callsEach.padStart(calls), 'call', true)} each run  ${counted(visitsEach.padStart(visits), 'visit', true)} each call`;
   return cells.flatMap(({ row, ...cell }) => [
-    `  beyond ${cell.beyond.padStart(beyond)}  ${figures(cell.calls, cell.visits)}  in ${some(row.stories, 'story', 'stories')}${row.quadratic ? '  quadratic' : ''}${row.driven ? '  driven by the test' : ''}${row.growing > 0 ? `  growing in ${some(row.growing, 'story', 'stories')}` : ''}${row.scale.length > 0 ? '  unproven' : ''}`,
+    `  beyond ${cell.beyond.padStart(beyond)}  ${figures(cell.calls, cell.visits)}  in ${some(row.stories, 'story', 'stories')}${row.quadratic ? '  quadratic' : ''}${row.driven ? '  driven by the runner' : ''}${row.growing > 0 ? `  growing in ${some(row.growing, 'story', 'stories')}` : ''}${row.scale.length > 0 ? '  unproven' : ''}`,
     `      ${row.caller === undefined ? 'the runner' : where(row.caller)}${row.through === undefined ? '' : `, through ${where(row.through)} or directly`}`,
     `        calls ${where(row.callee)}`,
     ...row.growingIn.map((one) => `      growing in ${one.file} > ${one.name}${one.project === undefined ? '' : ` (${one.project})`}`),
