@@ -225,19 +225,3 @@ describe.each([
     expect(deleted.same.warm).toEqual(deleted.same.cold);
   });
 });
-
-it('answers a package that imports its own name, and not the same import from outside it', async () => {
-  const source = "import { value } from 'kit';\nexport const used = value;\n";
-  const at = await indexedCheckout({
-    ...LINKED,
-    'kit/package.json': '{ "name": "kit", "exports": "./value.js" }\n',
-    'kit/value.js': 'export const value = 1;\n',
-    'kit/own.ts': source,
-    'src/outside.ts': source,
-  }, []);
-  const { warm, cold } = await at.answers();
-  expect(warm).toEqual(cold);
-  const edges = (file: string) => warm.find((record) => record.file === file)?.edges;
-  expect(edges('kit/own.ts')).toEqual([{ to: 'kit/value.js', kind: 'imports' }]);
-  expect(edges('src/outside.ts')).toBeUndefined();
-});

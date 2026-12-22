@@ -71,7 +71,9 @@ impl Resolvers {
         let directory = from.parent().unwrap_or(from).to_owned();
         let project = tsconfig.map(|config| config.path().to_owned());
         let packages = Arc::clone(&self.answers.entry((project.clone(), self.package_scope(&directory), kind)).or_default());
-        // The outer map already separates directories. Only neighbours share these shards.
+        // The outer map already separates directories, and only neighbours share
+        // these shards. A directory that is its own package scope keeps the table
+        // made above, which the whole scope shares.
         let answers = Arc::clone(&self.answers.entry((project, directory, kind)).or_insert_with(|| {
             Arc::new(Answers::with_shard_amount(2))
         }));

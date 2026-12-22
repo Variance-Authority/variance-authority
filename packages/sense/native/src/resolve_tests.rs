@@ -54,3 +54,41 @@ fn keeps_a_subpath_import() {
     assert_eq!(request_of("#internal/a.js?raw#x"), Some("#internal/a.js"));
     assert_eq!(request_of("#"), Some("#"));
 }
+
+#[test]
+fn a_package_request_answers_apart_in_a_scope_that_installs_or_names_the_package() {
+    let root = std::env::temp_dir().join(format!("sense-package-scope-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let manifest = r#"{ "name": "provider", "main": "./value.js", "exports": "./value.js" }"#;
+    for (path, text) in [
+        ("package.json", "{}"),
+        ("shared/one/package.json", manifest),
+        ("shared/one/value.js", "export {};\n"),
+        ("shared/two/package.json", manifest),
+        ("shared/two/value.js", "export {};\n"),
+        ("named/package.json", manifest),
+        ("named/value.js", "export {};\n"),
+    ] {
+        std::fs::create_dir_all(root.join(path).parent().unwrap()).unwrap();
+        std::fs::write(root.join(path), text).unwrap();
+    }
+    for (scope, installed) in [("", "shared/one"), ("nested", "shared/two")] {
+        let modules = root.join(scope).join("node_modules");
+        std::fs::create_dir_all(&modules).unwrap();
+        std::os::unix::fs::symlink(root.join(installed), modules.join("provider")).unwrap();
+    }
+    let root = std::fs::canonicalize(root).unwrap();
+    let resolvers = Resolvers::new(Tsconfig::Off, None);
+    // One table outlives every file, so the first answer is there to be taken by the rest.
+    for (from, target) in [
+        ("src/a.ts", "shared/one/value.js"),
+        ("nested/deep/a.ts", "shared/two/value.js"),
+        ("named/deep/a.ts", "named/value.js"),
+        ("src/deep/a.ts", "shared/one/value.js"),
+    ] {
+        let requests = ResolutionKind::Runtime.for_file();
+        let answer = resolvers.resolve_from(&root, &root.join(from), "provider", None, &requests, &mut Vec::new());
+        assert_eq!(answer.as_deref(), Some(target), "{from}");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

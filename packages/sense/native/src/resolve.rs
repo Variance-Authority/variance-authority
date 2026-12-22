@@ -259,8 +259,9 @@ impl Resolvers {
     }
 
     /// Every path a lookup tried and missed joins `candidates`, whatever the
-    /// kind: a file appearing at one can change this answer. `None` is for a
-    /// caller that keeps no answer past the run, and nothing is collected for it.
+    /// kind, except a manifest's: a file appearing at one can change this
+    /// answer. `None` is for a caller that keeps no answer past the run, and
+    /// nothing is collected for it.
     fn answer(
         &self,
         root: &Path,
