@@ -10,7 +10,7 @@ import { constants } from 'node:buffer';
 import {
   classOf, FAMILIES, LONGEST_ARRAY, NULLISH, SAMPLE, sparse, valueOf, type Candidate, type HandedCandidate,
 } from './grow-values-classes.js';
-import { EQUALITY, compared, literalOf } from './grow-values-outcome.js';
+import { EQUALITY, compared, literalOf, readText } from './grow-values-outcome.js';
 import type { MemberRead, ParameterGuard, UnhandedClass } from './grow-values.js';
 
 /** Which way a relational guard's literal is crossed: one up for `>` and `<=`, one down for `<` and `>=`. */
@@ -87,7 +87,7 @@ export function lacking(handed: readonly HandedCandidate[], reads: readonly Memb
   const first = new Map<string, MemberRead>();
   for (const read of [...reads].sort((a, b) => a.line - b.line)) if (!first.has(read.member)) first.set(read.member, read);
   return [...first.values()].filter(({ member }) => !handed.some(({ value }) => member in Object(value)))
-    .map(({ name, member, operator, line }) => ({ class: `a value with .${member}`, tier: 1, line, guard: `${name}.${member} ${operator} …` }));
+    .map((read) => ({ class: `a value with .${read.member}`, tier: 1, line: read.line, guard: readText(read) }));
 }
 
 /** What a comparison asks for: its literal and, as a sample need not cross a relational one, the number just across it. */

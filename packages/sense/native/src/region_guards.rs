@@ -188,6 +188,7 @@ fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &
             out[at].tests.push(test);
         }
     }
+    visit.reads.sort_by_key(|read| read.at);
     for Read { symbol, path, member, operator, at: read_at } in visit.reads {
         let (symbol, path) = match (root(symbol), path) {
             (Some((symbol, None)), path) => (symbol, path),

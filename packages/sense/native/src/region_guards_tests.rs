@@ -385,16 +385,20 @@ fn a_value_a_comment_leaves_out_has_no_guard_and_a_function_there_lends_its_neig
 
 #[test]
 fn a_member_a_fallback_stands_in_for_is_named_with_the_parameter_or_path_it_is_read_of() {
-    let source = "export function f(r, c, o) {\n  a(r.method || 'GET');\n  a((c.request as Request)?.url ?? '');\n  a(o['size'] || 1);\n  const { held } = o;\n  if (held.on || r.length) return 1;\n}\n";
+    let source = "export function f(r, c, o) {\n  a(r.method || 'GET');\n  a((c.request as Request)?.url ?? '');\n  a(o['size'] || 1);\n  const { held } = o;\n  return held.on || r.length;\n}\n";
     assert_eq!(reads(source), ["f r .method || 2", "f c.request .url ?? 3", "f o .size || 4", "f o.held .on || 6"]);
 }
 
 #[test]
 fn each_member_of_a_chain_of_fallbacks_is_named_and_so_is_one_read_behind_its_object_s_own_test() {
-    let source = "export function f(a, b, c) {\n  const v = a.x || b.y || 1;\n  return (c && c.z) || v;\n}\n";
-    let mut found = reads(source);
-    found.sort_unstable();
-    assert_eq!(found, ["f a .x || 2", "f b .y || 2", "f c .z || 3"]);
+    let source = "export function f(a, b, c) {\n  const v = b.x || a.y || (a.z ?? c.w ?? 1);\n  return (c && c.z) || v;\n}\n";
+    assert_eq!(reads(source), ["f b .x || 2", "f a .y || 2", "f a .z ?? 2", "f c .w ?? 2", "f c .z || 3"]);
+}
+
+#[test]
+fn a_member_one_condition_joins_to_another_has_no_fallback_and_one_a_condition_compares_has() {
+    let source = "export function f(a, b) {\n  if (a.x || b.y) return 1;\n  if (!(a.x || b.y) && (a.z || b.w)) return 2;\n  return (a.v || 1) > 2 ? 3 : 4;\n}\n";
+    assert_eq!(reads(source), ["f a .v || 4"]);
 }
 
 #[test]

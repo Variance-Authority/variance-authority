@@ -132,10 +132,13 @@ impl<'t, 'a, T: Tests<'a>> Sites<'t, T> {
         }
     }
 
-    /// The member `left` ends in, which the right of `operator` stands in for: `b.y` of `a && b.y`, or of `a.x || b.y`,
-    /// whose own `a.x` is read where that choice is.
+    /// The members the right of `operator` stands in for: `b.y` of `a && b.y`, and both of `a.x || b.y`, which the walk
+    /// takes for a condition once it is the left of another choice.
     fn stood_in(&mut self, left: &Expression<'a>, operator: &'static str) {
         if let Expression::LogicalExpression(it) = bare(left) {
+            if it.operator == LogicalOperator::Or {
+                self.stood_in(&it.left, it.operator.as_str());
+            }
             return self.stood_in(&it.right, operator);
         }
         let Some(member) = bare(left).get_member_expr() else { return };
@@ -307,16 +310,17 @@ impl<'a, T: Tests<'a>> Visit<'a> for Sites<'_, T> {
 
     fn visit_logical_expression(&mut self, it: &LogicalExpression<'a>) {
         let Choice { test, fallback, left, .. } = choice_of(it);
+        let handed_on = !self.conditions.contains(&(it.span.start, it.span.end));
         if test == "nullish" {
             let (object, subject) = subject_of(left);
             self.tests.tested(object, subject, test, None, None, left.span().start);
         } else {
             self.condition(left);
-            if !self.conditions.contains(&(it.span.start, it.span.end)) {
+            if handed_on {
                 self.pick(left);
             }
         }
-        if fallback {
+        if fallback && handed_on {
             self.stood_in(left, it.operator.as_str());
         }
         walk::walk_logical_expression(self, it);
