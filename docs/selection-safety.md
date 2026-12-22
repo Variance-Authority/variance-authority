@@ -287,7 +287,7 @@ whole run on main is where one fails.
 ## The safeguards are model-checked
 
 Some mistakes in a selector look like success: a test that should have run is
-skipped, and the run is green. So the rules for when a skip is allowed at all are
+skipped, and the run is green. So some of the rules for when a skip is allowed are
 also written as models in
 [TLA+](https://lamport.azurewebsites.net/tla/tla.html), a language for describing
 a system's states precisely enough for a program to visit all of them. For
@@ -314,7 +314,8 @@ sharded run, and keeping a visual approval.
 
 This is not a proof of the whole product. Each model is small and covers one
 decision. No model covers the step that matches your changed lines to the
-regions each test ran. The models also assume the record is right about what
+regions each test ran, a change to a file listed in `before`, or a diff that git
+cannot produce. The models also assume the record is right about what
 ran, so the dependencies listed in [what no record shows](#what-no-record-shows)
 are outside them.
 
