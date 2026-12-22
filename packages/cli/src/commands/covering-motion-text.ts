@@ -29,9 +29,6 @@ export function motionText(
   if (motion.unbased !== undefined && motion.unbased.length > 0) {
     unwritten.push(`Not compared, no case of these was recorded before this commit's first run: ${listedOf(motion.unbased, listed, 'test file')}.`);
   }
-  if (motion.inPart !== undefined) {
-    unwritten.push(`Not compared, the cases no run at this commit is known to have run, of test files run in part: ${listedOf(motion.inPart, listed, 'test file')}.`);
-  }
   if (motion.undiffed !== undefined) return ['', `Not compared: ${motion.undiffed}`, ...unwritten];
   if (motion.lastRunUnread !== undefined) {
     return ['', `Not compared: ${motion.lastRunUnread} could not be read, so which test files a run at this commit wrote to the case index is not known.`];
@@ -95,7 +92,7 @@ export function motionText(
   }
   const carried = moved.unmeasured ?? [];
   if (carried.length > 0) {
-    lines.push(`Not measured, ${carried.length} region${carried.length === 1 ? '' : 's'} whose cases are not known to have run since ${carried.length === 1 ? 'its' : 'their'} file changed:`);
+    lines.push(`Not measured, ${carried.length} region${carried.length === 1 ? '' : 's'} with a case that has not run since the code there changed:`);
     for (const region of carried.slice(0, listed)) lines.push(`  ${place(region)} — was ${named(region.before)}`);
     lines.push(...notListed(carried.length - listed, 'region'));
   }

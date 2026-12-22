@@ -3,19 +3,12 @@
 "@variance-authority/sense": patch
 ---
 
-`covering --cases last` no longer calls a test lost when the last run left it
-out. A run of part of a test file is compared on the tests it ran, and the
-answer names the files whose other tests were not compared.
+`covering --cases last`, `covering --against`, `review` and `coverage` no longer
+call a region lost when the case that ran it was left out of a run of part of
+its test file. The region is listed as not measured. A case that ran and
+stopped entering a region is still lost, also when the rest of its file was
+left out.
 
-`covering --against`, `review` and `coverage` read a test file run in part the
-same way. A region that a test did run past and stopped entering is now lost
-there, where it was called not measured.
-
-`@variance-authority/sense/record-upkeep` exports `ranInPart`, the test files a
-commit's runs ran only in part with the cases they ran, `caseLeftOut`, whether
-that leaves a case out, and the `RanInPart` type. `caseMotion` takes it as
-`inPart`.
-
-`@variance-authority/sense/cases` exports `lastRunOf`: which test files the run
-that wrote a case index last ran, and at which commit, read without resolving
-its cases. It answers `unreadable` where that entry does not parse.
+`caseMotion` and `coverageChange` read which cases are not known to run a region
+from the newer index, where they are marked `overwritten`. The `stands` option
+is gone. `present`, which says whether a test file is still there, is new.

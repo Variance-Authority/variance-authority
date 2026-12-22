@@ -1122,12 +1122,13 @@ landed. Each region whose cases changed is one of four:
 - **thinned**: several cases walked it at the base, one does now.
 - **gained**: no case walked it at the base, one or more do now.
 
-A region is none of the four when a case that walked it at the base has not run
-since the region's file changed: its test file has not, or only part of the
-file ran, as `-t` runs it, and left the case out. The record kept the case from
-its last run and dropped it where the edit could have changed what it did, so
-whether the test still walks the region is not measured. The answer lists the
-region as not measured, and does not say that the test file no longer enters it.
+A region is not lost, hidden or thinned when a case that walked it at the base
+has not run since the code there changed. That is so when the last run left out
+the test file, and when it ran only part of the file, such as one test picked
+with `-t`. The record keeps such a case and marks it as not known to walk the
+region. The answer lists the region as not measured, and does not say that the
+test file no longer enters it. A case that ran and stopped entering the region
+is lost, whatever else of its file was left out.
 
 A region that stayed walked is not listed. When nothing moved, the answer prints
 *no region moved*, because an empty list and a comparison that was not made
@@ -1573,8 +1574,8 @@ coverage at 7556a03a against each suite's base — 4,812 regions (4,790 at the b
 Each part is signed by what it does to the count. `newly run` and `no longer
 run` are regions whose cases changed, the `gained` and `lost` of
 [What a change moved](#what-a-change-moved); `no longer run after a case
-stopped` is its `hidden`. `unmeasured` regions lost a case of a test that has
-not run since the region's file changed, so they are not counted as no longer
+stopped` is its `hidden`. `unmeasured` regions had a case that has
+not run since the code there changed, so they are not counted as no longer
 run. `added regions` and `removed regions` are regions
 only one of the two records has, in a file both have, and `newly loaded files`
 and `files no longer loaded` count the files only one of them has. `run by

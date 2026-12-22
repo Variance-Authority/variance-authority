@@ -59,13 +59,12 @@ follow, and none of them needs a measurement to apply.
   not derived again at the far end. When both ends of a join derive a key, the
   two drift apart without an error: carry it from where it was made and join on
   exact identity, or refuse the join.
-  Ask it of a condition too: when a second reader needs an answer, does it ask
-  the first reader's function, or repeat the test for when the answer holds?
-  Three comparisons each decided whether a runs record spoke for their commit,
-  so each could name different cases as run (#2942).
 - **Holding an answer and not using it is a bug.** `scan_graph_with_tree`
   computed every file's object name, spelled an identity out of it, and then
-  opened all of them off the disk.
+  opened all of them off the disk. Before a reader works a fact out from a
+  second record, ask whether the first one already says it. A comparison of two
+  case indexes read the runs record to guess which cases were not known to have
+  run, while the index marked each of them.
 - **Never override an owner's configuration.** Sense passed
   `core.fsmonitor=false` to every `status` call, which is the control row of a
   benchmark script pasted into the shipped path. It made the watcher

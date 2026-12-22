@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { commitRunsIn, commitRunsText } from './commit-runs-text.js';
 import { commitRunsAfter, type CommitRuns, type RecordedTests } from './commit-runs.js';
-import { caseLeftOut, ranInPart, whatLanded, type Landing } from './landings.js';
+import { whatLanded, type Landing } from './landings.js';
 import type { Machine } from './machine.js';
 import { lastRunsOf, testPlaces } from './test-places.js';
 
@@ -97,19 +97,6 @@ describe('a run observes the test files it finished', () => {
 });
 
 describe('a run observes the cases it executed', () => {
-  it('leaves out the cases no run names, of a file every run at its commit ran only in part', () => {
-    const landing = { first: DAY1, latest: DAY1, runs: 1, texts: {} };
-    const ran = ranInPart([
-      { ...landing, files: [], partly: ['a.test.ts', 'b.test.ts', 'c.test.ts'], cases: { 'a.test.ts': ['fees'], 'c.test.ts': ['pays'] } },
-      { ...landing, files: ['c.test.ts'], partly: ['a.test.ts'], cases: { 'a.test.ts': ['refunds'] } },
-    ]);
-    const left = ['a.test.ts', 'b.test.ts', 'c.test.ts'].flatMap((file) =>
-      ['fees', 'refunds', 'pays'].filter((id) => caseLeftOut(ran, { id, file })).map((id) => `${file} ${id}`));
-
-    // One run finished c.test.ts, and the one that ran part of b.test.ts named none of its cases.
-    expect(left).toEqual(['a.test.ts pays', 'b.test.ts fees', 'b.test.ts refunds', 'b.test.ts pays']);
-  });
-
   it('runs in part a file the snapshot held that it executed no case of, naming none, which stays where it stood', () => {
     // `-t` matched no case of b.test.ts: the runner collected it, skipped every case, and
     // laid its row, incomplete, with what its load ran.

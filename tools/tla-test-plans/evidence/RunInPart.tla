@@ -4,80 +4,81 @@ EXTENDS Sequences, Naturals, TLC, Json
 CONSTANT Policy
 VARIABLE state
 
-\* One test file holds two cases. The record holds a whole run of it, a checkout
-\* runs the file again, whole or in part, and somebody asks what the last run
-\* stopped entering.
+\* One test file holds two cases, and each entered one function in a whole run.
+\* Then, one to three times, somebody may edit a function, may commit, and runs
+\* the file again. They ask of each case: does it still enter its function?
 Cases == {"discounts", "refunds"}
-WholeFile == [discounts |-> {"applyDiscount", "round"}, refunds |-> {"refund"}]
-OneCase == [discounts |-> {"applyDiscount"}]
+Function == [discounts |-> "applyDiscount", refunds |-> "refund"]
+None == "none"
 
-\* What a run hands over: the cases it ran and what each entered, whether it
-\* finished the file, and whether it said which cases it ran.
+\* What a run can do: the cases it ran, those of them that entered their
+\* function, and whether it finished the file, so a case it did not run is gone.
 Runs ==
-  [whole   |-> [ran |-> WholeFile, finished |-> TRUE, named |-> TRUE],
-   part    |-> [ran |-> OneCase, finished |-> FALSE, named |-> TRUE],
-   shorter |-> [ran |-> OneCase, finished |-> TRUE, named |-> TRUE],
-   unnamed |-> [ran |-> OneCase, finished |-> FALSE, named |-> FALSE]]
-Entered(run, c) == IF c \in DOMAIN Runs[run].ran THEN Runs[run].ran[c] ELSE {}
+  [whole       |-> [ran |-> Cases, entered |-> Cases, finished |-> TRUE],
+   part        |-> [ran |-> {"discounts"}, entered |-> {"discounts"}, finished |-> FALSE],
+   partStopped |-> [ran |-> {"discounts"}, entered |-> {}, finished |-> FALSE],
+   shorter     |-> [ran |-> {"discounts"}, entered |-> {}, finished |-> TRUE]]
+Steps == [edited: {Function[c] : c \in Cases} \cup {None}, committed: BOOLEAN, run: DOMAIN Runs]
 
-Init == state = [phase |-> "running", history |-> <<>>, rows |-> WholeFile,
-                 before |-> [c \in Cases |-> {}], compared |-> {}]
+Init == state = [phase |-> "running", history |-> <<>>, row |-> [c \in Cases |-> "enters"]]
 
-\* ---- The decision on trial: which cases a run answers for, and what it lands
-\* for each.
-Answers(run) == IF ~Runs[run].named THEN {}
-                ELSE IF Runs[run].finished THEN Cases ELSE DOMAIN Runs[run].ran
-Compares(run) ==
-  CASE Policy = "compare-whole-file" -> Cases
-    [] Policy = "compare-finished-files" -> IF Runs[run].finished THEN Cases ELSE {}
-    [] OTHER -> Answers(run)
-
-Lands(run, c) ==
-  IF Policy = "keep-what-it-stopped-entering" /\ ~Runs[run].finished
-  THEN state.rows[c] \cup Entered(run, c) ELSE Entered(run, c)
-
-Run(run) ==
+\* What the record keeps for a case after a run. A case the run left out keeps
+\* its row, unless its function's text changed: then the row is marked unknown.
+Shows(run, c) == c \in Runs[run].ran \/ Runs[run].finished
+Observed(run, c) == IF c \in Runs[run].entered THEN "enters" ELSE "stopped"
+Run(step) ==
   /\ state.phase = "running" /\ Len(state.history) < 3
-  /\ state' = [state EXCEPT !.history = Append(@, run), !.before = state.rows,
-       !.rows = [c \in Cases |-> IF c \in Answers(run) THEN Lands(run, c) ELSE @[c]],
-       !.compared = Compares(run)]
+  /\ state' = [state EXCEPT !.history = Append(@, step),
+       !.row = [c \in Cases |->
+         IF Shows(step.run, c) THEN Observed(step.run, c)
+         ELSE IF step.edited = Function[c] /\ @[c] = "enters" THEN "unknown" ELSE @[c]]]
 
 Ask == /\ state.phase = "running" /\ state.history # <<>>
        /\ state' = [state EXCEPT !.phase = "asked"]
 Publish == /\ state.phase = "asked"
            /\ state' = [state EXCEPT !.phase = "answered"]
-Next == (\E run \in DOMAIN Runs : Run(run)) \/ Ask \/ Publish
+Next == (\E step \in Steps : Run(step)) \/ Ask \/ Publish
 
-\* ---- What happened, told from the history and the runs alone. A run shows a
-\* case it named, and by finishing the file shows that a case it did not run is
-\* gone. Of a case left out it shows nothing, so the run before it still stands.
+\* ---- What happened, told from the history alone. The last run that showed a
+\* case answers for it. A function edited since may have lost the case that
+\* entered it, and nobody has looked. A case last seen not to enter stays so:
+\* the claim is that it stopped, and a run saw that.
+N == Len(state.history)
+Latest(c) == CHOOSE n \in 0..N :
+  /\ n = 0 \/ Shows(state.history[n].run, c)
+  /\ \A later \in (n + 1)..N : ~Shows(state.history[later].run, c)
+EditedSince(c) == {n \in (Latest(c) + 1)..N : state.history[n].edited = Function[c]}
+LastSeen(c) == IF Latest(c) = 0 THEN "enters" ELSE Observed(state.history[Latest(c)].run, c)
+
+Unseen(c) == LastSeen(c) = "enters" /\ EditedSince(c) # {}
+
 published == state.phase = "answered"
 pending == state.phase = "asked"
-Shows(run, c) == Runs[run].named /\ (c \in DOMAIN Runs[run].ran \/ Runs[run].finished)
-RECURSIVE Stands(_, _)
-Stands(c, n) ==
-  IF n = 0 THEN WholeFile[c]
-  ELSE IF Shows(state.history[n], c) THEN Entered(state.history[n], c)
-  ELSE Stands(c, n - 1)
-
-N == Len(state.history)
-Question(c) == <<c, state.history, "stopped entering">>
-Finding(c, outcome) == [subject |-> c, scope |-> state.history, question |-> "stopped entering", outcome |-> outcome]
+Question(c) == <<c, state.history, "still enters">>
+Finding(c, outcome) == [subject |-> c, scope |-> state.history, question |-> "still enters", outcome |-> outcome]
 requested == IF pending \/ published THEN {Question(c) : c \in Cases} ELSE {}
-readings ==
-  IF ~published THEN {}
-  ELSE {Finding(c, Stands(c, N - 1) \ Entered(state.history[N], c)) :
-          c \in {d \in Cases : Shows(state.history[N], d)}}
+readings == IF ~published THEN {}
+            ELSE {Finding(c, LastSeen(c)) : c \in {d \in Cases : ~Unseen(d)}}
 
-\* ---- What the record answers.
-StoppedEntering(c) == state.before[c] \ Entered(state.history[N], c)
-claims == IF ~published THEN {} ELSE {Finding(c, StoppedEntering(c)) : c \in state.compared}
-gaps == IF ~published THEN {} ELSE {Question(c) : c \in Cases \ state.compared}
+\* ---- The decision on trial: what the comparison says of a case.
+CommitsBetween(c, n) == \E m \in (Latest(c) + 1)..n : state.history[m].committed
+Answer(c) ==
+  CASE Policy = "absent-is-stopped" /\ state.row[c] = "unknown" -> "stopped"
+    [] Policy = "place-by-commit" /\ state.row[c] = "unknown" ->
+         IF \E n \in EditedSince(c) : CommitsBetween(c, n) THEN "unknown" ELSE "stopped"
+    [] Policy = "leave-out-unnamed" /\ state.row[c] = "unknown" -> "silent"
+    [] Policy = "edited-is-unknown" /\ (\E n \in 1..N : state.history[n].edited = Function[c]) -> "unknown"
+    [] OTHER -> state.row[c]
+claims == IF ~published THEN {} ELSE {Finding(c, Answer(c)) : c \in {d \in Cases : Answer(d) \in {"enters", "stopped"}}}
+gaps == IF ~published THEN {} ELSE {Question(c) : c \in {d \in Cases : Answer(d) = "unknown"}}
 
 \* The histories the tests replay.
-Journeys == {<<"part">>, <<"shorter">>, <<"unnamed">>}
+Step(edited, committed, run) == [edited |-> edited, committed |-> committed, run |-> run]
+Journeys == {
+  <<Step(None, TRUE, "whole"), Step("refund", FALSE, "part")>>,
+  <<Step("refund", TRUE, "partStopped")>>,
+  <<Step("applyDiscount", TRUE, "part")>>,
+  <<Step("refund", TRUE, "shorter")>>}
 Export == (published /\ state.history \in Journeys) => PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [history |-> state.history, run |-> Runs[state.history[1]],
-   stoppedEntering |-> [c \in state.compared |-> StoppedEntering(c)],
-   notCompared |-> Cases \ state.compared]))
+  [history |-> state.history, answer |-> [c \in Cases |-> Answer(c)]]))
 =============================================================================

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -11,17 +11,18 @@ import {
   type ExecutionBlock,
   type ExecutionIndex,
 } from '@variance-authority/sense/execution';
-import { commitRunsAfter, landCases, writeCommitRuns } from '@variance-authority/sense/landing';
-import { commitRunsFile, type CommitRuns } from '@variance-authority/sense/commit-runs';
-import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
-import { motionAgainst, motionOfLast, motionOfRuns } from './covering-motion.js';
+import { landCases } from '@variance-authority/sense/landing';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { motionAgainst, motionOfLast, motionOfRuns, runsWrote, type CoveringMotion } from './covering-motion.js';
 import { motionText } from './covering-motion-text.js';
-import { runsWrote } from './record-runs.js';
-import runInPart from './__fixtures__/run-in-part.cases.json' with { type: 'json' };
+import plan from './__fixtures__/run-in-part.cases.json' with { type: 'json' };
 
 const DISCOUNTS = { id: 'total.test.ts > discounts', file: 'total.test.ts', name: 'discounts', stopped: false };
+
 const REFUNDS = { id: 'total.test.ts > refunds', file: 'total.test.ts', name: 'refunds', stopped: false };
+
 const CHECKS_OUT = { id: 'flow.test.tsx > checks out', file: 'flow.test.tsx', name: 'checks out', stopped: false };
+
 
 function block(name: string, startLine: number, tests: readonly number[]): ExecutionBlock {
   return {
@@ -38,16 +39,10 @@ async function records(): Promise<string> {
 /**
  * A record at `file` holding `now` as its case index, with the before layer
  * and the last run's name when given, the way a run keeps them. It holds no
- * coverage of its own: the question here reads its cases, and the test files
- * and commit `recorded` names.
+ * coverage of its own: the question here reads only its cases.
  */
-async function keep(
-  file: string,
-  now: ExecutionIndex,
-  layers: { readonly before?: ExecutionIndex; readonly last?: object } = {},
-  recorded: Pick<TestCoverage, 'commit' | 'tests'> = { tests: [] },
-): Promise<void> {
-  await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', modules: [], ...recorded }, {
+async function keep(file: string, now: ExecutionIndex, layers: { readonly before?: ExecutionIndex; readonly last?: object } = {}): Promise<void> {
+  await writeTestCoverage(file, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [] }, {
     index: encodeExecutionIndex(now),
     ...(layers.before === undefined ? {} : { before: encodeExecutionIndex(layers.before) }),
     ...(layers.last === undefined ? {} : { last: Buffer.from(JSON.stringify(layers.last)) }),
@@ -170,161 +165,90 @@ describe('the before layer of a landing', () => {
     );
   });
 
-  /**
-   * What `total.test.ts` is compared by after one run of it, whole or in part:
-   * a case stopped entering a region only where the run is known to have run it.
-   *
-   * @spec TLA+ ../../../../tools/tla-test-plans/evidence/RunInPart.tla
-   */
-  describe('of a test file run whole or in part', () => {
-    const CASES = [DISCOUNTS, REFUNDS, CHECKS_OUT];
-    const WHOLE = { discounts: ['applyDiscount', 'round'], refunds: ['refund'] };
-    const planned = runInPart.map((plan) => ({ ...plan, ran: plan.run.ran as Regions }));
+  /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/RunInPart.tla */
+  describe('of a run that left out a case of its test file', () => {
+    const REGION = { discounts: 'applyDiscount', refunds: 'refund' } as const;
+    const RUNS = {
+      whole: { entered: { discounts: ['applyDiscount'], refunds: ['refund'] }, finished: true },
+      part: { entered: { discounts: ['applyDiscount'] }, finished: false },
+      partStopped: { entered: { discounts: [] }, finished: false },
+      shorter: { entered: { discounts: [] }, finished: true },
+    } as const;
+    const text = (edits: Readonly<Record<string, number>>) => ['applyDiscount', 'refund']
+      .map((name) => `export function ${name}(price: number) {\n  const by = 1;\n  const kept = price;\n  return kept - by${' - 0'.repeat(edits[name] ?? 0)};\n}\n`).join('\n');
 
-    /** The regions each case entered. */
-    type Regions = Readonly<Record<string, readonly string[]>>;
-    /** One run: what each case it ran entered, the test files it ran the whole of, and what its edit left of the cases it did not run. */
-    interface Run { readonly ran: Regions; readonly finished: readonly string[]; readonly left?: Regions }
-
-    /** `src/total.ts` as `cases` entered it, its regions `down` lines further than at the base. */
-    function entered(cases: Regions, down: number): ExecutionIndex {
-      const tests = CASES.filter(({ name }) => cases[name] !== undefined);
-      const by = (region: string) => tests.flatMap(({ name }, test) => cases[name]!.includes(region) ? [test] : []);
-      return { tests, modules: [{ file: 'src/total.ts', blocks: [
-        block('applyDiscount', 10 + down, by('applyDiscount')), block('round', 30 + down, by('round')), block('refund', 50 + down, by('refund')),
-      ] }] };
+    /** `applyDiscount` and `refund` as each case a run ran entered them. */
+    function enteredIn(cases: { readonly discounts: readonly string[]; readonly refunds?: readonly string[] }): ExecutionIndex {
+      const ran = [{ test: DISCOUNTS, regions: cases.discounts }, ...(cases.refunds === undefined ? [] : [{ test: REFUNDS, regions: cases.refunds }])];
+      const by = (region: string) => ran.flatMap(({ regions }, at) => (regions.includes(region) ? [at] : []));
+      return { tests: ran.map(({ test }) => test), modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', 1, by('applyDiscount')), block('refund', 7, by('refund'))] }] };
     }
 
-    /**
-     * A record of a whole run at the base, in which each case entered what
-     * `whole` says, then of `made` at `head`, the last of them last, with the
-     * record of the base beside it.
-     */
-    async function after(whole: Regions, made: readonly Run[], unnamed = false) {
-      const { root, base, head } = await changed();
-      const files = [...new Set(entered(whole, 0).tests.map(({ file }) => file))];
-      const at = (commit: string, { ran, finished }: Run) => {
-        const { tests } = entered(ran, 0);
-        const of = [...new Set([...tests.map(({ file }) => file), ...finished])];
-        return {
-          instrumentation: 'fixture-instrumentation', commit,
-          tests: of.map((file) => ({ file, complete: finished.includes(file), preconditions: [] })),
-          laid: new Map(of.map((file) => [file, tests.filter((test) => test.file === file).map(({ id }) => id)])),
-        };
+    /** What one run of `total.test.ts` over `over` leaves of the record `previous`. */
+    async function land(
+      root: string,
+      previous: Awaited<ReturnType<typeof landCases>>['sections'],
+      { entered, finished }: (typeof RUNS)[keyof typeof RUNS],
+      commit: string,
+      over: string,
+      before?: { readonly text: string; readonly commit: string },
+    ) {
+      const dir = await records();
+      const path = join(dir, 'run.bin');
+      const ran = enteredIn(entered);
+      await keep(path, ran, { last: { commit, at: '2026-09-25T00:00:00.000Z', files: [DISCOUNTS.file], cases: ran.tests.map((test) => test.id) } });
+      const execution = join(dir, 'coverage.bin');
+      const { sections } = await landCases(execution, previous, root, {
+        path,
+        coverage: { commit, tests: [{ file: DISCOUNTS.file, complete: finished }], modules: [{ file: 'src/total.ts', sourceDigest: digestString(over) }] },
+      }, before === undefined ? undefined : new Map([['src/total.ts', digestString(before.text)]]), before?.commit);
+      await writeTestCoverage(execution, { version: 3, instrumentation: 'fixture-instrumentation', commit, tests: [], modules: [] }, sections);
+      return { execution, sections };
+    }
+
+    const said = (motion: CoveringMotion) => ({
+      lost: motion.moved?.regions.map((region) => `${region.name} ${region.motion}`),
+      left: motion.moved?.testFiles.flatMap((test) => test.left.map((region) => region.name)),
+      unmeasured: motion.moved?.unmeasured?.map((region) => region.name),
+    });
+
+    it.each(plan.map((journey) => ({
+      ...journey,
+      told: journey.history.map(({ edited, committed, run }) => `${edited === 'none' ? '' : `edit ${edited}, `}${committed ? 'commit, ' : ''}${run}`).join(', then '),
+    })))('says what the record knows of each case after: $told', async ({ history, answer }) => {
+      const { root } = await checkout();
+      const edits: Record<string, number> = {};
+      let over = text(edits);
+      const commit = async () => {
+        await writeFile(join(root, 'src/total.ts'), over);
+        git(root, ['add', '-A']);
+        git(root, ['commit', '--quiet', '--allow-empty', '-m', 'step']);
+        return git(root, ['rev-parse', 'HEAD']);
       };
-      let snapshot = at(base, { ran: whole, finished: files });
-      let runs: CommitRuns = commitRunsAfter(undefined, undefined, snapshot);
-      let rows = whole;
-      for (const run of made) {
-        const next = at(head, run);
-        runs = commitRunsAfter(snapshot, runs, next);
-        rows = { ...Object.fromEntries(Object.entries(rows).filter(([name]) => !run.finished.includes(CASES.find((test) => test.name === name)!.file))), ...run.left, ...run.ran };
-        snapshot = { ...next, tests: files.map((file) => next.tests.find((test) => test.file === file) ?? snapshot.tests.find((test) => test.file === file)!) };
+      const base = await commit();
+      let head = base;
+      const whole = await land(root, {}, RUNS.whole, base, over);
+      let last = whole;
+      for (const { edited, committed, run } of history) {
+        const before = { text: over, commit: head };
+        if (edited !== 'none') edits[edited] = (edits[edited] ?? 0) + 1;
+        over = text(edits);
+        await writeFile(join(root, 'src/total.ts'), over);
+        if (committed) head = await commit();
+        last = await land(root, last.sections, RUNS[run as keyof typeof RUNS], head, over, before);
       }
-      // A record a run before it named cases wrote says which files ran in part, and none of their cases.
-      if (unnamed) runs = { ...runs, landings: runs.landings.map(({ cases: _, ...landing }) => landing) };
-      const cases = [...at(head, made.at(-1)!).laid.values()].flat();
-      const announced = [...new Set(made.flatMap((run) => [...at(head, run).laid.keys()]))];
-      const full = entered(rows, 20);
-      const execution = join(await records(), 'coverage.bin');
-      await keep(execution, full, {
-        before: entered(whole, 0),
-        last: { commit: head, before: base, at: runs.latest, files: announced, cases, beforeTexts: { 'src/total.ts': digestString(BASE_TEXT) } },
-      }, { commit: head, tests: snapshot.tests });
-      await writeCommitRuns(commitRunsFile(execution), runs);
-      const against = join(await records(), 'coverage.bin');
-      await keep(against, entered(whole, 0), {}, { commit: base, tests: at(base, { ran: whole, finished: files }).tests });
-      return { root, base, execution, against, full, cases, runs: { commit: head, landings: runs.landings } };
-    }
 
-    /** What the motion says of regions, and of what it did not compare. */
-    const said = (motion: Awaited<ReturnType<typeof motionOfLast>>) => ({
-      regions: motion.moved?.regions.map((region) => [region.name, region.motion]),
-      not: motionText(motion).filter((line) => line.startsWith('Not ')),
-    });
-
-    /** What `plan` says of the run: every region a case stopped entering, and whether a case is left out of the comparison. */
-    const expected = ({ stoppedEntering, notCompared, run }: (typeof planned)[number]) => ({
-      regions: Object.values(stoppedEntering).flat().map((region) => [region, 'lost']),
-      not: notCompared.length === 0 ? [] : [
-        // The edit dropped what `discounts` had of `round`, and no run names `discounts`.
-        ...(run.named ? [] : ['Not measured, 1 region whose cases are not known to have run since its file changed:']),
-        'Not compared, the cases no run at this commit is known to have run, of test files run in part: total.test.ts.',
-      ],
-    });
-
-    const recordOf = ({ run, ran }: (typeof planned)[number]) =>
-      after(WHOLE, [{ ran, finished: run.finished ? [DISCOUNTS.file] : [] }], !run.named);
-
-    it.each(planned)('after a run made $history, the runs at its commit are compared by the cases they ran', async (plan) => {
-      const { root, execution, full, runs } = await recordOf(plan);
-
-      expect(said(await motionOfRuns(full, execution, await runsWrote(execution, runs), root))).toEqual(expected(plan));
-    });
-
-    it.each(planned)('after a run made $history, the cases of the last run are compared by the same', async (plan) => {
-      const { root, execution, full, cases } = await recordOf(plan);
-      // The case index names the cases the last run ran, where its landing does not.
-      const told = plan.run.named ? plan : planned.find(({ history }) => history.includes('part'))!;
-
-      expect(said(await motionOfLast(full, execution, cases, root))).toEqual(expected(told));
-    });
-
-    const OF_PART = 'Not compared, the cases no run at this commit is known to have run, of test files run in part: total.test.ts.';
-    const UNMEASURED = 'Not measured, 1 region whose cases are not known to have run since its file changed:';
-
-    it.each([
-      { much: 'the whole', ran: { discounts: ['applyDiscount'], refunds: ['refund'] }, finished: [DISCOUNTS.file], not: [] },
-      { much: 'part', ran: { discounts: ['applyDiscount'] }, finished: [], not: [OF_PART] },
-    ])('says what an earlier run at the commit of the last one lost, when it ran $much of its test file', async ({ ran, finished, not }) => {
-      const { root, execution, full, cases } = await after({ ...WHOLE, 'checks out': ['refund'] }, [
-        { ran, finished },
-        { ran: { 'checks out': ['refund'] }, finished: [CHECKS_OUT.file] },
-      ]);
-
-      expect(said(await motionOfLast(full, execution, cases, root))).toEqual({ regions: [['round', 'lost']], not });
-    });
-
-    // The edit took `refunds`, which the run left out, off the lines of `refund`; `discounts` ran, and stopped entering `round`.
-    const EDITED: Run = { ran: { discounts: ['applyDiscount'] }, finished: [], left: { refunds: [] } };
-
-    it.each([
-      { asked: 'every module', file: undefined },
-      { asked: 'the module the edit is in', file: 'src/total.ts' },
-    ])('does not measure a region an edit took from the case the last run left out, asked of $asked', async ({ file }) => {
-      const { root, execution, full, cases } = await after(WHOLE, [EDITED]);
-
-      expect(said(await motionOfLast(full, execution, cases, root, file))).toEqual({ regions: [['round', 'lost']], not: [UNMEASURED, OF_PART] });
-    });
-
-    it.each([
-      { named: 'the cases it ran', known: true, regions: [['round', 'lost']], not: [UNMEASURED, OF_PART] },
-      { named: 'none of its cases', known: false, regions: [], not: [UNMEASURED.replace('1 region whose cases are not known to have run since its', '2 regions whose cases are not known to have run since their'), OF_PART] },
-    ])('reads what the last run ran from the record it wrote, naming $named, when the runs record is still the commit before\'s', async ({ known, regions, not }) => {
-      const { root, base, execution, full, cases } = await after(WHOLE, [EDITED]);
-      await writeCommitRuns(commitRunsFile(execution), commitRunsAfter(undefined, undefined, {
-        instrumentation: 'fixture-instrumentation', commit: base, tests: [{ file: DISCOUNTS.file, complete: true, preconditions: [] }],
-      }));
-
-      expect(said(await motionOfLast(full, execution, known ? cases : [], root))).toEqual({ regions, not });
-    });
-
-    it('compares the cases a run in part ran with a base named by `--against`, and does not measure the ones it left out', async () => {
-      const { root, base, execution, against } = await after(WHOLE, [EDITED]);
-
-      expect(said(await motionAgainst(execution, against, { since: base, mergeBase: base }, root))).toEqual({ regions: [['round', 'lost']], not: [UNMEASURED] });
-    });
-
-    it('reads a runs record of another commit as no runs record, compared with a base named by `--against`', async () => {
-      const { root, base, execution, against, runs } = await after(WHOLE, [EDITED]);
-      const compared = async () => said(await motionAgainst(execution, against, { since: base, mergeBase: base }, root));
-      await writeCommitRuns(commitRunsFile(execution), { ...commitRunsAfter(undefined, undefined, {
-        instrumentation: 'fixture-instrumentation', commit: base, tests: [{ file: DISCOUNTS.file, complete: true, preconditions: [] }],
-      }), landings: runs.landings });
-      const foreign = await compared();
-      await rm(commitRunsFile(execution));
-
-      expect(foreign).toEqual(await compared());
+      const regionsOf = (outcome: string) => (['discounts', 'refunds'] as const).filter((name) => answer[name] === outcome).map((name) => REGION[name]);
+      const stopped = regionsOf('stopped');
+      const expected = { lost: stopped.map((name) => `${name} lost`), left: stopped, unmeasured: regionsOf('unknown') };
+      expect(said(await motionAgainst(last.execution, whole.execution, { since: base, mergeBase: base }, root))).toEqual(expected);
+      if (history.length > 1) return;
+      // After one run the layer it replaced is the base, so every reader of that layer answers alike.
+      const full = decodeExecutionIndex(last.sections.index!);
+      const wrote = await runsWrote(last.execution, { commit: head, landings: [{ files: [DISCOUNTS.file] }] });
+      expect(said(await motionOfRuns(full, last.execution, wrote, root))).toEqual(expected);
+      expect(said(await motionOfLast(full, last.execution, [DISCOUNTS.id], root))).toEqual(expected);
+      expect(said(await motionOfLast(full, last.execution, [DISCOUNTS.id], root, 'src/total.ts'))).toEqual(expected);
     });
   });
 });

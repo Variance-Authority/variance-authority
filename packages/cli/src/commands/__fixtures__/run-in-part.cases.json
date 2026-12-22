@@ -1,66 +1,59 @@
 [
   {
-    "history": [
-      "part"
-    ],
-    "notCompared": [
-      "refunds"
-    ],
-    "run": {
-      "finished": false,
-      "named": true,
-      "ran": {
-        "discounts": [
-          "applyDiscount"
-        ]
-      }
+    "answer": {
+      "discounts": "enters",
+      "refunds": "enters"
     },
-    "stoppedEntering": {
-      "discounts": [
-        "round"
-      ]
-    }
+    "history": [
+      {
+        "committed": true,
+        "edited": "applyDiscount",
+        "run": "part"
+      }
+    ]
   },
   {
-    "history": [
-      "shorter"
-    ],
-    "notCompared": [],
-    "run": {
-      "finished": true,
-      "named": true,
-      "ran": {
-        "discounts": [
-          "applyDiscount"
-        ]
-      }
+    "answer": {
+      "discounts": "enters",
+      "refunds": "unknown"
     },
-    "stoppedEntering": {
-      "discounts": [
-        "round"
-      ],
-      "refunds": [
-        "refund"
-      ]
-    }
+    "history": [
+      {
+        "committed": true,
+        "edited": "none",
+        "run": "whole"
+      },
+      {
+        "committed": false,
+        "edited": "refund",
+        "run": "part"
+      }
+    ]
   },
   {
-    "history": [
-      "unnamed"
-    ],
-    "notCompared": [
-      "discounts",
-      "refunds"
-    ],
-    "run": {
-      "finished": false,
-      "named": false,
-      "ran": {
-        "discounts": [
-          "applyDiscount"
-        ]
-      }
+    "answer": {
+      "discounts": "stopped",
+      "refunds": "stopped"
     },
-    "stoppedEntering": []
+    "history": [
+      {
+        "committed": true,
+        "edited": "refund",
+        "run": "shorter"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "discounts": "stopped",
+      "refunds": "unknown"
+    },
+    "history": [
+      {
+        "committed": true,
+        "edited": "refund",
+        "run": "partStopped"
+      }
+    ]
   }
 ]

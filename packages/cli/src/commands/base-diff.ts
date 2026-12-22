@@ -14,10 +14,8 @@ import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { hunksByFile, type Hunk } from '@variance-authority/sense/change';
-import { standsAt, type Stand } from '@variance-authority/sense/stands';
 import { OperatorError } from '../exit.js';
-import type { RecordRuns } from './record-runs.js';
-import { diffSince, gitIn, topLevel } from './since.js';
+import { diffSince, topLevel } from './since.js';
 
 const OBJECT_NAME = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/u;
 
@@ -120,23 +118,7 @@ export async function filesBetween(from: string, to: string, root: string, top?:
   return stdout.split('\0').filter((file) => file !== '').map((file) => relative(root, join(repository, file))).sort();
 }
 
-/**
- * The stands of the record `read` read, in `repository`, the checkout
- * {@link diffFromBase} diffed the base in: the test files that did not run at
- * its commit, and the files changed since each last ran, so a case the record
- * carried over an edit is not read as gone. A runs record that is there and
- * cannot be read is refused, naming it: read as absent, it would place every
- * test at the record's commit, and a case no test ran would be called no
- * longer run. Which cases of a file ran is `ranInPartAt`'s to say.
- */
-export function carriedOver(read: RecordRuns, repository: string): { readonly stands?: readonly Stand[] } {
-  if (read.unread !== undefined) {
-    throw new OperatorError(
-      `${read.unread.message}. It says where each test in the record last ran, and ` +
-        'a comparison that read it as absent would call a case no test ran no longer run.',
-      { cause: read.unread },
-    );
-  }
-  const reading = standsAt(read.record, read.runs, gitIn(repository), (test) => existsSync(join(repository, test)));
-  return reading === undefined ? {} : { stands: reading.stands };
+/** Whether a test file is on disk in `repository`, the checkout {@link diffFromBase} diffed the base in. */
+export function stillThere(repository: string): (testFile: string) => boolean {
+  return (testFile) => existsSync(join(repository, testFile));
 }

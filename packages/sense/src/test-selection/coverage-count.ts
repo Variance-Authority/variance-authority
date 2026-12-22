@@ -354,10 +354,9 @@ export interface SuiteChange {
   readonly hidden: number;
   readonly thinned: number;
   /**
-   * Regions run at the base that no case is recorded running now, where a case
-   * that ran one last ran before an edit to its file and the record carried it
-   * over the edit without it ({@link CaseMotion.unmeasured}): whether it still
-   * runs there was not measured.
+   * Regions run at the base that no case is recorded running now, where the
+   * record marks a case that ran one as not known to
+   * ({@link CaseMotion.unmeasured}): the region changed after that case last ran.
    */
   readonly unmeasured: number;
   /** Regions only the current record holds, in modules both records hold. */
@@ -393,7 +392,7 @@ export interface FileChange {
  * through the diff between the texts the two were recorded over, as the motion
  * pairs them.
  */
-export function coverageChange(base: ExecutionIndex, now: ExecutionIndex, options: Pick<CaseMotionOptions, 'diff' | 'stands' | 'inPart'>): SuiteChange {
+export function coverageChange(base: ExecutionIndex, now: ExecutionIndex, options: Pick<CaseMotionOptions, 'diff' | 'present'>): SuiteChange {
   const motion = caseMotion(base, now, options);
   const current = new Map(now.modules.map((module) => [module.file, module]));
   const held = new Set(base.modules.map((module) => module.file));

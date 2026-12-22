@@ -10,12 +10,13 @@
   ],
   "checks": [
     {
-      "name": "a run of part of a file answers for the cases it ran",
+      "name": "a comparison says unknown where the record does",
       "config": ["CONSTANT Policy = \"contract\"", "INVARIANT Export"],
-      "cases": { "file": "packages/cli/src/commands/__fixtures__/run-in-part.cases.json", "count": 3 }
+      "cases": { "file": "packages/cli/src/commands/__fixtures__/run-in-part.cases.json", "count": 4 }
     },
-    { "name": "compare-whole-file", "config": ["CONSTANT Policy = \"compare-whole-file\""], "violates": "Grounded" },
-    { "name": "compare-finished-files", "config": ["CONSTANT Policy = \"compare-finished-files\""], "violates": "Accounted" },
-    { "name": "keep-what-it-stopped-entering", "config": ["CONSTANT Policy = \"keep-what-it-stopped-entering\""], "violates": "Grounded" }
+    { "name": "absent-is-stopped", "config": ["CONSTANT Policy = \"absent-is-stopped\""], "violates": "Grounded" },
+    { "name": "place-by-commit", "config": ["CONSTANT Policy = \"place-by-commit\""], "violates": "Grounded" },
+    { "name": "leave-out-unnamed", "config": ["CONSTANT Policy = \"leave-out-unnamed\""], "violates": "Accounted" },
+    { "name": "edited-is-unknown", "config": ["CONSTANT Policy = \"edited-is-unknown\""], "violates": "Accounted" }
   ]
 }

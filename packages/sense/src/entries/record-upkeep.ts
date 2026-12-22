@@ -7,7 +7,7 @@
 // compass: variance-authority.reach
 
 export { IndexLock, busyIndex, withIndexLock } from '../test-selection/index-lock.js';
-export { ago, caseLeftOut, ranInPart, whatLanded, type RanInPart, type WhatLanded } from '../test-selection/landings.js';
+export { ago, whatLanded, type WhatLanded } from '../test-selection/landings.js';
 export { describeMachine, shardsMachines, type Machine } from '../test-selection/machine.js';
 export {
   PRUNE_EVERY_MS, PRUNE_REASONS, STORY_AGE_MS, UNMARKED_AGE_MS, applyPrune, bytesUnder, counted, machineOwners, mib,

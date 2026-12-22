@@ -3,8 +3,6 @@ import { cp, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { commitRunsFile } from '@variance-authority/sense/commit-runs';
-import { writeCommitRuns } from '@variance-authority/sense/landing';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
@@ -251,36 +249,20 @@ describe('coverage against a base whose commit it cannot diff from', () => {
   });
 });
 
-describe('coverage against a base, beside a runs record that cannot be read', () => {
-  it('refuses, naming the record, rather than reading every carried case as run', async () => {
-    const unread = await copyOf('unread');
-    await publishIndex(unread);
-    const current = testCoverageFile(unread, { suite: 'unit' });
-    await record(current, NOW);
-    const runs = commitRunsFile(current);
-    await mkdir(runs, { recursive: true });
-
-    const answer = await ask(['coverage', '--root', unread, '--suite', 'unit', '--against', base, '--format', 'json']);
-
-    expect(answer.code).toBe(2);
-    expect(answer.err).toContain(`the runs record at ${runs} could not be read`);
-    expect(answer.err).toContain('a comparison that read it as absent would call a case no test ran no longer run');
-  });
-});
-
-describe('coverage against a base, for a test file the runs place before the record and that is no longer on disk', () => {
+describe('coverage against a base, for a case the record does not know to run a region', () => {
   // `refund` is entered at the base by `src/gone.test.ts` alone. The run at H
-  // ran only `src/pay.test.ts`, so the runs record places `gone` at the base's
-  // commit, and the record dropped its case over the edit to `src/pay.ts`.
+  // ran only `src/pay.test.ts`, so the edit to `src/pay.ts` left the record
+  // marking the case as not known to run it.
   const GONE = { id: 'g', file: 'src/gone.test.ts', name: 'refunds', stopped: false };
   const entered = (at: ReturnType<typeof region>, test: number) => ({ ...at, crossings: [{ test, distance: 0 }] });
+  const overwritten = (at: ReturnType<typeof region>, test: number) => ({ ...at, crossings: [{ test, distance: 0, overwritten: true as const }] });
   const CARRIED_BASE: Index = {
     tests: [UNIT, GONE],
     modules: [{ file: 'src/pay.ts', blocks: [region('pick', 1, 5, true), entered(region('refund', 7, 9, false), 1)] }],
   };
   const CARRIED_NOW: Index = {
     tests: [UNIT, GONE],
-    modules: [{ file: 'src/pay.ts', blocks: [region('pick', 1, 6, true), region('refund', 8, 10, false)] }],
+    modules: [{ file: 'src/pay.ts', blocks: [region('pick', 1, 6, true), overwritten(region('refund', 8, 10, false), 1)] }],
   };
 
   async function carried(onDisk: boolean) {
@@ -297,19 +279,12 @@ describe('coverage against a base, for a test file the runs place before the rec
     const current = testCoverageFile(at, { suite: 'unit' });
     const tests = [UNIT.file, GONE.file].map((file) => ({ file, complete: true, preconditions: [] }));
     await record(current, CARRIED_NOW, undefined, { commit: H, tests });
-    await writeCommitRuns(commitRunsFile(current), {
-      commit: H,
-      latest: '2026-01-02T00:00:00.000Z',
-      runs: 1,
-      landings: [{ files: [UNIT.file], first: '2026-01-02T00:00:00.000Z', latest: '2026-01-02T00:00:00.000Z', runs: 1 }],
-      standing: [{ commit: P, files: [GONE.file] }],
-    });
     const answer = await ask(['coverage', '--root', at, '--suite', 'unit', '--against', against, '--format', 'json']);
     expect(answer.code).toBe(0);
     return (JSON.parse(answer.out) as Coverage).suites[0]!.base!.change;
   }
 
-  it('reads a carried case the record dropped as unmeasured while the test file is on disk', async () => {
+  it('reads the region as unmeasured while the test file is on disk', async () => {
     const change = await carried(true);
 
     expect({ lost: change.lost, unmeasured: change.unmeasured }).toEqual({ lost: 0, unmeasured: 1 });
