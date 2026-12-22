@@ -40,7 +40,7 @@ import { openTestCoverage, wholeCoverage } from './format-view.js';
 import { editsBetween, type EditOf } from './region-edit.js';
 import { withIndexLock } from './index-lock.js';
 import type { TestCoverage } from './index.js';
-import { partlyIn, partOf, whatLanded, type Landing } from './landings.js';
+import { partlyIn, partOf, ranInPart, whatLanded, type Landing } from './landings.js';
 import { landedOf, ranOn, standKey } from './standing-after.js';
 import { opensFetched, type LastFetched } from './mainline-layer.js';
 import { pinOf, readOwnLayer, writeOwnLayer, type OwnLayer, type OwnState } from './own-layer.js';
@@ -187,11 +187,12 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   // the refused landing's do not: the runs record names which it laid.
   const runsBefore = await readCommitRuns(coverageFile);
   const stands = [...(runsBefore?.landings ?? []).map((landing) => ({ ...landing, commit: runsBefore!.commit })), ...(runsBefore?.standing ?? [])];
-  const partly = new Map([...kept].filter((file) => staleCases.has(file)).map((file) => {
-    const at = new Set(states.filter((state) => state.files.includes(file)).map((state) => state.commit));
-    // A file the runs record names no cases of keeps none.
-    return [file, new Set(stands.flatMap((stand) => stand.commit !== undefined && at.has(stand.commit) && stand.partly?.includes(file) === true ? stand.cases?.[file] ?? [] : []))] as const;
-  }));
+  // A file they name no cases of keeps none.
+  const partly = new Map([...kept].filter((file) => staleCases.has(file)).map((file) => [file, new Set<string>()] as const));
+  for (const { commit, files } of states) {
+    const ran = ranInPart(stands.filter((stand) => stand.commit !== undefined && stand.commit === commit).map((stand) => ({ ...stand, files: [] })));
+    for (const file of files) for (const id of ran.get(file) ?? []) partly.get(file)?.add(id);
+  }
   // A row the new record replaced is dropped, though cases of its file stand.
   const dropped = [...rejected.keys()].filter((file) => !kept.has(file));
   const droppedBecause: Partial<Record<RepinDrop, number>> = {};
