@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" role="img" aria-labelledby="title desc">
+  <title id="title">CI shards balanced by recorded time</title>
+  <desc id="desc">Split by file count, one of four jobs runs longer than the others. Split by recorded time, all four finish together.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; fill: #F3F4F6; }
+    .quiet { fill: #b3aaa4; }
+    .orange { fill: #FF4A19; }
+    .mid { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .bar { transform-box: fill-box; transform-origin: bottom; animation: grow 8s ease-out infinite -3s; }
+    @keyframes grow { 0%, 3% { transform: scaleY(0); } 25%, 100% { transform: scaleY(1); } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="480" height="300" rx="12" fill="#181B1D"/>
+  <text x="30" y="42" font-size="24" font-weight="600">Four CI jobs, same tests</text>
+  <rect class="bar" x="44" y="125.3" width="30" height="100.7" rx="5" fill="#756d67"/>
+  <rect class="bar" x="86" y="141.0" width="30" height="85.0" rx="5" fill="#756d67"/>
+  <rect class="bar" x="128" y="76.0" width="30" height="150.0" rx="5" fill="#FF4A19"/>
+  <rect class="bar" x="170" y="114.0" width="30" height="112.0" rx="5" fill="#756d67"/>
+  <text x="122" y="256" font-size="20" font-weight="600" class="mid">by file count</text>
+  <text x="122" y="281" font-size="18" font-weight="400" class="mid quiet">three wait for one</text>
+  <rect class="bar" x="276" y="114.0" width="30" height="112.0" rx="5" fill="#7fa28c"/>
+  <rect class="bar" x="318" y="114.0" width="30" height="112.0" rx="5" fill="#7fa28c"/>
+  <rect class="bar" x="360" y="114.0" width="30" height="112.0" rx="5" fill="#7fa28c"/>
+  <rect class="bar" x="402" y="114.0" width="30" height="112.0" rx="5" fill="#7fa28c"/>
+  <text x="354" y="256" font-size="20" font-weight="600" class="mid">by recorded time</text>
+  <text x="354" y="281" font-size="18" font-weight="400" class="mid quiet">all finish together</text>
+</svg>

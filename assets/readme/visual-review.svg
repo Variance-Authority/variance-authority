@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 300" role="img" aria-labelledby="title desc">
+  <title id="title">A visual change and the component behind it</title>
+  <desc id="desc">Two versions of the same screen. One button became wider and changed colour. The review names the component and points to its code.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; fill: #F3F4F6; }
+    .quiet { fill: #b3aaa4; }
+    .orange { fill: #FF4A19; }
+    .mid { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .new { animation: appear 8s infinite -3s; }
+    .old { animation: leave 8s infinite -3s; }
+    @keyframes appear { 0%, 12% { opacity: 0; } 22%, 100% { opacity: 1; } }
+    @keyframes leave { 0%, 12% { opacity: 1; } 22%, 100% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="780" height="300" rx="12" fill="#181B1D"/>
+  <rect x="24" y="34" width="216" height="196" rx="8" fill="none" stroke="#756d67" stroke-width="2"/>
+  <path d="M24 58H240" stroke="#756d67" stroke-width="2"/>
+  <rect x="42" y="78" width="78" height="76" rx="5" fill="#756d67" opacity="0.6"/>
+  <rect x="136" y="84" width="86" height="9" rx="3" fill="#F3F4F6" opacity="0.7"/>
+  <rect x="136" y="108" width="68" height="9" rx="3" fill="#F3F4F6" opacity="0.7"/>
+  <rect x="136" y="132" width="50" height="9" rx="3" fill="#F3F4F6" opacity="0.7"/>
+  <rect x="42" y="174" width="78" height="38" rx="5" fill="#F3F4F6"/>
+  <text x="132" y="272" font-size="28" font-weight="400" class="mid quiet">before</text>
+  <rect x="264" y="34" width="216" height="196" rx="8" fill="none" stroke="#756d67" stroke-width="2"/>
+  <path d="M264 58H480" stroke="#756d67" stroke-width="2"/>
+  <rect x="282" y="78" width="78" height="76" rx="5" fill="#756d67" opacity="0.6"/>
+  <rect x="376" y="84" width="86" height="9" rx="3" fill="#F3F4F6" opacity="0.7"/>
+  <rect x="376" y="108" width="68" height="9" rx="3" fill="#F3F4F6" opacity="0.7"/>
+  <rect x="376" y="132" width="50" height="9" rx="3" fill="#F3F4F6" opacity="0.7"/>
+  <rect class="new" x="282" y="174" width="180" height="38" rx="5" fill="#FF4A19"/>
+  <rect class="old" x="282" y="174" width="78" height="38" rx="5" fill="#F3F4F6" opacity="0"/>
+  <text x="372" y="272" font-size="28" font-weight="400" class="mid quiet">after</text>
+  <g class="new"><path d="M462 193C500 193 490 120 528 120" fill="none" stroke="#FF4A19" stroke-width="2"/><circle cx="532" cy="120" r="5" fill="#FF4A19"/>
+  <text x="550" y="94" font-size="26" font-weight="400" class="quiet">what changed</text>
+  <text x="550" y="130" font-size="32" font-weight="600" class="orange">PayButton</text>
+  <text x="550" y="178" font-size="26" font-weight="400" class="quiet">and where it is</text>
+  <text x="550" y="210" font-size="26" font-weight="400" class="quiet">in your code</text>
+  </g>
+</svg>

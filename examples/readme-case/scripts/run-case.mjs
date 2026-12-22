@@ -39,7 +39,7 @@ async function agentBundle() {
   return output.text;
 }
 
-/** Run the exact comparison whose artifacts appear in the root README. */
+/** Run the exact comparison whose artifacts this example commits. */
 export async function runReadmeCase() {
   const harness = await createHarness({
     url: pathToFileURL(HARNESS_PAGE).href,

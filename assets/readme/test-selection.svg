@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 310" role="img" aria-labelledby="title desc">
+  <title id="title">Only the tests that ran the edited line run again</title>
+  <desc id="desc">A line is edited in a source file. Lines lead from it to the few tests that ran it. The many other tests stay dim.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; fill: #F3F4F6; }
+    .quiet { fill: #b3aaa4; }
+    .orange { fill: #FF4A19; }
+    .mid { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .edit { animation: edit 9s infinite -4s; }
+    .link { stroke-dasharray: 1; animation: draw 9s ease-out infinite -4s; }
+    .rest { animation: rest 9s infinite -4s; }
+    .hit { animation: hit 9s infinite -4s; }
+    @keyframes edit { 0%, 4% { fill: #756d67; } 9%, 100% { fill: #FF4A19; } }
+    @keyframes draw { 0%, 10% { stroke-dashoffset: 1; } 26%, 100% { stroke-dashoffset: 0; } }
+    @keyframes rest { 0%, 18% { opacity: 0.75; } 32%, 96% { opacity: 0.2; } 100% { opacity: 0.75; } }
+    @keyframes hit { 0%, 20% { fill: #F3F4F6; } 27%, 96% { fill: #FF4A19; } 100% { fill: #F3F4F6; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="780" height="310" rx="12" fill="#181B1D"/>
+  <rect x="24" y="80" width="176" height="144" rx="8" fill="none" stroke="#756d67" stroke-width="2"/>
+  <rect x="42" y="100" width="100" height="8" rx="3" fill="#756d67"/>
+  <rect x="58" y="124" width="110" height="8" rx="3" fill="#756d67"/>
+  <rect x="58" y="148" width="122" height="8" rx="3" fill="#FF4A19" class="edit"/>
+  <rect x="58" y="172" width="80" height="8" rx="3" fill="#756d67"/>
+  <rect x="42" y="196" width="56" height="8" rx="3" fill="#756d67"/>
+  <text x="112" y="268" font-size="28" font-weight="400" class="mid">you edit a line</text>
+  <g fill="#F3F4F6" class="rest" opacity="0.2"><circle cx="290" cy="66" r="5"/><circle cx="311" cy="66" r="5"/><circle cx="332" cy="66" r="5"/><circle cx="353" cy="66" r="5"/><circle cx="374" cy="66" r="5"/><circle cx="395" cy="66" r="5"/><circle cx="416" cy="66" r="5"/><circle cx="437" cy="66" r="5"/><circle cx="458" cy="66" r="5"/><circle cx="479" cy="66" r="5"/><circle cx="500" cy="66" r="5"/><circle cx="521" cy="66" r="5"/><circle cx="290" cy="87" r="5"/><circle cx="311" cy="87" r="5"/><circle cx="353" cy="87" r="5"/><circle cx="374" cy="87" r="5"/><circle cx="395" cy="87" r="5"/><circle cx="416" cy="87" r="5"/><circle cx="437" cy="87" r="5"/><circle cx="458" cy="87" r="5"/><circle cx="479" cy="87" r="5"/><circle cx="500" cy="87" r="5"/><circle cx="521" cy="87" r="5"/><circle cx="290" cy="108" r="5"/><circle cx="311" cy="108" r="5"/><circle cx="332" cy="108" r="5"/><circle cx="353" cy="108" r="5"/><circle cx="374" cy="108" r="5"/><circle cx="395" cy="108" r="5"/><circle cx="416" cy="108" r="5"/><circle cx="437" cy="108" r="5"/><circle cx="479" cy="108" r="5"/><circle cx="500" cy="108" r="5"/><circle cx="521" cy="108" r="5"/><circle cx="290" cy="129" r="5"/><circle cx="311" cy="129" r="5"/><circle cx="332" cy="129" r="5"/><circle cx="353" cy="129" r="5"/><circle cx="374" cy="129" r="5"/><circle cx="395" cy="129" r="5"/><circle cx="416" cy="129" r="5"/><circle cx="437" cy="129" r="5"/><circle cx="458" cy="129" r="5"/><circle cx="479" cy="129" r="5"/><circle cx="500" cy="129" r="5"/><circle cx="521" cy="129" r="5"/><circle cx="290" cy="150" r="5"/><circle cx="311" cy="150" r="5"/><circle cx="332" cy="150" r="5"/><circle cx="353" cy="150" r="5"/><circle cx="374" cy="150" r="5"/><circle cx="416" cy="150" r="5"/><circle cx="437" cy="150" r="5"/><circle cx="458" cy="150" r="5"/><circle cx="479" cy="150" r="5"/><circle cx="500" cy="150" r="5"/><circle cx="521" cy="150" r="5"/><circle cx="290" cy="171" r="5"/><circle cx="311" cy="171" r="5"/><circle cx="332" cy="171" r="5"/><circle cx="353" cy="171" r="5"/><circle cx="374" cy="171" r="5"/><circle cx="395" cy="171" r="5"/><circle cx="416" cy="171" r="5"/><circle cx="437" cy="171" r="5"/><circle cx="458" cy="171" r="5"/><circle cx="479" cy="171" r="5"/><circle cx="500" cy="171" r="5"/><circle cx="521" cy="171" r="5"/><circle cx="290" cy="192" r="5"/><circle cx="311" cy="192" r="5"/><circle cx="332" cy="192" r="5"/><circle cx="353" cy="192" r="5"/><circle cx="374" cy="192" r="5"/><circle cx="395" cy="192" r="5"/><circle cx="416" cy="192" r="5"/><circle cx="437" cy="192" r="5"/><circle cx="458" cy="192" r="5"/><circle cx="479" cy="192" r="5"/><circle cx="521" cy="192" r="5"/><circle cx="290" cy="213" r="5"/><circle cx="332" cy="213" r="5"/><circle cx="353" cy="213" r="5"/><circle cx="374" cy="213" r="5"/><circle cx="395" cy="213" r="5"/><circle cx="416" cy="213" r="5"/><circle cx="437" cy="213" r="5"/><circle cx="458" cy="213" r="5"/><circle cx="479" cy="213" r="5"/><circle cx="500" cy="213" r="5"/><circle cx="521" cy="213" r="5"/><circle cx="290" cy="234" r="5"/><circle cx="311" cy="234" r="5"/><circle cx="332" cy="234" r="5"/><circle cx="353" cy="234" r="5"/><circle cx="374" cy="234" r="5"/><circle cx="395" cy="234" r="5"/><circle cx="416" cy="234" r="5"/><circle cx="437" cy="234" r="5"/><circle cx="458" cy="234" r="5"/><circle cx="479" cy="234" r="5"/><circle cx="500" cy="234" r="5"/><circle cx="521" cy="234" r="5"/></g>
+  <path class="link" pathLength="1" d="M180 152C235 152 272 87 332 87" fill="none" stroke="#FF4A19" stroke-width="2" stroke-opacity="0.55"/>
+  <circle cx="332" cy="87" r="8" class="hit" fill="#FF4A19"/>
+  <path class="link" pathLength="1" d="M180 152C235 152 398 108 458 108" fill="none" stroke="#FF4A19" stroke-width="2" stroke-opacity="0.55"/>
+  <circle cx="458" cy="108" r="8" class="hit" fill="#FF4A19"/>
+  <path class="link" pathLength="1" d="M180 152C235 152 335 150 395 150" fill="none" stroke="#FF4A19" stroke-width="2" stroke-opacity="0.55"/>
+  <circle cx="395" cy="150" r="8" class="hit" fill="#FF4A19"/>
+  <path class="link" pathLength="1" d="M180 152C235 152 440 192 500 192" fill="none" stroke="#FF4A19" stroke-width="2" stroke-opacity="0.55"/>
+  <circle cx="500" cy="192" r="8" class="hit" fill="#FF4A19"/>
+  <path class="link" pathLength="1" d="M180 152C235 152 251 213 311 213" fill="none" stroke="#FF4A19" stroke-width="2" stroke-opacity="0.55"/>
+  <circle cx="311" cy="213" r="8" class="hit" fill="#FF4A19"/>
+  <text x="566" y="112" font-size="32" font-weight="600">The tests</text>
+  <text x="566" y="152" font-size="32" font-weight="600">that ran it</text>
+  <text x="566" y="192" font-size="32" font-weight="600" class="orange">run again.</text>
+  <text x="566" y="242" font-size="28" font-weight="400" class="quiet">The rest wait.</text>
+</svg>

@@ -24,6 +24,10 @@ in any of seven languages, run only the tests a change can affect, find slow
 algorithms, and review what changed on screen. For you and your coding agent,
 with the test runner and CI you already have.
 
+<p align="center">
+  <img src="assets/readme/test-selection.svg" alt="You edit a line, and only the tests that ran it run again" width="780">
+</p>
+
 ## Features
 
 | Feature | What it does for you |
@@ -31,8 +35,8 @@ with the test runner and CI you already have.
 | 🎯 **[Test selection](docs/how-to-choose-tests.md)** | Skip the tests that never ran the code you changed |
 | 📈 **[Superlinear discovery](docs/quadratic-complexity.md)** | Find code whose work grows faster than its input |
 | 🧪 **[Coverage per test](docs/test-level-coverage.md)** | See which tests ran a line, not only that some test did |
-| 🔎 **[Code search](docs/agent-questions.md)** | Find code by name or by meaning, and everything that uses it |
-| 🌐 **[Change impact](docs/polyglot.md)** | List every file a change can affect, in every language at once |
+| 🔎 **[Code search](docs/agent-questions.md)** | Find code by name or by words that describe it, and see what uses it |
+| 🌐 **[Change impact](docs/polyglot.md)** | List the files a change can affect, in every language at once |
 | 🧬 **[Test strength](docs/own-fewer-tests.md#do-you-need-a-test)** | Break JavaScript or TypeScript code on purpose and list the tests that did not notice |
 | ✂️ **[Leaner suites](docs/path-lean-suite.md)** | Find tests that repeat what other tests already cover |
 | ⚖️ **[Balanced CI shards](docs/sharding.md)** | Split the suite by recorded time instead of file count |
@@ -42,7 +46,16 @@ with the test runner and CI you already have.
 | 📦 **[Public API checks](docs/how-to-check-public-api.md)** | See what a change adds to or removes from a package's exports |
 | 🤖 **[Built for agents](docs/agent-workflows.md)** | Agent skills, an MCP server and short answers from the command line |
 
+<p align="center">
+  <img src="assets/readme/superlinear.svg" alt="Work that grows faster than its input: 25 items take 625 checks" width="49%">
+  <img src="assets/readme/shards.svg" alt="Four CI jobs split by recorded time finish together" width="49%">
+</p>
+
 ## Languages
+
+<p align="center">
+  <img src="assets/readme/languages.svg" alt="Seven languages and stylesheets in one index: find code, see who uses it, trace a change" width="780">
+</p>
 
 | Language | Code search | Coverage per test | Test selection | Superlinear discovery |
 | --- | :---: | :---: | :---: | :---: |
@@ -51,7 +64,7 @@ with the test runner and CI you already have.
 | **[Python](docs/python.md)** | ✅ | ✅ | ✅ | — |
 | **[Java, Kotlin](docs/jvm.md)** | ✅ | ✅ by test class | ✅ by test class | — |
 | **[Swift](docs/polyglot.md)** | ✅ | — | by build target | — |
-| **CSS, Sass, Less** | ✅ | — | — | — |
+| **CSS, Sass, Less** | ✅ | — | through the files that import it | — |
 
 One index covers them all: a repository that mixes languages gets one answer.
 
@@ -65,23 +78,24 @@ One index covers them all: a repository that mixes languages gets one answer.
 | **[Storybook](docs/storybook.md)** | ✅ by story | ✅ | ✅ | ✅ |
 | **[Rstest](docs/rstest.md)** | ✅ | ✅ | — | ✅ |
 | **[node:test](docs/node-test.md)** | ✅ | ✅ | — | — |
-| **[Cargo test](docs/rust.md)** | ✅ | ✅ | — | — |
-| **[pytest](docs/python.md)** | ✅ | ✅ | — | — |
-| **[JUnit Platform](docs/jvm.md)** | ✅ by test class | ✅ | — | — |
+| **[Cargo test](docs/rust.md)** | ✅ | ✅ as a skip list | — | — |
+| **[pytest](docs/python.md)** | ✅ | ✅ as a skip list | — | — |
+| **[JUnit Platform](docs/jvm.md)** | ✅ by test class | ✅ as a skip list | — | — |
 
 Swift tests are not recorded; [choose them by build target](docs/polyglot.md).
-Using something else? [Connect your own runner](docs/start-custom.md).
+Using something else? [Record your own runner](packages/sense/README.md#record-a-runner-this-package-has-no-seam-for).
 [Supported versions and details](docs/supported-frameworks.md).
 
 ## Get started
 
 ```bash
 npm install --save-dev @variance-authority/cli
+npx variance index --wait
 npx variance reach --since origin/main
 ```
 
-The second command lists the files your branch can affect. It needs no setup,
-and neither does [code search](docs/orientation.md).
+This indexes your repository and lists the files your branch can affect.
+[Code search](docs/orientation.md) works from the same index.
 
 Coverage and test selection need one recorded run of your tests. The page for
 your framework, linked in the table above, shows what to add to its
@@ -94,15 +108,21 @@ configuration.
 | VS Code, WebStorm | [Editor plugins](packages/editors/README.md) |
 | GitHub Actions | [`Variance-Authority/action`](https://github.com/Variance-Authority/action) |
 
-Runs on macOS (Apple silicon), Linux and Windows, with
-[Node 22.15 or newer](docs/native-code.md#platforms-and-architectures).
+Runs on macOS (Apple silicon), Linux (x64 and arm64, glibc) and Windows (x64),
+with [Node 22.15 or newer](docs/native-code.md#platforms-and-architectures).
 
 ## Add visual review
 
-| Your screens are in | Package |
+<p align="center">
+  <img src="assets/readme/visual-review.svg" alt="A button changed between two versions of a screen, and the review names its component" width="780">
+</p>
+
+| Your screens are in | Start here |
 | --- | --- |
 | Playwright tests | [`@variance-authority/playwright-test`](packages/playwright-test/README.md#add-an-observation-to-a-test) |
 | Vitest browser mode | [`@variance-authority/vitest-browser`](packages/vitest-browser/README.md#register-the-command) |
+| Jest, Vitest or Rstest with jsdom | [Review components in unit tests](docs/start-unit.md) |
+| Rstest with a browser page | [Review with Rstest](docs/start-rstest.md) |
 | Storybook | [`@variance-authority/storybook-collector`](packages/storybook-collector/README.md#run-the-first-loop) |
 | Pages of a running app | [`@variance-authority/route-collector`](packages/route-collector/README.md#put-one-route-through-review) |
 | Anything else | [`@variance-authority/observe`](packages/observe/README.md#choose-the-entrypoint) |
@@ -112,15 +132,18 @@ approving visual changes as a team.
 
 ## Can you trust a skipped test?
 
-- **It skips on evidence.** A test is skipped only when a recorded run shows
-  that it did not run the changed code. With no recording, everything runs.
+- **It skips on evidence.** A test is skipped when its last recorded run
+  covered none of the code you changed. If the recording cannot answer, CI runs
+  everything. [What a skipped test promises](docs/selection-safety.md) lists the
+  limits, and a full run on your main branch covers them.
 - **Safeguards are model-checked.** Some of the rules that keep a needed test
   from being skipped are [specified in TLA+](docs/selection-safety.md#some-of-the-safeguards-are-model-checked)
   and checked on every pull request, and the same cases run against the real
   code.
-- **It is measured on real projects.** Over sixty commits to
-  [Zod](docs/selection-zod.md), selection cut test file runs
-  by 57%.
+- **It is tested at scale.** Variance has been tested on more than 3,000 commits
+  of its own repository and on many other projects. Its index is
+  [measured on Kibana](docs/performance.md), a repository of more than 100,000
+  files.
 - **It stays with you.** Recordings live in your own infrastructure. No account
   or hosted service is needed.
 
