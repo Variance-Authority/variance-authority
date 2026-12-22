@@ -311,12 +311,14 @@ live('a journey that crosses into a service', () => {
   }, 120_000);
 
   // Each project is a worker of its own, and the first one's record is whole.
+  // One at a time: a first project still asking takes home what the service ran
+  // for the second, which had no journey, and is charged the line too.
   it.each([
     ['had no `baseURL`', 'address'],
     ['asked a service that reports nothing', 'silent'],
   ])('runs a spec whose second project %s, for the line only that project ran', async (_, second) => {
     await inFreshWork(async (work) => {
-      const run = await playwright(work, { VA_SECOND: second });
+      const run = await playwright(work, { VA_WORKERS: '1', VA_SECOND: second });
       expect(run, run.output).toMatchObject({ code: 0 });
       expect(run.output).toContain('2 passed');
 
