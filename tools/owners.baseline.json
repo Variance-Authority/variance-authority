@@ -677,7 +677,7 @@
   {
     "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/off-the-jar/hook-logout.spec.mjs",
-    "count": 1
+    "count": 4
   },
   {
     "idiom": "fresh-page",
@@ -707,7 +707,12 @@
   {
     "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/set-up-first/page.spec.mjs",
-    "count": 1
+    "count": 3
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/set-up-first/request.spec.mjs",
+    "count": 2
   },
   {
     "idiom": "fresh-page",
