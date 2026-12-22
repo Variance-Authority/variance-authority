@@ -668,8 +668,9 @@ runs observed and the commit each ran at, with the working tree's git tree when
 it had uncommitted edits. When `select` or `variance share --suite` reads a
 newer mainline record whose commit your HEAD contains, the checkout's record
 moves onto it. Every test file you did not run reads the newer record. A file
-you ran keeps your rows if it ran at that commit or after it, or if a rebase
-carried them, and otherwise reads the newer record too. If you ran only some
+you ran keeps your rows if it ran at that commit or after it, or if
+`variance carry take` brought them over a rebase, and otherwise reads the newer
+record too. If you ran only some
 tests of a file, the same rule holds for those tests, and the file's other tests
 read the newer record, unless an earlier run of yours that still counts ran the
 whole file. A newer
