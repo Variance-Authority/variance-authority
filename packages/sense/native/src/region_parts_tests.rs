@@ -83,6 +83,7 @@ fn what_the_text_does_not_spell_whole_says_nothing() {
         // The list is handed out, added to, built elsewhere, exported or shadowed.
         "const S = new Set(['a']); use(S); function f(x) { return S.has(x); }",
         "const S = new Set(['a']); S.add('b'); function f(x) { return S.has(x); }",
+        "const S = new Set(['a']); S.has = () => true; function f(x) { return S.has(x); }",
         "const S = new Set(more); function f(x) { return S.has(x); }",
         "const S = new Set(['a', ...more]); function f(x) { return S.has(x); }",
         "export const S = new Set(['a']); function f(x) { return S.has(x); }",

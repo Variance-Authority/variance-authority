@@ -232,8 +232,13 @@ impl<'a> Reader<'_, '_, 'a> {
         let symbol = symbol_of(self.scoping, it).filter(|symbol| !self.exported.contains(symbol))?;
         let nodes = self.semantic.nodes();
         let asked = self.scoping.get_resolved_references(symbol).all(|reference| {
-            matches!(nodes.parent_kind(reference.node_id()), AstKind::StaticMemberExpression(member)
-                if matches!(member.property.name.as_str(), "has" | "includes" | "test" | "size"))
+            let AstKind::StaticMemberExpression(member) = nodes.parent_kind(reference.node_id()) else { return false };
+            match member.property.name.as_str() {
+                "size" => true,
+                // Called and not written: `S.has = own` puts another answer behind the name.
+                "has" | "includes" | "test" => matches!(nodes.parent_kind(member.node_id()), AstKind::CallExpression(_)),
+                _ => false,
+            }
         });
         constant_of(self.semantic, symbol).filter(|_| asked).map(bare)
     }
