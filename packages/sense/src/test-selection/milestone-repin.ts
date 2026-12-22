@@ -335,19 +335,30 @@ function repinnedRuns(
   if (held === undefined) return undefined;
   // What the checkout keeps of a run of its own at `at`.
   const mine = (run: Pick<StandingEntry, 'files' | 'partly' | 'cases'>, at: string | undefined) => {
-    const part = partlyIn(run, (file) => whole.has(file) || (partly.has(file) && run.cases?.[file] !== undefined && counts(at, file)));
-    const cases = Object.entries(part.cases ?? {}).map(([file, ids]) => [file, whole.has(file) ? ids : ids.filter((id) => partly.get(file)!.has(id))]);
-    return { files: run.files.filter((file) => rows.has(file)), ...part, ...(part.cases === undefined ? {} : { cases: Object.fromEntries(cases) as typeof part.cases }) };
+    const part = new Map<string, readonly string[] | undefined>();
+    for (const file of run.partly ?? []) {
+      const named = partly.get(file);
+      if (whole.has(file)) part.set(file, run.cases?.[file]);
+      else if (named !== undefined && counts(at, file)) part.set(file, (run.cases?.[file] ?? []).filter((id) => named.has(id)));
+    }
+    return { files: run.files.filter((file) => rows.has(file)), ...partOf(part) };
   };
-  const ownLandings = held.landings.flatMap((landing): Landing[] => {
+  // The install and texts the record kept were measured at the commit it
+  // named; moved to another, which repairs a runs record a crash left naming
+  // another, they would be compared from the wrong one, so they are dropped
+  // and compared from the new commit.
+  const moved = commit !== undefined && commit !== held.commit;
+  const landings = held.landings.flatMap((landing): Landing[] => {
     const its = mine(landing, held.commit);
     if (its.files.length === 0 && its.partly === undefined) return [];
-    const { partly: _part, cases: _cases, ...rest } = landing;
-    return [{ ...rest, ...its }];
+    const { partly: _part, cases: _cases, installed, texts, ...rest } = landing;
+    return [{
+      ...rest,
+      ...its,
+      ...(moved || installed === undefined ? {} : { installed }),
+      ...(moved || texts === undefined ? {} : { texts }),
+    }];
   });
-  // A landing ran at the commit the record names. Once it names another, the
-  // landing is a stand at its own, with what was measured there.
-  const landings = commit === undefined || commit === held.commit ? ownLandings : [];
   // One entry per stand; a stand's time is the one run's that put it there.
   // Two records may hold a stand of one run: its files and what it ran in part are both kept.
   type Group = { readonly stand: StandingEntry; readonly files: string[]; readonly partly: Map<string, readonly string[] | undefined> };
@@ -383,13 +394,6 @@ function repinnedRuns(
     const { files, ...part } = mine(entry, entry.commit);
     standAt({ ...stand, files: [], ...part }, files);
     for (const file of files) placed.add(file);
-  }
-  if (landings.length === 0 && held.commit !== undefined) {
-    for (const landing of ownLandings) {
-      const { storyRun } = landing;
-      standAt({ commit: held.commit, files: [], ...ranOn(landing), ...landedOf(landing), ...(storyRun === undefined ? {} : { storyRun }), ...partlyIn(landing, () => true) }, landing.files);
-      for (const file of landing.files) placed.add(file);
-    }
   }
   // Where the record cannot place a kept test, it stands where the runs started,
   // assumed, and with no start the record does not say (`commit-runs.ts`).

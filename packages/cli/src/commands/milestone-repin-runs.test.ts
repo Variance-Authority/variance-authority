@@ -32,11 +32,6 @@ function inPart(commit: string): TestCoverage {
   return { ...ranAlone(commit, 'test/other.test.ts'), tests: [{ file: 'test/other.test.ts', complete: false, preconditions: [] }] };
 }
 
-/** The ledger beside the record at `own`. */
-function ledgerOf(own: string): string {
-  return own.replace(/\.bin$/, '.layer.json');
-}
-
 describe('the runs record under a repinned checkout', () => {
   it('stands a test file run only in part where the newer milestone ran it whole, with the runs that ran it in part beside that place', async () => {
     const { ci, first, worktree, own } = await laidWorktree(home);
@@ -291,27 +286,6 @@ describe('the runs record under a repinned checkout', () => {
       commit: next, over: next, landings: held.landings,
       standing: [{ commit: next, files: ['test/other.test.ts', 'test/total.test.ts'], first: '2026-01-01T00:00:00.000Z', latest: '2026-01-01T00:00:00.000Z', runs: 1 }],
     });
-  });
-
-  it('stands a test file where its run landed when that run stopped before the ledger named it', async () => {
-    const { ci, first, worktree, own } = await laidWorktree(home);
-    await landRun(own, ranAlone(first, 'test/other.test.ts'), worktree);
-    const ledger = await readFile(ledgerOf(own));
-    const next = await publishedNext(home, ci);
-    await git(worktree, 'fetch', '--quiet', 'origin');
-    await git(worktree, 'checkout', '--quiet', '--detach', next);
-    await git(worktree, 'commit', '--quiet', '--allow-empty', '-m', 'later');
-    const later = await git(worktree, 'rev-parse', 'HEAD');
-    await landRun(own, ranAlone(later, 'test/other.test.ts'), worktree);
-    // The run stopped once its rows and the runs record were written: the ledger still names the run before it.
-    await writeFile(ledgerOf(own), ledger);
-    await refetch(home, worktree, next);
-
-    expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, to: next, kept: ['test/other.test.ts'] } });
-
-    const { commit } = (await readTestCoverage(own))!;
-    const { places } = testPlaces({ commit, runs: await readCommitRuns(own), tests: ['test/other.test.ts'] });
-    expect(places.get('test/other.test.ts')).toMatchObject({ commit: later });
   });
 
   it('says nothing of where its tests stand when the runs record places a kept test nowhere and names no start', async () => {
