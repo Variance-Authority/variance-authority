@@ -5,7 +5,6 @@
 
 // compass: variance-authority.reach
 
-export { matchedThrough } from '../test-selection/case-motion.js';
 export {
   changeOfDiff, changeOfFiles, changeOfPaths, ignoredChange, withWholeFiles, type Change,
 } from '../test-selection/change.js';
@@ -18,6 +17,7 @@ export {
   changeInRecord, changeReadOf, hunksByFile, placeAcross, placeInText, placeInTexts, writtenOf, type ChangeRead,
   type HeldLines, type Hunk, type Placement,
 } from '../test-selection/placed.js';
+export { placeRegions, placedModule } from '../test-selection/placed-regions.js';
 export { readingLines, withEveryReading } from '../test-selection/reading-lines.js';
 export type { FileReading } from '../test-selection/reading.js';
 export { blobsAt, readBlobsAt, readTextsAt, textAtRecording, textsAt } from '../test-selection/recorded-text.js';

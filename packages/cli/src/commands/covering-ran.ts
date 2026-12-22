@@ -17,7 +17,7 @@ import {
   type ExecutionIndex,
   type ExecutionTest,
 } from '@variance-authority/sense/execution';
-import { ranOver, readsTheSnapshot, type Placement } from '@variance-authority/sense/change';
+import { placeRegions, ranOver, readsTheSnapshot, type Placement } from '@variance-authority/sense/change';
 import type { RunsRead } from './record-runs.js';
 import { evidenceOf, kindsAt, type Evidence, type Region } from './covering-ran-evidence.js';
 import { standsOf, unitsOf, verdictOf, type Bases, type Judged, type Unit } from './covering-ran-stands.js';
@@ -396,8 +396,9 @@ function regionOf(answer: RanNamed, question: RanQuestion): Region {
   if (placement.frame === 'stale') return { unknown: `the record's lines of ${answer.file!} are not placed in its text as it is now` };
   // `covering` answers a function only of a module the record holds a block of it in.
   const module = question.index!.modules.find((candidate) => candidate.file === answer.file)!;
+  const placed = placeRegions(module, placement);
   return { held: functionsUnder(module.blocks, target.function).flatMap((block) => {
-    const lines = placement.place(block)?.lines;
+    const lines = placed.get(block)?.lines;
     return lines === undefined ? [] : [{ ...lines, kind: block.kind }];
   }) };
 }

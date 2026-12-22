@@ -28,7 +28,6 @@ import {
   stoppedBefore,
   type CoveringOptions,
   type CoveringTest,
-  type ExecutionBlock,
   type ExecutionIndex,
   type ExecutionModule,
   type ExecutionTest,
@@ -41,7 +40,8 @@ import {
   testFilesLoadingFromView,
   type CoveringChangeOptions,
 } from '@variance-authority/sense/covering';
-import type { HeldLines, Placement } from '@variance-authority/sense/change';
+import { regionKey } from './covering-frame.js';
+import { placeRegions, type HeldLines, type Placement } from '@variance-authority/sense/change';
 import type { LeftOutLines } from '@variance-authority/sense/grow-area';
 import type { Relations } from '@variance-authority/core/relate';
 import { OperatorError } from '../exit.js';
@@ -198,11 +198,12 @@ function unrunParts(
 ): readonly UnrunPart[] {
   const spans = functionsUnder(module.blocks, scope).map((block) => ({ start: block.startLine, end: block.endLine }));
   const regions = regionsUnder(coveringChange(index, new Map([[module.file, spans]]), graph)[0]?.regions ?? [], scope);
+  const placed = placement === undefined ? undefined : new Map([...placeRegions(module, placement)].map(([block, now]) => [regionKey(block), now]));
   const parts: UnrunPart[] = [];
   for (const { region, reach } of outermostReachOf(regions)) {
     // A part a case ran in another text, or one a comment leaves out of the recording, is not one no case ran.
     if (reach === 'entered' || reach === 'loaded' || reach === 'overwritten' || reach === 'left-out') continue;
-    const where = placement === undefined ? { lines: region, moved: false } : placement.place(region);
+    const where = placed === undefined ? { lines: region, moved: false } : placed.get(regionKey(region));
     // A part every line of which an edit removed has nowhere in the held text to be named.
     if (where === undefined) continue;
     parts.push({
@@ -285,8 +286,9 @@ function recordedLines(held: HeldLines, module: ExecutionModule, placement: Plac
  */
 function functionLines(module: ExecutionModule, named: string, placement: Placement | undefined): readonly RecordedLine[] {
   const held = new Set<number>();
+  const placed = placement === undefined ? undefined : placeRegions(module, placement);
   for (const block of functionsUnder(module.blocks, named)) {
-    const where = placement === undefined ? block : placement.place(block)?.lines;
+    const where = placed === undefined ? block : placed.get(block)?.lines;
     for (let line = where?.startLine ?? 1; where !== undefined && line <= where.endLine; line += 1) held.add(line);
   }
   return [...held].sort((left, right) => left - right).flatMap((line) => {
@@ -383,12 +385,11 @@ export function loadersOf(
  */
 function recordedLoaders(from: string, module: ExecutionModule): Pick<CoveringOptions, 'loadedBy' | 'loadedIn'> | undefined {
   if (!isTestCoverageFile(from)) return undefined;
-  const key = (block: ExecutionBlock) => `${block.kind}\0${block.startLine}\0${block.endLine}`;
   return askCoverageFile(from, (coverage) => {
     const loadedBy = testFilesLoadingFromView(coverage, module.file);
     const regions = new Map(module.blocks.filter((block) => block.loaded === true)
-      .map((block) => [key(block), testFilesLoadingFromView(coverage, module.file, block)] as const));
-    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (block) => regions.get(key(block)) ?? [] };
+      .map((block) => [regionKey(block), testFilesLoadingFromView(coverage, module.file, block)] as const));
+    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (block) => regions.get(regionKey(block)) ?? [] };
   });
 }
 

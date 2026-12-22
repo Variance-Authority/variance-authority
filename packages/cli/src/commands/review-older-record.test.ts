@@ -50,6 +50,15 @@ async function editedSince(tree: string, ran: string = AFTER, lines: TotalLines 
 const total = (answer: Review) => answer.files.find((file) => file.file === 'src/total.ts');
 const regions = (answer: Review) => total(answer)?.regions?.map(({ name, startLine, endLine, edit, cases }) => [name, startLine, endLine, edit, cases]);
 
+/** The ranges `covering --file` says an edit touched and a case entered, over the same record and tree. */
+async function movedRanges(root: string) {
+  const asked = await covering(parseCoveringArgs(readFlags(
+    ['--file', 'src/total.ts', '--suite', 'unit', '--root', root],
+    'covering', flagsFor('covering'), synopsisFor('covering'),
+  )));
+  return asked.ranges?.flatMap(({ moved, tests, startLine, endLine }) => (moved === true ? tests.map(({ name }) => [name, startLine, endLine]) : []));
+}
+
 describe('a review of a change its record was cut before', () => {
   const cwd = process.cwd();
   afterEach(() => process.chdir(cwd));
@@ -61,11 +70,7 @@ describe('a review of a change its record was cut before', () => {
     expect(regions(answer)).toEqual([['applyDiscount', 7, 9, 'modified', 1]]);
     expect(total(answer)?.regions?.[0]?.changedLineCases).toBe(1);
 
-    const asked = await covering(parseCoveringArgs(readFlags(
-      ['--file', 'src/total.ts', '--suite', 'unit', '--root', root],
-      'covering', flagsFor('covering'), synopsisFor('covering'),
-    )));
-    expect(asked.ranges?.filter((range) => range.moved === true).map(({ startLine, endLine }) => [startLine, endLine])).toEqual([[7, 9]]);
+    expect(await movedRanges(root)).toEqual([['discounts', 7, 9]]);
 
     const linked = formatReview({ ...answer, head: { ...answer.head!, blob: 'https://example.test/blob/head' } }, 'markdown');
     expect(linked).toContain('src/total.ts:7-9');
@@ -83,16 +88,18 @@ describe('a review of a change its record was cut before', () => {
     expect(regions(added.answer)).toEqual([]);
   });
 
-  it('gives an edited function its own lines, not those of a function written against its edge', async () => {
+  it('gives an edited function its own lines, not those of a function written against its edge, as `covering --file` does', async () => {
     const half = 'export function half(price: number): number {\n  return price / 2;\n}\n';
     const signature = AFTER.replace('round(price: number)', 'round(price: number, step = 1)');
 
     const above = await editedSince(signature.replace('}\n\n', `}\n\n${half}`));
     expect(regions(above.answer)).toEqual([['round', 8, 10, 'modified', 1]]);
+    expect(await movedRanges(above.root)).toEqual([['rounds', 8, 10]]);
 
     const under = 'export function round(price: number): number {\n  return Math.round(price); }\n';
     const below = await editedSince(`${AFTER.slice(0, AFTER.indexOf('export function round'))}${under}${half}`);
     expect(regions(below.answer)).toEqual([['round', 5, 6, 'modified', 1]]);
+    expect(await movedRanges(below.root)).toEqual([['rounds', 5, 6]]);
   });
 
   it('names no function the base had already edited when the change wrote another against its edge', async () => {

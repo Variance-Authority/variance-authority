@@ -25,7 +25,7 @@ import { heldAsPrecondition } from './held-as-precondition.js';
 import { listedIn } from './covering-where.js';
 import { leftOutFunctions } from './left-out.js';
 import { staleAnswer } from './covering-stale.js';
-import { placeRanges, type placementFor, type CoveringRange } from './covering-frame.js';
+import { placedRanges, statedRanges, type placementFor, type CoveringRange } from './covering-frame.js';
 import { changeSince, stated, stoodOn, withCommits } from './covering-since.js';
 import { coveringAt, countOf, loadersOf } from './covering-at.js';
 import type { AskedLines } from './covering-lines.js';
@@ -138,15 +138,17 @@ export async function ask(
     before === undefined ? undefined : { index: before, tests: found.flatMap((range) => range.tests) });
   if (narrower !== undefined) return { ...narrower.answer, ...unheld };
   if (before !== undefined) reach?.(listedIn({ tests: found.flatMap((range) => range.tests).filter(near.keep) }));
-  if (near.whole) return { file: file, ranges: listing(placeRanges(found, placement, leftOut)), ...frame, from };
-  // The narrowing is read inside the fold, so a range boundary still marks where the claim changes.
-  const narrowed = coveringTestsInFile(before ?? index, file, { ...loading, keep: near.keep });
+  const ranges = near.whole && placement?.frame !== 'mapped'
+    ? statedRanges(found, leftOut)
+    // The narrowing is read inside the fold, so a range boundary still marks where the claim changes.
+    : placedRanges(before ?? index, file, near.whole ? loading : { ...loading, keep: near.keep }, placement, leftOut);
+  const named = listing(found).flatMap((range) => range.tests);
   return {
     file: file,
-    ranges: listing(placeRanges(narrowed, placement, leftOut)),
+    ranges: listing(ranges),
     ...frame,
     from,
-    ...countOf(near, identities(listing(narrowed)), identities(listing(found))),
+    ...countOf(near, identities(named.filter(near.keep)), identities(named)),
   };
 }
 

@@ -35,7 +35,7 @@
  * not a rounding: `at-source.ts` says the same thing from the other end.
  */
 
-import type { CoveringTest, SourceTestRange } from '@variance-authority/sense/execution';
+import type { CoveringTest, ExecutionTest } from '@variance-authority/sense/execution';
 import type { SourcePoint } from '@variance-authority/sense/covering';
 import { OperatorError } from '../exit.js';
 import { packageOf } from '../package-home.js';
@@ -160,7 +160,7 @@ function relativeTo(root: string, directory: string): string {
   return directory.startsWith(`${root}/`) ? directory.slice(root.length + 1) : directory;
 }
 
-/** How many distinct named tests a set of ranges names. */
-export function identities(ranges: readonly SourceTestRange[]): number {
-  return new Set(ranges.flatMap((range) => range.tests.map((test) => test.id))).size;
+/** How many distinct tests `tests` names. */
+export function identities(tests: readonly ExecutionTest[]): number {
+  return new Set(tests.map((test) => test.id)).size;
 }

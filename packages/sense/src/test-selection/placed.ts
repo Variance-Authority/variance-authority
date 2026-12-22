@@ -29,6 +29,8 @@ export interface Placement {
   readonly at?: string;
   /** The text the record's lines are numbered in: the held one under `recorded`, the one found under `mapped`. */
   readonly recorded?: string;
+  /** The text the lines are placed in, under `mapped`. */
+  readonly held?: string;
   /** The edits between the two texts, under `mapped`. */
   readonly hunks?: readonly Hunk[];
   /**
@@ -79,7 +81,7 @@ export function placeInTexts(snapshot: string, root: string, texts: ReadonlyMap<
     } else {
       const hunks = hunksBetween(framed.text, text);
       placements.set(file, {
-        frame: 'mapped', ...at, recorded: framed.text, hunks, place: (lines) => placeThrough(hunks, lines), recordedLine: (line) => backThrough(hunks, line),
+        frame: 'mapped', ...at, recorded: framed.text, held: text, hunks, place: (lines) => placeThrough(hunks, lines), recordedLine: (line) => backThrough(hunks, line),
         unplacedLines: () => unplacedLines(hunks),
       });
     }

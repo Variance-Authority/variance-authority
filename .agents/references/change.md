@@ -197,6 +197,10 @@ these.
   one is a defect, however it is spelled: a new flag beside an old one, a fast
   path beside the general path, a fallback beside the reader that refused. The
   change extends, calls or replaces the first; it never sits next to it.
+  A shared answer that is wrong is corrected where it is made: before you
+  correct it in the caller that showed it, ask what its other callers now say
+  about the same input. If they still say the old thing, the correction is the
+  second implementation.
 - **Four roles, and complexity goes down.** Each file plays one of them. A
   shell imports decisions and mechanisms, a mechanism imports engines, and a
   decision imports only decisions and types; nothing imports a shell. A role is

@@ -18,6 +18,7 @@ import {
   placeInTexts,
   readsTheSnapshot,
   readBlobsAt,
+  placedModule,
   readTextsAt,
   regionTouched,
   type Edit,
@@ -50,10 +51,9 @@ export type HeldRegion = HeldLines & { readonly kind: string };
  * none, which no edit's reading spares: an edit that touched it changed it.
  */
 export function kindsAt(file: string, held: HeldLines, index: ExecutionIndex | undefined, placement: Placement | undefined): readonly string[] {
-  const blocks = (index?.modules.find((module) => module.file === file)?.blocks ?? []).flatMap((block) => {
-    const lines = placement === undefined ? block : placement.place(block)?.lines;
-    return lines === undefined || !block.source ? [] : [{ ...block, startLine: lines.startLine, endLine: lines.endLine }];
-  });
+  const module = index?.modules.find((candidate) => candidate.file === file);
+  const placed = module === undefined || placement === undefined ? module : placedModule(module, placement);
+  const blocks = placed?.blocks.filter((block) => block.source) ?? [];
   const lines = Array.from({ length: held.endLine - held.startLine + 1 }, (_, at) => held.startLine + at);
   const kinds = new Set(blocksOfTarget(blocks, { file, lines }).map((block) => block.kind));
   return kinds.size === 0 ? [CHARGED_TO_NONE] : [...kinds];

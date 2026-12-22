@@ -169,7 +169,7 @@ describe('a line written since the recording', () => {
 
 describe('a file whose recorded ranges were edited since', () => {
   it('ends with a Record gap over the test files selection runs for the file, every one that loaded it', async () => {
-    framed = mapped([], ['6-8']);
+    framed = mapped([7], ['6-8']);
     const answer = await ask();
 
     expect(answer.ranges?.some((range) => range.moved === true)).toBe(true);

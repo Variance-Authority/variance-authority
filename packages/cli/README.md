@@ -801,7 +801,8 @@ line or a function checks your text against the record first, and names the
 
 - `recorded`: your text is the one the record's lines are numbered in.
 - `mapped`: the text changed, and every range was carried to where its lines
-  stand now. A range an edit touched is marked `moved`.
+  stand now. A range an edit touched is marked `moved`. A function you wrote
+  directly against an edited one is not part of it, and has no recorded case.
 - `stale`: the text changed, and the text the lines are numbered in could not
   be found. No ranges are printed, because ranges at the wrong numbers would be
   read as real. The answer names the cases that ran code in the file, and says
