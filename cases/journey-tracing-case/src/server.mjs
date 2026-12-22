@@ -48,12 +48,20 @@ const { quote } = await instrumented();
 const tail = Number(process.env.VA_TAIL_MS ?? 0);
 const settled = () => (tail > 0 ? new Promise((done) => setTimeout(done, tail)) : undefined);
 
+// Work a handler starts and does not return: the answer is out, and nothing
+// tells anyone when it ends.
+const later = (search) => {
+  const wait = Number(search.get('late') ?? 0);
+  if (wait > 0) worked = new Promise((done) => setTimeout(() => done(quote('de')), wait));
+};
+// The effect of that work, answered the moment it is there.
+let worked;
+
 const page = `<!doctype html>
 <meta charset="utf-8"><title>pricing</title>
 <main><p data-testid="quote">…</p></main>
 <script type="module">
-const locale = new URLSearchParams(location.search).get('locale') ?? 'en';
-const response = await fetch('/api/quote?locale=' + locale);
+const response = await fetch('/api/quote' + (location.search || '?locale=en'));
 document.querySelector('[data-testid=quote]').textContent = await response.text();
 </script>`;
 
@@ -68,6 +76,11 @@ createServer((request, response) => {
         response
           .writeHead(200, { 'content-type': 'text/plain' })
           .end(quote(url.searchParams.get('locale')));
+        later(url.searchParams);
+        return settled();
+      }
+      if (url.pathname === '/api/worked') {
+        void worked.then((said) => response.writeHead(200, { 'content-type': 'text/plain' }).end(said));
         return settled();
       }
       response.writeHead(200, { 'content-type': 'text/html' }).end(page);

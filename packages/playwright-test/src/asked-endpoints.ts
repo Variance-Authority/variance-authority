@@ -9,15 +9,16 @@
  * browser's cache. Nothing is patched or routed, since a route turns the cache off.
  *
  * Where an answer does not say, the endpoint is kept without one. A service
- * worker's is one of those. So is an answer with no address for a redirect, or
- * in any engine but Chromium: WebKit gives none for what its cache held.
+ * worker's is one of those. So is an answer with no address for a redirect, for
+ * a request that was cut off, or in any engine but Chromium: WebKit gives none
+ * for what its cache held.
  *
  * Nothing here waits for an answer, and nothing it does can fail a test.
  */
 
 import type { BrowserContext, Request, Response } from '@playwright/test';
 import type { ObservedCase } from '@variance-authority/sense/journal';
-import { nameOf } from './requests.js';
+import { nameOf, sourceOf } from './requests.js';
 
 type AskedEndpoint = NonNullable<ObservedCase['endpoints']>[number];
 
@@ -91,14 +92,7 @@ function ownEndpoint(request: Request): Asked | undefined {
 
 /** Who gave `response`, or nothing where the browser does not say. */
 async function answerOf(response: Response, context: BrowserContext): Promise<AskedEndpoint['answer']> {
-  if (response.fromServiceWorker()) return undefined;
-  if (await response.serverAddr() === null) {
-    const redirect = response.status() >= 300 && response.status() < 400;
-    return !redirect && context.browser()?.browserType().name() === 'chromium' ? 'mocked' : undefined;
-  }
-  // Only a read is answered from a cache, so a page that posts and leaves before the answer is whole was still served.
-  if (!['GET', 'HEAD'].includes(response.request().method())) return 'server';
-  // Known once the whole answer arrived. A cached one counts headers it read and no byte it moved.
-  const { responseHeadersSize, responseBodySize } = await response.request().sizes();
-  return responseHeadersSize > 0 && responseHeadersSize + responseBodySize === 0 ? 'cached' : 'server';
+  const source = await sourceOf(response);
+  if (source !== 'unsent') return source;
+  return context.browser()?.browserType().name() === 'chromium' ? 'mocked' : undefined;
 }

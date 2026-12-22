@@ -34,7 +34,19 @@ which participant was speaking.
 | [`src/playwright.config.mjs`](src/playwright.config.mjs) | Two workers, `fullyParallel`, and the `varianceExecution` fixture option that mints the id and names the coverage file. Starts the service through `webServer`. |
 | [`src/spec/euros.spec.mjs`](src/spec/euros.spec.mjs) | Loads `/?locale=de`, waits for the `euros` announcement, asserts the screen once. |
 | [`src/spec/dollars.spec.mjs`](src/spec/dollars.spec.mjs) | The same for `/?locale=en` and `dollars`. |
-| [`src/workflow.chromium.test.js`](src/workflow.chromium.test.js) | The outer Vitest file. It runs the two specs through the Playwright CLI in a throwaway directory, then asks the coverage index a question neither spec can answer for itself. |
+| [`src/page-only/page-only.spec.mjs`](src/page-only/page-only.spec.mjs) | Two tests that name no fixture of ours, one with `page` alone and one with a context it opens. The service still records which test it served. |
+| [`src/shared-page/`](src/shared-page/) | Two specs on one page a worker fixture opened. The second reads what the first loaded, so both are selected when the line behind it changes. |
+| [`src/left-open/`](src/left-open/) | Two specs on one page a helper opens once and never closes. The first is selected when the line behind it changes, and the second is recorded as incomplete. |
+| [`src/shared-setup/`](src/shared-setup/) | Two specs that read one value from a worker fixture, which is set up during the first. Both are selected when the line behind its request changes. |
+| [`src/own-fixture/`](src/own-fixture/) | Three specs in one worker, each with a fixture of its own test. The one whose fixture opens a context is selected when the line behind it changes, the one whose fixture signs in through a call is recorded as incomplete, and the third is skipped. |
+| [`src/after-last/`](src/after-last/) | One spec whose `afterAll` makes the worker's last request, on the page the worker keeps. The spec is still selected when the line behind that request changes. |
+| [`src/last-ask/`](src/last-ask/) | Specs whose last request comes from a page a hook opened, from a worker page being torn down, or from `request`, and two whose service goes on working after it answered, one a page and one `request`. None is skipped when the line behind that request changes. |
+| [`src/off-the-jar/`](src/off-the-jar/) | An application under a path whose service answers outside it, and one that drops every cookie, in a test and in a hook. The first is selected by the line behind its request, and the others are recorded as incomplete. |
+| [`src/without-cookies/`](src/without-cookies/) | Five requests that carry no cookies. One leaves them behind and one goes to another port, and both specs are recorded as incomplete. One goes to another host, one is answered by the test and one by the browser's cache, and those specs are skipped when the line behind them did not change. |
+| [`src/set-up-first/`](src/set-up-first/) | A worker fixture that comes before ours, with a page or a `request` it uses once ours is gone. Each spec is recorded as incomplete. |
+| [`src/saved-state/`](src/saved-state/) | One spec signs in and saves the browser's state, and another starts from it. The saved state holds no journey, so what the second asks for is not charged to the first. |
+| [`src/two-projects/`](src/two-projects/) | One spec that two projects run. The second has no `baseURL`, or asks a service that reports nothing, and the spec is recorded as incomplete although the first recorded it whole. |
+| [`src/workflow.chromium.test.js`](src/workflow.chromium.test.js) | The outer Vitest file. It runs the specs above through the Playwright CLI in throwaway directories, then asks the coverage index questions no spec can answer for itself. |
 
 ## Run it
 

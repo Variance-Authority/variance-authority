@@ -260,6 +260,36 @@ trace a record or a file graph can read:
   test files, a file that reads what an earlier file's evaluation left runs
   nothing in the module:
   [a record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file).
+- **A preflight a page's request caused.** Before some requests to another port,
+  the browser asks the service with an `OPTIONS` request of its own, which
+  carries no cookie and which Playwright does not announce. Lines that only this
+  request runs are charged to no test. Cover them in a test that calls the
+  handler itself.
+- **A request with no cookies that Playwright does not announce.** It announces
+  neither a `fetch` with `keepalive` that a page sends as it unloads, in
+  Chromium, nor what a `SharedWorker` asks for. When one of these leaves its
+  cookies behind, the lines it ran are charged to no test. Send it with
+  `credentials: 'include'`, and not while the test calls `storageState()` or
+  `cookies()`, which take the journey off. The page's other requests are different: when one
+  leaves for the host of the `baseURL` without its cookies, or nobody can say
+  whether it did, the spec runs every time, one that asks for `events` included,
+  and the run prints the request.
+- **A service reached by another host.** The journey is sent to the host of the
+  `baseURL`, or of `origin` where that is set, on any port. A page on `localhost` that asks `127.0.0.1` or
+  `api.example.test` for something carries none there, and the lines the service
+  ran for it may be charged to no test, though
+  [`heads`](../packages/playwright-test/README.md) names the service. Ask for it
+  by the host the `baseURL` has, or cover those lines in a test that calls them.
+- **Work another test started.** One test makes a service start a job, and a
+  test in another file, in the same Playwright worker or not, or in another
+  worker waits for its result. The record charges the job to the test that
+  started it, or to none when that test's worker ended before the job, so a
+  change to the job's code can skip the test that waits. Start the job in the
+  test that waits for it. The job is not recorded either when what waits for it
+  is the teardown of a worker fixture set up before `varianceFixtures`: add that
+  fixture after them. Both reach a spec that names only `page`: when its page
+  reports nothing itself, it runs every time without
+  [`heads`](../packages/playwright-test/README.md), and can be skipped with them.
 
 None of these is a doubt the run can detect, so none of them widens the run.
 

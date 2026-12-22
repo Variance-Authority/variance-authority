@@ -204,13 +204,15 @@ origin out of its own environment. It skips the carrier lookup on purpose: a
 driver has a carrier of its own installed, and resolving through `channelFrom`
 would route the run's reports back to itself. It applies the same address guard.
 
-The four names are exported values, not conventions to retype:
+The names, the cookie pair and its reader are exported, not conventions to retype:
 
 | Export | From | Value |
 | --- | --- | --- |
 | `WIRE_SINK` | `@variance-authority/wire` | `'__VAW__'` — the global the carrier is installed on |
 | `JOURNEY_COOKIE` | `@variance-authority/wire` | `'variance-authority-journey'` |
 | `RETURN_COOKIE` | `@variance-authority/wire` | `'variance-authority-return'` |
+| `journeyCookies(address, journey, answersOn)` | `@variance-authority/wire` | Both cookies, for a browser context's `addCookies`, scoped to the whole origin of `address`, an http or https URL |
+| `cookieIn(header, name)` | `@variance-authority/wire` | One cookie's value out of a `Cookie` header, or `undefined` where it is absent or empty |
 | `WIRE_REPORT` | `@variance-authority/wire/listen` | `'__VAW_REPORT__'` — the function a driver exposes in a page |
 
 ## `report` and `deliver`

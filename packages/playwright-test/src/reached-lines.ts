@@ -6,8 +6,7 @@
  * before; what it finds that the case had not reached is charged to that line.
  */
 
-import type { ExecutedModule, ObservedCase } from '@variance-authority/sense/journal';
-import type { Accumulated } from './accumulated.js';
+import type { EnteredModules, ExecutedModule, ObservedCase } from '@variance-authority/sense/journal';
 
 export interface ReachedLines {
   /**
@@ -15,7 +14,7 @@ export interface ReachedLines {
    * before: under an earlier line, or under none, which is ambient and stays so.
    * `hook` says `line` is a hook's statement.
    */
-  readonly charge: (key: string, before: Accumulated, modules: readonly ExecutedModule[], line: number, hook: boolean) => void;
+  readonly charge: (key: string, before: EnteredModules, modules: readonly ExecutedModule[], line: number, hook: boolean) => void;
   /** The lines a case was drained with, as {@link ObservedCase.lines} carries them; none for one never charged. */
   readonly of: (key: string) => ObservedCase['lines'];
 }
