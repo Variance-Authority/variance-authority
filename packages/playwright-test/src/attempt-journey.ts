@@ -19,7 +19,7 @@
 
 import type { BrowserContext, Page, Request, WebSocket } from '@playwright/test';
 import type { MintedJourney } from '@variance-authority/sense/journal';
-import { verdictOf, type SeenRequest } from './journey-verdict.js';
+import { believed, verdictOf, type SeenRequest } from './journey-verdict.js';
 import { clientOf, hear as hearClient, type ClientListener } from './playwright-client.js';
 import { quietly } from './quiet.js';
 import { sourceOf } from './requests.js';
@@ -64,15 +64,6 @@ interface Carried {
   readonly gone: () => void;
 }
 
-/** Whether every frame `page` shows is of the site `address` is, so whichever opened a socket to it had the browser send the cookies along. */
-function sameSite(page: Page, address: string): boolean {
-  const siteOf = (url: string): string => {
-    const { protocol, hostname } = new URL(url);
-    return `${protocol.replace('ws', 'http')}//${hostname}`;
-  };
-  return page.frames().every((frame) => siteOf(frame.url() || 'about:blank') === siteOf(address));
-}
-
 /** Who else asks for something while the attempt runs: when, by which journey, and who to tell of a request that left without it. */
 export interface Asker extends Pick<AttemptJourney, 'mint' | 'held'> {
   readonly asks: () => boolean;
@@ -107,7 +98,8 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     other?.owns(context) === true ? { journey: other.held(), loses: other.lose } : { journey: next, loses: losing };
   // What takes over is put on while this still hears, and what leaves with it is the next one's.
   let following: MintedJourney | undefined;
-  const judge = (seen: SeenRequest) => verdictOf(seen, [minted, other?.held(), following]);
+  const journeys = () => [minted, other?.held(), following];
+  const judge = (seen: SeenRequest) => verdictOf(seen, journeys());
   /** Each request heard, until the browser has said enough of it to be judged. */
   const unjudged = new Map<Request, { readonly judged: Promise<void>; readonly unanswered: () => void }>();
   /** Hear what `context` asks for, telling `loses` of each lost request, until the function returned is called. */
@@ -136,17 +128,21 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   };
 
   // Playwright announces a socket and never says which cookies its handshake took, nor when it
-  // left: one that left while the journey was off is heard after it is back. So a socket is
-  // believed only where the journey had not come off yet, and its handshake was through when it did,
-  // and only from a page whose cookies the browser sends: nothing says which of its frames opened it.
-  const opening = new Map<WebSocket, () => void>();
+  // left: one that left while the journey was off is heard after it is back. So each is held
+  // here until its handshake is through, to be judged again if the journey comes off before.
+  const opening = new Map<WebSocket, () => boolean>();
   let doubted = false;
   const hearSockets = (context: BrowserContext, loses: Asker['lose']): (() => void) => {
     const heard = new Map<Page, (socket: WebSocket) => void>();
     const onSocket = (page: Page, socket: WebSocket): void => {
-      const lost = (): void => void (judge({ address: socket.url() }) === 'lost' && loses());
-      if (doubted || !sameSite(page, socket.url())) return lost();
-      opening.set(socket, lost);
+      const frames = page.frames().map((frame) => frame.url());
+      const stands = (): boolean => {
+        const whole = believed({ of: 'socket', address: socket.url(), frames, off: doubted, journeys: journeys() });
+        if (!whole) loses();
+        return whole;
+      };
+      if (!stands()) return;
+      opening.set(socket, stands);
       // Nothing says a handshake is through but a frame, or the end of the socket.
       for (const event of ['framesent', 'framereceived', 'close'] as const) {
         socket.on(event as 'close', () => void opening.delete(socket));
@@ -167,13 +163,14 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
   /** The journey comes off: what is opening, or is heard from here on, may have left without it. */
   const doubtSockets = (): void => {
     doubted = true;
-    for (const lost of opening.values()) lost();
+    for (const stands of opening.values()) stands();
     opening.clear();
   };
   // The journey is off for a read, and a jar without it says nothing.
   let hidden = false;
-  // Not every Playwright announces what a service worker asks for, so where there is one nobody can say.
-  const askedUnheard = (context: BrowserContext): void => void (context.serviceWorkers().length > 0 && loseAll());
+  const askedUnheard = (context: BrowserContext): void => {
+    if (!believed({ of: 'service workers', count: context.serviceWorkers().length })) loseAll();
+  };
   const hide = (): void => {
     hidden = true;
     doubtSockets();
@@ -188,8 +185,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     carrying.delete(context);
     carried?.gone();
     if (hidden) askedUnheard(context);
-    // Nobody can say any more what its last requests carried.
-    if (carried?.on === true && !carried.seen) loseAll();
+    if (carried !== undefined && !believed({ of: 'close', on: carried.on, read: carried.seen })) loseAll();
   };
 
   // A context may close under a write, as one an earlier test let go of without
@@ -209,13 +205,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     await Promise.allSettled(writes);
   };
 
-  /**
-   * Lose the attempt where `context` no longer holds what was put on it: an
-   * application that clears its cookies at logout drops the journey, and what
-   * leaves without it then can be a call no context announces, as one of
-   * `context.request` is, or a socket, whose cookies nobody says. After the `last` look it asks for nothing
-   * more.
-   */
+  /** Read what `context` holds of the journey put on it. After the `last` look it asks for nothing more. */
   const look = async (context: BrowserContext, last: boolean): Promise<void> => {
     const carried = carrying.get(context);
     const { journey, loses } = carriedBy(context);
@@ -228,7 +218,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
     const jar = await Promise.race([carried.closed, quietly(context, () => context.cookies(cookies.map(({ url }) => url)))]).catch(() => {});
     if (jar === undefined) return;
     carried.seen ||= last;
-    if (!cookies.every(({ name, value }) => jar.some((held) => held.name === name && held.value === value))) loses();
+    if (!believed({ of: 'jar', put: cookies, held: jar })) loses();
   };
 
   const lookAll = (last: boolean): void => void looks.push(...[...carrying.keys()].map((context) => look(context, last)));
@@ -255,8 +245,7 @@ export function attemptJourney(mint: Asker['mint'], lose: Asker['lose'], other?:
       if (method === 'fetch') fetching.add(call);
       const reads = JAR_CALLS.has(method);
       if (reads) open.add(call);
-      // `context.request` sends what the jar holds, and no page announces it.
-      if ((reads || method === 'fetch') && open.size > 0 && fetching.size > 0) loseAll();
+      if ((reads || method === 'fetch') && !believed({ of: 'calls', reading: open.size, sending: fetching.size })) loseAll();
       if (!reads) return;
       lookAll(false);
       hide();

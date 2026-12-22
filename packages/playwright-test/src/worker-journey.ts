@@ -20,6 +20,7 @@
 import { chromium, test, type BrowserContext, type TestInfo } from '@playwright/test';
 import { attemptJourney, type Asker, type AttemptJourney } from './attempt-journey.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
+import { believed } from './journey-verdict.js';
 import { clientOf, hear, type ClientListener } from './playwright-client.js';
 import { runsForWorker } from './preconditions.js';
 
@@ -63,15 +64,13 @@ function ownerNow(recorder: ExecutionRecorder): string | undefined {
   return runsForWorker(testInfo) ? undefined : recorder.owner(testInfo);
 }
 
-/**
- * A page another spec left open shows what that spec asked for, and nothing
- * says whether the one that runs now reads it, so this one is not whole.
- */
+/** Tell the recorder where the pages still open cost the spec that runs `now` its whole record. */
 function loseToOpenPages(recorder: ExecutionRecorder, between: AttemptJourney | undefined, now: (recorder: ExecutionRecorder) => string | undefined): void {
   const { openedBy } = workerOf(recorder);
   const openers = (between?.carried() ?? []).flatMap((context) => openedBy.get(context) ?? []);
-  const owner = openers.length === 0 ? undefined : now(recorder);
-  if (owner !== undefined && openers.some((opener) => opener !== owner)) recorder.mark(owner, false);
+  if (openers.length === 0) return;
+  const owner = now(recorder);
+  if (owner !== undefined && !believed({ of: 'open pages', openers, owner })) recorder.mark(owner, false);
 }
 
 /** The worker of `recorder`, which asks for something when `asks` says so. */
@@ -123,9 +122,7 @@ export function startWorker(recorder: ExecutionRecorder | undefined, playwright:
     onApiCallBegin: (_, { type, method }) => {
       // A hook may read a page another spec left open and close it before a test begins.
       loseToOpenPages(recorder, workerOf(recorder).between, ownerNow);
-      // `context.request` makes the same call and is not told apart: with none
-      // of the other kind open it is the only one there is.
-      if (type === 'APIRequestContext' && method === 'fetch' && bare.size > 0) {
+      if (type === 'APIRequestContext' && method === 'fetch' && !believed({ of: 'request call', contexts: bare.size })) {
         const owner = ownerNow(recorder);
         if (owner === undefined) recorder.uncarried();
         else recorder.mark(owner, false);
@@ -133,7 +130,7 @@ export function startWorker(recorder: ExecutionRecorder | undefined, playwright:
     },
   };
   void betweenTests(recorder, origin);
-  if (opened) recorder.uncarried();
+  if (!believed({ of: 'contexts', told: !opened })) recorder.uncarried();
   const unhear = hear(clientOf(playwright), listener);
   return async () => {
     await endBetweenTests(recorder);

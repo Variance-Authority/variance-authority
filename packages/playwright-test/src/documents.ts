@@ -32,6 +32,7 @@ import { claimPageSource } from '@variance-authority/sense/journal';
 import { attemptJourney, type AttemptJourney } from './attempt-journey.js';
 import type { RecorderFixture } from './completed.js';
 import { journeyOrigin, type VarianceEventsFixture } from './journey-origin.js';
+import { believed } from './journey-verdict.js';
 import { clientOf, hear } from './playwright-client.js';
 import { runsForWorker } from './preconditions.js';
 import { heardRequests } from './requests.js';
@@ -84,7 +85,7 @@ export const varianceDocumentFixtures: Fixtures<
       // yet and is on no list of ours. Unanswered, one could keep another test's journey,
       // and one made where nobody listens would carry none.
       const runner = playwright as { readonly _allContexts?: () => readonly BrowserContext[] };
-      if ((client === undefined || runner._allContexts === undefined) && varianceRecorder.heads.length > 0) {
+      if (varianceRecorder.heads.length > 0 && !believed({ of: 'contexts', told: client !== undefined && runner._allContexts !== undefined })) {
         untold('this Playwright client does not tell of every context; every spec this worker runs is recorded as incomplete and runs next time.');
         varianceRecorder.uncarried();
       }
