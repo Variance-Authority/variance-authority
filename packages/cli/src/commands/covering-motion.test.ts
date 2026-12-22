@@ -8,6 +8,8 @@ import { parseCoveringArgs, type ParsedCovering } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { encodeExecutionIndex, type ExecutionBlock, type ExecutionIndex } from '@variance-authority/sense/execution';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { commitRunsAfter, writeCommitRuns } from '@variance-authority/sense/landing';
 import { covering, type Covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
 import { coveringAnswer } from './covering-suites.js';
@@ -115,8 +117,9 @@ describe('what the last run moved', () => {
   it('credits no case an earlier run at the same commit recorded as kept from before it', async () => {
     // Two runs at one commit: the first ran `flow.test.tsx`, the last
     // `total.test.ts`, and both now call `round`, which no case called before.
-    // `flow.test.tsx`'s case is new at this commit, not kept from an earlier
-    // recording, so it says nothing of what `round` had before.
+    // The runs record says the first finished `flow.test.tsx`, so its case is
+    // new at this commit, not kept from an earlier recording, and says nothing
+    // of what `round` had before.
     const { first } = await checkout();
     const execution = join(await records(), 'coverage.bin');
     await keep(execution, index([0], [0, 1]), {
@@ -125,6 +128,10 @@ describe('what the last run moved', () => {
         { file: 'src/total.ts', blocks: [block('applyDiscount', 10, [0]), block('round', 30, [])] },
       ] },
     });
+    await writeCommitRuns(commitRunsFile(execution), commitRunsAfter(undefined, undefined, {
+      instrumentation: 'fixture-instrumentation', commit: first,
+      tests: ['flow.test.tsx', 'total.test.ts'].map((file) => ({ file, complete: true, preconditions: [] })),
+    }));
 
     const answer = await covering(parse(['--file', 'src/total.ts', '--cases', 'last', '--execution', execution]));
 

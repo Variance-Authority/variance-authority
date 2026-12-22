@@ -145,12 +145,15 @@ export async function motionOfLast(
   }
   const ran = new Set(last?.files ?? own.keys());
   // The case index names the last run's own cases. Of a file only an earlier run
-  // at its commit ran, the runs record says which; one of another commit does not.
+  // at its commit ran, the runs record says which. Without one of that commit, a
+  // file the last run announced and named no case of is not known to be whole.
   const { runs: written } = await runs();
-  const inPart = new Map(last !== undefined && written !== undefined && written.commit === last.commit ? ranInPart(written.landings) : []);
+  const told = last !== undefined && written !== undefined && written.commit === last.commit;
+  const inPart = new Map(told ? ranInPart(written.landings) : []);
   for (const test of full.tests) {
-    const named = own.get(test.file);
-    if (named !== undefined && !asked.has(test.id)) inPart.set(test.file, named);
+    if (asked.has(test.id)) continue;
+    const named = own.get(test.file) ?? (!told && ran.has(test.file) ? new Set<string>() : undefined);
+    if (named !== undefined) inPart.set(test.file, named);
   }
   return { ...(await againstBefore(full, from, root, { at: last?.before, file, since, files: ran, ran, inPart, runs })), ...inPartOf(full, ran, inPart) };
 }

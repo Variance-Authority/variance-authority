@@ -297,13 +297,16 @@ describe('the before layer of a landing', () => {
       expect(said(await motionOfLast(full, execution, cases, root, file))).toEqual({ regions: [['round', 'lost']], not: [UNMEASURED, OF_PART] });
     });
 
-    it('reads which cases the last run ran from the record it wrote, when the runs record is still the commit before\'s', async () => {
+    it.each([
+      { named: 'the cases it ran', known: true, regions: [['round', 'lost']], not: [UNMEASURED, OF_PART] },
+      { named: 'none of its cases', known: false, regions: [], not: [UNMEASURED.replace('1 region whose cases are not known to have run since its', '2 regions whose cases are not known to have run since their'), OF_PART] },
+    ])('reads what the last run ran from the record it wrote, naming $named, when the runs record is still the commit before\'s', async ({ known, regions, not }) => {
       const { root, base, execution, full, cases } = await after(WHOLE, [EDITED]);
       await writeCommitRuns(commitRunsFile(execution), commitRunsAfter(undefined, undefined, {
         instrumentation: 'fixture-instrumentation', commit: base, tests: [{ file: DISCOUNTS.file, complete: true, preconditions: [] }],
       }));
 
-      expect(said(await motionOfLast(full, execution, cases, root))).toEqual({ regions: [['round', 'lost']], not: [UNMEASURED, OF_PART] });
+      expect(said(await motionOfLast(full, execution, known ? cases : [], root))).toEqual({ regions, not });
     });
 
     it('compares the cases a run in part ran with a base named by `--against`, and does not measure the ones it left out', async () => {

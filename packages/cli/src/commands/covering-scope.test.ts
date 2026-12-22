@@ -37,7 +37,7 @@ const INDEX = {
 };
 
 /** A record keeping the index as a run leaves it, with the last run named in it when given. */
-async function recorded(last?: { readonly cases: readonly string[]; readonly commit?: string }): Promise<string> {
+async function recorded(last?: { readonly cases: readonly string[] | { readonly references: readonly number[] }; readonly commit?: string }): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'variance-covering-scope-'));
   const file = join(dir, 'coverage.bin');
   await writeTestCoverage(file, { version: 3, instrumentation: INSTRUMENTATION_ID, tests: [], modules: [] }, {
@@ -52,8 +52,11 @@ function parse(argv: readonly string[]) {
 }
 
 describe('a test read alone', () => {
-  it('answers from the cases of the last run, and says so before anything else', async () => {
-    const execution = await recorded({ cases: ['total.test.ts > discounts'], commit: 'abcdef0123456789' });
+  it.each([
+    { written: 'by their rows in the index, as a run writes them', cases: { references: [0] } },
+    { written: 'by id, as an older record has them', cases: ['total.test.ts > discounts'] },
+  ])('answers from the cases of the last run, named $written, and says so before anything else', async ({ cases }) => {
+    const execution = await recorded({ cases, commit: 'abcdef0123456789' });
 
     const answer = await covering(parse(['--file', 'src/total.ts', '--cases', 'last', '--execution', execution]));
 
