@@ -1,24 +1,10 @@
 /**
- * Where a `variancePrecondition` call stands in a Playwright worker.
+ * What a Playwright worker is running now, which it knows and does not publish.
  *
- * The worker runs one test at a time, and `test.info()` names it in the body
- * and in every hook. Which hook is running Playwright knows and does not
- * publish: `_currentHookType` is read. A recording worker without it fails at
- * setup, in `enterDescribes`; anywhere else a call it cannot tell from a
- * `beforeAll`'s is placed on no case, not guessed to be the body's.
- *
- * Nor does it publish which `describe` declared a running `beforeEach`. The
- * worker runs a test from a clone of the file's suite tree, which its loader
- * keeps per file, and a clone shares its hooks with the tree it was made from.
- * So each `beforeEach`'s depth is read from that tree once per file, before a
- * test's hooks run, keyed by the location object Playwright made when the hook
- * was declared; the running hook is the one whose location object the worker's
- * timeout slot holds. The same read counts the tests the tree declares, which
- * no filter has narrowed.
- *
- * The journeys ask a second question of the same internals: whether the fixture
- * that runs now is the worker's or the test's. `runsForWorker` answers it here, so
- * one file reads them.
+ * Two questions are answered from the worker's internals, so that one file reads
+ * them: where a `variancePrecondition` call stands, and, for the journeys, whether
+ * the fixture that runs is the worker's or the test's. An internal that is missing
+ * is said, never guessed around.
  */
 
 import { existsSync } from 'node:fs';
@@ -146,6 +132,13 @@ function resolved(layers: readonly object[]): readonly Registration[] {
   return [...new FixturePool(layers, () => {})._registrations.values()].flatMap(chain);
 }
 
+/**
+ * The worker runs a test from a clone of the file's suite tree, which its loader
+ * keeps per file, and a clone shares its hooks with the tree it was made from. So
+ * the tree is read once per file, and a running hook is found by the location object
+ * Playwright made when it was declared, which the worker's timeout slot holds. No
+ * filter has narrowed the tests this tree declares.
+ */
 async function readDescribes(worker: WorkerTestInfo): Promise<ReadonlyMap<string, number>> {
   if (typeof worker._currentHookType !== 'function') throw missing('TestInfo._currentHookType()');
   if (worker._timeoutManager?._running?.runnable === undefined) {
@@ -194,7 +187,9 @@ function readSuite(suite: LoadedSuite, enclosing: number, tests: Map<string, num
 }
 
 /**
- * Where a call stands, asked at the moment it is made.
+ * Where a call stands, asked at the moment it is made. `test.info()` names the test
+ * in the body and in every hook; `_currentHookType` says which hook. A call it cannot
+ * tell from a `beforeAll`'s is placed on no case, not guessed to be the body's.
  *
  * @param owner The file a test's case is filed under, as the recorder spells it.
  */
