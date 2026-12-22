@@ -776,6 +776,11 @@
   },
   {
     "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/replica.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
     "at": "cases/page-broker-case/src/spec/arrival.spec.ts",
     "count": 20
   },

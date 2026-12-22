@@ -31,6 +31,7 @@ test('reads euros without cookies from the second process of the service', async
     const quote = `http://localhost:${port}/api/quote?locale=de`;
     // Asked from here and not from the page, so the page's own request is the first it answers with a quote.
     await expect.poll(() => fetch(`http://localhost:${port}/`).then(({ ok }) => ok, () => false)).toBe(true);
+    // A plain Playwright spec, as an adopter writes it: the page it opens is the subject.
     await page.goto('/?locale=en');
     await expect(page.getByTestId('quote')).toHaveText('1200 USD');
     expect(await page.evaluate(async (api) => (await fetch(api, { mode: 'no-cors', credentials: 'omit' })).type, quote)).toBe('opaque');
