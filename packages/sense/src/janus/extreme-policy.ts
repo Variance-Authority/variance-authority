@@ -95,7 +95,7 @@ export const EXTREME: ExtremePolicy = {
     continuation: ['skipped'],
     handler: ['skipped'],
   },
-  fine: ['negated', 'swapped', 'bumped', 'callRemoved', 'propertyRemoved'],
+  fine: ['negated', 'swapped', 'bumped', 'callRemoved', 'propertyRemoved', 'entryRemoved'],
   unbrokenDeadline: 600_000,
   // Five times as long as the slower of the run with nothing broken and the canary's, and never less than two seconds.
   deadline: { factor: 5, floor: 2_000 },

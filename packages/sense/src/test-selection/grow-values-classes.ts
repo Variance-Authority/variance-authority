@@ -89,6 +89,18 @@ export function sparse(length: number): readonly unknown[] {
   return array;
 }
 
+/** The classes of a value that holds no path a note could give: below these the code throws, so no case holds a value at a path there. */
+export const THROWS = new Set(NULLISH);
+
+/**
+ * The text of a string before its spelling merges a line break and backslash text, or nothing where it never does: the
+ * tap spells the first as the second, which it leaves intact.
+ */
+export function beforeAmbiguity(shown: string): string | undefined {
+  const at = shown.startsWith("'") ? shown.search(/\\[nr]/u) : -1;
+  return at === -1 ? undefined : shown.slice(1, at);
+}
+
 /** A handed value as the case handed it, where the note says it; a sample of its class, said to be known only partly, where it shows only a ref or a string's start. */
 export function valueOf(shown: string): Omit<Candidate, 'class'> {
   if (shown.startsWith("'")) {

@@ -3,7 +3,7 @@
 //! guard is spelled with. `walk_guarded.rs` walks a program by these.
 
 use oxc_ast::ast::*;
-use oxc_syntax::operator::{BinaryOperator, UnaryOperator};
+use oxc_syntax::operator::{BinaryOperator, LogicalOperator, UnaryOperator};
 
 /// What of an expression a test reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +134,26 @@ pub fn callee_name(call: &CallExpression) -> String {
         Expression::Super(_) => "super".to_owned(),
         _ => "call".to_owned(),
     }
+}
+
+/// What a `||`, `&&` or `??` chooses between, and by what of its left.
+pub struct Choice<'e, 'a> {
+    /// The guard its left stands before: `truthy` or `nullish`.
+    pub test: &'static str,
+    /// Whether the right stands in for a left that fails the test, as a default does.
+    pub fallback: bool,
+    pub left: &'e Expression<'a>,
+    pub right: &'e Expression<'a>,
+}
+
+/// The choice a `||`, `&&` or `??` makes.
+pub fn choice_of<'e, 'a>(it: &'e LogicalExpression<'a>) -> Choice<'e, 'a> {
+    let (test, fallback) = match it.operator {
+        LogicalOperator::Or => ("truthy", true),
+        LogicalOperator::And => ("truthy", false),
+        LogicalOperator::Coalesce => ("nullish", true),
+    };
+    Choice { test, fallback, left: &it.left, right: &it.right }
 }
 
 /// A comparison's operator, and the same comparison read from its other side.

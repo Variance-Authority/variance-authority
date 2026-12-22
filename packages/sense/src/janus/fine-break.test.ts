@@ -169,11 +169,13 @@ describe('fineSites', () => {
     const at = (change: string) => sites.findIndex((site) => site.change === change);
 
     expect(sites.map(({ line, column, change }) => `${line}:${column} ${change}`)).toEqual([
+      '2:11 entry `{ [0]: a /* < */ < b, 1: 2 }` removed',
       '2:13 property `0` removed',
       '2:14 `0` → `1`',
       '2:28 `<` → `<=`',
       '2:33 property `1` removed',
       '2:36 `2` → `3`',
+      '2:41 entry `!items` removed',
       '2:41 `!` dropped',
     ]);
     expect(switched.made.every((each) => each === true)).toBe(true);
@@ -185,12 +187,80 @@ describe('fineSites', () => {
     expect(pick((id) => id === at('`!` dropped'))(1, 1, [7])).toEqual([{ 0: false, 1: 2 }, [7]]);
   });
 
+  it('removes each entry and spread of an array alone, and none of an array that is itself an entry, a hole or a destructuring pattern', () => {
+    const source = [
+      'export function table(a, more, seen) {',
+      '  const [first, , [second] = [7]] = [seen(a), , [seen(1), 2], { tags: [3] }];',
+      '  return [[first, second], !a, a < 4, , a && first, 5, ...more];',
+      '}',
+      '',
+    ].join('\n');
+    const functions = (sourceCut(source, 'table.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    const sites = fineSites('table.js', source, functions[0]!, functions);
+    const switched = switchedText('table.js', source, sites.map((site, id) => ({ span: site, operator: site.operator, on: `on(${id})` })));
+    const run = (text: string, change?: string) => {
+      const seen: number[] = [];
+      const table = new Function('on', `${text.replace('export ', '')}\nreturn table;`)((id: number) => sites[id]!.change === change) as (...given: unknown[]) => unknown[];
+      return { made: table(6, [8, 9], (n: number) => (seen.push(n), n)), seen };
+    };
+
+    expect(sites.filter(({ operator }) => operator === 'entryRemoved').map(({ line, column, change }) => `${line}:${column} ${change}`)).toEqual([
+      '2:31 entry `7` removed',
+      '2:38 entry `seen(a)` removed',
+      '2:49 entry `[seen(1), 2]` removed',
+      '2:63 entry `{ tags: [3] }` removed',
+      '2:72 entry `3` removed',
+      '3:11 entry `[first, second]` removed',
+      '3:28 entry `!a` removed',
+      '3:32 entry `a < 4` removed',
+      '3:41 entry `a && first` removed',
+      '3:53 entry `5` removed',
+      '3:56 spread `...more` removed',
+    ]);
+    expect(switched.made).toEqual(sites.map(() => true));
+    const clean = run(switched.text);
+    expect(clean.seen).toEqual([6, 1]);
+    expect(Object.entries(clean.made)).toEqual([['0', [6, 1]], ['1', false], ['2', false], ['4', 6], ['5', 5], ['6', 8], ['7', 9]]);
+    // Strictly, so a hole is told from an `undefined`.
+    expect(clean).toStrictEqual(run(source));
+    // As if it were never written: not evaluated, and those after it close up.
+    for (const [entry, written] of [['entry `!a`', '!a, '], ['entry `a < 4`', 'a < 4, '], ['entry `5`', '5, '], ['spread `...more`', ', ...more']] as const) {
+      expect(run(switched.text, `${entry} removed`)).toStrictEqual(run(source.replace(written, '')));
+    }
+    expect(run(switched.text, '`5` → `6`')).toStrictEqual(run(source.replace('5', '6')));
+  });
+
+  it('leaves alone an array handed to a call on `import.meta`, which a bundler reads as text, and none beside it', () => {
+    const source = "export function pages(a) {\n  import.meta.hot?.accept(['./a.js']);\n  return [import.meta.glob(['./*.js', '!./b.js']), a.glob(['x'])];\n}\n";
+    const functions = (sourceCut(source, 'pages.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+
+    expect(fineSites('pages.js', source, functions[0]!, functions).filter(({ operator }) => operator === 'entryRemoved').map(({ change }) => change)).toEqual([
+      "entry `import.meta.glob(['./*.js', '!./b.js'])` removed",
+      "entry `a.glob(['x'])` removed",
+      "entry `'x'` removed",
+    ]);
+  });
+
+  it('takes a row out whole when a type or parentheses are written around it', () => {
+    const source = "export function rows() {\n  return [['a'] as const, (['b']), <const>['c'], [['d']]!];\n}\n";
+    const functions = (sourceCut(source, 'rows.ts', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
+    expect(fineSites('rows.ts', source, functions[0]!, functions).map(({ change }) => change)).toEqual([
+      "entry `['a'] as const` removed",
+      "entry `(['b'])` removed",
+      "entry `<const>['c']` removed",
+      "entry `[['d']]!` removed",
+    ]);
+  });
+
   it('removes a property named `__proto__` only where it defines one, computed or shorthand, and never where it sets the prototype', () => {
     const source = "export function make(a, __proto__) {\n  return [{ __proto__: a }, { ['__proto__']: a }, { __proto__ }];\n}\n";
     const functions = (sourceCut(source, 'make.js', 'presence')?.blocks ?? []).filter(({ kind }) => kind === 'function');
 
     expect(fineSites('make.js', source, functions[0]!, functions).map(({ line, column, change }) => `${line}:${column} ${change}`)).toEqual([
+      '2:11 entry `{ __proto__: a }` removed',
+      "2:29 entry `{ ['__proto__']: a }` removed",
       "2:31 property `'__proto__'` removed",
+      '2:51 entry `{ __proto__ }` removed',
       '2:53 property `__proto__` removed',
     ]);
   });
@@ -275,6 +345,8 @@ describe('fineSites', () => {
       ['6:13 `>` → `>=`', true],
       ['6:15 `0` → `1`', true],
       ['6:29 `&&` → `||`', true],
+      ['6:33 entry `await load()` removed', true],
+      ['6:47 entry `() => a` removed', true],
     ]);
   });
   it('reads a `.js`, `.mjs` or `.cjs` file with JSX as the region walk does, so a component returning an element gets its fine breaks, its region break and its switches', () => {

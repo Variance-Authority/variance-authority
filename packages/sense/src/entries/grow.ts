@@ -12,3 +12,5 @@ export {
 export {
   readGrowValues, storySnapshotDigest, type CaseName, type FunctionStates, type FunctionValues,
 } from '../test-selection/grow-values-read.js';
+export { claimsOf } from '../test-selection/grow-values-parts.js';
+export type { PartsClaim, UnneededParts } from '../test-selection/grow-values-parts.js';

@@ -185,6 +185,8 @@ mod block_owner;
 mod region_effects;
 mod left_out;
 mod region_guards;
+mod region_parts;
+mod region_pattern;
 mod read_any;
 mod read_napi;
 mod ready_index;
@@ -285,7 +287,9 @@ mod tree;
 #[cfg(unix)]
 mod watchman;
 mod witness;
+mod workspace_checkout_view;
 mod workspace_members;
+mod workspace_offerings;
 mod workspace_members_napi;
 mod world;
 

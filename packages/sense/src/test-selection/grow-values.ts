@@ -10,9 +10,10 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { arbitraryOf, classArbitrary } from './grow-arbitraries.js';
 import { lengthOf, literalsOf, offered, orderedAgainst } from './grow-values-candidates.js';
-import { classOf, FAMILIES, kindOf, type Candidate, type HandedCandidate } from './grow-values-classes.js';
+import { beforeAmbiguity, classOf, FAMILIES, kindOf, THROWS, type Candidate, type HandedCandidate } from './grow-values-classes.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
 import { guardText, outcome } from './grow-values-outcome.js';
+import type { ParameterTest } from './grow-values-parts.js';
 
 /** One function of a module's text, as the addon reads it: its parameters and the guards it makes of them. */
 export interface FunctionGuards {
@@ -21,6 +22,8 @@ export interface FunctionGuards {
   /** Its parameter bindings, in the order the story tap hands them; none for a generator. */
   readonly parameters: readonly string[];
   readonly guards: readonly ParameterGuard[];
+  /** The tests it makes of them whose members, pattern pieces and steps can be asked for one at a time. */
+  readonly tests: readonly ParameterTest[];
   /** Whether it is a generator, whose calls the story tap hands nothing of. */
   readonly generator: boolean;
 }
@@ -164,8 +167,6 @@ export interface FunctionHops {
 
 /** A `returned` note: the guard site, a name, a line and a column, and the value as shown. */
 const PASSED = /^returned ([^=,\s]+@\d+:\d+)=(.*)$/su;
-/** The classes of a value that holds no path a note could give: below these the code throws, so no case holds a value at a path there. */
-export const THROWS = new Set(['undefined', 'null']);
 
 /**
  * Each parameter of a function, then each other name its cases' notes give a value, with what was handed and what
@@ -308,9 +309,7 @@ function kin(a: string, b: string): boolean {
 
 /** A known shared guard outcome settles the comparison even if other outcomes are unknown. */
 function compareOutcomes(guard: ParameterGuard, handed: readonly HandedCandidate[], closer: readonly HandedCandidate[]): 'matching' | 'different' | 'unknown' {
-  // The tap spells a line break as backslash text and leaves a literal backslash intact.
-  const wayOf = (one: HandedCandidate): string => outcome(guard,
-    one.shown.startsWith("'") && /\\[nr]/u.test(one.shown) ? { ...one, partly: 'ambiguous' } : one);
+  const wayOf = (one: HandedCandidate): string => outcome(guard, beforeAmbiguity(one.shown) !== undefined ? { ...one, partly: 'ambiguous' } : one);
   const near = new Set(closer.map(wayOf)), given = handed.map(wayOf);
   if (given.some((way) => way !== 'unknown' && near.has(way))) return 'matching';
   return near.size === 0 || near.has('unknown') || given.includes('unknown') ? 'unknown' : 'different';
