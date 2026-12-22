@@ -1,8 +1,11 @@
 import { readFileSync, statSync } from 'node:fs';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { parseSync } from 'oxc-parser';
+import picomatch from 'picomatch';
+import { PLACES } from './slices.mjs';
 
 const kind = /\.tla(?:\.integration)?\.test\.ts$/;
+const collected = picomatch(PLACES);
 const harness = /(?:^|\/)tools\/tla-replay\.js$/;
 const tlaName = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
@@ -70,6 +73,7 @@ export function declaration(file) {
     const path = planPath(replay);
     if (!statSync(path).isFile()) throw new Error(`${file}: expected a replay file at ${replay}`);
     if (!kind.test(replay)) throw new Error(`${file}: ${replay} is not named *.tla.test.ts or *.tla.integration.test.ts`);
+    if (!collected(relative(process.cwd(), path).split(sep).join('/'))) throw new Error(`${file}: no test suite collects ${replay}`);
     return path;
   });
   const names = new Set();
