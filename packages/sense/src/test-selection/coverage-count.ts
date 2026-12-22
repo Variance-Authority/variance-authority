@@ -14,7 +14,8 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { caseMotion, matchedThrough, regionAddresses, type CaseMotionOptions, type TestFileMotion } from './case-motion.js';
+import { caseMotion, regionAddresses, type CaseMotionOptions, type TestFileMotion } from './case-motion.js';
+import { matchedThrough } from './paired-regions.js';
 import type { ExecutionBlock, ExecutionCrossing, ExecutionIndex } from './reverse.js';
 import { SUITE_KINDS, type SuiteKind } from './suites.js';
 
@@ -415,19 +416,19 @@ export function coverageChange(base: ExecutionIndex, now: ExecutionIndex, option
   const arrived = { regions: 0, run: 0, files: [] as string[] };
   const departed = { regions: 0, run: 0, files: [] as string[], ran: [] as string[] };
   const byFile = new Map<string, { started: number; stopped: number }>();
-  const mark = (file: string, side: 'started' | 'stopped') => {
+  const mark = (file: string, side: 'started' | 'stopped', regions = 1) => {
+    if (regions === 0) return;
     const held = byFile.get(file) ?? { started: 0, stopped: 0 };
-    held[side] += 1;
+    held[side] += regions;
     byFile.set(file, held);
   };
-  const tally = (into: { regions: number; run: number }, blocks: Iterable<ExecutionBlock>, file: string, side?: 'started' | 'stopped') => {
-    for (const block of blocks) {
-      if (!block.source) continue;
-      into.regions += 1;
-      if (regionRun(block) !== 'run') continue;
-      into.run += 1;
-      if (side !== undefined) mark(file, side);
-    }
+  // Adds a file's regions to one part of the change, and answers how many of them ran.
+  const tally = (into: { regions: number; run: number }, blocks: readonly ExecutionBlock[]): number => {
+    const regions = blocks.filter((block) => block.source);
+    const run = regions.filter((block) => regionRun(block) === 'run').length;
+    into.regions += regions.length;
+    into.run += run;
+    return run;
   };
   for (const region of motion.regions) {
     if (region.motion === 'gained') mark(region.file, 'started');
@@ -442,9 +443,9 @@ export function coverageChange(base: ExecutionIndex, now: ExecutionIndex, option
     const module = current.get(was.file);
     if (module === undefined) {
       departed.files.push(was.file);
-      const before = departed.run;
-      tally(departed, was.blocks, was.file, 'stopped');
-      if (departed.run > before) departed.ran.push(was.file);
+      const run = tally(departed, was.blocks);
+      mark(was.file, 'stopped', run);
+      if (run > 0) departed.ran.push(was.file);
       continue;
     }
     // A mismatched row is not compared, so it counts as neither deleted nor written.
@@ -452,16 +453,16 @@ export function coverageChange(base: ExecutionIndex, now: ExecutionIndex, option
     const compared = [...pairs, ...mismatched];
     const rows = unsaid.flatMap((group) => group.rows);
     const candidates = unsaid.flatMap((group) => group.candidates);
-    tally(unplaced.base, rows, was.file);
-    tally(unplaced.now, candidates, module.file);
+    tally(unplaced.base, rows);
+    tally(unplaced.now, candidates);
     const paired = { base: new Set([...compared.map(([row]) => row), ...rows]), now: new Set([...compared.map(([, block]) => block), ...candidates]) };
-    tally(deleted, was.blocks.filter((block) => !paired.base.has(block)), was.file, 'stopped');
-    tally(written, module.blocks.filter((block) => !paired.now.has(block)), module.file, 'started');
+    mark(was.file, 'stopped', tally(deleted, was.blocks.filter((block) => !paired.base.has(block))));
+    mark(module.file, 'started', tally(written, module.blocks.filter((block) => !paired.now.has(block))));
   }
   for (const module of now.modules) {
     if (held.has(module.file)) continue;
     arrived.files.push(module.file);
-    tally(arrived, module.blocks, module.file, 'started');
+    mark(module.file, 'started', tally(arrived, module.blocks));
   }
 
   return {

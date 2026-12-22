@@ -11,7 +11,7 @@ import { declaredCaseKey, joinedRecord, regionRecord, type Reach, type ReachReco
 import type { LineRange } from './diff-lines.js';
 import type { CoveringRegion } from './covering-change.js';
 import type { CoveringTest, ExecutionBlock, ExecutionTest } from './reverse.js';
-import { matchedThrough } from './case-motion.js';
+import { matchedThrough } from './paired-regions.js';
 import type { Hunk } from './placed.js';
 import type { GrowKind, GrowReading } from './grow-area.js';
 

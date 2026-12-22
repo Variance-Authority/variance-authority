@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchedThrough } from './case-motion.js';
+import { matchedThrough } from './paired-regions.js';
 import { hunksByFile, type Hunk } from './placed.js';
 import type { ExecutionBlock, ExecutionModule } from './reverse.js';
 
