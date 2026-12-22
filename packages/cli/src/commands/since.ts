@@ -122,12 +122,6 @@ type Reading = { readonly cwd?: string; readonly unified?: number; readonly env?
  * whatever drifted; that is wider than the truth, never narrower, because a line
  * the diff misplaces still lands in the module that was edited.
  *
- * `reverse` reads the same change from the working tree back to `from`, so its
- * old side is the working tree. A record written *after* the change ran is in
- * those coordinates, and a hunk read the forward way would land on the lines
- * the base numbered. Git writes the reversed prefixes the other way round;
- * they are named so every reader of a diff here still sees `a/` over `b/`.
- *
  * `undefined` rather than a throw. A repository that cannot produce a diff has
  * already refused the file list a moment earlier with a sentence naming the ref;
  * failing twice for one cause would replace that sentence with this one. And the
@@ -139,13 +133,13 @@ export async function diffSince(
   ref: string,
   roots: readonly string[] = [],
   from?: string,
-  options: Reading & { readonly reverse?: boolean; readonly to?: string } = {},
+  options: Reading & { readonly to?: string } = {},
 ): Promise<string | undefined> {
   const run = promisify(execFile);
   const here = options.cwd ?? process.cwd();
   const repository = await topLevel(roots[0] === undefined ? here : join(here, roots[0]));
   if (repository === undefined) return undefined;
-  const side = [...(options.reverse === true ? REVERSED : []), ...(options.unified === undefined ? [] : [`-U${options.unified}`])];
+  const side = options.unified === undefined ? [] : [`-U${options.unified}`];
 
   try {
     // FIXME: a changed submodule is one `Subproject commit` hunk under its gitlink
@@ -186,8 +180,6 @@ export async function diffToTree(from: string, tree: string, options: Reading = 
 }
 
 type Run = (file: string, args: readonly string[], options: object) => Promise<{ stdout: string }>;
-
-const REVERSED = ['-R', '--src-prefix=b/', '--dst-prefix=a/'];
 
 /** How many untracked files are diffed at once, each by a process of its own. */
 const NEW_AT_ONCE = 8;

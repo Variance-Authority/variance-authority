@@ -235,7 +235,10 @@ way: the record names the commit it was made at, and the changed lines are
 paired with it through the diff from that commit, not read as if they had not
 moved. So a line says which cases stood on the function before the change,
 which is the right place to start reading, and a function whose lines the
-change rewrote whole shows as *new, not run yet* rather than as uncovered. A file whose recorded lines cannot be placed in
+change rewrote whole shows as *new, not run yet* rather than as uncovered. A
+function the change only took lines out of is not named, and neither is one it
+both moved past another and edited, where git's diff shows it as deleted and
+written again. A file whose recorded lines cannot be placed in
 your checkout has a line that gives the reason, and a summary with no function
 to name counts it: *no changed function named, 1 changed file with no place for
 its recorded lines*. A suite you ran on the change

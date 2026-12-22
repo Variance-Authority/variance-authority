@@ -13,13 +13,13 @@
  * The change starts where the recording stood before the first run at this
  * commit, when git says it is an ancestor: the runs record keeps that commit,
  * since the snapshot names this one. What the change wrote is told in the
- * working tree's lines, so coverage reads the diff reversed, while the reading
- * of each edit reads it forward, against the text it replaced.
+ * working tree's lines, the diff's new side, while the reading of each edit is
+ * against the text it replaced, its old side.
  */
 
 import { existsSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
-import { changedLines, type FileReading, type LineRange } from '@variance-authority/sense/change';
+import { changedLines, hunksByFile, type FileReading, type Hunk, type LineRange } from '@variance-authority/sense/change';
 import { readCommitRuns, type CommitRuns } from '@variance-authority/sense/commit-runs';
 import { readJourneyChange } from '@variance-authority/sense/selection';
 import { whatLanded, type WhatLanded } from '@variance-authority/sense/record-upkeep';
@@ -294,8 +294,8 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const base = await diffPoint(ref, [], root);
   const point = base === undefined ? undefined : askedOnce(base);
   const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root });
-  const backward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, reverse: true });
-  if (point === undefined || forward === undefined || backward === undefined) {
+  const bare = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, unified: 0 });
+  if (point === undefined || forward === undefined || bare === undefined) {
     const whose = mainline === undefined ? '' : `, where mainline ${mainline.mainline} published its record of "${mainline.suite}",`;
     throw new OperatorError(
       `\`${ref}\`${whose} could not be read as a diff. Check the commit is in this checkout's history: ` +
@@ -322,7 +322,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const readings = new Map(reading.readings.map((read) => [read.file, read]));
 
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
-  const now = inTreeLines(changedLines(backward), root, readings);
+  const now = inTreeLines(changed.keys(), hunksByFile(bare), root, readings);
   const removed = removedText(forward);
   const { cases: changedCases, regions: suiteRegions, unplaced: notPlaced } =
     await recordedRegions(from, (await readExecutionFor(from, now)).index, now, relations, root, removed);
@@ -447,23 +447,27 @@ const NO_LINE: readonly LineRange[] = [{ start: 0, end: 0 }];
 /**
  * The lines of the working tree the change wrote, in the record's names.
  *
- * A reversed diff charges the gap where the base had text the tree no longer
- * does; that text is gone, and nothing is left to cover, so the gap is not
- * asked about. A file with only such gaps is asked about at {@link NO_LINE}:
- * whether the record ran it as the tree holds it still decides. A file the edit
- * reading proved changes nothing that runs is not asked about, and neither is
- * a file no longer in the tree.
+ * They are the new side of the diff from the base, the direction a record's
+ * lines are placed in: git can settle a moved function the other way round in
+ * a reversed diff, and the function left alone would read as written.
+ *
+ * A hunk that only removed text left nothing to cover, so it is not asked
+ * about. A file with only such hunks is asked about at {@link NO_LINE}, and one
+ * with none, whole. A file the edit reading proved changes nothing that runs
+ * is not asked about, and neither is a file no longer in the tree.
  */
 function inTreeLines(
-  lines: ReadonlyMap<string, readonly LineRange[]>,
+  files: Iterable<string>,
+  hunks: ReadonlyMap<string, readonly Hunk[]>,
   root: string,
   readings: ReadonlyMap<string, FileReading>,
 ): ReadonlyMap<string, readonly LineRange[]> {
   const kept = new Map<string, readonly LineRange[]>();
-  for (const [file, ranges] of lines) {
+  for (const file of files) {
     if (readings.get(file)?.verdict === 'none' || !existsSync(resolve(root, file))) continue;
-    const written = ranges.filter((range) => range.added === undefined);
-    kept.set(file, ranges.length > 0 && written.length === 0 ? NO_LINE : written);
+    const own = hunks.get(file) ?? [];
+    const written = own.flatMap(({ newStart, newCount }) => (newCount === 0 ? [] : [{ start: newStart, end: newStart + newCount - 1 }]));
+    kept.set(file, own.length > 0 && written.length === 0 ? NO_LINE : written);
   }
   return kept;
 }

@@ -106,6 +106,15 @@ describe('a review of a change its record was cut before', () => {
     expect(await movedRanges(below.root)).toEqual([['rounds', 5, 6]]);
   });
 
+  it('names no function left alone when the change put it above one it edited', async () => {
+    const at = AFTER.indexOf('export function round');
+    const [discount, round] = [AFTER.slice(0, at).trimEnd(), AFTER.slice(at).trimEnd()];
+
+    const { answer } = await editedSince(`${round}\n\n${discount.replace('0.8', '0.7')}\n`);
+
+    expect(regions(answer)).toEqual([]);
+  });
+
   it('names no function the base had already edited when the change wrote another against its edge', async () => {
     const base = AFTER.replace('Math.round(price);\n}', 'Math.round(price); }');
     const { answer } = await editedSince(`${base}export function half(price: number): number {\n  return price / 2;\n}\n`, AFTER, AFTER_LINES, undefined, base);
