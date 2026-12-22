@@ -26,7 +26,8 @@ interface LoadedSuite {
   readonly _type?: unknown;
   readonly _entries?: unknown;
   readonly _hooks?: unknown;
-  readonly _use?: unknown;
+  /** What `test.use` gave it. A fixture of one that does not say has no scope to read, so it counts as the worker's. */
+  readonly _use?: readonly object[];
 }
 
 interface LoadedTest {
@@ -169,8 +170,7 @@ function readSuite(suite: LoadedSuite, enclosing: number, tests: Map<string, num
   if (typeof suite._type !== 'string') throw missing('Suite._type');
   if (!Array.isArray(suite._hooks)) throw missing('Suite._hooks');
   if (!Array.isArray(suite._entries)) throw missing('Suite._entries');
-  if (!Array.isArray(suite._use)) throw missing('Suite._use');
-  uses.push(...suite._use);
+  uses.push(...(suite._use ?? []));
   const depth = suite._type === 'describe' ? enclosing + 1 : enclosing;
   for (const hook of suite._hooks as readonly LoadedHook[]) {
     if (hook.type === 'beforeEach') depths.set(hook.location, depth);

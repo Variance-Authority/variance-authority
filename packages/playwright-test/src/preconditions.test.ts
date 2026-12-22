@@ -196,7 +196,21 @@ describe('enterDescribes', () => {
     }
   });
 
-  it.each(['_type', '_hooks', '_entries', '_use'] as const)(
+  it('starts where suites do not say what `test.use` gave them, and takes such a fixture for the worker\'s', async () => {
+    const root = await loaded();
+    const { _use: kept } = root;
+    delete (root as Partial<Loaded>)._use;
+    try {
+      const { enterDescribes, runsForWorker } = await fresh();
+      await enterDescribes(worker({ _requireFile: flags }));
+      const fixture = { title: 'context', location: { file: flags } };
+      expect(runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }))).toBe(true);
+    } finally {
+      root._use = kept;
+    }
+  });
+
+  it.each(['_type', '_hooks', '_entries'] as const)(
     'throws at setup for a suite tree whose suites carry no %s',
     async (field) => {
       const root = await loaded();
