@@ -34,7 +34,7 @@ import {
   type PreconditionStanding,
 } from '@variance-authority/sense/journal';
 import { timedSubjects } from './file-timing.js';
-import { journeyReportFrom, stitchJourneys } from '@variance-authority/sense/journey';
+import { stitchJourneys } from '@variance-authority/sense/journey';
 import { askedForStories, pageStories, storyPageSource, type StoryCase } from '@variance-authority/sense/story';
 import { saidAcross } from '@variance-authority/sense/case-said';
 import { limitAcross } from '@variance-authority/sense/execution';
@@ -348,13 +348,11 @@ export function createExecutionRecorder(
 
     // Every head first: what they add up to decides whether the page's own
     // observations may be believed whole, so it cannot be settled afterwards.
-    // What ran between two tests is every spec's, as what a process ran is.
-    const told = reports.map((report) =>
-      ownerless.has(report.journey) ? journeyReportFrom(report.journey, { ...report, scope: 'process' })! : report);
     const stitched = stitchJourneys({
-      reports: told,
+      reports,
       heads,
       owners: minted,
+      ownerless,
       preconditions,
       incomplete,
     });
@@ -366,7 +364,7 @@ export function createExecutionRecorder(
     if (mintedFor.size > 0) {
       const keys = new Map([...mintedFor].map(([journey, { owner, subject }]) => [journey, `${owner}\u0000${subject.id}`]));
       const byKey = new Map([...mintedFor.values()].map((minted) => [`${minted.owner}\u0000${minted.subject.id}`, minted]));
-      for (const subjects of stitchJourneys({ reports: told, heads, owners: keys }).heads.values()) {
+      for (const subjects of stitchJourneys({ reports, heads, owners: keys, ownerless }).heads.values()) {
         for (const { owner: key, journal } of subjects) {
           const { owner, subject } = byKey.get(key)!;
           instrumentation ??= journal.instrumentation;

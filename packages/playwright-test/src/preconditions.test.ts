@@ -158,7 +158,8 @@ describe('enterDescribes', () => {
     const cases = (suite: Loaded): Loaded[] => (suite._entries ?? [suite]).flatMap((entry) => ('_entries' in entry ? cases(entry) : [entry]));
     const { _testType: { fixtures } } = cases(await loaded())[0] as unknown as { _testType: { fixtures: object[] } };
     const layers = [
-      { location, fixtures: { shop: [() => {}, { scope: 'worker', title: 'page' }], cart: [() => {}, { title: 'a cart' }] } },
+      { location, fixtures: { shop: [() => {}, { scope: 'worker', title: 'page' }], cart: [() => {}, { title: 'a cart' }],
+        till: [() => {}, { title: 'a till' }], tills: [() => {}, { scope: 'worker', title: 'a till' }] } },
       { location: override, fixtures: { shop: () => {} } },
     ];
     fixtures.push(...layers);
@@ -167,6 +168,8 @@ describe('enterDescribes', () => {
       const shared = (fixture: object) => runsForWorker(worker({ _timeoutManager: { _running: { runnable: { fixture } } } }));
       expect(shared({ title: 'page', location })).toBe(true);
       expect(shared({ title: 'a cart', location })).toBe(false);
+      // Where one `extend` gives two of them one title, either may be the one running.
+      expect(shared({ title: 'a till', location })).toBe(true);
       // An override that leaves the scope out has the one it overrides.
       expect(shared({ title: 'shop', location: override })).toBe(true);
     } finally {

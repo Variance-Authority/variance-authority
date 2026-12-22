@@ -111,13 +111,14 @@ export function runsForWorker(testInfo: TestInfo): boolean {
   // Playwright's own say no location. Those a worker shares open no page.
   if ('location' in fixture && fixture.location === undefined) return false;
   const layers = [...testTypes].flatMap(({ fixtures = [] }) => fixtures);
-  // Two fixtures may wear one title, so the `extend` that declared this one names it.
+  // Two fixtures may wear one title, so the `extend` that declared this one names it, or them.
   const names = layers.filter(({ location }) => location === fixture.location)
     .flatMap(({ fixtures }) => Object.keys(fixtures).filter((name) => (optionsOf(fixtures[name])?.title ?? name) === fixture.title));
-  const name = names[0] ?? fixture.title;
-  const declared = layers.filter(({ fixtures }) => Object.hasOwn(fixtures, name));
-  // An override may leave the scope out, and has the one it overrides.
-  return declared.length === 0 || declared.some(({ fixtures }) => optionsOf(fixtures[name])?.scope === 'worker');
+  return (names.length > 0 ? names : [fixture.title]).some((name) => {
+    const declared = layers.filter(({ fixtures }) => Object.hasOwn(fixtures, name));
+    // An override may leave the scope out, and has the one it overrides.
+    return declared.length === 0 || declared.some(({ fixtures }) => optionsOf(fixtures[name])?.scope === 'worker');
+  });
 }
 
 const optionsOf = (declared: unknown): { readonly scope?: string; readonly title?: string } | undefined =>

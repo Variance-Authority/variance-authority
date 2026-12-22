@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { readTestCoverage } from '@variance-authority/sense/coverage';
 import { closeStage, foldStage, openStage } from '@variance-authority/sense/journal';
 import { channelTo, JOURNEY_COOKIE, RETURN_COOKIE } from '@variance-authority/wire';
-import { describe, expect, it, onTestFinished } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { INSTRUMENTATION, asSeen, inRoot, instrumented, pageReporting } from './execution.fixture.js';
 import { createExecutionRecorder } from './execution.js';
 
@@ -99,6 +99,32 @@ describe('a worker whose run names heads', () => {
       const { tests, modules } = await readTestCoverage(coverageFile);
       expect(tests.map(({ file, complete }) => [file, complete])).toEqual(specs.map((spec) => [spec, true]));
       expect(modules[0]!.blocks.map((block) => block.testFiles).slice(0, 2)).toEqual([specs, specs]);
+    });
+  });
+
+  it('believes no spec whole over a request still open between two tests, whatever another such journey settled', async () => {
+    await inRoot(async (root) => {
+      const coverageFile = resolve(root, 'coverage.bin');
+      const { cacheRoot, id } = await instrumented(root);
+      const owner = 'tests/cart.spec.ts';
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile, heads: ['api'] }, asSeen);
+      const tells = async (account: object): Promise<void> => {
+        const { cookies, journey } = (await recorder.join(undefined, 'http://localhost:3000'))!;
+        await channelTo(new URL(cookies[1]!.value).origin, journey)!
+          .deliver('journeys', { version: 1, instrumentation: INSTRUMENTATION, head: 'api', scope: 'journey', modules: [], ...account });
+      };
+
+      await tells({ opened: 1 });
+      await tells({ settled: 1 });
+      await recorder.note(pageReporting({ instrumentation: INSTRUMENTATION, modules: [{ id, hits: [0], shared: [0] }] }), owner);
+      recorder.mark(owner, true);
+      // The driver waits seconds for an open request, so its clock runs a second a look.
+      let now = Date.now();
+      const clock = vi.spyOn(Date, 'now').mockImplementation(() => (now += 1_000));
+      onTestFinished(() => clock.mockRestore());
+      await recorder.close();
+
+      expect((await readTestCoverage(coverageFile)).tests[0]!.complete).toBe(false);
     });
   });
 });
