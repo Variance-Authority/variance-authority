@@ -143,12 +143,8 @@ export interface CaseMotionOptions {
  * already says so. Neither the address, whose occurrence counts siblings of
  * one name, nor the cases can say which of two siblings an edit wrote between
  * them is new; the diff can. Only calls count; a region entered while its
- * module evaluated was entered by whichever case imported it first. A case
- * either record marks anywhere in a module had not run since the module's code
- * changed, so a region it is missing from there is unmeasured rather than moved.
- * That holds for a case no record knows to run the region, too: one marked now
- * may have run it all along, unless the base holds the case unmarked in the
- * module and so knows that it did not.
+ * module evaluated was entered by whichever case imported it first. A region
+ * missing a case either record marks in its module is unmeasured, not moved.
  */
 export function caseMotion(base: ExecutionIndex, now: ExecutionIndex, options: CaseMotionOptions): CaseMotion {
   const regions: RegionMotion[] = [];
