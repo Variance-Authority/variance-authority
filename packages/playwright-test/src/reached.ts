@@ -61,13 +61,13 @@ export function reportedTests(root: string, suite: Suite | undefined, attempts: 
     owner: fileOwner(root, test.location.file),
     name: testCaseOf(test).name,
     project: test.parent.project(),
-    title: titleOf(test),
+    title: grepTitle(test),
     settled: settled(test, attempts),
   }));
 }
 
 /** What a project's `grep` reads of a test after the project's name. */
-export function titleOf(test: TestCase): string {
+export function grepTitle(test: TestCase): string {
   return [...test.titlePath().slice(2), ...test.tags].join(' ');
 }
 

@@ -34,7 +34,7 @@ import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileSelection, keptFiles } from './file-selection.js';
 import { leftOut, type Ran } from './left-out.js';
-import { onlyWhole, reachedOf, reportedTests, takes, titleOf } from './reached.js';
+import { onlyWhole, reachedOf, reportedTests, takes, grepTitle } from './reached.js';
 import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
 import { fileOf, fileOwner, testCaseOf } from './test-coordinate.js';
 import { dirname, resolve } from 'node:path';
@@ -314,7 +314,7 @@ export default class implements Reporter {
       const here = ran.get(owner) ?? { file, projects: new Set(), titles: [] };
       ran.set(owner, here);
       here.projects.add(test.parent.project()?.name ?? '');
-      here.titles.push(titleOf(test));
+      here.titles.push(grepTitle(test));
     }
     return ran;
   }

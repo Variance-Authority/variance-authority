@@ -12,7 +12,7 @@ import { sep } from 'node:path';
 import { playwrightMatchers } from './file-selection.js';
 import { takes } from './reached.js';
 
-/** Where a spec ran: its absolute path, the projects by name, and its tests' titles (`titleOf`) where the whole run was seen. */
+/** Where a spec ran: its absolute path, the projects by name, and its tests' titles (`grepTitle`) where the whole run was seen. */
 export interface Ran {
   readonly file: string;
   readonly projects: ReadonlySet<string>;
