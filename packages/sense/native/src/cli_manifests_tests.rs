@@ -216,7 +216,7 @@ fn by_both_callers(name: &str, files: &[(&str, &[u8])]) -> [Vec<(String, String)
 
 #[test]
 fn the_index_and_an_open_workspace_name_the_same_source_behind_each_subpath() {
-    let cases: [(&str, &[(&str, &[u8])], &[(&str, &str)]); 4] = [
+    let cases: [(&str, &[(&str, &[u8])], &[(&str, &str)]); 5] = [
         ("inherited", &[
             ("package.json", br#"{ "name": "@fx/a", "exports": {
                 ".": "./dist/index.js",
@@ -244,6 +244,12 @@ fn the_index_and_an_open_workspace_name_the_same_source_behind_each_subpath() {
             ("dist/index.d.ts", b"export {};\n"),
             ("src/index.ts", b"export {};\n"),
         ], &[(".", "dist/index.d.ts")]),
+        ("out-and-back", &[
+            ("package.json", br#"{ "private": true, "workspaces": ["packages/*"] }"#),
+            ("packages/a/package.json", br#"{ "name": "@fx/a", "exports": { "./typed": { "types": "./dist/typed.d.ts" } } }"#),
+            ("packages/a/tsconfig.json", br#"{ "compilerOptions": { "outDir": "../a/dist", "rootDir": "./src" } }"#),
+            ("packages/a/src/typed.ts", b"export {};\n"),
+        ], &[("./typed", "packages/a/src/typed.ts")]),
     ];
     for (name, files, expected) in cases {
         let [indexed, opened] = by_both_callers(&format!("manifests-two-callers-{name}"), files);
@@ -251,4 +257,23 @@ fn the_index_and_an_open_workspace_name_the_same_source_behind_each_subpath() {
         assert_eq!(indexed, expected, "the index, {name}");
         assert_eq!(opened, expected, "an open workspace, {name}");
     }
+}
+
+#[test]
+fn a_checkout_lists_its_members_once_for_every_question() {
+    let root = crate::git_fixture::repository("manifests-one-listing", &[
+        ("package.json", br#"{ "private": true, "workspaces": ["packages/*"] }"#),
+        ("packages/a/package.json", br#"{ "name": "@fx/a" }"#),
+    ]);
+    let open = || crate::workspace_members_napi::open_workspace(root.to_str().unwrap().to_owned(), None);
+    let checkout = open();
+    assert_eq!(checkout.members().members.len(), 2);
+    fs::create_dir_all(root.join("packages/b")).unwrap();
+    fs::write(root.join("packages/b/package.json"), r#"{ "name": "@fx/b" }"#).unwrap();
+    let names = |checkout: &crate::workspace_members_napi::WorkspaceCheckout| -> Vec<_> {
+        checkout.offerings(Vec::new()).unwrap().into_iter().map(|package| package.name).collect()
+    };
+    assert_eq!(names(&checkout), ["@fx/a"]);
+    assert_eq!(names(&open()), ["@fx/a", "@fx/b"]);
+    let _ = fs::remove_dir_all(&root);
 }

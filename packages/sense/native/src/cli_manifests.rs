@@ -60,7 +60,7 @@ pub(super) fn read(root: &Path, tree: &crate::GitTree) -> Option<Manifests> {
     let workspaces = listed.workspaces;
     let targets = targets(&listed.manifests);
     // A pattern opens files the listing alone does not name.
-    let offered = offerings(listed.manifests, &configs, None)?;
+    let offered = offerings(&listed.manifests, &configs, None)?;
     let mut packages = Vec::new();
     let mut declarations = Vec::new();
     let mut entries = Vec::new();

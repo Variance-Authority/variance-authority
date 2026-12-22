@@ -35,6 +35,8 @@ describe('the paths a package writes', () => {
 
     expect(opened({ 'package.json': '{ "name": "slash", "main": "/src/index.js" }', ...src })).toEqual([['.', '/src/index.ts']]);
     expect(opened({ 'package.json': '{ "name": "slash", "types": "/src/index.ts" }', ...src })).toEqual([['.', '/src/index.ts']]);
+    expect(opened({ 'package.json': '{ "name": "slash", "exports": { "./*": "/src/*.ts" } }', ...src })).toEqual([['./index', '/src/index.ts']]);
+    expect(opened({ 'package.json': '{ "name": "slash", "exports": { "./*": "/src/*" } }', ...src })).toEqual([['./index.js', '/src/index.ts']]);
   });
 
   it('are named in full, without the `./` its tsconfig writes, when no source is there', () => {

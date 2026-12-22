@@ -12,10 +12,10 @@ use crate::conditions::{normalize, Configs};
 use crate::help_usage::requested;
 
 /// One published member.
-pub(crate) struct Offering {
+pub(crate) struct Offering<'a> {
     pub(crate) name: String,
     pub(crate) dir: PathBuf,
-    pub(crate) manifest: Value,
+    pub(crate) manifest: &'a Value,
     /// Whether the manifest writes any field a package is entered through.
     pub(crate) entry: bool,
     /// Each subpath opened, and the source behind it.
@@ -68,14 +68,18 @@ pub(crate) fn targets(manifests: &[(PathBuf, Value)]) -> [Vec<String>; 3] {
 /// is `private` publishes nothing, and one that cannot be read whole keeps what
 /// was read and says what was not. `None` at the first subpath that is a pattern,
 /// or has one behind it, where the caller brings no `glob` to match it with.
-pub(crate) fn offerings(manifests: Vec<(PathBuf, Value)>, configs: &Configs, glob: Option<Glob<'_>>) -> Option<Vec<Offering>> {
+pub(crate) fn offerings<'a>(
+    manifests: &'a [(PathBuf, Value)],
+    configs: &Configs,
+    glob: Option<Glob<'_>>,
+) -> Option<Vec<Offering<'a>>> {
     let mut packages = Vec::new();
     for (path, manifest) in manifests {
-        let Some(name) = published(&manifest).map(str::to_owned) else { continue };
-        let entry = entered(&manifest);
-        let dir = path.parent().unwrap_or(&path).to_owned();
+        let Some(name) = published(manifest).map(str::to_owned) else { continue };
+        let entry = entered(manifest);
+        let dir = path.parent().unwrap_or(path).to_owned();
         let (mut openings, mut unreadable) = (Vec::new(), Vec::new());
-        let listed = subpaths(&manifest).unwrap_or_else(|conditions| {
+        let listed = subpaths(manifest).unwrap_or_else(|conditions| {
             let named = conditions.iter().map(|key| format!("`{key}`")).collect::<Vec<_>>().join(", ");
             let why = format!(
                 "{} mixes subpaths with the conditions {named} in `exports`, which Node refuses to load",
@@ -144,7 +148,7 @@ fn opened(
     if !DECLARING.iter().any(|ext| types.ends_with(ext)) {
         return Err(format!("export pattern `{types}` is not source and cannot be mapped without built files"));
     }
-    let pattern = types.strip_prefix("./").unwrap_or(&types);
+    let pattern = from_package(&types);
     let (before, after) = pattern.split_once('*').unwrap_or((pattern, ""));
     let matched = glob(dir, pattern)?.into_iter().filter_map(|file| {
         let captured = file.strip_prefix(before)?.strip_suffix(after)?;
@@ -166,7 +170,7 @@ fn named_with_extension(
     let (Some(target), Some(opened)) = (condition.as_str().and_then(ending), ending(subpath)) else {
         return Ok(Vec::new());
     };
-    let before = target.strip_prefix("./").unwrap_or(&target);
+    let before = from_package(&target);
     let matched = glob(dir, &format!("{before}*.{{ts,tsx,mts,cts}}"))?.into_iter().filter_map(|file| {
         let (stem, extension) = file.strip_prefix(before)?.rsplit_once('.')?;
         if stem.ends_with(".d") {
@@ -264,10 +268,18 @@ fn own_setting(configs: &Configs, config: &Path, key: &str) -> Result<Option<Str
     Ok((Some(directory.as_path()) == config.parent()).then(|| value.as_str().map(str::to_owned)).flatten())
 }
 
-/// The file a manifest's `path` names. Node joins it to the package, so one that
-/// opens with a slash starts there too, and not at the file system's root.
+/// A manifest's `path`, spelled from the package. Node joins it to the package, so
+/// one that opens with a slash starts there too, and not at the file system's root.
+fn from_package(mut path: &str) -> &str {
+    while let Some(rest) = path.strip_prefix("./").or_else(|| path.strip_prefix('/')) {
+        path = rest;
+    }
+    path
+}
+
+/// The file a manifest's `path` names.
 fn within(dir: &Path, path: &str) -> PathBuf {
-    dir.join(path.trim_start_matches('/'))
+    dir.join(from_package(path))
 }
 
 /// The path under `source` that a `target` under `out` is compiled from, or

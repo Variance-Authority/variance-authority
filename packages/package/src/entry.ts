@@ -78,8 +78,8 @@ export interface ImportTargets {
 
 /**
  * Whether a manifest declares an entry: writes any of `exports`, `main`,
- * `types` or `typings`, by {@link written}, so a `null` writes nothing. The one
- * answer to the question, for the import targets and the offerings alike.
+ * `types` or `typings`, by {@link written}, so a `null` writes nothing. The
+ * import targets ask it here; an offering's `entry` is the native reader's answer.
  */
 export function declaresEntry(manifest: Record<string, unknown>): boolean {
   return ['exports', 'main', 'types', 'typings'].some((key) => written(manifest, key) !== undefined);

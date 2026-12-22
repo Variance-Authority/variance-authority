@@ -4,14 +4,14 @@
 // compass: variance-authority.reach.source-index
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use napi_derive::napi;
 use serde_json::{Map, Value};
 
 use crate::publication_inputs::Observed;
 use crate::workspace_checkout_view::configs;
-use crate::workspace_members::{declares, members, Tracked};
+use crate::workspace_members::{declares, members, Members, Tracked};
 use crate::workspace_offerings::{offerings, Offering};
 
 /// One member: its manifest's path and the text it holds.
@@ -63,7 +63,7 @@ pub struct WorkspacePackage {
 }
 
 impl WorkspacePackage {
-    fn of(package: Offering, offered: &[String]) -> WorkspacePackage {
+    fn of(package: Offering<'_>, offered: &[String]) -> WorkspacePackage {
         let written = offered.iter().filter_map(|key| Some((key.clone(), package.manifest.get(key)?.clone())));
         let entrypoint =
             |(subpath, source): (String, PathBuf)| WorkspaceEntrypoint { subpath, source: source.to_string_lossy().into_owned() };
@@ -79,11 +79,19 @@ impl WorkspacePackage {
 }
 
 /// One workspace's checkout, as the disk holds it and as a sparse checkout
-/// leaves files out of it: git's index is read once, for every question asked
-/// of the same handle.
+/// leaves files out of it: git's index is read once, and the members are listed
+/// once, for every question asked of the same handle. A caller that asks after an
+/// edit opens another.
 #[napi]
 pub struct WorkspaceCheckout {
     checkout: Arc<Tracked>,
+    listed: OnceLock<Result<Members, String>>,
+}
+
+impl WorkspaceCheckout {
+    fn listed(&self) -> Result<&Members, String> {
+        self.listed.get_or_init(|| members(&self.checkout)).as_ref().map_err(Clone::clone)
+    }
 }
 
 #[napi]
@@ -95,9 +103,9 @@ impl WorkspaceCheckout {
     /// bound: one row per workspace member the root lists, never per file.
     #[napi(catch_unwind)]
     pub fn members(&self) -> WorkspaceMembers {
-        let read = members(&self.checkout).and_then(|listed| {
-            let read = listed.manifests.into_iter().map(|(path, _)| {
-                let bytes = self.checkout.read(&path)?;
+        let read = self.listed().and_then(|listed| {
+            let read = listed.manifests.iter().map(|(path, _)| {
+                let bytes = self.checkout.read(path)?;
                 let text = String::from_utf8(bytes).map_err(|_| format!("{} is not UTF-8", path.display()))?;
                 Ok(WorkspaceMember { path: path.to_string_lossy().into_owned(), text })
             });
@@ -123,9 +131,9 @@ impl WorkspaceCheckout {
     /// bound: one row per workspace member and published subpath, never per file of the checkout.
     #[napi(catch_unwind)]
     pub fn offerings(&self, offered: Vec<String>) -> napi::Result<Vec<WorkspacePackage>> {
-        let listed = members(&self.checkout).map_err(napi::Error::from_reason)?;
+        let listed = self.listed().map_err(napi::Error::from_reason)?;
         let glob = |dir: &Path, pattern: &str| self.checkout.files(dir, pattern);
-        let read = offerings(listed.manifests, &configs(&self.checkout), Some(&glob)).unwrap_or_default();
+        let read = offerings(&listed.manifests, &configs(&self.checkout), Some(&glob)).unwrap_or_default();
         Ok(read.into_iter().map(|package| WorkspacePackage::of(package, &offered)).collect())
     }
 
@@ -144,5 +152,5 @@ impl WorkspaceCheckout {
 pub fn open_workspace(root: String, observing: Option<bool>) -> WorkspaceCheckout {
     let root = Path::new(&root);
     let checkout = if observing == Some(true) { Tracked::observed(root) } else { Tracked::new(root) };
-    WorkspaceCheckout { checkout: Arc::new(checkout) }
+    WorkspaceCheckout { checkout: Arc::new(checkout), listed: OnceLock::new() }
 }

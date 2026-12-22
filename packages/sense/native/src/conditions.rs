@@ -93,15 +93,11 @@ impl Configs {
     /// Whether a file is at `path`, as the configs are read: through the
     /// view where there is one, else on the disk.
     pub(crate) fn is_file(&self, path: &Path) -> bool {
-        self.is(path, true)
-    }
-
-    fn is(&self, path: &Path, file: bool) -> bool {
         // The view answers a path as the listing spells it, with no `..` in it.
         let path = &normalize(path);
         match self.view.as_deref() {
-            Some(view) => view.metadata(path).is_ok_and(|meta| if file { meta.is_file() } else { meta.is_dir() }),
-            None => if file { path.is_file() } else { path.is_dir() },
+            Some(view) => view.metadata(path).is_ok_and(|meta| meta.is_file()),
+            None => path.is_file(),
         }
     }
 
@@ -227,6 +223,9 @@ fn extended(directory: &Path, specifier: &str, configs: &Configs) -> Option<Path
 /// `.json` added; and last a directory's `tsconfig.json`, which `oxc_resolver`
 /// takes before the added `.json`. Each path is noted in `seen` before it is
 /// asked about, unless the view notes it.
+///
+/// FIXME: where `base.json` and `base/tsconfig.json` both exist, conditions come
+/// from the first and `oxc_resolver` resolves imports under the second.
 fn config_file(path: &Path, configs: &Configs) -> Option<PathBuf> {
     let note = |at: &Path| if let (Some(seen), None) = (configs.seen.as_deref(), configs.view.as_deref()) { seen.disk(at, Look::Whole) };
     let mut named = path.as_os_str().to_owned();
