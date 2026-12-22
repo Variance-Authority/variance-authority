@@ -5,17 +5,15 @@
  * reads, a call's or a local's, with the classes its cases handed, returned or
  * held there, then the classes none did that a guard tells apart, grouped by
  * the guard and its line, in the order `ranked` gives them, each with the
- * fast-check arbitrary that generates it where there is one; then the states
- * its calls reached by those guards, and those none reached, and the moves a
- * mounted component, or an object handed to plain calls, made between the
- * reached ones, and those none made. Over an area with no change named, only
- * what none handed, with its arbitraries.
+ * fast-check arbitrary that generates it where there is one; then the parts of
+ * its tests no noted value needed; then the states and moves its calls made,
+ * and those none did. Over an area with no change named, only what none handed.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { plural } from '@variance-authority/help/tools';
+import { firstNames, plural } from '@variance-authority/help/tools';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
-import type { FunctionStates, FunctionValues } from '@variance-authority/sense/grow';
+import { claimsOf, type FunctionStates, type FunctionValues, type UnneededParts } from '@variance-authority/sense/grow';
 
 export function valuesText(values: readonly FunctionValues[]): readonly string[] {
   // A function no story reached says so on a line of its own; the heading names what only a story can say.
@@ -63,9 +61,19 @@ export function valuesText(values: readonly FunctionValues[]): readonly string[]
       }
       for (const [said, classes] of grouped(param.unhanded, verb)) lines.push(`      ${said}: ${classes.join('; ')}`);
     }
+    if (one.parts !== undefined) lines.push(...partsText(one.parts));
     if (one.states !== undefined) lines.push(...statesText(one.states));
   }
   return lines;
+}
+
+/** How many parts of one test are named before the rest are counted: a long list is one fact. */
+const NAMED_PARTS = 6;
+
+/** A line for each test, or step several share, that no noted value needed whole. */
+function partsText(parts: readonly UnneededParts[]): readonly string[] {
+  return parts.map(claimsOf).map(({ where, claims }) =>
+    `    ${where}: ${claims.map(({ said, names }) => `${said}${firstNames(names, NAMED_PARTS)}`).join('; ')}`);
 }
 
 /**

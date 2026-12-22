@@ -16,7 +16,13 @@ break skips a branch. Another takes it every time by setting its condition to
 `true` or `false`. A continuation or handler is skipped. Each
 condition, operator and value of a function's own code is broken on its own
 too, a fine break: a condition negated, `&&` and `||` swapped, a comparison at
-its edge, a number bumped, a call statement or an object's property removed.
+its edge, a number bumped, a call statement, an object's property or an array's
+entry removed. A table of five entries in a function is five breaks, so its rows
+name the entries no test notices. An array that is itself an entry, such as
+one row of the table, is removed only whole, a destructuring pattern has no
+entries, and a table outside every function or in a parameter's default is not
+broken. Neither is an array handed to a call on `import.meta`, such as
+`import.meta.glob([…])`, which the bundler reads as text.
 An `always taken` break considers the cases that took the branch and those that
 entered the nearest enclosing region with a unique match in the recording.
 This includes cases that reached the condition and took the other side.
@@ -63,7 +69,10 @@ as it was; what the command itself writes in the checkout stays there. A
 TypeScript file is served with `// @ts-nocheck` on a line of its own in front of
 its code, after a hashbang, so a runner that type-checks what it loads, as
 ts-jest does with its diagnostics on, runs a break rather than failing the test
-file on it; a stop in that file names the line the checkout holds. Each run
+file on it; a stop in that file names the line the checkout holds. A break can
+also change a type a test file infers from that code, so where the Jest
+configuration names ts-jest as the transformer, these runs turn its diagnostics
+off. Each run
 is judged by the record it leaves of how each test ended, in a scratch record
 directory of its own, never by the command's exit code, so the command is one
 that records, such as the runner under `variance`. A test that stops with
@@ -150,8 +159,8 @@ grouping the break ran. The column still locates the operator. If a test reads
 source text from a runtime error, apply the replacement directly and run the test
 to check its verdict.
 
-A fine break changes one condition, operator, value, call or property and
-leaves the rest of the region working, so only its row counts the tests that
+A fine break changes one condition, operator, value, call, property or array
+entry and leaves the rest of the region working, so only its row counts the tests that
 proved it. Vitest tries fine breaks, and so does Jest with jest-circus, its default runner:
 under Rstest and Playwright no row reads proven. The same verdict rules apply
 to a test that checks by throwing and a test that calls `expect`.

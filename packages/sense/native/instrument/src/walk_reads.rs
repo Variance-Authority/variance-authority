@@ -109,10 +109,9 @@ struct Reads<'s> {
     out: Vec<Noted>,
 }
 
-impl<'a> Reads<'_> {
-    fn symbol(&self, it: &IdentifierReference<'a>) -> Option<SymbolId> {
-        it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())
-    }
+/// The binding a name resolves to; none for a global.
+pub fn symbol_of(scoping: &Scoping, it: &IdentifierReference) -> Option<SymbolId> {
+    it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id())
 }
 
 fn spans(call: &CallExpression) -> ((u32, u32), (u32, u32)) {
@@ -142,7 +141,7 @@ impl<'a> Tests<'a> for Reads<'_> {
         let (key, local, call) = match bare(object) {
             Expression::Identifier(it) => {
                 // A name the function does not bind is not its own: the `typeof` of a global must not read it.
-                let Some(local) = self.symbol(it) else { return };
+                let Some(local) = symbol_of(self.scoping, it) else { return };
                 if self.params.contains(&local) {
                     return;
                 }
@@ -179,7 +178,7 @@ impl<'a> Tests<'a> for Reads<'_> {
         if let (Expression::Identifier(it), Some(symbol)) = (bare(object), local.symbol_id.get()) {
             // One written again holds what was written where a guard reads it, as the guard reader holds it too.
             let written = self.scoping.get_resolved_references(symbol).any(|reference| reference.is_write());
-            if self.depth == 0 && !written && self.symbol(it).is_some_and(|param| self.params.contains(&param)) {
+            if self.depth == 0 && !written && symbol_of(self.scoping, it).is_some_and(|param| self.params.contains(&param)) {
                 self.holding.insert(symbol);
             }
         }
@@ -225,7 +224,7 @@ pub fn spelled_literal(scoping: &Scoping, expression: &Expression) -> Option<Str
         Expression::BooleanLiteral(it) => Some(it.value.to_string()),
         Expression::NullLiteral(_) => Some("null".to_owned()),
         Expression::Identifier(it) if it.name == "undefined" => {
-            let declared = it.reference_id.get().and_then(|id| scoping.get_reference(id).symbol_id()).is_some();
+            let declared = symbol_of(scoping, it).is_some();
             (!declared).then(|| "undefined".to_owned())
         }
         _ => None,

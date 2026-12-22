@@ -1642,12 +1642,6 @@
   "packages/package/src/help.ts docblock": [
     11
   ],
-  "packages/package/src/manifest.ts block": [
-    14
-  ],
-  "packages/package/src/manifest.ts docblock": [
-    12
-  ],
   "packages/package/src/use.ts overview": [
     23
   ],

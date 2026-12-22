@@ -81,6 +81,21 @@ describe('the values of many functions, read together', () => {
   });
 });
 
+describe('the parts of a test no noted value needs', () => {
+  it('names the listed members and the step whose removal changes no answer, each with an input that would', async () => {
+    writeFileSync(join(root, 'pay.ts'), [
+      'export function one(method = "GET") { return SENT.has(method.toUpperCase()); }',
+      'const SENT = new Set(["PATCH", "POST"]);',
+    ].join('\n'));
+
+    const { values } = await asked(['one'], () => ["handed #1.1 method='POST'", "handed #1.2 method='GET'"]);
+
+    expect(values[0]!.parts).toEqual([{
+      kind: 'test', name: 'method', line: 1, spelled: 'SENT.has(method.toUpperCase())', unneeded: ["'PATCH'", '.toUpperCase()'], computed: ["'PATCH'", "'patch'"], computedAreParts: false, unreadable: 0,
+    }]);
+  });
+});
+
 describe('locality when the case or guard line cannot be placed', () => {
   const local = { ...charges, distance: 0 };
   const remote = { id: 'f', file: 'checkout.test.ts', name: 'checks out', distance: 0 };
