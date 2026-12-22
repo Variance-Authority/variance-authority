@@ -15,7 +15,7 @@ QueueInputs ==
    missing |-> [plan |-> "known", shard |-> "none"],
    foreign |-> [plan |-> "none",  shard |-> "known"]]
 QueueScenarios == DOMAIN QueueInputs
-CarryScenarios == {"after ordinary repin", "after rebase"}
+CarryScenarios == {"one case of an admitted file"}
 
 Prior == [A |-> "P1", B1 |-> "M2", B2 |-> "M2", main |-> "M2"]
 Completed == {"B1"}
@@ -66,8 +66,8 @@ UpdateBase ==
                         ELSE [state.folded EXCEPT !.main = "M3",
                               !.A = IF Policy = "reset-carried-alpha" THEN "M3" ELSE @]]
 
-\* Both replays remove the original alpha edit, locally before ordinary repin
-\* or when rebasing the branch. The whole-file observation remains at P1.
+\* The next push removes the original alpha edit. TopUpLifecycle tells the two ways
+\* it can, an ordinary repin and a rebase, apart; this fold comes before either. The whole-file observation remains at P1.
 Value(c, at) == CASE c = "A" -> IF at = "P1" THEN 1 ELSE 0
                   [] c \in {"B1", "B2"} -> IF at = "P2" THEN 1 ELSE 0
                   [] OTHER -> IF at = "M3" THEN 2 ELSE 1
@@ -129,9 +129,10 @@ PartialFold ==
     state.folded = [A |-> "P1", B1 |-> "P2", B2 |-> "M2", main |-> "M2"]
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  IF Queue THEN [scenario |-> state.scenario, admitted |-> state.admitted,
-                  placement |-> [ran |-> state.placement.ran, refused |-> state.placement.refused]]
-  ELSE [scenario |-> state.scenario,
-        admitted |-> state.admitted, ran |-> state.placement.ran,
-        landed |-> {c \in CarryCases : state.folded[c] = "P2"}]))
+  [question |-> [scenario |-> state.scenario],
+   answers |-> IF Queue
+     THEN [admitted |-> state.admitted,
+           placement |-> [ran |-> state.placement.ran, refused |-> state.placement.refused]]
+     ELSE [admitted |-> state.admitted, ran |-> state.placement.ran,
+           landed |-> {c \in CarryCases : state.folded[c] = "P2"}]]))
 =============================================================================

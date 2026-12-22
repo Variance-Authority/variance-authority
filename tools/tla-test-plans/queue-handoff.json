@@ -15,7 +15,6 @@
       "config": ["CONSTANT Policy = \"contract\""],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-tested-hand.cases.json",
-        "answers": ["admitted", "first", "second"],
         "count": 8
       }
     },

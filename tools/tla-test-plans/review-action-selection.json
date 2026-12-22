@@ -17,7 +17,6 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/review-action-selection.cases.json",
-        "answers": ["outcome", "files"],
         "count": 3
       }
     },

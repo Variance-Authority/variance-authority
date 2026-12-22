@@ -1,3 +1,5 @@
+/// <depends path="../bin.ts" />
+/// <depends path="../../../sense/src/test-selection/vitest.ts" />
 import { execFile } from 'node:child_process';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -11,7 +13,7 @@ import { kept, lastRunsOf, testPlaces } from '@variance-authority/sense/suites';
 import { readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { readOwnLayer, testCoverageFile } from '@variance-authority/sense/record-location';
 import { expect, vi } from 'vitest';
-import { replaysTogether } from '../../../../tools/tla-replay.js';
+import { distinct, replaysTogether } from '../../../../tools/tla-replay.js';
 import lifecycle from './__fixtures__/carry-top-up-lifecycle.cases.json' with { type: 'json' };
 import queueCarry from './__fixtures__/queue-carry.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
@@ -39,7 +41,7 @@ const B = 'test/beta.test.ts';
 const MAIN = 'test/main.test.ts';
 const FILES = [A, B, MAIN];
 const modelNames = new Map([[A, 'A'], [B, 'B'], ['beta first', 'B1'], ['beta second', 'B2']]);
-const inModel = (names: Iterable<string>): ReadonlySet<string> => new Set([...names].map((name) => modelNames.get(name) ?? name));
+const inModel = (names: Iterable<string>): ReadonlySet<string> => distinct([...names].map((name) => modelNames.get(name) ?? name));
 type Handoff = { readonly reading: string; readonly since?: string; readonly ranAt?: string };
 const mainAlpha = 'export function alpha() { return 0; }\n';
 const changedAlpha = 'export function alpha() { return 1; }\n';
@@ -81,11 +83,8 @@ replaysTogether('keeps observations through two top-ups and a rebase that remove
 }, 120_000);
 
 replaysTogether('lands what a partial shard ran, and only that', queueCarry, async (questions) => {
-  const { thirdPush, partialFold } = await history();
-  return questions.map(({ scenario }) => {
-    answersFor(scenario, thirdPush);
-    return partialFold;
-  });
+  const { partialFold } = await history();
+  return questions.map(({ scenario }) => answersFor(scenario, partialFold));
 }, 120_000);
 
 async function liveThrough() {
@@ -295,7 +294,7 @@ it('alpha sibling', () => expect(alpha()).toBeGreaterThanOrEqual(0));
     const three = await mergePush('three');
     expect((await takePushed(three, secondCarry, ENV)).rebased?.get('unit')).toMatchObject({ to: third, kept: [A, B] });
     const rebased = await standingAt(three);
-    return { partialFold, thirdPush: { 'after ordinary repin': ordinary, 'after rebase': rebased } };
+    return { partialFold: { 'one case of an admitted file': partialFold }, thirdPush: { 'after ordinary repin': ordinary, 'after rebase': rebased } };
   } finally {
     vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });

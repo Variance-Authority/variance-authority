@@ -101,9 +101,8 @@ FillsBudget == published =>
 Export ==
   IF ~published THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
-    edit |-> state.edit,
-    collection |-> state.collection,
-    runs |-> [file \in Files |-> file \in state.runs],
-    left |-> [file \in Files |-> file \in state.left]
+    question |-> [edit |-> state.edit, collection |-> state.collection],
+    answers |-> [runs |-> [file \in Files |-> file \in state.runs],
+                 left |-> [file \in Files |-> file \in state.left]]
   ]))
 ==================================================================

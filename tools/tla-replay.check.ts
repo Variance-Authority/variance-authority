@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compared, type Observed } from './tla-replay.js';
+import { compared, distinct, type Observed } from './tla-replay.js';
 
 const answers = { ran: ['b', 'a'], verdict: { refused: false } };
 
@@ -23,6 +23,11 @@ describe('what a replay observes', () => {
     expect(() => compared({ ran: new Set(['a', 'b']), verdict: { refused: false } }, answers)).not.toThrow();
     expect(() => compared({ ran: new Set(['a']), verdict: { refused: false } }, answers)).toThrow();
     expect(() => compared({ ran: new Set(['a', 'b', 'c']), verdict: { refused: false } }, answers)).toThrow();
+  });
+
+  it('is not a set when the code named a member twice', () => {
+    expect(distinct(['b', 'a'])).toEqual(new Set(['a', 'b']));
+    expect(() => distinct(['a', 'b', 'a'])).toThrow();
   });
 
   it('is compared case by case where one history answers several', () => {

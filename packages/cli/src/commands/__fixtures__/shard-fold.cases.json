@@ -10,66 +10,6 @@
         },
         {
           "base": "none",
-          "commit": "same",
-          "file": "b",
-          "read": "one"
-        }
-      ],
-      "scenario": "same"
-    },
-    "answers": {
-      "files": [
-        "a",
-        "b",
-        "held"
-      ],
-      "read": "one",
-      "status": "landed",
-      "unchecked": []
-    }
-  },
-  {
-    "question": {
-      "inputs": [
-        {
-          "base": "none",
-          "commit": "same",
-          "file": "a",
-          "read": "unknown"
-        },
-        {
-          "base": "none",
-          "commit": "same",
-          "file": "b",
-          "read": "one"
-        }
-      ],
-      "scenario": "unknown-read"
-    },
-    "answers": {
-      "files": [
-        "a",
-        "b",
-        "held"
-      ],
-      "read": "unknown",
-      "status": "landed",
-      "unchecked": [
-        1
-      ]
-    }
-  },
-  {
-    "question": {
-      "inputs": [
-        {
-          "base": "none",
-          "commit": "same",
-          "file": "a",
-          "read": "one"
-        },
-        {
-          "base": "none",
           "commit": "other",
           "file": "b",
           "read": "one"
@@ -126,6 +66,35 @@
           "base": "none",
           "commit": "same",
           "file": "b",
+          "read": "one"
+        }
+      ],
+      "scenario": "same"
+    },
+    "answers": {
+      "files": [
+        "a",
+        "b",
+        "held"
+      ],
+      "read": "one",
+      "status": "landed",
+      "unchecked": []
+    }
+  },
+  {
+    "question": {
+      "inputs": [
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "a",
+          "read": "one"
+        },
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "b",
           "read": "two"
         }
       ],
@@ -165,6 +134,37 @@
       "read": "held",
       "status": "refused",
       "unchecked": []
+    }
+  },
+  {
+    "question": {
+      "inputs": [
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "a",
+          "read": "unknown"
+        },
+        {
+          "base": "none",
+          "commit": "same",
+          "file": "b",
+          "read": "one"
+        }
+      ],
+      "scenario": "unknown-read"
+    },
+    "answers": {
+      "files": [
+        "a",
+        "b",
+        "held"
+      ],
+      "read": "unknown",
+      "status": "landed",
+      "unchecked": [
+        1
+      ]
     }
   }
 ]

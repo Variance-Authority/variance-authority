@@ -17,7 +17,6 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-tested-contract.cases.json",
-        "answers": ["ordinary", "skip", "wholeTreeProof", "shardFiles"],
         "count": 8
       }
     },

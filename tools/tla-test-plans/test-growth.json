@@ -19,7 +19,6 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/test-growth.cases.json",
-        "answers": ["baseline", "beforeChangedRun", "beforeGrowth", "added", "restored"],
         "count": 1
       }
     },

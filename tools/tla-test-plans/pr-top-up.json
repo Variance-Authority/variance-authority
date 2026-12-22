@@ -17,7 +17,6 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/carry-top-up.cases.json",
-        "answers": ["selected", "kept"],
         "count": 3
       }
     },

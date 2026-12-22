@@ -18,7 +18,6 @@
       ],
       "cases": {
         "file": "packages/tribunal/src/sweep-history-read.cases.json",
-        "answers": ["runs", "occurrences", "sweeps"],
         "count": 2
       }
     },

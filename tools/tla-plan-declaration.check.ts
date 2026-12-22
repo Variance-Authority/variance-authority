@@ -6,6 +6,7 @@ import { declaration } from './tla-plan-declaration.mjs';
 
 const HARNESS = "import { replays } from './tools/tla-replay.js';\n";
 const CASES = "import cases from './__fixtures__/budget.cases.json';\n";
+const RUN = "replays('answers', cases, () => ({}));\n";
 
 describe('what a plan has to declare', () => {
   let root: string;
@@ -14,7 +15,7 @@ describe('what a plan has to declare', () => {
     root = mkdtempSync(join(tmpdir(), 'tla-plan-'));
     vi.spyOn(process, 'cwd').mockReturnValue(root);
     writeFileSync(join(root, 'Budget.tla'), '');
-    writeFileSync(join(root, 'budget.tla.test.ts'), HARNESS + CASES);
+    writeFileSync(join(root, 'budget.tla.test.ts'), HARNESS + CASES + RUN);
     writeFileSync(join(root, 'other.tla.test.ts'), `${HARNESS}// ${CASES}const cases = './__fixtures__/budget.cases.json';`);
   });
 
@@ -23,7 +24,7 @@ describe('what a plan has to declare', () => {
     rmSync(root, { recursive: true });
   });
 
-  const cases = { file: '__fixtures__/budget.cases.json', answers: ['runs'], count: 1 };
+  const cases = { file: '__fixtures__/budget.cases.json', count: 1 };
 
   function declare({ violated = ['Grounded'], contract = { cases }, replays = ['budget.tla.test.ts'], also = [] }: {
     violated?: string[]; contract?: object; replays?: string[]; also?: object[];
@@ -53,12 +54,8 @@ describe('what a plan has to declare', () => {
     expect(() => declare({ contract: {} })).toThrow('plan.json: no check writes cases');
   });
 
-  it.each([undefined, [], [1]])('is which fields of a case the model decides, not %j', (answers) => {
-    expect(() => declare({ contract: { cases: { ...cases, answers } } })).toThrow('plan.json/contract: cases need "answers"');
-  });
-
   it('is a replay for every case file', () => {
-    const unread = { name: 'other world', config: [], cases: { file: '__fixtures__/unread.cases.json', answers: ['runs'], count: 1 } };
+    const unread = { name: 'other world', config: [], cases: { file: '__fixtures__/unread.cases.json', count: 1 } };
     expect(() => declare({ also: [unread] })).toThrow('plan.json: no replay imports __fixtures__/unread.cases.json');
   });
 
@@ -67,8 +64,17 @@ describe('what a plan has to declare', () => {
   });
 
   it.each(['unit.tla.test.ts', 'journey.tla.integration.test.ts'])('is a replay of the kind, such as %s', (file) => {
-    writeFileSync(join(root, file), HARNESS + CASES);
+    writeFileSync(join(root, file), HARNESS + CASES + RUN);
     expect(declare({ replays: [file] }).replays).toEqual([join(root, file)]);
+  });
+
+  it.each([
+    ['never hands over', ''],
+    ['cuts down', RUN.replace('cases', 'cases.slice(1)')],
+    ['hands over only on a condition', `if (process.env.CI) ${RUN}`],
+  ])('is refused for a replay whose cases it %s', (_, run) => {
+    writeFileSync(join(root, 'part.tla.test.ts'), HARNESS + CASES + run);
+    expect(() => declare({ replays: ['part.tla.test.ts'] })).toThrow('plan.json: part.tla.test.ts has to hand __fixtures__/budget.cases.json whole to the harness');
   });
 
   it('is refused for a replay whose name hides its kind', () => {

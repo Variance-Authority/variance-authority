@@ -98,8 +98,8 @@ gaps == IF ~published THEN {}
 CompletedSingleSubjectSweepWasRead == published /\ state.reply.swept = TRUE => state.second # "unread"
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [subject |-> Subject, name |-> state.input.name, sweep |-> state.input.sweep,
-   limit |-> state.input.limit, capture |-> state.input.capture, repeat |-> state.input.repeat,
-   captures |-> (IF state.first = "unread" THEN 0 ELSE 1) + (IF state.second = "unread" THEN 0 ELSE 1),
-   expected |-> state.reply]))
+  [question |-> [subject |-> Subject, name |-> state.input.name, sweep |-> state.input.sweep,
+                 limit |-> state.input.limit, capture |-> state.input.capture, repeat |-> state.input.repeat],
+   answers |-> [captures |-> (IF state.first = "unread" THEN 0 ELSE 1) + (IF state.second = "unread" THEN 0 ELSE 1),
+                expected |-> state.reply]]))
 ===========================================================================

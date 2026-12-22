@@ -25,8 +25,8 @@ export const contractLaws = ['Grounded', 'Accounted'];
 
 /**
  * Holds the plan to its other edge: a replay runs the cases the model wrote. Every case
- * file is imported by a replay, and every replay imports one. Its tests are the harness's
- * alone, so the harness makes every comparison with an answer.
+ * file is imported by a replay, and every replay imports one and hands it whole to the
+ * harness. Its tests are the harness's alone, so the harness makes every comparison.
  */
 function witnessed(file, checks, replays) {
   const cases = checks.flatMap((check) => check.cases === undefined ? [] : [check.cases.file]);
@@ -41,10 +41,17 @@ function witnessed(file, checks, replays) {
     if (ownTests || !imports.some(({ source }) => harness.test(source.value))) {
       throw new Error(`${file}: ${name} has to declare its tests with tools/tla-replay.ts alone`);
     }
-    const imported = new Set(imports.map(({ source }) => resolve(dirname(replay), source.value)));
+    const imported = new Map(imports.map(({ source, specifiers }) =>
+      [resolve(dirname(replay), source.value), specifiers[0]?.local.name]));
     const reads = cases.filter((path) => imported.has(planPath(path)));
     if (reads.length === 0) throw new Error(`${file}: ${name} imports none of the plan's case files`);
-    for (const path of reads) named.add(path);
+    const handed = new Set(program.body.flatMap(({ type, expression }) =>
+      type === 'ExpressionStatement' && expression.type === 'CallExpression'
+        && ['replays', 'replaysTogether'].includes(expression.callee.name) ? [expression.arguments[1]?.name] : []));
+    for (const path of reads) {
+      if (!handed.has(imported.get(planPath(path)))) throw new Error(`${file}: ${name} has to hand ${path} whole to the harness`);
+      named.add(path);
+    }
   }
   const unread = cases.filter((path) => !named.has(path));
   if (unread.length > 0) throw new Error(`${file}: no replay imports ${unread.join(', ')}`);
@@ -78,9 +85,6 @@ export function declaration(file) {
         || (cases.count !== undefined && (!Number.isSafeInteger(cases.count) || cases.count < 1))
         || (cases.statesWithoutCases !== undefined && (!Number.isSafeInteger(cases.statesWithoutCases) || cases.statesWithoutCases < 0))) {
         throw new Error(`${file}/${check.name}: cases need a file and either count or statesWithoutCases`);
-      }
-      if (!Array.isArray(cases.answers) || cases.answers.length === 0 || !cases.answers.every((field) => typeof field === 'string')) {
-        throw new Error(`${file}/${check.name}: cases need "answers", the fields of a case the model decides`);
       }
       if (extname(planPath(cases.file)) !== '.json') throw new Error(`${file}/${check.name}: cases must be a JSON file`);
     }

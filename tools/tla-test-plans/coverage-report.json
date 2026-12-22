@@ -15,7 +15,6 @@
       "config": ["CONSTANT Policy = \"contract\"", "INVARIANT Accounted", "INVARIANT Export"],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/coverage-report.cases.json",
-        "answers": ["regions"],
         "count": 1
       }
     },

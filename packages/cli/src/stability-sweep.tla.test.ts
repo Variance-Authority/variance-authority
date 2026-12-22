@@ -129,12 +129,12 @@ async function comparison({ capture, limit, name, repeat, subject, sweep }: Ques
     expect(observations).toEqual([{ subject, unstable: disagreed.length > 0 }]);
     expect(disagreed).toEqual(disagreed.length > 0 ? [subject] : []);
   }
-  const read = disagreed.length > 0 ? 'disagreed' : 'agreed';
+  const unmoved = run.swept ? 'agreed' : 'unasked';
   return {
     captures: collected,
     expected: {
       exit: exitFor(report),
-      stability: run.swept ? read : 'unasked',
+      stability: disagreed.length > 0 ? 'disagreed' : unmoved,
       swept: run.swept,
       verdict: observed?.verdict ?? 'gap',
     },

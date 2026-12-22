@@ -1,9 +1,12 @@
+/// <depends path="../bin.ts" />
+/// <depends path="../../../sense/src/test-selection/vitest.ts" />
+/// <depends path="../../../sense/src/test-selection/jest.ts" />
 import { execFile } from 'node:child_process';
 import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, delimiter, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { expect, onTestFinished } from 'vitest';
-import { replays } from '../../../../tools/tla-replay.js';
+import { distinct, replays } from '../../../../tools/tla-replay.js';
 import { runReviewShell, stepNamed } from '../../../../tools/variance-action-review-steps.js';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import { git } from './review-fixture.js';
@@ -59,9 +62,8 @@ function testProject(runner: Runner) {
   });
 }
 
-for (const [name, runner] of Object.entries(runners)) {
-  replays(`${name} selects for $event with $restored recording`, cases, (question) => reviewed(runner, question));
-}
+replays('Vitest selects for $event with $restored recording', cases, (question) => reviewed(runners.Vitest, question));
+replays('Jest selects for $event with $restored recording', cases, (question) => reviewed(runners.Jest, question));
 
 async function reviewed(runner: Runner, { event, restored }: (typeof cases)[number]['question']) {
   const root = await testProject(runner);
@@ -148,7 +150,7 @@ async function reviewed(runner: Runner, { event, restored }: (typeof cases)[numb
   const report: { readonly testResults: readonly { readonly name: string }[] } = JSON.parse(await readFile(reportFile, 'utf8'));
   const ran = report.testResults.map(({ name }) => relative(join(root, 'test'), name));
   return {
-    files: new Set(ran.map((file) => basename(file, `.test.${runner.extension}`))),
+    files: distinct(ran.map((file) => basename(file, `.test.${runner.extension}`))),
     outcome: stderr.includes('selected 1 of 2') ? 'selected' : 'full',
   };
 }

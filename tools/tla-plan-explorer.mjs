@@ -23,29 +23,28 @@ function verifiedJar(file) {
   return jar;
 }
 
-/** A case as its replay reads it: what the model asks, apart from what the model answers. */
-function split(row, answers) {
-  const entries = Object.entries(row);
-  return {
-    question: Object.fromEntries(entries.filter(([field]) => !answers.includes(field))),
-    answers: Object.fromEntries(entries.filter(([field]) => answers.includes(field))),
-  };
-}
+const filled = (value) => typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length > 0;
 
-function casesFrom(output, label, expected, answers) {
+/**
+ * The cases TLC printed. The model says what each one asks and what it answers, so a field it
+ * adds is either named an answer, and compared by the replay, or refused here.
+ */
+export function casesFrom(output, label, expected) {
   const rows = [];
   for (const line of output.split(/\r?\n/)) {
     if (!line.startsWith(`"${prefix}`)) continue;
-    const row = JSON.parse(JSON.parse(line).slice(prefix.length));
-    rows.push(canonicalize(row));
+    const { question, answers, ...loose } = JSON.parse(JSON.parse(line).slice(prefix.length));
+    if (!filled(question) || !filled(answers) || Object.keys(loose).length > 0) {
+      throw new Error(`${label}: a case is [question |-> [...], answers |-> [...]] and nothing else, got ${line}`);
+    }
+    // In this order, so the cases are sorted by what they ask.
+    rows.push(canonicalize([question, answers]));
   }
   const distinct = new Set(rows).size;
   if (expected < 1 || rows.length !== expected || distinct !== expected) {
     throw new Error(`${label}: expected ${expected} distinct emitted cases, got ${distinct} distinct cases in ${rows.length} rows`);
   }
-  const cases = rows.sort(codeUnitOrder).map((row) => split(JSON.parse(row), answers));
-  const unanswered = answers.filter((field) => !cases.some((one) => Object.hasOwn(one.answers, field)));
-  if (unanswered.length > 0) throw new Error(`${label}: no case has the answers ${unanswered.join(', ')}`);
+  const cases = rows.sort(codeUnitOrder).map((row) => JSON.parse(row)).map(([question, answers]) => ({ question, answers }));
   return Buffer.from(`${JSON.stringify(cases, null, 2)}\n`);
 }
 
@@ -104,7 +103,7 @@ async function runCheck(java, jar, directory, plan, check, index) {
   console.log(`${label}: TLC explored ${states} distinct states, all of them refining EvidenceClaims`);
   if (check.cases !== undefined) {
     const expected = check.cases.count ?? Number(states.replaceAll(',', '')) - check.cases.statesWithoutCases;
-    return casesFrom(run.stdout, label, expected, check.cases.answers);
+    return casesFrom(run.stdout, label, expected);
   }
 }
 

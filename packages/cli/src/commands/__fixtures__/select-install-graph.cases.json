@@ -12,6 +12,16 @@
   {
     "question": {
       "fails": false,
+      "name": "no recording"
+    },
+    "answers": {
+      "admits": true,
+      "decision": "gap"
+    }
+  },
+  {
+    "question": {
+      "fails": false,
       "name": "old graph with no package bump"
     },
     "answers": {
@@ -21,12 +31,12 @@
   },
   {
     "question": {
-      "fails": false,
-      "name": "no recording"
+      "fails": true,
+      "name": "current graph with an importer"
     },
     "answers": {
       "admits": true,
-      "decision": "gap"
+      "decision": "keep"
     }
   },
   {
@@ -47,16 +57,6 @@
     "answers": {
       "admits": true,
       "decision": "gap"
-    }
-  },
-  {
-    "question": {
-      "fails": true,
-      "name": "current graph with an importer"
-    },
-    "answers": {
-      "admits": true,
-      "decision": "keep"
     }
   }
 ]

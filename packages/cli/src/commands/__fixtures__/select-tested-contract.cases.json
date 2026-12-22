@@ -1,21 +1,6 @@
 [
   {
     "question": {
-      "scenario": "wrong-mainline"
-    },
-    "answers": {
-      "ordinary": [
-        "total"
-      ],
-      "shardFiles": 1,
-      "skip": [
-        "total"
-      ],
-      "wholeTreeProof": false
-    }
-  },
-  {
-    "question": {
       "scenario": "checked-tree"
     },
     "answers": {
@@ -100,6 +85,21 @@
         "total"
       ],
       "wholeTreeProof": true
+    }
+  },
+  {
+    "question": {
+      "scenario": "wrong-mainline"
+    },
+    "answers": {
+      "ordinary": [
+        "total"
+      ],
+      "shardFiles": 1,
+      "skip": [
+        "total"
+      ],
+      "wholeTreeProof": false
     }
   }
 ]

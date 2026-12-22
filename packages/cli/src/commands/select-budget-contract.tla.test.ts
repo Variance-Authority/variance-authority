@@ -53,6 +53,7 @@ replays('admits a $edit edit under the budget, collected first: $collection', ca
   expect(cut.reading.left ?? []).toEqual(left);
 
   const among = (files: readonly string[]) => {
+    expect(discovered).toEqual(expect.arrayContaining([...files]));
     const held = (file: File) => files.includes(paths[file]);
     return { edited: held('edited'), far: held('far'), near: held('near'), stranger: held('stranger') };
   };

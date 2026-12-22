@@ -97,7 +97,7 @@ gaps == IF published THEN Questions(Ids(logged) \ Examined) ELSE {}
 Replayed(run) == run.id # 8
 Export == IF published /\ logged = {i \in 1..Len(Runs) : Replayed(Runs[i])}
   THEN PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-  [ runs |-> SelectSeq(Runs, Replayed), sweeps |-> Cardinality(Examined),
-    occurrences |-> Cardinality(Occurrences), sweepsSince |-> Cardinality(LaterExaminations),
-    capDisagrees |-> Unstable(Capped) ])) ELSE TRUE
+  [ question |-> [runs |-> SelectSeq(Runs, Replayed)],
+    answers |-> [sweeps |-> Cardinality(Examined), occurrences |-> Cardinality(Occurrences),
+                 sweepsSince |-> Cardinality(LaterExaminations), capDisagrees |-> Unstable(Capped)] ])) ELSE TRUE
 =============================================================================

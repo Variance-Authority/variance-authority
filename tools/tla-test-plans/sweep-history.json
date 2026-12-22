@@ -18,7 +18,6 @@
       ],
       "cases": {
         "file": "packages/server/src/sweep-history.cases.json",
-        "answers": ["sweeps", "occurrences", "sweepsSince", "capDisagrees"],
         "count": 1
       }
     },

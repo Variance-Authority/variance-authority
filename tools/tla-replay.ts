@@ -8,7 +8,7 @@ interface ExportedCase {
 
 /**
  * What the code did, in the shape of the model's answers. Where the model answers with a TLA+
- * set, whose exported order means nothing, observe a `Set`.
+ * set, whose exported order means nothing, observe a `Set`, made with `distinct`.
  */
 export type Observed<Answer> =
   Answer extends readonly (infer Member)[] ? readonly Observed<Member>[] | ReadonlySet<Member>
@@ -26,6 +26,14 @@ function spelled(answer: unknown, observed: unknown): unknown {
   return Object.fromEntries(Object.entries(answer).map(([name, value]) => [name, spelled(value, named[name])]));
 }
 
+/** The members the code named, as a set to observe: one named twice fails instead of vanishing. */
+export function distinct<Member>(members: Iterable<Member>): ReadonlySet<Member> {
+  const listed = [...members];
+  const set = new Set(listed);
+  expect(listed).toHaveLength(set.size);
+  return set;
+}
+
 /** Fails unless every answer was observed, and nothing else was. */
 export function compared(observed: unknown, answers: object): void {
   expect(observed).toStrictEqual(spelled(answers, observed));
@@ -35,8 +43,8 @@ export function compared(observed: unknown, answers: object): void {
  * Replays every case a TLA+ model exported, one test each, in a `*.tla.test.ts` file.
  *
  * `observe` is given only the question. It runs the code and returns what the code did, and the
- * comparison with the model's answers is made here. So a replay cannot leave a case out, leave an
- * answer uncompared, or arrange its scenario from the answer it is meant to check.
+ * comparison with the model's answers is made here, so a replay cannot leave a case or an answer
+ * out. Nothing stops it from reading the answers in the case file it imports: that is for review.
  *
  * `title` reads the question's fields as `it.each` does: `$scenario`.
  */

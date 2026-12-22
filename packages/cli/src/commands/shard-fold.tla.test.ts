@@ -5,7 +5,7 @@ import { expect, onTestFinished } from 'vitest';
 import { caseSectionsAt } from '@variance-authority/sense/cases';
 import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import { readTestCoverage, recordDigestAt, writeTestCoverage } from '@variance-authority/sense/coverage';
-import { replays } from '../../../../tools/tla-replay.js';
+import { distinct, replays } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/shard-fold.cases.json' with { type: 'json' };
 import { landJourneys } from './land.js';
 import { shardOf } from './shard.fixture.js';
@@ -49,7 +49,7 @@ replays('keeps the expected observations after $scenario', cases, async ({ scena
   }
   return {
     status: landed instanceof Error ? 'refused' : 'landed',
-    files: new Set((await readTestCoverage(into)).tests.map(({ file }) => file.replace(story, ''))),
+    files: distinct((await readTestCoverage(into)).tests.map(({ file }) => file.replace(story, ''))),
     unchecked: landed instanceof Error ? [] : (landed.unchecked ?? []).map((path) => shards.indexOf(path) + 1),
     read: names.get(read!) ?? read!,
   };

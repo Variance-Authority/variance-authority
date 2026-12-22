@@ -52,5 +52,5 @@ replays('carries sweep scope across the wire and answers how often it has happen
   const earlier = await store.flakiness('checkout', { until: '2026-03-02T12:00:00.000Z' });
   expect(earlier).toMatchObject({ sweeps: 1, occurrences: 1, rate: 1, sweepsSince: 0 });
 
-  return { occurrences, sweeps, sweepsSince, capDisagrees: capped.rate !== answer.rate };
+  return { occurrences, sweeps, sweepsSince, capDisagrees: capped.rate > 0 };
 });

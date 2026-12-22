@@ -1,6 +1,8 @@
 [
   {
-    "question": {},
+    "question": {
+      "scenario": "a branch over a cut base"
+    },
     "answers": {
       "regions": [
         {

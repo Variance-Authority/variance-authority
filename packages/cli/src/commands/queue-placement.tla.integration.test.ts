@@ -1,3 +1,4 @@
+/// <depends path="../../../sense/src/test-selection/vitest.ts" />
 import { execFile } from 'node:child_process';
 import { access, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -7,7 +8,7 @@ import { updateSourceIndex } from '@variance-authority/sense/published';
 import { kept } from '@variance-authority/sense/suites';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { expect, vi } from 'vitest';
-import { replaysTogether } from '../../../../tools/tla-replay.js';
+import { distinct, replaysTogether } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/queue-placement.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
 import { GIT_SHARE, git, originAndCi, publishRaw } from './mainline-fixture.js';
@@ -143,7 +144,7 @@ replaysTogether('refuses a queue shard missing the record that priced its placem
         expect(result.stderr).toContain('shard 2/2 by file count: 2 of 4 files');
         expect(result).not.toHaveProperty('code');
       }
-      observed.push({ admitted: new Set(admitted), placement: { ran: new Set(ran), refused } });
+      observed.push({ admitted: distinct(admitted), placement: { ran: distinct(ran), refused } });
     }
     return observed;
   } finally {

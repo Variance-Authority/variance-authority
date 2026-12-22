@@ -26,6 +26,7 @@ export const vitest = (root: string, ...argv: string[]) => promisify(execFile)(
   { cwd: root, env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: testCoverageFile(root) } },
 );
 
+/** A committed checkout of `files` beside the repository's modules, with a vitest config that records the source. */
 export const checkout = (files: Readonly<Record<string, string>>): Promise<string> =>
   committedCheckout('variance-covering-overwritten-', {
     'package.json': '{ "name": "overwritten-fixture", "private": true, "type": "module" }\n',

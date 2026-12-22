@@ -1,27 +1,6 @@
 [
   {
     "question": {
-      "scenario": "matched"
-    },
-    "answers": {
-      "admitted": [
-        "c",
-        "d",
-        "a",
-        "b"
-      ],
-      "placement": {
-        "ran": [
-          "c",
-          "d",
-          "b"
-        ],
-        "refused": false
-      }
-    }
-  },
-  {
-    "question": {
       "scenario": "absent"
     },
     "answers": {
@@ -54,6 +33,27 @@
       "placement": {
         "ran": [],
         "refused": true
+      }
+    }
+  },
+  {
+    "question": {
+      "scenario": "matched"
+    },
+    "answers": {
+      "admitted": [
+        "c",
+        "d",
+        "a",
+        "b"
+      ],
+      "placement": {
+        "ran": [
+          "c",
+          "d",
+          "b"
+        ],
+        "refused": false
       }
     }
   },

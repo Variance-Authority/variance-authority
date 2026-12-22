@@ -2,6 +2,29 @@
   {
     "question": {
       "differentCoordinate": "",
+      "plannerReads": false,
+      "scenario": "planner-misses-ref",
+      "secondHasReading": true,
+      "secondReads": true
+    },
+    "answers": {
+      "admitted": [
+        "other",
+        "total",
+        "extra"
+      ],
+      "first": [
+        "other",
+        "extra"
+      ],
+      "second": [
+        "total"
+      ]
+    }
+  },
+  {
+    "question": {
+      "differentCoordinate": "",
       "plannerReads": true,
       "scenario": "consumer-misses-reading",
       "secondHasReading": false,
@@ -134,29 +157,6 @@
         "other"
       ],
       "second": []
-    }
-  },
-  {
-    "question": {
-      "differentCoordinate": "",
-      "plannerReads": false,
-      "scenario": "planner-misses-ref",
-      "secondHasReading": true,
-      "secondReads": true
-    },
-    "answers": {
-      "admitted": [
-        "other",
-        "total",
-        "extra"
-      ],
-      "first": [
-        "other",
-        "extra"
-      ],
-      "second": [
-        "total"
-      ]
     }
   }
 ]

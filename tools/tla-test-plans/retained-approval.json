@@ -15,7 +15,6 @@
       "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS Accounted Export"],
       "cases": {
         "file": "packages/tribunal/src/retained-approval.cases.json",
-        "answers": ["expected"],
         "count": 2
       }
     },

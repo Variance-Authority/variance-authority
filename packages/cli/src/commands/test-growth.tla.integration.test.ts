@@ -1,11 +1,12 @@
 // compass: variance-authority.reach
 /// <depends path="../bin.ts" />
+/// <depends path="../../../sense/src/test-selection/vitest.ts" />
 import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'vitest';
-import { replays } from '../../../../tools/tla-replay.js';
+import { distinct, replays } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/test-growth.cases.json' with { type: 'json' };
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import type { Covering } from './covering.js';
@@ -60,7 +61,10 @@ export default withTestSelection({ test: { include: ['src/*.test.ts'] } });\n`,
   };
   const covering = (...where: string[]): Covering =>
     JSON.parse(variance('covering', '--file', source, ...where, '--format', 'json')) as Covering;
-  const names = (answer: Covering) => new Set(answer.tests?.map(({ name }) => name));
+  const names = ({ tests }: Covering) => {
+    if (tests === undefined) throw new Error('covering named no list of tests');
+    return distinct(tests.map(({ name }) => name));
+  };
 
   const reached = () => {
     const answer = covering('--function', 'admit');
@@ -100,14 +104,14 @@ export default withTestSelection({ test: { include: ['src/*.test.ts'] } });\n`,
     const challenged = record();
     expect(challenged.count).toBe(3);
     expect(challenged.end(existing)).toBe(beforeGrowth.end);
-    const added = new Set(grown.map((one) => ({ ...one, end: challenged.end(one.name) })));
+    const added = distinct(grown.map((one) => ({ ...one, end: challenged.end(one.name) })));
     for (const { name } of grown) expect(challenged.failure(name)).toMatch(/expected true to be false/i);
 
     await writeFile(join(root, source), original);
     const restored = record();
     expect(restored.count).toBe(3);
     expect(restored.end(existing)).toBe(baseline.end);
-    const tests = new Set(grown.map(({ name }) => ({ name, end: restored.end(name) })));
+    const tests = distinct(grown.map(({ name }) => ({ name, end: restored.end(name) })));
     return {
       added, baseline, beforeChangedRun: names(beforeChangedRun), beforeGrowth, restored: { reached: reached(), tests },
     };

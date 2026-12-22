@@ -49,7 +49,6 @@ const ask = async (root: string, ...argv: string[]): Promise<{ readonly answer: 
   return { answer, text: formatCovering(answer, 'text', Date.now()) };
 };
 
-/** A committed checkout of `files` beside the repository's modules, with a vitest config that records the source. */
 it('accounts for the same older module load when asked by file and by line', async () => {
   const before = `export function before(): number {
   return 3;

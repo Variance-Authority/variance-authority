@@ -18,7 +18,6 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-install-graph.cases.json",
-        "answers": ["decision", "admits"],
         "count": 6
       }
     },

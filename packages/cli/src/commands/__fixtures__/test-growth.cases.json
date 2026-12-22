@@ -1,6 +1,8 @@
 [
   {
-    "question": {},
+    "question": {
+      "scenario": "a changed decision the recorded case reached"
+    },
     "answers": {
       "added": [
         {

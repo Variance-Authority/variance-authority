@@ -19,7 +19,6 @@
       ],
       "cases": {
         "file": "packages/observe/src/visual-evidence.cases.json",
-        "answers": ["verdict", "signals"],
         "count": 1
       }
     },

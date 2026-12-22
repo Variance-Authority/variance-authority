@@ -12,12 +12,12 @@ import { sourceCut, writeTestCoverage, type TestCoverage } from '@variance-autho
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { withIndexLock } from '@variance-authority/sense/record-upkeep';
 import { afterEach, expect, onTestFinished, vi } from 'vitest';
-import { replays } from '../../../../tools/tla-replay.js';
+import { distinct, replays } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/carry-top-up.cases.json' with { type: 'json' };
 import { keepPushed, takePushed, takenLines } from './carry-pushed.js';
 import { GIT_SHARE, originAndCi, publishRaw } from './mainline-fixture.js';
 import { git } from './milestone-pin.fixture.js';
-import { selectSuite } from './select-command.js';
+import { selectOutput, selectSuite } from './select-command.js';
 import { suiteBase } from './suite-base.js';
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/TopUp.tla */
@@ -49,7 +49,7 @@ afterEach(() => {
 });
 
 function inModel(files: readonly string[]): ReadonlySet<string> {
-  return new Set(files.map((file) => modelNames.get(file) ?? file));
+  return distinct(files.map((file) => modelNames.get(file) ?? file));
 }
 
 function useCache(name: string) {
@@ -181,6 +181,9 @@ replays('takes a divergent last-push record with $cuts', cases, async ({ cuts })
     expect(takenLines(taken)).toContain(`unit moved to mainline ${newest.slice(0, 12)}, keeping 3 and dropping 1 of the last push's test files (1 ran before the new mainline record).`);
   }
   expect(result.reading.incomplete ?? []).toEqual(incomplete);
+
+  const printed = (await selectOutput({ cwd: next, ...SUITE, format: 'plain' })).out.trim().split('\n');
+  expect(printed.toSorted(codeUnitOrder)).toEqual([...result.skip].sort(codeUnitOrder));
 
   if (!overlap && !shallow) {
     useCache('main-cache');

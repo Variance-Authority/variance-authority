@@ -2,6 +2,18 @@
   {
     "question": {
       "event": "pull_request",
+      "restored": "mainline"
+    },
+    "answers": {
+      "files": [
+        "affected"
+      ],
+      "outcome": "selected"
+    }
+  },
+  {
+    "question": {
+      "event": "pull_request",
       "restored": "none"
     },
     "answers": {
@@ -10,18 +22,6 @@
         "other"
       ],
       "outcome": "full"
-    }
-  },
-  {
-    "question": {
-      "event": "pull_request",
-      "restored": "mainline"
-    },
-    "answers": {
-      "files": [
-        "affected"
-      ],
-      "outcome": "selected"
     }
   },
   {

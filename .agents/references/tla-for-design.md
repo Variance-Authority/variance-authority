@@ -24,8 +24,10 @@ name says so: `*.tla.test.ts` in the unit suite, `*.tla.integration.test.ts` in
 the integration suite. It declares its tests with `replays` from
 [tools/tla-replay.ts](../../tools/tla-replay.ts), which hands the body the
 question of each case and compares everything the model answered with what the
-body observed. The body never sees the answers, so it cannot forget one. Where
-the model answers with a set, return a `Set`. When several cases are moments of
+body observed. The body is not handed the answers, so it cannot forget to
+compare one. Where the model answers with a set, return a `Set`,
+made with `distinct`; a sequence
+stays an array, because its order is part of the answer. When several cases are moments of
 one costly history, `replaysTogether` asks them all in one test. A fact outside
 the model stays an assertion in the body.
 
@@ -77,10 +79,15 @@ It runs no replay: a replay is an ordinary test, so the recording chooses it whe
 a change reaches the code or the case file it read, and the full suite runs them
 all. A replay added for a new boundary needs no wiring beyond its plan.
 
-A plan lists under `answers` the fields of a case its model decides; the rest is
-the question the model was asked. Two things are left to review: a body that
-derives an observation from the question instead of the code, and a model that is
-wrong in the same way as the code.
+A model exports each case as `[question |-> [...], answers |-> [...]]`, and the
+verifier refuses any other shape, so a field added to a model is compared or is
+named as part of the question. Four things are left to review: a body that takes
+an observation from the question or from the case file instead of the code, a
+decision filed under `question`, a `Set` returned where the order matters, and a
+model that is wrong in the same way as the code.
+
+A replay that starts a program or reads a file it does not import names it with
+`/// <depends path="…" />`, or the recording cannot choose the replay for it.
 
 After a deliberate contract change, regenerate the affected witnesses in the
 same shell, inspect the fixture diff, then verify and replay again.

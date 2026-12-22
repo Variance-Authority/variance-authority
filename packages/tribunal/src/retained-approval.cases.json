@@ -4,14 +4,14 @@
       "approvedSubject": "story:todos--populated",
       "build": "ci-1001",
       "buildScale": 1,
-      "expire": true,
-      "name": "after expiry",
+      "expire": false,
+      "name": "after reopen",
       "otherSubject": "story:toolbar",
       "paintedScale": 2
     },
     "answers": {
       "expected": {
-        "buildPresent": false,
+        "buildPresent": true,
         "buildRenderer": "incomparable",
         "otherDecision": "absent",
         "painted": "comparable"
@@ -23,14 +23,14 @@
       "approvedSubject": "story:todos--populated",
       "build": "ci-1001",
       "buildScale": 1,
-      "expire": false,
-      "name": "after reopen",
+      "expire": true,
+      "name": "after expiry",
       "otherSubject": "story:toolbar",
       "paintedScale": 2
     },
     "answers": {
       "expected": {
-        "buildPresent": true,
+        "buildPresent": false,
         "buildRenderer": "incomparable",
         "otherDecision": "absent",
         "painted": "comparable"
