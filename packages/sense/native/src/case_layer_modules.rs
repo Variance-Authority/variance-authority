@@ -100,14 +100,12 @@ impl Layer<'_> {
 
     /// The cases the held `module` holds at `regions`, called or overwritten, in one set.
     fn held_cases(&mut self, module: &ShardModule, regions: impl Iterator<Item = usize>) -> Result<u32, String> {
-        let mut held = EMPTY;
+        let mut held = Vec::new();
         for from in regions {
-            let ran = self.sets.translate(&mut self.from_held, module.called[from])?;
-            let was = self.held_over(module, from)?;
-            let both = self.sets.union(ran, was);
-            held = self.sets.union(held, both);
+            held.push(self.sets.translate(&mut self.from_held, module.called[from])?);
+            held.push(self.held_over(module, from)?);
         }
-        Ok(held)
+        Ok(self.sets.union_all(held))
     }
 
     /// `recorded`'s regions, each with the cases its own sets name, translated
@@ -125,15 +123,13 @@ impl Layer<'_> {
     pub(crate) fn laid_on(&mut self, recorded: &Recorded<'_>, mut own: Option<&mut Source<'_>>, held: Option<&Over<'_>>, at: u32, run_module: u32) -> Result<Laid, String> {
         let count = recorded.blocks.len();
         let mut unread = EMPTY;
-        let mut displaced: FxHashMap<usize, u32> = FxHashMap::default();
+        let mut displaced: FxHashMap<usize, Vec<usize>> = FxHashMap::default();
         if let Some(over) = held {
             if over.pairing.unread {
                 unread = self.held_cases(over.module, 0..over.module.called.len())?;
             }
             for (from, to) in &over.pairing.displaced {
-                let cases = self.held_cases(over.module, std::iter::once(*from))?;
-                let both = self.sets.union(displaced.get(to).copied().unwrap_or(EMPTY), cases);
-                displaced.insert(*to, both);
+                displaced.entry(*to).or_default().push(*from);
             }
         }
         let (mut called, mut loaded, mut overwritten) = (Vec::with_capacity(count), Vec::with_capacity(count), Vec::with_capacity(count));
@@ -161,9 +157,11 @@ impl Layer<'_> {
                 Some(over) if other >= 0 => self.held_cases(over.module, std::iter::once(other as usize))?,
                 _ => EMPTY,
             };
-            let either = self.sets.union(landed_over, overwrote);
-            let either = self.sets.union(either, displaced.get(&block).copied().unwrap_or(EMPTY));
-            let unknown = self.sets.union(unread, either);
+            let fallen = match (held, displaced.remove(&block)) {
+                (Some(over), Some(from)) => self.held_cases(over.module, from.into_iter())?,
+                _ => EMPTY,
+            };
+            let unknown = self.sets.union_all([unread, landed_over, overwrote, fallen]);
             let own_over = match (own.as_deref_mut(), recorded.overwritten.get(block)) {
                 (Some(source), Some(set)) => self.sets.translate(source, *set)?,
                 _ => EMPTY,

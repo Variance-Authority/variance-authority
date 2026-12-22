@@ -205,3 +205,33 @@ fn asks_an_edit_only_of_a_module_both_indexes_hold() {
     layer(None, &fresh, &files, None, false).unwrap();
     assert!(asked.borrow().is_empty());
 }
+
+#[test]
+fn folds_many_removed_regions_onto_one_and_keeps_no_set_of_only_some_of_their_cases() {
+    const REMOVED: u32 = 300;
+    let block = |kind: &str, at: u32, end: u32| Block { kind: kind.to_owned(), name: format!("f{at}"), path: format!("f{at}"), start_line: at, end_line: end, source: true };
+    let cut = |blocks: Vec<Block>, tests: &[Test], called: Vec<Vec<u32>>| {
+        let mut sets = SetPool::new(tests.len());
+        let called: Vec<u32> = called.iter().map(|members| sets.intern(members)).collect();
+        let module = Module { id: "m.ts".to_owned(), file: "m.ts".to_owned(), blocks, owners: None };
+        let encoded = [EncodedModule { module: &module, called: &called, loaded: &vec![false; called.len()], overwritten: &[] }];
+        journey_format::encode(tests, &CaseExtras::default(), &encoded, &mut sets, None).unwrap()
+    };
+    let tests: Vec<Test> = (0..REMOVED).map(|at| case("a.test.ts", &format!("case {at}"))).collect();
+    let held = cut(
+        std::iter::once(block("module", 1, REMOVED + 2)).chain((2..REMOVED + 2).map(|line| block("function", line, line))).collect(),
+        &tests,
+        std::iter::once(vec![]).chain((0..REMOVED).map(|at| vec![at])).collect(),
+    );
+    let fresh = cut(vec![block("module", 1, 2)], &[case("b.test.ts", "one")], vec![vec![0]]);
+    let mut files = ran(&["b.test.ts"], &["a.test.ts", "b.test.ts"]);
+    let edit = |_: &str| Ok(Some(Edit { hunks: vec![Hunk { old_start: 2, old_count: i64::from(REMOVED), new_start: 1, new_count: 0 }], reading: Some("bodies".to_owned()) }));
+    files.edits = Edits::Asked(&edit);
+
+    let shard = read_held(&layer(Some(&held), &fresh, &files, None, false).unwrap().merged).unwrap().unwrap().0;
+
+    let marked = crossing_sets::set_slice(&shard.set_bytes, &shard.set_offsets, shard.modules[0].overwritten[0]).unwrap();
+    assert_eq!(crossing_sets::decode_set(marked, shard.tests.len()).unwrap().len(), REMOVED as usize);
+    // Each case's own set, the whole, the empty one and the run's; not one per region joined.
+    assert!(shard.set_offsets.len() <= REMOVED as usize + 5, "{} sets", shard.set_offsets.len());
+}

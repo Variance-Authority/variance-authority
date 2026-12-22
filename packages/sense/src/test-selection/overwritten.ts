@@ -49,17 +49,20 @@ function flaggedIn(blocks: readonly ExecutionBlock[]): readonly number[] {
 }
 
 /**
- * The ids of every case flagged on some region of a module, also one that
+ * By id, every case flagged on some region of a module, also one that
  * called into another of its regions: none has run since the module's code
  * changed. A comparison reads the flag for the whole module, because the
  * region a case left can be one the record had no place to flag: the edit
  * renumbered it, or deleted and rewrote it. A case that ran again is flagged
  * nowhere in the module.
  */
-export function markedIn(index: ExecutionIndex, module: ExecutionModule | undefined): Set<string> {
-  const marked = new Set<string>();
+export function markedIn(index: ExecutionIndex, module: ExecutionModule | undefined): Map<string, ExecutionTest> {
+  const marked = new Map<string, ExecutionTest>();
   for (const block of module?.blocks ?? []) {
-    for (const crossing of block.crossings) if (crossing.overwritten === true) marked.add(index.tests[crossing.test]!.id);
+    for (const crossing of block.crossings) {
+      const test = index.tests[crossing.test]!;
+      if (crossing.overwritten === true) marked.set(test.id, test);
+    }
   }
   return marked;
 }

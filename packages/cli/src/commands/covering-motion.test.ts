@@ -380,6 +380,21 @@ describe('what a change moved against the base', () => {
     ]);
   });
 
+  it('names the case that may still run an unmeasured region, beside the ones the base knew of', () => {
+    const region = { file: 'src/total.ts', kind: 'function', name: 'apply', startLine: 1, endLine: 20 };
+    const named = (name: string) => ({ id: `b.test.ts > ${name}`, file: 'b.test.ts', name, stopped: false });
+    const moved = {
+      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [],
+      unmeasured: [{ ...region, before: [named('two')], now: [], unknown: [named('one')] }],
+    };
+
+    const said = motionText({ base: { from: 'base.json', kind: 'record' }, moved });
+
+    expect(said).toContain('Not measured, 1 region with a case that has not run since code in that file changed:');
+    expect(said.at(-1)).toMatch(/^  src\/total\.ts 1-20 .* — was .*two.*, maybe .*one/u);
+    expect(said.join('\n')).not.toContain('at the base');
+  });
+
   it('leaves out what the base branch changed after the base was recorded, and names it', async () => {
     const { root, first } = await checkout();
     await writeFile(join(root, 'src/other.ts'), 'export const other = 2;\n');

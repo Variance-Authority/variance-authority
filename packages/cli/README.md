@@ -1132,6 +1132,11 @@ run again and stopped entering it, also when the run left out other cases of the
 test file. The mark counts for the whole source file: a case marked anywhere in
 the file is not known to walk any region of it until it runs again.
 
+The same holds for a case that neither record is sure of: when the base already
+marked it on the region, or the record marks it there now, the region is not lost
+while that case has not run. The answer names it after *maybe*, beside the cases
+the base knew of.
+
 A region walked now is not gained when the base knows no case of it, but marks
 one that may have walked it. The answer lists it as not measured at the base,
 with that case.
@@ -1580,7 +1585,7 @@ coverage at 7556a03a against each suite's base — 4,812 regions (4,790 at the b
 Each part is signed by what it does to the count. `newly run` and `no longer
 run` are regions whose cases changed, the `gained` and `lost` of
 [What a change moved](#what-a-change-moved); `no longer run after a case
-stopped` is its `hidden`. `unmeasured` regions had a case that has
+stopped` is its `hidden`. `unmeasured` regions had, or may have had, a case that has
 not run since the code of that file changed, so they are not counted as no longer
 run. `run now, and not known to have run before` counts the regions the base
 marks such a case for, so they are not counted as newly run. `added regions` and `removed regions` are regions

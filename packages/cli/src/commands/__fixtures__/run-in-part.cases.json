@@ -1,9 +1,10 @@
 [
   {
     "answer": {
-      "discounts": "enters",
-      "refunds": "enters"
+      "applyDiscount": "kept",
+      "refund": "kept"
     },
+    "base": 0,
     "history": [
       {
         "committed": true,
@@ -14,9 +15,29 @@
   },
   {
     "answer": {
-      "discounts": "enters",
-      "refunds": "unknown"
+      "applyDiscount": "kept",
+      "refund": "thinned"
     },
+    "base": 1,
+    "history": [
+      {
+        "committed": true,
+        "edited": "none",
+        "run": "partBoth"
+      },
+      {
+        "committed": true,
+        "edited": "none",
+        "run": "part"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "applyDiscount": "kept",
+      "refund": "unknown"
+    },
+    "base": 0,
     "history": [
       {
         "committed": true,
@@ -32,9 +53,29 @@
   },
   {
     "answer": {
-      "discounts": "stopped",
-      "refunds": "stopped"
+      "applyDiscount": "kept",
+      "refund": "unknown"
     },
+    "base": 1,
+    "history": [
+      {
+        "committed": true,
+        "edited": "refund",
+        "run": "partBoth"
+      },
+      {
+        "committed": true,
+        "edited": "none",
+        "run": "part"
+      }
+    ]
+  },
+  {
+    "answer": {
+      "applyDiscount": "lost",
+      "refund": "lost"
+    },
+    "base": 0,
     "history": [
       {
         "committed": true,
@@ -45,9 +86,10 @@
   },
   {
     "answer": {
-      "discounts": "stopped",
-      "refunds": "unknown"
+      "applyDiscount": "lost",
+      "refund": "unknown"
     },
+    "base": 0,
     "history": [
       {
         "committed": true,

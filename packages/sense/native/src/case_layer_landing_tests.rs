@@ -227,3 +227,37 @@ fn a_cut_is_apart_where_a_shared_region_moved_or_no_address_is_shared() {
     assert!(!cut_apart(&[], &lead));
     assert!(!cut_apart(&lead[..1], &lead));
 }
+
+#[test]
+fn places_every_displaced_region_on_the_smallest_one_around_it_whatever_the_overlaps_and_ties() {
+    // Lines from a small range, so regions nest, cross, tie and stand on no line.
+    let mut seed = 7_u32;
+    let mut upto = |most: u32| {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        (seed >> 16) % most
+    };
+    for round in 0..200 {
+        let held: Vec<Block> = (0..40)
+            .map(|_| {
+                let start = upto(12);
+                let end = if start == NO_LINE { NO_LINE } else { start + upto(8) };
+                at(if upto(20) == 0 { "module" } else { "function" }, "f", "f", start, end)
+            })
+            .collect();
+        let placed: FxHashMap<usize, usize> = (0..held.len()).filter(|_| upto(2) == 0).map(|at| (at, at + 100)).collect();
+        let mut expected = Vec::new();
+        for inner in (0..held.len()).filter(|at| !placed.contains_key(at)) {
+            let mut best: Option<usize> = None;
+            for outer in (0..held.len()).filter(|at| placed.contains_key(at)) {
+                let (one, inside) = (&held[outer], &held[inner]);
+                let around = one.kind == "module" || (one.start_line != NO_LINE && one.start_line <= inside.start_line && one.end_line >= inside.end_line);
+                let rank = |at: usize| (held[at].kind == "module", held[at].end_line - held[at].start_line);
+                if around && best.is_none_or(|best| rank(outer) <= rank(best)) {
+                    best = Some(outer);
+                }
+            }
+            expected.extend(best.map(|outer| (inner, outer + 100)));
+        }
+        assert_eq!(around_each(&held, &placed), expected, "round {round}");
+    }
+}

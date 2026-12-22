@@ -8,6 +8,8 @@
 //! numbered their regions alike, and otherwise takes what the region around
 //! it took.
 
+use std::cmp::Reverse;
+
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::journey_record::{Block, NO_OWNER};
@@ -222,25 +224,54 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
     for (at, from) in decided.iter().enumerate().filter(|(_, from)| **from >= 0) {
         placed.entry(*from as usize).or_insert(at);
     }
-    let displaced = (0..held.len())
-        .filter(|at| !placed.contains_key(at))
-        .filter_map(|at| around(held, at, &placed).map(|to| (at, to)))
-        .collect();
+    let displaced = around_each(held, &placed);
     Pairing { lands, inherits, overwrote, displaced, unread: false }
 }
 
-/// Where the smallest region of `held` around the one at `inner` was placed,
-/// among those `placed` names.
-fn around(held: &[Block], inner: usize, placed: &FxHashMap<usize, usize>) -> Option<usize> {
-    let inside = &held[inner];
-    placed
-        .iter()
-        .filter(|(at, _)| {
-            let block = &held[**at];
-            block.kind == "module" || (block.start_line != NO_LINE && block.start_line <= inside.start_line && inside.end_line <= block.end_line)
-        })
-        .min_by_key(|(at, _)| (held[**at].kind == "module", held[**at].end_line - held[**at].start_line, std::cmp::Reverse(**at)))
-        .map(|(_, to)| *to)
+/// Each held region `placed` does not name, ascending, with where the smallest
+/// region of `held` around it was placed, among those it does name. A module is
+/// around every region, and the last resort; of two regions as long, the later
+/// is the inner one.
+///
+/// One pass by ascending start: the regions that start at or before the one
+/// asked about are in `least`, a Fenwick tree from the furthest end to the
+/// nearest that holds the smallest of each range, so a region costs the
+/// logarithm of the cut and not the cut.
+fn around_each(held: &[Block], placed: &FxHashMap<usize, usize>) -> Vec<(usize, usize)> {
+    const NONE: (u32, Reverse<usize>) = (u32::MAX, Reverse(0));
+    let size = |at: usize| (held[at].end_line - held[at].start_line, Reverse(at));
+    let module = placed.keys().copied().filter(|at| held[*at].kind == "module").min_by_key(|at| size(*at));
+    let by_start = |mut at: Vec<usize>| {
+        at.sort_unstable_by_key(|at| held[*at].start_line);
+        at
+    };
+    let standing = by_start(placed.keys().copied().filter(|at| held[*at].kind != "module" && held[*at].start_line != NO_LINE).collect());
+    let mut ends: Vec<u32> = standing.iter().map(|at| held[*at].end_line).collect();
+    ends.sort_unstable();
+    ends.dedup();
+    // How many ends stand at `line` or after it.
+    let from_last = |line: u32| ends.len() - ends.partition_point(|end| *end < line);
+    let mut least = vec![NONE; ends.len() + 1];
+    let mut next = standing.into_iter().peekable();
+    let mut displaced = Vec::new();
+    for inner in by_start((0..held.len()).filter(|at| !placed.contains_key(at)).collect()) {
+        while let Some(at) = next.next_if(|at| held[*at].start_line <= held[inner].start_line) {
+            let mut slot = from_last(held[at].end_line);
+            while slot < least.len() {
+                least[slot] = least[slot].min(size(at));
+                slot += slot & slot.wrapping_neg();
+            }
+        }
+        let (mut slot, mut nearest) = (from_last(held[inner].end_line), NONE);
+        while slot > 0 {
+            nearest = nearest.min(least[slot]);
+            slot &= slot - 1;
+        }
+        let around = if nearest == NONE { module } else { Some(nearest.1 .0) };
+        displaced.extend(around.map(|around| (inner, placed[&around])));
+    }
+    displaced.sort_unstable();
+    displaced
 }
 
 /// For each recorded region, the held region of the same cut it stands for,

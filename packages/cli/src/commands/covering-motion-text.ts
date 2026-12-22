@@ -90,13 +90,15 @@ export function motionText(
     }
     lines.push(...notListed(mismatched.length - listed, 'row'));
   }
-  const carried = (moved.unmeasured ?? []).filter((region) => region.unknown === undefined);
+  const carried = (moved.unmeasured ?? []).filter((region) => region.before.length > 0);
   if (carried.length > 0) {
     lines.push(`Not measured, ${carried.length} region${carried.length === 1 ? '' : 's'} with a case that has not run since code in that file changed:`);
-    for (const region of carried.slice(0, listed)) lines.push(`  ${place(region)} — was ${named(region.before)}`);
+    for (const region of carried.slice(0, listed)) {
+      lines.push(`  ${place(region)} — was ${named(region.before)}${region.unknown === undefined ? '' : `, maybe ${named(region.unknown)}`}`);
+    }
     lines.push(...notListed(carried.length - listed, 'region'));
   }
-  const unknown = (moved.unmeasured ?? []).filter((region) => region.unknown !== undefined);
+  const unknown = (moved.unmeasured ?? []).filter((region) => region.before.length === 0);
   if (unknown.length > 0) {
     lines.push(`Not measured at the base, ${unknown.length} region${unknown.length === 1 ? '' : 's'} with a case that had not run since code in that file changed:`);
     for (const region of unknown.slice(0, listed)) {

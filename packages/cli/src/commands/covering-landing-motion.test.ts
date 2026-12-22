@@ -168,10 +168,10 @@ describe('the before layer of a landing', () => {
 
   /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/RunInPart.tla */
   describe('of a run that left out a case of its test file', () => {
-    const REGION = { discounts: 'applyDiscount', refunds: 'refund' } as const;
     const RUNS = {
       whole: { entered: { discounts: ['applyDiscount'], refunds: ['refund'] }, finished: true },
       part: { entered: { discounts: ['applyDiscount'] }, finished: false },
+      partBoth: { entered: { discounts: ['applyDiscount', 'refund'] }, finished: false },
       partStopped: { entered: { discounts: [] }, finished: false },
       shorter: { entered: { discounts: [] }, finished: true },
     } as const;
@@ -217,8 +217,8 @@ describe('the before layer of a landing', () => {
     it.each(plan.map((journey) => ({
       ...journey,
       journey,
-      told: journey.history.map(({ edited, committed, run }) => `${edited === 'none' ? '' : `edit ${edited}, `}${committed ? 'commit, ' : ''}${run}`).join(', then '),
-    })))('says what the record knows of each case after: $told', async ({ journey, history, answer }) => {
+      told: journey.history.map(({ edited, committed, run }, at) => `${edited === 'none' ? '' : `edit ${edited}, `}${committed ? 'commit, ' : ''}${run}${journey.base === at + 1 ? ' (the base)' : ''}`).join(', then '),
+    })))('says what the two records know of each function after: $told', async ({ journey, history, answer, base: from }) => {
       replaying(journey);
       const { root } = await checkout();
       const edits: Record<string, number> = {};
@@ -229,10 +229,9 @@ describe('the before layer of a landing', () => {
         git(root, ['commit', '--quiet', '--allow-empty', '-m', 'step']);
         return git(root, ['rev-parse', 'HEAD']);
       };
-      const base = await commit();
-      let head = base;
-      const whole = await land(root, {}, runOf('whole'), base, over);
-      let last = whole;
+      let head = await commit();
+      let last = await land(root, {}, runOf('whole'), head, over);
+      const landed = [{ commit: head, execution: last.execution }];
       for (const { edited, committed, run } of history) {
         const before = { text: over, commit: head };
         if (edited !== 'none') edits[edited] = (edits[edited] ?? 0) + 1;
@@ -240,12 +239,19 @@ describe('the before layer of a landing', () => {
         await writeFile(join(root, 'src/total.ts'), over);
         if (committed) head = await commit();
         last = await land(root, last.sections, runOf(run as keyof typeof RUNS), head, over, before);
+        landed.push({ commit: head, execution: last.execution });
       }
 
-      const regionsOf = (outcome: string) => (['discounts', 'refunds'] as const).filter((name) => answer[name] === outcome).map((name) => REGION[name]);
-      const stopped = regionsOf('stopped');
-      const expected = { lost: stopped.map((name) => `${name} lost`), left: stopped, unmeasured: regionsOf('unknown') };
-      expect(said(await motionAgainst(last.execution, whole.execution, { since: base, mergeBase: base }, root))).toEqual(expected);
+      const outcomes = (['applyDiscount', 'refund'] as const).map((name) => ({ name, outcome: answer[name] }));
+      const fewer = outcomes.filter(({ outcome }) => outcome === 'lost' || outcome === 'thinned');
+      const expected = {
+        lost: fewer.map(({ name, outcome }) => `${name} ${outcome}`),
+        // A thinned region is still run by a case of the one test file there is.
+        left: fewer.filter(({ outcome }) => outcome === 'lost').map(({ name }) => name),
+        unmeasured: outcomes.filter(({ outcome }) => outcome === 'unknown').map(({ name }) => name),
+      };
+      const base = landed[from]!;
+      expect(said(await motionAgainst(last.execution, base.execution, { since: base.commit, mergeBase: base.commit }, root))).toEqual(expected);
       if (history.length > 1) return;
       // After one run the layer it replaced is the base, so every reader of that layer answers alike.
       const full = decodeExecutionIndex(last.sections.index!);
