@@ -41,7 +41,7 @@ fn charges_and_places_as_a_scan_of_the_regions_does() {
         for spans in ranges.iter().flat_map(|one| ranges.iter().flat_map(|two| ranges.iter().map(|three| [*one, *two, *three]))) {
             let mut regions: Vec<_> = spans.iter().zip(kinds).map(|((start, end), (kind, source))| (kind, *start, *end, source)).collect();
             regions.insert(1, ("function", no_line, no_line, true));
-            let layout = RegionLayout::of(regions.iter().map(|(kind, start, end, source)| LaidRegion::new(kind, *start, *end, *source)).collect());
+            let layout = RegionLayout::of(&regions.iter().map(|(kind, start, end, source)| LaidRegion::new(kind, *start, *end, *source)).collect::<Vec<_>>());
             for (first, last) in &ranges {
                 let (mut rows, mut held) = (Vec::new(), true);
                 for line in *first..=*last {
@@ -67,7 +67,7 @@ fn charges_and_places_as_a_scan_of_the_regions_does() {
 fn regions_nested_in_one_another_are_not_charged_to_every_line() {
     let guards = 2_000;
     let regions = (0..guards).map(|guard| LaidRegion::new("continuation", guard + 1, guards, true));
-    let layout = RegionLayout::of(regions.collect());
+    let layout = RegionLayout::of(&regions.collect::<Vec<_>>());
 
     assert_eq!(layout.charge_line(guards / 2), vec![guards as usize / 2 - 1]);
     assert!(layout.charged.len() <= 2 * guards as usize, "{} rows for {guards} regions", layout.charged.len());
@@ -81,10 +81,10 @@ fn awaits_of_one_line_are_asked_about_once() {
     regions.extend((0..2_000).map(|_| LaidRegion::new("resume", 5, 5, true)));
 
     let mut open = Open::default();
-    (0..regions.len()).for_each(|row| open.enter(row, &regions));
+    (0..regions.len()).for_each(|row| open.enter(row, &regions, false));
     assert_eq!(open.resumes.len(), 1);
 
-    let layout = RegionLayout::of(regions);
+    let layout = RegionLayout::of(&regions);
     assert_eq!(layout.charge_line(3), vec![0]);
     assert_eq!(layout.charge_line(5), (0..=2_000).collect::<Vec<_>>());
 }
@@ -93,7 +93,7 @@ fn awaits_of_one_line_are_asked_about_once() {
 /// stops it; asked alone, the line charges nothing.
 #[test]
 fn a_line_without_source_stops_a_range() {
-    let layout = RegionLayout::of(vec![
+    let layout = RegionLayout::of(&[
         LaidRegion::new("module", 1, 4, true),
         LaidRegion::new("branch", 5, 5, false),
         LaidRegion::new("function", 6, 8, true),
@@ -109,7 +109,7 @@ fn a_line_without_source_stops_a_range() {
 /// A region written with its end before its start holds its first line.
 #[test]
 fn a_region_that_ends_above_its_start_holds_its_first_line() {
-    let layout = RegionLayout::of(vec![LaidRegion::new("branch", 5, 4, true)]);
+    let layout = RegionLayout::of(&[LaidRegion::new("branch", 5, 4, true)]);
 
     assert_eq!(layout.charge_line(5), vec![0]);
     assert!(layout.charge_line(4).is_empty());
@@ -118,11 +118,11 @@ fn a_region_that_ends_above_its_start_holds_its_first_line() {
 /// Regions a line meets nowhere: before the first, between two, and past the last.
 #[test]
 fn a_line_outside_every_region_is_not_held() {
-    let layout = RegionLayout::of(vec![LaidRegion::new("function", 2, 3, true), LaidRegion::new("function", 6, 6, true)]);
+    let layout = RegionLayout::of(&[LaidRegion::new("function", 2, 3, true), LaidRegion::new("function", 6, 6, true)]);
 
     for line in [1, 4, 5, 7] {
         let charged = layout.charge_range(line, line);
         assert_eq!((charged.rows, charged.held), (vec![], false), "line {line}");
     }
-    assert!(!RegionLayout::of(vec![]).charge_range(1, 1).held);
+    assert!(!RegionLayout::of(&[]).charge_range(1, 1).held);
 }
