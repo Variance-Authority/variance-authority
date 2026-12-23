@@ -18,18 +18,11 @@ import { LAYOUT } from './record-layout.js';
 export const MODEL = LAYOUT.coverage.model;
 
 /**
- * The byte layout's version, which moves when the model does not. Every added
- * section moves it: a reader that finds a section missing fails where it
- * addresses it, so an older file would read as corrupt rather than as old. Runs
- * stored as zstd, the sections of what loaded a region, and the pooled sets of
- * tests each moved it and left the layout before unreadable.
+ * The byte layout's version. Every added section moves it, or an older file
+ * would read as corrupt rather than as old.
  *
- * A section whose absence is a fact nobody reported keeps the layout before it
- * readable, opened with that fact absent: `tests.duration` (the JVM agent still
- * writes that layout), the cases of spec 0094 (a record that kept none),
- * `tests.phases` (a runner that reported none), `modules.blob` (rows that name
- * no text by its git blob, so which text they ran is not known), and
- * `tests.watch` (nobody watched what the tests started).
+ * Where a missing section means only that nobody reported the fact, the layout
+ * before it stays readable, opened with that fact absent: the versions below.
  */
 export const FORMAT = LAYOUT.coverage.format;
 

@@ -1,9 +1,10 @@
+// compass: variance-authority.acquisition.suite-observation
 /**
  * The Node programs one test file starts, seen from the process it runs in.
  *
  * Nothing follows a started process, so the record holds that one was started:
  * by which module, and which program. A runner installs the watch before it
- * loads a test file and takes what it saw as it writes the file's journal.
+ * loads a test file and hands over what it saw as it writes the file's journal.
  *
  * `spawn`, `execFile`, `exec` and `fork` all pass `ChildProcess.prototype.spawn`;
  * the three synchronous ones are wrapped where the module exports them.
@@ -25,8 +26,8 @@ import type { StartedProgram } from './started-programs.js';
 interface Start {
   readonly stack: readonly string[];
   readonly program: string | null;
-  /** The process, until it has ended. */
-  readonly child?: { readonly pid?: number | undefined; readonly exitCode: number | null; readonly signalCode: string | null };
+  /** The processes it made that may still be running. */
+  readonly children: Set<childProcess.ChildProcess>;
 }
 
 /** What a start's options may hold, of what the watch reads. */
@@ -37,14 +38,22 @@ interface Options {
 }
 
 /**
- * Who is watching. A process can hold two: `file` is a runner's, over the test
- * file it loads, and `worker` a Playwright worker's, over every spec it runs.
+ * Who is watching: `worker` a Playwright worker, over every spec it runs, and
+ * any other the run directory of a runner, over the test file it loads. A test
+ * file may itself record a run, so one process can hold several.
  */
-type Watcher = 'file' | 'worker';
+type Watcher = string;
+
+/** What one watcher saw since it last asked. */
+interface Watch {
+  readonly starts: Map<string, Start>;
+  /** Called after each start once the file was handed over: a hook of the test file may run after the recorder's. */
+  late?: () => void;
+}
 
 /** What the wrappers write to, and how they come off. */
 interface Open {
-  readonly starts: Map<Watcher, Map<string, Start>>;
+  readonly watches: Map<Watcher, Watch>;
   close(): void;
 }
 
@@ -60,17 +69,22 @@ const SYNCHRONOUS = ['spawnSync', 'execFileSync', 'execSync'] as const;
 /** Deep enough that a start made well inside a package still shows the repository module that asked for it. */
 const STACK_FRAMES = 200;
 
-/**
- * Watch what this process starts from here, until {@link take}. A file whose
- * tests were all skipped never takes its own, so what it left is dropped here.
- */
+/** Watch what this process starts from here. The watch over the run's file before this one ends. */
 function install(watcher: Watcher): void {
+  end(watcher);
   const open = host[OPEN] ??= wrapStarts();
-  open.starts.set(watcher, new Map());
+  open.watches.set(watcher, { starts: new Map() });
+}
+
+/** The last watch to end takes the wrappers off: Jest tears down the realm they were made in. */
+function end(watcher: Watcher): void {
+  const open = host[OPEN];
+  open?.watches.delete(watcher);
+  if (open?.watches.size === 0) open.close();
 }
 
 function wrapStarts(): Open {
-  const starts: Open['starts'] = new Map();
+  const watches: Open['watches'] = new Map();
   const restores = [
     wrapped(childProcess.ChildProcess.prototype as unknown as Record<'spawn', Starter>, 'spawn', (options) => {
       const { file, args, envPairs, cwd } = options as { file: string; args?: readonly string[]; envPairs?: readonly string[]; cwd?: string };
@@ -86,7 +100,7 @@ function wrapStarts(): Open {
   ];
   nodeModule.syncBuiltinESMExports();
   return {
-    starts,
+    watches,
     close() {
       delete host[OPEN];
       for (const restore of restores) restore();
@@ -115,39 +129,42 @@ function note(from: Starter, owner: unknown, read: () => [string, readonly strin
   }
   if (programs.length === 0) return;
   const stack = filesUnder(from);
-  for (const program of programs) {
-    const child = owner instanceof childProcess.ChildProcess ? { child: owner } : {};
-    for (const held of open.starts.values()) held.set(JSON.stringify([stack, program]), { stack, program, ...child });
+  for (const { starts, late } of open.watches.values()) {
+    for (const program of programs) {
+      const key = JSON.stringify([stack, program]);
+      const start = starts.get(key) ?? { stack, program, children: new Set() };
+      if (owner instanceof childProcess.ChildProcess) start.children.add(owner);
+      starts.set(key, start);
+    }
+    late?.();
   }
 }
 
 /**
- * What was started since the last answer, named against `root`; none where nobody watched.
+ * What was started since the last answer, as one test file made it: the file is
+ * the caller where the stack holds no module of `root`. None where nobody watched.
  *
  * A process still running is answered again next time: a worker's next spec may
  * be the one that asks it something.
  */
-function drain(watcher: Watcher, root: string, testFile: string): StartedProgram[] | undefined {
-  const starts = host[OPEN]?.starts.get(watcher);
+function drain(watcher: Watcher, root: string): ((testFile: string) => StartedProgram[]) | undefined {
+  const starts = host[OPEN]?.watches.get(watcher)?.starts;
   if (starts === undefined) return undefined;
-  const real = realPath(root);
-  const own = inside(real, realPath(testFile)) ?? testFile;
-  const named = [...starts.values()].map(({ stack, program }) => ({
-    caller: stack.flatMap((file) => inside(real, file) ?? []).find((file) => !file.split('/').includes('node_modules')) ?? own,
-    program: program === null ? null : namedFrom(real, program),
-  }));
-  for (const [key, { child }] of starts) {
-    if (child?.pid === undefined || child.exitCode !== null || child.signalCode !== null) starts.delete(key);
+  const seen = [...starts.values()];
+  for (const [key, { children }] of starts) {
+    for (const child of children) if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) children.delete(child);
+    if (children.size === 0) starts.delete(key);
   }
-  return named;
+  return (testFile) => seen.map((start) => namedIn(realPath(root), start, testFile));
 }
 
-/** What {@link drain} answers, and the end of the watch. */
-function take(watcher: Watcher, root: string, testFile: string): StartedProgram[] | undefined {
-  const named = drain(watcher, root, testFile);
-  const open = host[OPEN];
-  if (open?.starts.delete(watcher) === true && open.starts.size === 0) open.close();
-  return named;
+/** A start as a record names it: see `StartedProgram`. */
+function namedIn(root: string, { stack, program }: Start, testFile: string): StartedProgram {
+  const caller = stack.flatMap((file) => inside(root, file) ?? []).find((file) => !file.split('/').includes('node_modules'));
+  return {
+    caller: caller ?? inside(root, realPath(testFile)) ?? testFile,
+    program: program === null ? null : namedFrom(root, program),
+  };
 }
 
 type Starter = (this: unknown, ...given: unknown[]) => unknown;
@@ -177,21 +194,44 @@ function wrapped<Name extends string>(
 
 /** The files on the stack under `from`, nearest first. */
 function filesUnder(from: Starter): string[] {
-  const limit = Error.stackTraceLimit;
-  Error.stackTraceLimit = STACK_FRAMES;
-  const at: { stack?: unknown } = {};
-  Error.captureStackTrace(at, from);
-  // Read as text, which is what a runner maps back to the source it built from.
-  const { stack } = at;
-  Error.stackTraceLimit = limit;
-  const files = String(stack).split('\n').flatMap((line) => {
+  const files = stackUnder(from).split('\n').flatMap((line) => {
     const file = /(?:\(|at )(?:async )?((?:file:\/\/|\/|[A-Za-z]:[\\/]).*?)(?:\?[^:]*)?:\d+:\d+\)?\s*$/.exec(line)?.[1];
     return file === undefined ? [] : [realPath(file.startsWith('file:') ? url.fileURLToPath(file) : file)];
   });
   return [...new Set(files)];
 }
 
-/** A program as a record names it: see `StartedProgram`. */
+/**
+ * The stack as text, which is what a runner maps back to the source it built
+ * from. A test's own `prepareStackTrace` may throw or answer something else;
+ * the stack is then read without it.
+ */
+function stackUnder(from: Starter): string {
+  const { stackTraceLimit, prepareStackTrace } = Error;
+  const read = (): unknown => {
+    const at: { stack?: unknown } = {};
+    Error.captureStackTrace(at, from);
+    return at.stack;
+  };
+  Error.stackTraceLimit = STACK_FRAMES;
+  try {
+    const stack = read();
+    if (typeof stack === 'string') return stack;
+  } catch {
+    // Read again below, as Node writes it.
+  } finally {
+    Error.stackTraceLimit = stackTraceLimit;
+  }
+  Error.stackTraceLimit = STACK_FRAMES;
+  (Error as { prepareStackTrace?: unknown }).prepareStackTrace = undefined;
+  try {
+    return String(read());
+  } finally {
+    Error.stackTraceLimit = stackTraceLimit;
+    Error.prepareStackTrace = prepareStackTrace;
+  }
+}
+
 function namedFrom(root: string, file: string): string | null {
   const spelled = file.split(path.sep).join('/');
   const installed = spelled.lastIndexOf('/node_modules/');
@@ -210,20 +250,33 @@ function startedDirectory(runDirectory: string): string {
   return `${runDirectory}-started`;
 }
 
-/** Take what `testFile` started and write it, an empty list too: a file nobody watched is the one with none. */
+/**
+ * Write what `testFile` started, an empty list too: a file nobody watched is the
+ * one with none. What it starts after this is added as it happens, until the
+ * run's next file is watched or the run was read and its directory removed.
+ */
 function handOver(runDirectory: string, stamp: string, root: string, testFile: string): void {
-  const seen = take('file', root, testFile);
-  if (seen === undefined) return;
+  const watch = host[OPEN]?.watches.get(runDirectory);
+  if (watch === undefined) return;
   const directory = startedDirectory(runDirectory);
-  fs.mkdirSync(directory, { recursive: true });
-  fs.writeFileSync(`${directory}/${stamp}.json`, JSON.stringify({ file: testFile, started: seen }));
+  const written = `${directory}/${stamp}.json`;
+  const write = (): void => {
+    const seen = [...watch.starts.values()].map((start) => namedIn(realPath(root), start, testFile));
+    writeFileSync(written, JSON.stringify({ file: testFile, started: seen }));
+  };
+  mkdirSync(directory, { recursive: true });
+  write();
+  watch.late = () => {
+    if (existsSync(written)) write();
+    else end(runDirectory);
+  };
 }
 
 /** Every start a run wrote, by test file; two projects that ran one file add up. */
 function readStarted(runDirectory: string): ReadonlyMap<string, readonly StartedProgram[]> {
   const directory = startedDirectory(runDirectory);
   const byFile = new Map<string, StartedProgram[]>();
-  for (const entry of fs.existsSync(directory) ? fs.readdirSync(directory) : []) {
+  for (const entry of existsSync(directory) ? fs.readdirSync(directory) : []) {
     const { file, started: seen } = JSON.parse(fs.readFileSync(`${directory}/${entry}`, 'utf8')) as { file: string; started: StartedProgram[] };
     byFile.set(file, [...byFile.get(file) ?? [], ...seen]);
   }
@@ -231,7 +284,7 @@ function readStarted(runDirectory: string): ReadonlyMap<string, readonly Started
 }
 
 // Taken once: a test that replaces one of these must neither answer the watch nor count its calls.
-const { closeSync, openSync, readSync, realpathSync, statSync } = fs;
+const { closeSync, existsSync, mkdirSync, openSync, readSync, realpathSync, statSync, writeFileSync } = fs;
 
 /** A command as `child_process` was handed it. */
 interface Command {
@@ -243,59 +296,103 @@ interface Command {
   readonly path: string;
 }
 
-/** The file Node runs, or null where it runs code no file holds. */
+/** The file Node runs, or null where no file holds the code or the command does not say which. */
 type Program = string | null;
 
 /** Node's options whose value is the next argument, which is no program. */
 const TAKES_A_VALUE = new Set([
   '-r', '--require', '--import', '--loader', '--experimental-loader', '-C', '--conditions', '--env-file',
-  '--env-file-if-exists', '--input-type', '--experimental-default-type', '--title', '--test-name-pattern', '--test-reporter', '--test-reporter-destination', '--test-concurrency',
-  '--watch-path', '--unhandled-rejections', '--icu-data-dir', '--openssl-config', '--diagnostic-dir', '--inspect-port',
+  '--env-file-if-exists', '--input-type', '--title', '--disable-warning', '--unhandled-rejections',
 ]);
 
-/** Node's options that run something other than a file: code on the command line, or a package's script. */
-const INLINE = /^(?:-e|-p|-pe|--eval|--print|--run)(?:=|$)/;
+/** Node's options that take none. One in neither list may take the next argument, so what follows it is not named. */
+const TAKES_NONE = new Set([
+  '--enable-source-maps', '--expose-gc', '--inspect', '--inspect-brk', '--inspect-wait', '--preserve-symlinks', '--preserve-symlinks-main',
+  '--no-warnings', '--no-deprecation', '--trace-warnings', '--trace-deprecation', '--trace-uncaught', '--throw-deprecation', '--pending-deprecation',
+  '--experimental-vm-modules', '--experimental-strip-types', '--no-strip-types', '--experimental-transform-types', '--watch',
+]);
+
+/** Node's options that run something other than one file: code on the command line, a package's script, a set of tests. */
+const INLINE = /^(?:-e|-p|-pe|--eval|--print|--run|--test)(?:=|$)/;
 
 const NODE = /^node(?:js)?(?:\.exe)?$/i;
 
 /** How much of a file is read to tell what runs it: a package manager's shim says it within its first lines. */
 const HEAD_BYTES = 2048;
 
-/** Every Node program `command` starts, in the order it names them; none when it starts no Node. */
+/** What a shell runs itself, and starts nothing for. */
+const BUILT_IN = new Set([
+  ':', '[', '[[', 'cd', 'echo', 'exit', 'export', 'false', 'local', 'printf', 'pwd', 'read', 'return', 'set', 'shift', 'test', 'true', 'ulimit',
+  'umask', 'unset', 'wait', 'case', 'for', 'fi', 'done', 'esac', '}',
+]);
+
+/** What a shell line may put before a command: a variable, a keyword, or a command that runs the rest as it stands. */
+const BEFORE_A_COMMAND = /^(?:\w+=.*|exec|env|command|time|nohup|if|then|else|elif|while|until|do|!|\{)$/s;
+
+/**
+ * Every Node program `command` starts, in the order it names them. None is said
+ * only of a command known to start no Node; where that cannot be told, the
+ * answer is one start of a program nobody named.
+ */
 function nodePrograms(command: Command): Program[] {
   const file = found(command);
   if (file === undefined) return NODE.test(path.basename(command.file)) ? [mainOf(command)] : [];
   if (isShell(file)) {
     const line = shellLine(command.args);
-    return line === undefined ? [] : linePrograms(line, command);
+    return line === undefined ? [null] : linePrograms(line, command);
   }
   const real = realPath(file);
   if (NODE.test(path.basename(file)) || real === realPath(process.execPath)) return [mainOf(command)];
+  const script = scriptProgram(file, real, command);
+  if (script !== undefined) return [script];
+  // `timeout 5 node main.js`: a program that may run what its arguments name.
+  return command.args.some((arg) => nodePrograms({ ...command, file: arg, args: [] }).length > 0) ? [null] : [];
+}
+
+/** The program behind a file that is a script: `undefined` for one no shell and no Node runs. */
+function scriptProgram(file: string, real: string, command: Command): Program | undefined {
   const head = headOf(real);
-  if (/^#![^\n]*\bnode\b/.test(head)) return [real];
   // A shim runs Node on a path from its own directory: `"$basedir/../tool/cli.js"`, or `"%dp0%\..\tool\cli.js"`.
-  const shimmed = /(?:\$basedir|%~?dp0%?)[\\/]([^"\s]+\.[cm]?js)"/.exec(head);
-  return shimmed === null ? [] : [realPath(path.resolve(path.dirname(file), shimmed[1]!.replaceAll('\\', '/')))];
+  const shimmed = /(?:\$basedir|%~?dp0%?)[\\/]([^"\s]+\.[cm]?js)"/.exec(head)?.[1];
+  if (shimmed !== undefined) return realPath(path.resolve(path.dirname(file), shimmed.replaceAll('\\', '/')));
+  const runner = /^#!\s*(?:\S*\/env\s+(?:-\S+\s+)*)?(\S+)/.exec(head)?.[1];
+  if (runner === undefined) return /\.(?:cmd|bat)$/i.test(file) ? null : undefined;
+  if (NODE.test(path.basename(runner))) return real;
+  if (isShell(runner)) return null;
+  return nodePrograms({ ...command, file: runner, args: [] }).length > 0 ? real : undefined;
 }
 
 /** What each command of a shell line starts, from the directory a `cd` before it moved to. */
 function linePrograms(line: string, command: Omit<Command, 'file' | 'args'>): Program[] {
   let { cwd } = command;
-  return shellCommands(line).flatMap(([file, ...args]) => {
+  const programs = shellCommands(line).flatMap(([file, ...args]): Program[] => {
     if (file === undefined) return [];
-    if (file === 'cd') cwd = path.resolve(cwd, args[0] ?? '.');
-    return nodePrograms({ ...command, cwd, file, args });
+    // A directory only the shell knows is spelled as a variable is.
+    if (file === 'cd') cwd = args[0] === undefined || /^[-~]/.test(args[0]) ? '$' : path.resolve(cwd, args[0]);
+    if (BUILT_IN.has(file)) return [];
+    const named = { ...command, cwd, file, args };
+    if (found(named) === undefined && !NODE.test(path.basename(file))) return [null];
+    return nodePrograms(named).map((program) => (program === null || /[$`*?%[]/.test(program) ? null : program));
   });
+  return substitutes(line) ? [...programs, null] : programs;
 }
 
-/** The program among Node's own arguments: the first that is neither an option nor an option's value. */
+/** Whether a line runs a command inside a word: in backticks, or as `"$(…)"`. */
+function substitutes(line: string): boolean {
+  return [...line.matchAll(/'[^']*'|"((?:\\.|[^"\\])*)"|\\.|(`)/gs)].some(([, quoted = '', tick]) =>
+    tick !== undefined || /`|\$\(/.test(quoted.replace(/\\./gs, '')));
+}
+
+/** The program among Node's own arguments: the first that is neither an option nor may be an option's value. */
 function mainOf({ args, cwd }: Command): Program {
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index]!;
-    if (INLINE.test(arg) || arg === '-') return null;
-    if (arg === '--') return args[index + 1] === undefined ? null : asRun(path.resolve(cwd, args[index + 1]!));
+    const next = args[index + 1];
+    if (INLINE.test(arg) || arg === '-' || arg === 'inspect') return null;
+    if (arg === '--') return next === undefined ? null : asRun(path.resolve(cwd, next));
     if (!arg.startsWith('-')) return asRun(path.resolve(cwd, arg));
     if (TAKES_A_VALUE.has(arg)) index += 1;
+    else if (!arg.includes('=') && !TAKES_NONE.has(arg) && next?.startsWith('-') === false) return null;
   }
   return null;
 }
@@ -309,7 +406,7 @@ function asRun(asked: string): string {
 function found({ file, cwd, path: searched }: Command): string | undefined {
   const ends = process.platform === 'win32' ? ['', '.exe', '.cmd', '.bat'] : [''];
   const places = /[\\/]/.test(file) ? [path.resolve(cwd, file)] : searched.split(path.delimiter).map((place) => path.resolve(cwd, place, file));
-  return places.flatMap((place) => ends.map((end) => place + end)).find(isFile);
+  return places.flatMap((place) => ends.map((end) => place + end)).find(isExecutable);
 }
 
 function isShell(file: string): boolean {
@@ -323,17 +420,24 @@ function shellLine(args: readonly string[]): string | undefined {
   return line === undefined || args[at] !== '/c' ? line : line.replace(/^"([\s\S]*)"$/, '$1');
 }
 
-/** The simple commands of a shell line, each as its words without the variables set before it. */
+/** The simple commands of a shell line, each as its words without what {@link BEFORE_A_COMMAND} names. */
 function shellCommands(line: string): string[][] {
   const commands: string[][] = [[]];
-  for (const [text] of line.matchAll(/[;&|\n()]+|(?:"(?:\\.|[^"])*"|'[^']*'|\\.|[^\s;&|()"'\\])+/g)) {
-    if (/^[;&|\n()]/.test(text)) commands.push([]);
-    else commands.at(-1)!.push(text.replace(/"((?:\\.|[^"])*)"|'([^']*)'|\\(.)/g, (_all, double, single, escaped) => double ?? single ?? escaped));
+  // A redirection with the file it names, a separator, or a word.
+  for (const [text, redirected, separator] of line.matchAll(
+    /((?:&|\d+)?[<>]+&?\s*(?:"(?:\\.|[^"])*"|'[^']*'|\\.|[^\s;&|()<>"'\\])*)|([;&|\n()]+)|(?:"(?:\\.|[^"])*"|'[^']*'|\\.|[^\s;&|()<>"'\\])+/gs,
+  )) {
+    if (separator !== undefined) commands.push([]);
+    else if (redirected === undefined) commands.at(-1)!.push(text.replace(/"((?:\\.|[^"])*)"|'([^']*)'|\\(.)/gs, (_all, double, single, escaped) => double ?? single ?? escaped));
   }
   return commands.map((words) => {
-    const named = words.findIndex((word) => !/^(?:\w+=|exec$|env$)/.test(word));
+    const named = words.findIndex((word) => !BEFORE_A_COMMAND.test(word));
     return named === -1 ? [] : words.slice(named);
   });
+}
+
+function isExecutable(file: string): boolean {
+  return isFile(file) && (process.platform === 'win32' || (statSync(file).mode & 0o111) !== 0);
 }
 
 function isFile(file: string): boolean {
@@ -369,4 +473,4 @@ function headOf(file: string): string {
   }
 }
 
-export = { nodePrograms, linePrograms, install, drain, take, handOver, readStarted, startedDirectory };
+export = { nodePrograms, linePrograms, install, drain, handOver, readStarted, startedDirectory };

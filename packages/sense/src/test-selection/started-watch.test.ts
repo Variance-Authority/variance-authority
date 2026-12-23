@@ -23,6 +23,8 @@ describe('the Node programs a command starts', () => {
     symlinkSync('../tool/cli.js', join(root, 'bin/linked'));
     executable('bin/shimmed', '#!/bin/sh\nbasedir=$(dirname "$0")\nexec node  "$basedir/../tool/cli.js" "$@"\n');
     executable('bin/git', '\x7fELF');
+    executable('bin/launched', '#!/usr/bin/env linked\n');
+    executable('bin/sh', '');
     executable('bin/script', '#!/bin/sh\necho done\n');
     writeFileSync(join(root, 'main.js'), '');
     const command = { cwd: root, path: join(root, 'bin') };
@@ -41,7 +43,10 @@ describe('the Node programs a command starts', () => {
     expect(programs(process.execPath, ...args)).toEqual([join(root, 'main.js')]);
   });
 
-  it.each([[['-e', '1']], [['--eval=1']], [['-p', '1', 'main.js']], [['-']], [[]]])('names no program for node %j', (args) => {
+  it.each([
+    [['-e', '1']], [['--eval=1']], [['-p', '1', 'main.js']], [['-']], [[]],
+    [['--test', 'main.js', 'other.js']], [['inspect', 'main.js']], [['--max-old-space-size', '4096', 'main.js']],
+  ])('names no program for node %j', (args) => {
     expect(programs('node', ...args)).toEqual([null]);
   });
 
@@ -53,7 +58,17 @@ describe('the Node programs a command starts', () => {
     expect(programs(file, 'main.js')).toEqual([join(root, 'tool/cli.js')]);
   });
 
-  it.each(['git', 'script', 'absent'])('starts no Node with %s', (file) => {
+  it('names the script a launcher that is itself a Node program runs', () => {
+    expect(programs('launched')).toEqual([join(root, 'bin/launched')]);
+  });
+
+  it.each([
+    ['script'], ['./bin/script'], ['git', 'node', 'main.js'], ['git', '-k', '5', 'linked'], ['git', './bin/script'], ['sh', 'main.js'], ['sh'],
+  ])('says a start of %s %s may be of Node, and names no program', (file, ...args) => {
+    expect(programs(file, ...args)).toEqual([null]);
+  });
+
+  it.each(['git', 'absent'])('starts no Node with %s', (file) => {
     expect(programs(file, 'main.js')).toEqual([]);
   });
 
@@ -64,13 +79,30 @@ describe('the Node programs a command starts', () => {
     ['env MODE=1 node main.js', ['main.js']],
     ['(node main.js) || git status', ['main.js']],
     ['git commit -m "node main.js; node other.js"', []],
+    ['git log --format="it\'s" 2>&1 >> out.txt < in.txt', []],
+    ['cd tool && echo done; exit 1', []],
+    ['if true; then node main.js 2>&1; else git log; fi', ['main.js']],
+    ['! time node main.js', ['main.js']],
+    ['2>/dev/null node main.js>out.txt', ['main.js']],
+    ['{ node main.js; }', ['main.js']],
+    ['case x in x) node main.js;; esac', ['main.js']],
+    ['git log $(node main.js)', ['main.js']],
     ['', []],
   ])('reads the shell line %s', (text, expected) => {
     expect(line(text)).toEqual(expected.map((name) => join(root, name)));
   });
 
+  it.each([
+    'for f in a b; do node $f.js; done', 'git "$(node main.js)"', 'git `node main.js`',
+    '"$NODE" main.js', '$(which node) main.js', 'env -i node main.js', '. ./env.sh', './bin/script', 'cd "$DIR" && node main.js',
+    'cd ~ && node main.js', 'node $FLAGS main.js',
+  ])('names no program where only the shell can: %s', (text) => {
+    const started = line(text);
+    expect(started.length).toBeGreaterThan(0);
+    expect(new Set(started)).toEqual(new Set([null]));
+  });
+
   it('reads the line handed to a shell', () => {
     expect(programs('/bin/sh', '-c', 'node main.js')).toEqual([join(root, 'main.js')]);
-    expect(programs('/bin/sh', 'main.js')).toEqual([]);
   });
 });

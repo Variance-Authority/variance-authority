@@ -50,6 +50,7 @@ const from = (caller: string, ...programs: (string | null)[]) =>
   programs.map((program) => ({ caller: at(caller), program }));
 
 const SHARED = {
+  'test/afterwards.case.js': from('test/start.js', at('programs/afterwards.mjs')),
   'test/helped.case.js': from('test/start.js', at('programs/helped.mjs')),
   'test/none.case.js': [],
   'test/unnamed.case.js': from('test/unnamed.case.js', null, 'node_modules/typescript/bin/tsc'),

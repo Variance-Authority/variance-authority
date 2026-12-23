@@ -4164,8 +4164,10 @@
         "recordExecution": "function",
         "stageExecution": "function",
         "stagingDirectory": "function",
+        "startedSince": "function",
         "testSelectionProbes": "function",
-        "testSelectionRule": "function"
+        "testSelectionRule": "function",
+        "watchStarted": "function"
       },
       "./journey": {
         "JOURNEY_COOKIE": "const",

@@ -1,3 +1,4 @@
+// compass: variance-authority.acquisition.suite-observation
 import type { CoverageTest } from './coverage.js';
 import { projectPath } from './instrumented-modules.js';
 import type { StartedProgram, StartedPrograms } from './started-programs.js';
@@ -22,4 +23,21 @@ export function withStarted(tests: readonly CoverageTest[], started: ReadonlyMap
     const startedPrograms: StartedPrograms | undefined = started === 'unwatchable' ? started : started.get(test.file);
     return startedPrograms === undefined ? test : { ...test, startedPrograms };
   });
+}
+
+/** Who watches a Playwright worker, over every spec it runs. */
+const WORKER = 'worker';
+
+/** Watch the Node programs this process starts from here, for a runner that runs many test files in it. */
+export function watchStarted(): void {
+  startedWatch.install(WORKER);
+}
+
+/**
+ * The Node programs this process started since the last call, and those still
+ * running, as the test file it is asked for made them: that file is the caller
+ * where the stack held no repository module.
+ */
+export function startedSince(root: string): (testFile: string) => readonly StartedProgram[] {
+  return startedWatch.drain(WORKER, root) ?? (() => []);
 }

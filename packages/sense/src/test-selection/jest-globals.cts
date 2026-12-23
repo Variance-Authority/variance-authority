@@ -97,7 +97,7 @@ function install(): Collector {
       process.env[ROOT],
     );
   holder[COLLECTOR] = collector;
-  startedWatch.install('file');
+  if (process.env[RUN_DIRECTORY] !== undefined) startedWatch.install(process.env[RUN_DIRECTORY]);
   return collector;
 }
 

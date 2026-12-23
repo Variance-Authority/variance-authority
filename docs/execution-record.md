@@ -562,12 +562,19 @@ opens with every file unphased.
 in the record, so a test that starts one may depend on files its rows never
 name. `tests.started` says which programs those were. While a file runs, the
 recorder watches the `child_process` functions of the process its tests run in,
-and keeps a start whose command is Node: the program Node was given, and the
+and keeps a start whose command is Node, or may run Node: the program, and the
 nearest repository module on the stack that asked for it, or the test file
 where the stack holds none. A program is a path from the repository root, or a
-package's file from its last `node_modules/`; inline code, as with `node -e`,
-is named by no file. A launcher npm puts in `node_modules/.bin` is
-read as the package file it runs. The same start made twice is one row.
+package's file from its last `node_modules/`. A launcher npm puts in
+`node_modules/.bin` is read as the package file it runs. The same start made
+twice is one row.
+
+A start is kept with no program named where no file holds the code, as with
+`node -e`, and where the command does not say which program it runs: a shell
+script, a variable in a shell line (`node $FILE`), a Node option the recorder
+does not know followed by a word that may be its value, or a program given
+`node` among its arguments (`timeout 5 node main.js`). A command known to run no
+Node, such as `git status`, is not kept.
 
 A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Vitest, Rstest, Jest, `node:test` and Playwright
@@ -576,11 +583,10 @@ cannot be seen, and its file says so. A record written before starts were kept
 opens with every file unwatched. When parts of one run are joined, their starts are
 added together.
 
-The watch sees the process the test file runs in, once the recorder's setup has
-loaded there. It does not see a program started by a global setup or by
-Playwright's own configuration, from a worker thread, by the server a page
-calls, or by another program: a shell script that runs Node is recorded as
-nothing. A program that is not Node is not kept.
+The watch sees the process the test file runs in, from when the recorder's setup
+loads there, through the file's last hook. It does not see a program started by
+a global setup or by Playwright's own configuration, from a worker thread, by the
+server a page calls, or by a program that is not Node and does not name it.
 
 **Start.** `tests.start` is when the runner started the file, in milliseconds
 since the epoch on the runner's own clock, the earliest of its attempts. Only

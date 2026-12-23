@@ -1,3 +1,4 @@
+// compass: variance-authority.acquisition.suite-observation
 import type { WordColumn, ByteColumn } from './columns.js';
 import { LAYOUT } from './record-layout.js';
 import { stringTable } from './native-modules.js';
@@ -16,7 +17,8 @@ export interface StartedProgram {
   readonly caller: string;
   /**
    * The program: a repository path as it was started, a package's file from its
-   * last `node_modules/`, or null for inline code and for a file outside both.
+   * last `node_modules/`, or null for inline code, for a file outside both, and
+   * where the command does not say which program it runs.
    */
   readonly program: string | null;
 }

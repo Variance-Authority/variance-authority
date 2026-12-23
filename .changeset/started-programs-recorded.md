@@ -10,4 +10,5 @@ does not name. Vitest, Rstest, Jest, `node:test` and Playwright recordings now
 keep, per test file, each Node program started and the module that started it, in new
 `tests.watch`, `tests.started` and `started.*` columns (record format 15). A pytest or
 Cargo file says it cannot be watched, and a record of format 14 opens with every
-file unwatched. No selection reads the columns yet.
+file unwatched. A command that may run Node without saying which program, such as a
+shell script, is kept with no program named. No selection reads the columns yet.
