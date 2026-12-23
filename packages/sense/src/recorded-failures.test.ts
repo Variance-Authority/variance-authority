@@ -90,6 +90,10 @@ it('names a file that failed in a run recorded over an earlier record', async ()
   expect(await recordedFailures(await recordedOver({ a: 'failed', b: 'passed' }))).toEqual([{ file: 'one.test.ts', cases: ['a'], read: ['one.test.ts', 'one.ts'], beside: [] }]);
 });
 
+it('names a case that ran out of time, and not one the run stopped before its end', async () => {
+  expect(await recordedFailures(await recordedOver({ a: 'timedOut', b: 'interrupted' }))).toEqual([{ file: 'one.test.ts', cases: ['a'], read: ['one.test.ts', 'one.ts'], beside: [] }]);
+});
+
 it('says the record names no failed case of a file that did not finish', async () => {
   expect(await recordedFailures(await recordedOver({ a: 'passed', b: 'passed' }))).toEqual([{ file: 'one.test.ts', cases: [], unsure: true, read: ['one.test.ts', 'one.ts'], beside: [] }]);
 });

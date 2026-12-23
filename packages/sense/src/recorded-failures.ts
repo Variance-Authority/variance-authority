@@ -7,8 +7,10 @@
 
 // compass: variance-authority.reach
 
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native } from './addon.js';
 import type { NativeLandedFile } from './native-recorded-failures.js';
+import { failedCase } from './recorded-attempts.js';
 import { readCommitRuns } from './test-selection/commit-runs-read.js';
 import type { Landing } from './test-selection/landings.js';
 import { whyAbsent } from './test-selection/native-modules.js';
@@ -31,8 +33,11 @@ export async function recordedFailures(recording: string): Promise<readonly Reco
   const failuresOf = native()?.recordedFailuresOf;
   if (failuresOf === undefined) throw new Error(`reading a record's failures requires the Sense native addon: ${whyAbsent('recordedFailuresOf')}`);
   const runs = await readCommitRuns(recording);
-  const { failures, beside } = failuresOf(recording, runs === undefined ? undefined : landedFiles(runs.landings));
-  return failures.map(({ file, cases, unsure, read }) => ({ file, cases, ...(unsure ? { unsure: true as const } : {}), ...(read === undefined ? {} : { read }), beside }));
+  const { unfinished, kept, beside } = failuresOf(recording, runs === undefined ? undefined : landedFiles(runs.landings));
+  return unfinished.map(({ file, cases, read }) => {
+    const failed = cases.filter(({ ended, stopped }) => failedCase(ended === undefined ? undefined : { ended }, kept, stopped) === true);
+    return { file, cases: failed.map(({ name }) => name).sort(codeUnitOrder), ...(failed.length === 0 && cases.length > 0 ? { unsure: true as const } : {}), ...(read === undefined ? {} : { read }), beside };
+  });
 }
 
 /** Every file the runs landed, with the cases they laid of one each ran in part; no cases when a run ran the whole file or does not name them. */

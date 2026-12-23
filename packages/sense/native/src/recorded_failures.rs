@@ -11,9 +11,9 @@ use napi_derive::napi;
 
 use crate::crossing_sets::{decode_set, set_slice};
 use crate::journey_columns::FileFrame;
-use crate::journey_journal::STOPPED;
+use crate::journey_journal::{FINISHED, STOPPED, UNSETTLED};
 use crate::order::code_unit;
-use crate::record_attempts::{read_section, Laid};
+use crate::record_attempts::read_section;
 use crate::record_case_names::readable;
 use crate::record_coverage::{from_file, text_of, Coverage, Text};
 use crate::record_layout::LAYOUT;
@@ -26,27 +26,39 @@ pub struct LandedFile {
     pub cases: Option<Vec<String>>,
 }
 
-/// A file the run did not finish, as `RecordedFailure` says it.
+/// How the run left one case: the end of its last attempt, absent where none was
+/// kept, and whether its body stopped, absent where the index does not say.
+/// `failedCase` decides from both whether the case failed.
 #[napi(object)]
 #[derive(Debug, PartialEq)]
-pub struct FailedFile {
+pub struct CaseEnd {
+    pub name: String,
+    pub ended: Option<String>,
+    pub stopped: Option<bool>,
+}
+
+/// A file the run did not finish, with the cases the run laid of it in index order.
+#[napi(object)]
+#[derive(Debug, PartialEq)]
+pub struct UnfinishedFile {
     pub file: String,
-    pub cases: Vec<String>,
-    pub unsure: bool,
+    pub cases: Vec<CaseEnd>,
     pub read: Option<Vec<String>>,
 }
 
-/// The files a run did not finish and the ones it passed, each in code-unit order.
+/// The files a run did not finish and the ones it passed, each in code-unit
+/// order; `kept` says whether the record kept attempts at all.
 #[napi(object)]
 #[derive(Debug, Default, PartialEq)]
 pub struct RecordedFailures {
-    pub failures: Vec<FailedFile>,
+    pub unfinished: Vec<UnfinishedFile>,
+    pub kept: bool,
     pub beside: Vec<String>,
 }
 
 /// The failures of the record at `recording`, of the files `landed` names;
 /// absent when no runs record says, which leaves every file and no case's run.
-/// bound: the test files of one record, and the cases of those that failed
+/// bound: the test files of one record, and the cases of those it did not finish
 #[napi(catch_unwind)]
 pub fn recorded_failures_of(recording: String, landed: Option<Vec<LandedFile>>) -> napi::Result<RecordedFailures> {
     failures(Path::new(&recording), landed.as_deref()).map_err(napi::Error::from_reason)
@@ -61,8 +73,7 @@ enum Own<'a> {
 /// An unfinished file while its cases are read.
 struct Unfinished<'a> {
     own: Own<'a>,
-    cases: Vec<String>,
-    ran: bool,
+    cases: Vec<CaseEnd>,
 }
 
 pub(crate) fn failures(recording: &Path, landed: Option<&[LandedFile]>) -> Result<RecordedFailures, String> {
@@ -88,30 +99,29 @@ pub(crate) fn failures(recording: &Path, landed: Option<&[LandedFile]>) -> Resul
             beside.push(file.to_owned());
         } else {
             rows.push(row);
-            unfinished.insert(file, Unfinished { own, cases: Vec::new(), ran: false });
+            unfinished.insert(file, Unfinished { own, cases: Vec::new() });
         }
     }
     if rows.is_empty() {
         return Ok(RecordedFailures::default());
     }
-    settle(&mut record, &mut unfinished)?;
+    let kept = settle(&mut record, &mut unfinished)?;
     let mut read = reads(&coverage, &text, &rows)?;
-    let mut failures = Vec::with_capacity(rows.len());
+    let mut files = Vec::with_capacity(rows.len());
     for row in rows {
         let file = text.at(coverage.test_path[row]);
-        let Some(Unfinished { mut cases, ran, .. }) = unfinished.remove(file) else { continue };
-        cases.sort_by(|left, right| code_unit(left, right));
-        failures.push(FailedFile { file: file.to_owned(), unsure: ran && cases.is_empty(), cases, read: read.remove(&(row as u32)) });
+        let Some(Unfinished { cases, .. }) = unfinished.remove(file) else { continue };
+        files.push(UnfinishedFile { file: file.to_owned(), cases, read: read.remove(&(row as u32)) });
     }
-    failures.sort_by(|left, right| code_unit(&left.file, &right.file));
+    files.sort_by(|left, right| code_unit(&left.file, &right.file));
     beside.sort_by(|left, right| code_unit(left, right));
-    Ok(RecordedFailures { failures, beside })
+    Ok(RecordedFailures { unfinished: files, kept, beside })
 }
 
-/// Lay onto each unfinished file the names of its own cases that failed, and whether it has any.
-fn settle(record: &mut FileFrame, unfinished: &mut HashMap<&str, Unfinished<'_>>) -> Result<(), String> {
+/// Lay onto each unfinished file how its own cases ended; whether the record kept attempts.
+fn settle(record: &mut FileFrame, unfinished: &mut HashMap<&str, Unfinished<'_>>) -> Result<bool, String> {
     let layout = &LAYOUT.coverage;
-    let Some(mut index) = record.frame(layout.part("index"))? else { return Ok(()) };
+    let Some(mut index) = record.frame(layout.part("index"))? else { return Ok(false) };
     readable(index.version)?;
     let mut columns = index.selected(&["strings.blob", "strings.off", "tests.id", "tests.file", "tests.name", "tests.stopped"])?;
     let offsets = columns.take_words("strings.off")?;
@@ -133,19 +143,19 @@ fn settle(record: &mut FileFrame, unfinished: &mut HashMap<&str, Unfinished<'_>>
         if matches!(&file.own, Own::Only(laid) if !laid.contains(text.at(ids[row]))) {
             continue;
         }
-        file.ran = true;
-        // Attempts come in order, so the last of a case is its outcome.
-        let last = attempts.as_ref().and_then(|rows| rows[row].as_ref()?.last());
-        if last.map_or_else(|| stopped.as_ref().is_some_and(|flags| flags[row] == STOPPED), failed) {
-            file.cases.push(text.at(names[row]).to_owned());
-        }
+        file.cases.push(CaseEnd {
+            name: text.at(names[row]).to_owned(),
+            // Attempts come in order, so the last of a case is its outcome.
+            ended: attempts.as_ref().and_then(|rows| Some(rows[row].as_ref()?.last()?.ended.clone())),
+            stopped: match stopped.as_ref().map(|flags| flags[row]) {
+                None | Some(UNSETTLED) => None,
+                Some(FINISHED) => Some(false),
+                Some(STOPPED) => Some(true),
+                Some(flag) => return Err(format!("unknown end of a case: {flag}")),
+            },
+        });
     }
-    Ok(())
-}
-
-/// Whether an attempt ended against its case, as `failedAttempt` reads it.
-fn failed(attempt: &Laid) -> bool {
-    matches!(attempt.ended.as_str(), "failed" | "timedOut")
+    Ok(attempts.is_some())
 }
 
 /// What each of `rows` read, by the file and not by the case: no case is
