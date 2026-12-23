@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 330" role="img" aria-labelledby="title desc">
+  <title id="title">A person approves a changed screen, and it becomes the next baseline</title>
+  <desc id="desc">A test run sends a changed screen to Tribunal. A person compares the screen before with the screen after and approves it. The approved image becomes the baseline, which the next run compares with.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; fill: #F3F4F6; font-size: 26px; text-anchor: middle; }
+    .live { animation: 9s infinite; }
+    .a { animation-name: a; }
+    .b { animation-name: b; }
+    .c { animation-name: c; }
+    @keyframes a { 0%, 46% { opacity: 1; } 50%, 93% { opacity: 0; } 97%, 100% { opacity: 1; } }
+    @keyframes b { 0%, 25% { opacity: 1; } 29%, 47% { opacity: 0; } 51%, 67% { opacity: 1; } 71%, 93% { opacity: 0; } 97%, 100% { opacity: 1; } }
+    @keyframes c { 0%, 25% { opacity: 1; } 29%, 68% { opacity: 0; } 72%, 100% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="780" height="330" rx="12" fill="#181B1D"/>
+  <g fill="none" stroke="#756d67" stroke-width="2">
+    <path d="M154 124H224"/>
+    <path d="M524 124H584"/>
+    <path d="M670 156V252Q670 266 656 266H103Q89 266 89 252V156"/>
+    <rect x="24" y="92" width="130" height="64" rx="8"/>
+    <rect x="584" y="92" width="172" height="64" rx="8"/>
+  </g>
+  <rect x="224" y="24" width="300" height="206" rx="8" fill="#24282A" stroke="#756d67" stroke-width="2"/>
+  <g fill="none" stroke="#FF4A19" stroke-width="3">
+    <path class="live a" d="M154 124H224"/>
+    <path class="live b" d="M524 124H584"/>
+    <path class="live c" d="M670 156V252Q670 266 656 266H103Q89 266 89 252V156"/>
+  </g>
+  <text x="89" y="133">Test run</text>
+  <text x="670" y="133">Baseline</text>
+  <text x="303" y="62">Before</text>
+  <text x="445" y="62">After</text>
+  <rect x="240" y="76" width="126" height="78" rx="6" fill="#181B1D" stroke="#756d67" stroke-width="2"/>
+  <g fill="#8f8580"><rect x="254" y="92" width="70" height="8" rx="4"/><rect x="254" y="108" width="98" height="8" rx="4"/></g>
+  <rect x="254" y="126" width="44" height="16" rx="4" fill="#8f8580"/>
+  <rect x="382" y="76" width="126" height="78" rx="6" fill="#181B1D" stroke="#756d67" stroke-width="2"/>
+  <g fill="#8f8580"><rect x="396" y="92" width="70" height="8" rx="4"/><rect x="396" y="108" width="98" height="8" rx="4"/></g>
+  <rect x="396" y="126" width="98" height="16" rx="4" fill="#F3F4F6"/>
+  <rect x="240" y="170" width="126" height="44" rx="8" fill="none" stroke="#756d67" stroke-width="2"/>
+  <text x="303" y="201">Reject</text>
+  <rect x="382" y="170" width="126" height="44" rx="8" fill="#FF4A19"/>
+  <text x="445" y="201" style="fill:#181B1D;font-weight:600">Approve</text>
+  <text x="380" y="306">The next run compares with it</text>
+</svg>

@@ -102,6 +102,7 @@ it("groups reference lookups by the answer a reader needs", () => {
   expect(links("Supported inputs and integrations")).toContain("/docs/supported-frameworks");
   expect(links("Supported inputs and integrations")).toContain("/docs/polyglot");
   expect(links("UI and runtime evidence")).toContain("/docs/information");
+  expect(links("System and package contracts")).toContain("/docs/tribunal-reference");
   const rendered = documentOf(renderToStaticMarkup(<DocumentationIndex index={documentationIndex("/docs/reference")!} />));
   expect(rendered.querySelector('a[href="/docs/supported-frameworks#what-each-runner-does"]')).not.toBeNull();
   expect(rendered.querySelector('a[href="/docs/source#limits"]')).not.toBeNull();
