@@ -500,6 +500,9 @@ parent has rows: child rows for parent `i` are `[off[i], off[i + 1])`.
 | tests | `tests.phases` | five words a file, the whole milliseconds of its prepare, environment, setup, collect and cases phases, `0xffffffff` for a phase the runner did not time |
 | tests | `tests.start` | two words a file, the epoch milliseconds the runner started it at, low word then high, `0xffffffff` in both when it gave none |
 | tests | `tests.lane` | one word a file, the Playwright worker lane (`parallelIndex`) of the attempt that started first, `0xffffffff` when none was recorded |
+| tests | `tests.watch` | one byte, what is known of the Node programs the file started: `0` nobody watched, `1` watched, `2` its runner's process cannot be watched |
+| tests | `tests.started` | range into the started rows |
+| started | `started.caller`, `started.program` | the repository module that started a Node program, and the program, `0xffffffff` when no file names it |
 | tests | `tests.preconditions` | range into the precondition rows |
 | preconditions | `preconditions.name`, `preconditions.digest` | a path the test's answer depends on, and the digest it had |
 | modules | `modules.path`, `modules.source` | the module path, sorted by code unit, and the digest of its source |
@@ -555,6 +558,30 @@ opens with every file unphased.
 
 **Lane.** `tests.lane` is the worker lane (`parallelIndex`) the file's earliest attempt ran on. Only Playwright records one. A file with none stores the sentinel and a reader answers it as absent, never as lane 0; a record written before lanes were kept opens with every file unlaned. A join keeps the lane of the earlier start.
 
+**Started programs.** What a Node program loads in a process of its own is not
+in the record, so a test that starts one may depend on files its rows never
+name. `tests.started` says which programs those were. While a file runs, the
+recorder watches the `child_process` functions of the process its tests run in,
+and keeps a start whose command is Node: the program Node was given, and the
+nearest repository module on the stack that asked for it, or the test file
+where the stack holds none. A program is a path from the repository root, or a
+package's file from its last `node_modules/`; inline code, as with `node -e`,
+is named by no file. A launcher npm puts in `node_modules/.bin` is
+read as the package file it runs. The same start made twice is one row.
+
+A file watched and seen to start nothing is not a file nobody watched, and
+`tests.watch` keeps them apart. Vitest, Rstest, Jest, `node:test` and Playwright
+files are watched. A pytest or Cargo test runs in no Node process, so what it starts
+cannot be seen, and its file says so. A record written before starts were kept
+opens with every file unwatched. When parts of one run are joined, their starts are
+added together.
+
+The watch sees the process the test file runs in, once the recorder's setup has
+loaded there. It does not see a program started by a global setup or by
+Playwright's own configuration, from a worker thread, by the server a page
+calls, or by another program: a shell script that runs Node is recorded as
+nothing. A program that is not Node is not kept.
+
 **Start.** `tests.start` is when the runner started the file, in milliseconds
 since the epoch on the runner's own clock, the earliest of its attempts. Only
 Playwright records one today: its fixture reads the clock when it is set up, before
@@ -586,7 +613,9 @@ file keeps the time it had. Where the record or the run kept no cases, or the
 cases add up to more than the file took, as ones that ran side by side do, the
 cases move nothing. The time is never below what the part itself took, since the
 whole costs at least that.
-The start and lane stay those of the run before. The next run that completes the
+The start and lane stay those of the run before. The programs a part started are
+added to those the file had, and a file unwatched in either stays unwatched,
+since a case that did not run may have started anything. The next run that completes the
 file replaces the time, longer or shorter.
 
 The case index in the coverage record carries the same figure for each case,

@@ -41,6 +41,7 @@ import { NO_OWNER } from '../format-layout.js';
 import { readTestCoverage } from '../coverage-snapshot.js';
 import { testCoverageFile } from '../record-location.js';
 import type { TestCoverage } from '../coverage.js';
+import type { StartedPrograms } from '../started-programs.js';
 import { readJourneyChange } from '../journey-reading.js';
 import { endpointsIn, type Answered } from './carry-endpoints.js';
 import { labelsBy, regionLabels, regionsOf, SUBJECT, type Region } from './carry-regions.js';
@@ -187,6 +188,8 @@ export interface RunOptions {
   readonly ms?: number;
   /** What the runner timed the one case of each file at. */
   readonly caseMs?: number;
+  /** What each test file was seen to start; a run given none watched nothing. */
+  readonly started?: Readonly<Record<string, StartedPrograms>>;
   /** The run took only some of the cases of each file, each to its end, as one under a name filter does. */
   readonly partial?: true;
   /** The projects that take each file this run ran and did not run it. */
@@ -233,6 +236,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     commit: head,
     tests: files.map((file) => ({
       file, complete, preconditions: [file, ...tests.filter((test) => fileOf(test) === file).flatMap(setupOf)].map((name) => ({ name, digest: `source:${name}` })), ...(options.ms === undefined ? {} : { duration: options.ms }),
+      ...(options.started?.[file] === undefined ? {} : { startedPrograms: options.started[file] }),
     })),
     modules: [{
       file: SUBJECT,

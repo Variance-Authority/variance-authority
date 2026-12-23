@@ -27,8 +27,9 @@ export const MODEL = LAYOUT.coverage.model;
  * A section whose absence is a fact nobody reported keeps the layout before it
  * readable, opened with that fact absent: `tests.duration` (the JVM agent still
  * writes that layout), the cases of spec 0094 (a record that kept none),
- * `tests.phases` (a runner that reported none), and `modules.blob` (rows that
- * name no text by its git blob, so which text they ran is not known).
+ * `tests.phases` (a runner that reported none), `modules.blob` (rows that name
+ * no text by its git blob, so which text they ran is not known), and
+ * `tests.watch` (nobody watched what the tests started).
  */
 export const FORMAT = LAYOUT.coverage.format;
 

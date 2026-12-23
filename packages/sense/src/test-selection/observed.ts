@@ -250,6 +250,7 @@ export function joinObservations(
         // The lane travels with the start it was read beside.
         if (subject.lane !== undefined) held.lane = subject.lane;
       } else if (subject.lane !== undefined && held.lane === undefined) held.lane = subject.lane;
+      // A server's head watches nothing and leaves what the worker's watch saw standing.
       if (subject.startedPrograms !== undefined) held.startedPrograms = startedTogether(held.startedPrograms ?? [], subject.startedPrograms);
       // Summed like the duration where two sources timed the owner; a source
       // that timed nothing — a head — leaves the other's phases standing.
