@@ -59,7 +59,7 @@ replaysTogether(`selects what the model does after each of ${cases.length} histo
       }
       const step = JSON.parse(key) as Step;
       if (step[0] === 'run') await landed(root, [...ran], NAMES);
-      // A stopped run finishes `coder`, cuts `both` and `spare` short, and never starts `feeder`.
+      // A stopped run finishes `coder`, leaves `both` unfinished, and does not name `feeder`.
       else if (step[0] === 'stop') await landed(root, [...ran].filter((test) => test !== 'feeder'), ['coder']);
       else await did(root, step);
       await live(next, depth + 1);

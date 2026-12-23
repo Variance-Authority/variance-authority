@@ -15,8 +15,9 @@ Unkept == IF Policy = "keeps-no-text" THEN Pieces ELSE {"data"}
 \* "spare" enters another function of the edited code file, so no step here concerns it.
 Rests == [coder |-> {"code"}, spare |-> {}, feeder |-> {"data"}, both |-> {"code", "data"}]
 Tests == DOMAIN Rests
-\* A stopped run finishes the early ones, and cuts one short. It never starts the rest, which
-\* leaves them no row, so what an earlier run left of them still speaks.
+\* A stopped run finishes the early ones, and leaves one unfinished: cut short, or never started
+\* and named by the runner all the same, as Vitest does. It never starts the rest and does not name
+\* them, as Jest does not, so what an earlier run left of them still speaks.
 Early == {"coder"}
 Cut == {"both"}
 

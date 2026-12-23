@@ -1,4 +1,3 @@
-import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
@@ -7,6 +6,7 @@ import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { landRun } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { kept } from '@variance-authority/sense/suites';
+import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
 import { DEV, kindsOf, written } from './select-tested.fixture.js';
 
@@ -50,29 +50,26 @@ const FILES = {
 /** One step of a history: an edit of a piece to a text, an undo of a piece, or a step that takes nothing. */
 export type Step = readonly string[];
 
-const git = (root: string, ...args: string[]): string =>
-  execFileSync('git', [...DEV, ...args], { cwd: root, encoding: 'utf8' }).trim();
-
 /** A checkout at `root` whose first run of every test is over. The mainline has one commit that the branch lacks. */
 export async function begun(root: string): Promise<void> {
   await written(root, FILES);
-  git(root, 'init', '--quiet', '--initial-branch', 'theirs');
-  git(root, 'add', '-A');
-  git(root, 'commit', '--quiet', '-m', 'first');
-  git(root, 'branch', 'mine');
+  await git(root, 'init', '--quiet', '--initial-branch', 'theirs');
+  await git(root, 'add', '-A');
+  await git(root, ...DEV, 'commit', '--quiet', '-m', 'first');
+  await git(root, 'branch', 'mine');
   await written(root, { [DATA]: TEXT.data('second') });
-  git(root, 'commit', '--quiet', '-am', 'theirs');
-  git(root, 'checkout', '--quiet', 'mine');
+  await git(root, ...DEV, 'commit', '--quiet', '-am', 'theirs');
+  await git(root, 'checkout', '--quiet', 'mine');
   await landed(root, NAMES, NAMES);
 }
 
 /** Does what a developer does between two runs. */
 export async function did(root: string, [step, piece, text]: Step): Promise<void> {
   if (step === 'edit') await written(root, { [FILE[piece as Piece]]: TEXT[piece as Piece](text!) });
-  else if (step === 'undo') git(root, 'checkout', '--quiet', '--', FILE[piece as Piece]);
-  else if (step === 'commit') git(root, 'commit', '--quiet', '-am', 'mine');
-  else if (step === 'switch') git(root, 'checkout', '--quiet', git(root, 'branch', '--show-current') === 'mine' ? 'theirs' : 'mine');
-  else if (step === 'pull') git(root, 'merge', '--quiet', '--no-edit', 'theirs');
+  else if (step === 'undo') await git(root, 'checkout', '--quiet', '--', FILE[piece as Piece]);
+  else if (step === 'commit') await git(root, ...DEV, 'commit', '--quiet', '-am', 'mine');
+  else if (step === 'switch') await git(root, 'checkout', '--quiet', await git(root, 'branch', '--show-current') === 'mine' ? 'theirs' : 'mine');
+  else if (step === 'pull') await git(root, ...DEV, 'merge', '--quiet', '--no-edit', 'theirs');
   else throw new Error(`no such step: ${step}`);
 }
 
@@ -83,9 +80,9 @@ export async function selected(root: string): Promise<ReadonlySet<Test>> {
 
 /**
  * Lands a run of `ran` as a runner's seam does. A test is recorded whole where it finished and
- * passed: it fails on a broken text that it rests on, and one outside `finished` was cut short.
- * A test the run never started is not in `ran`: a runner names no file it did not start, so the
- * record keeps what it held of it.
+ * passed: it fails on a broken text that it rests on, and one outside `finished` was cut short,
+ * or was never started and Vitest names it. One in neither list was never started and is not
+ * named, as Jest leaves it, so the record keeps what it held of it.
  */
 export async function landed(root: string, ran: readonly Test[], finished: readonly Test[]): Promise<void> {
   const read = (file: string): string => readFileSync(join(root, file), 'utf8');
@@ -93,7 +90,7 @@ export async function landed(root: string, ran: readonly Test[], finished: reado
   await landRun(testCoverageFile(root, { suite: 'unit' }), {
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
-    commit: git(root, 'rev-parse', 'HEAD'),
+    commit: await git(root, 'rev-parse', 'HEAD'),
     tests: ran.map((test) => ({ file: TESTS[test], complete: finished.includes(test) && passed(test), preconditions: [{ name: TESTS[test], digest: digestString(read(TESTS[test])) }] })),
     modules: [CODE, FEED].filter((file) => ran.some((test) => file in ENTERS[test])).map((file) => {
       const text = read(file);

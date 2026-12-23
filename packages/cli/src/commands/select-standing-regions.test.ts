@@ -202,6 +202,10 @@ function checkout(root = mkdtempSync(join(tmpdir(), 'va-select-regions-'))) {
   };
 }
 
+// The histories that `SelectionLoop.tla` leaves out of its replay (`Missed`, `Recharged`) are put back with these.
+it.todo('a test that ran over an uncommitted JSON edit is selected once the edit is undone — needs the record to say which text of a file it cannot measure a test ran over (#769)');
+it.todo('a test that passed over an edit before its commit is judged by that text, not by the commit it ran at: not repeated over it, and selected when it is taken back — needs a stand to hold the text a test ran over (#3059)');
+
 /**
  * What a run records: the tests it ran, and the regions of each module they
  * loaded as a seam cuts them from the text on disk (`sourceCut`). Every test that
