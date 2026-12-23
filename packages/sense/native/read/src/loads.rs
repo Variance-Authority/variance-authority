@@ -20,7 +20,7 @@
 //! runtime one follows. Its specifier is always a string.
 //!
 //! Vite's `import.meta.glob('./parts/*.ts')` imports every file its patterns
-//! match, eagerly or behind an `import()` each. Which files those are is the
+//! match, eagerly or behind an `import()` each. Which files those could be is the
 //! tree's to say, so the call is one request carrying its patterns ([`GLOB`]).
 //!
 //! This holds what one walk finds and walks nothing itself: the walk in
@@ -38,7 +38,7 @@ use oxc_syntax::reference::ReferenceId;
 use crate::read::{Kind, Lines, Request};
 
 /// What opens the value of an `import.meta.glob` request; its patterns follow,
-/// one a line, an exclusion with its `!`. No specifier spells a line break.
+/// one a line, its exclusions left out. No specifier spells a line break.
 pub const GLOB: &str = "import.meta.glob\n";
 
 pub struct Loads<'l> {
@@ -143,11 +143,10 @@ impl<'l> Loads<'l> {
     }
 
     /// The request an `import.meta.glob` call makes. A pattern is read when it is
-    /// a constant relative to this module, and an exclusion also when it opens
-    /// with `**`: a project root, an alias or an option that moves what a pattern
-    /// matches is the bundler's configuration, and the call is counted unread. So
-    /// is one [`read_alike`] refuses.
-    /// It is guessed, because a pattern that matches no file is no error.
+    /// a constant relative to this module: a project root, an alias or an option
+    /// that moves what a pattern matches is the bundler's configuration, and the
+    /// call is counted unread. An exclusion only takes files out, so it is not
+    /// carried. The request is guessed: a pattern that matches no file is no error.
     pub fn glob(&mut self, it: &CallExpression) {
         if !globs(&it.callee) {
             return;
@@ -156,12 +155,13 @@ impl<'l> Loads<'l> {
             Some(Expression::ArrayExpression(array)) => array.elements.iter().map(|element| element.as_expression().and_then(constant)).collect(),
             other => vec![other.and_then(constant)],
         };
+        let written: Vec<Option<&str>> = written.into_iter().filter(|pattern| !pattern.is_some_and(|pattern| pattern.starts_with('!'))).collect();
         let patterns: Vec<&str> = written.iter().flatten().copied().filter(|pattern| relative_glob(pattern)).collect();
         let eager = it.arguments.get(1).map_or(Some(false), eager);
         if eager.is_none() || patterns.len() < written.len() {
             self.unread_globs += 1;
         }
-        let Some(eager) = eager.filter(|_| patterns.iter().any(|pattern| !pattern.starts_with('!'))) else { return };
+        let Some(eager) = eager.filter(|_| !patterns.is_empty()) else { return };
         let kind = if eager { Kind::Imports } else { Kind::Dynamic };
         let request = self.request(&format!("{GLOB}{}", patterns.join("\n")), kind, it.span.start);
         self.globs.push(Request { guessed: true, ..request });
@@ -179,66 +179,7 @@ pub fn globs(callee: &Expression) -> bool {
 }
 
 fn relative_glob(pattern: &str) -> bool {
-    let excluded = pattern.strip_prefix('!');
-    let path = excluded.unwrap_or(pattern);
-    read_alike(path) && (path.starts_with("./") || path.starts_with("../") || (excluded.is_some() && path.starts_with("**")))
-}
-
-/// Whether `fast_glob` and Vite's matcher read a pattern the same way. What is
-/// not known to be read alike is refused, because a pattern read differently
-/// matches fewer files and nothing says so: a group, a brace range, a brace of
-/// one branch or an empty one, a class that is named, open or not ASCII, a `**`
-/// beside other characters, and a path that steps back or repeats a slash after
-/// its first wildcard.
-fn read_alike(path: &str) -> bool {
-    let mut wild = false;
-    let segments = path.split('/').all(|segment| {
-        let stepped = segment.is_empty() || segment == "." || segment == "..";
-        let plain = !(wild && stepped) && (segment == "**" || !segment.contains("**"));
-        wild |= segment.contains(['*', '?', '[', '{']);
-        plain
-    });
-    segments && !path.contains("//") && syntax_read_alike(path)
-}
-
-fn syntax_read_alike(path: &str) -> bool {
-    // Each open brace: whether it opens a segment, and whether it has a second branch.
-    let mut braces: Vec<(bool, bool)> = Vec::new();
-    let mut before = '/';
-    let mut chars = path.chars();
-    while let Some(at) = chars.next() {
-        let branch_opens = !braces.is_empty() && matches!(before, '{' | ',');
-        match at {
-            '\\' => {
-                if chars.next().is_none() {
-                    return false;
-                }
-            }
-            '(' => return false,
-            '[' => {
-                let Some((class, _)) = chars.as_str().split_once(']') else { return false };
-                let named = class.trim_start_matches(['!', '^']);
-                if named.is_empty() || !class.is_ascii() || class.contains(['[', '\\', '/']) {
-                    return false;
-                }
-                chars = chars.as_str()[class.len() + 1..].chars();
-            }
-            '{' => braces.push((before == '/' || (branch_opens && braces.last().is_some_and(|brace| brace.0)), false)),
-            ',' | '}' if branch_opens => return false,
-            ',' => {
-                if let Some(brace) = braces.last_mut() {
-                    brace.1 = true;
-                }
-            }
-            '}' if !braces.pop().is_none_or(|brace| brace.1) => return false,
-            '.' if before == '.' && !braces.is_empty() => return false,
-            '.' if branch_opens && braces.last().is_some_and(|brace| brace.0) => return false,
-            _ => {}
-        }
-        // An escaped or a class character opens and closes nothing.
-        before = if matches!(at, '\\' | '[') { ' ' } else { at };
-    }
-    braces.is_empty()
+    (pattern.starts_with("./") || pattern.starts_with("../")) && !pattern.contains('\n')
 }
 
 /// Whether a glob's options load what it matches at once, and none when they

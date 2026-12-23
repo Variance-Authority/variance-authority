@@ -1,10 +1,9 @@
-//! Which indexed modules' `import.meta.glob` patterns match files the tree no
-//! longer holds.
+//! Which indexed modules could load a changed file by an `import.meta.glob`.
 //!
-//! The index resolves a pattern against the files that are there, so a deleted
-//! match has no edge left in it. The pattern itself is still stored, as the
-//! request that carries it, and it is matched here over the deleted paths by
-//! the rules that resolved it.
+//! The index resolves a pattern against the files that are there, so a file the
+//! change took away has no edge left in it. The pattern itself is still stored,
+//! as the request that carries it, and it is resolved here over the changed
+//! paths by the rule that resolved it then.
 
 // compass: variance-authority.reach.source-index
 
@@ -18,10 +17,10 @@ use crate::index_chain::OpenedChain;
 use crate::off_thread::{off_thread, OffThread};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::NO_OWNER;
-use crate::resolve_glob::{is_glob, matched};
+use crate::resolve_glob::{bounded, is_glob};
 use crate::world::World;
 
-/// A module whose pattern matches a deleted file, and how it loads what it matches.
+/// A module that could load a file by a pattern, and how it loads what it matches.
 #[napi(object)]
 pub struct GlobImport {
     pub file: String,
@@ -30,11 +29,12 @@ pub struct GlobImport {
     pub kind: String,
 }
 
-/// The edges the index at `index` would hold were `files` still in the tree,
-/// for the modules that load them by a pattern; `None` when there is no index.
+/// The edges the index at `index` holds, or would hold were each of `files` in
+/// the tree, for the modules that load them by a pattern; `None` when there is
+/// no index.
 ///
-/// bound: `files` is the deleted part of one change, and the answer is only the
-/// modules that glob one of them.
+/// bound: `files` is one change, and the answer is only the modules that glob
+/// one of them.
 #[napi(ts_return_type = "Promise<GlobImport[] | null>")]
 pub fn glob_importers(index: String, files: Vec<String>) -> AsyncTask<OffThread<Option<Vec<GlobImport>>>> {
     off_thread(move || importing(&index, &files))
@@ -61,7 +61,7 @@ fn importing(index: &str, files: &[String]) -> napi::Result<Option<Vec<GlobImpor
                 continue;
             }
             let kind = text.text(parses.request_kind.at(request));
-            found.extend(matched(&world, crossing.file, value, &mut Vec::new()).into_iter()
+            found.extend(bounded(&world, crossing.file, value, &mut Vec::new()).into_iter()
                 .map(|to| GlobImport { file: crossing.file.to_owned(), to, kind: kind.to_owned() }));
         }
     }

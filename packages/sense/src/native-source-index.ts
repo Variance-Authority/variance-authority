@@ -10,7 +10,7 @@ import type { FileEdge } from '@variance-authority/core/relate';
 import type { OtherIndex } from './native-update.js';
 import type { SourceTree } from './source-tree.js';
 
-/** An edge a pattern in `file` gives a file it matches. */
+/** An edge a pattern in `file` gives a file it could load. */
 export interface GlobImport extends FileEdge {
   readonly file: string;
 }
@@ -44,7 +44,7 @@ export interface NativeSourceIndexes {
   pruneParseStore(store: string, chains: string[], graceMs: number): number;
   /** The index turn at `path`, `holder` written beside it; `null` while another process holds it (`native/src/index_turn.rs`). */
   takeIndexTurn(path: string, holder: string): { release(): void } | null;
-  /** The modules in the index at `index` whose `import.meta.glob` patterns match one of `files`, which the tree no longer holds; `null` when there is no index (`native/src/glob_importers.rs`). */
+  /** The modules in the index at `index` whose `import.meta.glob` patterns could load one of `files`, in the tree or not; `null` when there is no index (`native/src/glob_importers.rs`). */
   globImporters(index: string, files: string[]): Promise<readonly GlobImport[] | null>;
   /** The source tree in `bytes`, as the workspace `workspace` below its root sees it (`native/src/source_query.rs`). */
   openSourceTree(bytes: Uint8Array, workspace: string): SourceTree;

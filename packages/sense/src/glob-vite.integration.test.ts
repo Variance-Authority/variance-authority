@@ -19,11 +19,15 @@ const FILES = [
   'src/parts/b.ts',
   'src/parts/deep/a.ts',
   'src/parts/deep/er/c.ts',
+  'src/parts/é.ts',
+  'src/pages/+page.ts',
+  'src/pages/admin/_layout.ts',
+  'src/pages/admin/users.ts',
   'src/(docs)/page.ts',
   'src/[slug]/a.ts',
 ];
 
-/** Patterns the index accepts, each list written in a module of its own under `src/[slug]/` and `src/`. */
+/** Patterns of every syntax Vite reads, each list written in a module of its own under `src/[slug]/` and `src/`. */
 const PATTERNS: readonly (readonly string[])[] = [
   ['./parts/*.ts'],
   ['./parts/a.ts'],
@@ -56,12 +60,37 @@ const PATTERNS: readonly (readonly string[])[] = [
   ['./.dot/*.ts', '!./.dot/a.ts'],
   ['../**/*.ts', '!**/parts/**'],
   ['./parts/deep/**/*.ts', '!**/deep/**'],
+  ['./pages/admin/*.ts', '!./pages/*/_layout.ts'],
+  ['./parts/[!a].ts'],
+  ['./parts/[é].ts'],
+  ['./parts/[[:alpha:]].ts'],
+  ['./parts/{a..b}.ts'],
+  ['./parts/{a}.ts'],
+  ['./parts/a{,.test}.ts'],
+  ['./{.dot,parts}/*.ts'],
+  ['./pages/{+page,x}.ts'],
+  ['./pages/+*.ts'],
+  ['./parts/*.(ts|tsx)'],
+  ['./parts/@(a|b).ts'],
+  ['./parts/!(a).ts'],
+  ['./parts/+(a|b).ts'],
+  ['./parts/a|b.ts'],
+  ['./parts/*(a|b).ts'],
+  ['./parts/**.ts'],
+  ['./parts//*.ts'],
+  ['./parts/*/../a.ts'],
+  ['./*/*/../a.ts'],
+  ['./parts/"a".ts'],
+  ['./parts/\\a.ts'],
+  ['./parts/deep/*/c.ts'],
+  ['./{parts/deep,pages}/**/*.ts'],
 ];
 
 /**
- * Vite owns what `import.meta.glob` loads, and the index answers it from the
- * file listing alone. Vite is asked here, so a release that loads a file the
- * index does not give fails this test. ADR-0105 holds why the index does not ask it.
+ * Vite owns what `import.meta.glob` loads, and the index gives every file it
+ * could be, from the file listing alone. Vite is asked here, so a release that
+ * loads a file the index does not give fails this test. How many files the index
+ * gives beyond those is measured in ADR-0105.
  */
 describe('the files the index gives an `import.meta.glob`', () => {
   const modules = new Map(
@@ -100,13 +129,10 @@ describe('the files the index gives an `import.meta.glob`', () => {
     await writeFile(join(root, file), text);
   }
 
-  it.each([...modules])('hold every file Vite loads for %s, %j, and beyond them only dotted and installed ones', async (file) => {
+  it.each([...modules])('hold every file Vite loads for %s, %j', async (file) => {
     const { parts } = (await server.ssrLoadModule(`/${file}`)) as { parts: Record<string, unknown> };
     const loaded = Object.keys(parts).map((key) => posix.join(posix.dirname(file), key));
     const given = indexed.get(file) ?? [];
     expect(loaded.filter((path) => !given.includes(path))).toEqual([]);
-    // Vite leaves these out by rules the index does not repeat: each costs a test that need not run, and never skips one.
-    const beyond = given.filter((path) => !loaded.includes(path));
-    expect(beyond.filter((path) => !/(^|\/)(\.|node_modules\/)/.test(path))).toEqual([]);
   });
 });

@@ -31,27 +31,50 @@ file, or a lazy match no test awaited, is not in it.
 
 ## Decision
 
-**The source index answers which files a pattern could load, never which files
-Vite loads.** The two may differ in one direction only: a file too many runs a
-test that need not run, and a file too few skips one that must.
+**The source index gives a glob every file below the directory its pattern
+names whose name ends as the pattern ends.** It matches no pattern, so it holds
+no second reading of Vite's syntax that could disagree with Vite's.
 
-- `fast_glob` matches, over the files git lists. No matcher is written here.
-- A pattern that `fast_glob` and Vite's matcher are not known to read alike, or
-  whose meaning a configuration decides, is refused and counted unread.
-- A rule of Vite's that only leaves files out is not repeated. Dotted names and
-  installed files stay in. An exclusion takes a file out only where Vite takes
-  it out too, so its wildcards never take out a dotted name.
+- The directory is what the pattern writes before its first wildcard, and the
+  ending is what it writes after its last one. Every file the pattern loads has
+  both. `./parts/*.ts` gives every `.ts` file below `parts/`, at any depth.
+- A pattern with a group or a `|` has no ending: Vite loads `a.css` for
+  `./parts/!(a).ts`.
+- An exclusion only takes files out, so it is not read.
+- A pattern that writes no relative path, such as `/src/*.ts`, `**/*.ts` or an
+  alias, depends on the configuration and is counted unread. So is a call with
+  the option `base`, `exhaustive` or `caseSensitive`.
 - Vite stays the judge. `glob-vite.integration.test.ts` gives Vite and the index
   the same patterns over the same files, and fails when Vite loads a file the
   index lacks.
 
+An earlier form matched the patterns with `fast_glob` and refused those the two
+matchers were not known to read alike. Each review found another pattern they
+read differently, and a difference could skip a test.
+
+## Cost
+
+A file the pattern does not load, in that directory and with that ending, runs
+a test that need not run. Measured on 2026-12-23 over the public repositories
+GitHub code search returns for `import.meta.glob(`, against picomatch, the
+matcher Vite uses:
+
+| 542 repositories, 569 calls with a relative pattern | |
+| --- | --- |
+| Files a pattern matches and the index lacks | 0 |
+| Calls given exactly the files they match | 510 |
+| Files too many per call, median | 0 |
+| Files too many per call, 90th and 95th percentile | 1 and 3 |
+| Files too many, worst call | 10,582 |
+
+The worst call is `./content/**/app.{tsx,jsx}` over a tree of examples. Without
+it, all calls together match 24,723 files and are given 25,716, 4% more.
+
 ## Consequences
 
-- An edit to a dotted file beside a glob's matches can run a test that did not
-  load it.
-- A Vite release that loads more than the index gives fails that test in the
-  pull request that raises the version.
+- An added file that a pattern excludes, or that lies deeper than the pattern
+  goes, selects the test that loaded the glob.
+- A Vite release that loads more than the index gives fails the comparison in
+  the pull request that raises the version.
 - This covers `import.meta.glob`. Another bundler answer the index would give
   needs a decision of its own.
-- If Vite exports a function that takes a pattern and a file list, call it and
-  delete the matching here.

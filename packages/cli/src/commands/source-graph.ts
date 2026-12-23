@@ -10,7 +10,7 @@
  * by `sense`, a dependency imported like any other.
  */
 
-import { existsSync, readdirSync, type Dirent } from 'node:fs';
+import { readdirSync, type Dirent } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type { SourceIndex } from '@variance-authority/core/attribute';
@@ -21,7 +21,7 @@ import {
   SourceIndexUnpublished,
   sourcesWithin,
   updateSourceIndex,
-  withDeletedMatches,
+  withChangedMatches,
 } from '@variance-authority/sense/published';
 import { runGraphOf, taintFile } from '@variance-authority/sense/taint';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
@@ -155,8 +155,8 @@ export async function checkoutNames(root: string, files: readonly string[], ci =
 
 /**
  * {@link relationsFor}, with the files the source index read, from the one read
- * of it. A `changed` file that is gone keeps the edges the patterns matching it
- * gave it.
+ * of it. A `changed` file the index no longer lists keeps the edges the
+ * `import.meta.glob` patterns that could load it gave it.
  */
 export async function sourceGraphFor(
   root: string,
@@ -167,7 +167,7 @@ export async function sourceGraphFor(
   changed: readonly string[] = [],
 ): Promise<SourceGraph> {
   const read = await publishedWithin(root, dirs, before, noGit);
-  const records = await withDeletedMatches(read.path, read.records, changed.filter((file) => !existsSync(join(root, file))));
+  const records = await withChangedMatches(read.path, read.records, changed);
 
   // The mocks are read unasked, as every reader of the checkout's graph reads
   // them; a table named in the config is answered here too, and what it adds

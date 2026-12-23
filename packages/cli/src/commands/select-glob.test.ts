@@ -11,8 +11,9 @@ import { indexOutput } from './index-command.js';
 
 /**
  * `variance select` over a file a Vite `import.meta.glob` matches. The pattern
- * is the import: the module that writes it loads every file it matches, so a
- * match edited, added or removed selects the tests that loaded that module.
+ * is the import: the module that writes it could load every file below the
+ * directory it names that ends as it does, so one edited, added or removed
+ * selects the tests that loaded that module.
  */
 describe('a changed file an `import.meta.glob` pattern matches', () => {
   const cwd = process.cwd();
@@ -54,6 +55,13 @@ describe('a changed file an `import.meta.glob` pattern matches', () => {
   it.each([
     { name: 'removed', change: remove },
     { name: 'renamed out of the directory', change: (root: string) => renameSync(join(root, 'src/parts/a.ts'), join(root, 'src/a.ts')) },
+    {
+      name: 'untracked and ignored, still on the disk',
+      change: (root: string) => {
+        execFileSync('git', ['rm', '--quiet', '--cached', 'src/parts/a.ts'], { cwd: root });
+        write(root, '.gitignore', 'src/parts/a.ts\n');
+      },
+    },
   ])('runs the test that loaded a lazy pattern, for a match the recording never loaded: $name', async ({ change }) => {
     const root = await recorded(PATTERNS.lazy, []);
 
@@ -62,19 +70,23 @@ describe('a changed file an `import.meta.glob` pattern matches', () => {
     expect((await selectOutput({ cwd: root, format: 'plain' })).out).toBe('src/other.test.ts\n');
   });
 
-  it('runs neither test for a removed file the pattern excludes', async () => {
-    const root = await recorded(PATTERNS.lazy.replace("'./parts/*.ts'", "['./parts/*.ts', '!./parts/a.ts']"), []);
+  /** Vite leaves these out. The index reads no more of a pattern than its directory and its ending, so it runs a test it need not. */
+  it.each([
+    { name: 'the pattern excludes', glob: PATTERNS.excluding, file: 'src/parts/draft.ts' },
+    { name: 'the pattern stops above', glob: PATTERNS.eager, file: 'src/parts/deep/c.ts' },
+  ])('runs the test for an added file $name', async ({ glob, file }) => {
+    const root = await recorded(glob);
 
-    remove(root);
+    write(root, file, 'export const c = 1;\n');
 
-    expect((await selectOutput({ cwd: root, format: 'plain' })).out).toBe('src/other.test.ts\nsrc/registry.test.ts\n');
+    expect((await selectOutput({ cwd: root, format: 'plain' })).out).toBe('src/other.test.ts\n');
   });
 
   it.each([
-    { name: 'the pattern does not reach', glob: PATTERNS.eager, file: 'src/parts/deep/c.ts' },
-    { name: 'the pattern excludes', glob: PATTERNS.excluding, file: 'src/parts/draft.ts' },
-  ])('runs neither test for an added file $name', async ({ glob, file }) => {
-    const root = await recorded(glob);
+    { name: 'outside the directory the pattern names', file: 'src/elsewhere/c.ts' },
+    { name: 'that ends as the pattern does not', file: 'src/parts/c.js' },
+  ])('runs neither test for an added file $name', async ({ file }) => {
+    const root = await recorded(PATTERNS.eager);
 
     write(root, file, 'export const c = 1;\n');
 
