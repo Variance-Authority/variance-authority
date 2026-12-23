@@ -47,10 +47,7 @@
       "types": "./dist/share/index.d.ts",
       "default": "./dist/share/index.js"
     },
-    "./words": {
-      "types": "./dist/words.d.cts",
-      "default": "./dist/words.cjs"
-    },
+    "./words": "./dist/words.cjs",
     "./segment": {
       "types": "./dist/segment/index.d.ts",
       "default": "./dist/segment/index.js"
