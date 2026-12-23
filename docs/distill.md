@@ -365,6 +365,34 @@ before the names sums them, and the next reading says which imports those are.
 Files that load side by side wait on one another's imports, so in a parallel
 run their `collect` times come out close together, as they do above.
 
+### When the cases take the time
+
+Read the shares before the list of files. This is a larger package:
+
+```text
+Where the time went, as the runner timed 527 of the 527 test file(s): 1902.2 s.
+  prepare, the worker readying the file: 14.7 s, 1%
+  environment: 2707 ms, 0%
+  setup files: 12.5 s, 1%
+  collect, importing the test file and everything it loads: 351.0 s, 18%
+  cases: 1521.2 s, 80%
+Loading took longer than the cases in 243 test file(s): 154.2 s against 52.6 s.
+```
+
+243 files spend longer loading than testing, yet the four loading phases
+together are 20% of the time. If every import, setup file and environment cost
+nothing, the other 80% would remain. That share is the ceiling for anything
+that only makes loading cheaper: removing an import, keeping modules loaded
+between test files, or caching compiled code. Many suites are like this,
+integration and browser suites above all, and for them no import is worth
+cutting for speed alone.
+
+What is left is the work the cases do. [A test's story](test-stories.md) shows
+[which work outgrows its list](test-stories.md#which-work-outgrows-its-list) and
+[which callers multiply work](test-stories.md#which-callers-multiply-work).
+Where the cases need all the work they do, running fewer of them after an edit
+is what saves time, and that is [test selection](selecting.md).
+
 ## Imports a folder, a suite or the repository loads for nothing
 
 One test file shows you what its own imports cost. The import worth removing
