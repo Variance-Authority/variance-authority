@@ -56,8 +56,11 @@ fn a_pattern_gives_the_files_below_what_it_names_that_end_as_it_does() {
 fn a_module_below_a_directory_spelled_with_brackets_reads_it_as_a_name() {
     let paths = ["app/(docs)/page.tsx", "app/[slug]/a.ts", "app/[slug]/registry.ts", "app/s/a.ts"];
     assert_eq!(over(&paths, "app/[slug]/registry.ts", &["./*.ts"]).0, ["app/[slug]/a.ts"]);
-    // Written in a pattern, it is a wildcard whether or not it is escaped.
-    assert_eq!(over(&paths, "app/registry.ts", &["./\\(docs\\)/*.tsx"]).0, paths);
+    // Written in a pattern, a bracket is a name when escaped and a wildcard when not.
+    assert_eq!(over(&paths, "app/registry.ts", &["./\\(docs\\)/**/*.tsx"]).0, ["app/(docs)/page.tsx"]);
+    assert_eq!(over(&paths, "app/registry.ts", &["./\\[slug\\]/a.ts"]).0, ["app/[slug]/a.ts"]);
+    assert_eq!(over(&paths, "app/registry.ts", &["./(docs)/*.tsx"]).0, paths);
+    assert_eq!(over(&paths, "app/registry.ts", &["./\\s/*.tsx"]).0, ["app/(docs)/page.tsx"]);
 }
 
 /// The scan declines these directories for every import, so a file in one would

@@ -11,6 +11,7 @@ const FILES = [
   'top.ts',
   'src/.hidden.ts',
   'src/.dot/a.ts',
+  'src/dist/a.ts',
   'src/node_modules/p/a.ts',
   'src/parts/.b.ts',
   'src/parts/a.css',
@@ -24,6 +25,7 @@ const FILES = [
   'src/pages/admin/_layout.ts',
   'src/pages/admin/users.ts',
   'src/(docs)/page.ts',
+  'src/(docs)/guide/page.ts',
   'src/[slug]/a.ts',
 ];
 
@@ -45,6 +47,8 @@ const PATTERNS: readonly (readonly string[])[] = [
   ['../*.ts'],
   ['../parts/*.ts'],
   ['./\\(docs\\)/*.ts'],
+  ['./\\(docs\\)/**/page.ts'],
+  ['./\\[slug\\]/*.ts'],
   ['./gone/*.ts'],
   ['./parts/*.ts', './parts/a.*'],
   ['./parts/*.ts', '!./parts/b.ts'],
@@ -88,7 +92,7 @@ const PATTERNS: readonly (readonly string[])[] = [
 
 /**
  * Vite owns what `import.meta.glob` loads, and the index gives every file it
- * could be, from the file listing alone. Vite is asked here, so a release that
+ * could be, from the file listing alone, but one in a directory the scan declines. Vite is asked here, so a release that
  * loads a file the index does not give fails this test. How many files the index
  * gives beyond those is measured in ADR-0105.
  */
@@ -133,6 +137,7 @@ describe('the files the index gives an `import.meta.glob`', () => {
     const { parts } = (await server.ssrLoadModule(`/${file}`)) as { parts: Record<string, unknown> };
     const loaded = Object.keys(parts).map((key) => posix.join(posix.dirname(file), key));
     const given = indexed.get(file) ?? [];
-    expect(loaded.filter((path) => !given.includes(path))).toEqual([]);
+    // The scan declines `dist/` for a glob as it does for an import by name.
+    expect(loaded.filter((path) => !given.includes(path))).toEqual(loaded.filter((path) => path.startsWith('src/dist/')));
   });
 });

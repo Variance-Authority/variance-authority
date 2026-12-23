@@ -38,6 +38,8 @@ no second reading of Vite's syntax that could disagree with Vite's.
 - The directory is what the pattern writes before its first wildcard, and the
   ending is what it writes after its last one. Every file the pattern loads has
   both. `./parts/*.ts` gives every `.ts` file below `parts/`, at any depth.
+- An escaped bracket is a name, so `./\\(docs\\)/**/page.tsx` searches `(docs)/`.
+  Any other escape is read as a wildcard.
 - A file in a directory the scan declines, such as `dist/` or `coverage/`, gets
   no edge, as it gets none from an `import()` that names it. Given one, it would
   enter the index with its own imports resolving to nothing.

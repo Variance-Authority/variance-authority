@@ -60,8 +60,9 @@ impl Bound {
         // Vite joins a pattern to its module's directory, which takes `..` and `//` out, before it matches.
         let pattern = join(&[pattern]);
         let segments: Vec<&str> = pattern.split('/').collect();
-        let named = segments.iter().position(|segment| segment.contains(MAGIC)).unwrap_or(segments.len() - 1);
-        let directory = join(&[dirname(file), &segments[..named].join("/")]);
+        let names: Vec<String> = segments[..segments.len() - 1].iter().map_while(|segment| name(segment)).collect();
+        let named = names.len();
+        let directory = join(&[dirname(file), &names.join("/")]);
         // Above the repository, a wildcard can lead back into it.
         let above = directory.split('/').all(|name| name == "." || name == "..");
         let directory = if above { String::new() } else { directory };
@@ -70,6 +71,21 @@ impl Bound {
         let ending = if below.contains(['(', '|']) { "" } else { below.rfind(MAGIC).map_or(below.as_str(), |at| &below[at + 1..]) };
         (!directory.starts_with("../")).then(|| Self { directory, ending: ending.to_owned() })
     }
+}
+
+/// The one name a segment writes, its escaped brackets read as themselves:
+/// `(docs)` for `\(docs\)`. None when it holds a wildcard.
+fn name(segment: &str) -> Option<String> {
+    let mut name = String::new();
+    let mut rest = segment.chars();
+    while let Some(letter) = rest.next() {
+        name.push(match letter {
+            '\\' => rest.next().filter(|escaped| "()[]".contains(*escaped))?,
+            _ if MAGIC.contains(&letter) => return None,
+            _ => letter,
+        });
+    }
+    Some(name)
 }
 
 #[cfg(test)]
