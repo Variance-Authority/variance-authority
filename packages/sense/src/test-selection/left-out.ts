@@ -14,8 +14,9 @@
 
 // TODO: a file with a case may also hold crossings no case names, which a
 // left-out project may have made; the case index does not say. Issue 2985.
-// TODO: a run of one Vitest or Rstest project still lands whole, as does one of
-// a Jest project without a name. Issue 2961.
+// TODO: a run of one Rstest project still lands whole, as do one of a Jest
+// project without a name and a Vitest run under a project filter for a file held
+// without a case, such as one that ran in a page. Issue 2961.
 
 import { idPrefix } from './cases.js';
 import type { CoverageTest } from './coverage.js';
@@ -40,10 +41,18 @@ export interface RanFile {
   readonly project: string;
 }
 
+/** What a runner that drops the projects a filter left out can still say of a run's projects. */
+export interface RunProjects {
+  /** The projects the runner kept. */
+  readonly live: readonly ConfiguredProject[];
+  /** Whether the filter left out a project of this name; absent where the run has no filter. */
+  readonly filteredOut?: (project: string) => boolean;
+}
+
 /**
  * The projects that take each file the run finished and did not run it, by the
- * path the run gave the file. Playwright and Jest differ only in who says that a
- * project takes a file.
+ * path the run gave the file. Runners differ only in who says that a project
+ * takes a file.
  */
 export function projectsLeftOut(
   configured: readonly ConfiguredProject[],
@@ -63,10 +72,17 @@ function projectsOf(ran: readonly RanFile[]): ReadonlyMap<string, ReadonlySet<st
   return ranBy;
 }
 
+/** The project whose name {@link idPrefix} put in the id of a case of `file`; empty where it put none. */
+function projectOf(id: string, file: string): string {
+  return id.startsWith(idPrefix(file, undefined)) ? '' : id.slice(1, id.indexOf(`| ${file} > `));
+}
+
 /**
  * The run's rows, each incomplete where the record it lands on holds its file
  * and may hold it in a project that `leftOut` names for that file: `cases` has
- * one there, or `files` has the file and `cases` has none of it.
+ * one there, or `files` has the file and `cases` has none of it. A case of a
+ * project `filteredOut` takes counts the same: the runner says that much of a
+ * project whose files it can no longer name.
  *
  * Such a row also keeps the held preconditions the run did not name: a setup
  * file only the left-out project has. Without them the row would stand on other
@@ -76,6 +92,7 @@ export function unlessLeftOut(
   tests: readonly CoverageTest[],
   leftOut: ReadonlyMap<string, readonly string[]>,
   held: HeldTests,
+  filteredOut: RunProjects['filteredOut'] = () => false,
 ): readonly CoverageTest[] {
   const named = new Set(held.cases.map(({ file }) => file));
   // A case's id starts with its project, the only place the index names one.
@@ -83,7 +100,7 @@ export function unlessLeftOut(
     leftOut.get(file)?.some((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project))) === true;
   const kept = new Set([
     ...held.files.filter(({ file }) => leftOut.has(file) && !named.has(file)),
-    ...held.cases.filter(({ id, file }) => inLeftOut(id, file)),
+    ...held.cases.filter(({ id, file }) => inLeftOut(id, file) || filteredOut(projectOf(id, file))),
   ].map(({ file }) => file));
   const inputs = new Map(held.files.map(({ file, preconditions }) => [file, preconditions]));
   return tests.map((test) => {

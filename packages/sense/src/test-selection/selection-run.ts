@@ -20,6 +20,7 @@ import { probesRegions } from '../instrument/identity.js';
 import { askedForStories } from '../story/directory.js';
 import { defaultInclude, type CapturedModule, type ProbePlacement } from './instrumented-modules.js';
 import type { RunCoverage } from './format.js';
+import type { RunProjects } from './left-out.js';
 import storyRuns from './story-run.cjs';
 
 export interface SelectionRun {
@@ -55,6 +56,8 @@ export interface SelectionRun {
    * Vite loaded — see `governing-config.ts`.
    */
   readonly configs: Map<string, Set<string>>;
+  /** The run's projects, asked at each end of it; absent until a runner that names them has started. */
+  projects: (() => RunProjects) | undefined;
   /** The configuration that describes the run, once the runner has said which. */
   runConfig: string | undefined;
   readonly mode: InstrumentMode;
@@ -162,6 +165,7 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
     modules: new Map<ModuleId, CapturedModule>(),
     preconditions: new Set<string>(),
     configs: new Map<string, Set<string>>(),
+    projects: undefined,
     runConfig: undefined,
     mode,
     include: defaultInclude,

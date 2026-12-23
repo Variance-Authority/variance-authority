@@ -2674,10 +2674,17 @@ selected every time from the second run of one project on. A CI that gives each 
 a job of its own never has such a run, so there a file two projects share is
 selected every time.
 
+A Vitest run keeps the other projects' record in the same way, whether
+`--project`, `related` or `--changed` left them out. Under `--project` the seam
+reads the left-out projects from the recorded cases, so a file recorded without
+cases, by `mode: 'loads'` or in Vitest's browser mode, is replaced by a run of
+one project. A project you remove from the configuration leaves the record at
+the next run without `--project`.
+
 Give each Jest project a `displayName`: projects without one are recorded as one
-project, so a run of one of them replaces what the others recorded. A Vitest or
-Rstest run of one project (`--project`) replaces the file's record too, so run
-all of a file's projects together there.
+project, so a run of one of them replaces what the others recorded. An Rstest
+run of one project (`--project`) replaces the file's record too, so run all of a
+file's projects together there.
 
 A case owns a crossing when the probe fired while that case was the one
 running, not inside a start-and-stop bracket around it. A suite runs its cases

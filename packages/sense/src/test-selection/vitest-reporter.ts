@@ -78,6 +78,7 @@ export function selectionReporter(
           }),
           ...taskCases(file),
           ...carriedJournal(file.filepath, file.meta),
+          project: file.projectName ?? '',
           ...configsOf(byName.get(file.projectName ?? '')),
         }]),
       );
@@ -96,6 +97,7 @@ export function selectionReporter(
         ...modulePhases(module.diagnostic?.()),
         ...reportedCases(module),
         ...carriedJournal(module.moduleId, module.meta?.()),
+        ...(module.project === undefined ? {} : { project: module.project.name ?? '' }),
         ...configsOf(projectConfig(module.project)),
       })),
       );
