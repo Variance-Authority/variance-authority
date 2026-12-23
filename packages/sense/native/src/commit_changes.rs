@@ -10,8 +10,7 @@ use std::collections::HashMap;
 
 use napi_derive::napi;
 
-use crate::change_names::PLAIN;
-use crate::git::answer;
+use crate::git::plainly;
 
 /// Around a commit's fields: a name holds no control character git would print.
 const FIELD: char = '\u{1}';
@@ -42,9 +41,9 @@ pub struct TouchingCommit {
 fn header(token: &str) -> Option<CommitChange> {
     let mut fields = token.strip_prefix(FIELD)?.strip_suffix(FIELD)?.splitn(4, FIELD);
     let (commit, author, parents, subject) = (fields.next()?, fields.next()?, fields.next()?, fields.next()?);
-    let hex = |byte: u8| matches!(byte, b'0'..=b'9' | b'a'..=b'f');
-    let named = (40..=64).contains(&commit.len()) && commit.bytes().all(hex) && parents.bytes().all(|byte| byte == b' ' || hex(byte));
-    named.then(|| CommitChange { commit: commit.to_owned(), author: author.to_owned(), subject: subject.to_owned(), compared: !parents.is_empty(), files: Vec::new() })
+    let named = |id: &str| (40..=64).contains(&id.len()) && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+    let read = named(commit) && parents.split_whitespace().all(named);
+    read.then(|| CommitChange { commit: commit.to_owned(), author: author.to_owned(), subject: subject.to_owned(), compared: !parents.is_empty(), files: Vec::new() })
 }
 
 /// `-z` ends the format and each path with a NUL, and puts a newline before a commit's first path.
@@ -65,21 +64,25 @@ fn commits_in(log: &str) -> Vec<CommitChange> {
 fn commits(root: &str, revisions: &[&str], paths: &[&str]) -> Result<Vec<CommitChange>, String> {
     let format = format!("--format={FIELD}%H{FIELD}%an{FIELD}%P{FIELD}%s{FIELD}");
     let asked = ["--literal-pathspecs", "log", "-z", "--no-show-signature", "--diff-merges=first-parent", "--no-renames", "--name-only", "--relative", &format];
-    let args: Vec<&str> = PLAIN.iter().chain(&asked).chain(revisions).chain(&["--"]).chain(paths).copied().collect();
-    Ok(commits_in(&String::from_utf8_lossy(&answer(root, &args, None)?)))
+    let args: Vec<&str> = asked.iter().chain(revisions).chain(&["--"]).chain(paths).copied().collect();
+    Ok(commits_in(&String::from_utf8_lossy(&plainly(root, &args, None)?)))
 }
 
 /// `files[at]`'s commits among `line`, in the line's order.
 fn touching(line: &[CommitChange], files: &[String]) -> Vec<Vec<TouchingCommit>> {
-    let mut found: HashMap<&str, Vec<TouchingCommit>> = files.iter().map(|file| (file.as_str(), Vec::new())).collect();
+    let mut asked: HashMap<&str, Vec<usize>> = HashMap::new();
+    for (at, file) in files.iter().enumerate() {
+        asked.entry(file).or_default().push(at);
+    }
+    let mut found = vec![Vec::new(); files.len()];
     for one in line {
         for file in &one.files {
-            if let Some(commits) = found.get_mut(file.as_str()) {
-                commits.push(TouchingCommit { commit: one.commit.clone(), subject: one.subject.clone() });
+            for at in asked.get(file.as_str()).into_iter().flatten() {
+                found[*at].push(TouchingCommit { commit: one.commit.clone(), subject: one.subject.clone() });
             }
         }
     }
-    files.iter().map(|file| found[file.as_str()].clone()).collect()
+    found
 }
 
 /// The commits `revisions` name that touched `paths`, or any path when none is given.
@@ -122,6 +125,15 @@ mod tests {
             changed(&root, &["HEAD"]),
             [(String::new(), true, vec![]), ("step".to_owned(), true, vec![odd.to_owned(), "caf\u{e9}.ts".to_owned()]), ("step".to_owned(), false, vec!["a.ts".to_owned()])]
         );
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_subject_holding_the_character_around_the_fields_is_read_whole() {
+        let subject = "one\u{1}two";
+        let root = repository("commit-changes-subject", &[("a.ts", b"a")]);
+        git(&root, &["commit", "--quiet", "--allow-empty", "-m", subject]);
+        assert_eq!(changed(&root, &["HEAD"])[0], (subject.to_owned(), true, vec![]));
         std::fs::remove_dir_all(&root).unwrap();
     }
 

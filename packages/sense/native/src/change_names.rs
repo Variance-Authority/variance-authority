@@ -13,7 +13,7 @@ use std::thread::{self, JoinHandle};
 
 use napi_derive::napi;
 
-use crate::git::{git, hash_on_disk, parse_oid, Oid};
+use crate::git::{hash_on_disk, parse_oid, plainly, Oid};
 
 /// One change to read: the files on disk of the worktree at `at`, or the commit `head` read in the clone at `at`.
 #[napi(object)]
@@ -87,12 +87,8 @@ fn each<T: Sync, R: Send + Default>(asked: &[T], read: impl Fn(&T) -> R + Sync) 
     out.into_inner().unwrap_or_default()
 }
 
-/// Configuration a name is read under, whatever the operator's own says: `GIT_PLAIN` in `git-plain.ts`, and no optional lock.
-pub(crate) const PLAIN: [&str; 7] = ["--no-optional-locks", "-c", "core.quotePath=false", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false"];
-
 fn run(at: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Option<Vec<u8>> {
-    let all: Vec<&str> = PLAIN.iter().copied().chain(args.iter().copied()).collect();
-    git(at, &all, stdin)
+    plainly(at, args, stdin).ok()
 }
 
 fn names(listed: &[u8]) -> Vec<String> {
