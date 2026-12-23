@@ -1,13 +1,9 @@
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterAll, afterEach, vi } from 'vitest';
-import { kept } from '@variance-authority/sense/suites';
-import { distinct, replays } from '../../../../tools/tla-replay.js';
+import { vi } from 'vitest';
+import { replays } from '../../../../tools/tla-replay.js';
 import { budgetedSuite } from './select-budget.js';
 import { selectSuite } from './select-command.js';
 import { changed, handover, PIECES, TESTS } from './select-handover.fixture.js';
-import { kindsOf } from './select-tested.fixture.js';
+import { answered, checkouts } from './select-replay.fixture.js';
 import cases from './__fixtures__/select-handover.cases.json' with { type: 'json' };
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/SelectionHandover.tla */
@@ -20,54 +16,19 @@ vi.mock('./source-graph.js', async (original) => {
   return { ...own, indexUpToCheckout: async (root: string) => outdated.because ?? own.indexUpToCheckout(root) };
 });
 
-const cwd = process.cwd();
-/** One checkout for each kind of evidence, which every change to it is read in. */
-const homes = new Map<string, string>();
-afterEach(() => {
-  process.chdir(cwd);
-  vi.unstubAllEnvs();
-  outdated.because = undefined;
-});
-afterAll(async () => {
-  for (const home of homes.values()) await rm(home, { recursive: true, force: true });
-});
-
-async function checkout(record: string, index: string): Promise<string> {
-  const evidence = `${record} ${index}`;
-  const made = homes.get(evidence);
-  const home = made ?? await realpath(await mkdtemp(join(tmpdir(), 'handover-')));
-  homes.set(evidence, home);
-  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'cache'));
-  const root = join(home, 'checkout');
-  if (made === undefined) {
-    await mkdir(root);
-    await handover(root, { record, index });
-  }
-  process.chdir(root);
-  return root;
-}
-
+const checkout = checkouts(handover);
+const FILES = Object.fromEntries(Object.entries(PIECES).map(([name, { file }]) => [name, file]));
 /** The budget covers every test here, so what the local loop leaves is left for its evidence, not its price. */
 const AMPLE = 100;
 
 replays('$place, record $record, index $index: $change', cases, async ({ record, index, place, change }) => {
-  const root = await checkout(record, index);
+  outdated.because = undefined;
+  const root = await checkout({ record, index });
   await changed(root, change);
   if (index === 'old') outdated.because = 'the index could not be updated';
 
   const suite = { root, suite: 'unit' };
-  const reading = place === 'gate'
+  return answered(place === 'gate'
     ? await selectSuite(suite)
-    : await budgetedSuite({ ...suite, local: true, budget: AMPLE }, selectSuite);
-
-  // Where the local loop fell to the imports, the files they do not hold are named in its notes alone.
-  const unheld = reading.notes.filter((note) => note.startsWith('the source index does not hold'));
-  const named = Object.entries(PIECES).filter(([, { file }]) =>
-    reading.reading.unread.includes(file) || unheld.some((note) => note.includes(file)));
-  return {
-    everything: reading.declined !== undefined && reading.skip.size === 0,
-    runs: kindsOf(TESTS, kept(reading, Object.values(TESTS))),
-    left: kindsOf(TESTS, reading.left ?? []),
-    named: distinct(named.map(([name]) => name)),
-  };
+    : await budgetedSuite({ ...suite, local: true, budget: AMPLE }, selectSuite), TESTS, FILES);
 }, 60_000);

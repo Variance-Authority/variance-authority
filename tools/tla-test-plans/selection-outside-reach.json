@@ -17,7 +17,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-reach.cases.json",
-        "statesWithoutCases": 217
+        "statesWithoutCases": 197
       }
     },
     {
@@ -72,9 +72,9 @@
       "name": "untraced-is-nobody",
       "config": [
         "CONSTANT Policy = \"untraced-is-nobody\"",
-        "INVARIANT Grounded"
+        "INVARIANT NoneLost"
       ],
-      "violates": "Grounded"
+      "violates": "NoneLost"
     },
     {
       "name": "loose-is-nobody",

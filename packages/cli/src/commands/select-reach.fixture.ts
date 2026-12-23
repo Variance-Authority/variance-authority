@@ -1,10 +1,5 @@
-import { execFileSync } from 'node:child_process';
 import { digestString } from '@variance-authority/core/format';
-import { codeUnitOrder } from '@variance-authority/core/segment';
-import { writeTestCoverage } from '@variance-authority/sense/coverage';
-import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
-import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { indexOutput } from './index-command.js';
+import { indexedAt, recordedAt, type Evidence } from './select-evidence.fixture.js';
 import { written } from './select-tested.fixture.js';
 
 /**
@@ -13,7 +8,7 @@ import { written } from './select-tested.fixture.js';
  * `unit` declares its setup, which imports a harness; the repository declares `.nvmrc`; the suite
  * `browser` declares a setup of its own. One test's run recorded a setup as its precondition, and
  * another setup is imported by nothing and declared by nobody. The lockfile installs a package the
- * code imports, one beneath it, one for each setup that a run rests on, one imported as a type, one
+ * code imports, one beneath it, one for each setup that a run rests on, one beneath the declared setup's, one imported as a type, one
  * that nothing imports, and one that only the runner config names, as a string.
  */
 const PAD = "import lib from 'code-lib';\nexport function pad(text: string): string {\n  return lib(text);\n}\n";
@@ -50,7 +45,7 @@ const TEXTS = {
 const LATER = { 'NOTES.md': 'later\n', 'src/later.ts': 'export const later = 1;\n' };
 
 /** Every package of the install, with what it depends on. */
-const PACKAGES = { 'code-lib': ['deep-lib'], 'deep-lib': [], 'setup-lib': [], 'given-lib': [], 'type-lib': [], 'idle-lib': [], 'wired-lib': [] } as const;
+const PACKAGES = { 'code-lib': ['deep-lib'], 'deep-lib': [], 'setup-lib': ['base-lib'], 'base-lib': [], 'given-lib': [], 'type-lib': [], 'idle-lib': [], 'wired-lib': [] } as const;
 const LOCK = 'package-lock.json';
 
 /** Each piece of a change: a file and its edit, or a package the install moves. */
@@ -65,6 +60,7 @@ export const PIECES = {
   bumped: { bump: 'code-lib' },
   deep: { bump: 'deep-lib' },
   setupLib: { bump: 'setup-lib' },
+  setupDeep: { bump: 'base-lib' },
   givenLib: { bump: 'given-lib' },
   typeLib: { bump: 'type-lib' },
   idleLib: { bump: 'idle-lib' },
@@ -87,27 +83,10 @@ function lock(bumped: readonly string[]): string {
   return JSON.stringify({ name: 'root', lockfileVersion: 3, packages: { '': JSON.parse(TEXTS['package.json']), ...Object.fromEntries(entries) } });
 }
 
-export interface Evidence {
-  readonly record: string;
-  readonly index: string;
-}
-
 /** The checkout at `root`, committed, recorded and indexed as `evidence` says. It moves the process there. */
 export async function resting(root: string, { record, index }: Evidence): Promise<void> {
-  const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  const commit = (message: string): void => {
-    git('add', '-A');
-    git('-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', 'commit', '--quiet', '-m', message);
-  };
-  await written(root, { ...TEXTS, [LOCK]: lock([]) });
-  git('init', '--quiet', '--initial-branch', 'main');
-  commit('start');
-  process.chdir(root);
-  if (index === 'old') await indexOutput({ cwd: root });
-  await written(root, LATER);
-  commit('later');
-  if (index === 'current') await indexOutput({ cwd: root });
-  if (record !== 'none') await recorded(root, git('rev-parse', 'HEAD'));
+  const commit = await indexedAt(root, index, { ...TEXTS, [LOCK]: lock([]) }, LATER);
+  if (record !== 'none') await recorded(root, commit);
 }
 
 /** Leaves the files a piece may be in as they were committed, with `change` made on top. */
@@ -127,18 +106,13 @@ async function recorded(root: string, commit: string): Promise<void> {
     ordinal, kind, digest: digestString(name), name, path: kind === 'module' ? 'module' : name, startLine, endLine, source: true, testFiles,
     ...(kind === 'module' ? {} : { owner: 0 }),
   });
-  await writeTestCoverage(testCoverageFile(root, { suite: 'unit' }), {
-    version: 3,
-    instrumentation: INSTRUMENTATION_ID,
-    commit,
-    tests: Object.values(TESTS).sort(codeUnitOrder).map((file) => ({
-      file, complete: true, duration: 1_000, preconditions: file === TESTS.governed ? [{ name: 'setup/given.ts', digest: digestString(TEXTS['setup/given.ts']) }] : [],
-    })),
-    modules: [
-      { file: 'src/pad.ts', sourceDigest: digestString(PAD), instrumented: true, blocks: [
-        block(0, 'module', 'pad.ts', 1, 4, [TESTS.loader, TESTS.user]), block(1, 'function', 'pad', 2, 4, [TESTS.user]),
-      ] },
-      { file: 'src/shape.ts', sourceDigest: digestString(SHAPE), instrumented: true, blocks: [block(0, 'module', 'shape.ts', 1, 2, [TESTS.shaper])] },
-    ],
-  });
+  const tests = Object.values(TESTS).map((file) => ({
+    file, complete: true, duration: 1_000, preconditions: file === TESTS.governed ? [{ name: 'setup/given.ts', digest: digestString(TEXTS['setup/given.ts']) }] : [],
+  }));
+  await recordedAt(root, commit, tests, [
+    { file: 'src/pad.ts', sourceDigest: digestString(PAD), instrumented: true, blocks: [
+      block(0, 'module', 'pad.ts', 1, 4, [TESTS.loader, TESTS.user]), block(1, 'function', 'pad', 2, 4, [TESTS.user]),
+    ] },
+    { file: 'src/shape.ts', sourceDigest: digestString(SHAPE), instrumented: true, blocks: [block(0, 'module', 'shape.ts', 1, 2, [TESTS.shaper])] },
+  ]);
 }

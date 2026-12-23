@@ -13,10 +13,10 @@ VARIABLE state
 Declared == {"declared", "beneath", "everySuite"}
 \* Another suite declares the first. Nobody declares the second. No import leads to either.
 Loose == {"otherSuite", "undeclared"}
-\* The package the code imports, one it depends on, the package of the declared setup, the package of
-\* the recorded setup, one imported for its types, one that nothing imports, and one that only the
-\* runner config names, as a string.
-Packages == {"bumped", "deep", "setupLib", "givenLib", "typeLib", "idleLib", "wiredLib"}
+\* The package the code imports, one it depends on, the package of the declared setup, one that
+\* it depends on, the package of the recorded setup, one imported for its types, one that nothing
+\* imports, and one that only the runner config names, as a string.
+Packages == {"bumped", "deep", "setupLib", "setupDeep", "givenLib", "typeLib", "idleLib", "wiredLib"}
 \* "recorded" is the setup one test's run recorded as a precondition. "unreadable" is a lockfile that
 \* does not parse.
 Pieces == {"code", "recorded", "unreadable"} \cup Declared \cup Loose \cup Packages
@@ -28,7 +28,9 @@ Changes == {{piece} : piece \in Pieces}
 \* "user" calls the changed function and "loader" only loads its module. "governed" ran under the
 \* recorded setup. "shaper" imports the module that imports a type.
 Files == {"user", "loader", "governed", "shaper"}
-Worlds == [record : {"current", "none"}, index : {"current", "old"}, place : {"gate", "local"}, change : Changes]
+\* The gate asks nothing of an index where there is no record, so one index stands for both there.
+Worlds == {world \in [record : {"current", "none"}, index : {"current", "old"}, place : {"gate", "local"}, change : Changes] :
+  world.record = "current" \/ world.place = "local" \/ world.index = "current"}
 
 Install == Packages \cup {"unreadable"}
 \* An install is compared, and then its packages are traced to files on the graph of this checkout.
@@ -45,6 +47,7 @@ Importer(piece) ==
   CASE piece = "bumped" -> "code"
     [] piece = "deep" /\ Policy # "direct-only" -> "code"
     [] piece = "setupLib" -> "declared"
+    [] piece = "setupDeep" /\ Policy # "direct-only" -> "declared"
     [] piece = "givenLib" -> "recorded"
     [] piece = "typeLib" /\ Policy = "types-count" -> "shape"
     [] OTHER -> "none"
@@ -134,7 +137,7 @@ Supports(piece) ==
     [] piece = "code" /\ ~Gate -> {{"user", "loader"}}
     [] piece = "recorded" /\ Record = "current" /\ (Gate \/ ~Lost) -> {{"governed"}}
     [] piece \in {"bumped", "deep"} /\ Joined -> {{"user", "loader"}}
-    [] piece = "setupLib" /\ Joined -> {Files}
+    [] piece \in {"setupLib", "setupDeep"} /\ Joined -> {Files}
     [] piece = "givenLib" /\ Joined -> {{"governed"}}
     [] piece \in {"typeLib", "idleLib", "wiredLib"} /\ Joined -> {{}}
     [] OTHER -> {}
@@ -152,7 +155,7 @@ gaps ==
 \* The contract holds the answers. These hold what is run on them, again by world.
 Unanswered == {piece \in Change : Supports(piece) = {}}
 Doubt == Gate /\ Unanswered # {} /\ (Record = "none" \/ Index = "old" \/ Lost)
-Rested == Change \cap Declared # {} \/ ("setupLib" \in Change /\ Joined)
+Rested == Change \cap Declared # {} \/ (Change \cap {"setupLib", "setupDeep"} # {} /\ Joined)
 Concerned == UNION UNION {Supports(piece) : piece \in Change}
 Owed == IF Doubt \/ Rested THEN Files ELSE Concerned
 RunsEnough == published => Owed \subseteq state.runs
@@ -166,7 +169,7 @@ LeavesByName == published =>
 \* loaded by a path that a test computes.
 CanFail(piece) ==
   CASE piece = "code" -> {"user"}
-    [] piece \in Declared \cup {"setupLib", "wiredLib"} -> Files
+    [] piece \in Declared \cup {"setupLib", "setupDeep", "wiredLib", "unreadable"} -> Files
     [] piece \in {"recorded", "givenLib"} -> {"governed"}
     [] piece \in {"bumped", "deep"} -> {"user", "loader"}
     [] piece = "undeclared" -> {"shaper"}
@@ -179,7 +182,7 @@ NoneLost == published => \A piece \in Change \ Limit :
   piece \in state.named \/ CanFail(piece) \subseteq state.runs \cup state.left
 
 \* A file that the graph holds and nothing leads from is not named by the code: issue 2973. The
-\* cases ask what runs for it, and leave out that it must be named.
+\* replay leaves out whether these are named, and compares what runs for them.
 Unspoken == Loose \cup {"recorded"}
 Export ==
   IF ~published THEN TRUE
