@@ -34,6 +34,14 @@ struct Suite {
     /// The cache layers a landing kept texts in, nearest first.
     layers: Vec<String>,
     rows: OnceCell<Result<CoverageRows, String>>,
+    /// The text each file was recorded from, `None` where the recording keeps cases alone.
+    texts: OnceCell<Result<Option<RecordedTexts>, String>>,
+}
+
+/// What one answer has read of `recordings`: each suite's cases once, however many lists of lines it asks about.
+pub(crate) struct Reading<'r> {
+    recordings: &'r Recordings,
+    cases: Vec<OnceCell<Result<Cases<'r>, String>>>,
 }
 
 /// The asked lines of one file, as its recording numbers them.
@@ -53,7 +61,7 @@ impl Recordings {
             let of_suite = |why: String| crate::recordings::of_suite(record.suite.as_deref(), &why);
             match (record.unread, record.commit) {
                 (None, Some(commit)) => match Journey::open(&record.recording) {
-                    Ok(journey) => suites.push(Suite { name: record.suite, journey, commit, recording: record.recording, layers: layers.clone(), rows: OnceCell::new() }),
+                    Ok(journey) => suites.push(Suite { name: record.suite, journey, commit, recording: record.recording, layers: layers.clone(), rows: OnceCell::new(), texts: OnceCell::new() }),
                     Err(why) => unread.push(of_suite(why)),
                 },
                 (why, _) => unread.extend(why.map(of_suite)),
@@ -68,20 +76,38 @@ impl Recordings {
     /// Whether no recording reads.
     pub(crate) fn is_empty(&self) -> bool { self.suites.is_empty() }
 
+    /// What `suite` holds of each line `then` places.
+    fn found(&self, suite: &Suite, cases: &Cases<'_>, file: &str, then: &Placed) -> Result<BTreeMap<u32, Seen>, String> {
+        let lines: BTreeSet<_> = then.lines.values().copied().collect();
+        let tree = || {
+            let tree = self.tree.get_or_init(|| crate::published_index::runtime_tree(&self.root));
+            tree.as_ref().ok_or_else(|| "the import tree of this checkout does not read".to_owned())
+        };
+        let seen = seen(&suite.journey, cases, file, &lines, &then.left_out, tree, || suite.loaders(file))?;
+        Ok(then.lines.iter().map(|(&line, then)| (line, seen.get(then).cloned().unwrap_or(Seen::Unrecorded))).collect())
+    }
+}
+
+impl<'r> Reading<'r> {
+    pub(crate) fn of(recordings: &'r Recordings) -> Self {
+        Self { recordings, cases: recordings.suites.iter().map(|_| OnceCell::new()).collect() }
+    }
+
     /// What the recordings hold of each line of `lines`, keyed as it is and
     /// numbered in the text whose digest the source index holds, `digest`.
     pub(crate) fn held<'l, 'd>(&self, lines: &BTreeMap<&'l str, Vec<u32>>, digest: impl Fn(&str) -> Option<&'d str>) -> Result<HashMap<(&'l str, u32), Seen>, String> {
         let mut held: HashMap<_, _> = lines.iter().flat_map(|(&file, lines)| lines.iter().map(move |&line| ((file, line), Seen::Unrecorded))).collect();
-        let root = self.root.to_string_lossy();
+        let recordings = self.recordings;
+        let root = recordings.root.to_string_lossy();
         let mut texts: HashMap<&str, Result<String, String>> = HashMap::new();
-        for suite in &self.suites {
+        for (suite, kept) in recordings.suites.iter().zip(&self.cases) {
             // One suite whose columns do not decode is one recording not read, and the others still answer.
-            let (cases, holds) = match suite.holding(lines.keys().copied()) {
+            let (cases, holds) = match suite.holding(lines.keys().copied(), kept) {
                 Ok(Some(holding)) => holding,
                 Ok(None) => continue,
                 Err(why) => {
                     let why = crate::recordings::of_suite(suite.name.as_deref(), &why);
-                    let mut unread = self.unread.borrow_mut();
+                    let mut unread = recordings.unread.borrow_mut();
                     if !unread.contains(&why) { unread.push(why); }
                     continue;
                 }
@@ -98,7 +124,7 @@ impl Recordings {
                     Err(why) => Err(why.clone()),
                     Ok(_) => placed.remove(file).unwrap_or_else(|| Err(format!("{file} was not placed"))),
                 };
-                let found = placed.and_then(|then| self.found(suite, &cases, file, &then));
+                let found = placed.and_then(|then| recordings.found(suite, cases, file, &then));
                 for &line in asked {
                     let found = match &found {
                         Ok(found) => found.get(&line).cloned().unwrap_or(Seen::Since),
@@ -110,37 +136,26 @@ impl Recordings {
         }
         Ok(held)
     }
-
-    /// What `suite` holds of each line `then` places.
-    fn found(&self, suite: &Suite, cases: &Cases<'_>, file: &str, then: &Placed) -> Result<BTreeMap<u32, Seen>, String> {
-        let lines: BTreeSet<_> = then.lines.values().copied().collect();
-        let tree = || {
-            let tree = self.tree.get_or_init(|| crate::published_index::runtime_tree(&self.root));
-            tree.as_ref().ok_or_else(|| "the import tree of this checkout does not read".to_owned())
-        };
-        let seen = seen(&suite.journey, cases, file, &lines, &then.left_out, tree, || suite.loaders(file))?;
-        Ok(then.lines.iter().map(|(&line, then)| (line, seen.get(then).cloned().unwrap_or(Seen::Unrecorded))).collect())
-    }
 }
 
 impl Suite {
     /// The cases, and which of `files` the recording holds: `None` where it holds none of them.
-    fn holding<'f>(&self, files: impl Iterator<Item = &'f str>) -> Result<Option<(Cases<'_>, BTreeSet<&'f str>)>, String> {
+    fn holding<'r, 'c, 'f>(&'r self, files: impl Iterator<Item = &'f str>, cases: &'c OnceCell<Result<Cases<'r>, String>>) -> Result<Option<(&'c Cases<'r>, BTreeSet<&'f str>)>, String> {
         let mut holds = BTreeSet::new();
         for file in files {
             if self.journey.module_of(file)?.is_some() { holds.insert(file); }
         }
         if holds.is_empty() { return Ok(None) }
-        Ok(Some((Cases::of(&self.journey)?, holds)))
+        Ok(Some((cases.get_or_init(|| Cases::of(&self.journey)).as_ref().map_err(Clone::clone)?, holds)))
     }
 
     fn frame(&self) -> Result<FileFrame, String> {
         FileFrame::open(Path::new(&self.recording)).map_err(|why| why.to_string())?.ok_or_else(|| "the recording is not one this reading knows".to_owned())
     }
 
-    /// The text of each of `files` the recording holds, `None` where it keeps cases alone.
-    fn texts(&self, files: &[&str]) -> Result<Option<RecordedTexts>, String> {
-        Ok(Texts::read(&mut self.frame()?, files)?.map(|texts| RecordedTexts::new(texts, Some(self.commit.clone()), self.layers.clone())))
+    fn texts(&self) -> Result<Option<&RecordedTexts>, String> {
+        let read = || Ok(Texts::read(&mut self.frame()?, None)?.map(|texts| RecordedTexts::new(texts, Some(self.commit.clone()), self.layers.clone())));
+        self.texts.get_or_init(read).as_ref().map(Option::as_ref).map_err(Clone::clone)
     }
 
     fn loaders(&self, file: &str) -> Result<Loaders, String> {
@@ -152,8 +167,7 @@ impl Suite {
     fn placed<'f>(&self, root: &str, held: &[(&'f str, &str)], lines: &BTreeMap<&str, Vec<u32>>) -> HashMap<&'f str, Result<Placed, String>> {
         let every = |why: String| held.iter().map(|&(file, _)| (file, Err(why.clone()))).collect();
         let commit = short(&self.commit);
-        let files: Vec<&str> = held.iter().map(|&(file, _)| file).collect();
-        let framed = match self.texts(&files) {
+        let framed = match self.texts() {
             Ok(Some(texts)) if !texts.follows() => return every(format!("the recording at commit {commit} was instrumented in a way this reading does not know")),
             Ok(Some(texts)) => texts.framed(root, held),
             // A recording that keeps its cases alone names no text.

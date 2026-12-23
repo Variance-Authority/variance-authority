@@ -10,14 +10,17 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::help_symbol_rows::Site;
 use crate::help_usage::kind_of;
 use crate::covering_answer::seen::{no_case_ran, stopped_first, Seen};
-use crate::unrun_lines::Recordings;
+use crate::unrun_lines::{Reading, Recordings};
 
 use super::{list, site_line, Asking};
 
-/// The recordings one answer read, opened at the first source use it prints, and what kept a line from being looked up.
+/// The recordings one answer reads, opened at the first source use it prints.
+pub(crate) type Opened = OnceCell<Result<Recordings, String>>;
+
+/// What one answer read of its recordings, and what kept a line from being looked up.
 #[derive(Default)]
-pub(crate) struct Unrun {
-    recordings: OnceCell<Result<Recordings, String>>,
+pub(crate) struct Unrun<'q> {
+    reading: OnceCell<Reading<'q>>,
     /// Why a printed line was not looked up.
     unknown: RefCell<BTreeSet<String>>,
     /// The files of printed lines that no recording holds.
@@ -87,10 +90,11 @@ fn held<'l>(asking: &Asking<'_>, rows: &[(&'l str, Vec<u32>)]) -> HashMap<(&'l s
     let mut lines: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
     for (at, used) in rows.iter().filter(|(_, used)| !used.is_empty()) { lines.entry(at).or_default().extend(used); }
     if lines.is_empty() { return HashMap::new() }
-    let Ok(recordings) = asking.unrun.recordings.get_or_init(|| Recordings::open(asking.root)) else { return HashMap::new() };
+    let Ok(recordings) = asking.recordings.get_or_init(|| Recordings::open(asking.root)) else { return HashMap::new() };
     if recordings.is_empty() { return HashMap::new() }
+    let reading = asking.unrun.reading.get_or_init(|| Reading::of(recordings));
     let unknown = |why: &String| { asking.unrun.unknown.borrow_mut().insert(why.clone()); };
-    match recordings.held(&lines, |file| crate::chain_lookup::digest(asking.layers, file)) {
+    match reading.held(&lines, |file| crate::chain_lookup::digest(asking.layers, file)) {
         Ok(held) => {
             let mut since: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
             for (&(at, line), state) in &held {
@@ -133,7 +137,7 @@ fn unheld(files: &BTreeSet<String>) -> Option<String> {
 /// What closes the answer: why a use line was not looked up, and why a recording was not read.
 pub(super) fn closing(asking: &Asking<'_>) -> String {
     let unmarked = "so no line is marked as unrun";
-    let recordings = match asking.unrun.recordings.get() {
+    let recordings = match asking.recordings.get() {
         None => return String::new(),
         Some(Err(why)) => return format!("\nNo recording was read, {unmarked}: {why}."),
         Some(Ok(recordings)) => recordings,

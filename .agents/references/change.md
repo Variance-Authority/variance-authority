@@ -203,9 +203,7 @@ these.
   names each owner, and `tools/clones.check.ts` holds pasted blocks per pair of
   files. Neither sees a long flow re-typed with new names; the needs list
   `yarn test:loop` ends with is the lead while it is written, and the
-  Alignment reviewer looks for that. An owner of something stored owns every
-  operation on it: when one moves, ask who else writes it, reads it, lists it or
-  names a path into it, and move those in the same change.
+  Alignment reviewer looks for that.
 - **One implementation.** A second way to compute an answer that already has
   one is a defect, however it is spelled: a new flag beside an old one, a fast
   path beside the general path, a fallback beside the reader that refused. The

@@ -124,7 +124,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
             let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
             let asking = help_uses_answer::Asking {
                 root: root_text, owners: &owners, layers: chain.layers(), name: request.name, wanted: request.package,
-                from: request.from, file: request.file, consumer: request.consumer, limit: request.limit, surface: Surface(Some(CLI)), listed: Default::default(), unrun: Default::default(),
+                from: request.from, file: request.file, consumer: request.consumer, limit: request.limit, surface: Surface(Some(CLI)), listed: Default::default(), recordings: &Default::default(), unrun: Default::default(),
             };
             uses(&asking, &mut file).map(|answer| answer.unwrap_or_else(|nothing| nothing)).map_err(|why| uses_not_answered(&asking, &why))
         }

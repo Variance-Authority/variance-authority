@@ -67,7 +67,8 @@ pub(crate) struct Asking<'q> {
     /// What the answer read, collected as it is said: [`Listed`].
     pub listed: RefCell<Listed>,
     /// What the recordings hold of the source uses it prints.
-    pub unrun: unrun::Unrun,
+    pub recordings: &'q unrun::Opened,
+    pub unrun: unrun::Unrun<'q>,
 }
 
 /// Sites of one kind shown when the question says no limit: how many are worth naming before the list stops being read.

@@ -25,8 +25,8 @@ impl Texts {
         [Mode::Presence.instrumentation(), Mode::Entries.instrumentation(), "sense:instrument/loads-v1"].contains(&self.recipe.as_str())
     }
 
-    /// The texts of `files` alone. None for a record that keeps its cases alone, which has no digest to compare.
-    pub(crate) fn read(record: &mut FileFrame, files: &[&str]) -> Result<Option<Self>, String> {
+    /// The texts of `files` alone, or of every file. None for a record that keeps its cases alone, which has no digest to compare.
+    pub(crate) fn read(record: &mut FileFrame, files: Option<&[&str]>) -> Result<Option<Self>, String> {
         let mut columns = record.selected(&[
             "strings.blob",
             "strings.off",
@@ -53,12 +53,12 @@ impl Texts {
         if sources.len() != paths.len() || instrumented.len() != paths.len() {
             return Err("coverage module columns disagree".to_owned());
         }
-        let files: HashSet<&str> = files.iter().copied().collect();
+        let files: Option<HashSet<&str>> = files.map(|files| files.iter().copied().collect());
         let mut of: HashMap<String, BTreeSet<String>> = HashMap::new();
         for ((path, source), cut) in paths.into_iter().zip(sources).zip(instrumented) {
             if cut != 1 { continue }
             let path = word(path)?;
-            if files.contains(path) { of.entry(path.to_owned()).or_default().insert(word(source)?.to_owned()); }
+            if files.as_ref().is_none_or(|files| files.contains(path)) { of.entry(path.to_owned()).or_default().insert(word(source)?.to_owned()); }
         }
         Ok(Some(Self { recipe: word(*recipe)?.to_owned(), of }))
     }
@@ -211,7 +211,7 @@ fn read(root: &str, snapshot: &str, layers: Vec<String>, files: &[String], held:
     if !LAYOUT.coverage.readable(record.version) { return Err(unknown()) }
     let mut found = RecordedDiffs { commit: None, file: vec![], frame: vec![], text: vec![], diff: vec![] };
     let asked: Vec<_> = files.iter().map(String::as_str).collect();
-    let texts = Texts::read(&mut record, &asked)?.ok_or(crate::record_coverage::WITHOUT_COVERAGE)?;
+    let texts = Texts::read(&mut record, Some(&asked))?.ok_or(crate::record_coverage::WITHOUT_COVERAGE)?;
     found.commit = crate::recordings::commit(&mut record)?;
     let texts = RecordedTexts::new(texts, found.commit.clone(), layers);
     let held: Vec<_> = files.iter().map(String::as_str).zip(held.iter().map(String::as_str)).collect();

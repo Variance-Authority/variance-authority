@@ -254,7 +254,7 @@ fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {
 
 fn recorded_frame(record: &mut FileFrame, request: &Request<'_>) -> bool {
     if !LAYOUT.coverage.readable(record.version) { return false }
-    let texts = match crate::recorded_text::Texts::read(record, &[request.file.as_str()]) {
+    let texts = match crate::recorded_text::Texts::read(record, Some(&[request.file.as_str()])) {
         Err(_) => return false,
         // A case-only record has no probes or source digest to frame against.
         Ok(None) => return true,
