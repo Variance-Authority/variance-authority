@@ -14,10 +14,8 @@
 
 // TODO: a file with a case may also hold crossings no case names, which a
 // left-out project may have made; the case index does not say. Issue 2985.
-// TODO: a run of one Vitest or Rstest project still lands whole: neither names
-// the projects it left out. Issue 2961.
-// TODO: Jest projects without a name are one project here, so a run of one lands
-// whole though it left the others out.
+// TODO: a run of one Vitest or Rstest project still lands whole, as does one of
+// a Jest project without a name. Issue 2961.
 
 import { idPrefix } from './cases.js';
 import type { CoverageTest } from './coverage.js';
