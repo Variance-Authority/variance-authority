@@ -14,6 +14,7 @@
  * says where each cited case is declared once this answers.
  */
 
+import { append, include } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { declaredCaseKey, outermostOf, reachOf, type Reach, type ReachRecord } from './range-state.js';
 import { functionsUnder, regionsUnder } from './source-target.js';
@@ -131,10 +132,15 @@ export interface GrowRegion {
   readonly branches: number;
   /**
    * For a region the records read leave without an own test, while a suite asked about measured no line of
-   * its file, not read or loading it uninstrumented: those suites, and what the records read say of it. Its
-   * kind is then `unknown`.
+   * its file, not read or loading it uninstrumented: those suites, and what the records read say of it. Its kind is
+   * then `unknown`.
    */
   readonly unread?: { readonly suites: readonly string[]; readonly kind: Exclude<GrowKind, 'to-read'> };
+  /**
+   * The same for a suite that read the file: a case of it ran a region that may be this one, and the edit since leaves
+   * unsaid whether it is ({@link GrowArea.unsettled}).
+   */
+  readonly unsettled?: { readonly suites: readonly string[]; readonly kind: Exclude<GrowKind, 'to-read'> };
   /** For a region to read: how many of its own package's cases called into it. */
   readonly own?: number;
   /** For an observability hole, whose move is `expose`: what it does that neither a return nor a call it makes shows, and what would expose each. */
@@ -169,10 +175,26 @@ export interface GrowArea {
    * say whether a case runs them. None under `functions`, whose scopes hold no line outside every region.
    */
   readonly unplaced: readonly { readonly file: string; readonly lines: readonly LineRange[] }[];
+  /**
+   * The regions a case ran in a suite's record of an older text that the edit since left beside others of their name,
+   * in that record's lines: nothing says which region they are now, so their cases are credited to none.
+   */
+  readonly unsettled: readonly GrowUnsettled[];
   /** Under `functions`: the scopes no function of the area is under. */
   readonly unnamed: readonly string[];
   /** Asked files whose functions' effects were not read, and why: an observability hole among their rows is offered as a test. */
   readonly effectsUnread: readonly { readonly file: string; readonly reason: string }[];
+}
+
+/** A region of a suite's older record that no region now is certain to be, as that record places it. */
+export interface GrowUnsettled {
+  readonly suite: string;
+  readonly file: string;
+  /** `function`, `branch` or another kind of code region, as the record names it. */
+  readonly region: string;
+  readonly name: string;
+  readonly startLine: number;
+  readonly endLine: number;
 }
 
 /** How many rows of each kind an area holds, and how many in all: the line `grow` ends on. */
@@ -202,6 +224,8 @@ export interface GrowAreaOf {
   readonly regions: ReadonlyMap<string, GrowRegion>;
   readonly parts: ReadonlyMap<string, GrowRegion>;
   readonly rows: ReadonlyMap<string, GrowJoined>;
+  /** By the id of a region a reading holds one or more that may be it, but are not known to be: those readings, by index, and whether a case ran one there. */
+  readonly unsaid: ReadonlyMap<string, ReadonlyMap<number, boolean>>;
   /** Whether a change or a function was named: with neither, nothing is touched, and every region is the area's. */
   readonly changed: boolean;
 }
@@ -219,20 +243,24 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
   // No scope named is no narrowing: the change touched what the readings say, and with no change named, nothing.
   const scopes = ask.functions === undefined || ask.functions.length === 0 ? undefined : ask.functions;
   const changed = scopes !== undefined || readings.some((reading) => reading.touched !== undefined);
-  const { all, recorded, files, measured, frames } = joinedRows(readings, framing);
+  const { all, recorded, files, measured, frames, unsaid } = joinedRows(readings, framing);
   for (const row of all) Object.assign(row, standingOf(row.record!, row, own));
   const unnamed = touch(all, scopes);
 
-  // A part folds into the region around it in its file when the record says the same of both: the same kind and
-  // the same reach word, so a hole never folds into a region nobody could have reached, nor the reverse. A function
-  // is always a row: its reach is read with its own name, which its branches and loops carry and a nested function
-  // does not, so nothing folds across a function. A module is the file's top level, never around a function.
+  const suiteAt = (at: number): string => readings[at]!.suite ?? `reading ${at + 1}`;
+  const unsettledOf = ({ file, key }: Row): readonly string[] =>
+    [...new Set([...unsaid.get(growId(file, key)) ?? []].flatMap(([at, ran]) => (ran ? [suiteAt(at)] : [])))];
+  // A part folds into the region around it in its file when the records say the same of both: the same kind, the
+  // same reach word and the same suites that cannot place it, so a hole never folds into a region nobody could have
+  // reached, nor the reverse, nor one a case may run into one no case does. A function is always a row: its reach is
+  // read with its own name, which its branches and loops carry and a nested function does not, so nothing folds
+  // across a function. A module is the file's top level, never around a function.
   const into = new Map<Row, Row[]>();
-  const kept = [...groupBy(all, (row) => row.file).values()].flatMap((inFile) => [
+  const kept = [...groupBy(all.filter((row) => row.unplaced !== true), (row) => row.file).values()].flatMap((inFile) => [
     ...inFile.filter((row) => row.region.kind === 'module'),
     ...outermostOf(
-      inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: `${row.kind!}\0${row.reach!}\0${row.region.name}` })),
-      (part, scope) => into.set(scope.row, [...(into.get(scope.row) ?? []), part.row]),
+      inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: [row.kind!, row.reach!, row.region.name, ...(row.kind === 'to-read' ? [] : unsettledOf(row))].join('\0') })),
+      (part, scope) => append(into, scope.row, part.row),
     ).map(({ row }) => row),
   ]);
   const touchedRow = (row: Row) => row.touched || (into.get(row) ?? []).some((part) => part.touched);
@@ -242,11 +270,11 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
   const homes = new Set(kept.filter(touchedRow).map((row) => packageOf(row.file).home));
   const modules = new Set(kept.filter(touchedRow).map((row) => row.file));
 
-  const unreadOf = (file: string): readonly string[] => [...new Set([
+  const unreadOf = ({ file }: Row): readonly string[] => [...new Set([
     ...ask.unread ?? [],
     // A record that measured no line of the file, or was made before the file existed, read none of it.
     ...readings.flatMap((reading, at) => reading.changes.some((change) => change.file === file && ((change.recorded && change.regions.length === 0) || change.absentAt !== undefined))
-      ? [reading.suite ?? `reading ${at + 1}`] : []),
+      ? [suiteAt(at)] : []),
   ])];
   const regions = new Map<string, GrowRegion>();
   const unaddressed: { file: string; reason: string }[] = [];
@@ -262,8 +290,13 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
       return { region: { ...base, own: mine.length }, home: false, module: false, cited: takersFirst(byNearestFile(mine), into.get(row) ?? []).slice(0, ask.limit) };
     }
     // A suite that measured no line of the file may run what the records read do not: absent is not empty.
-    const suites = unreadOf(row.file);
-    const unread = suites.length === 0 ? {} : { kind: 'unknown' as const, unread: { suites, kind: row.kind as Exclude<GrowKind, 'to-read'> } };
+    const kind = row.kind as Exclude<GrowKind, 'to-read'>;
+    const [unread, unsettled] = [unreadOf(row), unsettledOf(row)];
+    const doubted = {
+      ...(unread.length + unsettled.length === 0 ? {} : { kind: 'unknown' as const }),
+      ...(unread.length === 0 ? {} : { unread: { suites: unread, kind } }),
+      ...(unsettled.length === 0 ? {} : { unsettled: { suites: unsettled, kind } }),
+    };
     const effects = ask.effects?.get(row.file);
     const read = effects === undefined || 'unread' in effects ? undefined : effects.find((one) => one.address === row.region.address);
     // A function the record holds and the text read does not was not read: absent is not empty.
@@ -272,7 +305,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
     }
     const unobserved = unobservedOf(read);
     const region: GrowRegion = {
-      id: growId(row.file, row.key), ...base, ...unread,
+      id: growId(row.file, row.key), ...base, ...doubted,
       ...(row.reach === 'entered' || row.reach === 'unwalked' ? {} : { reach: row.reach! }),
       // A test cannot see what an observability hole does, so it licenses none until the region exposes it.
       // Nor does code a comment leaves out of the recording: no run would show the test reached it.
@@ -310,9 +343,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
   for (const { changes } of readings) {
     for (const change of changes) {
       for (const test of change.cases) {
-        let named = cased.get(change.file);
-        if (named === undefined) cased.set(change.file, (named = new Set()));
-        named.add(`${test.file}\0${test.name}`);
+        include(cased, change.file, `${test.file}\0${test.name}`);
       }
     }
   }
@@ -323,12 +354,15 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
     unrecorded: files.filter((file) => !recorded.has(file)).sort(codeUnitOrder),
     uninstrumented: files.filter((file) => !cased.has(file) && readings.some((reading) => reading.changes.some((change) => change.file === file && change.recorded)) && !measured.has(file)).sort(codeUnitOrder),
     unplaced: scopes === undefined ? unplacedOf([...framing, ...readings], frames) : [],
+    unsettled: all.filter((row) => row.unplaced === true).flatMap((row) => row.readings.flatMap((at, one) => (row.records[one]!.tests.length === 0 ? [] : [{
+      suite: suiteAt(at), file: row.file, region: row.region.kind, name: row.region.name, startLine: row.region.startLine, endLine: row.region.endLine,
+    }]))).sort((a, b) => codeUnitOrder(a.file, b.file) || a.startLine - b.startLine || codeUnitOrder(a.suite, b.suite)),
     testFiles: [...cased.keys()].filter((file) => !measured.has(file)).sort(codeUnitOrder).map((file) => ({ file, cases: cased.get(file)!.size })),
     unnamed,
     effectsUnread: [...[...(ask.effects ?? [])].flatMap(([file, effects]) => ('unread' in effects ? [{ file, reason: effects.unread }] : [])), ...unaddressed]
       .sort((one, other) => codeUnitOrder(one.file, other.file) || codeUnitOrder(one.reason, other.reason)),
   };
-  return { area, regions, parts, changed, rows: new Map(all.map((row) => [growId(row.file, row.key), { file: row.file, region: row.region, callers: row.callers!, ...(row.unpaired ? { unpaired: true as const } : {}), records: row.records, readings: row.readings }])) };
+  return { area, regions, parts, changed, unsaid, rows: new Map(all.map((row) => [growId(row.file, row.key), { file: row.file, region: row.region, callers: row.callers!, ...(row.unpaired ? { unpaired: true as const } : {}), records: row.records, readings: row.readings }])) };
 }
 
 /** The rows of `area` counted by kind, and how many of them are observability holes. */
@@ -363,7 +397,7 @@ export function regionCaseFiles(region: CoveringRegion): readonly string[] {
 function unplacedOf(readings: readonly GrowReading[], frames: ReadonlyMap<string, number>): GrowArea['unplaced'] {
   return [...frames].sort(([a], [b]) => codeUnitOrder(a, b)).flatMap(([file, at]) => {
     const reading = readings[at]!;
-    const lines = unheldLines(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []);
+    const lines = unheldLines(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []).flat();
     return lines.length === 0 ? [] : [{ file, lines }];
   });
 }
@@ -407,9 +441,7 @@ function takersFirst(cases: readonly CoveringTest[], parts: readonly Row[]): rea
 function byNearestFile(cases: readonly CoveringTest[]): readonly CoveringTest[] {
   const files = new Map<string, CoveringTest[]>();
   for (const test of [...cases].sort(nearerTest)) {
-    const file = files.get(test.file);
-    if (file === undefined) files.set(test.file, [test]);
-    else file.push(test);
+    append(files, test.file, test);
   }
   return [...files.values()]
     .sort((left, right) => left[0]!.distance - right[0]!.distance || right.length - left.length || codeUnitOrder(left[0]!.file, right[0]!.file))
@@ -441,7 +473,7 @@ function groupBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): M
   const groups = new Map<string, Item[]>();
   for (const item of items) {
     const key = keyOf(item);
-    groups.set(key, [...(groups.get(key) ?? []), item]);
+    append(groups, key, item);
   }
   return groups;
 }

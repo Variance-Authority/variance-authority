@@ -3,17 +3,19 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import * as selection from '@variance-authority/sense/test-selection';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { decodeExecutionIndex, encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 
 // Stood in for to count the whole decodes a count asks for; every answer is the real one.
-vi.mock('@variance-authority/sense/test-selection', async (original) => {
-  const actual = await original<typeof selection>();
+vi.mock('@variance-authority/sense/execution', async (original) => {
+  const actual = await original<typeof import('@variance-authority/sense/execution')>();
   return { ...actual, decodeExecutionIndex: vi.fn(actual.decodeExecutionIndex) };
 });
 
-type Index = Parameters<typeof selection.encodeAsSetExecutionIndex>[0];
+type Index = Parameters<typeof encodeAsSetExecutionIndex>[0];
 
 const PAY_BASE = 'export function charge() {\n  return 1;\n}\n\nexport function refund() {\n  return 2;\n}\n';
 const PAY_NOW = 'export function charge() {\n  return 1;\n}\n\nexport function refund() {\n  return 3;\n}\n';
@@ -69,8 +71,8 @@ const git = (...args: string[]) =>
 /** `index` in the set spelling a recorder writes, kept in the record at `at`. */
 async function record(at: string, index: Index, last?: { readonly commit: string; readonly files: readonly string[] }): Promise<void> {
   await mkdir(dirname(at), { recursive: true });
-  const cases = { index: selection.encodeAsSetExecutionIndex(index), ...(last === undefined ? {} : { last: Buffer.from(JSON.stringify(last)) }) };
-  await selection.writeTestCoverage(at, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [] }, cases);
+  const cases = { index: encodeAsSetExecutionIndex(index), ...(last === undefined ? {} : { last: Buffer.from(JSON.stringify(last)) }) };
+  await writeTestCoverage(at, { version: 3, instrumentation: 'fixture-instrumentation', tests: [], modules: [] }, cases);
 }
 
 async function ask(argv: readonly string[]) {
@@ -103,7 +105,7 @@ beforeAll(async () => {
   } finally {
     process.chdir(cwd);
   }
-  await record(selection.testCoverageFile(repo, { suite: 'unit' }), NOW);
+  await record(testCoverageFile(repo, { suite: 'unit' }), NOW);
 });
 
 afterAll(async () => {
@@ -283,7 +285,18 @@ describe('coverage of what `--from` reaches, against a base', () => {
                   },
                 ],
                 "thinned": 0,
+                "unknownBefore": 0,
                 "unmeasured": 0,
+                "unplaced": {
+                  "base": {
+                    "regions": 0,
+                    "run": 0,
+                  },
+                  "now": {
+                    "regions": 0,
+                    "run": 0,
+                  },
+                },
                 "written": {
                   "regions": 0,
                   "run": 0,
@@ -336,6 +349,6 @@ describe('coverage of what `--from` reaches, against a base', () => {
   it('decodes no case index whole, since the scope names the modules it counts', async () => {
     await ask([...argv(), '--format', 'json']);
 
-    expect(vi.mocked(selection.decodeExecutionIndex)).not.toHaveBeenCalled();
+    expect(vi.mocked(decodeExecutionIndex)).not.toHaveBeenCalled();
   });
 });

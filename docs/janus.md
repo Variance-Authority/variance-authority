@@ -72,6 +72,6 @@ whether the tests notice. Janus plants nothing: the change itself is the
 candidate fault, and the tests from before it are the judges. It answers one
 change at a time, at the cost of one test run.
 
-[`janus` in the CLI reference](../packages/cli/README.md#janus-the-old-tests-on-the-new-code)
+[`janus` in the CLI reference](cli-reference.md#janus-the-old-tests-on-the-new-code)
 covers deleted and added files, which runners read the old text, the cache to
 turn off, and what it refuses.

@@ -1,9 +1,7 @@
 // compass: variance-authority/runtime/attention
-import {
-  innermostAt,
-  type FileReferences,
-  type NativeDistillRegion,
-} from '@variance-authority/sense/test-selection';
+import { innermostAt } from '@variance-authority/sense/execution';
+import type { FileReferences } from '@variance-authority/sense/narrowing';
+import type { NativeDistillRegion } from '@variance-authority/sense/distill';
 import type { ImportReach } from './own.js';
 
 /**

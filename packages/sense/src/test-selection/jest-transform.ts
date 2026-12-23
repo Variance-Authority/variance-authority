@@ -43,6 +43,7 @@ import {
   type TransformerEntry,
 } from './jest-transformer.js';
 import { globMatcher, isTestFile, slashed, type JestTestFiles } from './jest-test-files.js';
+import { UNCHECKED_VARIABLE } from './unchecked-run.js';
 import { cadence, type CutTestFile } from '../instrument/cadence.js';
 import { behindCut, inlineBehindCut } from './cut-map.js';
 import { probeRecipe, type InstrumentMode, type ModuleId } from '../instrument/index.js';
@@ -101,6 +102,21 @@ const inProject = (rootDir: string, entry: TransformerEntry): TransformerEntry =
   typeof entry === 'string' ? presets.rooted(rootDir, entry) : [presets.rooted(rootDir, entry[0]), entry[1]];
 
 /**
+ * ts-jest by its name, or by the path a preset resolves it to: its own folder
+ * in `node_modules`, never a checkout's folder of that name or a package installed inside ts-jest.
+ */
+const TS_JEST = /(?:^|[\\/]node_modules[\\/])ts-jest(?:[\\/](?!.*node_modules[\\/])|$)/u;
+
+/**
+ * `entry`, with ts-jest's type check off in a run nothing type-checks: it checks
+ * a test file against the sources the run serves, and fails the file whole.
+ */
+function uncheckedIn(entry: TransformerEntry): TransformerEntry {
+  const [name, options] = typeof entry === 'string' ? [entry, {}] : entry;
+  return process.env[UNCHECKED_VARIABLE] === '1' && TS_JEST.test(name) ? [name, { ...options, diagnostics: false }] : entry;
+}
+
+/**
  * Build the transformer Jest will call, wrapping whichever one the configuration
  * named.
  *
@@ -129,7 +145,7 @@ export async function createTransformer(
   const rootDir = resolve(config.rootDir ?? root);
   const inner = config.transformer === undefined
     ? undefined
-    : await loadTransformer<JestTransformRequest, JestTransformedSource, JestTransformer>(rootDir, inProject(rootDir, config.transformer));
+    : await loadTransformer<JestTransformRequest, JestTransformedSource, JestTransformer>(rootDir, uncheckedIn(inProject(rootDir, config.transformer)));
   const mode = config.mode ?? 'presence';
   const recipe = probeRecipe(mode);
   // Under `loads` nothing is placed, so a transformer that places probes is not asked to.

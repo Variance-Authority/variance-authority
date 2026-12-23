@@ -80,7 +80,7 @@ instrument and no second run.
 | Code only another package's tests run | no answer | counted per package by [whose tests ran it](own-fewer-tests.md#ask-which-code-only-distant-tests-run), and walked down to the files only another package's tests reach |
 | Code that only ran on the way to something else | no answer | counted per suite as [accidental](own-fewer-tests.md#earned-and-accidental-coverage): run by some test, never by its own package's tests within one import hop |
 | Code reached only from far away | no answer | counted by the import hops of the nearest test that ran it, with [`--at-distance`](own-fewer-tests.md#ask-which-code-only-distant-tests-run) |
-| Why a suite's number changed | the difference of two totals | regions newly run, no longer run, added and removed, which add up to the change; a region whose test has not run since its file changed is counted as unmeasured, not as no longer run |
+| Why a suite's number changed | the difference of two totals | regions newly run, no longer run, added and removed, which add up to the change; a region with a test that has not run since the code of that file changed is counted as unmeasured, not as no longer run, and one whose only earlier test may have been such a test is not counted as newly run; an edited region is counted apart when the diff does not say which region it is now |
 | Code whose tests ran an older text | counted as run | left out of the figure each row leads with and counted apart, per suite, scope and [package](own-fewer-tests.md#ask-what-still-holds-since-the-code-changed): run over an older text when every test that ran a region ran it before an edit that touched it, and not known, with the reason, when the text a test ran cannot be found |
 | Which test file accounts for it | no answer | named |
 | Files no test ran | at 0%, when the reporter is told to include every file under a glob | listed with their lines and regions, within the application `--from` names, following its imports into shared packages |
@@ -90,7 +90,7 @@ The base for each suite is the record your mainline published to the
 [share](sharing.md). Its regions are paired with yours through git's diff from
 the commit it was recorded at, so your clone needs that commit: without it,
 `variance coverage` exits `2` and names the commit to fetch, rather than
-comparing regions that may not be the same code. [The CLI reference](../packages/cli/README.md#coverage-how-much-each-kind-of-suite-runs-and-what-changed-it)
+comparing regions that may not be the same code. [The CLI reference](cli-reference.md#coverage-how-much-each-kind-of-suite-runs-and-what-changed-it)
 describes every line of the output.
 
 ## What it does not replace

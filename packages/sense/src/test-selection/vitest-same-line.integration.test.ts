@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { decodeExecutionIndex } from './execution-format.js';
 import { decodeTestCoverage } from './format.js';
-import type { CoverageModule } from './index.js';
+import type { CoverageModule } from './coverage.js';
 import type { ExecutionIndex } from './reverse.js';
 
 /**

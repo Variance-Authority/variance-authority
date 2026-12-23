@@ -6,7 +6,8 @@
  * entered, and the case is dated by the run that last ran it. Nothing runs.
  */
 
-import type { CaseOver, ExecutionTest } from '@variance-authority/sense/test-selection';
+import type { CaseOver } from '@variance-authority/sense/grow';
+import type { ExecutionTest } from '@variance-authority/sense/execution';
 import { ranOf } from './covering-ran.js';
 import { runsOnce, type RunsRead } from './record-runs.js';
 

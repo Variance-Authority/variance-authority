@@ -2,14 +2,14 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withTestSelection } from '@variance-authority/sense/jest';
-import { declaredSuites } from '@variance-authority/sense/test-selection';
+import { declaredSuites } from '@variance-authority/sense/suites';
 
 const root = fileURLToPath(new URL('.', import.meta.url));
 // As in `vitest.config.ts`: the fixture records as the repository's first suite, into the cache the run is given.
 const suite = declaredSuites(resolve(root, '../../../../..'))?.[0]?.name;
 
 // The same sources and cases under Jest: those that need nothing only Vitest has, `describe.concurrent` and `aroundEach` among it.
-const cases = ['awaited', 'fine', 'handed', 'helped', 'judged', 'kept', 'late', 'leak', 'loop', 'pace', 'pair', 'quiet', 'thrown', 'used', 'wait'];
+const cases = ['awaited', 'fine', 'handed', 'helped', 'judged', 'kept', 'late', 'leak', 'loop', 'pace', 'pair', 'quiet', 'table', 'thrown', 'used', 'wait'];
 
 export default withTestSelection({
   rootDir: root,

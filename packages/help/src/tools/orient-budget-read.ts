@@ -12,7 +12,17 @@
 // compass: variance-authority.report.agent-surface
 
 import { extname } from 'node:path';
-import { caseBody, type CheckoutText, conditionDefinitions, linesThen, pathsThrough, readTexts, type ConditionDefinitions, type JourneysAround, type JourneysCall, type JourneysFile, type LineHeld } from '@variance-authority/sense';
+import {
+  caseBody,
+  linesThen,
+  pathsThrough,
+  type JourneysAround,
+  type JourneysCall,
+  type JourneysFile,
+} from '@variance-authority/sense/journeys';
+import { type CheckoutText, readTexts } from '@variance-authority/sense/checkout';
+import { conditionDefinitions, type ConditionDefinitions } from '@variance-authority/sense/names';
+import type { LineHeld } from '@variance-authority/sense/orient';
 import { MODULE_EXTENSIONS } from '@variance-authority/sense/read';
 import type { PackAsk, PackItem } from './orient-budget.js';
 

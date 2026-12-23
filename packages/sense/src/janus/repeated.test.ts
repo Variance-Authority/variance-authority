@@ -414,20 +414,23 @@ describe('repeatedRun', () => {
     expect([ends[0]?.get('one')?.verdict, passes]).toEqual(['hung', 1]);
   });
 
-  it('reads a fine break its case\'s clean attempt did not reach as not reached, where a region break it missed is left to a run of its own', async () => {
+  it('reads a fine break as not reached only where the clean attempt entered its function, and leaves the rest to a run of its own', async () => {
     const [region] = breaks();
     const fine = { ...region!, span: fineSites('src.js', SOURCE, region!.span, [region!.span])[0]!, operator: 'bumped' as const };
-    const judged = async (each: NonNullable<typeof region> | typeof fine) => {
+    const judged = async (hit: readonly number[]) => {
       const run: RepeatRun = async (_files, _deadline, { env }) => {
         const { out } = JSON.parse(await readFile(env[caseBreaks.PLAN_VARIABLE]!, 'utf8')) as { out: string };
-        const said = [{ planned: 1 }, { name: 'one', repeat: 0, hit: [], failed: false }, { name: 'one', repeat: 1, control: true, hit: [], failed: false }];
+        const said = [{ planned: 1 }, { name: 'one', repeat: 0, hit, failed: false }, { name: 'one', repeat: 1, control: true, hit, failed: false }];
         appendFileSync(join(out, '1.jsonl'), said.map((line) => `${JSON.stringify(line)}\n`).join(''));
         return { served: { late: false, unread: [] } };
       };
-      return (await repeatedRun(run, join(root, `scratch-${each.operator}`), root, 'a.test.ts', [each], EXTREME, 1).judged(new Set(['one'])))[0];
+      const ends = await repeatedRun(run, join(root, `scratch-${hit.length}`), root, 'a.test.ts', [region!, fine], EXTREME, 1).judged(new Set(['one']));
+      return ends.map((each) => each?.get('one')?.verdict);
     };
 
-    expect([(await judged(fine))?.get('one')?.verdict, await judged(region!)]).toEqual(['notReached', undefined]);
+    // Entered nothing of this run's text: the case may have asked a server another run holds.
+    expect(await judged([])).toEqual([undefined, undefined]);
+    expect(await judged([0])).toEqual([undefined, 'notReached']);
   });
 
   it('fails as its run failed, when its scratch cannot be made and when the runner throws, and reads nothing from a file of lines it cannot read', async () => {

@@ -57,7 +57,7 @@ file that is not ours is rejected as not ours, not as corrupt.
 version* and *damaged* are three different conditions with three different
 remedies, and today they are two untyped `Error`s that
 `packages/sense/src/test-selection/format-view.ts:378-386` and `packages/sense/src/test-selection/carried-sources.ts:46-48` both catch identically
-and answer with `undefined`, and `packages/sense/src/test-selection/index.ts:254-257` catches the
+and answer with `undefined`, and `packages/sense/src/test-selection/seed-record.ts:180-184` catches the
 same three to skip a seed without a word. A merge cannot tell a
 one-release-old base from a damaged one; a version bump looks like a corruption
 epidemic and a corruption epidemic looks like a version bump. Each refusal
@@ -108,8 +108,8 @@ case it is a position, it says why, it names the cost, and the version gate
 reports *old* rather than *corrupt* so the operator knows a rebuild is
 scheduled rather than a disk failing.
 
-**6. Durability matches the claim.** `packages/sense/src/test-selection/index.ts:312` says "whole or not at all".
-`writeCoverageBytes` (`:340-345`) is a temp-write and a rename with no `fsync`
+**6. Durability matches the claim.** `packages/sense/src/test-selection/record-bytes.ts:10` says "whole or not at all".
+`writeCoverageBytes` (`:18-23`) is a temp-write and a rename with no `fsync`
 of the file and none of the directory, which holds against a concurrent reader
 and not against a crash.
 

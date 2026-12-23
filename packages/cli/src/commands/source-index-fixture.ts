@@ -2,8 +2,9 @@ import { digestBytes } from '@variance-authority/core/format';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, vi } from 'vitest';
-import { readPublishedSources, SOURCE_INDEX_VERSION, sourceIndexChain, sourceIndexWrittenIn, updateSourceIndex } from '@variance-authority/sense';
-import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { readPublishedSources, updateSourceIndex } from '@variance-authority/sense/published';
+import { SOURCE_INDEX_VERSION, sourceIndexChain, sourceIndexWrittenIn } from '@variance-authority/sense/source-index';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { BEFORE, DISCOUNTS, PUSH, collectedBoth, git, originAndCi, ranWhole, recordIn } from './mainline-fixture.js';
 import { publishSuite } from './suite-share.js';
 

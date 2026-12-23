@@ -65,12 +65,30 @@ describe('variance grow --function, on what a guard read that no parameter holds
           name: 'read()',
           site: 'read@2:10',
           handed: [{ class: 'Array(n)', cases: 1 }, { class: 'undefined', cases: 1 }],
-          unhanded: [{ class: 'null', tier: 2, line: 2, guard: 'read() ?? …', conflated: 'undefined' }],
+          // `null` goes where the returned `undefined` went.
+          unhanded: [],
         },
       ],
     }]);
     const { out } = await grow(await charged(text), '--file', CHARGE, '--function', 'charge');
-    expect(out).toContain(['    read(): returned Array(n) ×1, undefined ×1', '      not returned, read as the returned undefined at line 2 (read() ?? …): null = fc.constant(null)'].join('\n'));
+    expect(out).toContain('    read(): returned Array(n) ×1, undefined ×1');
+    expect(out).not.toContain('not returned');
+  });
+
+  it('names a class once for a local two guards read, at the first, and at the later one alone where a case held it at the first', async () => {
+    const text = ['export function charge(start: object): unknown {', '  let base = start;', '  if (base.x) base = step(base);', '  return base.y;', '}', ''].join('\n');
+    const root = await charged(text);
+    const missing = async (first: string): Promise<string[]> => {
+      told.stories = new Map([[CHARGES, ['handed start=ref1 Object', `returned base@3:7=${first}`, 'returned base@4:10=ref3 Object']], [USES, ['handed start=ref2 Object', 'returned base@3:7=ref2 Object', 'returned base@4:10=ref2 Object']]]);
+      const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
+      return out.split('\n').filter((line) => line.includes('not held'));
+    };
+    const nullish = 'undefined = fc.constant(undefined); null = fc.constant(null)';
+    expect(await missing('ref1 Object')).toEqual([`      not held, sent where no held value went at line 3 (a member of base): ${nullish}`]);
+    expect(await missing('null')).toEqual([`      not held, sent where no held value went at line 4 (a member of base): ${nullish}`]);
+    // The area form names it as often.
+    const { out } = await grow(root, '--file', CHARGE);
+    expect(out.match(/null = fc\.constant\(null\)/g)).toHaveLength(1);
   });
 
   it('lists a local written more than once at the member read that reads it, with the nullish two first', async () => {

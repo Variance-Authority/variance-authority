@@ -8,7 +8,8 @@ import { caseSectionsAt, sharedRecord, withCaseSections } from './case-record.js
 import { landRun } from './commit-runs.js';
 import { CrossingSets } from './crossing-sets.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
-import { writeTestCoverage, type TestCoverage } from './index.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
+import type { TestCoverage } from './coverage.js';
 
 /**
  * A record that crossed a checkout — a seed, a fetch of the mainline's, a

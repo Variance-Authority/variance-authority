@@ -1,7 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { packageDocs } from './markdown.js';
 import { MODULES } from './modules.js';
 import {
   ALL,
@@ -33,7 +34,7 @@ import {
  * 2. a third-party runtime requirement has exactly one owner
  * 3. the production graph is acyclic
  * 4. every entrypoint a package advertises resolves to something built
- * 5. every package has a README that states its requirement and its entrypoints
+ * 5. every package has a README that states its requirement, and documents its entrypoints
  *
  * Rule 1 is what rots first and rots invisibly: a package that imports what it
  * does not declare works fine in the workspace, where a hoisted `node_modules`
@@ -158,7 +159,13 @@ describe('every advertised entrypoint exists', () => {
     (_name, workspace) => {
       const missing: string[] = [];
       for (const [entry, target] of Object.entries(workspace.manifest.exports ?? {})) {
-        for (const path of [target.types, target.default]) {
+        // A target that is one path has its declarations beside it, where TypeScript looks for them.
+        // The build writes them for what it emits, and for no file written by hand.
+        const paths =
+          typeof target === 'string'
+            ? [target, target.replace(/^(\.\/dist\/.*)\.([cm]?)js$/, '$1.d.$2ts')]
+            : [target.types, target.default];
+        for (const path of paths) {
           if (path !== undefined && !existsSync(join(workspace.dir, path))) {
             missing.push(`${entry} → ${path}`);
           }
@@ -340,7 +347,7 @@ describe('every package says what it is', () => {
       const entries = Object.keys(workspace.manifest.exports ?? {}).filter((entry) => entry !== '.');
       if (entries.length === 0) return;
 
-      const text = readFileSync(join(workspace.dir, 'README.md'), 'utf8');
+      const text = packageDocs(relative(ROOT, workspace.dir));
       const undocumented = entries.filter(
         (entry) => !text.includes(`/${entry.replace(/^\.\//, '')}`),
       );

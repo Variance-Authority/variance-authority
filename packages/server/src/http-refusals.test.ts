@@ -78,6 +78,37 @@ function observation(fields: Partial<Observation> = {}): Observation {
 const authorized = { authorization: `Bearer ${TOKEN}` };
 
 describe('malformed requests', () => {
+  it('refuses to record sweep scope on an ordinary run', async () => {
+    const { url } = await serve();
+    const response = await fetch(`${url}${OBSERVATIONS_PATH}`, {
+      method: 'POST', headers: { ...authorized, 'content-type': 'application/json' },
+      body: JSON.stringify({ run: run({ swept: false, examinedSubjects: ['checkout'] }), observations: [], tokens: [] }),
+    });
+    expect(response.status).toBe(400);
+    expect(await response.text()).toContain('examinedSubjects requires a sweep');
+  });
+
+  it('refuses a scoped disagreement from a different instant before writing anything', async () => {
+    const { url, backend } = await serve();
+    const scoped = run({ swept: true, examinedSubjects: ['checkout'] });
+    const post = (at: string) => fetch(`${url}${OBSERVATIONS_PATH}`, {
+      method: 'POST', headers: { ...authorized, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        run: scoped, observations: [], tokens: [],
+        instabilities: [{ ...scoped, subject: 'checkout', at }],
+      }),
+    });
+
+    const refused = await post('2026-03-01T10:00:01.000Z');
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).toContain('must have the same timestamp as the sweep');
+    expect((await backend.runsIn({})).rows).toEqual([]);
+
+    expect((await post('2026-03-01T11:00:00+01:00')).status).toBe(204);
+    const answered = await fetch(`${url}/v1/flakiness?subject=checkout`, { headers: authorized });
+    expect(await answered.json()).toMatchObject({ occurrences: 1, sweeps: 1, rate: 1 });
+  });
+
   it('names the missing field rather than answering "Bad Request"', async () => {
     const { url } = await serve();
     const response = await fetch(`${url}${OBSERVATIONS_PATH}`, {

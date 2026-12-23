@@ -20,7 +20,8 @@ import {
   type Stored,
 } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
-import type { FilePhases, TestCoverage } from './index.js';
+import type { FilePhases } from './reported-time.js';
+import type { TestCoverage } from './coverage.js';
 
 const TESTS = ['test/alpha.test.ts', 'test/beta.test.ts'];
 

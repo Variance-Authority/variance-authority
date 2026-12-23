@@ -2,7 +2,8 @@ import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
-import { encodeTestCoverage, withCaseSections } from '@variance-authority/sense/test-selection';
+import { encodeTestCoverage } from '@variance-authority/sense/coverage';
+import { withCaseSections } from '@variance-authority/sense/cases';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 

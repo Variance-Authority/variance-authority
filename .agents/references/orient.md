@@ -61,7 +61,10 @@ follow, and none of them needs a measurement to apply.
   exact identity, or refuse the join.
 - **Holding an answer and not using it is a bug.** `scan_graph_with_tree`
   computed every file's object name, spelled an identity out of it, and then
-  opened all of them off the disk.
+  opened all of them off the disk. Before a reader works a fact out from a
+  second record, ask whether the first one already says it. A comparison of two
+  case indexes read the runs record to guess which cases were not known to have
+  run, while the index marked each of them.
 - **Never override an owner's configuration.** Sense passed
   `core.fsmonitor=false` to every `status` call, which is the control row of a
   benchmark script pasted into the shipped path. It made the watcher

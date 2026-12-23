@@ -95,7 +95,7 @@ pub struct Instrumented {
 pub fn instrument(source: &str, file: &str, module: &str, mode: Mode) -> Option<Instrumented> {
     let mut cut = cut::cut(source, file, mode == Mode::Entries)?;
     let regions = cut.blocks.len() as u32;
-    cut.code.insert_str(cut.header_byte, &header::header(module, cut.blocks.len()));
+    cut.code.insert_str(cut.header_byte, &header::for_blocks(module, &cut.blocks));
     Some(Instrumented {
         code: cut.code,
         source_digest: cut.source_digest,
@@ -133,15 +133,15 @@ pub mod native {
 
     pub use crate::cut::{cut, own_digests, Cut, Utf16};
     pub use crate::dialect::{declaration_stem, dialect};
-    pub use crate::header::header;
+    pub use crate::header::{for_blocks as header_for_blocks, header};
     pub use crate::left_out::LeftOut;
     pub use crate::lines::Lines;
     pub use crate::naming::{argument, body, Names};
     pub use crate::place::{place, Placed};
     pub use crate::walk::{Block, Guard, Kind};
     pub use crate::walk::capture::{bound, declared, parameters, Erased};
-    pub use crate::walk::guarded::{bare, callee_name, member_path, subject_call, Sites, Subject, Tests};
-    pub use crate::walk::reads::{bounded, noted, spelled_literal, Bound, Noted};
+    pub use crate::walk::guarded::{bare, callee_name, choice_of, comparison, member_path, method_of, path_of, subject_call, Sites, Subject, Tests};
+    pub use crate::walk::reads::{bounded, noted, spelled_literal, symbol_of, Bound, Noted};
     pub use crate::unprobed::{Passes, Unprobed};
 
     /// How many regions with source of their own a parsed program is cut into
@@ -166,7 +166,7 @@ mod tests {
         let out = instrument(source, "f.js", "src/f.js@00", Mode::Presence).expect("it parses");
         assert_eq!(out.code.lines().count(), source.lines().count());
         assert!(out.code.starts_with("import a from './a';\nvar __vaL,__vaM;"));
-        assert!(out.code.contains(".r(\"src/f.js@00\",5);"));
+        assert!(out.code.contains(".r(\"src/f.js@00\",5,[0,1,1,1,1,])"));
         assert_eq!(out.regions, 5);
         assert_eq!(out.instrumentation, "sense:instrument/presence-v6");
     }

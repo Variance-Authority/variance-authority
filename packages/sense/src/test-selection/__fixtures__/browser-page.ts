@@ -22,8 +22,8 @@ import {
   testSelectionProbes,
   type ExecutionCollector,
   type ExecutionJournal,
-  type InstrumentMode,
 } from '../journal.js';
+import type { InstrumentMode } from '../../instrument/index.js';
 import { withoutCollectorImport } from '../collector-import.js';
 
 /** A module with one decision in it, and no export, so a test can evaluate it. */

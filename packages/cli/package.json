@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/cli",
-  "version": "0.40.2",
+  "version": "0.41.0",
   "description": "Query workspace source, investigate test runs, and review rendered changes from the shell.",
   "keywords": [
     "variance-authority",
@@ -66,7 +66,8 @@
     "@variance-authority/store": "workspace:^",
     "@variance-authority/storybook": "workspace:^",
     "@variance-authority/vantage": "workspace:^",
-    "ci-info": "^4.4.0"
+    "ci-info": "^4.4.0",
+    "d3-hierarchy": "3.1.2"
   },
   "optionalDependencies": {
     "@variance-authority/sense-darwin-arm64": "workspace:*",
@@ -77,6 +78,7 @@
   "devDependencies": {
     "@playwright/test": "^1.64.1",
     "@rstest/core": "^0.12.6",
+    "@types/d3-hierarchy": "3.1.7",
     "jest": "^30.5.2"
   }
 }

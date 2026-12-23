@@ -12,7 +12,7 @@
 import type { TestCoverageView } from './format-view.js';
 import type { LaidRun } from './case-landing.js';
 import { layRecord } from './format-layer.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 
 /** A record's run, as the runs record and the case landing read it. */
 export interface RecordedRun extends LaidRun {

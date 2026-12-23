@@ -11,12 +11,8 @@
  * it always has.
  */
 
-import {
-  motionModulesOf,
-  projectJourneyFile,
-  type ExecutionIndex,
-  type NativeMotionSide,
-} from '@variance-authority/sense/test-selection';
+import { motionModulesOf, projectJourneyFile, type NativeMotionSide } from '@variance-authority/sense/selection';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import { keepCases } from './covering-scope.js';
 
 /** What a comparison reads of its two records, once the base is known to read. */

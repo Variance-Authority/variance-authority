@@ -3,7 +3,7 @@ import { rowOf } from './case-said.js';
 import { narrowByJourneys } from './execution-select.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
 import type { ExecutionIndex, ExecutionTest } from './reverse.js';
-import { decodeExecutionIndex } from './index.js';
+import { decodeExecutionIndex } from './execution-format.js';
 
 // A characterization: these pin what selection already does with rows that
 // carry preconditions, and change no code. A named precondition is a state, and

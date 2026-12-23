@@ -97,7 +97,7 @@ impl Walk<'_> {
     }
 
     fn push(&mut self, kind: Kind, owner: u32, name: String, path: String, node: Node) -> u32 {
-        self.blocks.push(Block { kind, owner: Some(owner), name, path, start: node.start_byte() as u32, end: node.end_byte() as u32, guard: None });
+        self.blocks.push(Block { kind, declaration_probe: false, owner: Some(owner), name, path, start: node.start_byte() as u32, end: node.end_byte() as u32, guard: None });
         self.blocks.len() as u32 - 1
     }
 

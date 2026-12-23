@@ -22,6 +22,7 @@ import { nearest } from '@variance-authority/core/nearest';
 import type { CaseBody } from '../journeys.js';
 import { failedAttempt, unpassedAttempt } from '../recorded-attempts.js';
 import { areaOf, growCounts, type GrowAreaOf, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
+import { editLines } from './edit-lines.js';
 import { framesOf } from './grow-rows.js';
 import type { CoveringRegion } from './covering-change.js';
 import { declaredCaseKey } from './range-state.js';
@@ -141,7 +142,7 @@ export function growCloses(
   if (base === undefined || then === undefined) return { unbased: true };
   const found = then.regions.get(claim.id) ?? then.parts.get(claim.id);
   // One suite's row does not speak for another's base: a suite whose base did not run the file is not known to have left it unguarded.
-  const stood = found === undefined ? written(readings, base, ask, joined, claim.id) : found.kind === 'to-read' ? found : unrun(base, joined.file) ?? found;
+  const stood = found === undefined ? written(readings, base, then, ask, joined, claim.id) : found.kind === 'to-read' ? found : unrun(base, joined.file) ?? found;
   if ('unplaced' in stood) return stood;
   // An own case entered it before the change: it was guarded, and no case the change adds closes it.
   if (stood.kind === 'to-read') return { verdict: 'rejected', reason: 'guarded', ...say(stood) };
@@ -155,9 +156,9 @@ export function growCloses(
 /**
  * The region with `id`, which no row of the base holds, as it stood before the change: unwalked where the base's
  * commit held no file by its name, or held it and the change wrote every line of the region since, or where a whole
- * run of the suite loaded no line of it. Otherwise the base is missing what it would say of the region, and why.
+ * run of the suite loaded no line of it, or no case ran any region the change leaves it may have been. Otherwise the base is missing what it would say of the region, and why.
  */
-function written(readings: readonly GrowReading[], base: GrowBase, ask: GrowAsk, joined: GrowCallers, id: string): GrowRegion | GrowUnplaced {
+function written(readings: readonly GrowReading[], base: GrowBase, before: GrowAreaOf, ask: GrowAsk, joined: GrowCallers, id: string): GrowRegion | GrowUnplaced {
   const { file, region } = joined;
   const old = base.moved.get(file);
   if (old !== undefined) return { unplaced: `${file} was ${old} at the base's commit, and the base's record is read by the path the area asks` };
@@ -168,8 +169,11 @@ function written(readings: readonly GrowReading[], base: GrowBase, ask: GrowAsk,
     // A record made before the file existed holds nothing of it, and nothing could have entered it.
     if (change?.absentAt !== undefined) continue;
     if (change !== undefined && change.regions.length > 0) {
-      const hunks = reading.toFrame?.get(file) ?? [];
-      if (!hunks.some((hunk) => hunk.newStart <= lines.start && lines.end < hunk.newStart + hunk.newCount)) {
+      const ran = before.unsaid.get(id)?.get(at);
+      if (ran === true) return { unplaced: `${suite}: the change leaves unsaid which region a case ran on the base is \`${region.name}\` at ${file}:${lines.start}-${lines.end}` };
+      // No case ran any region it may have been, so none entered it there.
+      if (ran === false) continue;
+      if (!editLines(reading.toFrame?.get(file) ?? []).wrote(region)) {
         return { unplaced: `${suite}: the base's record of ${file} holds no region \`${region.name}\` joins, and the change did not write it` };
       }
       continue;

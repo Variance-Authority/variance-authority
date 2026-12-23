@@ -75,40 +75,60 @@ impl Walker<'_> {
         label
     }
 
-    pub(super) fn guarded(&mut self, it: &TryStatement) -> String {
-        let label = self.step("try");
-        let owner = self.owner;
+    /// Cleanup still runs after a return from this region, so the return cannot end the recorded call.
+    /// Returns the flag to restore when the region has been walked.
+    pub(super) fn pending_cleanup(&mut self, pending: bool) -> bool {
+        let outer = self.scope().unrecorded;
+        self.scope().unrecorded = outer || pending;
+        outer
+    }
 
-        self.list(&it.block.body, &format!("{label}/try"), owner);
+    pub(super) fn guarded(&mut self, it: &TryStatement) -> Option<String> {
+        let label = (!self.entries).then(|| self.step("try"));
+        let owner = self.owner;
+        let outer = self.pending_cleanup(it.finalizer.is_some());
+
+        if let Some(label) = &label {
+            self.list(&it.block.body, &format!("{label}/try"), owner);
+        } else {
+            self.visit_block_statement(&it.block);
+        }
 
         if let Some(handler) = &it.handler {
             if let Some(param) = &handler.param {
                 self.visit_catch_parameter(param);
             }
-            let path = format!("{label}/catch");
-            let (caught, _) = self.enter((handler.body.span.start, handler.body.span.end), true, Kind::Handler, &path);
-            self.list(&handler.body.body, &path, caught);
+            self.handler_block(&handler.body, label.as_deref(), "catch");
         }
+        self.scope().unrecorded = outer;
 
         if let Some(finalizer) = &it.finalizer {
-            let path = format!("{label}/finally");
-            let (finished, _) = self.enter((finalizer.span.start, finalizer.span.end), true, Kind::Handler, &path);
-            self.list(&finalizer.body, &path, finished);
+            self.handler_block(finalizer, label.as_deref(), "finally");
         }
         label
     }
 
+    fn handler_block(&mut self, block: &BlockStatement, label: Option<&str>, kind: &str) {
+        if let Some(label) = label {
+            let path = format!("{label}/{kind}");
+            let (region, _) = self.enter((block.span.start, block.span.end), true, Kind::Handler, &path);
+            self.list(&block.body, &path, region);
+        } else {
+            self.visit_block_statement(block);
+        }
+    }
+
     /// `init`, `test`, `update`, `left`, `right`, in that order, then the body.
-    pub(super) fn looped(&mut self, statement: &Statement) -> String {
-        let (word, body) = match statement {
-            Statement::ForStatement(it) => ("for", &it.body),
-            Statement::ForInStatement(it) => ("for", &it.body),
-            Statement::ForOfStatement(it) => ("for", &it.body),
-            Statement::WhileStatement(it) => ("while", &it.body),
-            Statement::DoWhileStatement(it) => ("while", &it.body),
+    pub(super) fn looped(&mut self, statement: &Statement) -> Option<String> {
+        let (word, body, cleanup) = match statement {
+            Statement::ForStatement(it) => ("for", &it.body, false),
+            Statement::ForInStatement(it) => ("for", &it.body, false),
+            Statement::ForOfStatement(it) => ("for", &it.body, true),
+            Statement::WhileStatement(it) => ("while", &it.body, false),
+            Statement::DoWhileStatement(it) => ("while", &it.body, false),
             _ => unreachable!("only loops reach here"),
         };
-        let label = self.step(word);
+        let label = (!self.entries).then(|| self.step(word));
 
         match statement {
             Statement::ForStatement(it) => {
@@ -135,7 +155,13 @@ impl Walker<'_> {
             _ => {}
         }
 
-        self.region(body, Kind::Loop, &crate::naming::body(&label));
+        let outer = self.pending_cleanup(cleanup);
+        if let Some(label) = &label {
+            self.region(body, Kind::Loop, &crate::naming::body(label));
+        } else {
+            self.visit_statement(body);
+        }
+        self.scope().unrecorded = outer;
         label
     }
 }

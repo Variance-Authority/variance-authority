@@ -5,8 +5,11 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { updateSourceIndex } from '@variance-authority/sense';
-import { cacheRootFor, declaredSuites, mainlineReadRoot, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { declaredSuites } from '@variance-authority/sense/suites';
+import { mainlineReadRoot } from '@variance-authority/sense/mainline';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
@@ -100,6 +103,29 @@ describe('a file answered in the text somebody holds', () => {
       .toEqual([[3, 3, 'walked'], [4, 4, 'walked']]);
     expect(formatCovering(answer, 'text', landing(answer))).toContain(`The recorded lines of ${source} are placed in its text as it is now.\n` +
       `${tests} ran over another text of ${source}, in a run that landed under a minute ago.\n`);
+  });
+
+  it('names the Record gap for code appended beyond the recorded ranges', async () => {
+    const held = join(cache, 'appended.ts');
+    const recorded = (await readFile(resolve(repository, source), 'utf8')).trimEnd();
+    const startLine = recorded.split('\n').length + 1;
+    const endLine = startLine + 2;
+    await writeFile(held, `${recorded}\nexport function fresh() {\n  return true;\n}\n`);
+    const asked = ['--file', source, '--root', repository, ...named, '--text', held];
+    const explicit = await covering(parse([...asked, '--line', `${startLine}-${endLine}`]));
+    expect(explicit.written).toEqual([{ startLine, endLine }]);
+    expect(explicit.gap?.reason).toBe('stale');
+
+    const answer = await covering(parse(asked));
+    expect(JSON.parse(formatCovering(answer, 'json', Date.now()))).toMatchObject({
+      frame: 'mapped',
+      ranges: expect.arrayContaining([expect.objectContaining({ startLine: 1, state: 'walked' })]),
+      written: explicit.written,
+      gap: { reason: 'stale', remedy: 'record', scope: source },
+    });
+    expect(formatCovering(answer, 'text', Date.now())).toContain(
+      `Gap (stale) on ${source}: which tests run it now. Known: lines ${startLine}-${endLine} were written since the recording.`,
+    );
   });
 
   it('asks a held line as the line it was, answers that the edit wrote one, and names the run that answers it now', async () => {

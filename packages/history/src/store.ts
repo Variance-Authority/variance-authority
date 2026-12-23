@@ -33,7 +33,7 @@ export interface Window {
   readonly until?: string;
 
   /**
-   * Maximum rows the store may return.
+   * Maximum rows the store may include. A sweep outcome counts by workflow.
    *
    * Whatever a limit excludes is *counted and reported* by every result type
    * below. A capped answer that does not say it was capped reads as a complete
@@ -242,7 +242,7 @@ export interface Flakiness {
   readonly runs: number;
 
   /**
-   * Distinct runs that read **every** subject twice.
+   * Distinct sweeps recorded as having examined this subject.
    *
    * The only honest denominator. A normal run asks a subject whether it agrees
    * with itself only after calling it `changed`, so a green subject's silence in
@@ -268,9 +268,9 @@ export interface Flakiness {
   readonly rate?: number;
 
   /**
-   * Sweeps recorded since the most recent occurrence. The resolution signal, and
-   * the reason it is counted in sweeps rather than in days: a suite that stopped
-   * running would otherwise look increasingly fixed the longer nobody looked.
+   * Clean workflow sweeps since the most recent disagreement in the window.
+   * A workflow with any applicable sweep disagreement contributes to the rate
+   * as unstable and never counts toward this streak.
    */
   readonly sweepsSince: number;
 
@@ -283,6 +283,8 @@ export interface Flakiness {
 
   readonly omittedRuns: number;
   readonly omittedOccurrences: number;
+  /** Workflow sweeps excluded by the examination limit. */
+  readonly omittedExaminations?: number;
 }
 
 export interface HistoryStore {
@@ -307,8 +309,8 @@ export interface HistoryStore {
      * commits both or neither: an instability whose run never landed has no
      * denominator, and it is exactly the row a later query divides by.
      *
-     * Optional because most runs have none, and because a caller that does not
-     * look for instability at all must not have to say so in every write.
+     * Omit when outcomes are unreported. An explicit empty list records agreement
+     * for the subjects in `run.examinedSubjects`.
      */
     instabilities?: readonly Instability[],
   ): Promise<void>;

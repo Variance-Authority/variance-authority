@@ -3,7 +3,8 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { decodeExecutionIndex, recordedEyesAt } from '@variance-authority/sense/test-selection';
+import { decodeExecutionIndex } from '@variance-authority/sense/execution';
+import { recordedEyesAt } from '@variance-authority/sense/cases';
 import { describe, expect, it } from 'vitest';
 import { parseEyesJournal } from './archive.js';
 

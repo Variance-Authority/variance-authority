@@ -1,6 +1,7 @@
 // compass: variance-authority.reach.crossings
 import type { DrawnMap, Table } from '@variance-authority/report/map';
-import { attemptsKept, encodeTestCoverage, rawRecord, withCaseSections } from '@variance-authority/sense/test-selection';
+import { attemptsKept, withCaseSections, rawRecord } from '@variance-authority/sense/cases';
+import { encodeTestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it } from 'vitest';
 // Sense publishes the readers of attempts and of the case index and not their writers.
 import { attemptsSection } from '../../../sense/src/test-selection/__fixtures__/attempts.js';
@@ -65,19 +66,59 @@ describe('the panes of a record', () => {
     expect(ids).toEqual(expect.arrayContaining(['files', 'modules', 'regions']));
   });
 
-  it('counts what the record holds on the overview', () => {
-    const facts = new Map(tab('overview').facts());
+  it('counts what the record holds in its run metadata', () => {
+    const facts = new Map(tab('run-metadata').facts());
     expect(facts.get('suite')).toBe('unit');
     expect(facts.get('test files')).toBe(2);
     expect(facts.get('modules')).toBe(2);
     expect(facts.get('regions')).toBe(4);
   });
 
+  it('gives the size of the recording on disk, and none where the page was not told it', () => {
+    const record = openRecord(rawRecord(encodeTestCoverage(COVERAGE)));
+    const size = (read: Parameters<typeof panesOf>[2]) => new Map(panesOf(record, 'unit', read).tabs.find(({ id }) => id === 'run-metadata')!.facts()).get('bytes');
+    expect([size({ recordSize: 1234 }), size({})]).toEqual([1234, undefined]);
+  });
+
   it('reads every test file with its duration and the regions it entered', () => {
     const [files] = tab('files').tables();
     expect(column(files!, 'test file')).toEqual(['src/a.test.ts', 'src/b.test.ts']);
-    expect(column(files!, 'took')).toEqual([40, 900]);
+    expect(column(files!, 'runner duration')).toEqual([40, 900]);
+    expect(column(files!, 'file cost')).toEqual([40, 900]);
     expect(column(files!, 'regions entered')).toEqual([2, 3]);
+  });
+
+  it('places each started test file on the timeline by its file cost, phases included', () => {
+    const began = 1_800_000_000_000;
+    const timed = openRecord(rawRecord(encodeTestCoverage({
+      ...COVERAGE,
+      tests: [
+        { ...COVERAGE.tests[0]!, start: began, lane: 0, phases: { collect: 60, cases: 40 } },
+        { ...COVERAGE.tests[1]!, duration: 100, start: began + 100, lane: 1 },
+      ],
+    })));
+    const [timeline] = panesOf(timed, 'unit').tabs.find(({ id }) => id === 'timeline')!.tables();
+    expect(column(timeline!, 'file cost')).toEqual([100, 100]);
+    const bar = timeline!.columns.find(({ name }) => name === 'on the clock')!.bar!;
+    expect([0, 1].map((row) => bar(row))).toMatchObject([
+      { left: 0, width: 50, parts: [{ name: 'collect', share: 60 }, { name: 'cases', share: 40 }] },
+      { left: 50, width: 50, parts: [] },
+    ]);
+  });
+
+  it('reads what each source file holds and what each test file cost, and leaves a file without regions unread', () => {
+    const { coverage } = openRecord(rawRecord(encodeTestCoverage({
+      ...COVERAGE,
+      tests: [{ ...COVERAGE.tests[0]!, phases: { collect: 60, cases: 40 } }, COVERAGE.tests[1]!],
+      modules: [
+        { ...COVERAGE.modules[0]!, blocks: [COVERAGE.modules[0]!.blocks[0]!, { ...COVERAGE.modules[0]!.blocks[1]!, testFiles: [] }] },
+        { file: 'src/unread.ts', sourceDigest: 'u', instrumented: false, blocks: [] },
+      ],
+    })));
+    expect(coverage!.evidence()).toEqual({
+      coverage: [{ path: 'src/unread.ts', weight: undefined }, { path: 'src/world.ts', weight: 2, entered: 1 }],
+      cost: [{ path: 'src/a.test.ts', weight: 100, before: 60 }, { path: 'src/b.test.ts', weight: 900, before: undefined }],
+    });
   });
 
   it('counts the test files of a module across all its regions, not its first', () => {
@@ -119,7 +160,7 @@ describe('the attempts of a record whose run retried a case', () => {
 
   it('opens the rest of a record whose attempts the addon says are not kept, and says so', () => {
     const older = opened(Buffer.from('{"version":1,"attempts":[]}'));
-    expect(new Map(older.tabs[0]!.facts()).get('cases.attempts')).toBe('not kept: they do not read against the cases beside them');
+    expect(new Map(older.tabs.find(({ id }) => id === 'run-metadata')!.facts()).get('cases.attempts')).toBe('not kept: they do not read against the cases beside them');
     expect(older.tabs.some(({ id }) => id === 'files')).toBe(true);
   });
 });

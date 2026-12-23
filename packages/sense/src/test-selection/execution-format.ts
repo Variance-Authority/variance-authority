@@ -10,6 +10,7 @@ import type {
   ExecutionTest,
 } from './reverse.js';
 import { decodeSetExecutionIndex, executionTestsOf } from './execution-set-format.js';
+import { endsAbove } from './format-validation.js';
 import { LAYOUT } from './record-layout.js';
 import { checkedRows, invalid, type RowsTable } from './case-lines.js';
 import { TIMES_COLUMN, TIMES_OFFSETS, timesColumn, timesFrom } from './case-times.js';
@@ -360,6 +361,7 @@ export function decodeExecutionIndex(bytes: Uint8Array): ExecutionIndex {
   if (moduleBlocks.length !== moduleFile.length + 1) throw invalid();
   if (blockCrossings.length !== blockKind.length + 1) throw invalid();
   if (blockLoaded.length !== blockKind.length) throw invalid();
+  if (endsAbove(blockEnd, (block) => blockStart[block]!)) throw invalid();
 
   const modules: ExecutionModule[] = [];
   for (let module = 0; module < moduleFile.length; module += 1) {

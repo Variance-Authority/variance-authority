@@ -13,11 +13,13 @@ import type {
   DurationScope,
   RecordedCaseDurations,
   RecordedDurations,
-  RecordOrigin,
   ScopeCounts,
   TimedTestCase,
-} from '@variance-authority/sense';
-import { ago, aroundText, describeMachine, shareOf } from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/recorded';
+import type { RecordOrigin } from '@variance-authority/sense/mainline';
+import { ago, describeMachine } from '@variance-authority/sense/record-upkeep';
+import { aroundText } from '@variance-authority/sense/cases';
+import { shareOf } from '@variance-authority/sense/record';
 
 /** A duration as a reader compares them: milliseconds under a second, seconds to a tenth above. */
 export function spent(milliseconds: number): string {

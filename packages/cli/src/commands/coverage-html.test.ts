@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SuiteChange } from '@variance-authority/sense/test-selection';
+import type { SuiteChange } from '@variance-authority/sense/coverage-count';
 import { readFlags } from '../args.js';
 import { parseCoverageArgs } from '../coverage-args.js';
 import { formatCoverage } from './coverage-text.js';
@@ -7,8 +7,9 @@ import type { CoverageSource } from './coverage-source.js';
 import type { Coverage } from './coverage.js';
 
 const CHANGE: SuiteChange = {
-  gained: 2, lost: 0, hidden: 0, unmeasured: 0, thinned: 0,
+  gained: 2, lost: 0, hidden: 0, unmeasured: 0, unknownBefore: 0, thinned: 0,
   written: { regions: 0, run: 0 }, deleted: { regions: 0, run: 0 },
+  unplaced: { base: { regions: 0, run: 0 }, now: { regions: 0, run: 0 } },
   arrived: { regions: 0, run: 0, files: [] }, departed: { regions: 0, run: 0, files: [], ran: [] }, testFiles: [], files: [],
 };
 

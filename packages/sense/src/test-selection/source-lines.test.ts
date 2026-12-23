@@ -9,7 +9,7 @@ import { coverageBlock, coverageModule } from './coverage-rows.js';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
 import { narrowByExecutionFromView } from './select.js';
-import type { CoverageBlock, TestCoverage } from './index.js';
+import type { CoverageBlock, TestCoverage } from './coverage.js';
 
 /**
  * Extents in the coordinates of the file the author edited.

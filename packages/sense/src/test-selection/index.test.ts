@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 import { digestString } from '../digest.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
-import { readTestCoverage, testCoverageFile, writeTestCoverage, type TestCoverage } from './index.js';
+import { readTestCoverage, writeTestCoverage } from './coverage-snapshot.js';
+import { testCoverageFile } from './record-location.js';
+import type { TestCoverage } from './coverage.js';
 import { coverage, testFiles } from './__fixtures__/coverage.js';
 import { narrowByExecutionFromView, selectTestFilesFromView } from './select.js';
 

@@ -5,7 +5,7 @@ run variance over this repository's subjects, each answering a different
 question, through the action as it stands in this checkout,
 `./.github/actions/variance`. A release publishes that action as
 [`Variance-Authority/action`](https://github.com/Variance-Authority/action), and
-the [CLI reference](../../packages/cli/README.md#run-it-in-ci) shows an adopter's
+the [CLI reference](../../docs/cli-reference.md#run-it-in-ci) shows an adopter's
 step. All three shell out to one tool: `@variance-authority/cli`, invoked as
 `variance <command>`.
 
@@ -74,6 +74,13 @@ contract as one of their steps, the timed measurements, and the vitest suite —
 and a `check` job that turns their results into the one check a branch rule
 names. In a merge group `plan` and `queue`
 replace the harness jobs, and `check` still runs, reading only their results.
+
+A pull request or a merge group whose native scanner is not in `main`'s cache
+takes it from the newest earlier run that compiled the same crate, and compiles
+only when there is none. So does `publish-queue`, whose group compiled it. The
+binary travels as an artifact named for the crate's inputs, found by
+`tools/native-run.mjs`; a run from a fork is never taken from. Every other
+push job compiles what it saves to the cache.
 
 ## How the CLI reaches the runner
 

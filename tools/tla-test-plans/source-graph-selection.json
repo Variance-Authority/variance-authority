@@ -1,0 +1,47 @@
+{
+  "model": "tools/tla-test-plans/evidence/SourceGraphSelection.tla",
+  "replays": [
+    "packages/cli/src/commands/select-install-graph.tla.integration.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded"
+  ],
+  "checks": [
+    {
+      "name": "selection requires applicable evidence",
+      "config": [
+        "CONSTANT Policy = \"contract\"",
+        "INVARIANTS AdmitsWhileUnresolved NoMissedFailure Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/select-install-graph.cases.json",
+        "count": 6
+      }
+    },
+    {
+      "name": "trust-old-graph",
+      "config": [
+        "CONSTANT Policy = \"trust-old-graph\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "trust-missing-record",
+      "config": [
+        "CONSTANT Policy = \"trust-missing-record\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "drop-gap",
+      "config": [
+        "CONSTANT Policy = \"drop-gap\"",
+        "INVARIANT AdmitsWhileUnresolved"
+      ],
+      "violates": "AdmitsWhileUnresolved"
+    }
+  ]
+}

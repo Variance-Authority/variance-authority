@@ -17,27 +17,15 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { relative, resolve } from 'node:path';
-import {
-  CACHE_CONFIG,
-  baseEdgesOf,
-  beforeIn,
-  beforeOf,
-  driftChange,
-  driftFromWalk,
-  readCommitRuns,
-  readTestCoverage,
-  rootConfig,
-  rootConfigOf,
-  whatLanded,
-  undone,
-  type BaseEdges,
-  type ChangedText,
-  type CommitRuns,
-  type DeclaredSuite,
-  type DriftChange,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
-import { decidesResolution, workingTreeChanges } from '@variance-authority/sense';
+import { CACHE_CONFIG, rootConfig, rootConfigOf } from '@variance-authority/sense/record-location';
+import { baseEdgesOf, undone, type BaseEdges, type ChangedText } from '@variance-authority/sense/mainline';
+import { beforeIn, beforeOf, type DeclaredSuite } from '@variance-authority/sense/suites';
+import { driftChange, driftFromWalk, type DriftChange } from '@variance-authority/sense/drift';
+import { readCommitRuns, type CommitRuns } from '@variance-authority/sense/commit-runs';
+import { readTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import { whatLanded } from '@variance-authority/sense/record-upkeep';
+import { decidesResolution } from '@variance-authority/sense/source-index';
+import { workingTreeChanges } from '@variance-authority/sense/checkout';
 import { LOCKFILES } from '@variance-authority/sense/lock';
 import { beforeReach, changedBefore, idOf, type Relations } from '@variance-authority/core/relate';
 import { filesBetween } from './base-diff.js';

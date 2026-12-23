@@ -3,14 +3,43 @@ import { resolve } from 'node:path';
 import type { FileRecord } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { MODULE_EXTENSIONS } from '../read.js';
-import type {
-  CodeExtent,
-  DeviationOptions,
-  TestDeviation,
-  VariationDeviation,
-} from './index.js';
 import type { TestCoverageView } from './format-view.js';
 import { NO_LINE } from './written-lines.js';
+
+export interface CodeExtent {
+  readonly files: number;
+  readonly loc: number;
+}
+
+export interface TestDeviation {
+  readonly testFile: string;
+  /**
+   * Absent when the test, or a file its closure imports, is missing from Sense.
+   * A file whose imports could not all be read counts with the edges it has.
+   */
+  readonly baseline?: CodeExtent;
+  readonly slice: CodeExtent;
+  readonly sensitivity?: number;
+  readonly deviation?: number;
+  readonly unknown?: readonly string[];
+}
+
+export interface VariationDeviation {
+  /** Union of every test baseline. Absent if any baseline is indeterminate. */
+  readonly baseline?: CodeExtent;
+  /** Union of source lines entered by at least one test file. */
+  readonly coverage: CodeExtent;
+  readonly coverageRatio?: number;
+  /** Arithmetic mean of per-test sensitivity. */
+  readonly sensitivity?: number;
+  readonly tests: readonly TestDeviation[];
+}
+
+export interface DeviationOptions {
+  readonly root: string;
+  /** Base Sense records including the test files and their product dependencies. */
+  readonly records: readonly FileRecord[];
+}
 
 interface SourceFile {
   readonly code: readonly boolean[];

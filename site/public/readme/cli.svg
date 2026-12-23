@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 310" role="img" aria-labelledby="title desc">
+  <title id="title">One command answers from your code, your test runs and your screens</title>
+  <desc id="desc">Your code, your test runs and your screens lead into the variance command. Out of it come three questions it answers: who uses it, which tests ran it, and what looks different.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; fill: #F3F4F6; font-size: 26px; }
+    .name { font-size: 28px; font-weight: 600; text-anchor: middle; }
+    .mid { text-anchor: middle; }
+    .live { opacity: 0; animation: live 9s infinite; }
+    .a { animation-delay: -7s; }
+    .b { opacity: 1; animation-delay: -1s; }
+    .c { animation-delay: -4s; }
+    @keyframes live { 0%, 29% { opacity: 1; } 34%, 95% { opacity: 0; } 100% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="780" height="310" rx="12" fill="#181B1D"/>
+  <g fill="none" stroke="#756d67" stroke-width="2"><path d="M224 62C262 62 262 155 300 155"/><path d="M446 155C470 155 460 62 484 62"/><path d="M224 155C262 155 262 155 300 155"/><path d="M446 155C470 155 460 155 484 155"/><path d="M224 248C262 248 262 155 300 155"/><path d="M446 155C470 155 460 248 484 248"/></g>
+  <rect x="24" y="30" width="200" height="64" rx="8" fill="none" stroke="#756d67" stroke-width="2"/>
+  <g class="live a" fill="none" stroke="#FF4A19" stroke-width="3"><path d="M224 62C262 62 262 155 300 155"/><path d="M446 155C470 155 460 62 484 62"/><rect x="24" y="30" width="200" height="64" rx="8"/></g>
+  <text class="mid" x="124" y="71">Your code</text>
+  <text x="496" y="71">Who uses it?</text>
+  <rect x="24" y="123" width="200" height="64" rx="8" fill="none" stroke="#756d67" stroke-width="2"/>
+  <g class="live b" fill="none" stroke="#FF4A19" stroke-width="3"><path d="M224 155C262 155 262 155 300 155"/><path d="M446 155C470 155 460 155 484 155"/><rect x="24" y="123" width="200" height="64" rx="8"/></g>
+  <text class="mid" x="124" y="164">Your test runs</text>
+  <text x="496" y="164">Which tests ran it?</text>
+  <rect x="24" y="216" width="200" height="64" rx="8" fill="none" stroke="#756d67" stroke-width="2"/>
+  <g class="live c" fill="none" stroke="#FF4A19" stroke-width="3"><path d="M224 248C262 248 262 155 300 155"/><path d="M446 155C470 155 460 248 484 248"/><rect x="24" y="216" width="200" height="64" rx="8"/></g>
+  <text class="mid" x="124" y="257">Your screens</text>
+  <text x="496" y="257">What looks different?</text>
+  <rect x="300" y="119" width="146" height="72" rx="8" fill="#FF4A19"/>
+  <text class="name" x="373" y="165" style="fill:#181B1D">variance</text>
+</svg>

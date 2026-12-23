@@ -17,18 +17,13 @@
 
 import {
   inIndexTurn,
-  prepareCodeMap,
-  prepareJourneys,
   readySourceIndex,
   sourceIndexPath,
-  stepped,
-  updateSourceIndex,
-  type PreparedCodeMap,
-  type Progress,
-  type PreparedJourneys,
   type IndexTurnHolder,
-  type SourceUpdate,
-} from '@variance-authority/sense';
+} from '@variance-authority/sense/source-index';
+import { prepareCodeMap, type PreparedCodeMap } from '@variance-authority/sense/code-map';
+import { prepareJourneys, type PreparedJourneys } from '@variance-authority/sense/journeys';
+import { stepped, updateSourceIndex, type Progress, type SourceUpdate } from '@variance-authority/sense/published';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError } from '../exit.js';
 import { fetchFromMainline } from './source-index-share.js';
 import { followUpsLogPath, heldBy, holdFollowUps, readiedFollowUps, releaseFollowUps, reserveFollowUps, waitingLine, type Apart, type Detach, type HandBack, type Running } from './index-follow-ups.js';

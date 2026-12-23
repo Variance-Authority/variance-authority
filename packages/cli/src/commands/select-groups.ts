@@ -11,12 +11,20 @@
  * the journal's commit is no change for a test that ran later on a branch that
  * merged it.
  *
- * A group whose change cannot be read, whose install cannot be compared, or
- * whose change moves what the suite rests on runs whole, and a note names it.
+ * A group whose change cannot be read or placed, whose install cannot be
+ * compared, or whose change moves what the suite rests on runs whole, and a
+ * note names it.
  * Only every group doing so runs the suite.
  */
 
-import { preconditionDistance, type ExecutionNarrowing, type SelectionReason, type Snapshot, type Stand, type TestDistance } from '@variance-authority/sense/test-selection';
+import {
+  preconditionDistance,
+  type ExecutionNarrowing,
+  type SelectionReason,
+  type TestDistance,
+} from '@variance-authority/sense/narrowing';
+import type { Snapshot } from '@variance-authority/sense/record-location';
+import type { Stand } from '@variance-authority/sense/stands';
 import type { InstallDiff } from './installed.js';
 import { many } from './prose-counts.js';
 import { diffToTree } from './since.js';
@@ -31,7 +39,7 @@ export interface Group {
   readonly changed: readonly string[];
 }
 
-/** Why a group runs whole: its change unread, its install not compared, or what the suite rests on moved by it. */
+/** Why a group runs whole: its change unread, its install or a file not placed, or what the suite rests on moved by it. */
 export type Hit =
   | { readonly kind: 'undiffable' }
   | { readonly kind: 'install'; readonly whole: string }
@@ -42,8 +50,8 @@ export type Hit =
  * its commit to the snapshot's tree.
  */
 export async function groupsOf(stands: readonly Stand[], diff: string, snapshot: Extract<Snapshot, { tree: string }> | undefined, here: string): Promise<readonly Group[]> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const names = (change: string) => [...selection.changedLines(change).keys()];
+  const { changedLines } = await import('@variance-authority/sense/change');
+  const names = (change: string) => [...changedLines(change).keys()];
   const own = names(diff);
   const theirs = await Promise.all(stands.map(async (stand): Promise<Group> => {
     const since = snapshot === undefined ? undefined : await diffToTree(stand.commit, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env });
@@ -53,16 +61,36 @@ export async function groupsOf(stands: readonly Stand[], diff: string, snapshot:
 }
 
 /**
- * The groups that run whole before the graph is read: a change git could not
- * write, or an install that could not be compared. `installs` is keyed by the
- * stand's commit, `undefined` for the journal's own.
+ * The groups that run whole because their change, install comparison or
+ * install reach could not be established. `installs` is keyed by the stand's
+ * commit, `undefined` for the journal's own. With `indexRefusal` the graph is an
+ * older commit's, which cannot show that no test reaches one of `unplaced`, the
+ * changed files the record holds no measurement of.
  */
-export function unreadHits(groups: readonly Group[], installs: ReadonlyMap<string | undefined, InstallDiff | undefined>): Map<Group, Hit> {
+export function unreadHits(
+  groups: readonly Group[],
+  installs: ReadonlyMap<string | undefined, InstallDiff | undefined>,
+  indexRefusal: string | undefined,
+  unplaced: readonly string[] = [],
+): Map<Group, Hit> {
   const hits = new Map<Group, Hit>();
   for (const group of groups) {
+    if (group.diff === undefined) {
+      hits.set(group, { kind: 'undiffable' });
+      continue;
+    }
     const installed = installs.get(group.stand?.commit);
-    if (group.diff === undefined) hits.set(group, { kind: 'undiffable' });
-    else if (installed !== undefined && 'whole' in installed) hits.set(group, { kind: 'install', whole: installed.whole });
+    if (installed !== undefined && 'whole' in installed) {
+      hits.set(group, { kind: 'install', whole: installed.whole });
+      continue;
+    }
+    if (indexRefusal === undefined) continue;
+    const file = group.changed.find((one) => unplaced.includes(one));
+    if (installed !== undefined && (installed.packages.length > 0 || installed.moved.length > 0)) {
+      hits.set(group, { kind: 'install', whole: `${indexRefusal}, so the changed install's reach could not be established` });
+    } else if (file !== undefined) {
+      hits.set(group, { kind: 'install', whole: `${indexRefusal}, and the record holds no measurement of ${file}` });
+    }
   }
   return hits;
 }

@@ -5,7 +5,9 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digestString } from '@variance-authority/core/format';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
-import { encodeAsSetExecutionIndex, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { expect, it } from 'vitest';
 import { checkout, run } from './ask-packages.fixture.js';
 

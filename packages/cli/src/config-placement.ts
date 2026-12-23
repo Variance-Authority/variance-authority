@@ -1,5 +1,5 @@
 import { dirname, resolve } from 'node:path';
-import { CARRIERS, type Carrier, type DeclaredSuite } from '@variance-authority/sense/test-selection';
+import { CARRIERS, type Carrier, type DeclaredSuite } from '@variance-authority/sense/suites';
 import { fail, object, path, quote, resolveFrom, type ParseOptions } from './config-values.js';
 
 /**

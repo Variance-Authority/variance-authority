@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { chromium } from 'playwright';
 import { testSelectionProbes } from '@variance-authority/sense/journal';
 import { collectJourneys } from '@variance-authority/sense/journey';
-import { selectTestFiles } from '@variance-authority/sense/test-selection';
+import { selectTestFiles } from '@variance-authority/sense/selection';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withoutCollectorImport } from '../../sense/src/test-selection/collector-import.js';
 import { routeCollector, type Plan } from './index.js';

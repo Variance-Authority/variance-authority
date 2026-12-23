@@ -2,7 +2,10 @@ import { mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commitRunsFile, landRun, readCommitRuns, readTestCoverage, type TestCoverage } from '@variance-authority/sense/test-selection';
+import { commitRunsFile, readCommitRuns } from '@variance-authority/sense/commit-runs';
+import { landRun } from '@variance-authority/sense/landing';
+import { testPlaces } from '@variance-authority/sense/suites';
+import { readTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { git, laidWorktree, LOCAL, publishedNext, ranAlone, refetch } from './milestone-pin.fixture.js';
 import { suiteBase } from './suite-base.js';
 
@@ -30,12 +33,12 @@ function inPart(commit: string): TestCoverage {
 }
 
 describe('the runs record under a repinned checkout', () => {
-  it('keeps the runs that ran a test file in part beside the place the file stood at, which it leaves where it was', async () => {
+  it('stands a test file run only in part where the newer milestone ran it whole, with the runs that ran it in part beside that place', async () => {
     const { ci, first, worktree, own } = await laidWorktree(home);
     const next = await publishedNext(home, ci);
     await git(worktree, 'fetch', '--quiet', 'origin');
     await git(worktree, 'checkout', '--quiet', '--detach', next);
-    // A filter matched some of `other`'s cases, twice: its others ran where it stood, at the old milestone.
+    // A filter matched some of `other`'s cases, twice: its others ran where it stood, at the old milestone, until a newer one ran them.
     await landRun(own, inPart(next), worktree);
     await git(worktree, 'commit', '--quiet', '--allow-empty', '-m', 'later');
     const later = await git(worktree, 'rev-parse', 'HEAD');
@@ -48,7 +51,17 @@ describe('the runs record under a repinned checkout', () => {
 
     expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, to: next, kept: ['test/other.test.ts', 'test/total.test.ts'] } });
 
-    expect(await readCommitRuns(own)).toEqual({ commit: later, over: next, latest: held.latest, runs: held.runs, standing: held.standing, landings: held.landings });
+    const moved = (await readCommitRuns(own))!;
+    // The newer milestone stands the file, and the run at its own commit is beside it, at the time it landed.
+    const whole = '2026-01-01T00:00:00.000Z';
+    const partly = held.standing![1]!.latest;
+    const standing = [
+      { commit: next, files: ['test/other.test.ts'], first: whole, latest: whole, runs: 1 },
+      { commit: next, files: [], partly: ['test/other.test.ts'], cases: { 'test/other.test.ts': [] }, first: partly, latest: partly, runs: 1, installed: {}, texts: {} },
+    ];
+    expect(moved).toEqual({ commit: later, over: next, latest: held.latest, runs: held.runs, standing, landings: held.landings });
+    const { places } = testPlaces({ commit: later, runs: moved, tests: ['test/other.test.ts'] });
+    expect(places.get('test/other.test.ts')).toMatchObject({ commit: next, partly: [{ commit: next }, { commit: later }] });
   });
 
   it('names the milestone as the record commit when the repin drops every run, which ran off its line', async () => {
@@ -239,12 +252,12 @@ describe('the runs record under a repinned checkout', () => {
     const next = await publishedNext(home, ci);
     await git(worktree, 'fetch', '--quiet', 'origin');
     await git(worktree, 'checkout', '--quiet', '--detach', next);
-    // A run over a snapshot whose runs record names another commit says where it started, not where its tests stand.
-    const runs = commitRunsFile(own);
-    await writeFile(runs, JSON.stringify({ ...JSON.parse(await readFile(runs, 'utf8')), commit: 'f'.repeat(40) }));
     await landRun(own, inPart(next), worktree);
-    const held = (await readCommitRuns(own))!;
-    expect([held.commit, held.over, held.standing]).toEqual([next, first, undefined]);
+    // The runs record says where its runs started and lists none of them.
+    const runs = commitRunsFile(own);
+    const { standing: _standing, ...held } = JSON.parse(await readFile(runs, 'utf8')) as Record<string, unknown>;
+    expect(held['over']).toBe(first);
+    await writeFile(runs, JSON.stringify({ ...held, landings: [] }));
     await refetch(home, worktree, next);
 
     expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, to: next, kept: ['test/other.test.ts'] } });
@@ -255,6 +268,26 @@ describe('the runs record under a repinned checkout', () => {
     ]);
   });
 
+  it('moves over a runs record that named another commit than the snapshot when the run landed', async () => {
+    const { ci, first, worktree, own } = await laidWorktree(home);
+    const next = await publishedNext(home, ci);
+    await git(worktree, 'fetch', '--quiet', 'origin');
+    await git(worktree, 'checkout', '--quiet', '--detach', next);
+    // A run over a snapshot whose runs record names another commit says where it started, not where its tests stand.
+    const runs = commitRunsFile(own);
+    await writeFile(runs, JSON.stringify({ ...JSON.parse(await readFile(runs, 'utf8')), commit: 'f'.repeat(40) }));
+    await landRun(own, inPart(next), worktree);
+    const held = (await readCommitRuns(own))!;
+    expect([held.commit, held.over, held.standing]).toEqual([next, first, undefined]);
+    await refetch(home, worktree, next);
+
+    expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, to: next, kept: ['test/other.test.ts'], cased: [] } });
+    expect(await readCommitRuns(own)).toMatchObject({
+      commit: next, over: next, landings: held.landings,
+      standing: [{ commit: next, files: ['test/other.test.ts', 'test/total.test.ts'], first: '2026-01-01T00:00:00.000Z', latest: '2026-01-01T00:00:00.000Z', runs: 1 }],
+    });
+  });
+
   it('says nothing of where its tests stand when the runs record places a kept test nowhere and names no start', async () => {
     const { ci, worktree, own } = await laidWorktree(home);
     const next = await publishedNext(home, ci);
@@ -263,7 +296,7 @@ describe('the runs record under a repinned checkout', () => {
     await landRun(own, inPart(next), worktree);
     const runs = commitRunsFile(own);
     const { over: _over, standing: _standing, ...held } = JSON.parse(await readFile(runs, 'utf8')) as Record<string, unknown>;
-    await writeFile(runs, JSON.stringify(held));
+    await writeFile(runs, JSON.stringify({ ...held, landings: [] }));
     await refetch(home, worktree, next);
 
     expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, to: next, kept: ['test/other.test.ts'] } });

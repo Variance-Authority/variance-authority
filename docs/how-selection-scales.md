@@ -232,7 +232,7 @@ repository?" but "how often do your changes touch hubs?"
 
 No figure on this page answers that for you, and the fixture cannot: its sharing
 axis is synthetic. One recording of your own suite can. Record a run, then ask
-[`variance select --format json`](../packages/cli#select-what-your-own-runner-may-skip)
+[`variance select --format json`](cli-reference.md#select-what-your-own-runner-may-skip)
 about your recent diffs and read the counts it returns. That result describes
 the saving your dependency and test shape permits, measured rather than
 extrapolated from repository size.

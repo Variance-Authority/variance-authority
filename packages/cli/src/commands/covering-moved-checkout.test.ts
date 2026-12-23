@@ -1,7 +1,9 @@
 import { existsSync } from 'node:fs';
 import { rename, rm } from 'node:fs/promises';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cacheRootFor, pruneSelection, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { pruneSelection } from '@variance-authority/sense/record-upkeep';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { recordFixture } from './covering-record.fixture.js';

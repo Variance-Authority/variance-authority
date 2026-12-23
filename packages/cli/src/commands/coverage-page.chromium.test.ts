@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.crossings
 import { existsSync } from 'node:fs';
 import { chromium, type Browser, type Page } from '@playwright/test';
-import type { SuiteChange } from '@variance-authority/sense/test-selection';
+import type { SuiteChange } from '@variance-authority/sense/coverage-count';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { formatCoverage } from './coverage-text.js';
 import type { CoverageSource } from './coverage-source.js';
@@ -29,8 +29,9 @@ if (!BROWSER_AVAILABLE) {
 const LONG = 'packages/cli/src/commands/a-file-with-a-name-long-enough-to-overflow-a-phone.ts';
 const region = (name: string, startLine: number) => ({ file: LONG, kind: 'function', name, startLine, endLine: startLine + 3 });
 const CHANGE: SuiteChange = {
-  gained: 406, lost: 50, hidden: 0, unmeasured: 0, thinned: 3,
+  gained: 406, lost: 50, hidden: 0, unmeasured: 0, unknownBefore: 0, thinned: 3,
   written: { regions: 0, run: 0 }, deleted: { regions: 0, run: 0 },
+  unplaced: { base: { regions: 0, run: 0 }, now: { regions: 0, run: 0 } },
   arrived: { regions: 0, run: 0, files: [] }, departed: { regions: 0, run: 0, files: [], ran: [] },
   testFiles: [{ file: 'packages/cli/src/side-job.chromium.test.ts', entered: [region('one', 1)], left: [region('two', 9)] }],
   files: [{ file: LONG, started: 406, stopped: 50 }],

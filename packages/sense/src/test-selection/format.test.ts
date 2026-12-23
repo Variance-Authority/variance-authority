@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
-import type { BlockKind, TestCoverage } from './index.js';
+import type { BlockKind } from '../instrument/spliced.js';
+import type { TestCoverage } from './coverage.js';
 
 describe('the persisted coverage format', () => {
   it('round-trips without storing repeated test paths in every block', async () => {
@@ -158,6 +159,18 @@ describe('the persisted coverage format', () => {
       'packages/application/src/feature-0/implementation.ts',
     );
     expect(() => view.blockOwner.all()).toThrow(/not a variance-authority test coverage artifact/);
+  });
+
+  it('refuses the last line of a region that ends above its start', () => {
+    const held = representativeCoverage();
+    const upended = held.modules.map((module) => ({
+      ...module,
+      blocks: module.blocks.map((block) => ({ ...block, startLine: 5, endLine: 4 })),
+    }));
+    const view = openTestCoverage(encodeTestCoverage({ ...held, modules: upended }));
+
+    expect(view.blockStart.at(0)).toBe(5);
+    expect(() => view.blockEnd.at(0)).toThrow(/not a variance-authority test coverage artifact/);
   });
 
   it('rejects a run of a column that is not the run it was written as', () => {

@@ -6,9 +6,14 @@ import { dirname, relative, resolve } from 'node:path';
 import { publishedTreeOf, treeOf, type FileRecord, type Tree } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import {
-  layerHelpStore, mergedQuestionsRows, openQuestionsStore, publishHelpStore, readSourceRecords, restampHelpStore, sourceIndexPath,
+  layerHelpStore,
+  mergedQuestionsRows,
+  openQuestionsStore,
+  publishHelpStore,
+  restampHelpStore,
   sourcePublicationIdentity,
-} from '@variance-authority/sense';
+} from '@variance-authority/sense/names';
+import { readSourceRecords, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { scopeSourceIndexPath } from './scan-scope.js';
 import { openHelpStore, type OpenedStore, type SearchIndex } from './search-index.js';
 import { lazily } from './store-decoders.js';

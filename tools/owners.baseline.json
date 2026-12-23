@@ -300,13 +300,13 @@
     "count": 1
   },
   {
-    "idiom": "commonjs-load",
-    "at": "packages/playwright-test/src/file-selection.ts",
+    "idiom": "timer",
+    "at": "packages/playwright-test/src/in-place.ts",
     "count": 1
   },
   {
-    "idiom": "timer",
-    "at": "packages/playwright-test/src/in-place.ts",
+    "idiom": "commonjs-load",
+    "at": "packages/playwright-test/src/playwright-answers.ts",
     "count": 1
   },
   {
@@ -411,7 +411,7 @@
   },
   {
     "idiom": "commonjs-load",
-    "at": "packages/sense/src/addon.ts",
+    "at": "packages/sense/src/addon.cts",
     "count": 1
   },
   {
@@ -481,6 +481,11 @@
   },
   {
     "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/jest-projects.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
     "at": "packages/sense/src/test-selection/jest-runtime.cts",
     "count": 2
   },
@@ -520,13 +525,8 @@
     "count": 2
   },
   {
-    "idiom": "digest",
-    "at": "packages/sense/src/test-selection/record-base.ts",
-    "count": 1
-  },
-  {
     "idiom": "atomic-write",
-    "at": "packages/sense/src/test-selection/record-location.ts",
+    "at": "packages/sense/src/test-selection/record-bytes.ts",
     "count": 1
   },
   {
@@ -666,12 +666,157 @@
   },
   {
     "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/after-last/only.spec.mjs",
+    "count": 2
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/last-ask/after-all.spec.mjs",
+    "count": 3
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/last-ask/awaited.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/last-ask/late.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/last-ask/request.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/last-ask/teardown.spec.mjs",
+    "count": 4
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/left-open/third.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/off-the-jar/hook-logout.spec.mjs",
+    "count": 4
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/off-the-jar/logout.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/off-the-jar/path.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/own-fixture/guest.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/own-fixture/plain.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/own-fixture/signed-in.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/page-only/page-only.spec.mjs",
+    "count": 4
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/saved-state/first.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/saved-state/second.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/set-up-first/page.spec.mjs",
+    "count": 3
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/set-up-first/request.spec.mjs",
+    "count": 2
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/shared-page/first.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/shared-setup/first.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/shared-setup/second.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/spec/dollars.spec.mjs",
     "count": 1
   },
   {
     "idiom": "fresh-page",
     "at": "cases/journey-tracing-case/src/spec/euros.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/two-projects/quote.spec.mjs",
+    "count": 2
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/cached.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/cross-port.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/elsewhere.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/mocked.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/omit.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/own-cookies.spec.mjs",
+    "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/journey-tracing-case/src/without-cookies/replica.spec.mjs",
     "count": 1
   },
   {
@@ -683,6 +828,11 @@
     "idiom": "fresh-page",
     "at": "cases/page-broker-case/src/declared/storybook.spec.ts",
     "count": 1
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "cases/playwright-oldest-case/src/cut.chromium.test.ts",
+    "count": 4
   },
   {
     "idiom": "fresh-page",
@@ -873,6 +1023,11 @@
     "idiom": "fresh-page",
     "at": "packages/playwright-test/src/device-emulation.chromium.test.ts",
     "count": 2
+  },
+  {
+    "idiom": "fresh-page",
+    "at": "packages/playwright-test/src/direct-journey.chromium.test.ts",
+    "count": 5
   },
   {
     "idiom": "fresh-page",

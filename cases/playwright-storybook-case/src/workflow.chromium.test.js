@@ -14,7 +14,8 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
-import { narrowByExecution, readTestCoverage } from '@variance-authority/sense/test-selection';
+import { narrowByExecution } from '@variance-authority/sense/selection';
+import { readTestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it } from 'vitest';
 import { unbuilt } from '../../unbuilt.mjs';
 

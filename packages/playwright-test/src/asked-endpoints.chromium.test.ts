@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { chromium } from '@playwright/test';
 import { recordedStatements } from '@variance-authority/sense/story';
-import { caseIndexOf, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { caseIndexOf } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 // A real Playwright run over a page and endpoints a real server serves, recorded

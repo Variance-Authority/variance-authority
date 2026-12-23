@@ -254,6 +254,27 @@ describe('recording a run', () => {
     expect(recorded.warnings[0]).toContain('connection refused');
     expect(recorded.warnings[0]).toContain('rows are lost');
   });
+
+  it('says a failed question once per error, naming every subject and component left unknown', async () => {
+    const down = async (): Promise<never> => {
+      throw new Error('503');
+    };
+    const subjects = ['story:card', 'story:clock'].map((subject) => ({ subject, snapshot: snapshot('12:00'), unstable: UNSTABLE }));
+
+    const recorded = await recordRun({
+      config: CONFIG,
+      store: store([], [], { flakiness: down, churn: down }),
+      identity: { run: 'r1', commit: 'c1' },
+      at: '2026-03-01T10:00:00.000Z',
+      swept: true,
+      subjects,
+      causes: ['Clock', 'Card'],
+    });
+
+    expect(recorded.warnings).toEqual([
+      'history service failed (503); unknown: flakiness of story:card, story:clock; churn of Clock, Card',
+    ]);
+  });
 });
 
 describe('the tokens a run resolved', () => {

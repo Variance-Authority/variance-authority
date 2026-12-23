@@ -1,10 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/VisualEvidence.tla",
   "replays": [
-    {
-      "file": "packages/observe/src/signals.test.ts",
-      "suite": "unit"
-    }
+    "packages/observe/src/visual-evidence.tla.test.ts"
   ],
   "config": [
     "INIT Init",
@@ -15,7 +12,11 @@
   "checks": [
     {
       "name": "visual evidence keeps its signal",
-      "config": ["CONSTANT Policy = \"contract\"", "PROPERTY RefinesEvidence", "INVARIANT Export"],
+      "config": [
+        "CONSTANT Policy = \"contract\"",
+        "INVARIANT Export",
+        "INVARIANT Accounted"
+      ],
       "cases": {
         "file": "packages/observe/src/visual-evidence.cases.json",
         "count": 1
@@ -23,7 +24,9 @@
     },
     {
       "name": "borrow-pixels",
-      "config": ["CONSTANT Policy = \"borrow-pixels\""],
+      "config": [
+        "CONSTANT Policy = \"borrow-pixels\""
+      ],
       "violates": "Grounded"
     }
   ]

@@ -5,6 +5,7 @@ import { OperatorError } from '../exit.js';
 import type { Plan, PlannedSubject } from './collector.js';
 import { keyFor } from './plan.js';
 import { observeOne } from './observe-one.js';
+import { requireSecondReading } from './again.js';
 import type { SubjectHistory } from './history.js';
 import { customProperties } from './history-rows.js';
 import { recordIfConfigured } from './history-report.js';
@@ -72,6 +73,7 @@ import { suitePartOf } from './suite-part.js';
  */
 export async function run(options: RunOptions): Promise<CliRunReport> {
   const { config, deps } = options;
+  requireSecondReading(config, options.flakes);
   const profile = profileById(config.profile);
 
   const plan = await deps.collector.plan();
@@ -313,9 +315,12 @@ async function observeAll(
     plan.subjects.filter((_, index) => visits[index] === undefined),
   );
 
+  const examinedSubjects = new Set<string>();
   for (const outcome of slots.flat()) {
-    if (outcome.kind === 'observed') observations.push(outcome.record);
-    else notObserved.push(outcome.entry);
+    if (outcome.kind === 'observed') {
+      observations.push(outcome.record);
+      if (outcome.swept === true) examinedSubjects.add(outcome.record.subject);
+    } else notObserved.push(outcome.entry);
   }
   // Every subject is `new` over an empty store, and `new` too when a plan renames
   // them all over a full one, so the verdicts cannot say. Absent from a store that
@@ -362,6 +367,7 @@ async function observeAll(
     at,
     ...(options.identity !== undefined ? { identity: options.identity } : {}),
     swept: context.sweep === true,
+    ...(context.sweep === true ? { examinedSubjects: [...examinedSubjects] } : {}),
     readings: readings.flat(),
     observations,
   });

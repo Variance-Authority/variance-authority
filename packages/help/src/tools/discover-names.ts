@@ -1,5 +1,5 @@
 import type { ToolInvocation, Tree } from '@variance-authority/mcp/tools';
-import { namesFilterOf, READABLE, type NameHit, type NamesFound } from '@variance-authority/sense';
+import { namesFilterOf, READABLE, type NameHit, type NamesFound } from '@variance-authority/sense/names';
 import { fileNamed, listArg, nameOf, textArg } from './discover-operands.js';
 
 /**

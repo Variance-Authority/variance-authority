@@ -10,6 +10,7 @@ suite indexes a share publishes, what a git share fetched, and the suite records
 the checkout. Every command, every test runner integration and every function
 that takes a `cacheRoot` option read that one answer, so a recording written by
 `yarn test` is the recording `variance select` reads.
+[Reuse the test recording in CI](#in-ci) to run the test files a pull request needs.
 
 Nothing in it is a baseline. Delete any part of it and the next run is slower,
 and the next `variance review` may compare fewer cases and name the test files
@@ -41,9 +42,8 @@ recording is seen by nothing that reacts to it. `XDG_CACHE_HOME` is not read:
 agent harnesses set it for their own reasons, and a repository whose
 recording follows it has as many recordings as it has harnesses.
 
-`cacheRootFor(root)` from `@variance-authority/sense/test-selection`, or from
-`@variance-authority/sense/cache-root` when you want it without the parser and
-resolver loaded, returns the answer for a checkout. `variance index` prints the path of the source index it
+`cacheRootFor(root)` from `@variance-authority/sense/cache-root` returns the
+answer for a checkout. `variance index` prints the path of the source index it
 wrote, which is inside it.
 
 ## Name it yourself
@@ -140,15 +140,22 @@ directory.
 
 ## In CI
 
-To comment coverage on each pull request as well, the review action carries its
-own record: [review coverage on every pull request](review-coverage.md).
+By default, `Variance-Authority/action/review` runs the whole suite on your
+main branch and selects the test files a pull request needs. The action
+restores the saved test recording and publishes the review in the job summary.
 
-This workflow runs your whole suite on each push to your main branch and saves
-what it recorded. On a pull request it restores that recording and runs only the
-test files the change needs. [Wrap your runner configuration](test-an-edit.md#wrap-once-then-set-one-variable)
-first, then use this workflow with your own install command in place of
-`npm ci`, your runner's command — `npx jest` or `npx playwright test` — in place
-of `npx vitest run`, and your own main branch in place of `main`:
+[Wrap your runner configuration](test-an-edit.md#wrap-once-then-set-one-variable)
+and declare the suite in `variance.config.json`:
+
+```json
+{
+  "suites": { "unit": { "kind": "unit", "carry": "actions-cache" } }
+}
+```
+
+Set `suite` to that suite's name and `test` to your usual test command. Keep
+the full checkout history so selection can read what changed since the
+recorded commit.
 
 ```yaml
 name: tests
@@ -160,95 +167,51 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
       - run: npm ci
-      - uses: actions/cache/restore@v6
+      - uses: Variance-Authority/action/review@v1
         with:
-          path: node_modules/.cache/variance-authority
-          key: variance-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
-          restore-keys: |
-            variance-${{ runner.os }}-${{ runner.arch }}-
-      - run: |
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
-            npx --no-install variance index --fast-index
-            export VARIANCE_AUTHORITY_SINCE=
-          fi
-          npx vitest run
-      - if: github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v6
+          suite: unit
+          test: npx vitest run
+          comment: 'false'
+
+  post:
+    needs: test
+    if: ${{ !cancelled() && needs.test.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: Variance-Authority/action/review@v1
         with:
-          path: node_modules/.cache/variance-authority
-          key: variance-${{ runner.os }}-${{ runner.arch }}-${{ github.sha }}
+          from: variance-review
 ```
 
-Once your main branch has saved a recording, a pull request prints how many test
-files it kept before the first one starts:
+After a mainline run saves the recording, a pull request prints how many test
+files it kept before tests start:
 
 ```text
 variance-authority: selected 1 of 2
 ```
 
-Until then, or once the cache has dropped the recording, a pull request restores
-nothing and every test file runs. A failing run on your main branch saves
-nothing, so pull requests keep selecting from the last recording saved. Five
-things in the workflow decide that line:
+When neither the mainline cache nor the previous pull request run supplies a
+recording, the pull request runs the whole suite. The action keeps the mainline
+record for the review and [uses the pull request's last
+run](selecting.md#a-pull-requests-next-push) to select on the next push. The separate [posting job](review-coverage.md#add-the-job)
+adds the review to the pull request.
 
-- **The full history is fetched.** The recording names the commit it was made at,
-  and the run reads what changed since that commit. A shallow checkout does not
-  have it: every test file runs, then the run exits `1` with a message that names
-  the commit.
-- **The restore comes after the install.** `npm ci` deletes `node_modules`, and
-  this directory is inside it.
-- **A pull request builds the source index.** Selection reads the
-  [source index](source-index.md), and in CI a run that finds none fails and names
-  the missing step. `variance index --fast-index` builds it after the restore
-  and makes nothing else, because this job asks no question.
-- **Only a pull request sets the variable.** `VARIANCE_AUTHORITY_SINCE` selects
-  whenever it is set, even empty, so the shell exports it for a pull request and
-  your main branch runs the whole suite.
-- **The cache sits in the same place in the checkout on every run.**
-  `<repository>` is a digest of the checkout's path as seen from the cache
-  directory. At the default location that is the same wherever the runner
-  checks out. With a cache directory outside the checkout, a run that moves one
-  and not the other finds no recording and every test file runs.
-
-With `cacheRoot` set, the path is the one it names. The
-[source index](source-index.md#caching-it-in-ci) page explains why the commit is
-in the key.
-
-Two things in your repository change what you write:
-
-- **Declared suites.** Once `variance.config.json` declares
-  [`suites`](../packages/sense/README.md#where-the-snapshot-lives-and-when-it-is-rebuilt), a wrap that names none
-  records into the only one, and among several stops before the run starts, so
-  name one: `withTestSelection(config, { suite: 'unit' })`. Each suite records on its own
-  inside this directory, and the workflow does not change. For a suite that
-  declares `"carry": "actions-cache"`,
-  [`variance carry`](../packages/cli/README.md#what-the-next-job-reads) can name
-  the path and the key instead of this workflow.
-- **One configuration per package.** With no suites declared, every wrapped
-  configuration in the checkout writes to one recording at the repository root.
-  Each run adds its own test files to it, and the path above covers them all.
-  Run them in one job: a cache key is saved once, so a second job's save under
-  the same key keeps nothing.
-
-A pull request saves nothing here because `variance review` compares your
-change with the cases the last run replaced, which the suite keeps in this
-directory with the commit they were recorded at. A pull request that saved
-its own cache would restore it on its next push, and its review would compare
-the change with itself.
-
-What a pull request may carry from push to push is a copy of its suites'
-records, outside this directory and under a cache key of its own, read only to
-decide which tests the next push runs. Review still compares with the main
-branch's. [A pull request's next push](selecting.md#a-pull-requests-next-push)
-says how.
+With `cacheRoot` set, the action restores the cache from that location. Keep
+its path relative to the checkout the same across runs so selection can find
+the recording.
 
 ## After an upgrade
 

@@ -84,6 +84,7 @@ impl Walker<'_> {
     /// Open a crossing declaration's region and add its probe to its block's slot.
     pub(super) fn hoisted(&mut self, slot: Slot, start: u32, end: u32) {
         let ordinal = self.open(Kind::Function, "entry", start, end, Some(slot.owner));
+        self.blocks[ordinal as usize].declaration_probe = true;
         let edit = self.edits[slot.edit];
         let from = self.texts.len() as u32;
         self.texts.extend_from_within(edit.from as usize..edit.to as usize);

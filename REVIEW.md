@@ -31,8 +31,8 @@ not get past.
 Write down what must stay true before reading the diff, from these sources, in
 this order:
 
-1. the task: the linked issue, or the sentence the body quotes from whoever
-   asked. Take only that from the body now;
+1. the task: the linked issue, or the ask as the body states it. Take only that
+   from the body now;
 2. this file, `packages/<name>/REVIEW.md` for each package whose files the
    change touches, and `site/REVIEW.md`, as the base branch holds them;
 3. the specs, ADRs, compass components, README sections, JSDoc and tests that

@@ -14,11 +14,11 @@ import {
   type EvaluatingPage,
   type ExecutionJournal,
 } from '@variance-authority/sense/journal';
-import { readTestCoverage } from '@variance-authority/sense/test-selection';
+import { readTestCoverage } from '@variance-authority/sense/coverage';
 import { storyDirectory } from '@variance-authority/sense/story';
 import { describe, expect, it, vi } from 'vitest';
 import { createStoryRecorder } from './execution.js';
-import { decodeExecutionIndex } from '@variance-authority/sense/test-selection';
+import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 
 const INSTRUMENTATION = 'sense:instrument/presence-v6';
 const SOURCE = ['export function price(amount) {', '  return amount * 2;', '}'].join('\n');

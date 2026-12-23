@@ -1,4 +1,5 @@
-import type { ExecutionIndex, TestCoverage } from '@variance-authority/sense/test-selection';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
+import type { TestCoverage } from '@variance-authority/sense/coverage';
 import type { ShadowReach } from '@variance-authority/sense/taint';
 import { describe, expect, it } from 'vitest';
 import { formatFileDistillation } from './index.js';

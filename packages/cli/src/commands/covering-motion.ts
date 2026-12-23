@@ -11,17 +11,29 @@
  * the edit you just ran.
  */
 
-import { anyStopped, caseMotion, caseSectionsAt, decodeExecutionIndex, lastCaseRunOf, recordedCommit, whatLanded, type CaseMotion, type CommitRuns, type ExecutionIndex, type ExecutionTest, type LastCaseRun, type MovedRegion } from '@variance-authority/sense/test-selection';
+import {
+  anyStopped,
+  decodeExecutionIndex,
+  type ExecutionIndex,
+} from '@variance-authority/sense/execution';
+import {
+  caseMotion,
+  caseSectionsAt,
+  lastCaseRunOf,
+  type CaseMotion,
+  type LastCaseRun,
+} from '@variance-authority/sense/cases';
+import { recordedCommit } from '@variance-authority/sense/coverage';
+import { whatLanded } from '@variance-authority/sense/record-upkeep';
+import type { CommitRuns } from '@variance-authority/sense/commit-runs';
 import { OperatorError } from '../exit.js';
 import type { CoveringQuestion } from '../covering-args.js';
 import { keepCases, type CoveringScope } from './covering-scope.js';
 import { readExecutionIndex } from './execution-input.js';
 import { motionSides, type MotionSides } from './motion-sides.js';
-import { carriedOver, diffFromBase, movedOnBase, unnamedCommit } from './base-diff.js';
+import { diffFromBase, movedOnBase, unnamedCommit } from './base-diff.js';
 import { cutElsewhere } from './before-texts.js';
-import { runsOnce, type RunsRead } from './record-runs.js';
 import { relationsFor } from './source-graph.js';
-import { functionOf, regionKind } from './review-scope.js';
 
 /** What motion reads of the record a caller already read: its cases. Its regions are read where they are compared. */
 type Cases = Pick<ExecutionIndex, 'tests'>;
@@ -135,13 +147,12 @@ export async function motionFor(
   from: string,
   scope: CoveringScope | undefined,
   full: Cases | undefined,
-  runs: RunsRead = runsOnce(from, request.root),
 ): Promise<CoveringMotion | undefined> {
   if (request.since !== undefined && request.against !== undefined) {
-    return motionAgainst(from, request.against, { since: request.since, mergeBase: request.listed.base }, request.root, runs);
+    return motionAgainst(from, request.against, { since: request.since, mergeBase: request.listed.base }, request.root);
   }
   if (scope?.cases !== 'last' || full === undefined) return undefined;
-  return motionOfLast(full, from, scope.tests, request.root, request.file, undefined, runs);
+  return motionOfLast(full, from, scope.tests, request.root, request.file);
 }
 
 /**
@@ -157,13 +168,15 @@ export async function motionOfLast(
   root: string,
   file?: string,
   since?: string,
-  runs: RunsRead = runsOnce(from, root),
 ): Promise<CoveringMotion> {
   const last = lastRun(from);
   const at = last === 'unreadable' ? undefined : last?.before;
   const asked = new Set(cases);
   const ran = new Set(last === 'unreadable' || last === undefined ? full.tests.filter((test) => asked.has(test.id)).map((test) => test.file) : last.files);
-  return againstBefore(full, from, cases, root, { at, file, since, ran, runs });
+  // A case the run left out of a file it ran is compared too: the layer holds
+  // it, and only the current record says whether it is known to run a region.
+  const compared = full.tests.filter((test) => asked.has(test.id) || ran.has(test.file)).map((test) => test.id);
+  return againstBefore(full, from, compared, root, { at, file, since, ran });
 }
 
 /**
@@ -177,13 +190,12 @@ async function againstBefore(
   from: string,
   cases: readonly string[],
   root: string,
-  { at, file, since, files, ran, runs }: {
+  { at, file, since, files, ran }: {
     readonly at: string | undefined;
     readonly file?: string | undefined;
     readonly since?: string | undefined;
     readonly files?: ReadonlySet<string>;
     readonly ran: ReadonlySet<string>;
-    readonly runs: RunsRead;
   },
 ): Promise<CoveringMotion> {
   const unread: MotionBase = { from, kind: 'before', ...(at === undefined ? {} : { at }) };
@@ -198,7 +210,7 @@ async function againstBefore(
   } catch (error) {
     throw new OperatorError(`the cases the last run retired in ${from} do not read (${error instanceof Error ? error.message : String(error)}), so what the run moved cannot be compared.`);
   }
-  const { commit, diff, repository } = await diffFromBase(at, root, BEFORE_LAYER);
+  const { commit, diff } = await diffFromBase(at, root, BEFORE_LAYER);
   const parting = since === undefined ? undefined : await movedOnBase(commit, since, root);
   const base: MotionBase = { ...unread, ...(parting === undefined ? {} : { mergeBase: parting.mergeBase, leftOut: parting.files }) };
   const cased = sides.cased.filter((module) => file === undefined || module === file);
@@ -209,7 +221,7 @@ async function againstBefore(
   // at both ends. A case a run here recorded says nothing of what came before.
   const retained = keepCases(current, new Set(full.tests.filter((test) => !asked.has(test.id) && !ran.has(test.file)).map((test) => test.id)));
   const exclude = new Set([...(parting?.files ?? []), ...elsewhere, ...unreadText.keys()]);
-  const moved = caseMotion(held, now, { ...(await graphFor(now, root)), ...carriedOver(await runs(), repository), exclude, retained, diff });
+  const moved = caseMotion(held, now, { ...(await graphFor(now, root)), exclude, retained, diff });
   return { base, moved: file === undefined ? moved : within(moved, file), ...(elsewhere.length === 0 ? {} : { unmeasured: elsewhere }),
     ...(unreadText.size === 0 ? {} : { unreadText: [...unreadText].map(([path, why]) => ({ file: path, why })) }) };
 }
@@ -232,7 +244,6 @@ export async function motionOfRuns(
   wrote: RunsWrote,
   root: string,
   since?: string,
-  runs: RunsRead = runsOnce(from, root),
 ): Promise<CoveringMotion> {
   const base: MotionBase = { from, kind: 'before' };
   if ('lastRunUnread' in wrote) return { base, lastRunUnread: wrote.lastRunUnread };
@@ -253,7 +264,7 @@ export async function motionOfRuns(
   // A layer naming no commit is the record's own state, left uncompared; a
   // commit it names that this clone cannot diff from is refused.
   if (wrote.at === undefined) return { base, ...said, undiffed: unnamedCommit(BEFORE_LAYER) };
-  return { ...(await againstBefore(full, from, cases, root, { at: wrote.at, since, files: wrote.compared, ran, runs })), ...said };
+  return { ...(await againstBefore(full, from, cases, root, { at: wrote.at, since, files: wrote.compared, ran })), ...said };
 }
 
 /** The current record against the base `--against` names, with what the base's branch moved left out. */
@@ -262,7 +273,6 @@ export async function motionAgainst(
   against: string,
   parted: { readonly since: string; readonly mergeBase: string },
   root: string,
-  runs: RunsRead = runsOnce(from, root),
 ): Promise<CoveringMotion> {
   let sides: MotionSides;
   try {
@@ -274,165 +284,12 @@ export async function motionAgainst(
         'the run keeps the cases it replaced beside its index, and `review` reads them.',
     );
   }
-  const { commit, diff, repository } = await diffFromBase(await baseCommit(against), root, { name: `The base \`${against}\`` });
+  const { commit, diff } = await diffFromBase(await baseCommit(against), root, { name: `The base \`${against}\`` });
   const parting = await movedOnBase(commit, parted.since, root, parted.mergeBase);
   const { held, now } = await sides.read(diff.keys());
   const base: MotionBase = { from: against, kind: 'record', at: commit, mergeBase: parting.mergeBase, leftOut: parting.files };
   const exclude = new Set(parting.files);
-  return { base, moved: caseMotion(held, now, { ...(await graphFor(now, root)), ...carriedOver(await runs(), repository), exclude, diff }) };
-}
-
-/**
- * The motion, in words, after the answer it was compared for. Cases are named
- * by id unless the caller numbers them. Given `listed`, no more than that many
- * regions and that many test files are listed, and the rest are counted.
- */
-export function motionText(
-  motion: CoveringMotion | undefined,
-  named: (tests: readonly ExecutionTest[]) => string = casesByFile,
-  listed = Infinity,
-): readonly string[] {
-  if (motion === undefined) return [];
-  const { base, moved } = motion;
-  const at = base.at === undefined ? '' : ` at ${base.at.slice(0, 12)}`;
-  const against = base.kind === 'before' ? `the run before it${at}` : `${base.from}${at}`;
-  const unwritten: string[] = motion.unwritten === undefined || motion.unwritten.length === 0
-    ? []
-    : [`Not compared, no case index was written at this commit for: ${listedOf(motion.unwritten, listed, 'test file')}.`];
-  if (motion.unbased !== undefined && motion.unbased.length > 0) {
-    unwritten.push(`Not compared, no case of these was recorded before this commit's first run: ${listedOf(motion.unbased, listed, 'test file')}.`);
-  }
-  if (motion.undiffed !== undefined) return ['', `Not compared: ${motion.undiffed}`, ...unwritten];
-  if (motion.lastRunUnread !== undefined) {
-    return ['', `Not compared: ${motion.lastRunUnread} could not be read, so which test files a run at this commit wrote to the case index is not known.`];
-  }
-  if (moved === undefined) {
-    if (unwritten.length > 0) return ['', ...unwritten];
-    // The runs at this commit were asked, and every file they ran either wrote
-    // nothing to compare or has no case at all: there is no motion to report.
-    return motion.unwritten === undefined ? ['', `Nothing to compare: ${base.kind === 'before' ? 'the run before it' : base.from} holds none of these cases.`] : [];
-  }
-  const lines = [''];
-  if (base.leftOut !== undefined && base.leftOut.length > 0) {
-    lines.push(
-      `Left out, changed on the base's branch between ${base.at!.slice(0, 12)} and the merge base ${
-        base.mergeBase!.slice(0, 12)
-      }: ${base.leftOut.join(', ')}.`,
-    );
-  }
-  const { counts } = moved;
-  if (moved.regions.length === 0) lines.push(`Against ${against}, no region moved.`);
-  else {
-    const said = (['lost', 'hidden', 'thinned', 'gained'] as const)
-      .filter((motion) => counts[motion] > 0)
-      .map((motion) => `${counts[motion]} ${motion}`);
-    lines.push(`Against ${against}: ${said.join(', ')}.`);
-    for (const region of moved.regions.slice(0, listed)) {
-      const why = region.motion === 'gained'
-        ? `now ${named(region.now)}`
-        : region.motion === 'thinned'
-          ? `was ${region.before.length} cases, now only ${named(region.now)}`
-          : region.motion === 'lost'
-            ? `was ${named(region.before)}`
-            : region.stopped === undefined
-              ? `was ${named(region.before)}; a case that could have reached it stopped, and the record cannot say which`
-              : `was ${named(region.before)}; stopped: ${named(region.stopped)}`;
-      lines.push(`  ${region.motion.padEnd(8)} ${place(region)} — ${why}`);
-    }
-    lines.push(...notListed(moved.regions.length - listed, 'region'));
-  }
-  for (const test of moved.testFiles.slice(0, listed)) {
-    const reach = [
-      ...(test.entered.length === 0 ? [] : [`now enters ${functionsIn(test.entered)}`]),
-      ...(test.left.length === 0 ? [] : [`no longer enters ${functionsIn(test.left)}`]),
-    ];
-    lines.push(`${test.file} ${reach.join(', and ')}.`);
-  }
-  lines.push(...notListed(moved.testFiles.length - listed, 'test file'));
-  const renumbered = moved.renumbered?.length ?? 0;
-  if (renumbered > 0) {
-    lines.push(`${renumbered} region${renumbered === 1 ? '' : 's'} renumbered by an edit beside ${
-      renumbered === 1 ? 'it' : 'them'
-    } kept the same cases, so ${renumbered === 1 ? 'it is' : 'they are'} not counted as moved.`);
-  }
-  const mismatched = moved.mismatched ?? [];
-  if (mismatched.length > 0) {
-    lines.push(`Not compared, ${mismatched.length} base row${mismatched.length === 1 ? '' : 's'} the diff put on a region of another path that no edit explains:`);
-    for (const row of mismatched.slice(0, listed)) {
-      lines.push(`  ${place(row)} ${row.path} — now on ${row.now.startLine}-${row.now.endLine} ${row.now.path}`);
-    }
-    lines.push(...notListed(mismatched.length - listed, 'row'));
-  }
-  const carried = moved.unmeasured ?? [];
-  if (carried.length > 0) {
-    lines.push(`Not measured, ${carried.length} region${carried.length === 1 ? '' : 's'} whose cases last ran before ${carried.length === 1 ? 'its' : 'their'} file changed:`);
-    for (const region of carried.slice(0, listed)) lines.push(`  ${place(region)} — was ${named(region.before)}`);
-    lines.push(...notListed(carried.length - listed, 'region'));
-  }
-  if (moved.unread.length > 0) lines.push(`Not compared, the current record has no row for: ${listedOf(moved.unread, listed, 'file')}.`);
-  if (motion.unmeasured !== undefined && motion.unmeasured.length > 0) {
-    lines.push(`Not compared, the cases before were recorded over another text than ${base.at!.slice(0, 12)} holds: ${
-      listedOf(motion.unmeasured, listed, 'file')
-    }.`);
-  }
-  for (const { file, why } of motion.unreadText ?? []) lines.push(`Not compared, ${file}: ${why}`);
-  lines.push(...unwritten);
-  return lines;
-}
-
-/**
- * The line that counts what a bounded list left out, and says where it is
- * listed. Plain text, because the markdown sets these lines in a code block.
- * `which` follows the noun, where two lists of the same noun sit side by side.
- */
-export function notListed(more: number, noun: string, which = ''): readonly string[] {
-  if (more <= 0) return [];
-  return [`... and ${more} more ${noun}${more === 1 ? '' : 's'}${which}, not listed here; --format json lists every one.`];
-}
-
-/** Names in one line, no more than `listed` of them, and the rest counted. */
-function listedOf(names: readonly string[], listed: number, noun: string): string {
-  const more = names.length - listed;
-  if (more <= 0) return names.join(', ');
-  return `${names.slice(0, listed).join(', ')}, and ${more} more ${noun}${more === 1 ? '' : 's'}, which --format json lists`;
-}
-
-/** How many functions a list of regions sits in: a function counts once however many of its branches are listed. */
-const NAMED_FUNCTIONS = 4;
-
-/**
- * The regions a test file's reach gained or lost, said as the functions they
- * sit in, file by file: `native` and its branches are one function, and the
- * region count follows in brackets. A module's own top level is named so.
- */
-export function functionsIn(regions: readonly MovedRegion[]): string {
-  if (regions.length === 0) return 'nothing';
-  const byFile = new Map<string, Set<string>>();
-  for (const region of regions) {
-    const name = functionOf(region);
-    const held = byFile.get(region.file);
-    if (held === undefined) byFile.set(region.file, new Set([name]));
-    else held.add(name);
-  }
-  const functions = [...byFile.values()].reduce((sum, names) => sum + names.size, 0);
-  const count = `${regions.length} region${regions.length === 1 ? '' : 's'}`;
-  if (functions > NAMED_FUNCTIONS) return `${functions} functions in ${byFile.size} file${byFile.size === 1 ? '' : 's'} (${count})`;
-  const said = [...byFile].map(([file, names]) => `${[...names].join(', ')} in ${file}`).join('; ');
-  return `${said} (${count})`;
-}
-
-/** Cases by id when there are two or fewer, and otherwise counted by the test file they are in. */
-function casesByFile(tests: readonly ExecutionTest[]): string {
-  if (tests.length <= 2) return tests.map((test) => test.id).join(', ');
-  const files = new Map<string, number>();
-  for (const test of tests) files.set(test.file, (files.get(test.file) ?? 0) + 1);
-  return `${tests.length} cases in ${files.size} test file${files.size === 1 ? '' : 's'}: ${
-    [...files].map(([file, cases]) => `${file} (${cases})`).join(', ')
-  }`;
-}
-
-function place(region: MovedRegion): string {
-  return `${region.file} ${region.startLine}-${region.endLine} ${regionKind(region)}`;
+  return { base, moved: caseMotion(held, now, { ...(await graphFor(now, root)), exclude, diff }) };
 }
 
 /** The motion of one module, and each test file's reach into it. */
@@ -454,6 +311,8 @@ function within(moved: CaseMotion, file: string): CaseMotion {
     unread: moved.unread.filter((unread) => unread === file),
     ...(moved.renumbered === undefined ? {} : { renumbered: moved.renumbered.filter((region) => region.file === file) }),
     ...(moved.mismatched === undefined ? {} : { mismatched: moved.mismatched.filter((row) => row.file === file) }),
+    unplaced: moved.unplaced.filter((row) => row.file === file),
+    ...(moved.unmeasured === undefined ? {} : { unmeasured: moved.unmeasured.filter((region) => region.file === file) }),
   };
 }
 

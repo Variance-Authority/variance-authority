@@ -1,0 +1,596 @@
+[
+  {
+    "question": {
+      "alone": [
+        "absent unknown",
+        "own yes"
+      ],
+      "beside": [
+        "absent unknown",
+        "absent unknown"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        true
+      ],
+      "said": [
+        "nothing",
+        "noticed"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "absent unknown",
+        "own yes"
+      ],
+      "beside": [
+        "absent unknown",
+        "absent yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        true
+      ],
+      "said": [
+        "nothing",
+        "noticed"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "absent unknown",
+        "own yes"
+      ],
+      "beside": [
+        "absent unknown",
+        "loaded yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        true
+      ],
+      "said": [
+        "nothing",
+        "noticed"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "absent unknown",
+        "own yes"
+      ],
+      "beside": [
+        "absent unknown",
+        "ran yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        true
+      ],
+      "said": [
+        "nothing",
+        "noticed"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "absent unknown",
+        "ran yes"
+      ],
+      "beside": [
+        "absent unknown",
+        "ran yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        true
+      ],
+      "said": [
+        "nothing",
+        "noticed"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "absent unknown",
+        "unread"
+      ],
+      "beside": [
+        "absent unknown",
+        "own yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        false
+      ],
+      "said": [
+        "nothing",
+        "noticed"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "absent unknown",
+        "unread"
+      ],
+      "beside": [
+        "absent yes",
+        "own yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        false
+      ],
+      "said": [
+        "nothing",
+        "noticed"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "absent unknown",
+        "unread"
+      ],
+      "beside": [
+        "loaded yes",
+        "own yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        false
+      ],
+      "said": [
+        "nothing",
+        "noticed"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "absent unknown",
+        "unread"
+      ],
+      "beside": [
+        "other yes",
+        "own yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        false
+      ],
+      "said": [
+        "nothing",
+        "noticed"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "absent unknown",
+        "unread"
+      ],
+      "beside": [
+        "ran yes",
+        "own yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        false
+      ],
+      "said": [
+        "nothing",
+        "noticed"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "absent yes",
+        "absent yes"
+      ],
+      "beside": [
+        "absent yes",
+        "absent yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        true
+      ],
+      "said": [
+        "nothing",
+        "nothing"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "loaded no",
+        "loaded no"
+      ],
+      "beside": [
+        "loaded no",
+        "loaded no"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        true
+      ],
+      "said": [
+        "nothing",
+        "nothing"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "loaded yes",
+        "loaded yes"
+      ],
+      "beside": [
+        "loaded yes",
+        "loaded yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        true
+      ],
+      "said": [
+        "nothing",
+        "nothing"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "other no",
+        "other no"
+      ],
+      "beside": [
+        "other no",
+        "other no"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        true
+      ],
+      "said": [
+        "nothing",
+        "nothing"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "own yes",
+        "unread"
+      ],
+      "beside": [
+        "absent yes",
+        "own no"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        false
+      ],
+      "said": [
+        "noticed",
+        "survived"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "own yes",
+        "unread"
+      ],
+      "beside": [
+        "loaded no",
+        "own no"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        false
+      ],
+      "said": [
+        "noticed",
+        "survived"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "own yes",
+        "unread"
+      ],
+      "beside": [
+        "loaded yes",
+        "own no"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        false
+      ],
+      "said": [
+        "noticed",
+        "survived"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "own yes",
+        "unread"
+      ],
+      "beside": [
+        "other no",
+        "own no"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        false
+      ],
+      "said": [
+        "noticed",
+        "survived"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "own yes",
+        "unread"
+      ],
+      "beside": [
+        "ran no",
+        "own no"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        false
+      ],
+      "said": [
+        "noticed",
+        "survived"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "own yes",
+        "unread"
+      ],
+      "beside": [
+        "ran yes",
+        "own no"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        false
+      ],
+      "said": [
+        "noticed",
+        "survived"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "ran no",
+        "ran no"
+      ],
+      "beside": [
+        "ran no",
+        "ran no"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        true
+      ],
+      "said": [
+        "nothing",
+        "nothing"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "ran yes",
+        "ran no"
+      ],
+      "beside": [
+        "ran yes",
+        "ran no"
+      ]
+    },
+    "answers": {
+      "again": [
+        true,
+        true
+      ],
+      "said": [
+        "noticed",
+        "nothing"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "unread",
+        "own no"
+      ],
+      "beside": [
+        "own yes",
+        "absent yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        false,
+        true
+      ],
+      "said": [
+        "noticed",
+        "survived"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "unread",
+        "own no"
+      ],
+      "beside": [
+        "own yes",
+        "loaded yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        false,
+        true
+      ],
+      "said": [
+        "noticed",
+        "survived"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "unread",
+        "own no"
+      ],
+      "beside": [
+        "own yes",
+        "other yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        false,
+        true
+      ],
+      "said": [
+        "noticed",
+        "survived"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "unread",
+        "own no"
+      ],
+      "beside": [
+        "own yes",
+        "ran yes"
+      ]
+    },
+    "answers": {
+      "again": [
+        false,
+        true
+      ],
+      "said": [
+        "noticed",
+        "survived"
+      ]
+    }
+  },
+  {
+    "question": {
+      "alone": [
+        "unread",
+        "unread"
+      ],
+      "beside": [
+        "own yes",
+        "own no"
+      ]
+    },
+    "answers": {
+      "again": [
+        false,
+        false
+      ],
+      "said": [
+        "noticed",
+        "survived"
+      ]
+    }
+  }
+]

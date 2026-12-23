@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/page-broker",
-  "version": "0.40.2",
+  "version": "0.41.0",
   "description": "One broker per complex part of an app: how a test finds it, what it can do there, and where each action can lead, over a document or a browser.",
   "keywords": [
     "variance-authority",

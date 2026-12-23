@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ToolInvocation } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
-import { asOneQuestion } from '@variance-authority/sense';
+import { asOneQuestion } from '@variance-authority/sense/help-question';
 import { workspaceGeneration, workspaceReadStarted } from './snapshot.js';
 import { FoundNothing } from './tools/find.js';
 import { grep, grepPrinted } from './tools/grep.js';

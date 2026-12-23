@@ -12,8 +12,8 @@ vi.mock('ci-info', () => ({ isCI: false }));
  * however many runs ran over the same one.
  */
 
-vi.mock('@variance-authority/sense/test-selection', async (importOriginal) => {
-  const original = await importOriginal<typeof import('@variance-authority/sense/test-selection')>();
+vi.mock('@variance-authority/sense/change', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@variance-authority/sense/change')>();
   // Every pair of texts a reader of edits is asked for, by file and the two names.
   const editsBetween: typeof original.editsBetween = (...args) => {
     const edits = original.editsBetween(...args);

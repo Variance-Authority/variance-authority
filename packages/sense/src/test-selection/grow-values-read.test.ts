@@ -7,7 +7,8 @@ import { storyDirectory } from '../story/directory.js';
 import type { StoryEntry } from '../story/entries.js';
 import type { CoveringRegion } from './covering-change.js';
 import { areaOf, type GrowReading } from './grow-area.js';
-import { commitRunsFile, writeCommitRuns } from './commit-runs.js';
+import { commitRunsFile } from './commit-runs-read.js';
+import { writeCommitRuns } from './commit-runs.js';
 import { readGrowValues, storySnapshotDigest } from './grow-values-read.js';
 
 const NAMES = ['one', 'two', 'three'];
@@ -77,6 +78,21 @@ describe('the values of many functions, read together', () => {
 
     expect((await asked(['one'], said)).values[0]!.states?.moves).toMatchObject({ unmade: 1, undecided: 0 });
     expect((await asked(['one'], said, { partial: true })).values[0]!.states?.moves).toMatchObject({ missing: [], unmade: 0, undecided: 1 });
+  });
+});
+
+describe('the parts of a test no noted value needs', () => {
+  it('names the listed members and the step whose removal changes no answer, each with an input that would', async () => {
+    writeFileSync(join(root, 'pay.ts'), [
+      'export function one(method = "GET") { return SENT.has(method.toUpperCase()); }',
+      'const SENT = new Set(["PATCH", "POST"]);',
+    ].join('\n'));
+
+    const { values } = await asked(['one'], () => ["handed #1.1 method='POST'", "handed #1.2 method='GET'"]);
+
+    expect(values[0]!.parts).toEqual([{
+      kind: 'test', name: 'method', line: 1, spelled: 'SENT.has(method.toUpperCase())', unneeded: ["'PATCH'", '.toUpperCase()'], computed: ["'PATCH'", "'patch'"], computedAreParts: false, unreadable: 0,
+    }]);
   });
 });
 

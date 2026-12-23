@@ -1,4 +1,4 @@
-import { testCoverageFile } from '@variance-authority/sense/test-selection';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterEach, describe, expect, it } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseReviewArgs } from '../review-args.js';

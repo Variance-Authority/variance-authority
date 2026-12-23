@@ -113,11 +113,12 @@ export class UnknownSection extends Error {
  * The case sections a run lays its own over: none when the record at
  * `coverageFile` is missing or its cases do not read, and a refusal when it
  * holds a section this build would drop. A record that does not read at all
- * is refused by the lay of its coverage (`anotherBuilds`), not here.
+ * is refused by the lay of its coverage (`anotherBuilds`), not here. Reads
+ * only `parts` when given.
  */
-export function casesRecordedOver(coverageFile: string): CaseSections {
+export function casesRecordedOver(coverageFile: string, parts?: readonly (keyof CaseSections)[]): CaseSections {
   try {
-    return caseSectionsAt(coverageFile);
+    return caseSectionsAt(coverageFile, parts);
   } catch (error) {
     if (error instanceof UnknownSection) throw error;
     return {};

@@ -78,8 +78,8 @@ shard asks for itself here; to hold a build and its re-runs to one record, have
 
 ## When nothing is recorded
 
-The first build of a suite has no times, and neither has a build whose share
-holds no record of it. A record that is not there never fails a build:
+The first build of a suite and a build whose share holds no record of it
+both start without timings. Shards that agree there is no record use file count.
 
 - **The shard places by file count.** It prices every file the same, places
   them by the same rule, and prints why on its line:
@@ -100,7 +100,10 @@ holds no record of it. A record that is not there never fails a build:
 - **A shard that cannot read the record fails.** A share that does not answer,
   or a record that is there and does not read, stops the shard before any test
   runs, and the error names what failed. Another shard may have read it, and
-  the two would place different files. Run the job again.
+  the two would place different files. A queue shard with a handed selection
+  also stops if its placement record differs from the planner's, including
+  when the planner read a record the shard cannot find. Retry with the record
+  the planner used.
 - **`variance shards` answers one shard.** [Choose how many shards](#choose-how-many-shards)
   counts by the times, so with none it answers one and says so. Pass
   `--unrecorded <n>` to start `n` shards until there are times.
@@ -394,7 +397,7 @@ all selects. The record comes from the share, so the suite needs
 shard its one read, as in [a shard run again](#run-a-failed-shard-again).
 The planner builds the [source index](source-index.md) and hands every pull
 request shard the reading with the distances it measured.
-[`shards`: how many CI jobs a suite is worth](../packages/cli/README.md#shards-how-many-ci-jobs-a-suite-is-worth)
+[`shards`: how many CI jobs a suite is worth](cli-reference.md#shards-how-many-ci-jobs-a-suite-is-worth)
 lists every flag and the JSON.
 
 ## Every shard computes the same split
@@ -521,7 +524,7 @@ the week's first green run of that shard:
 
 Each shard keeps its own cache, keyed by the ISO week, so a new week starts from
 an empty one. The path and the keys come from `variance carry restore --transform
-jest --shard <k>/<n>`, as [what the next job reads](../packages/cli/README.md#what-the-next-job-reads)
+jest --shard <k>/<n>`, as [what the next job reads](cli-reference.md#what-the-next-job-reads)
 shows, for a workflow that writes its own cache step.
 
 ## When one shard still finishes last
@@ -600,5 +603,5 @@ shard found a change and failed its own job. The publish needs
 `contents: write`, and the merge job's install runs a pull request's own code
 with it; a pull request from a fork gets a read-only token.
 [A sharded build](sharing.md#a-sharded-build) covers what the publish writes, and
-[Sharding: `report` takes more than one file](../packages/cli/README.md#sharding-report-takes-more-than-one-file)
+[Sharding: `report` takes more than one file](cli-reference.md#sharding-report-takes-more-than-one-file)
 covers the merge itself.

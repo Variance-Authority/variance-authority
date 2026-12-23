@@ -2,7 +2,7 @@
 /** `variance job`: run a command and record what it touched, which `recordJob` owns. */
 
 import { realpath } from 'node:fs/promises';
-import { recordJob } from '@variance-authority/sense/test-selection';
+import { recordJob } from '@variance-authority/sense/job-record';
 import { OperatorError } from '../exit.js';
 import type { ParsedJob } from '../job-args.js';
 import type { Streams } from './configless.js';

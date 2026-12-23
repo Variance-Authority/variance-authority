@@ -218,7 +218,12 @@ impl<'a> Walk<'a, '_> {
                 // is a `const` here even when `OriginalLogger` is imported, as
                 // TypeScript's declaration emit publishes it. Only a name bound
                 // here and declared nowhere here goes to its import.
-                let bound = export.local.unwrap_or(name);
+                let Some(bound) = export.local else {
+                    // A key of the object `export =` hands out, whose value is an
+                    // expression, as `export default <expression>` is a `const`.
+                    found.add(name, written("const", name));
+                    continue;
+                };
                 if let Some(symbol) = source.declares(bound, Some(export.line)) {
                     let declaration = source.declaration(file, symbol);
                     found.add(name, ReachedDeclaration {

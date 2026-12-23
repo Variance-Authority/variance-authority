@@ -435,16 +435,10 @@ pub(super) fn resolve_all(
                 for (index, request) in held.requests.iter().enumerate() {
                     let landed: Vec<String> = match language {
                         Language::Style => {
-                            if let Some(value) = crate::specifier::request_of(&request.value) {
-                                for attempt in crate::style::style_requests(value) {
-                                    reached.candidates.extend(resolvers.alias_candidates(root, &from, &attempt, &runtime));
-                                }
-                            }
                             resolvers.resolve_style(root, &from, &request.value, known, &mut reached.candidates).into_iter().collect()
                         },
                         Language::Module => {
                             let requests = if request.kind == crate::read::Kind::Type { &compiler } else { &runtime };
-                            reached.candidates.extend(resolvers.alias_candidates(root, &from, &request.value, requests));
                             resolvers.resolve_from(root, &from, &request.value, known, requests, &mut reached.candidates).into_iter().collect()
                         },
                         _ => world.resolve(language, file, &request.value, request.item, &mut reached.candidates),

@@ -1,10 +1,11 @@
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { indexOutput } from './index-command.js';
 import { PUSH, cloneOf, git, originAndCi, publishTo, shareConfig } from './mainline-fixture.js';
 import { selectOutput } from './select-command.js';
@@ -30,6 +31,14 @@ export type Lines = Readonly<Record<string, readonly [number, number]>>;
 
 /** Files by path; `null` deletes the file. */
 export type Files = Readonly<Record<string, string | null>>;
+
+/** Which of the named test files the paths are; a path that is none of them, or comes twice, fails. */
+export function kindsOf<Kind extends string>(files: Readonly<Record<Kind, string>>, paths: Iterable<string>): ReadonlySet<Kind> {
+  const listed = [...paths];
+  const kinds = (Object.keys(files) as Kind[]).filter((kind) => listed.includes(files[kind]));
+  expect(kinds).toHaveLength(listed.length);
+  return new Set(kinds);
+}
 
 export interface Queue {
   /** Files at the fork, beside the two folders and their tests. */

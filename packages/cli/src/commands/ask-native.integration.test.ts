@@ -5,8 +5,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
-import { sourceIndexPath } from '@variance-authority/sense';
-import { encodeAsSetExecutionIndex, recordOfCases, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import { recordOfCases } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { FLAG_KITS, nativeFiles } from './ask-native.fixture.js';
 import { checkout, run } from './ask-packages.fixture.js';
 

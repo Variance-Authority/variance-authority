@@ -1,3 +1,4 @@
+import { append } from '@variance-authority/core/append';
 import { hashComponents, type SourceIndex } from '@variance-authority/core/attribute';
 import type { SemanticSnapshot } from '@variance-authority/core/format';
 import {
@@ -146,6 +147,7 @@ export interface RecordRunInput {
   readonly at: string;
   /** Whether this run read **every** subject twice. The flake denominator. */
   readonly swept: boolean;
+  readonly examinedSubjects?: readonly string[];
   readonly subjects: readonly SubjectHistory[];
 
   /**
@@ -245,7 +247,7 @@ const MAX_DRIFT_QUESTIONS = 10;
  * direction.
  */
 export async function recordRun(input: RecordRunInput): Promise<RecordedRun> {
-  const { config, store, identity, at, swept } = input;
+  const { config, store, identity, at, swept, examinedSubjects } = input;
   const project = config.history?.project ?? config.project;
   const warnings: string[] = [];
 
@@ -256,6 +258,7 @@ export async function recordRun(input: RecordRunInput): Promise<RecordedRun> {
     profile: config.profile,
     at,
     swept,
+    ...(examinedSubjects === undefined ? {} : { examinedSubjects }),
   };
 
   const previous = await store.current(input.subjects.map((subject) => subject.subject));
@@ -274,11 +277,7 @@ export async function recordRun(input: RecordRunInput): Promise<RecordedRun> {
   }
 
   const bySubject = new Map<string, Observation[]>();
-  for (const row of previous.observations) {
-    const held = bySubject.get(row.subject);
-    if (held === undefined) bySubject.set(row.subject, [row]);
-    else held.push(row);
-  }
+  for (const row of previous.observations) append(bySubject, row.subject, row);
 
   const observations: Observation[] = [];
   const instabilities: Instability[] = [];
@@ -428,7 +427,7 @@ class Failures {
   add(error: string, question: 'flakiness' | 'drift' | 'churn', name: string): void {
     const questions = this.byError.get(error) ?? new Map<'flakiness' | 'drift' | 'churn', string[]>();
     this.byError.set(error, questions);
-    questions.set(question, [...(questions.get(question) ?? []), name]);
+    append(questions, question, name);
   }
 
   lines(): readonly string[] {

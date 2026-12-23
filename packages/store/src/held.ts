@@ -3,6 +3,7 @@
 import type { Dirent } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
+import { append } from '@variance-authority/core/append';
 import type { Digest } from '@variance-authority/core/format';
 import { orAbsent } from './absent.js';
 import { identityOfPartition } from './legacy.js';
@@ -46,7 +47,7 @@ export function anyWidthOf(
     const pattern = template.widths(at, engine);
     if (pattern === undefined) continue;
     const bucket = blanked(template.render(at(0), engine));
-    buckets.set(bucket, [...(buckets.get(bucket) ?? []), pattern]);
+    append(buckets, bucket, pattern);
   }
   return (path) => buckets.get(blanked(path))?.some((pattern) => pattern.test(path)) ?? false;
 }

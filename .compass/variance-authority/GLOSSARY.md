@@ -556,8 +556,8 @@ quiet.
 
 ### Meaning
 
-A run that reads every subject twice. It is the denominator of every rate about
-instability.
+A run that asks whether each selected subject agrees with itself. A rate for a
+subject counts only sweeps with a recorded examination of that subject.
 
 ### Bounded context
 
@@ -1054,8 +1054,8 @@ How often a component has changed over a window.
 
 ### Meaning
 
-How often a subject has flaked over a window, with **sweeps** as the
-denominator. A window with no sweep has no rate — absent, never zero.
+How often a subject has flaked over a window, with **sweeps** that examined the
+subject as its denominator. A window without a recorded examination has no rate.
 
 ### Bounded context
 

@@ -102,21 +102,28 @@ against that text before it is compared with your diff.
 | The record holds no test file whole | every test file | `the journal holds no whole observation of any test file` / `nothing recorded whole, so every test file runs` |
 | git cannot produce the diff | every test file | `cannot read what changed since <ref>` / `no diff, so every test file runs` |
 | git cannot write the working state as a tree | every test file | `git could not write the working state as a tree to read what changed since <commit>: <what git said>` / `no diff, so every test file runs` |
-| The install cannot be compared with the one the record ran over | every test file | the reason the lockfile could not be compared, then `a package bump shows in no covered line, so every test file runs` |
+| The install cannot be compared or a current graph is unavailable to trace its changes | every test file when the doubt applies to the whole suite | the reason the comparison or trace could not be made, then `the reach of the change is unknown, so every test file runs` |
+| The [source index](source-index.md) could not be updated, the record holds no measurement of a changed file, and no test declares it | every test file, or those that last ran at the commits whose diff holds it | `the source index at <path> could not be updated to the checkout: <reason>`, then `and the record holds no measurement of <file>` / `the reach of the change is unknown, so every test file runs` |
 | The diff moves a file the suite declares in `before` | every test file | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and this diff moves it `` / `what a suite rests on runs before every test in it, so every test file runs` |
 | The diff from the commit some test files last ran at moves a file the suite declares in `before` | those test files | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and the diff from <commit> moves it, so the N test files that last ran there run `` |
-| The diff from the journal's commit moves a file the suite declares in `before`, or its install cannot be compared, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence or the install's reason, then `, so every test file read from the journal's commit <commit> runs` |
-| The install cannot be compared with the one some test files last ran over | those test files | `N test files last ran at <commit>, and <the reason>, so they run` |
+| The diff from the journal's commit moves a file the suite declares in `before`, or the install's reach is unknown there, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence or the install's reason, then `, so every test file read from the journal's commit <commit> runs` |
+| The install's reach is unknown for the commit where some test files last ran | those test files | `N test files last ran at <commit>, and <the reason>, so they run` |
 | A changed module was recorded from a text nobody kept | every test that ran any region of it | `N changed modules were recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of them was charged rather than read` |
 | The record names no commit, and `--since` names the base | every test that ran a changed module | `the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole` |
 | Some test files last ran at an earlier commit | those files are charged what changed from their commit to the tree | `N test files last ran at <commit>, before the journal's commit <commit>, so they are charged what changed from <commit> to the tree, read in the journal's lines` |
 | git cannot write the diff from an earlier commit to the tree | the test files that last ran at that commit | `git could not write the diff from <commit>, where N test files last ran, to the tree, so they run` |
 
-A package bump is not by itself a doubt. When the lockfile can be compared, the
-files that import a moved package are read as changed whole, and a note names
-the packages and the files; see
+When the lockfile comparison finds a package version changed, the current
+source graph identifies its importers. Those files are read as changed whole,
+and a note names the packages and the files. See
 [what a bumped package reaches](changes-before-and-beyond.md#what-a-bumped-package-reaches).
-Only an install that cannot be compared runs everything.
+If the source index could not be refreshed after an install
+change, the reach of that change is unknown. At the gate, the test files that
+last ran at the commit with that install difference stay in the run. The same
+holds for a changed file the record holds no measurement of and no test declares:
+only the index says which tests import it, and one that was not updated may lack
+that import. For any other change, the selection is the one it makes with the
+index as it stands, so a test behind an import the index lacks can be skipped.
 
 Three doubts stop the command instead of widening it, because an answer would
 look like a clean one:
@@ -258,6 +265,36 @@ trace a record or a file graph can read:
   test files, a file that reads what an earlier file's evaluation left runs
   nothing in the module:
   [a record needs a module graph per test file](selecting.md#a-record-needs-a-module-graph-per-test-file).
+- **A preflight a page's request caused.** Before some requests to another port,
+  the browser asks the service with an `OPTIONS` request of its own, which
+  carries no cookie and which Playwright does not announce. Lines that only this
+  request runs are charged to no test. Cover them in a test that calls the
+  handler itself.
+- **A request with no cookies that Playwright does not announce.** It announces
+  neither a `fetch` with `keepalive` that a page sends as it unloads, in
+  Chromium, nor what a `SharedWorker` asks for. When one of these leaves its
+  cookies behind, the lines it ran are charged to no test. Send it with
+  `credentials: 'include'`, and not while the test calls `storageState()` or
+  `cookies()`, which take the journey off. The page's other requests are different: when one
+  leaves for the host of the `baseURL` without its cookies, or nobody can say
+  whether it did, the spec runs every time, one that asks for `events` included,
+  and the run prints the request.
+- **A service reached by another host.** The journey is sent to the host of the
+  `baseURL`, or of `origin` where that is set, on any port. A page on `localhost` that asks `127.0.0.1` or
+  `api.example.test` for something carries none there, and the lines the service
+  ran for it may be charged to no test, though
+  [`heads`](../packages/playwright-test/README.md) names the service. Ask for it
+  by the host the `baseURL` has, or cover those lines in a test that calls them.
+- **Work another test started.** One test makes a service start a job, and a
+  test in another file, in the same Playwright worker or not, or in another
+  worker waits for its result. The record charges the job to the test that
+  started it, or to none when that test's worker ended before the job, so a
+  change to the job's code can skip the test that waits. Start the job in the
+  test that waits for it. The job is not recorded either when what waits for it
+  is the teardown of a worker fixture set up before `varianceFixtures`: add that
+  fixture after them. Both reach a spec that names only `page`: when its page
+  reports nothing itself, it runs every time without
+  [`heads`](../packages/playwright-test/README.md), and can be skipped with them.
 
 None of these is a doubt the run can detect, so none of them widens the run.
 
@@ -281,6 +318,41 @@ everything kept, and killing mutants found five selection defects, each of
 which returned a smaller answer with nothing in it looking wrong. A local run
 accepts that kind of miss for a verdict in seconds; a gate does not, and the
 whole run on main is where one fails.
+
+## Some of the safeguards are model-checked
+
+Some mistakes in a selector look like success: a test that should have run is
+skipped, and the run is green. So some of the rules for when a skip is allowed are
+also written as models in
+[TLA+](https://lamport.azurewebsites.net/tla/tla.html), a language for describing
+a system's states precisely enough for a program to visit all of them. For
+selection at a gate, the models cover these decisions:
+
+- **Whether the evidence is good enough.** A test with no recording, with an
+  incomplete one, or with a dependency graph older than a package update must
+  run.
+- **Which commit a test is compared from.** When a pull request gets another push,
+  or the main branch moves, a test whose code changed since it last ran must run.
+
+On every pull request to Variance Authority, CI does three things:
+
+1. It checks each model in every state the model can reach.
+2. It checks deliberately wrong versions of the rules, such as one that trusts a
+   missing recording or an out-of-date dependency graph, and requires each one
+   to break a property. A model that accepts a wrong rule fails the check.
+3. It replays cases from the models against the real code. For selection after
+   a package update, that means real git checkouts, a real test run, and a
+   comparison of what was selected with what the model expects.
+
+Other models cover reusing records in a merge queue, joining the records of a
+sharded run, and keeping a visual approval.
+
+This is not a proof of the whole product. Each model is small and covers one
+decision. No model covers the step that matches your changed lines to the
+regions each test ran, a change to a file listed in `before`, or a diff that git
+cannot produce. The models also assume the record is right about what
+ran, so the dependencies listed in [what no record shows](#what-no-record-shows)
+are outside them.
 
 ## How sure you can be of one run
 

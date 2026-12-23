@@ -7,6 +7,7 @@
 import probeCuts = require('../instrument/probe-cuts.cjs');
 import probeLog = require('../instrument/probe-log.cjs');
 import probeSet = require('../instrument/probe-set.cjs');
+import storyEvidence = require('../instrument/story-evidence.cjs');
 import storyTap = require('../instrument/story-tap.cjs');
 
 type Engine = ReturnType<typeof probeLog.createEngine>;
@@ -57,7 +58,7 @@ function attach(holder: Holder, continuations: boolean, story = false): Engine {
     return found;
   }
   const engine = probeLog.createEngine(continuations, probeSet.probeSet, probeCuts.createCuts(holder));
-  holder.__VA__ = story ? storyTap.createTap(engine, storyTap.TAPE_LIMIT).root : engine.root;
+  holder.__VA__ = story ? storyTap.createTap(engine, storyTap.TAPE_LIMIT, false, storyEvidence.createEvidence()).root : engine.root;
   return engine;
 }
 

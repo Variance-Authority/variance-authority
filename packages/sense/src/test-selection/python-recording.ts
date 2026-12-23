@@ -13,6 +13,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { append } from '@variance-authority/core/append';
 import { native } from '../addon.js';
 import { openRun, writeJournals } from './case-journals.js';
 import { finishedCase } from './case-durations.js';
@@ -34,6 +35,8 @@ interface Written {
   readonly nodeid: string;
   readonly file: string;
   readonly passed: boolean;
+  /** Whether pytest left another test of the same file out: `-k`, `-m`, a node id, or a plugin that drops tests. */
+  readonly narrowed: boolean;
   readonly duration: number;
   readonly lines: Readonly<Record<string, readonly number[]>>;
 }
@@ -63,7 +66,7 @@ export async function recordPython(run: PythonRun): Promise<number> {
     // Without a single test written, pytest failed before running any: its own output says why.
     if (tests.length === 0) throw new Error(`pytest ran no test (exit ${code}); the recorder wrote nothing`);
     const files = new Map<string, Written[]>();
-    for (const test of tests) files.set(test.file, [...files.get(test.file) ?? [], test]);
+    for (const test of tests) append(files, test.file, test);
     const finished = [];
     for (const [testFile, ran] of files) {
       const entered = pythonCoverage(ran.map((test) => Object.entries(test.lines).map(([file, lines]) => ({ file, lines: Uint32Array.from(lines) }))), root);
@@ -71,7 +74,8 @@ export async function recordPython(run: PythonRun): Promise<number> {
       finished.push({
         filepath: testFile,
         // A non-zero exit no failed test explains is pytest stopping early or a file that did not collect: a file that wrote is not known to have finished.
-        complete: code === 0 && ran.every((test) => test.passed),
+        // A narrowed file ran in part, so the tests pytest left out keep the rows an earlier run gave them.
+        complete: code === 0 && ran.every((test) => test.passed && !test.narrowed),
         cases: ran.map((test) => finishedCase(test.nodeid, undefined, test.duration)),
       });
     }

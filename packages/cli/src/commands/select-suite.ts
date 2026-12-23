@@ -10,7 +10,7 @@
  */
 
 import type { Relations } from '@variance-authority/core/relate';
-import type { SuiteSelection } from '@variance-authority/sense/test-selection';
+import type { SuiteSelection } from '@variance-authority/sense/suites';
 import { inLeg, type Leg } from './select-leg.js';
 import { fellTo } from './select-local.js';
 import { skippableTests, type SelectInput, type TestSelection } from './select.js';
@@ -41,6 +41,8 @@ export interface SuiteRequest {
   readonly reading?: string;
   /** Where to write the reading made here, for the shards of the run (`select-hand.ts`). */
   readonly hand?: string;
+  /** The planner's timing read, including when it found no snapshot. */
+  readonly placementRead?: { readonly read: string | undefined };
   /**
    * The snapshot a caller in this process already answered from, by path:
    * read as the record of `suite`, whose declared configuration still selects,

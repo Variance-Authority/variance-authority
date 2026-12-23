@@ -1,4 +1,6 @@
-import type { ExecutionIndex, FileReferences, TestCoverage } from '@variance-authority/sense/test-selection';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
+import type { FileReferences } from '@variance-authority/sense/narrowing';
+import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it } from 'vitest';
 import { distillFile, formatFileDistillation, type ImportCharge } from './index.js';
 import { reachLine } from './charge.js';

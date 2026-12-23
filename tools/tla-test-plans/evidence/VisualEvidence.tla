@@ -29,16 +29,21 @@ Compare == /\ state.stage = "read"
 
 Next == Read \/ Compare
 
-Apex == INSTANCE EvidenceClaims WITH readings <- state.readings, claims <- state.claims
-Grounded == Apex!Grounded
-RefinesEvidence == Apex!Spec
+\* This comparator asks about the two supplied signals. A caller that also
+\* asks about accessibility has a larger scope and must account for its gap.
+published == state.stage = "compared"
+pending == state.stage = "read"
+requested == IF state.stage # "new" THEN {<<Subject, "baseline and candidate", signal>> : signal \in {"document", "pixels"}}
+             ELSE {}
+readings == state.readings
+claims == state.claims
+gaps == {}
 
 Export == IF state.stage # "compared" THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
-  subject |-> Subject,
-  before |-> Before,
-  after |-> After,
-  verdict |-> Pixels,
-  signals |-> [signal \in {finding.question : finding \in state.claims} |->
-    CHOOSE outcome \in {"changed", "unchanged"} : Finding(signal, outcome) \in state.claims]
+  question |-> [subject |-> Subject, before |-> Before, after |-> After],
+  answers |-> [
+    verdict |-> Pixels,
+    signals |-> [signal \in {finding.question : finding \in state.claims} |->
+      CHOOSE outcome \in {"changed", "unchanged"} : Finding(signal, outcome) \in state.claims]]
 ]))
 ===========================================================================

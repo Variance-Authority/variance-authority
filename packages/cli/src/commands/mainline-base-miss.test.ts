@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { caseSectionsAt, testCoverageFile, withCaseSections } from '@variance-authority/sense/test-selection';
+import { caseSectionsAt, withCaseSections } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { mainlineMissed } from './mainline-base.js';
 import { cloneOf, git, parseReview, publishRaw, published, ranHere, recordIn, selectedIn, BEFORE, DISCOUNTS } from './mainline-fixture.js';
 import { review } from './review.js';

@@ -57,7 +57,7 @@ npm exec -- variance covering --file src/label.cjs --function label
 
 It names the cases that ran `label`, each under its `describe` blocks, such as
 `label > takes the alpha path`.
-[Covering](../packages/cli/README.md#covering-which-tests-covered-this-line)
+[Covering](cli-reference.md#covering-which-tests-covered-this-line)
 lists every way to ask.
 
 ## Not yet

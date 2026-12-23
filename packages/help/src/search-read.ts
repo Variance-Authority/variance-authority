@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import type { Help } from '@variance-authority/package/help';
-import { sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { operatorError } from './operator.js';
 import { UnsavedRead, readWorkspace, readWorkspaceForAnswer, type AnsweringOptions } from './read.js';
 import { readWorkspaceSnapshot, searchIndexOf, workspaceSnapshotPath } from './snapshot.js';

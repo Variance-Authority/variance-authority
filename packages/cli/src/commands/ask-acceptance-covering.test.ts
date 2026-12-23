@@ -2,7 +2,8 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { encodeAsSetExecutionIndex, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { covering } from './ask-facts.fixture.js';
 
 /**

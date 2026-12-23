@@ -1,0 +1,84 @@
+// compass: variance-authority/runtime/attention
+/**
+ * Where the tests of a journal last ran, and what a selection says about it.
+ *
+ * A journal carries tests forward from earlier runs, so its commit is not where
+ * each of them ran. Each test is charged what changed since its own stand.
+ */
+
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import type { CommitRuns } from '@variance-authority/sense/commit-runs';
+import type { Stand, StandReading } from '@variance-authority/sense/stands';
+import { OperatorError } from '../exit.js';
+import { many } from './prose-counts.js';
+import { gitIn } from './since.js';
+
+/**
+ * Where each test in the journal at `at` last ran, as the runs recorded beside
+ * it say, with the files changed since each stand named from the top of
+ * `repository`, as the journal names them. `undefined` for a journal
+ * that names no commit. A runs record that cannot be read is refused, with the reader's sentence
+ * naming the file, then `whose` saying whose record it is and where another can be fetched: every test would otherwise be read from a guess, and a guess
+ * can skip a test that should run. Under `--diff` the record feeds only a note,
+ * so the note says it could not be read and nothing is refused.
+ */
+export async function standsOf(
+  at: string,
+  repository: string,
+  handed: boolean,
+  whose: () => Promise<string>,
+): Promise<{ readonly reading: StandReading; readonly stands: readonly Stand[] } | { readonly unread: string } | undefined> {
+  const { readCommitRuns } = await import('@variance-authority/sense/commit-runs');
+  const { standsAt } = await import('@variance-authority/sense/stands');
+  let runs: CommitRuns | undefined;
+  try {
+    runs = await readCommitRuns(at);
+  } catch (error) {
+    const why = error instanceof Error ? error.message : String(error);
+    if (handed) {
+      return { unread: `${why}, so whether a test file last ran before the journal's commit is not said; a patch handed in with \`--diff\` is read as the whole change either way` };
+    }
+    // Whose record it is, and where the mainline's can be fetched, are what the reader can act on; a run often is not.
+    throw new OperatorError(
+      `${why}. It says where each test in the journal last ran, and a selection that guessed would skip ` +
+        `tests that should run.${await whose()}`,
+      { cause: error },
+    );
+  }
+  const reading = standsAt(at, runs, gitIn(repository), (test) => existsSync(join(repository, test)));
+  return reading === undefined ? undefined : { reading, stands: reading.stands };
+}
+
+/** What the journal says about where its tests last ran, as notes after the verdict. */
+export function standingNotes(reading: StandReading, commit: string): readonly string[] {
+  const notes = reading.stands.map(
+    (stand) =>
+      `${many(stand.tests.length, 'test file')} last ran at ${stand.commit.slice(0, 12)}, before the journal's commit ` +
+      `${commit.slice(0, 12)}, so ${stand.tests.length === 1 ? 'it is' : 'they are'} ` +
+      `charged what changed from ${stand.commit.slice(0, 12)} to the tree, read in the journal's lines`,
+  );
+  if (reading.widened !== undefined) notes.push(reading.widened);
+  if (reading.assumed !== undefined) notes.push(reading.assumed);
+  const gone = reading.gone ?? [];
+  const [is, it, more] = gone.length === 1 ? ['is', 'it', ''] : ['are', 'them', gone.length > 5 ? `, and ${gone.length - 5} more` : ''];
+  if (gone.length > 0) notes.push(`${many(gone.length, 'test file')} the runs record places before the journal's commit ${commit.slice(0, 12)} ${is} not on disk, so no stand is read for ${it}: ${gone.slice(0, 5).join(', ')}${more}`);
+  return notes;
+}
+
+/**
+ * What a patch handed in leaves unread: the tests that last ran before the
+ * journal's commit are read against the patch alone, not against what changed
+ * before it.
+ */
+export function handedNotes(reading: StandReading, commit: string): readonly string[] {
+  const count = reading.stands.reduce((sum, stand) => sum + stand.tests.length, 0);
+  if (count === 0 && reading.widened === undefined) return [];
+  const which = count === 0 ? 'some test files' : many(count, 'test file');
+  const at = commit.slice(0, 12);
+  return [
+    `${which} last ran before the journal's commit ${at}, and a patch handed in with \`--diff\` is read as the ` +
+      `whole change, so what changed before ${at} is not read for ${count === 1 ? 'it' : 'them'}. Leave out ` +
+      '`--diff` to read the working tree against where each test last ran',
+  ];
+}

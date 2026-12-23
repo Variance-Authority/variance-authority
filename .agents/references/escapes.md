@@ -25,7 +25,7 @@ which then says which question would have seen the test.
    out. #164.
 5. **Is it downstream of where the cause lives?** A knob, hook or repair that
    an earlier stage would make unnecessary treats the symptom. #201, #356,
-   #459.
+   #459, #2908.
 6. **Does it pair things by name, order or likeness where the record is
    exact?** A different name is a different file, and the diff decides what
    changed. #321.
@@ -62,8 +62,9 @@ which then says which question would have seen the test.
 15. **Does a later stage answer again what an earlier one settled, or guess
    past its verdict?** The index resolves every import; a question that reads
    configuration again, or guesses which unresolved specifier might be an
-   importer, is a second resolver. The `alignment` reviewer asks it of every
-   diff. #1387.
+   importer, is a second resolver. So is retyping a test runner's defaults,
+   roots and presets to say which files it takes, where the installed runner
+   can be asked. The `alignment` reviewer asks it of every diff. #1387, #3012.
 16. **Which completion criterion of the linked issue does the diff advance?** A
    documentation clarification does not implement automatic behavior when the
    issue explicitly leaves instruction-only solutions out. The fidelity
@@ -82,3 +83,16 @@ which then says which question would have seen the test.
    landed or behind a check that said skipped. And a rule a reviewer may wave
    through is no rule: the `alignment` reviewer named the same duplicates and
    marked them not blocking. #2653.
+19. **Can the thing under check own the step, instead of a second run checking
+   it from outside?** Replays of a TLA+ case forgot to compare some answers. The
+   first fix swapped a wrong answer into each case and ran the replay again to
+   see whether it noticed: a second reader of which test ran which case, a
+   variable that switched what a test compares with, and 211 s on every pull
+   request. A harness that makes the comparison itself leaves nothing to forget
+   and runs nothing twice. #2977.
+20. **Can the evidence this decision reads tell its two causes apart, and is
+   there a run that can?** Where it cannot, reading it more closely guesses.
+   `proves` compared how copies of one test ended to infer whether they had
+   collided, and each review found another way copies collide without
+   differing. One run with nothing beside it says which it was. The fidelity
+   reviewer asks it of every diff that infers a cause. #2957.

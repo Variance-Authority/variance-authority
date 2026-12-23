@@ -50,6 +50,7 @@ pub(crate) fn story(visits: &[i32], before: &[i32]) -> Story {
         before: before.to_vec(),
         visits: visits.to_vec(),
         stamps: None,
+        returns: Vec::new(),
         ticks: Vec::new(),
         partial: false,
     }

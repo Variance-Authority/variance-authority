@@ -1,0 +1,95 @@
+{
+  "model": "tools/tla-test-plans/evidence/PartialSpec.tla",
+  "replays": [
+    "packages/playwright-test/src/partial-spec.tla.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE"
+  ],
+  "checks": [
+    {
+      "name": "a run keeps what it did not reach",
+      "config": [
+        "CONSTANTS Policy = \"contract\" Runs = 2",
+        "INVARIANTS Grounded Accounted Export"
+      ],
+      "cases": {
+        "file": "packages/playwright-test/src/__fixtures__/partial-spec.cases.json",
+        "count": 90
+      }
+    },
+    {
+      "name": "three runs in a row",
+      "config": [
+        "CONSTANTS Policy = \"contract\" Runs = 3",
+        "INVARIANTS Grounded Accounted"
+      ]
+    },
+    {
+      "name": "silence is whole",
+      "config": [
+        "CONSTANTS Policy = \"silence is whole\" Runs = 2",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "silence hides an earlier case",
+      "config": [
+        "CONSTANTS Policy = \"silence is whole\" Runs = 2",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "a filter is the only gap",
+      "config": [
+        "CONSTANTS Policy = \"a filter is the only gap\" Runs = 2",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "the plan is the file",
+      "config": [
+        "CONSTANTS Policy = \"the plan is the file\" Runs = 2",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "any result is reached",
+      "config": [
+        "CONSTANTS Policy = \"any result is reached\" Runs = 2",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "a pass is evidence",
+      "config": [
+        "CONSTANTS Policy = \"a pass is evidence\" Runs = 2",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "a skip is a miss",
+      "config": [
+        "CONSTANTS Policy = \"a skip is a miss\" Runs = 2",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "the last record is the file",
+      "config": [
+        "CONSTANTS Policy = \"the last record is the file\" Runs = 2",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    }
+  ]
+}

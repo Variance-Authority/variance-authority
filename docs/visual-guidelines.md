@@ -10,7 +10,7 @@ thumbnail size.
 
 Nothing in this repository generates an image. There is no illustration script,
 no model call and no raster pipeline; every visual here was authored by hand as
-SVG and committed. Three kinds exist:
+SVG and committed. Four kinds exist:
 
 - **Brand assets** — `assets/brand/variance-authority-logo.svg`,
   `assets/brand/variance-authority-mark.svg` and
@@ -25,6 +25,12 @@ SVG and committed. Three kinds exist:
   `site/app/components/DocumentFigure.tsx`, which switches on the page slug. The
   Markdown pages under `docs/` carry no images of their own; `docs/journeys.md`
   gets its figure because that file has a `case "journeys"`.
+- **README figures** — `assets/readme/*.svg`, shown by the root `README.md`,
+  and `site/public/readme/*.svg`, shown by a package README through its
+  `variance-authority.dev` address, because npm and the site render that page
+  too. GitHub and npm render them as images, so each carries its own colours, its
+  animation and its `<title>`, loads nothing, opens on a complete picture, and
+  stands still under `prefers-reduced-motion`.
 - **Committed rasters** — the icons and `og.png` under `site/public/`, and
   `examples/readme-case/artifacts/*.png`, which are a recorded run's own output
   rather than artwork.
@@ -96,9 +102,10 @@ with the active orange path. Blue, purple, cyan and rainbow gradients are
 outside the palette.
 
 One surface carries hues beyond the eight: the page `variance view` writes
-colours the boxes of its Map by category and the rows of its Tests tab by suite,
-and each needs a hue of its own. The colours are flat, stand only on a box, a
-row and their legend, and are never the only sign of a category. Orange keeps its meaning there, as the lines of the
+colours the boxes of its Map by category, the tiles of its coverage treemap by
+band and the rows of its distribution of cases by suite, and each needs a hue of
+its own. The colours are flat, stand only on a box, a tile, a row and their
+legend, and are never the only sign of a category. Orange keeps its meaning there, as the lines of the
 box that is open.
 
 These eight values are declared twice, and both declarations must keep matching

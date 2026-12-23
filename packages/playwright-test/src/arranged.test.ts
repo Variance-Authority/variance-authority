@@ -4,10 +4,13 @@ import { relative, resolve } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import { moduleId, type PreconditionStanding } from '@variance-authority/sense/journal';
 import { variancePrecondition } from '@variance-authority/sense/precondition';
-import { decodeExecutionIndex, repositoryRoot, rowOf } from '@variance-authority/sense/test-selection';
+import { decodeExecutionIndex } from '@variance-authority/sense/execution';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
+import { rowOf } from '@variance-authority/sense/case-said';
 import { describe, expect, it } from 'vitest';
 import { arrangedText, snapshotCaseOf, type SnapshotCase } from './arranged.js';
 import { createExecutionRecorder } from './execution.js';
+import { asSeen } from './execution.fixture.js';
 import { caseKey } from './test-coordinate.js';
 
 /**
@@ -90,7 +93,7 @@ describe('snapshotCaseOf', () => {
       const refunds = testInfoIn(root, 'two', 'refunds');
       const owner = 'tests/checkout.spec.ts';
       let standing: PreconditionStanding = { at: 'beforeEach', key: caseKey(owner, 'one'), depth: 1 };
-      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, undefined, () => standing);
+      const recorder = createExecutionRecorder({ root, cacheRoot, coverageFile }, asSeen, undefined, () => standing);
 
       variancePrecondition('fixture', { network: 'live' });
       standing = { at: 'case', key: caseKey(owner, 'one') };
@@ -132,7 +135,7 @@ describe('snapshotCaseOf', () => {
   it('leaves the preconditions of a case nothing listened to absent, not empty', async () => {
     const root = await mkdtemp(resolve(tmpdir(), 'variance-playwright-arranged-'));
     try {
-      const recorder = createExecutionRecorder({ root, coverageFile: resolve(root, 'coverage.bin') });
+      const recorder = createExecutionRecorder({ root, coverageFile: resolve(root, 'coverage.bin') }, asSeen);
       const taken = snapshotCaseOf(testInfoIn(root, 'one', 'pays'), recorder);
       await recorder.close();
       expect(taken).toEqual({ file: 'tests/checkout.spec.ts', name: 'mocked > pays', id: 'one', project: 'chromium' });

@@ -10,21 +10,19 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { caseBody } from '@variance-authority/sense';
+import { caseBody } from '@variance-authority/sense/journeys';
 import {
   framesOf,
-  hunksByFile,
   regionCaseFiles,
-  storySnapshotDigest,
   type GrowPackage,
   type GrowReading,
-  type SuiteKind,
   type GrowTest as AreaTest,
-  type Hunk,
-  type LineRange,
-  type OwnLayer,
-  type RecordOrigin,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/grow-area';
+import { hunksByFile, type Hunk, type LineRange } from '@variance-authority/sense/change';
+import { storySnapshotDigest } from '@variance-authority/sense/grow';
+import type { SuiteKind } from '@variance-authority/sense/suites';
+import type { OwnLayer } from '@variance-authority/sense/record-location';
+import type { RecordOrigin } from '@variance-authority/sense/mainline';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
 import { packageName, packageOf } from '../package-home.js';

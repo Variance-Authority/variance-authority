@@ -201,7 +201,7 @@ variance carry take "$RUNNER_TEMP/carried"   # another job, over the handed-on d
 variance carry take "$RUNNER_TEMP/carried" --as-base   # a shard, which selects from it and records only what it runs
 ```
 
-[What the next job reads](../packages/cli/README.md#what-the-next-job-reads)
+[What the next job reads](cli-reference.md#what-the-next-job-reads)
 has the cache and artifact steps around them.
 
 The carried record decides what runs, never what your change is compared
@@ -749,7 +749,7 @@ not affected by the diff against origin/main: none of its 4 components touched
 
 That is the same `excluded` state a shard filter produces, and it behaves the
 same way: it does not gate, and `variance report` over several shards
-[promotes a subject every shard excluded to `failed`](../packages/cli#sharding-report-takes-more-than-one-file)
+[promotes a subject every shard excluded to `failed`](cli-reference.md#sharding-report-takes-more-than-one-file)
 — because the combined report needs to distinguish a deliberately excluded
 subject from one no shard observed.
 
@@ -1233,7 +1233,7 @@ an instrumented run — can check one against the other, and every disagreement 
 a fact about one of them.
 
 ```ts
-import { auditTaints } from '@variance-authority/sense';
+import { auditTaints } from '@variance-authority/sense/taint';
 
 for (const { test, module, kind, taints } of auditTaints(coverage, relations, tainted)) {
   console.log(kind, test, module, taints?.join(', ') ?? '');
@@ -1452,7 +1452,7 @@ lookups, traces and costs of the coverage file · [`distill.md`](distill.md) for
 using that record to make one test smaller ·
 [`packages/sense`](../packages/sense/README.md#correct-what-a-files-text-declares-it-imports)
 for the taint tables themselves · [`packages/sense`](../packages/sense) for what
-the scan reads and where it stops · [`packages/cli`](../packages/cli) for the
+the scan reads and where it stops · [the CLI reference](cli-reference.md) for the
 rest of the command line · [`compare-visual-review.md
 §2`](compare-visual-review.md#chromatic) for what TurboSnap does that this does
 not.

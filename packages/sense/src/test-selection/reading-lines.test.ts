@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readingLines } from './index.js';
+import { readingLines } from './reading-lines.js';
 
 /**
  * The lines every selector prints about how it read each changed file. The

@@ -103,11 +103,15 @@ export const linesOf = (span: { readonly line: number; readonly end: number }): 
 /** The default number of names on the one line that stands for a list the repository's own answer outranks. */
 export const NAMED = 5;
 
+/** The first `limit` names as a phrase, and how many of `total` they leave out: `a, b and 3 more`. */
+export function firstNames(names: readonly string[], limit: number, total = names.length): string {
+  const shown = names.slice(0, limit);
+  return `${shown.join(', ')}${total > shown.length ? ` and ${total - shown.length} more` : ''}`;
+}
+
 /** A compact list: the requested names (five by default), the number omitted, and `whole` when it can show what the line omits. */
 export function named(head: string, names: readonly string[], total: number, whole: string, limit = NAMED): readonly string[] {
-  const shown = names.slice(0, limit);
-  const remaining = total - shown.length;
-  return ['', `${head}: ${shown.join(', ')}${remaining > 0 ? ` and ${remaining} more. ${whole}` : '.'}`];
+  return ['', `${head}: ${firstNames(names, limit, total)}.${total > Math.min(names.length, limit) ? ` ${whole}` : ''}`];
 }
 
 /** The commands that take an answer further, after a blank line and a heading; nothing when there are none. */

@@ -105,7 +105,7 @@ describe('React Compiler ahead of the probes', () => {
     // The component's own `return` hands its value to the story: `<Badge` names it.
     expect(then).toMatch(/^if \(count > 9\) \{\s+__va\(1\), __va\(2\), __va\(3\);/);
     expect(then).not.toContain('__va(4)');
-    expect(badge).toMatch(/=> \(__va\(3\), console\.log\(label\)\)/);
+    expect(badge).toMatch(/=> \(__va\(3\), \(__vaL \|\| __vaT\)\(3, "\.", console\.log\(label\)\)\)/);
     expect(badge).toMatch(/return \(__vaL \|\| __vaT\)\(1, "<Badge", t2\);\s+\} else (?:\{\s+)?__va\(4\);/);
     // A local the author's guard tests passes through the story's tap where the guard reads it, by its authored line
     // and column: `=open@7:16`. The compiler's cache `$`, and `count`, which the author's code holds in a parameter,

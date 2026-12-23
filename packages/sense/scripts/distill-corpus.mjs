@@ -26,7 +26,9 @@ if (args.out === undefined) {
   process.exit(2);
 }
 const sense = args.sense === undefined ? join(dirname(fileURLToPath(import.meta.url)), '..') : resolve(args.sense);
-const selection = await import(pathToFileURL(join(sense, 'dist/test-selection/index.js')).href);
+const entry = (name) => import(pathToFileURL(join(sense, `dist/entries/${name}.js`)).href);
+const { encodeAsSetExecutionIndex } = await entry('execution');
+const { writeTestCoverage } = await entry('coverage');
 const SCALE = Number(args.scale ?? 1);
 const PACKAGES = Math.max(2, Math.round(410 * SCALE));
 const PER_PACKAGE = 230;
@@ -213,7 +215,7 @@ const coverage = {
     })),
   })),
 };
-const index = selection.encodeAsSetExecutionIndex({
+const index = encodeAsSetExecutionIndex({
   tests: caseRows,
   modules: order.map((id) => ({
     file: modules[id].file,
@@ -225,6 +227,6 @@ const index = selection.encodeAsSetExecutionIndex({
   })),
 });
 const record = join(out, 'record.bin');
-await selection.writeTestCoverage(record, coverage, { index });
+await writeTestCoverage(record, coverage, { index });
 const loads = [...held.values()].reduce((sum, regions) => sum + regions[0].files.length, 0);
 process.stdout.write(`${JSON.stringify({ testFiles: TESTS, cases: caseRows.length, modules: order.length, files: modules.length, loads, record })}\n`);

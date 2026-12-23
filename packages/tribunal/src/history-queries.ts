@@ -1,14 +1,15 @@
 import type { Observation, TokenValue } from '@variance-authority/history';
-import type {
-  AreaQuery,
-  BackendQuery,
-  ComponentWindowQuery,
-  ReachRows,
-  Slice,
-  SubjectsQuery,
-  SubjectWindowQuery,
-  TokenWindowQuery,
-  WindowQuery,
+import {
+  historyPage,
+  type AreaQuery,
+  type BackendQuery,
+  type ComponentWindowQuery,
+  type ReachRows,
+  type Slice,
+  type SubjectsQuery,
+  type SubjectWindowQuery,
+  type TokenWindowQuery,
+  type WindowQuery,
 } from '@variance-authority/server';
 import type { D1Like, D1Value } from './bindings.js';
 import {
@@ -207,24 +208,22 @@ export async function slice<T>(
   limit: number | undefined,
   read: (row: Row) => T,
 ): Promise<Slice<T>> {
-  const where = `WHERE 1 = 1${filter.sql}`;
-
   if (limit === undefined) {
     const all = await db
-      .prepare(`SELECT * FROM ${table} ${where} ORDER BY at_ms ASC, rowid ASC`)
+      .prepare(historyPage.rows(table, filter.sql))
       .bind(...filter.params)
       .all<Row>();
     return { rows: all.results.map(read), omitted: 0 };
   }
 
   const counted = await db
-    .prepare(`SELECT COUNT(*) AS total FROM ${table} ${where}`)
+    .prepare(historyPage.count(table, filter.sql))
     .bind(...filter.params)
     .first<Row>();
   const total = number(counted ?? {}, 'total', `a count of ${table}`);
 
   const newest = await db
-    .prepare(`SELECT * FROM ${table} ${where} ORDER BY at_ms DESC, rowid DESC LIMIT ?`)
+    .prepare(historyPage.rows(table, filter.sql, '?'))
     .bind(...filter.params, limit)
     .all<Row>();
 
@@ -275,17 +274,15 @@ export async function reachRows(db: D1Like, query: ComponentWindowQuery): Promis
 
   const since = query.since === undefined ? undefined : instant(query.since, 'window `since`');
 
-  const subjects: string[] = [];
-  const arrived: string[] = [];
+  const subjects = new Set<string>();
+  const arrived = new Set<string>();
   for (const row of listed.results) {
     const subject = text(row, 'subject', 'a reach row');
-    if (!subjects.includes(subject)) subjects.push(subject);
+    subjects.add(subject);
 
     const firstEver = number(row, 'first_ever', 'a reach row');
-    if ((since === undefined || firstEver >= since) && !arrived.includes(subject)) {
-      arrived.push(subject);
-    }
+    if (since === undefined || firstEver >= since) arrived.add(subject);
   }
 
-  return { subjects, arrived, omittedSubjects: Math.max(0, total - listed.results.length) };
+  return { subjects: [...subjects], arrived: [...arrived], omittedSubjects: Math.max(0, total - listed.results.length) };
 }

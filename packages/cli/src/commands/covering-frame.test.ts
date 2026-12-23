@@ -1,5 +1,5 @@
 // compass: variance-authority.reach
-import type { SourceTestRange } from '@variance-authority/sense/test-selection';
+import type { SourceTestRange } from '@variance-authority/sense/execution';
 import { expect, it } from 'vitest';
 import { placeRanges } from './covering-frame.js';
 

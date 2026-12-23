@@ -75,8 +75,10 @@ describe("CodeRabbit's Alignment verdict on the head", () => {
   it('opens the report, above a check that reads skipped', () => {
     const said = (body: string) =>
       report({ number: 9, head: HEAD, check, comments: wrote(['12:15:36', body]), reviews: [], inline: [] }).split('\n')[0];
-    expect(said(named('Error'))).toBe('Alignment on #9: failed on the head. It is a red check: fix what it names below.');
-    expect(said('nothing yet')).toBe("Alignment on #9: no verdict on the head yet. Any table below is an older push's: read again.");
+    const postmortem = 'Edit nothing yet: a red alignment is a postmortem, in .agents/references/outer-loop.md';
+    expect(said(named('Error'))).toBe(`Alignment on #9: failed on the head. ${postmortem}.`);
+    expect(said(named('Inconclusive'))).toBe(`Alignment on #9: inconclusive on the head. ${postmortem}.`);
+    expect(said('nothing yet')).toBe("Alignment on #9: no verdict on the head yet: it is due, whatever the code review did, until `DRY_RUN=1 yarn handover <n>` says it is missing. Any table below is an older push's, so read again.");
   });
 });
 
@@ -90,7 +92,7 @@ describe('yarn review:coderabbit', () => {
       reviews: [],
       inline: [],
     });
-    expect(text).toContain('CodeRabbit on #1: its check reads neutral (Review rate limited).');
+    expect(text).toContain('Code review on #1: its check reads neutral (Review rate limited).');
     expect(text).toContain('fewer than 10 stars');
     expect(text).toContain('|  Alignment | ![Error](https://storage.googleapis.com/error.svg) | A second reader beside the first… |');
     for (const furniture of ['Autofix', 'Thanks for using']) expect(text).not.toContain(furniture);
@@ -113,8 +115,8 @@ describe('yarn review:coderabbit', () => {
       ],
     });
     expect(text.split('\n\n')).toEqual([
-      "Alignment on #2: no verdict on the head yet. Any table below is an older push's: read again.",
-      'CodeRabbit on #2: its check is in_progress: what it wrote so far follows, read again once it completes.',
+      "Alignment on #2: no verdict on the head yet: it is due, whatever the code review did, until `DRY_RUN=1 yarn handover <n>` says it is missing. Any table below is an older push's, so read again.",
+      'Code review on #2: its check is in_progress: what it wrote so far follows, read again once it completes.',
       '== review COMMENTED, 2026-11-21T08:00:00Z — judged 8bd85d64e, not the head 10a293940\n**Actionable comments posted: 1**',
       `== inline site/app/a.tsx, outdated, was line 7, 2026-11-21T08:00:00Z — judged 8bd85d64e, not the head 10a293940\n${suggestion}`,
       '== inline src/b.ts, line 3, 2026-11-21T09:01:00Z\nA null is not empty.',
@@ -123,8 +125,8 @@ describe('yarn review:coderabbit', () => {
 
   it('says so when it wrote nothing and has no check', () => {
     expect(report({ number: 3, head: HEAD, check: undefined, comments: [], reviews: [], inline: [] })).toBe(
-      "Alignment on #3: no verdict on the head yet. Any table below is an older push's: read again.\n\n" +
-        'CodeRabbit on #3: no CodeRabbit check on the head.\n\nIt wrote nothing on this pull request.',
+      "Alignment on #3: no verdict on the head yet: it is due, whatever the code review did, until `DRY_RUN=1 yarn handover <n>` says it is missing. Any table below is an older push's, so read again.\n\n" +
+        'Code review on #3: no CodeRabbit check on the head.\n\nIt wrote nothing on this pull request.',
     );
   });
 

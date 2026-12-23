@@ -1,8 +1,12 @@
 //! Who entered whom across stories, and which callers multiply the work.
 //!
 //! A story is a flat tape of region visits, and each function has an entry
-//! region, so an entry visit is a call. The tape has no exits: a callee that
-//! returned is seen to have returned only when its caller visits a region of
+//! region, so an entry visit is a call. Beside the tape are the returns the
+//! instrumented functions made. A call whose return is among them is on the
+//! stack from its entry to that return, whatever it looks like in between, so a
+//! recursion is nested as it ran. The rest is inferred, for the calls no return
+//! names: one that threw, one of an unnamed, async or generator function, one the recording
+//! keeps no returns of. A callee that returned is seen to have returned only when its caller visits a region of
 //! its own again, and a caller nothing instrumented (a test file, a runner)
 //! visits nothing. So a frame is kept only while it is shown live: its
 //! function's next visit is in its body, not another entry, or a callback
@@ -30,6 +34,8 @@
 
 use rustc_hash::FxHashMap;
 
+use crate::story_amplifiers_marks::{RunEvidence, GROWING_CALLS};
+
 /// A tape region's function, by its index in the story, and whether the region is its entry.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Place {
@@ -54,7 +60,7 @@ pub(crate) struct Shape {
 }
 
 /// One caller to callee edge in one story: the caller's runs that called, the calls along the edge and the callee's visits, its callees' included.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Deserialize, serde::Serialize)]
 pub(crate) struct Edge<F = u32> {
     /// `None` is the root: whatever entered a function with no frame below it.
     pub caller: Option<F>,
@@ -63,12 +69,37 @@ pub(crate) struct Edge<F = u32> {
     pub calling: u64,
     pub calls: u64,
     pub visits: u64,
-    /// Each activation of the caller that called along the edge: its calls' inclusive visits, in call order. An activation
-    /// one of whose calls took work of an activation resumed from before it, as concurrent async calls do, is left out.
-    pub runs: Vec<Vec<u64>>,
+    /// Marks and counts from activations whose calls did only their own work.
+    pub evidence: RunEvidence,
     /// The function most of the edge's uncertain calls may have come through, and how many did: a frame the call popped
     /// on its entry, since a call made as a function's last act looks like one made after it returned.
     pub through: Option<(F, u64)>,
+}
+
+impl<F> Edge<F> {
+    pub(crate) fn new(caller: Option<F>, callee: F) -> Self {
+        Self { caller, callee, calling: 0, calls: 0, visits: 0, evidence: RunEvidence::default(), through: None }
+    }
+
+    pub(crate) fn observe(&mut self, calls: u64, visits: u64, clean: bool, ordered: &[u64]) {
+        self.calling += 1;
+        self.calls += calls;
+        self.visits += visits;
+        if clean {
+            self.evidence.observe(calls, visits, ordered);
+        }
+    }
+
+    pub(crate) fn map<T>(self, mut convert: impl FnMut(F) -> Option<T>) -> Option<Edge<T>> {
+        let caller = match self.caller {
+            Some(caller) => Some(convert(caller)?),
+            None => None,
+        };
+        Some(Edge {
+            caller, callee: convert(self.callee)?, calling: self.calling, calls: self.calls, visits: self.visits,
+            evidence: self.evidence, through: self.through.and_then(|(function, count)| Some((convert(function)?, count))),
+        })
+    }
 }
 
 /// One call on the tape: its function, the edge it was made along, and where it began and ended among the story's
@@ -107,14 +138,16 @@ struct Frame {
     /// The frame its visits are charged to, by its place on the stack: its own, or where it is a callback, the newest
     /// frame of the function it is written in; `None` for a comparator's.
     charge: Option<usize>,
+    /// The return that ends it, by its place among the story's returns, where one is recorded.
+    leaves: Option<usize>,
     /// The newest frame of its function below it, `usize::MAX` for none.
     shadowed: usize,
 }
 
 /// The enter graph of one story whose tape is `visits`, each naming a region of `places`, whose functions are
 /// `shapes`: its edges, and every call made along them.
-pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -> (Vec<Edge>, Vec<Call>) {
-    walk_charging(visits, places, shapes, |_, _, _| {})
+pub(crate) fn walk(visits: &[i32], returns: &[(usize, u32)], places: &[Option<Place>], shapes: &[Shape]) -> (Vec<Edge>, Vec<Call>) {
+    walk_charging(visits, returns, places, shapes, |_, _, _| {})
 }
 
 /// [`walk`], handing `charge` each visit made inside a call, with the call it is charged to by its index and the
@@ -122,7 +155,7 @@ pub(crate) fn walk(visits: &[i32], places: &[Option<Place>], shapes: &[Shape]) -
 /// newest open call of the function the callback is written in, since the call handed the callback pays for what it
 /// does. A comparator's visits are charged to no call. Calls are handed as they stand when the visit is made: one
 /// still open has not ended.
-pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[Shape], mut charge: impl FnMut(&[Call], usize, usize)) -> (Vec<Edge>, Vec<Call>) {
+pub(crate) fn walk_charging(visits: &[i32], returns: &[(usize, u32)], places: &[Option<Place>], shapes: &[Shape], mut charge: impl FnMut(&[Call], usize, usize)) -> (Vec<Edge>, Vec<Call>) {
     // Module evaluation is loading, not the case's work, and a region no record holds names no function.
     let mut regions: Vec<u32> = Vec::new();
     let mut origin: Vec<usize> = Vec::new();
@@ -183,6 +216,62 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
             resumed[at] = resumed[next[at]];
         }
     }
+    // The return that ends the call each entry visit begins: the newest open entry of its function. A call opened after
+    // that one and still open ended without a return, one that threw among them, so it is closed with it and inferred.
+    // Calls made while their module evaluated are matched too, or their returns would end the calls on the tape.
+    let mut leaves = vec![None; tape.len()];
+    let mut open: Vec<(u32, Option<usize>, Option<usize>)> = Vec::new();
+    let mut newest_open = vec![None; functions];
+    let mut last_on_tape = vec![None; functions];
+    let mut contested = Vec::new();
+    let (mut came, mut at) = (0, 0);
+    for (index, (after, region)) in returns.iter().enumerate() {
+        while came < visits.len().min(*after) {
+            let on_tape = (origin.get(at) == Some(&came)).then_some(at);
+            if let Some(place) = places.get((visits[came] & !EVALUATING) as usize).copied().flatten() {
+                if on_tape.is_some() {
+                    last_on_tape[place.function as usize] = on_tape;
+                }
+                if place.entry {
+                    let older = newest_open[place.function as usize].replace(open.len());
+                    open.push((place.function, on_tape, older));
+                }
+            }
+            at += usize::from(on_tape.is_some());
+            came += 1;
+        }
+        let Some(place) = places.get(*region as usize).copied().flatten().filter(|place| newest_open[place.function as usize].is_some()) else {
+            continue;
+        };
+        while let Some((function, entry, older)) = open.pop() {
+            newest_open[function as usize] = older;
+            if function == place.function {
+                if let Some(entry) = entry {
+                    leaves[entry] = Some(index);
+                    if let Some(outer) = older.and_then(|older| open[older].1) {
+                        let continues_after = last_on_tape[function as usize].and_then(|last| tape.get(next[last])).is_some_and(|place| !place.entry);
+                        if !continues_after && origin.get(resumed[entry]).is_some_and(|visit| visit < after) {
+                            contested.push((entry, outer));
+                        }
+                    }
+                }
+                break;
+            }
+        }
+    }
+    // A recursive activation can leave without a return, for example through a finally. If its body looks like
+    // the outer activation went on before that return, and neither a later body visit nor a separate return
+    // keeps the mark on the inner activation, let the same inference put the return on the outer activation.
+    for (inner, outer) in contested.into_iter().rev() {
+        if leaves[outer].is_none() {
+            leaves[outer] = leaves[inner].take();
+        }
+    }
+    // Only a return some call was matched to is looked for on the stack.
+    let mut matched = vec![false; returns.len()];
+    for index in leaves.iter().flatten() {
+        matched[*index] = true;
+    }
     // The function each function's visits are charged to: its own, the one a callback is written in, or none.
     let home: Vec<Option<u32>> = (0..functions as u32)
         .map(|mut function| {
@@ -241,14 +330,13 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
     // Each function's newest frame, by its place on the stack.
     let mut newest = vec![usize::MAX; functions];
     let mut stack: Vec<Frame> =
-        vec![Frame { activation: 0, function: u32::MAX, call: None, visits: 0, begun: 0, oldest: usize::MAX, awaited: false, resumed: false, pending: Vec::new(), charge: None, shadowed: usize::MAX }];
-    let pop = |stack: &mut Vec<Frame>, edges: &mut Vec<Edge>, calls: &mut [Call], costs: &mut [Vec<(u32, u64, bool)>], on_stack: &mut [u32], newest: &mut [usize], end: Option<usize>| {
+        vec![Frame { activation: 0, function: u32::MAX, call: None, visits: 0, begun: 0, oldest: usize::MAX, awaited: false, resumed: false, pending: Vec::new(), charge: None, leaves: None, shadowed: usize::MAX }];
+    let pop = |stack: &mut Vec<Frame>, calls: &mut [Call], costs: &mut [Vec<(u32, u64, bool)>], on_stack: &mut [u32], newest: &mut [usize], end: Option<usize>| {
         let frame = stack.pop().unwrap();
         on_stack[frame.function as usize] -= 1;
         newest[frame.function as usize] = frame.shadowed;
         if let Some((call, ordinal)) = frame.call {
             let call = &mut calls[call];
-            edges[call.edge].visits += frame.visits;
             costs[call.edge][ordinal].1 = frame.visits;
             costs[call.edge][ordinal].2 = frame.oldest < frame.begun || frame.awaited;
             (call.end, call.closed) = (end.unwrap_or(visits.len()), end.is_some());
@@ -264,20 +352,41 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
     // below it. An activation an await already returned into went on to where the next one began: under sequential
     // awaits it has ended, and where it awaits again, the calls still waiting say so.
     let mut waiting = vec![0u32; functions];
+    let pend = |stack: &mut [Frame], waiting: &mut [u32], (function, resumed): (u32, bool)| {
+        if !resumed {
+            waiting[function as usize] += 1;
+            stack.last_mut().unwrap().pending.push(function);
+        }
+    };
+    // Ends each call whose return is among those made before `before` visits, and whatever still stands above it.
+    let mut left_by = 0;
+    let mut give_back = |before: usize, stack: &mut Vec<Frame>, calls: &mut Vec<Call>, costs: &mut Vec<Vec<(u32, u64, bool)>>, on_stack: &mut Vec<u32>, newest: &mut Vec<usize>, waiting: &mut Vec<u32>| {
+        while let Some(&(after, _)) = returns.get(left_by).filter(|(after, _)| *after <= before) {
+            if let Some(at) = matched[left_by].then(|| stack.iter().rposition(|frame| frame.leaves == Some(left_by))).flatten() {
+                while stack.len() > at + 1 {
+                    let gone = pop(stack, calls, costs, on_stack, newest, Some(after));
+                    pend(stack, waiting, gone);
+                }
+                pop(stack, calls, costs, on_stack, newest, Some(after));
+            }
+            left_by += 1;
+        }
+    };
     for (at, place) in tape.iter().enumerate() {
+        give_back(origin[at], &mut stack, &mut calls, &mut costs, &mut on_stack, &mut newest, &mut waiting);
         let function = place.function;
         let here = Some(origin[at]);
         let top = stack.last().unwrap().function;
-        let recursion = place.entry && top == function && !shapes[function as usize].callback && {
+        // A frame with a recorded return is not popped by inference, so whether the call recurses decides nothing there.
+        let recursion = place.entry && top == function && !shapes[function as usize].callback && stack.last().unwrap().leaves.is_none() && {
             // A recursion only where the outer call goes on before its caller visits its own body again.
             next[at] != usize::MAX && resumed[next[at]] < caller(&stack, function, &last).1
         };
-        if resumes[at] && top == function && on_stack[function as usize] > 1 {
+        if resumes[at] && top == function && on_stack[function as usize] > 1 && stack.last().unwrap().leaves.is_none() {
             // The outer call goes on: the inner one has ended.
-            let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
-            if !place.resume && !gone.1 {
-                waiting[gone.0 as usize] += 1;
-                stack.last_mut().unwrap().pending.push(gone.0);
+            let gone = pop(&mut stack, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
+            if !place.resume {
+                pend(&mut stack, &mut waiting, gone);
             }
         }
         let returned = !place.entry && on_stack[function as usize] > 0;
@@ -285,23 +394,21 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
         let mut popped = None;
         if returned {
             while stack.last().unwrap().function != function {
-                let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
-                if !place.resume && !gone.1 {
-                    waiting[gone.0 as usize] += 1;
-                    stack.last_mut().unwrap().pending.push(gone.0);
+                let gone = pop(&mut stack, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
+                if !place.resume {
+                    pend(&mut stack, &mut waiting, gone);
                 }
             }
         } else if !recursion {
-            while stack.len() > 1 && {
+            while stack.len() > 1 && stack.last().unwrap().leaves.is_none() && {
                 let frame = stack.last().unwrap().function;
                 frame == function || !(live(&stack, frame, &last, &latest) || place.entry && inside(function, frame))
             } {
                 let frame = stack.last().unwrap().function;
                 popped = (frame != function).then_some(frame);
-                let gone = pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
-                if !place.resume && !gone.1 {
-                    waiting[gone.0 as usize] += 1;
-                    stack.last_mut().unwrap().pending.push(gone.0);
+                let gone = pop(&mut stack, &mut calls, &mut costs, &mut on_stack, &mut newest, here);
+                if !place.resume {
+                    pend(&mut stack, &mut waiting, gone);
                 }
             }
         }
@@ -311,7 +418,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
                 let caller = stack.last().unwrap();
                 let key = ((caller.function != u32::MAX).then_some(caller.function), function);
                 let edge = *edge_of.entry(key).or_insert_with(|| {
-                    edges.push(Edge { caller: key.0, callee: function, calling: 0, calls: 0, visits: 0, runs: Vec::new(), through: None });
+                    edges.push(Edge::new(key.0, function));
                     costs.push(Vec::new());
                     through.push(FxHashMap::default());
                     edges.len() - 1
@@ -319,7 +426,6 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
                 if let Some(popped) = popped {
                     *through[edge].entry(popped).or_default() += 1;
                 }
-                edges[edge].calls += 1;
                 costs[edge].push((caller.activation, 0, false));
                 calls.push(Call { function, edge, start: origin[at], end: visits.len(), closed: false });
                 (calls.len() - 1, costs[edge].len() - 1)
@@ -335,7 +441,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
                 Some(_) => Some(stack.len()),
             };
             let shadowed = std::mem::replace(&mut newest[function as usize], stack.len());
-            stack.push(Frame { activation: activations, function, call, visits: 0, begun: at, oldest, awaited: false, resumed: !place.entry, pending: Vec::new(), charge, shadowed });
+            stack.push(Frame { activation: activations, function, call, visits: 0, begun: at, oldest, awaited: false, resumed: !place.entry, pending: Vec::new(), charge, leaves: leaves[at], shadowed });
         } else if place.resume {
             let frame = stack.last_mut().unwrap();
             for settled in frame.pending.drain(..) {
@@ -353,19 +459,23 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
             latest[home as usize] = at;
         }
     }
+    give_back(visits.len(), &mut stack, &mut calls, &mut costs, &mut on_stack, &mut newest, &mut waiting);
     while stack.len() > 1 {
-        pop(&mut stack, &mut edges, &mut calls, &mut costs, &mut on_stack, &mut newest, None);
+        pop(&mut stack, &mut calls, &mut costs, &mut on_stack, &mut newest, None);
     }
     for ((edge, mut costs), through) in edges.iter_mut().zip(costs).zip(through) {
         // Each activation's calls in call order: a stable sort keeps the order within one. An activation one of whose calls
         // took another activation's work proves nothing, as a story that lost part of its test proves nothing.
         costs.sort_by_key(|(activation, _, _)| *activation);
-        edge.calling = costs.chunk_by(|one, other| one.0 == other.0).count() as u64;
-        edge.runs = costs
-            .chunk_by(|one, other| one.0 == other.0)
-            .filter(|run| run.iter().all(|(_, _, foreign)| !foreign))
-            .map(|run| run.iter().map(|(_, cost, _)| *cost).collect())
-            .collect();
+        let mut ordered = Vec::new();
+        for run in costs.chunk_by(|one, other| one.0 == other.0) {
+            let clean = run.iter().all(|(_, _, foreign)| !foreign);
+            ordered.clear();
+            if clean && run.len() >= GROWING_CALLS {
+                ordered.extend(run.iter().map(|(_, cost, _)| *cost));
+            }
+            edge.observe(run.len() as u64, run.iter().map(|(_, cost, _)| cost).sum(), clean, &ordered);
+        }
         edge.through = through.into_iter().max_by(|one, other| one.1.cmp(&other.1).then(other.0.cmp(&one.0)));
     }
     (edges, calls)
@@ -374,3 +484,7 @@ pub(crate) fn walk_charging(visits: &[i32], places: &[Option<Place>], shapes: &[
 #[cfg(test)]
 #[path = "story_amplifiers_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "story_amplifiers_returns_tests.rs"]
+mod returns_tests;

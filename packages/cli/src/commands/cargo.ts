@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 /** `variance cargo`: run a Cargo suite's tests one per process and record what each ran, which `recordCargo` owns. */
 
-import { recordCargo } from '@variance-authority/sense/test-selection';
+import { recordCargo } from '@variance-authority/sense/cargo';
 import type { ParsedCargo } from '../cargo-args.js';
 import { CARGO_FAILED } from '../exit.js';
 

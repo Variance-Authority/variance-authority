@@ -62,19 +62,22 @@ export async function canaryOf(ran: Ran, root: string, file: string, planned: re
     // A file a throw in another kept every test from reaching is unread, and the tests' ends still say whether the throw stopped them.
     if (served.unread.length === entering.size) return { silence: `no process the command started read ${modules(served.unread)}`, took };
     // The canary is a break every judged test entered: one that stops on it shows a failure reaches its record.
-    const said = [...tests].map(([testName, test]) => {
-      const { stopped, threw } = judgedBy(root, file, test, cache);
+    const broken = new Set([...entering.values()].map(({ module }) => module));
+    const ends = [...tests].map(([testName, test]) => {
+      const { threw, text, ...end } = judgedBy(root, file, test, cache, 1, { files: broken, modules: broken, isBroken: () => true });
       // A test expected to fail passes on the throw, and its body's end in the record shows that the throw reached it.
-      return [testName, policy.verdict({ stopped: threw === true || stopped, entered: true })] as const;
+      const stopped = threw === true || end.stopped;
+      return { testName, stopped, verdict: policy.verdict({ stopped, text, alone: true }) };
     });
-    const passed = said.filter(([, verdict]) => verdict === 'survived').map(([testName]) => testName);
-    if (passed.length === 0) {
-      // A test whose run left no record of its end vouches for nothing: only a stop the record holds says a failure reaches it.
-      const silent = said.filter(([, verdict]) => verdict !== 'noticed' && verdict !== 'proven' && verdict !== 'failed').map(([testName]) => testName);
-      return silent.length === 0 ? { took } : { silence: `its run left no record of how ${silent.join('; ')} ended`, took };
-    }
+    const passed = ends.filter(({ verdict }) => verdict === 'survived');
+    const names = (some: typeof ends): string => some.map(({ testName }) => testName).join('; ');
     // A test may expect the throw, or the code it calls may catch it: its pass says nothing of a break it survives, and a break it stops is stopped all the same.
-    return { silence: `with ${modules(entering.keys())} made to throw where they entered ${entering.size === 1 ? 'it' : 'them'}, ${passed.join('; ')} still ended without stopping`, took };
+    if (passed.length > 0) return { silence: `with ${modules(entering.keys())} made to throw where they entered ${entering.size === 1 ? 'it' : 'them'}, ${names(passed)} still ended without stopping`, took };
+    // A test whose run left no record of its end, or of the text it ran over, vouches for nothing: only a stop the record holds says a failure reaches it.
+    const silent = ends.filter(({ verdict }) => verdict === 'unjudged');
+    if (silent.length === 0) return { took };
+    const unended = silent.filter(({ stopped }) => stopped === undefined);
+    return { silence: unended.length > 0 ? `its run left no record of how ${names(unended)} ended` : `its run left no record that ${names(silent)} ran over its text`, took };
   } finally {
     await rm(cache, { recursive: true, force: true });
   }

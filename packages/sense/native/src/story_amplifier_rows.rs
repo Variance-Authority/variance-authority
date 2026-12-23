@@ -7,7 +7,7 @@
 use rustc_hash::FxHashMap;
 
 use crate::story_amplifiers::Edge;
-use crate::story_amplifiers_marks::{growing, quadratic, sized, unproven};
+use crate::story_amplifiers_marks::{quadratic, sized, unproven};
 
 /// One story's edges, by the story's index among those read.
 pub(crate) struct Read<E = Edge> {
@@ -29,12 +29,16 @@ pub(crate) struct Amplifier<F> {
     pub stories: usize,
     /// The callee's visits beyond one call in each run of the caller that called it, summed over the stories.
     pub beyond: f64,
-    /// The fewest and most calls in each run of the caller that called, and visits per call, a story made.
-    pub calls_per_entry: (f64, f64),
-    pub visits_per_call: (f64, f64),
+    /// The range of calls in each story's sampled run, absent when there were no clean runs.
+    pub calls_per_entry: Option<(f64, f64)>,
+    /// The range of visits per call across the same runs.
+    pub visits_per_call: Option<(f64, f64)>,
     /// Whether one test family's activations of the caller, at three call counts or more, make the square. Never the
-    /// runner's: its calls are the test's own loop, over inputs the test built.
+    /// runner's: see `driven`.
     pub quadratic: bool,
+    /// The same reading of a row with no caller: a test's own loop, over one store or a new input for each call, or a
+    /// library the run did not instrument. The counts are one shape, so they do not say which.
+    pub driven: bool,
     /// How many whole stories hold one activation whose calls cost more the later they come.
     pub growing: usize,
     /// The first of those stories, most calls first, at most `WORST`.
@@ -74,30 +78,26 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
         .filter_map(|((caller, callee), crossed)| {
             // Per run of the caller that called along the edge: a run that called nothing says nothing of how often it calls.
             let runs = |edge: &Edge<F>| edge.calling as f64;
-            let ratio = |edge: &Edge<F>| (edge.calls as f64 / runs(edge), edge.visits as f64 / edge.calls.max(1) as f64);
-            let beyond: f64 = crossed.iter().map(|(_, _, _, edge)| (edge.calls as f64 - runs(edge)).max(0.0) * ratio(edge).1).sum();
+            let beyond: f64 = crossed.iter().map(|(_, _, _, edge)| (edge.calls as f64 - runs(edge)).max(0.0) * edge.visits as f64 / edge.calls.max(1) as f64).sum();
             if beyond <= 0.0 {
                 return None;
             }
-            let ratios: Vec<(f64, f64)> = crossed.iter().map(|(_, _, _, edge)| ratio(edge)).collect();
-            let range = |of: fn(&(f64, f64)) -> f64| ratios.iter().map(of).fold((f64::INFINITY, 0f64), |(low, high), value| (low.min(value), high.max(value)));
-            let whole: Vec<&(usize, usize, bool, &Edge<F>)> = crossed.iter().filter(|(_, _, partial, _)| !partial).collect();
-            // Each story is one point: the calls and visits along the edge of the caller's activations that called it, on
-            // average. A test's parameter is the size it controls; the activations within one story differ by their data.
-            let mut points: Vec<(usize, usize, (f64, f64))> = whole
+            // Read the most work among runs that called more than once. A dear single call can still describe a
+            // story that has only one call per run, but it does not explain an amplifier where a repeated run exists.
+            let sampled: Vec<_> = crossed
                 .iter()
-                .filter(|(_, _, _, edge)| !edge.runs.is_empty())
-                .map(|(story, family, _, edge)| {
-                    let runs = edge.runs.len() as f64;
-                    let (calls, visits) = edge.runs.iter().fold((0, 0), |(calls, visits), run| (calls + run.len(), visits + run.iter().sum::<u64>()));
-                    (*story, *family, (calls as f64 / runs, visits as f64 / runs))
+                .filter_map(|(story, family, partial, edge)| {
+                    let (calls, visits) = edge.evidence.sampled?;
+                    Some((*story, *family, *partial, (calls as f64, visits as f64)))
                 })
                 .collect();
+            let mut points: Vec<_> = sampled.iter().filter(|(_, _, partial, _)| !partial).map(|(story, family, _, point)| (*story, *family, *point)).collect();
             points.sort_by_key(|(_, family, _)| *family);
             let families: Vec<Vec<(f64, f64)>> = points.chunk_by(|one, other| one.1 == other.1).map(|family| family.iter().map(|(_, _, point)| *point).collect()).collect();
-            let quadratic = caller.is_some() && families.iter().any(|family| quadratic(family));
+            let square = families.iter().any(|family| quadratic(family));
+            let (quadratic, driven) = (caller.is_some() && square, caller.is_none() && square);
             let mut grew: Vec<(usize, u64)> =
-                whole.iter().filter(|(_, _, _, edge)| edge.runs.iter().any(|run| growing(run))).map(|(story, _, _, edge)| (*story, edge.calls)).collect();
+                crossed.iter().filter(|(_, _, partial, edge)| !partial && edge.evidence.growing).map(|(story, _, _, edge)| (*story, edge.calls)).collect();
             grew.sort_by(|one, other| other.1.cmp(&one.1).then(one.0.cmp(&other.0)));
             // A family at enough sizes has answered for itself, so pooled tests only lead where no family could.
             let answered = families.iter().any(|family| sized(family));
@@ -114,13 +114,17 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
                     }
                 }
             }
-            let mut worst: Vec<Worst> = crossed
+            let mut worst: Vec<Worst> = sampled
                 .iter()
-                .map(|(story, _, _, edge)| {
-                    let (calls_per_entry, visits_per_call) = ratio(edge);
-                    Worst { story: *story, calls_per_entry, visits_per_call }
-                })
+                .map(|(story, _, _, (calls, visits))| Worst { story: *story, calls_per_entry: *calls, visits_per_call: visits / calls })
                 .collect();
+            let range = |of: fn(&Worst) -> f64| {
+                let mut values = worst.iter().map(of);
+                let first = values.next()?;
+                Some(values.fold((first, first), |(low, high), value| (low.min(value), high.max(value))))
+            };
+            let calls_per_entry = range(|run| run.calls_per_entry);
+            let visits_per_call = range(|run| run.visits_per_call);
             worst.sort_by(|one, other| (other.calls_per_entry * other.visits_per_call).total_cmp(&(one.calls_per_entry * one.visits_per_call)).then(one.story.cmp(&other.story)));
             worst.truncate(WORST);
             let mut through: FxHashMap<F, u64> = FxHashMap::default();
@@ -133,9 +137,10 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
                 through: through.into_iter().max_by(|one, other| one.1.cmp(&other.1).then(other.0.cmp(&one.0))).map(|(function, _)| function),
                 stories: crossed.len(),
                 beyond,
-                calls_per_entry: range(|pair| pair.0),
-                visits_per_call: range(|pair| pair.1),
+                calls_per_entry,
+                visits_per_call,
                 quadratic,
+                driven,
                 growing: grew.len(),
                 growing_in: grew.iter().take(WORST).map(|(story, _)| *story).collect(),
                 worst,
@@ -143,7 +148,7 @@ pub(crate) fn amplifiers<F: Copy + Eq + std::hash::Hash + Ord>(reads: &[Read<Edg
             })
         })
         .collect();
-    let rank = |row: &Amplifier<F>| if row.quadratic || row.growing > 0 { 0 } else if row.scale.is_empty() { 2 } else { 1 };
+    let rank = |row: &Amplifier<F>| if row.quadratic || row.driven || row.growing > 0 { 0 } else if row.scale.is_empty() { 2 } else { 1 };
     rows.sort_by(|one, other| rank(one).cmp(&rank(other)).then(other.beyond.total_cmp(&one.beyond)).then_with(|| (one.caller, one.callee).cmp(&(other.caller, other.callee))));
     rows
 }
@@ -174,7 +179,7 @@ pub(crate) fn merged<K: Copy, I: Eq + std::hash::Hash>(reads: Vec<Read<Edge<K>>>
                     calling: edge.calling,
                     calls: edge.calls,
                     visits: edge.visits,
-                    runs: edge.runs,
+                    evidence: edge.evidence,
                     through: edge.through.map(|(function, count)| (name(function), count)),
                 })
                 .collect(),

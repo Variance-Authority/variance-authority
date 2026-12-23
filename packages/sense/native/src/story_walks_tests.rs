@@ -206,7 +206,7 @@ fn placed(tree: &Tree) -> (Vec<Option<Place>>, Vec<Shape>) {
 fn grown(tree: &Tree, visits: &[i32], opens: &[u32], whole: bool, more: u32) -> Calls {
     let (mut places, shapes) = placed(tree);
     places.extend(std::iter::repeat_n(None, more as usize));
-    growth_calls(visits, &places, &shapes, opens, whole)
+    growth_calls(visits, &[], &places, &shapes, opens, whole)
 }
 
 /// Each call as its open, its entry, and the regions it went into with their visits.

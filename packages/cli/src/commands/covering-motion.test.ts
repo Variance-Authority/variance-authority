@@ -6,16 +6,13 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs, type ParsedCovering } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
-import {
-  encodeExecutionIndex,
-  writeTestCoverage,
-  type ExecutionBlock,
-  type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+import { encodeExecutionIndex, type ExecutionBlock, type ExecutionIndex } from '@variance-authority/sense/execution';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { covering, type Covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
 import { coveringAnswer } from './covering-suites.js';
-import { motionOfLast, motionOfRuns, motionText, runsWrote } from './covering-motion.js';
+import { motionOfLast, motionOfRuns, runsWrote } from './covering-motion.js';
+import { motionText } from './covering-motion-text.js';
 import { indexOutput } from './index-command.js';
 import { gitStarted } from './mainline-fixture.js';
 
@@ -355,7 +352,7 @@ describe('what a change moved against the base', () => {
   it('names a base row the diff put on a region of another path as not compared, with where it landed', () => {
     const row = { file: 'src/total.ts', kind: 'branch', name: 'apply', startLine: 12, endLine: 12, path: 'if#0/then' };
     const moved = {
-      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [],
+      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [], unplaced: [],
       mismatched: [{ ...row, now: { ...row, startLine: 13, endLine: 13, path: 'if#1/then' } }],
     };
 
@@ -371,16 +368,31 @@ describe('what a change moved against the base', () => {
     const region = { file: 'src/total.ts', kind: 'module', name: '', startLine: 1, endLine: 20 };
     const carried = { id: 'b.test.ts > two', file: 'b.test.ts', name: 'two', stopped: false };
     const moved = {
-      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [],
+      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [], unplaced: [],
       unmeasured: [{ ...region, before: [carried], now: [] }],
     };
 
     expect(motionText({ base: { from: 'base.json', kind: 'record' }, moved })).toEqual([
       '',
       'Against base.json, no region moved.',
-      'Not measured, 1 region whose cases last ran before its file changed:',
+      'Not measured, 1 region with a case that has not run since code in that file changed:',
       expect.stringMatching(/^  src\/total\.ts 1-20 .* — was /u),
     ]);
+  });
+
+  it('names the case that may still run an unmeasured region, beside the ones the base knew of', () => {
+    const region = { file: 'src/total.ts', kind: 'function', name: 'apply', startLine: 1, endLine: 20 };
+    const named = (name: string) => ({ id: `b.test.ts > ${name}`, file: 'b.test.ts', name, stopped: false });
+    const moved = {
+      regions: [], counts: { lost: 0, hidden: 0, thinned: 0, gained: 0 }, testFiles: [], unread: [], renumbered: [], unplaced: [],
+      unmeasured: [{ ...region, before: [named('two')], now: [], unknown: [named('one')] }],
+    };
+
+    const said = motionText({ base: { from: 'base.json', kind: 'record' }, moved });
+
+    expect(said).toContain('Not measured, 1 region with a case that has not run since code in that file changed:');
+    expect(said.at(-1)).toMatch(/^  src\/total\.ts 1-20 .* — was .*two.*, maybe .*one/u);
+    expect(said.join('\n')).not.toContain('at the base');
   });
 
   it('leaves out what the base branch changed after the base was recorded, and names it', async () => {

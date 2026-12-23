@@ -113,6 +113,14 @@ pull request, with the new reason.
   is something an adopter installs and learns. A library is optimized for its
   users, never for its own suite: no new subpath or extraction to make the
   repository's tests cheaper.
+- **An entry answers one question**, and exports what a caller asking it needs.
+  No entry exports the whole package, because Node evaluates everything an entry
+  reaches for a caller who wanted one name. An entry is split when its callers
+  come for different answers and each loads the others' modules for nothing; a
+  name moves to the entry its callers already import. Inside a package an import
+  names the declaring module, never the package's own entry. Where a package has
+  many entries, each is one path and no `types` condition: TypeScript finds the
+  `.d.ts` beside it, and Node parses the whole map again at every import.
 - **A new published package earns its place**: somebody installs it for what it
   is for. One that exists only so two packages share a helper is removed, and
   trusted publishing cannot create a package at release.
@@ -144,17 +152,15 @@ pull request, with the new reason.
 - **CI runs like a clock.** Anything unexpected fails loudly and is reported,
   never absorbed by a workaround, which turns a defect into a result that
   depends on the machine.
-- **Merge fast, revert cheap.** The owner, 2026-11-29: "At high merge rates
-  we would like to have high merge rates even at a cost of small possibility to
-  cause red master. It's cheaper to revert a few times a day rather than over
-  test every time." The queue's gate keeps the selection ADR 0102 gives it,
+- **Merge fast, revert cheap.** A high merge rate is worth a small chance
+  of a red main, because a few reverts a day cost less than over-testing every
+  change. The queue's gate keeps the selection ADR 0102 gives it,
   and a red main is answered by a faster verdict and a cheaper revert, never by
   widening that selection to make main safe.
-- **A process is codified in the action or the CLI, never pasted.** The
-  owner, 2026-11-12: "We avoid any imperative code that someone should copy
-  past and rely on codified process in action or cli. We pick the abstraction
-  that withstands time." A printed workflow holds `on:`, the adopter's own
-  steps (checkout, install, a build, a browser, the tests), and our action's
+- **A process is codified in the action or the CLI, never pasted.** An
+  adopter relies on a process our action or CLI holds, not on imperative code
+  they copy, because that abstraction lasts. A printed workflow holds `on:`, the
+  adopter's own steps (checkout, install, a build, a browser, the tests), and our action's
   `uses:` with its inputs or one `variance` command, whose output may be
   redirected to a file. Anything else is a recipe: a condition or shell around
   a command (an event branch, a second command, a pipe into `jq`), a cache key

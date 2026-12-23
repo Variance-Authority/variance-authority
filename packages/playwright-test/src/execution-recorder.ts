@@ -1,9 +1,25 @@
 // compass: variance-authority.reach.crossings
 /** What a worker's recorder offers the fixtures that drive it; `execution.ts` makes one. */
 
-import type { BrowserContext, Page, TestInfo } from '@playwright/test';
-import type { CasePrecondition, EvaluatingPage, ObservedAttempt } from '@variance-authority/sense/journal';
+import type { BrowserContext, TestInfo } from '@playwright/test';
+import type { CasePrecondition } from '@variance-authority/sense/case-said';
+import type { EvaluatingPage, MintedJourney, ObservedAttempt, ObservedCase, ObservedSubject, RecordExecutionOptions } from '@variance-authority/sense/journal';
 import type { ObservedTest } from './test-coordinate.js';
+
+/** What a run saw: nothing in it is judged, and `complete` says only that no test of the spec failed. */
+export interface SeenRun {
+  readonly root: string;
+  readonly subjects: readonly ObservedSubject[];
+  readonly cases: readonly ObservedCase[];
+  /** How many tests each owner's text declares, for the owners that could be counted. */
+  readonly declared: Readonly<Record<string, number>>;
+}
+
+/** What of a run the record takes, and what of the record it may not retire. */
+export type Landed = Pick<RecordExecutionOptions, 'subjects' | 'leftOut'>;
+
+/** Decides how a run that no reporter folds lands. */
+export type Landing = (run: SeenRun) => Landed;
 
 /** One worker's accumulation, drained per observation and written once. */
 export interface ExecutionRecorder {
@@ -43,24 +59,26 @@ export interface ExecutionRecorder {
    */
   readonly lose?: (owner: string, subject: ObservedTest) => void;
   /**
-   * Mint this execution's journey and put it on the page's context.
+   * Mint this execution's journey, or nothing in a run that names no heads.
    *
    * One opaque id per attempt, not per subject: a flake and its retry are two
-   * executions and the heads must be able to tell them apart. The browser
-   * attaches it to every same-origin request — navigations, subresources,
-   * `fetch` a library made with no `credentials` option, `sendBeacon`, a form
-   * POST — so nothing in the application is touched to carry it.
+   * executions and the heads must be able to tell them apart. The caller puts
+   * the cookies on every context the attempt drives, and the browser attaches
+   * them to every request to the service's host that sends cookies: navigations,
+   * subresources, a plain `fetch` from a page on the same port, `sendBeacon`, a
+   * form POST. Nothing in the application is touched to carry it.
    *
-   * Returns the journey, so anything else that needs this execution named — the
-   * `events` fixture, most of all — uses the one that is already on the context
-   * rather than minting a second and overwriting the first.
+   * Asked once an attempt: a second mint is a second execution, and its cookies
+   * would overwrite the first's.
    */
-  readonly join: (
-    page: Page,
-    owner: string,
-    origin?: string,
-    subject?: ObservedTest,
-  ) => Promise<string | undefined>;
+  readonly join: (owner: string | undefined, origin?: string, subject?: ObservedTest) => Promise<MintedJourney | undefined>;
+  /**
+   * Say that something may have reached a service without the journey of `owner`,
+   * so the spec is incomplete whatever {@link mark} says: no head says when it is
+   * done with such a call. With no owner it was the worker's, and every spec it
+   * runs is, one it has not begun too. Closing prints the first `why` of each.
+   */
+  readonly doubt: (owner: string | undefined, why: string) => void;
   /**
    * The owner key for one test, against the root this recorder was given.
    *
@@ -71,6 +89,11 @@ export interface ExecutionRecorder {
    * the index — not only for the ones the closing fold happens to compute.
    */
   readonly owner: (testInfo: TestInfo) => string;
+  /**
+   * Say that this attempt is recorded here, and how many tests its spec's text
+   * declares, so a run that reached fewer is not taken for the whole spec.
+   */
+  readonly declares: (testInfo: TestInfo, tests: number) => void;
   /**
    * Say whether this owner's tests finished; an incomplete owner never excludes.
    * With the test, the case carries it too, as whether its journey stopped.
@@ -103,6 +126,8 @@ export interface ExecutionRecorder {
   readonly arranged: (owner: string, subject: ObservedTest) => readonly CasePrecondition[] | undefined;
   /** The checkout every path this recorder writes is named against. */
   readonly root: string;
+  /** The services this run records under a journey; with none, nothing carries one. */
+  readonly heads: readonly string[];
   /** Merge this worker's contribution into the index, or explain the silence. */
   readonly close: () => Promise<void>;
 }

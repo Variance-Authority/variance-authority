@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { relationsOfFiles, type FileRecord } from '@variance-authority/core/relate';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
-import type { CoverageBlock, TestCoverage } from './index.js';
+import type { CoverageBlock, TestCoverage } from './coverage.js';
 import { selectTestFilesFromView } from './select.js';
 import { disownedIn } from './shadowed.js';
 

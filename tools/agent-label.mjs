@@ -64,7 +64,7 @@ export const handover = (pr, all, { head, alignment, wrote }, now) => {
   if (alignment) return say(false, `CodeRabbit's Alignment verdict is ${alignment}`);
   const due = wrote ? Date.parse(wrote) + VERDICT_DUE : now;
   if (now < due) return say(false, `CodeRabbit has given no Alignment verdict on the head yet: run this again after ${new Date(due).toISOString()}`);
-  return say(true, `${passed}, and the Alignment verdict never came: name that in the report`);
+  return say(true, `${passed}, but the Alignment gate gave no verdict: report it as missing, never as skipped`);
 };
 
 /** Whether `agent:done` comes off: a check failed after the handover, or it went on over one that had. */

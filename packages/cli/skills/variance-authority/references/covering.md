@@ -82,6 +82,11 @@ three, the answer names no case and says, for each line, whether your edit
 wrote it, a case ran it in another text, whether a case ran it is not known, or
 no region holds it.
 
+For a whole-file question, text and JSON also account for lines an edit leaves
+outside the recording's line map. The answer keeps the recorded ranges and
+names a Record gap for those lines. JSON uses the same `written`,
+`overwritten` and `unknown` fields as an answer by line.
+
 - `--hops` puts each test file's import hops beside it and sorts nearest first.
   It needs `--line` or `--function`, and a run of lines or any `--function` is
   measured from the file. It is refused with `--since`, and costs a scan of the
@@ -452,6 +457,17 @@ variance covering --since origin/main --against base/coverage.bin --format refs
   unwalked.
 - **gained** — no case ran it at the base, and one does now.
 
+A region under `Not measured` had a case that has not run since the code of
+that file changed, as after a run of part of its test file. Report it as unknown, or run
+that test file whole and ask again. A region under `Not measured at the base`
+is run now, and the base marks a case that may have run it before: do not
+report it as newly tested.
+
+A region under `Not compared` ran at the base, or may be a region a case runs
+now, and the diff does not say which region it is: an edit wrote or removed another of its name on the same lines, or
+moved it onto a region of another path. Report it as unknown, never as lost, and read the regions of its
+name in the file to see which one its cases run.
+
 Regions the base branch changed after the base was recorded are left out and
 named; do not charge them to the change.
 
@@ -500,7 +516,10 @@ have reached stopped before. While a suite asked about was not read, loaded
 the file without instrumenting it, or was recorded before the file existed,
 its cases may run any of these, so each is
 `unknown`: its `unread` names the suites and what the records read say of it. `--suite <name>` asks about that suite
-alone.
+alone. The same holds when a suite's case ran an older text of the file and the
+diff does not say which region is the one it ran: the answer's `unsettled` names
+that region at its recorded lines, and each region it may be now is `unknown`,
+its own `unsettled` naming the suites, unless another suite's record ran it. Run that suite again to place it.
 
 ```bash
 variance grow --file src/checkout/total.ts --function applyDiscount
@@ -689,16 +708,22 @@ unknown.
 A value no parameter holds that a guard tests is listed too,
 once for each place a guard reads it, with the classes the `returned` notes
 say it was there. A call tested with no local between, `read() ?? fallback`,
-is listed as `read()`, with what it returned; one only a bare condition tests,
-`if (has(v))` or `!has(v)`, is not listed, since the branch it took says its
-truth. A local the function declares is
+is listed as `read()`, with what it returned. One only a bare condition tests,
+`if (has(v))` or `!has(v)`, has no such row, since the branch it took says its
+truth; what it tests a string by is read in parts, below. A local the function declares is
 listed by its name, with what it held where the guard read it, whatever wrote
 it before; one declared once from a call, `const parts = split(value)` or with
 `await`, and never written again, is listed as `parts = split(value)`, with
 what the call returned. A member read of such a local, `o.k`, is a guard of it,
 which throws on `undefined` and `null`, unless another guard already tests the
 local. Its candidates are the classes it never was, put to its guards as a
-parameter's are.
+parameter's are, without a nullish one the file itself never makes it:
+`Object.keys(o)` and a local that only ever holds an object literal are asked
+for neither `undefined` nor `null`, and `Object.getPrototypeOf(o)` is asked for
+`null` and not for `undefined`. What the file does not settle keeps both: a
+parameter, a property, a destructured name, an awaited call or a call to a
+function of the project's own. So does a value a story noted holding a class
+the file says it never is, as under a test that mocks `Object.keys`.
 
 Each class comes with the [fast-check](https://fast-check.dev) arbitrary that
 generates it and no other, as source to paste into a property:
@@ -746,9 +771,19 @@ guard that compares the length with a literal and lists the empty one keeps
 it at its own line. A
 local's length counts too, as `lines.length > maxLines` lists `Array(0)` for
 `lines`, returned or held, beside the nullish two its member read there tells
-apart. The guard is shown with the length on its left. A falsy candidate that a condition or `??` sends where a
-handed falsy value of another family went is listed as read as that handed
-class. A candidate no guard tells apart is left
+apart. The guard is shown with the length on its left. A member read with a
+fallback, such as `(ctx.request as Request)?.method || 'GET'` or the same with
+`??`, tests what it is read of. Where every handed value is a primitive without
+that member, so no case read one, `a value with .method` is listed at the line of
+its first such read, with no arbitrary. A handed object, whatever it
+holds, a handed `undefined` or `null`, or a string the record cut short leaves
+it out. A falsy candidate that a condition or `??` sends where a handed falsy
+value of another family went is listed as read as that handed class.
+`undefined` and `null` are one family: where one of them was given and every
+guard this section reads of the value sends both the same way, the other is not
+listed, so `options ?? {}` that was given `undefined` does not list `null`.
+Another guard that tells them apart, such as `options === undefined`, brings it
+back. A candidate no guard tells apart is left
 out, so a parameter no guard reads lists only its handed classes.
 
 The candidates of a function are listed in one order. First come those of a
@@ -758,11 +793,53 @@ share a name apart, and a call's at its own place. In the JSON, a local's entry
 carries `binding`, where it is declared, such as `base@2:7`. A value seen in several kinds comes from something the
 function does not control, such as a lookup, a store or a caller's data. Then
 those a guard sends where no handed value went come before those read as a
-handed class, and then they come by line. A parameter or value whose candidates
+handed class, and then they come by line. A candidate is listed once for one
+parameter, local or call, at its first place in that order, however many guards
+tell it apart. One that a case gave a local at one guard and none gave it at
+another is listed at the other. A parameter or value whose candidates
 another's part is listed again, with its handed classes, for each run of its
 own. One that lists no candidate stays just before the one listed after it. When no story reached the function, the line names each parameter
 as unread. It also names the test files of the cases that ran the
 function, to run with `VARIANCE_AUTHORITY_STORY=1`.
+
+A class says a string was handed, not which one. So where a function tests a
+handed string against a list, a pattern, a prefix, a suffix or a substring that
+the module spells out, the test is replayed on every value the stories noted,
+whole and again without each of its parts. A part whose absence changes no
+answer gets a row under the parameters, with its line:
+
+```text
+line 14, payloadMethods.has(method.toUpperCase()): no noted value needs 'PATCH', .toUpperCase(); computed, would answer differently without: 'PATCH', 'patch'
+line 78, contentType.startsWith("text/"): every yes came from one value, so no case tells the test from === that value; computed second yes: 'text/x'
+```
+
+- A part is a member of the list, an optional piece or an alternative of the
+  pattern, or a string method the value passes through on its way to the test,
+  such as `.toUpperCase()` or `.split(";").shift()`.
+- A `computed` input was worked out from the module's text and replayed there.
+  It is a value to hand the function, not one a case handed, and an earlier
+  branch may answer it first. `the same` means each member is its own input.
+- A part no computed input tells apart gets no row: it may be redundant.
+- A string method whose result the function also uses outside these tests gets
+  no row.
+- A note cut short, or of a string with a line break in it, is asked only what
+  its start settles. A row it might refute is withheld, and the others count it
+  as not read whole.
+
+A row says that no noted value makes this one test answer differently without
+the part. Another test that shares the list or the pattern may still need it,
+and a value that an earlier `return` answered is replayed all the same. The row
+does not say the code is wrong. Hand the computed input to the function through
+a test, and assert the result the requirement names.
+
+No row is given for a pattern, a prefix, a suffix or a substring that no noted
+value matched, for a list or pattern the module does not spell out, or for a
+member such as `o.kind` that no guard of the function tests, since no story
+notes it. A pattern is not replayed when it holds a lookaround, a back
+reference or flags inside a group, when it is global or sticky, or when a string
+that fails it can be tried in too many ways, as with `(a+)+` or four open
+repetitions in a row. A value changed in place before the test, by a call,
+`Object.assign` or an alias, is replayed as it was handed.
 
 Then the function's calls are read as states. A call is one `handed` note, and
 its state is where each guard, in line order, would send what it was handed: `truthy`
@@ -809,8 +886,9 @@ where a case may have made it in what its story does not show: the story dropped
 or cut short what it recorded, the component was mounted in an earlier case, or it
 called itself in the render.
 
-`--format json` keeps all of this in `values`, and the states in each
-function's `states`, with the moves in `states.moves`.
+`--format json` keeps all of this in `values`, the parts of a test in each
+function's `parts`, and the states in its `states`, with the moves in
+`states.moves`.
 
 With neither `--function` nor `--since`, no change is named, and the
 "Values" section covers every function of the asked files instead, for a

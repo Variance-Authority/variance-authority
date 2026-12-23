@@ -1,4 +1,6 @@
 import type { ComponentHash, Digest, ProfileId } from '@variance-authority/core/format';
+import type { Instability } from './instability.js';
+import { instant } from './instant.js';
 
 /**
  * What a run is allowed to leave behind.
@@ -127,6 +129,54 @@ export interface RunRecord {
    * swept — which is a claim, and a wrong one.
    */
   readonly swept?: boolean;
+
+  /** Subjects whose repeatability was checked in this sweep. Missing on older runs. */
+  readonly examinedSubjects?: readonly string[];
+}
+
+class InvalidSweepScope extends Error {}
+
+const invalidSweepScope = 'examinedSubjects requires a sweep and an array of non-empty subject ids';
+
+function readSweepScope(swept: unknown, value: unknown): readonly string[] | undefined | null {
+  if (value === undefined) return undefined;
+  if (swept !== true || !Array.isArray(value) || !value.every((subject: unknown) => typeof subject === 'string' && subject.length > 0)) {
+    return null;
+  }
+  return value;
+}
+
+/** Preserve an absent scope and encode the outcome of each examination in one append. */
+export const sweepScope = {
+  from: readSweepScope,
+  invalid: invalidSweepScope,
+  Invalid: InvalidSweepScope,
+  encode(run: RunRecord, instabilities: readonly Instability[] | undefined): string | null {
+    const subjects = readSweepScope(run.swept, run.examinedSubjects);
+    if (subjects === undefined) return null;
+    if (subjects === null) throw new InvalidSweepScope(invalidSweepScope);
+    if (instabilities === undefined) return null;
+    const at = instant(run.at);
+    const scope = new Set(subjects);
+    const disagreed = new Set<string>();
+    for (const row of instabilities) {
+      if (row.project !== run.project || row.run !== run.run || row.profile !== run.profile ||
+          row.commit !== run.commit || !scope.has(row.subject)) continue;
+      if (instant(row.at) !== at) {
+        throw new InvalidSweepScope('A disagreement for an examined subject must have the same timestamp as the sweep');
+      }
+      disagreed.add(row.subject);
+    }
+    return JSON.stringify([...scope].sort().map((subject) => [subject, disagreed.has(subject)]));
+  },
+};
+
+/** An examination for the requested subject, with its own time and outcome. */
+export type SweepExamination = Pick<RunRecord, 'project' | 'run' | 'profile' | 'at'> & { readonly unstable: boolean };
+
+/** Profiles in a project can contribute to one logical run. Other projects have their own runs. */
+export function historyRunKey({ project, run }: Pick<RunRecord, 'project' | 'run'>): string {
+  return JSON.stringify([project, run]);
 }
 
 /**

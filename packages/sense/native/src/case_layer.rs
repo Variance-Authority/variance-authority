@@ -2,11 +2,14 @@
 //! lays a run over its rows (spec 0100).
 //!
 //! A file the run finished is replaced, every case and every crossing of it. A
-//! file it did not finish is laid over: its old cases stay, and the ones that
-//! ran again say how they settled this time. A file the checkout no longer
-//! holds is retired, because nothing can run it again to retire it. Every other
-//! case is carried untouched, so a run of one file leaves the rest of the
-//! suite's answer where it was.
+//! file it did not finish is laid over case by case. A case the run did not run
+//! stays as it was held. One it ran to its end is replaced, because the run saw
+//! every region it enters. One that stopped, or that no runner says finished,
+//! adds what it entered to what it was held with: what it did not reach this
+//! time is not known to be gone. A file the checkout no longer holds is retired,
+//! because nothing can run it again to retire it. Every other case is carried
+//! untouched, so a run of one file leaves the rest of the suite's answer where
+//! it was.
 //!
 //! A region names a set, and a set is translated to the new numbering of cases
 //! once however many regions share it, so the work is regions plus distinct
@@ -24,20 +27,22 @@ use std::path::PathBuf;
 
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::case_id::names_one_case;
 use crate::case_shard::{read_held, Inventory, Shard};
 use crate::journey_format::{self, CaseExtras, EncodedModule};
-use crate::journey_journal::Test;
+use crate::journey_journal::{Test, FINISHED};
 use crate::journey_record::{Block, NO_OWNER};
+use crate::line_map::LineMap;
 use crate::order::code_unit;
 
 use super::case_layer_before::before_run;
-use super::case_layer_landing::{cut_alike, landed_through, Edit};
+use super::case_layer_landing::{landed_through, Edit};
 use super::case_layer_lines::{CaseRows, LaidCases};
 use super::case_layer_modules::{Laid, Layer, Over, Recorded};
 use super::case_layer_sets::{Pool, Translation, EMPTY};
 
 /// The edit of a module whose two texts are one: it moved nothing.
-static NO_EDIT: Edit = Edit { hunks: Vec::new(), reading: None };
+static NO_EDIT: Edit = Edit { lines: LineMap::UNCHANGED, reading: None };
 
 /// Which test files the index holds are still in the checkout.
 pub(crate) enum Present {
@@ -71,6 +76,9 @@ pub(crate) struct Files<'a> {
     pub ran: FxHashSet<String>,
     /// The files that ran to the end: their cases replace every case the index held for them.
     pub finished: FxHashSet<String>,
+    /// The cases the run ran, where its index also holds ones it only carried:
+    /// one of those replaces nothing. Absent when the index holds only its own.
+    pub cases: Option<FxHashSet<String>>,
     pub present: Present,
     pub edits: Edits<'a>,
     /// The modules the run recorded from the text the index names them at.
@@ -83,7 +91,7 @@ pub(crate) struct Files<'a> {
 impl Files<'_> {
     /// Every file is kept: the caller already decided which cases stay.
     pub(crate) fn keeping(ran: FxHashSet<String>) -> Self {
-        Files { finished: ran.clone(), ran, present: Present::All, edits: Edits::One, same_text: None, same_before_text: None }
+        Files { finished: ran.clone(), ran, cases: None, present: Present::All, edits: Edits::One, same_text: None, same_before_text: None }
     }
 
     pub(crate) fn edit(&self, file: &str) -> Result<Option<Cow<'_, Edit>>, String> {
@@ -133,7 +141,7 @@ pub(crate) enum Case {
 /// The output's cases in their order, and where each input case stands among them.
 pub(crate) struct Cases {
     pub order: Vec<Case>,
-    /// Each held row's output case, -1 for a dropped one.
+    /// The output case each held row's crossings are laid onto, -1 where they are retired.
     pub held_at: Vec<i64>,
     /// Each run case's output case.
     pub run_at: Vec<usize>,
@@ -141,8 +149,10 @@ pub(crate) struct Cases {
 
 /// The output's cases: each held case whose file stays and that did not run
 /// again, and each case of the run, a case run twice as its last run. Ordered
-/// by file, name and id.
-pub(crate) fn layered_cases(held: &Shard, run: &[Test], mut gone: impl FnMut(&str) -> bool) -> Result<Cases, String> {
+/// by file, name and id. A held case is retired with its file, or by a run of
+/// it, as `ran_case` tells, that finished. An id numbers the cases sharing a name among those one run
+/// saw, so a run of one of them may name another, and retires none.
+pub(crate) fn layered_cases(held: &Shard, run: &[Test], ran_case: impl Fn(&str) -> bool, mut gone: impl FnMut(&str) -> bool) -> Result<Cases, String> {
     let mut dropped: FxHashMap<&str, bool> = FxHashMap::default();
     let gone_rows: Vec<bool> = held.tests.iter().map(|test| *dropped.entry(test.file.as_str()).or_insert_with(|| gone(&test.file))).collect();
     let mut by_id: FxHashMap<&str, usize> = FxHashMap::default();
@@ -151,22 +161,24 @@ pub(crate) fn layered_cases(held: &Shard, run: &[Test], mut gone: impl FnMut(&st
             by_id.insert(&test.id, row);
         }
     }
-    let mut run_by_id: FxHashMap<&str, usize> = FxHashMap::default();
-    for (at, test) in run.iter().enumerate() {
-        by_id.remove(test.id.as_str());
-        run_by_id.insert(&test.id, at);
+    let run_by_id: FxHashMap<&str, usize> = run.iter().enumerate().map(|(at, test)| (test.id.as_str(), at)).collect();
+    let known = |id: &str| by_id.contains_key(id) || run_by_id.contains_key(id);
+    let alone = |test: &Test| names_one_case(&test.id, &test.file, &test.name, known);
+    let finished: FxHashSet<&str> = run_by_id.values().map(|at| &run[*at]).filter(|test| test.settled == FINISHED && ran_case(&test.id) && alone(test)).map(|test| test.id.as_str()).collect();
+    for id in run_by_id.keys() {
+        by_id.remove(id);
     }
     let test_of = |case: &Case| match case {
         Case::Held(row) => &held.tests[*row],
         Case::Run(at) => &run[*at],
     };
-    let mut order: Vec<Case> = by_id.into_values().map(Case::Held).chain(run_by_id.into_values().map(Case::Run)).collect();
+    let mut order: Vec<Case> = by_id.into_values().map(Case::Held).chain(run_by_id.values().copied().map(Case::Run)).collect();
     order.sort_unstable_by(|left, right| {
         let (left, right) = (test_of(left), test_of(right));
         code_unit(&left.file, &right.file).then_with(|| code_unit(&left.name, &right.name)).then_with(|| code_unit(&left.id, &right.id))
     });
     let at: FxHashMap<&str, usize> = order.iter().enumerate().map(|(at, case)| (test_of(case).id.as_str(), at)).collect();
-    let held_at = placed(held, &at, |row| gone_rows[row])?;
+    let held_at = placed(held, &at, |row| gone_rows[row] || finished.contains(held.tests[row].id.as_str()))?;
     let run_at = run.iter().map(|test| at[test.id.as_str()]).collect();
     Ok(Cases { order, held_at, run_at })
 }
@@ -217,7 +229,8 @@ pub(crate) fn layer(previous: Option<&[u8]>, fresh: &[u8], files: &Files, base: 
     let Some((held, held_cuts)) = previous_opened else {
         return Ok(Layers { merged: fresh.to_vec(), cases: last.clone(), last, announced, before: None, before_modules: Vec::new(), unlined: Vec::new() });
     };
-    let cases = layered_cases(&held, &run.tests, |file| files.finished.contains(file) || !files.present(file))?;
+    let ran_case = |id: &str| files.cases.as_ref().is_none_or(|cases| cases.contains(id));
+    let cases = layered_cases(&held, &run.tests, ran_case, |file| files.finished.contains(file) || !files.present(file))?;
     let count = cases.order.len();
     let mut sets = Translation::new(count);
     // Every case this run ran crossed the recorded text or was seen not to.
@@ -373,25 +386,22 @@ pub(crate) struct RowCut {
 }
 
 /// The index in `bytes` with each module `cuts` names laid onto that cut, or
-/// `None` when every one already stands at it, or the index is one this build
-/// does not lay over. A module none of whose cases land or are overwritten
-/// leaves the index; a held one already at its cut's lines is carried as it is.
-/// `edit` is asked only of a held module laid onto another cut.
+/// `None` when it holds none of them, or the index is one this build does not
+/// lay over. A module none of whose cases land or are overwritten leaves the
+/// index. The caller names only modules that stand at another text than their
+/// cut: an edit in place moves no line, so nothing here could tell.
 pub(crate) fn follow_cuts(bytes: &[u8], cuts: &[RowCut], edit: &dyn Fn(&str) -> Result<Option<Edit>, String>) -> Result<Option<Vec<u8>>, String> {
     let Some((held, held_cuts)) = opened(bytes) else { return Ok(None) };
     let cut_at: FxHashMap<&str, &RowCut> = cuts.iter().map(|cut| (cut.file.as_str(), cut)).collect();
     let rows = module_rows(&held);
-    // FIXME: lines are the only evidence a held module already stands at its
-    // rows. A body edited in place moves no line, so its cases stay on the
-    // edited region. See the todo in `land-carried-index.test.ts`.
     let onto: FxHashMap<usize, &RowCut> = rows
         .iter()
-        .filter_map(|row| cut_at.get(held.modules[*row].file.as_str()).filter(|cut| !cut_alike(&held_cuts[*row].blocks, &cut.blocks)).map(|cut| (*row, *cut)))
+        .filter_map(|row| cut_at.get(held.modules[*row].file.as_str()).map(|cut| (*row, *cut)))
         .collect();
     if onto.is_empty() {
         return Ok(None);
     }
-    let cases = layered_cases(&held, &[], |_| false)?;
+    let cases = layered_cases(&held, &[], |_| false, |_| false)?;
     let count = cases.order.len();
     let lines = LaidCases::open(&held, None, &cases.held_at, &[], count)?;
     let mut layer = Layer { sets: Translation::new(count), from_held: Translation::from(pool_of(&held), cases.held_at.clone()), lines, ran: EMPTY };

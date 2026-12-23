@@ -1,6 +1,6 @@
 // compass: variance-authority.reach.crossings
 import { percentOf } from '@variance-authority/report/map';
-import type { RunOver, SuiteChange, SuiteCount } from '@variance-authority/sense/test-selection';
+import type { RunOver, SuiteChange, SuiteCount } from '@variance-authority/sense/coverage-count';
 import { code } from './comment-text.js';
 import type { CoverageSource } from './coverage-source.js';
 import type { Coverage, CoverageSuite } from './coverage.js';
@@ -10,6 +10,8 @@ interface Part {
   readonly sign: 1 | -1 | 0;
   readonly count: number;
   readonly said: string;
+  /** Whether the edit left unsaid which region it is, so none is known to have started or stopped running. */
+  readonly unplaced: boolean;
 }
 
 /**
@@ -24,13 +26,16 @@ function parts(change: SuiteChange): readonly Part[] {
     { sign: 1, count: change.gained, said: 'newly run', shown: change.gained > 0 },
     { sign: -1, count: change.lost, said: 'no longer run', shown: change.lost > 0 },
     { sign: -1, count: change.hidden, said: 'no longer run after a case stopped', shown: change.hidden > 0 },
-    { sign: -1, count: change.unmeasured, said: 'unmeasured: their cases last ran before their file changed', shown: change.unmeasured > 0 },
+    { sign: -1, count: change.unmeasured, said: 'unmeasured: a case of theirs has not run since code in that file changed', shown: change.unmeasured > 0 },
+    { sign: 1, count: change.unknownBefore, said: 'run now, and not known to have run before: a case had not run since code in that file changed', shown: change.unknownBefore > 0 },
     { sign: 0, count: change.thinned, said: 'run by fewer cases', shown: change.thinned > 0 },
     { sign: 1, count: change.written.run, said: `run in ${regions(change.written.regions, 'added region')}`, shown: change.written.regions > 0 },
     { sign: -1, count: change.deleted.run, said: `had run in ${regions(change.deleted.regions, 'removed region')}`, shown: change.deleted.regions > 0 },
     { sign: 1, count: change.arrived.run, said: `run in ${grouped(arrived)} newly loaded file${arrived === 1 ? '' : 's'}`, shown: arrived > 0 },
     { sign: -1, count: change.departed.run, said: `had run in ${files(change.departed.files.length)} no longer loaded`, shown: change.departed.files.length > 0 },
-  ].filter((part) => part.shown).map(({ sign, count, said }) => ({ sign: sign as Part['sign'], count, said }));
+    { sign: -1, count: change.unplaced.base.run, said: `had run in ${regions(change.unplaced.base.regions, 'region')} the edit left unplaced`, shown: change.unplaced.base.regions > 0, unplaced: true },
+    { sign: 1, count: change.unplaced.now.run, said: `run in ${regions(change.unplaced.now.regions, 'region')} ${change.unplaced.base.regions === 1 ? 'it' : 'they'} may be now`, shown: change.unplaced.now.regions > 0, unplaced: true },
+  ].filter((part) => part.shown).map(({ sign, count, said, unplaced }) => ({ sign: sign as Part['sign'], count, said, unplaced: unplaced === true }));
 }
 
 /** The parts of `change` as text, each signed by what it does to the count. */
@@ -41,15 +46,15 @@ export function coverageParts(change: SuiteChange): readonly string[] {
 
 /** What the signed parts of `change` add to: the change in regions run they account for. */
 export function coverageSum(change: SuiteChange): number {
-  const { started, stopped } = startedStopped(change);
-  return started - stopped;
+  return parts(change).reduce((sum, { sign, count }) => sum + sign * count, 0);
 }
 
-/** The regions `change` started running and stopped running: its positive parts, and its negative ones. */
+/** The regions `change` started running and stopped running: its positive parts, and its negative ones. One an edit left unplaced is neither. */
 export function startedStopped(change: SuiteChange): { readonly started: number; readonly stopped: number } {
   let started = 0;
   let stopped = 0;
-  for (const { sign, count } of parts(change)) {
+  for (const { sign, count, unplaced } of parts(change)) {
+    if (unplaced) continue;
     if (sign > 0) started += count;
     else if (sign < 0) stopped += count;
   }
@@ -61,14 +66,23 @@ export function signed(value: number): string {
   return value > 0 ? `+${grouped(value)}` : value < 0 ? `−${grouped(-value)}` : '0';
 }
 
+/** `2 regions an edit left unplaced`, or nothing when it placed every one. */
+export function unplacedRegions(change: SuiteChange): string | undefined {
+  const { regions } = change.unplaced.base;
+  return regions === 0 ? undefined : `${grouped(regions)} region${regions === 1 ? '' : 's'} an edit left unplaced`;
+}
+
 function executionChange(change: SuiteChange): string {
   const said: string[] = [];
   const regions = (count: number) => `${grouped(count)} region${count === 1 ? '' : 's'}`;
   if (change.lost > 0) said.push(`${regions(change.lost)} no longer run`);
   if (change.hidden > 0) said.push(`${regions(change.hidden)} no longer run after a case stopped`);
-  if (change.unmeasured > 0) said.push(`${regions(change.unmeasured)} unmeasured since their file changed`);
+  if (change.unmeasured > 0) said.push(`${regions(change.unmeasured)} unmeasured since their code changed`);
+  if (change.unknownBefore > 0) said.push(`${regions(change.unknownBefore)} run now, not known to have run before`);
   if (change.gained > 0) said.push(`${regions(change.gained)} newly run`);
   if (change.thinned > 0) said.push(`${regions(change.thinned)} run by fewer cases`);
+  const unplaced = unplacedRegions(change);
+  if (unplaced !== undefined) said.push(unplaced);
   if (change.written.regions > 0 || change.deleted.regions > 0 || change.arrived.files.length > 0 || change.departed.files.length > 0) {
     said.push('Code changed; see coverage details');
   }

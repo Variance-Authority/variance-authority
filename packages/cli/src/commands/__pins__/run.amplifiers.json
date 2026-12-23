@@ -1,7 +1,7 @@
 exit 0
 {
   "amplifiers": {
-    "edges": 76,
+    "edges": 73,
     "stories": 12,
     "partial": 0,
     "unresolved": 0,
@@ -31,6 +31,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -79,6 +80,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -127,6 +129,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -175,6 +178,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -223,6 +227,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -271,6 +276,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -319,6 +325,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -367,6 +374,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -415,6 +423,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -463,6 +472,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -511,6 +521,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -559,6 +570,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -607,6 +619,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -655,6 +668,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -703,6 +717,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -751,6 +766,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -799,6 +815,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -847,6 +864,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -895,6 +913,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -943,6 +962,7 @@ exit 0
           1
         ],
         "quadratic": false,
+        "driven": false,
         "growing": 0,
         "growingIn": [],
         "worst": [
@@ -968,7 +988,7 @@ exit 0
         "scale": []
       }
     ],
-    "more": 56,
-    "limit": "a story records no returns, so a function counts as returned once another function runs and the story never comes back to it; a call made as the last thing a function does is charged to the caller below it, which a row names as through that function or directly, and a function nothing instrumented called, such as a test in a file the run did not instrument, is called by the runner"
+    "more": 53,
+    "limit": "a return matched to a function entry keeps that call on the stack until it returns. Where the story cannot match a return, it infers when the call ended from later visits. An inferred call may be charged to a caller below it, which a row names as through that function or directly. A function nothing instrumented called is called by the runner"
   }
 }

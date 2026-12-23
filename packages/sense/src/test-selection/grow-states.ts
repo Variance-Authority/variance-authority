@@ -13,13 +13,14 @@
  * plain calls, moved between is `movesOf`'s. Nothing here reads a file.
  */
 
+import { include } from '@variance-authority/core/append';
 import { renderedOf, type Rendered } from '../story/rendered.js';
 import { movesOf, type StateCall, type StateCalls, type StateMoves } from './grow-moves.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
 import { guardText, outcome } from './grow-values-outcome.js';
-import { REFERENCE, classOf, valueOf, type HandedCandidate } from './grow-values-classes.js';
 import { offered } from './grow-values-candidates.js';
-import { THROWS, type HandedNotes, type ParameterGuard } from './grow-values.js';
+import { REFERENCE, THROWS, classOf, valueOf, type HandedCandidate } from './grow-values-classes.js';
+import type { HandedNotes, ParameterGuard } from './grow-values.js';
 
 /** One guard a state is read by. */
 export interface StateAxis {
@@ -103,7 +104,7 @@ export function statesOf(
   const carrier = parameters.find((name) => ordered.some((guard) => guard.name !== name && BINDING.exec(guard.name)?.[0] === name));
   // The axes below it, which say whether a step between two of its calls was its own.
   const own = ordered.flatMap((guard, axis) => (carrier !== undefined && guard.name !== carrier && BINDING.exec(guard.name)?.[0] === carrier ? [axis] : []));
-  const reached = new Map<string, { outcomes: StateOutcomes; cases: string[] }>();
+  const reached = new Map<string, { outcomes: StateOutcomes; cases: Set<string> }>();
   const shown = new Map<string, Set<string>>();
   const stories: StateCalls[] = [];
   for (const { case: one, notes, partial, pages, unordered } of handed) {
@@ -118,15 +119,15 @@ export function statesOf(
         if (rendered !== undefined) calls.push({ rendered, outcomes: ordered.map(() => null) });
         continue;
       }
-      for (const [name, value] of call) (shown.get(name) ?? shown.set(name, new Set()).get(name)!).add(value);
+      for (const [name, value] of call) include(shown, name, value);
       const outcomes = ordered.map((guard) => {
         const value = call.get(guard.name);
         return value === undefined ? null : read(guard, { class: classOf(value), ...valueOf(value) });
       });
       calls.push({ rendered, outcomes, ...(rendered !== undefined && renderedOf(note) === undefined ? { own } : {}) });
       const key = JSON.stringify(outcomes);
-      const state = reached.get(key) ?? reached.set(key, { outcomes, cases: [] }).get(key)!;
-      if (!state.cases.includes(one)) state.cases.push(one);
+      const state = reached.get(key) ?? reached.set(key, { outcomes, cases: new Set() }).get(key)!;
+      state.cases.add(one);
     }
   }
   // Each object's calls in a case, numbered in the order the story holds them, as a component's renders are.
@@ -136,7 +137,7 @@ export function statesOf(
     const instance = `${carrier}=${ref}`;
     return { instance, render: handings.set(instance, (handings.get(instance) ?? 0) + 1).get(instance)! };
   }
-  const states = [...reached.values()];
+  const states = [...reached.values()].map(({ outcomes, cases }) => ({ outcomes, cases: [...cases] }));
   if (states.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
   const moves = movesOf(states.map((state) => state.outcomes), stories, limit);
   const found = { axes, reached: states, ...(moves === undefined ? {} : { moves }) };
@@ -227,7 +228,7 @@ function waysOf(own: readonly ParameterGuard[], values: readonly string[]): read
     if (outcomes.includes(null)) continue;
     const key = JSON.stringify(outcomes);
     (found.get(key) ?? found.set(key, { outcomes, sending: [] }).get(key)!).sending.push(candidate);
-    (classes.get(candidate.class) ?? classes.set(candidate.class, new Set()).get(candidate.class)!).add(key);
+    include(classes, candidate.class, key);
   }
   if (found.size === 0) return [{ value: '', outcomes: own.map(() => null) }];
   return [...found.values()].map(({ outcomes, sending }) => {

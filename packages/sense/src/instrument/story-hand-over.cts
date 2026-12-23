@@ -27,6 +27,8 @@ interface Saying {
   unnote(): void;
   /** The step the last visit stands on: how many visits were taped before it, 0 when the tape dropped one. */
   step(): number;
+  returned?: ((entry: number) => void) | undefined;
+  handed?: ((entry: number, names: string, values: readonly unknown[]) => void) | undefined;
 }
 
 /** The notes `engine`'s rows hand over, said through `saying`; `parts` where the tap is a live head's. */
@@ -47,19 +49,28 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
   // package's is: that code runs for the tap and not for the case, and told, it would be asked about in turn, without end. The
   // engine still hears it: a probe marks its module logged before it writes.
   let asking = false;
+  let exits: number[] = [];
 
   // What a row's regions hand over: the names the walk wrote, and their values. A `return` or a `throw` (`<`, `!`)
-  // is answered with its value, which the code goes on with.
+  // is answered with its value, which the code goes on with. A function's end without a value of its own (`.`,
+  // which starts no name)
+  // says only that it returned, as a `return` does before it gives.
   const handing =
-    (module: ModuleId) =>
+    (module: ModuleId, base: number) =>
     (region: number, names: string, ...values: unknown[]): unknown => {
       if (asking) return values[0];
+      const mark = names.charCodeAt(0);
+      if (parts === undefined && (mark === 46 || mark === 60)) {
+        saying.returned?.(base + region);
+        const at = saying.step();
+        if (at > 0) exits.push(at, base + region);
+      }
+      if (mark === 46) return values[0];
       asking = true;
       try {
-        const mark = names.charCodeAt(0);
-        if (mark === 60 || mark === 33) gave(module, region, names, values[0]);
+        if (mark === 60 || mark === 62 || mark === 33) gave(module, region, names, values[0]);
         else if (mark === 61) passed(module, region, names, values[0]);
-        else hand(module, region, names, values);
+        else hand(module, base, region, names, values);
       } finally {
         asking = false;
       }
@@ -121,7 +132,7 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     return region !== 0 && into !== undefined && parts.open(into, 'handed');
   };
 
-  const hand = (module: ModuleId, region: number, names: string, values: readonly unknown[]): void => {
+  const hand = (module: ModuleId, base: number, region: number, names: string, values: readonly unknown[]): void => {
     // `^` hands the function itself first: asked before the room is, so a render the tape has no room for is still counted.
     // `~` says a default ran before this: the note goes back on the step the entry marked, not on the last.
     const lead = names.charCodeAt(0);
@@ -136,8 +147,9 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
       if (names === '@') return;
     }
     if (at === 1) names = names.slice(1);
-    if (!room(region)) return;
     try {
+      if (region !== 0 && saying.handed !== undefined) saying.handed(base + region, names, own ? values.slice(1) : values);
+      if (!room(region)) return;
       if (region !== 0) saying.put(`handed ${rendering}${handed.said(names.split(','), own ? values.slice(1) : values).join(', ')}`, lead === 126 ? `${module}\0${region}` : undefined);
       else held.set(module, saying.put(`holds ${handed.said(names.split(','), values).join(', ')}`));
     } catch {
@@ -152,11 +164,15 @@ function createHandOver(engine: Engine, parts: Parts | undefined, saying: Saying
     asking: (): boolean => asking,
     /** Where the last entry marked under `step` stood on the tape, 0 when the tape did not keep it. */
     stepAt: (step: string): number => steps.get(step) ?? 0,
+    get exits(): readonly number[] {
+      return exits;
+    },
     held: held as ReadonlyMap<ModuleId, string>,
     nameIn: (scope: object): void => handed.nameIn(scope),
     /** Start a case again: refs, and what each module held, outlive it. */
     reset(): void {
       steps = new Map();
+      exits = [];
       given = new Map();
       passing = new Set();
     },

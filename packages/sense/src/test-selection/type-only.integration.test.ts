@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { digestString } from '../digest.js';
 import { decodeTestCoverage } from './format.js';
-import { narrowByExecution } from './index.js';
+import { narrowByExecution } from './file-readers.js';
 
 /**
  * A module of nothing but types is recorded from the file on disk.

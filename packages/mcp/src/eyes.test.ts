@@ -14,13 +14,10 @@ import {
   type TargetSnapshot,
 } from '@variance-authority/eyes';
 import { parseEyesArchive, readEyesArchive } from '@variance-authority/eyes/archive';
-import {
-  decodeExecutionIndex,
-  encodeExecutionIndex,
-  testCoverageFile,
-  withCaseSections,
-  writeTestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { decodeExecutionIndex, encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withCaseSections } from '@variance-authority/sense/cases';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { readEyesRecord, RecordKeepsNoEyes } from './eyes-record.js';
 import { serveEyesRecord } from './server.js';
 import { eyesToolByName } from './tools.js';

@@ -29,16 +29,23 @@ import type {
 } from '@playwright/test';
 import { format } from 'node:util';
 import { claimPageSource } from '@variance-authority/sense/journal';
+import { attemptJourney, type AttemptJourney } from './attempt-journey.js';
 import type { RecorderFixture } from './completed.js';
+import { journeyOrigin, type VarianceEventsFixture } from './journey-origin.js';
+import { doubtOf } from './journey-verdict.js';
+import { clientOf, hear } from './playwright-client.js';
+import { runsForWorker } from './preconditions.js';
 import { heardRequests } from './requests.js';
 import { testOf } from './test-coordinate.js';
+import { betweenTests, endBetweenTests, workerAsking } from './worker-journey.js';
 
 export interface VarianceDocumentFixtures {
   /**
    * Nothing a test reads. It is here to adopt every context the test makes,
-   * and to drain them when the test is done.
+   * and to drain them when the test is done. The fixtures that put a context to
+   * use read it; nothing where the run records nothing.
    */
-  readonly varianceDocuments: void;
+  readonly varianceDocuments: TestDocuments | undefined;
 }
 
 let warned = false;
@@ -51,29 +58,6 @@ function unheard(): void {
   );
 }
 
-/** One test's documents, by the test, for the `context` fixture to hand its context to. */
-const byTest = new WeakMap<TestInfo, TestDocuments>();
-
-/**
- * Playwright's client instrumentation: what its own trace recorder hears every
- * context created and closed through. The public `browser.on('context')` is
- * not enough: `newContext` resolves without waiting for it, so the tape script
- * races the context's first page, and nothing is heard before a context
- * closes. A client without it says so, and only the runner's `context` is
- * adopted.
- */
-interface Instrumented {
-  readonly _instrumentation?: {
-    readonly addListener: (listener: ContextListener) => void;
-    readonly removeListener: (listener: ContextListener) => void;
-  };
-}
-
-interface ContextListener {
-  readonly runAfterCreateBrowserContext: (context: BrowserContext) => Promise<void>;
-  readonly runBeforeCloseBrowserContext: (context: BrowserContext) => Promise<void>;
-}
-
 /**
  * `varianceDocuments`, automatic because a spec that opens its own context may
  * ask for no fixture: it hears every context made after it, and drains the
@@ -84,41 +68,58 @@ interface ContextListener {
  */
 export const varianceDocumentFixtures: Fixtures<
   VarianceDocumentFixtures,
-  RecorderFixture,
+  RecorderFixture & VarianceEventsFixture,
   PlaywrightTestArgs,
   PlaywrightWorkerArgs
 > = {
   varianceDocuments: [
-    async ({ playwright, varianceRecorder }, use, testInfo) => {
+    async ({ playwright, varianceRecorder, varianceEvents }, use, testInfo) => {
       if (varianceRecorder === undefined) {
-        await use();
+        await use(undefined);
         return;
       }
-      const instrumentation = (playwright as unknown as Instrumented)._instrumentation;
+      const client = clientOf(playwright);
       // Before the test's prints are heard: the warning is ours, not the spec's.
-      if (instrumentation === undefined) unheard();
-      const documents = testDocuments(varianceRecorder, testInfo);
-      const listener: ContextListener = {
+      if (client === undefined) unheard();
+      // Playwright is asked which are open, because one still being opened carries nothing
+      // yet and is on no list of ours. Unanswered, one could keep another test's journey,
+      // and one made where nobody listens would carry none.
+      const runner = playwright as { readonly _allContexts?: () => readonly BrowserContext[] };
+      if (varianceRecorder.heads.length > 0) {
+        const why = doubtOf({ of: 'contexts', told: client !== undefined && runner._allContexts !== undefined })
+          // This fixture runs now, so an answer that none does is no answer.
+          ?? doubtOf({ of: 'running fixture', named: runsForWorker(testInfo) !== undefined });
+        if (why !== undefined) varianceRecorder.doubt(undefined, why);
+      }
+      const origin = journeyOrigin(varianceEvents, testInfo);
+      const documents = testDocuments(varianceRecorder, testInfo, origin);
+      await endBetweenTests(varianceRecorder, documents.journey.mint, varianceRecorder.owner(testInfo));
+      const unhear = hear(client, {
         runAfterCreateBrowserContext: (context) => documents.adopt(context),
-        runBeforeCloseBrowserContext: (context) => documents.settle(context),
-      };
-      instrumentation?.addListener(listener);
-      byTest.set(testInfo, documents);
+        runBeforeCloseBrowserContext: async (context) => {
+          await documents.settle(context);
+          await documents.journey.leave(context);
+        },
+      });
       try {
-        await use();
+        // One the worker or a `beforeAll` opened, which this test may drive. Read once
+        // new ones are heard, so none falls between.
+        await Promise.all((runner._allContexts?.() ?? []).map((context) => documents.journey.carry(context)));
+        await use(documents);
       } finally {
-        instrumentation?.removeListener(listener);
-        byTest.delete(testInfo);
-        await documents.close();
+        // Heard until the worker takes over, which it does at once: a context opened
+        // meanwhile, by a call nobody waited for, is carried by one or the other.
+        await documents.close().finally(() => {
+          unhear();
+          return betweenTests(varianceRecorder, origin, documents.journey);
+        });
       }
     },
     { auto: true },
   ],
 
   // Asking for `varianceDocuments` sets it up first and tears it down after.
-  context: async ({ context, varianceDocuments }, use, testInfo) => {
-    void varianceDocuments;
-    const documents = byTest.get(testInfo);
+  context: async ({ context, varianceDocuments: documents }, use) => {
     if (documents === undefined) {
       await use(context);
       return;
@@ -152,6 +153,8 @@ function settlesInTime(work: Promise<void>): Promise<boolean> {
 
 /** One test's documents. */
 interface TestDocuments {
+  /** The one journey of this test, on every context it can reach. */
+  readonly journey: AttemptJourney;
   /** Tape and watch `context`'s documents for this test, once, before they load. */
   readonly adopt: (context: BrowserContext) => Promise<void>;
   /** Drain `context`'s documents and stop watching it, once, while it is open. */
@@ -197,7 +200,11 @@ const claimed = new WeakSet<BrowserContext>();
  * since which statement reached it is no longer known. A drain that fails is
  * passed over: the document watch and the teardown drain decide.
  */
-function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']>, testInfo: TestInfo): TestDocuments {
+function testDocuments(
+  recorder: NonNullable<RecorderFixture['varianceRecorder']>,
+  testInfo: TestInfo,
+  origin: string | undefined,
+): TestDocuments {
   type Cut = (line: number, file: string, hook: boolean) => unknown;
   const realm = globalThis as { __VA__?: { c?: Cut } };
   const outerRealm = realm.__VA__;
@@ -213,6 +220,7 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
   let opened: Statement | undefined;
   let late = false;
   let lost = false;
+  const journey = attemptJourney(() => recorder.join(owner, origin, subject), (why) => recorder.doubt(owner, why), workerAsking(recorder, () => runsForWorker(testInfo) === true));
   let closed = false;
   let draining: Promise<void> = Promise.resolve();
   // What the pages sent, told only where a story is written.
@@ -311,6 +319,7 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
   };
 
   return {
+    journey,
     adopt: async (context) => {
       if (closed) return;
       const known = adopted.get(context);
@@ -329,6 +338,8 @@ function testDocuments(recorder: NonNullable<RecorderFixture['varianceRecorder']
           taped.add(context);
           await context.addInitScript(recorder.storyPage);
         }
+        // And so its first request names this test to every service recorded.
+        await journey.carry(context);
         return {
           watch: watchDocuments(context, carried),
           unhear: requests?.hear(context) ?? (() => {}),

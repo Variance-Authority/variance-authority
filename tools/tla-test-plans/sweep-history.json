@@ -1,0 +1,88 @@
+{
+  "model": "tools/tla-test-plans/evidence/SweepHistory.tla",
+  "replays": [
+    "packages/server/src/sweep-history.tla.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted"
+  ],
+  "checks": [
+    {
+      "name": "history counts actual examinations",
+      "config": [
+        "CONSTANT Policy = \"measured\"",
+        "INVARIANT Export"
+      ],
+      "cases": {
+        "file": "packages/server/src/sweep-history.cases.json",
+        "count": 1
+      }
+    },
+    {
+      "name": "count-requests",
+      "config": [
+        "CONSTANT Policy = \"count-requests\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "trust-legacy",
+      "config": [
+        "CONSTANT Policy = \"trust-legacy\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "assume-clean",
+      "config": [
+        "CONSTANT Policy = \"assume-clean\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "clean-reappend",
+      "config": [
+        "CONSTANT Policy = \"clean-reappend\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "cap-rows",
+      "config": [
+        "CONSTANT Policy = \"cap-rows\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "since-first-disagreement",
+      "config": [
+        "CONSTANT Policy = \"since-first-disagreement\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "any-clean-sweep",
+      "config": [
+        "CONSTANT Policy = \"any-clean-sweep\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "cap-disagreement",
+      "config": [
+        "CONSTANT Policy = \"cap-disagreement\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "first-scope-wins",
+      "config": [
+        "CONSTANT Policy = \"first-scope-wins\""
+      ],
+      "violates": "Accounted"
+    }
+  ]
+}

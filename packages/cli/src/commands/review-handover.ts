@@ -1,6 +1,8 @@
 // compass: variance-authority/runtime/attention
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { declaredSuites, heardSplit } from '@variance-authority/sense/test-selection';
+import { declaredSuites } from '@variance-authority/sense/suites';
+import { heardSplit } from '@variance-authority/sense/case-said';
 import type { ParsedReview } from '../review-args.js';
 import { review, type Reach, type Review, type ReviewRegion } from './review.js';
 import { functionOf, overwritten, TOP_LEVEL, unproven, unrecordedSources } from './review-scope.js';
@@ -170,7 +172,7 @@ function byFunction(parts: readonly Part[]): Pointer[] {
   const grouped = new Map<string, Part[]>();
   for (const part of parts) {
     const key = `${part.file}\0${functionOf(part.region)}`;
-    grouped.set(key, [...(grouped.get(key) ?? []), part]);
+    append(grouped, key, part);
   }
   return [...grouped.values()].map((all) => {
     const held = all.filter((part) => !answeredElsewhere(part, all));

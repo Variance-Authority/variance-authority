@@ -1,5 +1,5 @@
-import { testsRan } from '@variance-authority/sense';
-import { keptStrength, type KeptBreak } from '@variance-authority/sense/test-selection';
+import { testsRan } from '@variance-authority/sense/journeys';
+import { keptStrength, type KeptBreak } from '@variance-authority/sense/protection';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { provesRecorded, repository } from './proves-recorded.fixture.js';

@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { EdgeKind } from '@variance-authority/core/relate';
 import type { FileRecord, Tree } from '@variance-authority/mcp/tools';
 import { treeOf } from '@variance-authority/mcp/tools';
-import type { ImportAsked, NameHit, NamesFound } from '@variance-authority/sense';
+import type { ImportAsked, NameHit, NamesFound } from '@variance-authority/sense/names';
 import { readsNames } from './discover-operands.js';
 import { discover } from './discover.js';
 
@@ -58,7 +58,7 @@ const NAMES: ReadonlyMap<string, FileNames> = new Map<string, FileNames>([
  * what is here is how `discover` crosses and says what it answers.
  */
 const index = vi.hoisted(() => ({ unread: [] as string[], names: undefined as unknown as ReadonlyMap<string, FileNames> }));
-vi.mock('@variance-authority/sense', async (original) => ({
+vi.mock('@variance-authority/sense/names', async (original) => ({
   ...(await original<object>()),
   namesFilterOf: (_at: string, imports: readonly ImportAsked[], declares: readonly string[]): NamesFound => {
     const rows = [...index.names];

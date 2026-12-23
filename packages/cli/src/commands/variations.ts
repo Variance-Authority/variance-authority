@@ -6,7 +6,13 @@ import {
 import type { SemanticSnapshot } from '@variance-authority/core/format';
 import type { VariationRecord } from '@variance-authority/report';
 import type { Plan, PlannedSubject } from './collector.js';
-import { NAME_BOUNDARY, nameIndex, structuralParent, type AxisStep, type NameGrammar } from '@variance-authority/sense/test-selection';
+import {
+  NAME_BOUNDARY,
+  nameIndex,
+  structuralParent,
+  type AxisStep,
+  type NameGrammar,
+} from '@variance-authority/sense/case-said';
 
 /**
  * Subjects that are variations of other subjects, and what the variation is.

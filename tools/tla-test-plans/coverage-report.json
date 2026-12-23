@@ -1,0 +1,32 @@
+{
+  "model": "tools/tla-test-plans/evidence/CoverageReport.tla",
+  "replays": [
+    "packages/cli/src/commands/coverage-report.tla.integration.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded"
+  ],
+  "checks": [
+    {
+      "name": "coverage report accounts for its questions",
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANT Accounted", "INVARIANT Export"],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/coverage-report.cases.json",
+        "count": 1
+      }
+    },
+    {
+      "name": "hide-gap",
+      "config": ["CONSTANT Policy = \"hide-gap\"", "INVARIANT Accounted"],
+      "violates": "Accounted"
+    },
+    {
+      "name": "unknown-is-empty",
+      "config": ["CONSTANT Policy = \"unknown-is-empty\""],
+      "violates": "Grounded"
+    }
+  ]
+}

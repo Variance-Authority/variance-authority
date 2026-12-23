@@ -3,8 +3,10 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'nod
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { readTree } from '@variance-authority/mcp/tools';
-import { asOneQuestion } from '@variance-authority/sense';
-import { encodeExecutionIndex, recordOfCases, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { asOneQuestion } from '@variance-authority/sense/help-question';
+import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { recordOfCases } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { readWorkspace } from '../read.js';
 import { searchIndexOf, workspaceGeneration } from '../snapshot.js';
@@ -15,8 +17,8 @@ import { printedFiles, search } from './search.js';
 // compass: variance-authority.report.agent-surface
 
 const reads = vi.hoisted(() => ({ matching: 0, importing: 0, declaring: 0 }));
-vi.mock('@variance-authority/sense', async (actual) => {
-  const sense = await actual<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/names', async (actual) => {
+  const sense = await actual<typeof import('@variance-authority/sense/names')>();
   return {
     ...sense,
     declaredOf: (...args: Parameters<typeof sense.declaredOf>) => { reads.matching += 1; return sense.declaredOf(...args); },

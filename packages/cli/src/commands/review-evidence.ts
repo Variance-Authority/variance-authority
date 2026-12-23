@@ -1,5 +1,5 @@
 // compass: variance-authority/runtime/attention
-import { readCommitRuns } from '@variance-authority/sense/test-selection';
+import { readCommitRuns } from '@variance-authority/sense/commit-runs';
 import type { ParsedReview } from '../review-args.js';
 import { coverage } from './coverage.js';
 import { review, type Review } from './review.js';

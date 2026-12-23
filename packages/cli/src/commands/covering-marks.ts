@@ -11,7 +11,7 @@
  * decides the line and no editor ranks the suites (spec 0063).
  */
 
-import { joinedRecord, stateOf, type RangeState } from '@variance-authority/sense/test-selection';
+import { joinedRecord, stateOf, type RangeState } from '@variance-authority/sense/execution';
 import type { SuiteAnswer } from './covering-suites.js';
 
 /** One run of lines and the state the cases of every suite that ran it add up to. */

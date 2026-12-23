@@ -1,8 +1,7 @@
-# README example
+# One-button visual comparison
 
-This directory is the executable source of the comparison at the top of the
-[repository README](../../README.md), at the smallest scale that still gives
-an answer. One `Button` keeps the same text, role, size, props and DOM structure
+This directory is a [visual review](../../docs/start.md) at the smallest scale
+that still gives an answer. One `Button` keeps the same text, role, size, props and DOM structure
 while its `background-color` changes, and the report names the component and the
 line the change was written at.
 
@@ -71,7 +70,7 @@ The Vitest file re-runs the same comparison and checks the artifacts against it 
 that the semantic comparison finds exactly one paint-only `style-changed` delta,
 that `diff.png` is the diff actually derived from `before.png` and `after.png`,
 that `changedPixels` is the count the comparison finds between them, and that
-the committed report and images are the ones the repository README displays.
+the committed report is the one the comparison produces.
 From the repository root:
 
 ```bash

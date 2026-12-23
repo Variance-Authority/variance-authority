@@ -9,6 +9,7 @@
 // compass: variance-authority.reach.relations
 
 use std::collections::{HashMap, HashSet};
+use std::hash::Hash;
 
 use regex::Regex;
 
@@ -71,19 +72,7 @@ pub(crate) fn signals(read: &Read, workspaces: bool) -> Signals {
 
     // ---------- what it is called ----------
     let raws: Vec<Vec<String>> = (0..n).map(|i| raw(name(i))).collect();
-    let mut first: Vec<(&str, usize)> = Vec::new();
-    for words in &raws {
-        if let Some(word) = words.first() {
-            match first.iter_mut().find(|(seen, _)| *seen == word) {
-                Some(entry) => entry.1 += 1,
-                None => first.push((word, 1)),
-            }
-        }
-    }
-    let house = first.iter().fold(None::<(&str, usize)>, |best, &(word, count)| match best {
-        Some((_, most)) if most >= count => best,
-        _ => Some((word, count)),
-    });
+    let house = commonest(raws.iter().filter_map(|words| words.first().map(String::as_str)));
     let house = house.filter(|&(_, count)| count as f64 > 0.3 * n as f64).map(|(word, _)| word.to_owned());
     let tokens: Vec<Vec<String>> = raws
         .iter()
@@ -189,6 +178,20 @@ pub(crate) fn signals(read: &Read, workspaces: bool) -> Signals {
     Signals { packages, tokens, keys: [place, named, used], wedges, development }
 }
 
+/// The word met most often and how often, the earliest met of a tie.
+fn commonest<Word: Copy + Eq + Hash>(words: impl Iterator<Item = Word>) -> Option<(Word, usize)> {
+    let mut place: HashMap<Word, usize> = HashMap::new();
+    let mut met: Vec<(Word, usize)> = Vec::new();
+    for word in words {
+        let at = *place.entry(word).or_insert(met.len());
+        if at == met.len() {
+            met.push((word, 0));
+        }
+        met[at].1 += 1;
+    }
+    met.into_iter().reduce(|best, next| if next.1 > best.1 { next } else { best })
+}
+
 /// `values` without repeats, in the order first seen.
 fn unique(values: Vec<String>) -> Vec<String> {
     let mut seen: HashSet<String> = HashSet::new();
@@ -197,7 +200,43 @@ fn unique(values: Vec<String>) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{raw, Words};
+    use super::{commonest, raw, Words};
+    use std::cell::Cell;
+    use std::hash::{Hash, Hasher};
+
+    /// A word that counts how often it is compared with another.
+    #[derive(Clone, Copy)]
+    struct Counted<'a>(usize, &'a Cell<usize>);
+
+    impl PartialEq for Counted<'_> {
+        fn eq(&self, other: &Self) -> bool {
+            self.1.set(self.1.get() + 1);
+            self.0 == other.0
+        }
+    }
+
+    impl Eq for Counted<'_> {}
+
+    impl Hash for Counted<'_> {
+        fn hash<H: Hasher>(&self, state: &mut H) {
+            self.0.hash(state);
+        }
+    }
+
+    #[test]
+    fn the_house_word_is_the_commonest_and_the_earliest_of_a_tie() {
+        assert_eq!(commonest(["web", "api", "api", "web", "cli"].into_iter()), Some(("web", 2)));
+        assert_eq!(commonest(["web", "api", "api"].into_iter()), Some(("api", 2)));
+        assert_eq!(commonest(std::iter::empty::<&str>()), None);
+    }
+
+    #[test]
+    fn a_first_word_is_counted_without_reading_the_words_before_it() {
+        let compared = Cell::new(0);
+        // 2,000 packages, each first word met twice.
+        commonest((0..2000).map(|at| Counted(at % 1000, &compared)));
+        assert!(compared.get() < 4 * 2000, "{} comparisons for 2,000 packages", compared.get());
+    }
 
     #[test]
     fn a_name_is_its_words() {

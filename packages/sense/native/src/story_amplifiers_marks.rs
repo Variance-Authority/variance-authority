@@ -11,7 +11,7 @@
 const SQUARE: f64 = 1.5;
 /// How many calls a growing activation needs: the fewest that hold four quarters, and a rank correlation of 0.8 over
 /// eight comes by chance about once in a hundred.
-const GROWING_CALLS: usize = 8;
+pub(crate) const GROWING_CALLS: usize = 8;
 /// The rank correlation a call's ordinal and its visits need, and a call count and a call's median cost across stories:
 /// accumulated state grows steadily, data-driven cost jumps.
 const RANKS: f64 = 0.8;
@@ -25,6 +25,24 @@ const LEAD: f64 = 2.0;
 /// an unproven row pools.
 pub(crate) const SIZES: usize = 3;
 pub(crate) const SPAN: f64 = 4.0;
+
+/// What the reader needs from an edge's clean caller activations. The point
+/// comes from one activation, while any activation can witness growing work.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+pub(crate) struct RunEvidence {
+    pub sampled: Option<(u64, u64)>,
+    pub growing: bool,
+}
+
+impl RunEvidence {
+    pub(crate) fn observe(&mut self, calls: u64, visits: u64, ordered: &[u64]) {
+        let score = |(calls, visits)| (calls > 1, visits, calls);
+        if self.sampled.is_none_or(|prior| score((calls, visits)) > score(prior)) {
+            self.sampled = Some((calls, visits));
+        }
+        self.growing = self.growing || growing(ordered);
+    }
+}
 
 /// Whether the calls of one activation, their inclusive visits `costs` in call order, cost more the later they come.
 pub(crate) fn growing(costs: &[u64]) -> bool {

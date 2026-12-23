@@ -1,0 +1,39 @@
+{
+  "model": "tools/tla-test-plans/evidence/SweepHistoryRead.tla",
+  "replays": [
+    "packages/tribunal/src/sweep-history-read.tla.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted"
+  ],
+  "checks": [
+    {
+      "name": "a history read sees one record version",
+      "config": [
+        "CONSTANT Policy = \"snapshot\"",
+        "INVARIANT Export"
+      ],
+      "cases": {
+        "file": "packages/tribunal/src/sweep-history-read.cases.json",
+        "count": 2
+      }
+    },
+    {
+      "name": "split reads",
+      "config": [
+        "CONSTANT Policy = \"split\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "stale read",
+      "config": [
+        "CONSTANT Policy = \"stale\""
+      ],
+      "violates": "Grounded"
+    }
+  ]
+}

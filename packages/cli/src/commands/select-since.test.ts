@@ -4,14 +4,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
-import {
-  cacheRootFor,
-  mainlineReadRoot,
-  testCoverageFile,
-  writeFetchedMainline,
-  writeTestCoverage,
-  type TestCoverage,
-} from '@variance-authority/sense/test-selection';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
+import { mainlineReadRoot, writeFetchedMainline } from '@variance-authority/sense/mainline';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { indexOutput } from './index-command.js';
 import { suiteJourney } from './resources.js';

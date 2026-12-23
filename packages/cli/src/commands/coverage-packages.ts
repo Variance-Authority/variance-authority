@@ -5,16 +5,16 @@
  * `variance view` colours by.
  */
 
-import type { ScopeCount } from '@variance-authority/sense';
+import type { ScopeCount } from '@variance-authority/sense/source-index';
 import {
   countCoverageByFile,
   coverageByOwner,
   withoutTests,
   type CountedSuite,
   type OwnedFile,
-  type SuiteKind,
   type TestHops,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/coverage-count';
+import type { SuiteKind } from '@variance-authority/sense/suites';
 import { sourceCounted, type EntrySource, type ListedEntries, type MissedEntry } from './coverage-source.js';
 
 /** One directory counted on its own: its own files, and everything they reach. */

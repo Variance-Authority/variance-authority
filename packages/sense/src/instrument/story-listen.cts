@@ -237,6 +237,9 @@ function watchPage(tap: Pick<Tap, 'note' | 'notePage' | 'drainWith'>, global: Re
   });
 }
 
+/** Set to `off`, a story recorded in Node keeps no `dom` and `page` lines. */
+const PAGE_VARIABLE = 'VARIANCE_AUTHORITY_STORY_PAGE';
+
 /**
  * Have `scope`'s announcements, attention, console lines and page changes put
  * on `tap`, and its frameworks name the objects `tap` is handed.
@@ -249,7 +252,9 @@ function listen(tap: Pick<Tap, 'note' | 'notePage' | 'nameIn' | 'drainWith'>, sc
   const global = scope as Realm;
   global[NOTE] = (text: string): void => tap.note(String(text));
   tap.nameIn(scope);
-  watchPage(tap, global);
+  // A run that measures how cost grows turns the page watch off: its reads of
+  // the page can change the cost it measures, as jsdom 26's live child lists do.
+  if (process.env[PAGE_VARIABLE] !== 'off') watchPage(tap, global);
   const printer = global.console as (Console & { [NOTE]?: true }) | undefined;
   if (printer === undefined || printer[NOTE] === true) return;
   Object.defineProperty(printer, NOTE, { value: true });

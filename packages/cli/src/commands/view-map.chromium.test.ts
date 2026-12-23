@@ -63,7 +63,7 @@ beforeAll(async () => {
   atMainline(root);
   writeFileSync(join(root, 'packages/kit/README.md'), 'kit\n');
   barePath = await documentOf(root);
-  recordWorkspace(root);
+  recordWorkspace(root, true);
   await opened(root, { command: 'view', concurrent: true });
   scopedRoot = await mappedWorkspace({
     'packages/lone/package.json': JSON.stringify({ name: '@t/lone', exports: './missing.scss' }),
@@ -140,6 +140,68 @@ describe.runIf(BROWSER_AVAILABLE)('the Map tab in a browser', () => {
     await open('#map');
     await colour('what tests entered');
     expect(await Promise.all(['@t/core', '@t/kit', '@t/app', '@t/lone'].map(bucket))).toEqual(['over 75%', '26–50%', 'no test entered', 'nothing recorded']);
+  });
+
+  it('weights the run evidence by regions or recorded file cost and opens the underlying records', async () => {
+    await open('#map');
+    const evidence = page.getByRole('link', { name: 'Run evidence', exact: true });
+    expect(await evidence.count()).toBe(1);
+    await evidence.click();
+    const tiles = page.getByRole('group', { name: 'Treemap' });
+    const picker = page.getByRole('combobox', { name: 'Measure' });
+    // A resize redraws every tile, so both are measured in one read.
+    const areas = (large: string, small: string) => tiles.evaluate((node, names) => {
+      const [a, b] = names.map((name) => {
+        const box = node.querySelector(`[aria-label^="${name} "]`)?.getBoundingClientRect();
+        return box === undefined ? 0 : box.width * box.height;
+      });
+      return a! / b!;
+    }, [large, small]);
+    await tiles.getByRole('button', { name: /^packages\/ · 4 regions · 50% entered \(2 of 4\)$/u }).waitFor();
+    await picker.selectOption('cost');
+    await tiles.getByRole('button', { name: /^packages\/core\/ · 20 ms$/u }).waitFor();
+    await tiles.getByRole('button', { name: /^packages\/ · 25 ms$/u }).click({ position: { x: 5, y: 5 } });
+    const inexpensive = tiles.getByRole('button', { name: /^packages\/kit\/ · 5 ms$/u });
+    await inexpensive.waitFor();
+    await expect.poll(() => areas('packages/core/', 'packages/kit/')).toBeCloseTo(4, 1);
+    await tiles.evaluate((node) => { node.setAttribute('style', 'width:26px;height:10px'); });
+    await page.waitForFunction(() => Number.parseFloat(document.querySelector<HTMLElement>('.evidence-tile[aria-label*="kit/"]')?.style.width ?? '') < 6);
+    const smallWidth = await inexpensive.evaluate((node) => Number.parseFloat((node as HTMLElement).style.width));
+    expect((await inexpensive.boundingBox())!.width).toBeCloseTo(smallWidth, 1);
+    await tiles.evaluate((node) => node.removeAttribute('style'));
+    await picker.selectOption('coverage');
+    const kit = tiles.getByRole('button', { name: /^packages\/kit\/ · 2 regions · 50%/u });
+    await kit.waitFor();
+    await tiles.getByRole('button', { name: /^packages\/core\/ · 1 region/u }).waitFor();
+    const app = page.locator('.evidence-data .body .row', { hasText: 'app/' });
+    expect(await app.locator('.cell').nth(2).textContent()).toBe('0');
+    await expect.poll(() => areas('packages/kit/', 'packages/core/')).toBeCloseTo(2, 1);
+    await page.locator('.evidence-data').getByRole('link', { name: 'core/', exact: true }).click();
+    await tiles.getByRole('button', { name: /^packages\/core\/src\/ · 1 region/u }).click({ position: { x: 5, y: 5 } });
+    const recorded = page.locator('.evidence-data .body .row');
+    expect(await recorded.filter({ hasText: 'unknown.ts' }).locator('.cell').nth(1).textContent()).toBe('');
+    await page.getByRole('link', { name: 'packages/core/src/index.ts', exact: true }).click();
+    await page.locator('h1.title', { hasText: 'packages/core/src/index.ts' }).waitFor();
+    await page.goBack();
+    await page.getByRole('combobox', { name: 'Measure' }).selectOption('cost');
+    const timed = tiles.getByRole('link', { name: /packages\/core\/src\/index.test.ts.*20 ms/u });
+    await timed.waitFor();
+    const zero = page.locator('.evidence-data .body .row', { hasText: 'zero.test.ts' });
+    const untimed = page.locator('.evidence-data .body .row', { hasText: 'untimed.test.ts' });
+    expect(await zero.locator('.cell').last().textContent()).toBe('0');
+    expect(await untimed.locator('.cell').last().textContent()).toBe('');
+    expect(await page.locator('.evidence-data .hint').textContent()).toContain('no recorded reading');
+    const costFolder = new URL(page.url()).hash;
+    await page.getByRole('link', { name: 'Dependencies', exact: true }).click();
+    await page.getByRole('link', { name: 'Run evidence', exact: true }).click();
+    await timed.waitFor();
+    expect(new URL(page.url()).hash).toBe(costFolder);
+    await picker.selectOption('coverage');
+    await page.evaluate((hash) => (location.hash = hash), costFolder);
+    await timed.click();
+    await page.locator('h1.title', { hasText: 'packages/core/src/index.test.ts' }).waitFor();
+    await page.evaluate(() => (location.hash = '#evidence-folder/coverage%2Fmissing'));
+    await page.getByText('No recorded files in this folder.').waitFor();
   });
 
   it('colours by what the files are for, one package holding several', async () => {

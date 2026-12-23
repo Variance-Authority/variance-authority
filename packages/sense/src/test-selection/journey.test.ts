@@ -12,7 +12,7 @@ import {
   stitchJourneys,
   unsettledScopes,
 } from './journey.js';
-import { selectTestFiles } from './index.js';
+import { selectTestFiles } from './file-readers.js';
 import { INSTRUMENTATION_ID } from '../instrument/index.js';
 import {
   DOLLAR_LINE,
@@ -312,7 +312,7 @@ describe('a head that was not there', () => {
         subjects: stitched.heads.get('api')!,
       });
 
-      const { narrowByExecution } = await import('./index.js');
+      const { narrowByExecution } = await import('./file-readers.js');
       const narrowed = await narrowByExecution(
         parts.where.coverageFile,
         diffAt('currency.js', EURO_LINE),

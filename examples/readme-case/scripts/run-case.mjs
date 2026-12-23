@@ -7,11 +7,11 @@ import { adjudicate, buildDocket, summarizeAdjudication } from '@variance-author
 import { normalize } from '@variance-authority/core/rules';
 import { createHarness } from '@variance-authority/playwright';
 import { comparePngs, diffImage } from '@variance-authority/png';
-import { indexDeclarations } from '@variance-authority/sense';
+import { indexDeclarations } from '@variance-authority/sense/declarations';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_ROOT = join(HERE, '..');
-export const REPOSITORY_ROOT = join(PACKAGE_ROOT, '..', '..');
+const REPOSITORY_ROOT = join(PACKAGE_ROOT, '..', '..');
 export const ARTIFACT_ROOT = join(PACKAGE_ROOT, 'artifacts');
 
 const SOURCE_ROOT = join(PACKAGE_ROOT, 'src');
@@ -39,7 +39,7 @@ async function agentBundle() {
   return output.text;
 }
 
-/** Run the exact comparison whose artifacts appear in the root README. */
+/** Run the exact comparison whose artifacts this example commits. */
 export async function runReadmeCase() {
   const harness = await createHarness({
     url: pathToFileURL(HARNESS_PAGE).href,

@@ -98,7 +98,7 @@ describe('variance grow --function, on what its cases handed', () => {
     const text = [
       'export function charge(count: number, value: string | undefined): string {',
       '  if (count > 0) return \'\';',
-      '  return value ?? \'x\';',
+      '  return value || \'x\';',
       '}',
       '',
       '',
@@ -109,14 +109,14 @@ describe('variance grow --function, on what its cases handed', () => {
     // `value` held a string and a nullish value, two kinds; `count` only numbers, one.
     expect(await values(root)).toMatchObject([{
       params: [
-        { name: 'value', unhanded: [{ class: 'null', tier: 2, line: 3 }] },
+        { name: 'value', unhanded: [{ class: "''", tier: 2, line: 3 }] },
         { name: 'count', unhanded: ['0', 'neg', 'NaN', 'undefined', 'null'].map((kind) => ({ class: kind, tier: 1, line: 2 })) },
       ],
     }]);
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain([
       '    value: handed str ×1, undefined ×1',
-      '      not handed, read as the handed undefined at line 3 (value ?? …): null = fc.constant(null)',
+      '      not handed, read as the handed undefined at line 3 (value as a condition): \'\' = fc.constant(\'\')',
       '    count: handed num ×2',
       '      not handed, sent where no handed value went at line 2 (count > 0): 0 = fc.constant(0); neg = fc.double({ max: -Number.MIN_VALUE, noNaN: true }); '
         + 'NaN = fc.constant(Number.NaN); undefined = fc.constant(undefined); null = fc.constant(null)',
@@ -430,5 +430,16 @@ describe('variance grow --function, on what its cases handed', () => {
 
     const { out } = await grow(root, '--file', CHARGE, '--function', 'charge');
     expect(out).toContain('\n  packages/a/src/charge.ts:1 charge, 1 story\n    guards not read: ');
+  });
+
+  it('names a member read with a fallback that no handed value has, in both answers, and not once an object is handed', async () => {
+    const root = await charged("export function charge(request: Request | string): string {\n  return (request as Request)?.method || 'GET';\n}\n\n\n\n");
+    const row = "not handed, sent where no handed value went at line 2 (request.method || …): a value with .method\n";
+    told.stories = new Map([[CHARGES, ["handed request='/a'"]]]);
+    expect((await grow(root, '--file', CHARGE, '--function', 'charge')).out).toContain(`      ${row}`);
+    expect((await grow(root, '--file', CHARGE)).out).toContain(`    request: ${row}`);
+
+    told.stories = new Map([[CHARGES, ["handed request='/a'"]], [USES, ['handed request=ref1 Request']]]);
+    expect((await grow(root, '--file', CHARGE, '--function', 'charge')).out).not.toContain('a value with');
   });
 });

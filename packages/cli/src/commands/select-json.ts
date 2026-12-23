@@ -12,7 +12,7 @@
 
 // compass: variance-authority.reach
 
-import type { SelectionCause, SelectionReason } from '@variance-authority/sense/test-selection';
+import type { SelectionCause, SelectionReason } from '@variance-authority/sense/narrowing';
 import type { TestSelection } from './select.js';
 
 /** Everything the reading knows, for a caller that is a program. */

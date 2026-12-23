@@ -5,9 +5,7 @@ import type {
   EyesPhase,
   TargetSnapshot,
 } from '@variance-authority/eyes';
-import type {
-  ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import { attribute } from './attribution.js';
 import { caseOf } from './case.js';
 

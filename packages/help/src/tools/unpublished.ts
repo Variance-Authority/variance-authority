@@ -15,7 +15,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Taken, Use } from '@variance-authority/package/help';
-import { importersOf } from '@variance-authority/sense';
+import { importersOf } from '@variance-authority/sense/names';
 
 /** One use the source index resolved, with the specifier its file wrote. */
 export type IndexedUse = Taken & {

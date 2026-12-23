@@ -13,7 +13,7 @@
  */
 
 import type { Relations } from '@variance-authority/core/relate';
-import { wholeEntry } from '@variance-authority/sense/test-selection';
+import { wholeEntry } from '@variance-authority/sense/stands';
 import { OperatorError } from '../exit.js';
 import { fileGraph } from './covering-at.js';
 

@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { vitestSequencer } from './__fixtures__/vitest-sequencer.js';
-import { writeTestCoverage } from './index.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 
 // The order the selecting sequencer gives files and tests under a shuffle. The
 // seed it names, and where, is a file of its own.

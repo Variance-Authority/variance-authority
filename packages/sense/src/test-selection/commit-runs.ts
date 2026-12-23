@@ -43,28 +43,33 @@
 
 // compass: variance-authority.reach
 
-import { readFile, rm } from 'node:fs/promises';
-import { followRowsIn } from './case-cuts.js';
+import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { followRowsIn, standingAt } from './case-cuts.js';
 import { editsBetween } from './region-edit.js';
-import { dropsCasesWithoutAny, layCases, recordedTexts, unansweredOver, type FreshCases } from './case-landing.js';
+import { dropsCasesWithoutAny, layCases, recordedTexts, textsOf, unansweredOver, type FreshCases } from './case-landing.js';
 import { casesRan } from './case-last-run.js';
 import { inputsOf } from './case-readings.js';
 import { casesRecordedOver, recordOfCases, withCaseSections, withoutChecks } from './case-record.js';
-import { commitRunsIn, commitRunsText, storyRunsOver, withoutStoryRuns } from './commit-runs-text.js';
+import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
+import { commitRunsText, storyRunsOver, withoutStoryRuns } from './commit-runs-text.js';
 import { askCoverageFile } from './coverage-file.js';
+import { decodeExecutionTests } from './execution-format.js';
 import { anotherBuilds, layeredOver, recordBytes } from './format-layer.js';
-import type { RunCoverage } from './format.js';
+import { preconditionsAt, type RunCoverage } from './format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
-import type { TestCoverage } from './index.js';
+import type { CoverageTest, TestCoverage } from './coverage.js';
 import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
+import { unlessLeftOut, type HeldTests } from './left-out.js';
 import type { Machine } from './machine.js';
 import { recordOwnCases, recordOwnRun } from './own-layer.js';
-import { recordBase, recordDigest, takeReadFor } from './record-base.js';
+import { recordBase, takeReadFor } from './record-base.js';
+import { recordDigest } from './record-digest.js';
 import { standingAfter } from './standing-after.js';
-import { writeCoverageBytes } from './record-location.js';
+import { writeCoverageBytes } from './record-bytes.js';
 
 /**
  * One commit's runs, as `coverage.runs.json` holds them: what a review reads to
@@ -115,17 +120,13 @@ export interface CommitRuns {
   /** Digest of the snapshot the story run IDs describe. */
   readonly storySnapshot?: string;
   /**
-   * The commit each other test in the snapshot last ran at, each with its test
-   * files in code-unit order. A test a landing lists is not listed. The commits are
-   * in the order their runs landed, earliest first, which is oldest first only
-   * along one line of history: a run may land at a commit older than the last.
+   * The commit each test no landing lists last ran at, its files in code-unit
+   * order. The commits are in the order their runs landed, not oldest first; after
+   * a move onto a newer milestone, the milestone's runs and then the checkout's.
    *
-   * An entry is observed, or `assumed`: a record that could not place those
-   * tests listed them at its own `over`, and a reader says it read them there
-   * on an assumption. Absent when the run that wrote this record could not
-   * place a test and had no start to assume: the record it replaced did not
-   * speak for the snapshot the run was laid over. A reader that falls back, to
-   * `over` or to `commit`, says it did.
+   * An entry is `assumed` when a record could not place its tests and listed
+   * them at its own `over`. Absent when there was no start to assume either:
+   * a reader that falls back, to `over` or to `commit`, says it did.
    */
   readonly standing?: readonly StandingEntry[];
 }
@@ -174,19 +175,13 @@ export interface StandingEntry {
   readonly storyRun?: string;
 }
 
-/** Where the runs recorded into the snapshot at `coverageFile` are listed. */
-export function commitRunsFile(coverageFile: string): string {
-  const stem = coverageFile.endsWith('.bin') ? coverageFile.slice(0, -'.bin'.length) : coverageFile;
-  return `${stem}.runs.json`;
-}
-
 /**
  * What the runs record reads of a snapshot, or of a run laid over one: the
  * probes it was recorded under, the commit it names, and its test files. A
  * {@link TestCoverage} is one.
  */
 export type RecordedTests = Pick<TestCoverage, 'instrumentation' | 'commit'> & {
-  readonly tests: readonly { readonly file: string }[];
+  readonly tests: readonly (Pick<CoverageTest, 'file'> & Partial<Pick<CoverageTest, 'preconditions'>>)[];
 };
 
 /**
@@ -196,6 +191,39 @@ export type RecordedTests = Pick<TestCoverage, 'instrumentation' | 'commit'> & {
  */
 export function laidProbes(current: Pick<TestCoverage, 'instrumentation' | 'modules' | 'tests'>): string | undefined {
   return current.modules.length === 0 && current.tests.every((test) => test.complete) ? undefined : current.instrumentation;
+}
+
+/**
+ * The files and the cases the record at `coverageFile` holds, none where there
+ * is no record, and the preconditions of those `asked` names; the caller holds
+ * its lock.
+ */
+async function heldTests(coverageFile: string, asked: ReadonlyMap<string, unknown>): Promise<HeldTests> {
+  if (!existsSync(coverageFile)) return { files: [], cases: [] };
+  const { index } = casesRecordedOver(coverageFile, ['index']);
+  const files = (await recordedSnapshot(coverageFile, asked))?.tests ?? [];
+  return { files, cases: index === undefined ? [] : decodeExecutionTests(index) };
+}
+
+/**
+ * A run and its cases as they may land on the record at `coverageFile`, each
+ * file `leftOut` names a project for held to {@link unlessLeftOut}. The caller
+ * holds the record's lock and has prepared it: which record a run lands on is
+ * certain only then.
+ */
+export async function heldToLeftOut<Cases extends FreshCases | undefined>(
+  coverageFile: string,
+  current: RunCoverage,
+  cases: Cases,
+  leftOut: ReadonlyMap<string, readonly string[]> | undefined,
+): Promise<{ readonly current: RunCoverage; readonly cases: Cases }> {
+  if (leftOut === undefined || leftOut.size === 0) return { current, cases };
+  const tests = unlessLeftOut(current.tests, leftOut, await heldTests(coverageFile, leftOut));
+  return {
+    // A run that laid no module lands its cases alone and retires no row.
+    current: laidProbes(current) === undefined ? current : { ...current, tests },
+    cases: cases && { ...cases, run: { ...cases.run, tests } },
+  };
 }
 
 /**
@@ -251,7 +279,8 @@ export async function landRun(
   const laid = await laying;
   // The rows of a module this run did not record may have been re-cut to the
   // text on disk; the cases held for it are laid onto the same cut (`case-cuts.ts`).
-  const followed = laid.index === undefined ? laid : followRowsIn(laid, openTestCoverage(coverage), texts, editsBetween(root, cacheRoot, [before?.commit, current.commit]));
+  const standing = takingCases && texts !== undefined ? standingAt(texts, cases.fresh, textsOf(current)) : texts;
+  const followed = laid.index === undefined ? laid : followRowsIn(laid, openTestCoverage(coverage), standing, editsBetween(root, cacheRoot, [before?.commit, current.commit]));
   const bytes = withCaseSections(coverage, { ...followed, base: recordBase(over, current.commit, before?.commit, takeReadFor(coverageFile)), ...(checks === undefined ? {} : { checks }) });
   const held = storyRunsOver(listed, over);
   const storyRun = takingCases && laid.index !== undefined ? current.storyRun : undefined;
@@ -421,44 +450,6 @@ export async function writeCommitRuns(to: string, record: CommitRuns): Promise<v
 }
 
 /**
- * The runs recorded into the snapshot at `coverageFile`, or `undefined` when no
- * run has listed itself: when there is no file at all.
- *
- * A record that is there and cannot be read throws, naming the file, and so
- * does one {@link commitRunsIn} refuses: it says where each test last ran, and a
- * reader that took it for *no record* would place every test at the journal's
- * commit, which can skip a test that should run. Each caller says what the
- * record was for and what to do. A writer need not refuse: {@link heldCommitRuns}
- * lets it write a record that says less, and says so.
- */
-export async function readCommitRuns(coverageFile: string): Promise<CommitRuns | undefined> {
-  const file = commitRunsFile(coverageFile);
-  let text: string;
-  try {
-    text = await readFile(file, 'utf8');
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw new Error(`the runs record at ${file} could not be read: ${error instanceof Error ? error.message : String(error)}`, {
-      cause: error,
-    });
-  }
-  return commitRunsIn(text, `the runs record at ${file}`);
-}
-
-/**
- * The commits a selection reads from the record at `coverageFile`: where it was
- * recorded, where its runs started, and where each test stands. A clone that
- * lacks one cannot diff from it. Undefined when no runs record beside it names
- * where it was recorded.
- */
-export async function namedCommits(coverageFile: string): Promise<readonly string[] | undefined> {
-  const runs = await readCommitRuns(coverageFile);
-  if (runs?.commit === undefined) return undefined;
-  const all = [runs.commit, runs.over, ...(runs.standing ?? []).map((entry) => entry.commit)];
-  return [...new Set(all.filter((commit): commit is string => commit !== undefined))];
-}
-
-/**
  * The record a writer lays its run over: {@link readCommitRuns}, except that a
  * record this cannot read is no record to carry forward. The writer then
  * writes a fresh one, which places no test it did not run, and `warn` is told
@@ -480,13 +471,19 @@ export async function heldCommitRuns(
   }
 }
 
-/** The snapshot at `coverageFile` as the runs record reads it, or `undefined` when there is none to read. */
-export async function recordedSnapshot(coverageFile: string): Promise<RecordedTests | undefined> {
+/**
+ * The snapshot at `coverageFile` as the runs record reads it, or `undefined`
+ * when there is none to read. The files `asked` names carry their preconditions.
+ */
+export async function recordedSnapshot(coverageFile: string, asked?: ReadonlyMap<string, unknown>): Promise<RecordedTests | undefined> {
   try {
     return await askCoverageFile(coverageFile, (coverage) => ({
       instrumentation: coverage.instrumentation,
       ...(coverage.commit === undefined ? {} : { commit: coverage.commit }),
-      tests: Array.from(coverage.testPath.all(), (path) => ({ file: coverage.string(path) })),
+      tests: Array.from(coverage.testPath.all(), (path, test) => {
+        const file = coverage.string(path);
+        return asked?.has(file) === true ? { file, preconditions: preconditionsAt(coverage, (id) => coverage.string(id), test) } : { file };
+      }),
     }));
   } catch {
     return undefined;

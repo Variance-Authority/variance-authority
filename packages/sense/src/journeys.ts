@@ -23,7 +23,7 @@ import type { NativeCasesReached, NativeTestFileEntered, NativeTestGroups } from
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { declaredTsconfig } from './typescript.js';
-import { nearestTestCoverage } from './test-selection/record-location.js';
+import { nearestTestCoverage } from './test-selection/nearest-record.js';
 import { keepsCases } from './test-selection/case-record.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { RecordWithoutCoverage } from './test-selection/format-validation.js';

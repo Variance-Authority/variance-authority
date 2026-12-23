@@ -15,8 +15,11 @@
  * `covering`'s reading, `outermostReachOf`, so the two never disagree.
  */
 
-import { gitRead as git, unheldBy } from '@variance-authority/sense';
-import { unheldLines, type ChangeRead, type Hunk, type LineRange } from '@variance-authority/sense/test-selection';
+import { append } from '@variance-authority/core/append';
+import { gitRead as git } from '@variance-authority/sense/checkout';
+import { unheldBy } from '@variance-authority/sense/branches';
+import { unheldLines } from '@variance-authority/sense/covering';
+import type { ChangeRead, Hunk, LineRange } from '@variance-authority/sense/change';
 import type { Landed, LandedRecord, RecordRegion } from '@variance-authority/help/tools';
 import { OperatorError } from '../exit.js';
 import { outermostReachOf, unrunOf } from './covering-frame.js';
@@ -61,8 +64,8 @@ export function listedOf(read: Pick<Landed, 'regions'>): ChangeRead {
   const lines = new Map<string, { start: number; end: number }[]>();
   const hunks = new Map<string, Hunk[]>();
   for (const { file, start, end } of read.regions) {
-    lines.set(file, [...(lines.get(file) ?? []), { start, end }]);
-    hunks.set(file, [...(hunks.get(file) ?? []), { oldStart: start, oldCount: end - start + 1, newStart: start, newCount: end - start + 1 }]);
+    append(lines, file, { start, end });
+    append(hunks, file, { oldStart: start, oldCount: end - start + 1, newStart: start, newCount: end - start + 1 });
   }
   return { lines, hunks };
 }
@@ -85,7 +88,7 @@ export function regionsOf(answer: Covering, lines: ReadonlyMap<string, readonly 
       continue;
     }
     const inner = file.regions.filter((region) => region.kind !== 'module');
-    const outside = unheldLines(inner, lines.get(file.file) ?? []).length > 0;
+    const outside = unheldLines(inner, lines.get(file.file) ?? []).some((rest) => rest.length > 0);
     const top = inner.length === 0 || !outside ? [] : file.regions.filter((region) => region.kind === 'module');
     const kept = [...outermostReachOf(inner.length === 0 ? file.regions : inner), ...top.map((region) => ({ region, reach: unrunOf(region) ?? ('entered' as const) }))];
     for (const { region, reach } of kept) {

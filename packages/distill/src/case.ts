@@ -1,5 +1,5 @@
 // compass: variance-authority/runtime/attention
-import type { ExecutionIndex } from '@variance-authority/sense/test-selection';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
 
 /** What names one case: its id or whole title, its file's repository-relative path, or both. */
 export interface CaseQuestion {

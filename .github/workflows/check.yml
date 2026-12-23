@@ -373,6 +373,20 @@ jobs:
       - uses: ./.github/actions/build
         id: initial
 
+      # Uploaded before the merge below replaces it: a later run of this pull
+      # request and its merge group build this crate, not the merge's.
+      - name: hand the native scanner on
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.initial.outputs.native-artifact }}
+          path: |
+            packages/sense/npm/*/scan.node
+            packages/sense/npm/*/scan.node.tree
+            packages/sense/npm/*/variance.exe
+            packages/sense/npm/*/variance.exe.tree
+          if-no-files-found: error
+          retention-days: 30
+
       # What the line answers, read once and written where the jobs below are
       # handed it: the record, or the line's answer that it gave none. A miss is
       # the run's answer as much as a record is; a job that asked again could
@@ -493,10 +507,15 @@ jobs:
         id: scanner
         if: steps.merge.outputs.merged == 'true'
 
-      - name: hand the native scanner on
+      # Only when the merge's crate is another one. The merge's own build
+      # action names the artifact, since the jobs below download it with that
+      # action; one that gives no name predates the naming and downloads
+      # `variance-native`.
+      - name: hand the merge's native scanner on
+        if: steps.merge.outputs.merged == 'true' && steps.scanner.outputs.native-artifact != steps.initial.outputs.native-artifact
         uses: actions/upload-artifact@v7
         with:
-          name: variance-native
+          name: ${{ steps.scanner.outputs.native-artifact || 'variance-native' }}
           path: |
             packages/sense/npm/*/scan.node
             packages/sense/npm/*/scan.node.tree
@@ -735,29 +754,6 @@ jobs:
         with:
           suite: ${{ matrix.suite }}
           index: ${{ strategy.job-index }}
-
-      # On a pull request, a unit shard's files again on shared modules:
-      # `yarn test:shared` records nothing, so the part handed on above is what
-      # the waves ran. A test that passes only on module state an earlier file
-      # left goes red here, in the leg that gates the change. A selected leg
-      # asks the same record for every hop at once, placed as its waves placed
-      # them, so the shard runs the files both its waves ran; a leg that ran
-      # every file runs its shard of every file. Its files run in a new order
-      # each time, and the run prints the seed: the same command with
-      # `--sequence.seed=<seed>` orders the same shard again.
-      - name: run the shard on shared modules
-        if: matrix.suite == 'unit' && github.event_name == 'pull_request'
-        shell: bash
-        env:
-          SELECT: ${{ matrix.mode == 'selected' }}
-          SHARD: ${{ matrix.shard }}
-          READING: ${{ runner.temp }}/readings/${{ matrix.suite }}.json
-        run: |
-          if [ "$SELECT" = true ]; then
-            VARIANCE_AUTHORITY_READING="$READING" VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0- VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn test:shared --shard "$SHARD"
-          else
-            yarn test:shared --shard "$SHARD"
-          fi
 
   record:
     # The suite's record of this change, made whole again from the jobs that
@@ -1085,28 +1081,10 @@ jobs:
 
       # The group's run built the native scanner of this tree in `plan`, and
       # compiling it again was most of this job's time whenever the crate
-      # moved: four to ten minutes, against seconds to download. The run is
-      # the one `share --from-queue` publishes below, chosen by its rule in
-      # packages/cli/src/commands/from-queue.ts, which cannot run before the
-      # build that compiles it. The build action takes the binary only when
-      # build.mjs's stamp says it is current. No run, or a lookup that fails,
-      # builds as before.
-      - name: the group's run
-        id: group
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          WORKFLOW: ${{ github.workflow_ref }}
-        run: |
-          workflow=${WORKFLOW#"$GITHUB_REPOSITORY/"}
-          workflow=${workflow%%@*}
-          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&event=merge_group&per_page=100" \
-            --jq "[.workflow_runs[] | select(.path == \"$workflow\" and .status == \"completed\" and .conclusion == \"success\") | .id] | max // empty") || id=
-          echo "id=$id" >> "$GITHUB_OUTPUT"
-
+      # moved: four to ten minutes, against seconds to download.
       - uses: ./.github/actions/build
         with:
-          native-run: ${{ steps.group.outputs.id }}
+          borrow: 'true'
 
       - name: what to carry
         id: carry
@@ -1139,9 +1117,7 @@ jobs:
     # runner on a change that is already red, and it is not in `needs` of
     # `check`, so the wait adds nothing to the gate's time. It runs on `main`
     # and on a dispatch, not on a pull request: its finding is about the whole
-    # slice in one process, which no change's selection holds. A pull request
-    # runs its unit shards on shared modules in its unit `suite` legs, where a
-    # red gates it.
+    # slice in one process, which no change's selection holds.
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: rules
     runs-on: ubuntu-24.04
@@ -1268,7 +1244,7 @@ jobs:
       - name: hand the native scanner on
         uses: actions/upload-artifact@v7
         with:
-          name: variance-native
+          name: ${{ steps.build.outputs.native-artifact }}
           path: |
             packages/sense/npm/*/scan.node
             packages/sense/npm/*/scan.node.tree

@@ -14,16 +14,22 @@ type Region = readonly [name: string, callers: readonly string[], loaded?: boole
 
 /**
  * Spell a case index the way a fold writes one, from cases and the regions
- * they called, and what each case said it arranged where `said` names it.
+ * they called, what each case said it arranged where `said` names it, and
+ * whether it stopped short where `stopped` tells.
  */
 export function index(
   cases: readonly string[],
   modules: Record<string, readonly Region[]>,
   said: (id: string) => Said | undefined = () => undefined,
+  stopped: (id: string) => boolean | undefined = () => undefined,
 ): Buffer {
   const tests = cases.map((id) => {
     const held = said(id);
-    return { id, file: id.split(' > ')[0]!, name: id.split(' > ')[1]!, ...(held === undefined ? {} : { said: held }) };
+    const cut = stopped(id);
+    return {
+      id, file: id.split(' > ')[0]!, name: id.split(' > ')[1]!,
+      ...(held === undefined ? {} : { said: held }), ...(cut === undefined ? {} : { stopped: cut }),
+    };
   });
   const sets = new CrossingSets(tests.length);
   sets.intern([]);

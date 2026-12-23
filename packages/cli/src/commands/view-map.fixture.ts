@@ -3,8 +3,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { prepareCodeMap, updateSourceIndex } from '@variance-authority/sense';
-import { encodeTestCoverage, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { prepareCodeMap } from '@variance-authority/sense/code-map';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { encodeTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 
 const manifest = (name: string, dependencies: readonly string[] = []): string =>
   JSON.stringify({ name, exports: './src/index.ts', dependencies: Object.fromEntries(dependencies.map((taken) => [taken, 'workspace:*'])) });
@@ -91,16 +93,22 @@ const region = (ordinal: number, testFiles: readonly string[]) => ({ ordinal, ki
 const TEST = 'packages/core/src/index.test.ts';
 
 /** A record in which every region of `core` was entered, one of `kit`'s two, none of `app`'s, and `lone` is not named. */
-export function recordWorkspace(root: string): void {
+export function recordWorkspace(root: string, emptyModules = false): void {
   const at = testCoverageFile(root, {});
   mkdirSync(dirname(at), { recursive: true });
   writeFileSync(at, Buffer.from(encodeTestCoverage({
     version: 3,
     instrumentation: 'fixture',
-    tests: [{ file: TEST, duration: 5, complete: true, preconditions: [] }],
+    tests: [
+      { file: TEST, duration: 5, phases: { collect: 15, cases: 5 }, complete: true, preconditions: [] },
+      { file: 'packages/core/src/zero.test.ts', duration: 0, complete: true, preconditions: [] },
+      { file: 'packages/core/src/untimed.test.ts', complete: true, preconditions: [] },
+      { file: 'packages/kit/src/index.test.ts', duration: 5, complete: true, preconditions: [] },
+    ],
     modules: [
       { file: 'packages/app/src/index.ts', sourceDigest: 'a', instrumented: true, blocks: [region(0, [])] },
-      { file: 'packages/core/src/index.ts', sourceDigest: 'c', instrumented: true, blocks: [region(0, [TEST])] },
+      ...(emptyModules ? [{ file: 'packages/core/src/unknown.ts', sourceDigest: 'u', instrumented: false, blocks: [] }] : []),
+      { file: 'packages/core/src/index.ts', sourceDigest: 'c', instrumented: true, blocks: [region(0, [TEST, 'packages/kit/src/index.test.ts'])] },
       { file: 'packages/kit/src/index.ts', sourceDigest: 'k', instrumented: true, blocks: [region(0, [TEST]), region(1, [])] },
     ],
   })));

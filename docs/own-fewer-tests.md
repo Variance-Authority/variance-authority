@@ -72,7 +72,7 @@ wrote it; `--execution <path>`
 names an index recorded somewhere else. A missing index is refused rather than
 answered empty, because an empty list here reads as *no test covers this line* —
 the sentence that gets a test deleted. `coveringTests` and `coveringTestsInFile`
-from `@variance-authority/sense/test-selection` answer the same two questions in
+from `@variance-authority/sense/execution` answer the same two questions in
 process, for an editor or a script that needs the records rather than the text.
 
 An answer that leaves the question open ends with a gap: the question, why it
@@ -609,7 +609,7 @@ npm exec -- variance coverage --session manual=manual.json --served dist
 
 That list is where a missing test is most likely to matter, since somebody
 used the code and nothing checks it. A session never becomes a case, so
-selection is unchanged; the [CLI reference](../packages/cli/README.md) has the
+selection is unchanged; the [CLI reference](cli-reference.md) has the
 formats and the output.
 
 ## Do you need a test?
@@ -660,7 +660,7 @@ Amend a case or add one. Run it on the buggy version and check that the
 assertion fails for the reported reason. Fix the code, rerun the case and
 record the affected suite again. Check that both pass.
 
-For a closer check, [`variance proves`](../packages/cli/README.md#commands)
+For a closer check, [`variance proves`](cli-reference.md#commands)
 can rerun a recording command with individual operators changed under
 Vitest or Jest with `jest-circus`. A `survived` result means the case still
 passed. If the command warns that it could not verify the change ran,

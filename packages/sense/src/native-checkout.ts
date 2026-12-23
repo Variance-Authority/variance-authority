@@ -1,6 +1,6 @@
 /**
  * What the addon reads of a checkout as it holds it, a sparse checkout's
- * left-out files included: files' text, and a workspace's members
+ * left-out files included: files' text, and a workspace's members and what they publish
  * (`read_napi.rs`, `workspace_members_napi.rs`).
  */
 
@@ -18,18 +18,29 @@ export interface NativeWorkspaceMembers {
   readonly refused?: string | null;
 }
 
+/** What one workspace member publishes, as `workspace_offerings.rs` reads its manifest. */
+export interface WorkspacePackage {
+  readonly name: string;
+  /** Its directory, absolute. */
+  readonly dir: string;
+  /** The offered manifest fields it writes, as JSON text. */
+  readonly declared: string;
+  /** Whether it writes any field a package is entered through: `exports`, `main`, `types` or `typings`. */
+  readonly entry: boolean;
+  /** Each subpath opened, and the source behind it, absolute. */
+  readonly entrypoints: readonly { readonly subpath: string; readonly source: string }[];
+  /** What was not read, as its name or its name and a subpath, and why. */
+  readonly unreadable: readonly { readonly what: string; readonly why: string }[];
+}
+
 /** One workspace's checkout, as `workspace_members_napi.rs` holds it. */
 export interface NativeWorkspaceCheckout {
   /** The members, listed and read as the checkout holds them, a sparse checkout's left-out files included. */
   members(): NativeWorkspaceMembers;
   /** Whether the root lists any entry `members` would read; `true` where it refuses the list. */
   declares(): boolean;
-  /** Whether a file is at `path`, absolute under the root, on the disk or left out of it by a sparse checkout. */
-  holds(path: string): boolean;
-  /** The text of the file at `path`, or why a file it holds is not read; `null` where it holds none. */
-  text(path: string): NativeCheckoutText | null;
-  /** The files under `dir` that the glob `pattern` matches, relative to `dir`; throws why a directory cannot be listed. */
-  files(dir: string, pattern: string): string[];
+  /** What the members publish, with the `offered` fields each writes; throws where the member list is refused. */
+  offerings(offered: string[]): WorkspacePackage[];
   /** Every look taken at the disk since the handle opened observing, or since the last call; none where it was not. */
   observed(): CheckoutLook[];
 }

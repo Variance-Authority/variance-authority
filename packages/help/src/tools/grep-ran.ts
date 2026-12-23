@@ -20,7 +20,8 @@
 // compass: variance-authority.report.agent-surface
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { linesThen, passedAt, testsRan, type RanRegion, type TestRan } from '@variance-authority/sense';
+import { linesThen, testsRan, type RanRegion, type TestRan } from '@variance-authority/sense/journeys';
+import { passedAt } from '@variance-authority/sense/recorded';
 import { nextPage, pageAt, paged, type Page, type Spelling } from '@variance-authority/mcp/tools';
 import { byFile } from './format.js';
 import { ofSuite } from './asked-test.js';

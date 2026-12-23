@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { digestOfSha256 } from '@variance-authority/core/format';
 import { describe, expect, it } from 'vitest';
 import { encodeTestCoverage } from '../test-selection/format.js';
-import type { CoverageModule } from '../test-selection/index.js';
+import type { CoverageModule } from '../test-selection/coverage.js';
 
 /** Read from `dist/`: the story format `require`s its neighbours by the names the build gives them. */
 const { regionsOfStory } = (await import('../../dist/story/story-regions.js')) as typeof import('./story-regions.js');

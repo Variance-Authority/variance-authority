@@ -15,7 +15,7 @@ The first that fails is the whole answer.
 
 1. **Node 22.15 or newer.** `@variance-authority/sense` declares that engine.
 2. **`@variance-authority/sense` is installed.** From the repository root,
-   `node -e "import('@variance-authority/sense/test-selection').then(()=>console.log('ok'))"`
+   `node -e "import('@variance-authority/sense/record-location').then(()=>console.log('ok'))"`
    prints `ok`. If it fails, add the package as a devDependency with the
    project's package manager. It has no binary; the commands below come from
    `@variance-authority/cli`, which reads the same recording, and a wrapped
@@ -34,11 +34,11 @@ The first that fails is the whole answer.
 ## Where the recording is, and what refreshes it
 
 It is `coverage.bin` in this checkout's directory under
-`<cache>/test-selection/`, with `<cache>` as `SKILL.md` describes. When the root
+`<cache>/test-selection/`, with `<cache>` as [the cache](commands.md#the-cache) says. When the root
 `variance.config.json` declares `suites`, each suite records its own, at
 `suites/<name>/coverage.bin`. Do not compose the path:
 `readableTestCoverage(root, { suite })` from
-`@variance-authority/sense/test-selection` returns the file a reader opens.
+`@variance-authority/sense/mainline` returns the file a reader opens.
 Leave `suite` out when no suites are declared, or when one is, which it then
 means; with several declared, the call throws without one.
 
@@ -139,6 +139,12 @@ variance reach --since origin/main              # files a diff reaches over impo
   neither. A region of a file under `install.files` was changed whole by a bump,
   with `through` the chain from the bumped package. `incomplete`, when the record keeps one, lists the recorded test
   files not observed whole, which run whatever changed.
+  At the recorded suite's gate, an install change with a source index that
+  could not be refreshed keeps the tests of that recording group eligible and
+  names the reach it could not establish; so does a changed file the record
+  holds no measurement of and no test declares. When `--local` falls back to
+  changed-file importers, a lockfile-only bump can leave affected tests for the
+  gate.
 - **To try `select` before it skips anything**, ask it first in a job that still
   runs the whole suite, keep its `--format json`, and check each failed test
   file against `skip`: a failure in `skip` is a miss, and `widened` set means
@@ -236,6 +242,8 @@ to the file's path, `VARIANCE_AUTHORITY_SINCE` to `BASE_SHA`, and
 `VARIANCE_AUTHORITY_RAN_AT` to `PR_HEAD_SHA`. The shard checks its own HEAD
 and suite against the reading and compares both IDs before admitting files
 from the planner's selection. Use the same clean checkout in every shard.
+A shard also checks that its placement uses the planner's record. When both
+read no record, placement uses file count.
 A tested handoff prices the whole admission decision, so leave
 `VARIANCE_AUTHORITY_BUDGET` unset.
 

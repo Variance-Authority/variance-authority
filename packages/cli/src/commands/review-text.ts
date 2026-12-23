@@ -10,11 +10,12 @@
  * everything else.
  */
 
+import { append } from '@variance-authority/core/append';
 import { reviewCoverageDetails, reviewCoverageSummary } from './review-coverage.js';
 import { formatCoverage } from './coverage-text.js';
 import type { ReviewFormat } from '../review-args.js';
 import { clampComment, COMMENT_CHARACTERS } from './comment-text.js';
-import { functionsIn, motionText } from './covering-motion.js';
+import { functionsIn, motionText } from './covering-motion-text.js';
 import { changeGraph } from './review-graph.js';
 import { changedPackagesMarkdown } from './review-changed-packages.js';
 import { installLines } from './review-install.js';
@@ -314,7 +315,7 @@ function markdownHeader(review: Review, code: (value: string) => string): string
     if ('missed' in reading) continue;
     for (const suite of reading.suites) {
       const commit = suite.base?.commit;
-      if (commit !== undefined) groups.set(commit, [...(groups.get(commit) ?? []), suite.suite ?? 'the record']);
+      if (commit !== undefined) append(groups, commit, suite.suite ?? 'the record');
     }
   }
   const compared = groups.size === 0

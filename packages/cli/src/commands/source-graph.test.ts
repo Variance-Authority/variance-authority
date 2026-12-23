@@ -2,7 +2,7 @@ import { readdirSync, type Dirent } from 'node:fs';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { describe, expect, it, vi } from 'vitest';
 import { EXIT_OPERATOR, OperatorError } from '../exit.js';
 import { relationsFor, sourceFiles } from './source-graph.js';

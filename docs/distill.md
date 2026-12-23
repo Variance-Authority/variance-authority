@@ -13,7 +13,7 @@ that component too; React is not a requirement for the rest of the reading.
 [Test selection](selecting.md) asks the same [execution record](execution-record.md)
 which tests reached a set of changed lines.
 
-[`variance distill`](../packages/cli#distill-find-a-smaller-test-boundary) brings
+[`variance distill`](cli-reference.md#distill-find-a-smaller-test-boundary) brings
 together three kinds of evidence about the same test:
 
 - **Which files loaded.** [Sense](../packages/sense) records the modules whose
@@ -361,9 +361,40 @@ sum, which is why the head says how many of the files were timed.
 
 A test file whose loading took longer than its cases spends most of its time
 before it tests anything, and usually in what it imports. Each one is named, the longest loading first, the line
-before the names sums them, and the next reading says which imports those are.
+before the names sums them, and [the folder's reading of its
+imports](#imports-a-folder-a-suite-or-the-repository-loads-for-nothing) says
+which imports those are.
 Files that load side by side wait on one another's imports, so in a parallel
 run their `collect` times come out close together, as they do above.
+
+### When the cases take the time
+
+Read the shares before the list of files. This is a larger package of this
+repository, `variance distill --from packages/cli`:
+
+```text
+Where the time went, as the runner timed 527 of the 527 test file(s): 1902.2 s.
+  prepare, the worker readying the file: 14.7 s, 1%
+  environment: 2707 ms, 0%
+  setup files: 12.5 s, 1%
+  collect, importing the test file and everything it loads: 351.0 s, 18%
+  cases: 1521.2 s, 80%
+Loading took longer than the cases in 243 test file(s): 154.2 s against 52.6 s.
+  ...
+```
+
+243 files spend longer loading than testing, yet loading is only 20% of the time
+summed over all the files. Removing imports can save at most that 20% of the
+sum. The files run side by side, so the wait for the whole run can change by a
+different share: time the run before and after. Cutting an import can still help
+when you run one of those 243 files on its own. A module a case loads itself,
+with an `import()` inside the test, counts as `cases`.
+
+What is left is the work the cases do.
+[A test's explanation](test-stories.md#explain-a-test-without-recording-a-story)
+shows which of its lines took the time. Where the cases need all the work they
+do, running fewer of them after an edit is what saves time, and that is
+[test selection](selecting.md).
 
 ## Imports a folder, a suite or the repository loads for nothing
 
@@ -376,7 +407,6 @@ gathers what each loaded for nothing under the import that brought it in:
 ```text
 Loaded, and entered by no case of the test file that loaded it: 951 module load(s), 198296 line(s).
   packages/sense/src/test-selection/kept-install.ts imports packages/sense/src/lock/read.ts: 6 module(s) in 6 test file(s), 4476 line(s)
-  packages/sense/src/test-selection/index.ts imports packages/sense/src/test-selection/select.ts: 3 module(s) in 6 test file(s), 4218 line(s)
   ...
   No one import brings these in alone: 103 module(s) in 6 test file(s), 119268 line(s)
 ```
@@ -442,7 +472,7 @@ cases used.
 | --- | --- | --- |
 | CLI | the run recorded in this checkout, or a record you name | `variance distill [--file <path> [--test <name>] \| --test <name> \| --from <dir>] [--suite <name> \| --execution <path>]` |
 | [MCP](agent-questions.md#distill-one-test) | a producer already supplies Eyes and Sense evidence to a connection | `variance_distill {"test":"<id>"}` |
-| [`variance-authority` skill](../packages/cli#ask-the-agent-answers-without-an-agent-protocol) | an agent must turn opportunities into a smaller verified test | install the skill shipped by `@variance-authority/cli` |
+| [`variance-authority` skill](cli-reference.md#ask-the-agent-answers-without-an-agent-protocol) | an agent must turn opportunities into a smaller verified test | install the skill shipped by `@variance-authority/cli` |
 
 The CLI and MCP tool call the same analyzer and text formatter. `--format json`
 exposes the analyzer result for another deterministic consumer. The skill adds

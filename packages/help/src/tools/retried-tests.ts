@@ -13,7 +13,12 @@
 
 import type { Tool } from '@variance-authority/mcp/tools';
 import { movedHeading, movedText, NOTHING_SEPARATES, ONLY_PASSED, ONLY_THREW, regionText, SINGLE, STORY_VARIABLE, unsteadyText, type OutcomeComparison } from '@variance-authority/sense/story';
-import { recordedAttempts, type RanBothWays, type RecordedAttempts, type RetriedCase } from '@variance-authority/sense';
+import {
+  recordedAttempts,
+  type RanBothWays,
+  type RecordedAttempts,
+  type RetriedCase,
+} from '@variance-authority/sense/recorded';
 import { limitOf, shellWord, spellingOf } from '@variance-authority/mcp/tools';
 import { RECORDING } from './format.js';
 import { eachSuite, spent } from './slowest-format.js';

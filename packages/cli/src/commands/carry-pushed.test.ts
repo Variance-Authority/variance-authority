@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, readFile, realpath, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { instrumentationId } from '@variance-authority/sense/instrument';
-import { testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AGAINST, keepPushed, movePushed, takePushed, takenLines } from './carry-pushed.js';
 import { carry, git, pullRequest, runsAt, streams } from './carry-pushed.fixture.js';

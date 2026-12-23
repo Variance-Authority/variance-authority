@@ -1,82 +1,162 @@
 [
   {
-    "collection": false,
-    "edit": "fast",
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "question": {
+      "collection": false,
+      "edit": "fast"
+    },
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": false,
-    "edit": "new",
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "question": {
+      "collection": false,
+      "edit": "new"
+    },
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": false,
-    "edit": "none",
-    "runs": {
-      "edited": false,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "question": {
+      "collection": false,
+      "edit": "none"
+    },
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": false,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": false,
-    "edit": "slow",
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": false,
-      "stranger": false
+    "question": {
+      "collection": false,
+      "edit": "slow"
+    },
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": true,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": false,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": true,
-    "edit": "fast",
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "question": {
+      "collection": true,
+      "edit": "fast"
+    },
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": true,
-    "edit": "new",
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "question": {
+      "collection": true,
+      "edit": "new"
+    },
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": true,
-    "edit": "none",
-    "runs": {
-      "edited": false,
-      "far": false,
-      "near": true,
-      "stranger": false
+    "question": {
+      "collection": true,
+      "edit": "none"
+    },
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": false,
+        "stranger": false
+      },
+      "runs": {
+        "edited": false,
+        "far": false,
+        "near": true,
+        "stranger": false
+      }
     }
   },
   {
-    "collection": true,
-    "edit": "slow",
-    "runs": {
-      "edited": true,
-      "far": false,
-      "near": false,
-      "stranger": false
+    "question": {
+      "collection": true,
+      "edit": "slow"
+    },
+    "answers": {
+      "left": {
+        "edited": false,
+        "far": true,
+        "near": true,
+        "stranger": false
+      },
+      "runs": {
+        "edited": true,
+        "far": false,
+        "near": false,
+        "stranger": false
+      }
     }
   }
 ]

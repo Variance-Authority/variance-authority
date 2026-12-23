@@ -6,17 +6,16 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import {
-  caseIndexOf,
-  decodeExecutionIndex,
-  openSetColumns,
-  rowOf,
-  type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+import { caseIndexOf } from '@variance-authority/sense/cases';
+import { decodeExecutionIndex, type ExecutionIndex } from '@variance-authority/sense/execution';
+import { openSetColumns } from '@variance-authority/sense/record';
+import { rowOf } from '@variance-authority/sense/case-said';
+import type { BrowserType } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 // A case's lines are read by sense's selection, which publishes no reader of
 // them, so this reads them the way it does.
 import { lineAt, linesOf } from '../../../packages/sense/dist/test-selection/case-lines.js';
+import { attemptJourney } from '../../../packages/playwright-test/dist/attempt-journey.js';
 import { unbuilt } from '../../unbuilt.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -93,6 +92,52 @@ describe('the oldest Playwright this project takes', () => {
       stderr: expect.stringContaining('refusing shard 1/2'),
     });
   });
+
+  // Its `clearCookies({ name })` empties the jar and puts back what did not
+  // match, so two at once restore each other's cookie.
+  it.runIf(browser !== undefined)('takes a finished attempt\'s journey off a context, and nothing else', async () => {
+    // The library alone: the test package refuses to load beside the repository's.
+    const { chromium } = createRequire(import.meta.url)(resolve(here, '../node_modules/playwright-core')) as { chromium: BrowserType };
+    const launched = await chromium.launch({ executablePath: browser });
+    try {
+      // A context of this release's own client: no leased one is 1.55's.
+      const context = await launched.newContext();
+      const url = 'http://shop.test';
+      await context.addCookies([{ name: 'session', value: 'signed-in', url }]);
+      const attempt = attemptJourney(async () => ({
+        journey: 'j1',
+        cookies: [{ name: 'journey', value: 'j1', url }, { name: 'return', value: 'home', url }],
+      }), () => {});
+      const names = async () => (await context.cookies()).map(({ name }) => name).sort();
+
+      await attempt.carry(context);
+
+      // What a test reads out is the suite's, traced or not, and two at once.
+      const saved = async () => (await context.storageState()).cookies.map(({ name }) => name);
+      await context.tracing.start({ snapshots: true });
+      expect(await Promise.all([saved(), names(), saved()])).toEqual([['session'], ['session'], ['session']]);
+      expect((await context.request.storageState()).cookies.map(({ name }) => name)).toEqual(['session']);
+
+      // A test that clears its cookies is still the same attempt.
+      let sent = '';
+      await context.route(`${url}/**`, async (route) => {
+        sent = (await route.request().allHeaders())['cookie'] ?? '';
+        await route.fulfill({ body: '' });
+      });
+      const page = await context.newPage();
+      await context.clearCookies({ name: 'basket' });
+      await page.goto(url);
+      expect(sent.split('; ').sort()).toEqual(['journey=j1', 'return=home', 'session=signed-in']);
+
+      // One it did not wait for puts back what it read, which is the suite's.
+      const clearing = context.clearCookies({ name: 'basket' });
+      await attempt.end();
+      await clearing;
+      expect(await names()).toEqual(['session']);
+    } finally {
+      await launched.close();
+    }
+  }, 60_000);
 
   describe.runIf(browser !== undefined)('run over a spec', () => {
     let index: ExecutionIndex;

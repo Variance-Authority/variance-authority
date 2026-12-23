@@ -11,12 +11,8 @@
  */
 
 import { relative, resolve } from 'node:path';
-import {
-  caseSectionsAt,
-  lastCaseRunOf,
-  type ExecutionIndex,
-  type LastCaseRun,
-} from '@variance-authority/sense/test-selection';
+import { caseSectionsAt, lastCaseRunOf, type LastCaseRun } from '@variance-authority/sense/cases';
+import type { ExecutionIndex } from '@variance-authority/sense/execution';
 import { OperatorError } from '../exit.js';
 
 /** Which cases an answer was read from, when it was not the whole suite. */

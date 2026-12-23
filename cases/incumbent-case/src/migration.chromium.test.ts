@@ -16,7 +16,7 @@ import { diffSnapshots } from '@variance-authority/core/compare';
 import { buildDocket } from '@variance-authority/core/judge';
 import { normalize } from '@variance-authority/core/rules';
 import { comparePngs } from '@variance-authority/png';
-import { indexDeclarations } from '@variance-authority/sense';
+import { indexDeclarations } from '@variance-authority/sense/declarations';
 // @ts-expect-error — a plain .mjs script, deliberately not part of the TS build.
 import { stale } from '../scripts/bundle.mjs';
 import { createHarness, type Harness } from '@variance-authority/playwright';

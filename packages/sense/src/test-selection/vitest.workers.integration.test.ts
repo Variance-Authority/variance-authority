@@ -21,7 +21,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { decodeTestCoverage } from './format.js';
-import { selectTestFiles } from './index.js';
+import { selectTestFiles } from './file-readers.js';
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));

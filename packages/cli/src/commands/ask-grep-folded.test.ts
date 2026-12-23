@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { sourceIndexChain, sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexChain, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN } from '../exit.js';
 import { checkout, run } from './ask-packages.fixture.js';
 import { asOlderRelease, OLDER } from './source-index-fixture.js';

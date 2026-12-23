@@ -8,7 +8,7 @@
 
 use napi::bindgen_prelude::{Buffer, Uint32Array};
 use napi_derive::napi;
-use variance_sense_instrument::native::{cut, header, place, Cut};
+use variance_sense_instrument::native::{cut, header, header_for_blocks, place, Cut};
 
 /// One module's instrumentation, as columns: one entry per block, in ordinal order.
 #[napi(object)]
@@ -55,7 +55,7 @@ pub fn instrument_module(source: String, file: String, entries: bool, module: Op
     }
     let mut out = cut(&source, &file, entries)?;
     if let Some(module) = module {
-        out.code.insert_str(out.header_byte, &header(&module, out.blocks.len()));
+        out.code.insert_str(out.header_byte, &header_for_blocks(&module, &out.blocks));
     }
     Some(columns(out))
 }

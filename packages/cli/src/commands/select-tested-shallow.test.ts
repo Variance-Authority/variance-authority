@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CommitChange } from '@variance-authority/sense';
+import type { CommitChange } from '@variance-authority/sense/checkout';
 import { TOTAL, queued, scratch, selected } from './select-tested.fixture.js';
 
 /**
@@ -8,8 +8,8 @@ import { TOTAL, queued, scratch, selected } from './select-tested.fixture.js';
  * oldest commit is out of sight, so nothing is narrowed on what it shows.
  */
 
-vi.mock('@variance-authority/sense', async (original) => {
-  const sense = await original<typeof import('@variance-authority/sense')>();
+vi.mock('@variance-authority/sense/checkout', async (original) => {
+  const sense = await original<typeof import('@variance-authority/sense/checkout')>();
   // A shallow clone's oldest commit reads as having no parent, so git diffs it as the whole tree.
   const cut = (line: readonly CommitChange[]) => line.map((one, index) => (index === line.length - 1 ? { ...one, compared: false } : one));
   return { ...sense, firstParentChangesBetween: (...args: Parameters<typeof sense.firstParentChangesBetween>) => cut(sense.firstParentChangesBetween(...args)) };

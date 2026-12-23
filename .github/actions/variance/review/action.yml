@@ -32,8 +32,10 @@ inputs:
       as `npx jest` or `pnpm exec jest`. Given it, the action restores the
       record of the suite `suite` names and the pull request's last push,
       sets the mainline's record aside, runs the command, reviews, and saves
-      what it ran, so the review compares with the mainline. Needs `suite`. A
-      red exit still reviews and saves, then fails the step with its code.
+      what it ran. Pull requests select from the restored record. Pushes to
+      the mainline run the full suite by default. A pull request runs the full
+      suite by default when selection has no recording to read. Needs `suite`. A red exit still
+      reviews and saves, then fails the step with its code.
       Left empty, the action
       reviews the record a step before it left.
     required: false
@@ -163,8 +165,15 @@ runs:
       name: run the tests
       shell: bash
       env:
+        VARIANCE_COMMAND: ${{ inputs.command }}
         VARIANCE_TEST: ${{ inputs.test }}
+        PUSHED_KEY: ${{ steps.carry.outputs.pushed-key }}
       run: |
+        if [ -n "$PUSHED_KEY" ]; then
+          # shellcheck disable=SC2086
+          $VARIANCE_COMMAND index
+          export VARIANCE_AUTHORITY_SINCE=
+        fi
         status=0
         bash --noprofile --norc -eo pipefail -c "$VARIANCE_TEST" || status=$?
         echo "exit-code=$status" >> "$GITHUB_OUTPUT"

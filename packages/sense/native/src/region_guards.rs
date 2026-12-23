@@ -20,15 +20,16 @@
 //! A value no parameter holds is guarded too, where the guard reads it: a
 //! local the function declares, however often it is written, and a call tested
 //! with no local between, `read() ?? fallback`, by more than a bare condition:
-//! `if (has(v))` and `!has(v)` read a predicate's truth, which the branch taken
-//! already says, where `first(v) || []` hands its value on. The instrument
+//! a predicate, `if (has(v))` or `!has(v)`, is read by its parts in
+//! `region_parts`, where `first(v) || []` hands its value on. The instrument
 //! passes it through the tap there, so a write before the guard changes nothing it is
 //! said with, and the guard carries the key the tap notes it under, its site:
 //! the local's name, or the call's callee's, and the line. A member read of
 //! such a local is a guard of it unless another guard of the function tests
 //! the local; a local whose name a parameter shares, or that holds a path of a
 //! parameter, is none. A local a declaration statement assigns once from a
-//! call, or an `await` of one, and never writes is said with the call.
+//! call, or an `await` of one, and never writes is said with the call. Which
+//! of `undefined` and `null` the file never makes it is `region_possible`'s.
 //!
 //! A parameter is a binding the parameter list makes, however
 //! destructured, as the story tap hands it, by oxc's scope, so a local of the
@@ -49,16 +50,18 @@ use std::collections::{HashMap, HashSet};
 use napi_derive::napi;
 use oxc_ast::ast::*;
 use oxc_ast_visit::Visit;
-use oxc_semantic::Scoping;
+use oxc_semantic::{Scoping, Semantic};
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::symbol::SymbolId;
 use oxc_ast_visit::walk;
 use oxc_syntax::scope::ScopeFlags;
-use variance_sense_instrument::native::{bare, bounded, member_path, noted, parameters, spelled_literal, Block, Kind, Noted, Passes, Sites, Subject, Tests, Unprobed};
+use variance_sense_instrument::native::{bare, bounded, member_path, noted, parameters, path_of, spelled_literal, symbol_of, Block, Kind, Noted, Passes, Sites, Subject, Tests, Unprobed};
 
 use crate::read::Lines;
 use crate::block_owner::innermost_function;
 use crate::region_effects::{addresses, parsed};
+use crate::region_parts::{tested, ParameterTest, Tested};
+use crate::region_possible::Possible;
 
 /// What one function tests its parameters by.
 #[napi(object)]
@@ -69,8 +72,25 @@ pub struct FunctionGuards {
     /// Its parameter bindings, in the order the story tap hands them; none for a generator.
     pub parameters: Vec<String>,
     pub guards: Vec<ParameterGuard>,
+    /// The tests whose members, pattern pieces and steps can be asked for one at a time.
+    pub tests: Vec<ParameterTest>,
+    /// The members it reads of a parameter with a `||` or `??` to stand in for a missing one.
+    pub reads: Vec<MemberRead>,
     /// Whether it is a generator, whose calls the story tap hands nothing of.
     pub generator: bool,
+}
+
+/// A member read of a parameter, or of a path one level below it, that a fallback stands in for: `r.method || 'GET'`.
+#[napi(object)]
+#[derive(Debug, PartialEq, Eq, Clone)]
+pub struct MemberRead {
+    /// What it is read of, as a guard names it: `r`, `ctx.request`.
+    pub name: String,
+    pub member: String,
+    /// `||` or `??`.
+    pub operator: String,
+    /// The read's line, from 1.
+    pub line: u32,
 }
 
 /// One test a function makes of one of its parameters.
@@ -102,6 +122,8 @@ pub struct ParameterGuard {
     /// For a local, where it is declared, as the resolver binds it: `base@3:7`, its name, line and column. One local's
     /// guards share it, and two locals sharing a name do not.
     pub binding: Option<String>,
+    /// For a value no parameter holds, which of `undefined` and `null` the file never makes it; none where it may be either.
+    pub never: Option<Vec<String>>,
 }
 
 /// Each function of `source`, with its parameters and the guards it makes of
@@ -113,11 +135,12 @@ pub fn region_guards(source: String, file: String) -> Option<Vec<FunctionGuards>
 }
 
 pub(crate) fn guards_of(source: &str, file: &str) -> Option<Vec<FunctionGuards>> {
-    parsed(source, file, |blocks, program, semantic, at16| guards(source, blocks, program, semantic.scoping(), at16))
+    parsed(source, file, |blocks, program, semantic, at16| guards(source, blocks, program, semantic, at16))
 }
 
-fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
-    let mut visit = Guards { source, scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), returned: HashMap::new(), found: Vec::new() };
+fn guards<'a>(source: &str, blocks: &[Block], program: &Program<'a>, semantic: &Semantic<'a>, at16: &dyn Fn(u32) -> u32) -> Vec<FunctionGuards> {
+    let scoping = semantic.scoping();
+    let mut visit = Guards { source, scoping, params: HashMap::new(), lists: Vec::new(), generators: Vec::new(), mutated: HashSet::new(), moved: HashSet::new(), rewritten: HashSet::new(), written: HashSet::new(), held: HashMap::new(), defaulted: HashSet::new(), returned: HashMap::new(), found: Vec::new(), reads: Vec::new() };
     Sites::new(&mut visit).visit_program(program);
 
     let mut out: Vec<FunctionGuards> = Vec::new();
@@ -125,7 +148,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
     for (ordinal, address) in addresses(blocks).into_iter().enumerate() {
         if blocks[ordinal].kind == Kind::Function {
             at_ordinal.insert(ordinal, out.len());
-            out.push(FunctionGuards { address, parameters: Vec::new(), guards: Vec::new(), generator: false });
+            out.push(FunctionGuards { address, parameters: Vec::new(), guards: Vec::new(), tests: Vec::new(), reads: Vec::new(), generator: false });
         }
     }
     // A function a comment leaves out has no region: what it binds is not its neighbour's.
@@ -142,30 +165,54 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
         }
     }
     let lines = Lines::new(source);
-    for found in visit.found {
-        let Some((name, bound_at)) = visit.params.get(&found.symbol) else { continue };
-        if scoping.get_resolved_references(found.symbol).any(|reference| reference.is_write()) {
-            continue;
+    let rewritten = |symbol: SymbolId| scoping.get_resolved_references(symbol).any(|reference| reference.is_write());
+    // An element moves when the array is written or reordered; a property, when it or a computed member is written.
+    let moved = |symbol: SymbolId, path: Option<&str>| {
+        path.is_some_and(|path| {
+            visit.written.contains(&(symbol, path.to_owned())) || visit.rewritten.contains(&symbol) || (path.starts_with('[') && visit.moved.contains(&symbol))
+        })
+    };
+    // The function that binds a parameter and what a row calls it, unless the parameter no longer holds what was handed.
+    let placed = |symbol: SymbolId, path: Option<&str>, changed: bool| {
+        let (name, bound_at) = visit.params.get(&symbol)?;
+        if rewritten(symbol) || changed {
+            return None;
         }
-        let changed = match (&found.path, &found.subject) {
-            // An element moves when the array is written or reordered; a property, when it or a computed member is written.
-            (Some(path), _) => {
-                visit.written.contains(&(found.symbol, path.clone()))
-                    || visit.rewritten.contains(&found.symbol)
-                    || (path.starts_with('[') && visit.moved.contains(&found.symbol))
-            }
-            (None, Subject::Length) => visit.mutated.contains(&found.symbol),
-            (None, _) => false,
+        Some((own(*bound_at)?, format!("{name}{}", path.unwrap_or_default())))
+    };
+    // A local with a default holds the path only when it is not `undefined`, so a test of it is not one of the path.
+    let root = |symbol: SymbolId| match visit.held.get(&symbol) {
+        Some((param, path)) => (!visit.defaulted.contains(&(*param, path.clone()))).then(|| (*param, Some(path.clone()))),
+        None => visit.params.contains_key(&symbol).then_some((symbol, None)),
+    };
+    for Tested { symbol, path, mut test } in tested(source, program, semantic, &root) {
+        let Some((at, name)) = placed(symbol, path.as_deref(), moved(symbol, path.as_deref())) else { continue };
+        test.name = name;
+        if !out[at].tests.contains(&test) {
+            out[at].tests.push(test);
+        }
+    }
+    visit.reads.sort_by_key(|read| read.at);
+    for Read { symbol, path, member, operator, at: read_at } in visit.reads {
+        let (symbol, path) = match (root(symbol), path) {
+            (Some((symbol, None)), path) => (symbol, path),
+            (Some(held), None) => held,
+            _ => continue,
         };
-        if changed {
-            continue;
+        let Some((at, name)) = placed(symbol, path.as_deref(), moved(symbol, path.as_deref())) else { continue };
+        let read = MemberRead { name, member, operator: operator.to_owned(), line: lines.at(read_at) };
+        if !out[at].reads.contains(&read) {
+            out[at].reads.push(read);
         }
-        let Some(at) = own(*bound_at) else { continue };
+    }
+    for found in visit.found {
+        let changed = match (&found.path, &found.subject) {
+            (None, Subject::Length) => visit.mutated.contains(&found.symbol),
+            (path, _) => moved(found.symbol, path.as_deref()),
+        };
+        let Some((at, name)) = placed(found.symbol, found.path.as_deref(), changed) else { continue };
         let guard = ParameterGuard {
-            name: match &found.path {
-                Some(path) => format!("{name}{path}"),
-                None => name.clone(),
-            },
+            name,
             subject: found.subject.kind().to_owned(),
             test: found.test.to_owned(),
             operator: found.operator.map(str::to_owned),
@@ -176,6 +223,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
             site: None,
             local: None,
             binding: None,
+            never: None,
         };
         if !out[at].guards.contains(&guard) {
             out[at].guards.push(guard);
@@ -185,11 +233,13 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
     // nothing the guard is said with; which, and under what key, the walk's own `noted` says.
     let mut functions = Functions { scoping, unprobed: &unprobed, out: Vec::new() };
     functions.visit_program(program);
+    let mut possible = Possible::read(program, semantic);
     for read in functions.out {
         let Some(at) = own(read.start) else { continue };
         let returned = read.local.and_then(|symbol| visit.returned.get(&symbol))
             .filter(|_| !read.local.is_some_and(|symbol| scoping.get_resolved_references(symbol).any(|reference| reference.is_write())))
             .map(|(_, _, call)| call.clone());
+        let never = possible.never(&read);
         let guard = ParameterGuard {
             name: match (read.local, read.call) {
                 (Some(symbol), _) => scoping.symbol_name(symbol).to_owned(),
@@ -209,6 +259,7 @@ fn guards(source: &str, blocks: &[Block], program: &Program, scoping: &Scoping, 
                 let declared = scoping.symbol_span(symbol).start;
                 format!("{}@{}:{}", scoping.symbol_name(symbol), lines.at(declared), lines.column(source, declared))
             }),
+            never,
         };
         if !out[at].guards.contains(&guard) {
             out[at].guards.push(guard);
@@ -268,6 +319,15 @@ struct Found {
     at: u32,
 }
 
+/// A member a fallback stands in for, read of a local or parameter, or of its `path`.
+struct Read {
+    symbol: SymbolId,
+    path: Option<String>,
+    member: String,
+    operator: &'static str,
+    at: u32,
+}
+
 struct Guards<'s> {
     source: &'s str,
     scoping: &'s Scoping,
@@ -287,9 +347,12 @@ struct Guards<'s> {
     written: HashSet<(SymbolId, String)>,
     /// Each local never written that is declared to hold a parameter's path.
     held: HashMap<SymbolId, (SymbolId, String)>,
+    /// The paths a destructuring gives a default.
+    defaulted: HashSet<(SymbolId, String)>,
     /// Each local a declaration statement assigns from a call: its name, where it is bound, and the call.
     returned: HashMap<SymbolId, (String, u32, String)>,
     found: Vec<Found>,
+    reads: Vec<Read>,
 }
 
 impl Guards<'_> {
@@ -300,7 +363,7 @@ impl Guards<'_> {
 
     fn symbol(&self, expression: &Expression) -> Option<SymbolId> {
         let Expression::Identifier(it) = bare(expression) else { return None };
-        it.reference_id.get().and_then(|id| self.scoping.get_reference(id).symbol_id())
+        symbol_of(self.scoping, it)
     }
 
     /// A parameter's length ordered against what no literal spells, as `index >= second.length - 1`: [`bounded`].
@@ -359,8 +422,16 @@ impl<'a> Tests<'a> for Guards<'_> {
 
     fn defaults(&mut self, object: &Expression<'a>, path: String, at: u32) {
         if let Some(symbol) = self.param(object) {
+            self.defaulted.insert((symbol, path.clone()));
             let literal = Some("undefined".to_owned());
             self.found.push(Found { symbol, path: Some(path), subject: Subject::Value, test: "compare", operator: Some("==="), literal, spelled: None, at });
+        }
+    }
+
+    fn falls_back(&mut self, object: &Expression<'a>, member: &str, operator: &'static str, at: u32) {
+        let (object, path) = path_of(object).map_or((object, None), |(object, path)| (object, Some(path)));
+        if let Some(symbol) = self.symbol(object) {
+            self.reads.push(Read { symbol, path, member: member.to_owned(), operator, at });
         }
     }
 

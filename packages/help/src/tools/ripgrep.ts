@@ -1,4 +1,4 @@
-import { ripgrepNative } from '@variance-authority/sense';
+import { ripgrepNative } from '@variance-authority/sense/names';
 
 /**
  * ripgrep, over a list of files the caller already chose.

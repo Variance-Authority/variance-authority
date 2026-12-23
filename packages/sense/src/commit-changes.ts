@@ -13,6 +13,8 @@
 // compass: variance-authority.reach
 
 import { gitRead as git } from './git-plain.js';
+import { native } from './addon.js';
+import { whyAbsent } from './test-selection/native-modules.js';
 
 /** One commit on the line, and the paths it touched, from the root of the checkout. */
 export interface CommitChange {
@@ -31,33 +33,16 @@ export interface CommitChanges {
   readonly shallow: boolean;
 }
 
-/** Around a commit's fields: a name holds no control character git would print. */
-const FIELD = '\u0001';
-
-/** A commit's token, whole: a path may hold the character, and only a NUL ends one. */
-const HEADER = new RegExp(`^${FIELD}([0-9a-f]{40,64})${FIELD}([^${FIELD}]*)${FIELD}([0-9a-f ]*)${FIELD}([^${FIELD}]*)${FIELD}$`, 'u');
-
-/** `-z` ends the format and each path with a NUL, and puts a newline before a commit's first path. */
-function commitsIn(log: string): readonly CommitChange[] {
-  const commits: (CommitChange & { readonly files: string[] })[] = [];
-  for (const token of log.split('\0')) {
-    const header = HEADER.exec(token);
-    if (header !== null) {
-      commits.push({ commit: header[1]!, author: header[2]!, subject: header[4]!, compared: header[3] !== '', files: [] });
-    } else if (token !== '') {
-      const { files } = commits.at(-1)!;
-      files.push(files.length === 0 ? token.replace(/^\n/u, '') : token);
-    }
-  }
-  return commits;
-}
-
 /** The commits the revisions name, with paths compared against each first parent. */
 function changesOf(root: string, revisions: readonly string[], paths: readonly string[] = []): readonly CommitChange[] {
-  return commitsIn(git(root, [
-    '--literal-pathspecs', 'log', '-z', '--no-show-signature', '--diff-merges=first-parent', '--no-renames', '--name-only', '--relative',
-    `--format=${FIELD}%H${FIELD}%an${FIELD}%P${FIELD}%s${FIELD}`, ...revisions, '--', ...paths,
-  ]));
+  const read = native()?.commitChanges;
+  if (read === undefined) throw new Error(`reading the commits of a range requires the Sense native addon: ${whyAbsent('commitChanges')}`);
+  return read(root, revisions, paths);
+}
+
+/** Whether the clone at `root` may hold only the end of its history. */
+export function shallow(root: string): boolean {
+  return git(root, ['rev-parse', '--is-shallow-repository']).trim() !== 'false';
 }
 
 /**
@@ -70,7 +55,7 @@ function changesOf(root: string, revisions: readonly string[], paths: readonly s
  */
 export function firstParentChanges(root: string, after: string, line = 'HEAD', paths: readonly string[] = []): CommitChanges {
   const commits = changesOf(root, ['--first-parent', `--since-as-filter=${after}T00:00:00Z`, line], paths);
-  return { commits, shallow: git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'true' };
+  return { commits, shallow: shallow(root) };
 }
 
 /** The commits on `to`'s first-parent line that `from` does not hold, newest first: what landed between the two. */
@@ -78,12 +63,23 @@ export function firstParentChangesBetween(root: string, from: string, to: string
   return changesOf(root, ['--first-parent', `${from}..${to}`]);
 }
 
+/**
+ * For each of `files`, the commits {@link firstParentChangesBetween} lists that
+ * changed it, newest first: one read of the line, however many files are asked.
+ */
+export function commitsTouching(root: string, from: string, to: string, files: readonly string[]): ReadonlyMap<string, readonly Pick<CommitChange, 'commit' | 'subject'>[]> {
+  const read = native()?.commitsTouching;
+  if (read === undefined) throw new Error(`the commits that changed a file require the Sense native addon: ${whyAbsent('commitsTouching')}`);
+  const found = read(root, from, to, files);
+  return new Map(files.map((file, at) => [file, found[at]!]));
+}
+
 /** Paths changed by conventional fix commits at or after the window's UTC date. */
 export function recentFixes(root: string, after: string): { files: string[]; complete: boolean } {
   const fixes = '^fix([(][^)]*[)])?!?:';
   const commits = changesOf(root, [`--since-as-filter=${after}T00:00:00Z`, '--extended-regexp', '--grep=' + fixes, 'HEAD']);
   const subject = new RegExp(fixes, 'u');
-  const complete = git(root, ['rev-parse', '--is-shallow-repository']).trim() === 'false';
+  const complete = !shallow(root);
   const files = commits.filter((commit) => (complete || commit.compared) && subject.test(commit.subject)).flatMap((commit) => commit.files);
   return { files: [...new Set(files)], complete };
 }

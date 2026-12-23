@@ -85,18 +85,19 @@ pub struct Configs {
 }
 
 impl Configs {
+    /// The configs as `view` holds them.
+    pub(crate) fn through(view: Arc<dyn oxc_resolver::FileSystem>) -> Configs {
+        Configs { view: Some(view), ..Configs::default() }
+    }
+
     /// Whether a file is at `path`, as the configs are read: through the
     /// view where there is one, else on the disk.
     pub(crate) fn is_file(&self, path: &Path) -> bool {
-        self.is(path, true)
-    }
-
-    fn is(&self, path: &Path, file: bool) -> bool {
         // The view answers a path as the listing spells it, with no `..` in it.
         let path = &normalize(path);
         match self.view.as_deref() {
-            Some(view) => view.metadata(path).is_ok_and(|meta| if file { meta.is_file() } else { meta.is_dir() }),
-            None => if file { path.is_file() } else { path.is_dir() },
+            Some(view) => view.metadata(path).is_ok_and(|meta| meta.is_file()),
+            None => path.is_file(),
         }
     }
 
@@ -218,24 +219,21 @@ fn extended(directory: &Path, specifier: &str, configs: &Configs) -> Option<Path
         .find_map(|at| config_file(&at.join("node_modules").join(specifier), configs))
 }
 
-/// The order `oxc_resolver` loads an extended config in: the file, a
-/// directory's `tsconfig.json`, then the name with `.json` added, each path
-/// noted in `seen` before it is asked about, unless the view notes it.
+/// The order `tsc` looks an extended config up in: the file, then the name with
+/// `.json` added; and last a directory's `tsconfig.json`, which `oxc_resolver`
+/// takes before the added `.json`. Each path is noted in `seen` before it is
+/// asked about, unless the view notes it.
+///
+/// FIXME: where `base.json` and `base/tsconfig.json` both exist, conditions come
+/// from the first and `oxc_resolver` resolves imports under the second.
 fn config_file(path: &Path, configs: &Configs) -> Option<PathBuf> {
     let note = |at: &Path| if let (Some(seen), None) = (configs.seen.as_deref(), configs.view.as_deref()) { seen.disk(at, Look::Whole) };
-    note(path);
-    if configs.is_file(path) {
-        return Some(path.to_owned());
-    }
-    let chosen = if configs.is(path, false) {
-        path.join("tsconfig.json")
-    } else {
-        let mut named = path.as_os_str().to_owned();
-        named.push(".json");
-        PathBuf::from(named)
-    };
-    note(&chosen);
-    configs.is_file(&chosen).then_some(chosen)
+    let mut named = path.as_os_str().to_owned();
+    named.push(".json");
+    [path.to_owned(), PathBuf::from(named), path.join("tsconfig.json")].into_iter().find(|at| {
+        note(at);
+        configs.is_file(at)
+    })
 }
 
 pub(crate) fn normalize(path: &Path) -> PathBuf {
@@ -300,6 +298,20 @@ mod tests {
         assert_eq!(of("b"), Ok(Some(Vec::new())));
         assert_eq!(of("c"), Ok(Some(vec!["other".to_owned()])));
         assert_eq!(of("d"), Ok(None));
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_base_named_without_json_is_the_file_before_the_directory() {
+        let root = fixture(&[
+            ("tsconfig.json", r#"{ "extends": "./config" }"#),
+            ("config.json", r#"{ "compilerOptions": { "customConditions": ["file"] } }"#),
+            ("config/tsconfig.json", r#"{ "compilerOptions": { "customConditions": ["directory"] } }"#),
+        ]);
+
+        let found = Configs::default().custom_conditions(&root.join("tsconfig.json")).read();
+
+        assert_eq!(found, Ok(Some(vec!["file".to_owned()])));
         let _ = std::fs::remove_dir_all(&root);
     }
 

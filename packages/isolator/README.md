@@ -189,12 +189,14 @@ of its own, which starts from what its file wrote outside tests, as every other
 test does. The isolator is imported after the driver is installed, since it
 registers with the driver as it loads.
 
-The plugin asks Vitest which files are tests, by every project's `include`
-and `includeSource`, and leaves them and the setup files as they are. It leaves
-what the Jest transformer and the loader leave: anything under `node_modules`,
-what `sideEffects` lists, and the `exclude` globs it is handed, relative to
-Vitest's root. Keep `include` off the root config: a project that extends it
-adds its own `include` to the root's, and `isolated` would run every file.
+The plugin asks Vitest which files are tests, by every project's `include` and
+`includeSource`, and leaves them, the setup files and the file `test.runner`
+names as they are. It leaves what the Jest transformer and the loader leave:
+anything under `node_modules`, what `sideEffects` lists, and the `exclude` globs
+it is handed, relative to Vitest's root. A module your own runner imports is
+rewritten like any other: name it in `exclude`. Keep `include` off the root
+config: a project that extends it adds its own `include` to the root's, and
+`isolated` would run every file.
 
 The isolator resets what modules hold, not what the process holds: the working
 directory after `process.chdir`, `process.env` and a global carry into the next

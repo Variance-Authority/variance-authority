@@ -1,5 +1,5 @@
 import { relationsOfFiles } from '@variance-authority/core/relate';
-import type { TestCoverage } from '@variance-authority/sense/test-selection';
+import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it } from 'vitest';
 import { driftWords, reviewDrift, type DriftInput, type DriftRecord } from './review-drift.js';
 

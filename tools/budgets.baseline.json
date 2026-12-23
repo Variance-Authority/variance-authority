@@ -382,7 +382,6 @@
     58
   ],
   "packages/cli/src/commands/again.ts block": [
-    10,
     7,
     6
   ],
@@ -645,8 +644,7 @@
     11
   ],
   "packages/cli/src/commands/run-context.ts docblock": [
-    12,
-    11
+    12
   ],
   "packages/cli/src/commands/run-report.ts docblock": [
     13,
@@ -926,8 +924,7 @@
   ],
   "packages/core/src/attribute/stack.ts docblock": [
     36,
-    17,
-    11
+    17
   ],
   "packages/core/src/attribute/subject-pieces.ts overview": [
     18
@@ -1645,12 +1642,6 @@
   "packages/package/src/help.ts docblock": [
     11
   ],
-  "packages/package/src/manifest.ts block": [
-    14
-  ],
-  "packages/package/src/manifest.ts docblock": [
-    12
-  ],
   "packages/package/src/use.ts overview": [
     23
   ],
@@ -1667,20 +1658,14 @@
     6
   ],
   "packages/playwright-test/src/completed.ts docblock": [
-    17,
     13
   ],
   "packages/playwright-test/src/docket.ts docblock": [
     15
   ],
-  "packages/playwright-test/src/execution.ts block": [
-    10,
-    6,
-    6
-  ],
   "packages/playwright-test/src/fixture.ts block": [
     7,
-    7,
+    6,
     6
   ],
   "packages/playwright-test/src/fixture.ts overview": [
@@ -2304,10 +2289,6 @@
   "packages/sense/scripts/variance-store.mjs overview": [
     19
   ],
-  "packages/sense/src/addon.ts docblock": [
-    12,
-    11
-  ],
   "packages/sense/src/cache.ts docblock": [
     19
   ],
@@ -2325,9 +2306,6 @@
   ],
   "packages/sense/src/help-reading.ts docblock": [
     12
-  ],
-  "packages/sense/src/index.ts overview": [
-    16
   ],
   "packages/sense/src/instrument/index.ts docblock": [
     27,
@@ -2348,9 +2326,6 @@
   ],
   "packages/sense/src/instrument/spliced.ts overview": [
     23
-  ],
-  "packages/sense/src/instrument/story-tap.cts overview": [
-    53
   ],
   "packages/sense/src/journeys-share.measure.ts overview": [
     21
@@ -2450,24 +2425,14 @@
   "packages/sense/src/test-selection/carried-sources.ts docblock": [
     19
   ],
-  "packages/sense/src/test-selection/case-fold.ts docblock": [
-    23
-  ],
   "packages/sense/src/test-selection/case-landing.ts block": [
     6
   ],
   "packages/sense/src/test-selection/case-landing.ts docblock": [
     21
   ],
-  "packages/sense/src/test-selection/case-layer.ts docblock": [
-    12
-  ],
   "packages/sense/src/test-selection/case-lines.ts overview": [
     23
-  ],
-  "packages/sense/src/test-selection/case-motion.ts docblock": [
-    11,
-    11
   ],
   "packages/sense/src/test-selection/case-preconditions.cts overview": [
     26
@@ -2615,9 +2580,6 @@
   "packages/sense/src/test-selection/index-lock.ts block": [
     6
   ],
-  "packages/sense/src/test-selection/index.ts docblock": [
-    18
-  ],
   "packages/sense/src/test-selection/inert.test.ts block": [
     14,
     12,
@@ -2763,9 +2725,6 @@
   "packages/sense/src/test-selection/page-side.integration.test.ts block": [
     6
   ],
-  "packages/sense/src/test-selection/precision.ts overview": [
-    24
-  ],
   "packages/sense/src/test-selection/precondition-source.ts docblock": [
     17
   ],
@@ -2803,14 +2762,6 @@
   ],
   "packages/sense/src/test-selection/record-combine.ts docblock": [
     19
-  ],
-  "packages/sense/src/test-selection/record-location.ts block": [
-    8
-  ],
-  "packages/sense/src/test-selection/record-location.ts docblock": [
-    40,
-    25,
-    11
   ],
   "packages/sense/src/test-selection/recorded-text.ts docblock": [
     11

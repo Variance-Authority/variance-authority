@@ -2,7 +2,7 @@
 
 import { dependenciesOf, idOf, relationsOf, type Relation } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { PackageLayer } from '@variance-authority/sense';
+import type { PackageLayer } from '@variance-authority/sense/code-map';
 import { OperatorError } from '../exit.js';
 
 export interface LayerScope {

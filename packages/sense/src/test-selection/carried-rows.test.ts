@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { crossedBlock } from './carried-rows.js';
-import type { CoverageBlock } from './index.js';
+import type { CoverageBlock } from './coverage.js';
 
 const row: CoverageBlock = {
   ordinal: 1,

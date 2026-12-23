@@ -1,13 +1,17 @@
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { kept, testCoverageFile, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { kept } from '@variance-authority/sense/suites';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { parseArgs } from '../parse.js';
 import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
 import { DEV } from './select-tested.fixture.js';
 import { shardsOutput } from './shards-command.js';
+import * as timing from './suite-times.js';
 
 async function unrecordedQueue() {
   const root = mkdtempSync(join(tmpdir(), 'va-shards-unrecorded-'));
@@ -82,8 +86,33 @@ describe('variance shards', () => {
       expect(kept(selection, ['unrecorded.test.ts'])).toEqual(['unrecorded.test.ts']);
       expect(selection.reading.ground).toBe('no-journal');
       expect(selection.read).toBeUndefined();
+      expect(selection.queue).toBe(true);
     },
   );
+  it.each([false, true])('refuses a queue handoff when the record changes after pricing (had record: %s)', async (held) => {
+    const { root, since, ranAt, hand } = await unrecordedQueue();
+    expect((await updateSourceIndex(root)).refused).toBeUndefined();
+    const publish = (duration: number) => writeTestCoverage(testCoverageFile(root), {
+      version: 3, instrumentation: 'fixture', commit: since,
+      tests: [{ file: 'a.test.ts', complete: true, preconditions: [], duration }], modules: [],
+    });
+    if (held) await publish(40);
+    const suiteTimes = timing.suiteTimes;
+    const replaced = vi.spyOn(timing, 'suiteTimes').mockImplementationOnce(async (request) => {
+      const earlier = await suiteTimes(request);
+      await publish(900);
+      return earlier;
+    });
+
+    try {
+      await expect(shardsOutput({ cwd: root, since, ranAt, hand, format: 'json' }))
+        .rejects.toThrow('placement and selection must read the same record');
+      expect(existsSync(hand)).toBe(false);
+    } finally {
+      replaced.mockRestore();
+    }
+  });
+
   it('refuses an ordinary handoff when the shard asks for a merge queue decision', async () => {
     const root = mkdtempSync(join(tmpdir(), 'va-shards-ordinary-'));
     const hand = join(root, 'reading.json');

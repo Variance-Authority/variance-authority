@@ -13,10 +13,20 @@
 
 import { readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { caseBody, recordedEnds, recordedNames } from '@variance-authority/sense';
+import { caseBody } from '@variance-authority/sense/journeys';
+import { recordedEnds, recordedNames } from '@variance-authority/sense/recorded';
 import {
-  enteredBy, growCallers, growCloses, pinnedRecord, type CaseEnds, type ClaimedCase, type GrowBase, type GrowClaim, type GrowReading, type GrowVerdict,
-} from '@variance-authority/sense/test-selection';
+  enteredBy,
+  growCallers,
+  growCloses,
+  type CaseEnds,
+  type ClaimedCase,
+  type GrowBase,
+  type GrowClaim,
+  type GrowVerdict,
+} from '@variance-authority/sense/grow';
+import { pinnedRecord } from '@variance-authority/sense/mainline';
+import type { GrowReading } from '@variance-authority/sense/grow-area';
 import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
 import { caseRanOver } from './case-ran-over.js';

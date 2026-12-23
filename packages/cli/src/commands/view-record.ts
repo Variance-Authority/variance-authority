@@ -3,17 +3,18 @@
  * `coverage.bin` as tables: what the page `variance view` writes lists.
  *
  * Every row of every table is a row of the record, read when it is drawn, and
- * none is left out. Nothing is computed that the record does not hold, except
- * one relation read both ways: which test files and cases entered a region, and
- * which regions a test file or a case entered.
+ * none is left out. Three things are computed from what the record holds: which
+ * test files and cases entered a region and which regions each entered, how many
+ * regions of a source file any test entered, and what a test file cost.
  */
 
 import { address, type Detail, gathered, listed, once, rowsOf, type Table } from '@variance-authority/report/map';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { columnBytes, NO_BLOB, NO_DURATION, NO_OWNER, openTestCoverage, PHASE_NAMES, RecordWithoutCoverage, sectionsOf, type OpenedSections, type TestCoverageView } from '@variance-authority/sense/record';
+import { columnBytes, costs, NO_BLOB, NO_DURATION, NO_OWNER, openTestCoverage, PHASE_NAMES, RecordWithoutCoverage, sectionsOf, timeBeforeCases, type OpenedSections, type TestCoverageView } from '@variance-authority/sense/record';
 import { kindName, openCases, type Cases } from './view-cases.js';
-import type { MachinesBeside } from '@variance-authority/sense';
+import type { MachinesBeside } from '@variance-authority/sense/recorded';
 import { openParts, type Parts } from './view-parts.js';
+import type { EvidenceRows } from './view-evidence-data.js';
 import { each, entered, enteredCounts, ownerOf, span, unless, yes, type Sets } from './view-rows.js';
 
 /** The coverage half of a record. */
@@ -23,6 +24,7 @@ export interface CoverageTables {
   readonly tests: Table;
   readonly timeline: Table;
   readonly modules: Table;
+  readonly evidence: () => EvidenceRows;
   readonly regions: Table;
   readonly preconditions: Table;
   /** The machines the runs beside the record name, with the test files each ran; absent where none are read at its commit. */
@@ -94,6 +96,7 @@ function coverageTables(view: TestCoverageView, cases: Cases | undefined, ran: M
     members: (set) => view.crossings.members(set),
   };
   const perTest = once(() => enteredCounts(sets, blockSet(), testCount));
+  const cost = once(() => costs(view));
   const duration = (row: number) => unless(durations()?.[row], NO_DURATION);
   const lane = (row: number) => unless(lanes()?.[row], NO_DURATION);
   const phase = (row: number, at: number) => unless(phases()?.[row * PHASE_NAMES.length + at], NO_DURATION);
@@ -105,11 +108,12 @@ function coverageTables(view: TestCoverageView, cases: Cases | undefined, ran: M
   const tests: Table = {
     id: 'tests',
     label: 'Test files',
-    hint: 'each test file the record holds',
+    hint: 'Runner duration is what the runner reported. For Vitest it covers cases and hooks. Prepare readies the worker, environment initializes the test environment, setup runs setup files, and collect loads the file and registers its tests. File cost is the larger of runner duration and the sum of its phases.',
     count: testCount,
     columns: [
       { name: 'test file', at: testPath, link: (row) => address('test', testPath(row)) },
-      { name: 'took', as: 'ms', at: duration },
+      { name: 'runner duration', as: 'ms', at: duration },
+      { name: 'file cost', as: 'ms', at: (row) => cost()(row) },
       ...PHASE_NAMES.map((name, at) => ({ name, as: 'ms' as const, at: (row: number) => phase(row, at) })),
       ...(view.testStart === undefined ? [] : [{ name: 'started', as: 'time' as const, at: start }]),
       ...(view.testLane === undefined ? [] : [{ name: 'worker', at: lane }]),
@@ -127,6 +131,22 @@ function coverageTables(view: TestCoverageView, cases: Cases | undefined, ran: M
     for (const set of new Set(Array.from(span(moduleBlocks()[row]!, moduleBlocks()[row + 1]!), (block) => blockSet()[block]!))) for (const test of sets.members(set)) into.add(test);
     return [...into].sort((a, b) => a - b);
   });
+  const unentered = (row: number) => span(moduleBlocks()[row]!, moduleBlocks()[row + 1]!).filter((block) => sets.count(blockSet()[block]!) === 0).length;
+  const evidence = once((): EvidenceRows => {
+    return {
+      coverage: Array.from({ length: view.modulePath.length }, (_, row) => {
+        const regions = moduleRegions(row);
+        const path = modulePath(row);
+        // A module without regions was read but not instrumented: what ran in it is unknown, not zero.
+        return regions === 0
+          ? { path, weight: undefined }
+          : { path, weight: regions, entered: regions - unentered(row) };
+      }),
+      cost: Array.from({ length: testCount }, (_, row) => ({
+        path: testPath(row), weight: cost()(row), before: timeBeforeCases(phases()?.subarray(row * PHASE_NAMES.length, (row + 1) * PHASE_NAMES.length)),
+      })),
+    };
+  });
   const modules: Table = {
     id: 'modules',
     label: 'Modules',
@@ -135,7 +155,7 @@ function coverageTables(view: TestCoverageView, cases: Cases | undefined, ran: M
     columns: [
       { name: 'module', at: modulePath, link: (row) => address('module', modulePath(row)) },
       { name: 'regions', at: moduleRegions },
-      { name: 'regions no test entered', at: (row) => span(moduleBlocks()[row]!, moduleBlocks()[row + 1]!).filter((block) => sets.count(blockSet()[block]!) === 0).length },
+      { name: 'regions no test entered', at: unentered },
       { name: 'test files', at: (row) => (moduleRegions(row) === 0 ? undefined : moduleTests(row).length) },
       { name: 'instrumented', at: (row) => yes(view.moduleInstrumented.at(row)) },
       { name: 'source', at: (row) => string(view.moduleSource.at(row)) },
@@ -197,7 +217,8 @@ function coverageTables(view: TestCoverageView, cases: Cases | undefined, ran: M
     ...(view.commit === undefined ? {} : { commit: view.commit }),
     instrumentation: view.instrumentation,
     tests,
-    timeline: timeline(testCount, testPath, start, duration, lane, phase),
+    evidence,
+    timeline: timeline(testCount, testPath, start, (row) => cost()(row), lane, phase),
     modules,
     regions,
     preconditions: preconditionTable,
@@ -286,7 +307,8 @@ function timeline(
           const ms = phase(row, at);
           return ms === undefined ? [] : [{ name, ms }];
         });
-        const total = Math.max(timed.reduce((sum, part) => sum + part.ms, 0), cost(row)!, 1);
+        // The cost is never less than the phases summed.
+        const total = Math.max(cost(row)!, 1);
         return {
           left: share(start(row)! - from, whole),
           width: share(cost(row)!, whole),
@@ -295,7 +317,7 @@ function timeline(
         };
       },
     },
-    { name: 'took', as: 'ms', at: cost },
+    { name: 'file cost', as: 'ms', at: cost },
   ];
   return {
     ...rowsOf({ id: 'timeline', label: 'Timeline', hint: '', count, columns }, order, { id: 'timeline', label: 'Timeline', hint: '' }),
@@ -322,7 +344,7 @@ export function machineCounts(on: Readonly<Record<string, string>>, count: numbe
   return [...named, ...(files.has(NONE_NAMED) ? [NONE_NAMED] : [])].map((machine) => [machine, files.get(machine)!] as const);
 }
 
-/** The Overview's table of {@link machineCounts}. */
+/** The Run metadata view's table of {@link machineCounts}. */
 function machinesTable(on: Readonly<Record<string, string>>, count: number, testPath: (row: number) => string): Table {
   const rows = machineCounts(on, count, testPath);
   return listed({ id: 'machines', label: 'Machines', hint: 'the machine each test file ran on, as the runs beside the record name it' }, ['machine', 'test files'], rows);

@@ -3,6 +3,7 @@ import type { StdioOptions } from 'node:child_process';
 import { mkdtemp } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { CACHE_VARIABLE } from '../test-selection/cache-layers.js';
+import { UNCHECKED_VARIABLE } from '../test-selection/unchecked-run.js';
 import type { Stop } from './extreme-policy.js';
 import { servedRun } from './serve-base.js';
 
@@ -54,7 +55,8 @@ export function placedBy(gained: ReadonlyMap<string, number>): Placed {
  * record says is that run's: no break folds into the checkout's record or into
  * another run's. What a run prints goes nowhere: the verdicts are read from
  * the record, and every run passed through would print the runner's whole
- * output again. Every text is served {@link unchecked}, and `placed` reads a
+ * output again. Every text is served {@link unchecked}, and the variable
+ * leaves the files that import it out of ts-jest's check too; `placed` reads a
  * stop the run's record names at the line the checkout holds.
  */
 export function runIn(scratch: string, command: readonly [string, ...string[]], cwd: string, root: string) {
@@ -68,7 +70,7 @@ export function runIn(scratch: string, command: readonly [string, ...string[]], 
       if (one.gained !== undefined) gained.set(relative(root, path).replaceAll('\\', '/'), one.gained);
       return [path, one.text];
     }));
-    const served = await servedRun(texts, new Set(), command, cwd, { env: { ...extra.env, ...extra.cacheEnv?.(cache), [CACHE_VARIABLE]: cache }, ...(extra.preload === undefined ? {} : { preload: extra.preload }), supervision });
+    const served = await servedRun(texts, new Set(), command, cwd, { env: { ...extra.env, ...extra.cacheEnv?.(cache), [CACHE_VARIABLE]: cache, [UNCHECKED_VARIABLE]: '1' }, ...(extra.preload === undefined ? {} : { preload: extra.preload }), supervision });
     return { served, cache, placed: placedBy(gained) };
   };
 }

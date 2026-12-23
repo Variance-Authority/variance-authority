@@ -358,7 +358,7 @@ const LANDED_BEFORE_PUBLISHED = 86_400_000;
  * what came before it.
  */
 export async function keptInOrder(config: Pick<Config, 'share'>, mainline: string, kept: ReadonlySet<string>, opens: number, cwd: string): Promise<readonly string[]> {
-  const { keptBehind } = await import('@variance-authority/sense/test-selection');
+  const { keptBehind } = await import('@variance-authority/sense/mainline');
   return [...keptBehind(cwd, mainlineRef(config, mainline), kept, { firstParent: true, landedAfter: opens - LANDED_BEFORE_PUBLISHED })].reverse();
 }
 

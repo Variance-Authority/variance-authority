@@ -11,10 +11,9 @@
 
 import { realpath } from 'node:fs/promises';
 import { join, relative, sep } from 'node:path';
+import { blocksOfTarget, type ExecutionIndex } from '@variance-authority/sense/execution';
 import {
-  blocksOfTarget,
   editsBetween,
-  keptTexts,
   placeAcross,
   placeInTexts,
   readsTheSnapshot,
@@ -22,14 +21,14 @@ import {
   readTextsAt,
   regionTouched,
   type Edit,
-  type ExecutionIndex,
   type HeldNames,
   type HeldLines,
   type NotHeld,
   type Placement,
   type RanOverEvidence,
-  type TestPlace,
-} from '@variance-authority/sense/test-selection';
+} from '@variance-authority/sense/change';
+import { keptTexts } from '@variance-authority/sense/covering';
+import type { TestPlace } from '@variance-authority/sense/suites';
 
 /**
  * The asked region of the held text, in its lines, each range with the kind of
@@ -87,8 +86,8 @@ export interface EvidenceQuestion {
   readonly repository: string | undefined;
   /** When the runs record's latest run landed, under a snapshot that names no commit. */
   readonly last: string | undefined;
-  /** Whether a line or a function is asked, so the kept texts are read. */
-  readonly region: boolean;
+  /** Whether a region comparison or an unplaced line needs the kept texts. */
+  readonly readKept: boolean;
   /** The question's own placement of its one file. */
   readonly placement: Placement | undefined;
   readonly ranOther: ReadonlyMap<string, readonly string[]> | undefined;
@@ -103,7 +102,7 @@ export interface EvidenceQuestion {
 /**
  * Read what the runs' verdicts need: the committed texts at every commit a run
  * stood at, which asked files those commits lack, git's reason for each it
- * could not read, the kept texts the runs name when a region is asked, and the
+ * could not read, the kept texts the runs name when needed, and the
  * snapshot's placements when a run wrote it — the question's own for one
  * file, else read for each held text.
  *
@@ -153,7 +152,7 @@ export async function evidenceOf(runs: readonly TestPlace[], held: ReadonlyMap<s
     }
   }
   const kept = new Map<string, string>();
-  if (question.region) {
+  if (question.readKept) {
     const keptText = keptTexts(root);
     for (const digest of new Set(placed.flatMap((run) => files.flatMap((file) => run.texts?.[file] ?? [])))) {
       const text = keptText(digest);

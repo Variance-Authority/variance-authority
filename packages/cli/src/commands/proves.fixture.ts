@@ -1,11 +1,17 @@
 import { execFileSync } from 'node:child_process';
+import { once } from 'node:events';
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { instrumentationId } from '@variance-authority/sense/instrument';
-import { encodeAsSetExecutionIndex, landCases, sourceCut, testCoverageFile, withCaseSections, writeTestCoverage } from '@variance-authority/sense/test-selection';
+import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
+import { landCases } from '@variance-authority/sense/landing';
+import { sourceCut, writeTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { withCaseSections } from '@variance-authority/sense/cases';
 import { afterEach, beforeEach, vi } from 'vitest';
 import '../bin.fixture.js';
 
@@ -17,13 +23,15 @@ const cwd = process.cwd();
 const RECORDER = fileURLToPath(new URL('./proves-recorder.fixture.mjs', import.meta.url));
 const requireSense = createRequire(import.meta.url);
 
+/** The entries of `@variance-authority/sense` the recorder lands a run with. */
+const RECORDER_ENTRIES = ['cases', 'coverage', 'execution', 'instrument', 'landing', 'record-location'];
+
 /** Registers the environment each case of `variance proves` runs in: its own cache, and the recorder's build of the packages. */
 export function useProvesEnvironment(): void {
   beforeEach(() => {
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-proves-cache-')));
     // The recorder is a process of its own, and loads the build of the packages this one does.
-    vi.stubEnv('PROVES_SENSE_INSTRUMENT', pathToFileURL(requireSense.resolve('@variance-authority/sense/instrument')).href);
-    vi.stubEnv('PROVES_SENSE_TEST_SELECTION', pathToFileURL(requireSense.resolve('@variance-authority/sense/test-selection')).href);
+    vi.stubEnv('PROVES_SENSE', JSON.stringify(Object.fromEntries(RECORDER_ENTRIES.map((entry) => [entry, pathToFileURL(requireSense.resolve(`@variance-authority/sense/${entry}`)).href]))));
     vi.stubEnv('PROVES_REGIONS', JSON.stringify(Object.fromEntries(Object.entries(ENTERED).map(([file, entered]) => [file, Object.keys(entered)]))));
   });
 
@@ -109,6 +117,16 @@ const ENTERED: Readonly<Record<string, Readonly<Record<string, readonly number[]
   'src/sign.mjs': { 'sign entry': [4, 11], 'sign if#0/then': [4], 'sign if#0/after': [4, 11] },
   'src/total.mjs': { 'total entry': [0, 1] },
 };
+
+/** A port nothing holds, for a server a test or its command starts. */
+export async function freePort(): Promise<number> {
+  const probe = createServer().listen(0);
+  await once(probe, 'listening');
+  const { port } = probe.address() as AddressInfo;
+  probe.close();
+  await once(probe, 'close');
+  return port;
+}
 
 /** Every file under `root` with its text, the record among them; the verdicts `proves` keeps are left out, as what it writes on purpose. */
 export function snapshot(root: string): Record<string, string> {

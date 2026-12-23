@@ -4,7 +4,7 @@ import type { StepClock } from '@variance-authority/core/format';
 import type { Relations } from '@variance-authority/core/relate';
 import type { PngDecoder } from '@variance-authority/png';
 import type { RasterStore, Renderer } from '@variance-authority/raster';
-import type { ExecutionNarrowing } from '@variance-authority/sense/test-selection';
+import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { Config } from '../config.js';
 import type { SubjectBudget } from './budget.js';
 import type { Collector } from './collector.js';
@@ -108,22 +108,22 @@ export interface RunDeps {
   /**
    * What the last run recorded entering, read against this diff.
    *
-   * Injected for the same reason as `scanSource`: it opens a binary snapshot out
-   * of a user cache, and a rule that reads a cache is a rule no test can make
-   * claims about. `undefined` from it is *no journal*, which is the ordinary
-   * answer for a build nobody put probes in — see [`journey.ts`](./journey.ts).
+   * Injected for the same reason as `scanSource`: it reads a user cache.
+   * `undefined` is *no journal*, the ordinary answer for a build nobody put
+   * probes in — see [`journey.ts`](./journey.ts).
    * Handed the file graph when the run scanned one, or when a reading without
    * it left a path under `source.dirs` unread, so a changed file the journal
    * never recorded is answered by the files that import it. A bumped package
    * arrives in `diff` as the files that import it, changed whole, and only the
    * graph can say which those are, so a reading asked about one is always
    * handed a graph. `probes` is the note a record cut under probes this build
-   * does not place carries beside its answer (`probes-gap.ts`).
+   * does not place carries beside its answer (`probes-gap.ts`). `refused` is why
+   * its graph is an older commit's: it keeps what it entered, and rules none out.
    */
   readJourney?(
     diff: string,
     relations?: Relations,
-  ): Promise<(ExecutionNarrowing & { readonly probes?: string }) | undefined>;
+  ): Promise<(ExecutionNarrowing & { readonly probes?: string; readonly refused?: string }) | undefined>;
 
   /**
    * Where this run's subjects parted in the source, read off the same journal.
@@ -164,10 +164,9 @@ export interface RunOptions {
    * today and disagrees with *itself*, which is the same defect one run earlier.
    *
    * It is a mode rather than a default because it doubles the collection cost of
-   * a green run, and a nightly sweep is the shape that pays for itself. The
-   * `alone.limit` budget does not apply to it: an operator who asked for the
-   * sweep asked for the whole suite, and a silently partial answer that looks
-   * complete is the failure this tool exists to refuse.
+   * a green run, and a nightly sweep is the shape that pays for itself. A
+   * positive `alone.limit` caps ordinary investigations. A run refuses
+   * an explicit sweep when `alone.limit: 0` disables second readings.
    */
   readonly flakes?: boolean;
 
@@ -302,6 +301,8 @@ export type Outcome =
   | {
       readonly kind: 'observed';
       readonly record: CliObservationRecord;
+      /** A requested repeatability check reached its answer for this subject. */
+      readonly swept?: true;
       /**
        * Stabilization tricks the collector applied to the page for this subject.
        *

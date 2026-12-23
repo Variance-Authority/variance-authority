@@ -1,7 +1,7 @@
 // compass: variance-authority.reach.crossings
 /**
  * The record as it is stored: every section by name and size, and any one of
- * them as its values. What no other tab names is still shown here.
+ * them as its values. What no other view names is still shown here.
  */
 
 import { address, type Detail, listed, type Table } from '@variance-authority/report/map';

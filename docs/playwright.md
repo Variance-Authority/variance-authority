@@ -49,8 +49,9 @@ variance-authority: selected 4 of 31
 ### Leave out the spec files a change did not reach
 
 The wrap adds the spec files your change did not reach to `testIgnore`, so
-Playwright never loads them. A spec whose test failed, or whose page went to
-another origin, is recorded incomplete and runs next time. [Leave out the specs
+Playwright never loads them. A spec whose test failed, whose page went to
+another origin, or that a `--grep` run reached only in part is recorded
+incomplete and runs next time. [Leave out the specs
 a change did not
 reach](../packages/playwright-test/README.md#leave-out-the-specs-a-change-did-not-reach)
 has the details.
@@ -89,7 +90,7 @@ says which requests are listed.
 
 `variance covering --file src/cart.ts --line 40` names the Playwright tests
 whose pages ran line 40.
-[Covering](../packages/cli/README.md#covering-which-tests-covered-this-line)
+[Covering](cli-reference.md#covering-which-tests-covered-this-line)
 lists every way to ask.
 
 ### Visual review

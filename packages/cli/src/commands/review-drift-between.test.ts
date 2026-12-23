@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { relationsOfFiles } from '@variance-authority/core/relate';
 import { describe, expect, it } from 'vitest';
-import type { BaseEdges } from '@variance-authority/sense/test-selection';
+import type { BaseEdges } from '@variance-authority/sense/mainline';
 import { indexOutput } from './index-command.js';
 import { movedBetweenOf } from './review-drift.js';
 

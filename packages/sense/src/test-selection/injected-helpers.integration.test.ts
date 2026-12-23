@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { decodeTestCoverage } from './format.js';
-import { selectTestFiles } from './index.js';
+import { selectTestFiles } from './file-readers.js';
 
 /**
  * A region the transform writes is not the author's, and is not recorded.

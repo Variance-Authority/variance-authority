@@ -15,7 +15,8 @@ import type { TestCoverageView } from './format-view.js';
 import { bindsOnly } from './inert.js';
 import { testPathOf } from './lookup.js';
 import type { SelectionCause, SelectionReason } from './narrowing.js';
-import { declarationOf, type Precision } from './precision.js';
+import { declarationOf } from './precision.js';
+import type { Precision } from './precision-steps.js';
 import type { Disowned } from './shadowed.js';
 
 /** Charge one recorded block of the module held under `file`, for `reason`. */

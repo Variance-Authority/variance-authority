@@ -1,0 +1,45 @@
+{
+  "model": "tools/tla-test-plans/evidence/ReviewActionSelection.tla",
+  "replays": [
+    "packages/cli/src/commands/review-action-selection.tla.integration.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted Export"
+  ],
+  "checks": [
+    {
+      "name": "selection at the test step",
+      "config": [
+        "CONSTANT Policy = \"contract\""
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/review-action-selection.cases.json",
+        "count": 3
+      }
+    },
+    {
+      "name": "current-action",
+      "config": [
+        "CONSTANT Policy = \"current-action\""
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "flag-only",
+      "config": [
+        "CONSTANT Policy = \"flag-only\""
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "select-on-push",
+      "config": [
+        "CONSTANT Policy = \"select-on-push\""
+      ],
+      "violates": "Grounded"
+    }
+  ]
+}

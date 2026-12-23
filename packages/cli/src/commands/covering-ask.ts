@@ -9,16 +9,13 @@
  * in, so `--cases`, `--where` and `--read` narrow it in one place.
  */
 
-import {
-  coveringChange,
-  coveringTestsInFile,
-  keepsCases,
-  type ExecutionIndex,
-  type ExecutionTest,
-  type LineRange,
-  type RecordOfRows,
-} from '@variance-authority/sense/test-selection';
-import { existedAt, existingAt, testFileEntered } from '@variance-authority/sense';
+import { coveringChange } from '@variance-authority/sense/covering';
+import { coveringTestsInFile, type ExecutionIndex, type ExecutionTest } from '@variance-authority/sense/execution';
+import { keepsCases } from '@variance-authority/sense/cases';
+import type { LineRange } from '@variance-authority/sense/change';
+import type { RecordOfRows } from '@variance-authority/sense/grow-area';
+import { existedAt, existingAt } from '@variance-authority/sense/checkout-path';
+import { testFileEntered } from '@variance-authority/sense/journeys';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt, CoveringQuestion } from '../covering-args.js';
 import { readExecutionFor } from './execution-input.js';
@@ -32,6 +29,7 @@ import { placeRanges, type placementFor, type CoveringRange } from './covering-f
 import { changeSince, stated, stoodOn, withCommits } from './covering-since.js';
 import { coveringAt, countOf, loadersOf } from './covering-at.js';
 import type { AskedLines } from './covering-lines.js';
+import type { RanQuestion } from './covering-ran.js';
 import type { Graph } from './gap-selection.js';
 import type { Covering, StatedChange } from './covering.js';
 
@@ -116,21 +114,33 @@ export async function ask(
   }
 
   const leftOut = leftOutFunctions(request.root, [file], rows).get(file) ?? [];
-  const narrower = await coveringAt(request as CoveringAt, { index, ...(before === undefined ? {} : { before }), module, from, ...(placement === undefined ? {} : { placement }), near, graph, leftOut }, reach, held.lines);
-  if (narrower !== undefined) return { ...narrower, ...unheld };
+  const loaders = loadersOf(before ?? index, file, graph, from);
+  const narrower = await coveringAt(request as CoveringAt, { index, ...(before === undefined ? {} : { before }), module, from, ...(placement === undefined ? {} : { placement }), near, loaders, leftOut }, reach);
+  if (narrower !== undefined) held.lines(narrower.lines);
+  if (narrower?.lines.unplaced.length === 0) return { ...narrower.answer, ...unheld };
 
-  const loaders = await loadersOf(before ?? index, file, graph, from);
+  let loading: Awaited<ReturnType<typeof loaders>>;
+  try {
+    loading = await loaders();
+  } catch (error) {
+    if (narrower === undefined || !(error instanceof OperatorError)) throw error;
+    held.lines({ ...narrower.lines, unread: error.message });
+    return { ...narrower.answer, ...unheld };
+  }
   // Each range is read and stated over the cases before `--where`, then lists only the cases it kept.
-  const found = coveringTestsInFile(before ?? index, file, loaders);
+  const found = coveringTestsInFile(before ?? index, file, loading);
   const listed = before === undefined ? undefined : new Set(index.tests.map((test) => test.id));
   const listing = (ranges: readonly CoveringRange[]): readonly CoveringRange[] => listed === undefined
     ? ranges
     : ranges.map((range) => ({ ...range, tests: range.tests.filter((test) => listed.has(test.id)) }));
+  // An unplaced line can be held by the text a case only loaded.
+  held.entered(listing(found).flatMap((range) => range.tests),
+    before === undefined ? undefined : { index: before, tests: found.flatMap((range) => range.tests) });
+  if (narrower !== undefined) return { ...narrower.answer, ...unheld };
   if (before !== undefined) reach?.(listedIn({ tests: found.flatMap((range) => range.tests).filter(near.keep) }));
-  held.entered(listing(found).flatMap((range) => range.tests));
   if (near.whole) return { file: file, ranges: listing(placeRanges(found, placement, leftOut)), ...frame, from };
   // The narrowing is read inside the fold, so a range boundary still marks where the claim changes.
-  const narrowed = coveringTestsInFile(before ?? index, file, { ...loaders, keep: near.keep });
+  const narrowed = coveringTestsInFile(before ?? index, file, { ...loading, keep: near.keep });
   return {
     file: file,
     ranges: listing(placeRanges(narrowed, placement, leftOut)),
@@ -196,7 +206,7 @@ export interface AskedText {
   /** Handed the lines a question about a line, a run of lines or a function asks, as the case index reads them. */
   readonly lines: (asked: AskedLines) => void;
   /** Handed the cases that entered the file, as `--where` kept them, when the answer folded the whole file to read them. */
-  readonly entered: (tests: readonly ExecutionTest[]) => void;
+  readonly entered: (tests: readonly ExecutionTest[], unfiltered?: RanQuestion['unfiltered']) => void;
 }
 
 /** {@link readIndex}, every case the record holds, and under `--where` the index before it narrowed the cases. */

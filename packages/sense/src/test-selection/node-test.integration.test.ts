@@ -7,7 +7,9 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { decodeExecutionIndex } from './execution-format.js';
 import { INSTRUMENTATION_ID } from '../instrument/identity.js';
-import { coveringTests, narrowByExecution, selectTestFiles, writeTestCoverage } from './index.js';
+import { coveringTests } from './reverse.js';
+import { narrowByExecution, selectTestFiles } from './file-readers.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 import { recordedTimes } from '../recorded-durations.js';
 
 const execute = promisify(execFile);

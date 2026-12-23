@@ -8,13 +8,13 @@ import type { RecordedAttempt } from './test-selection/attempts-record.js';
 import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
 import { encodeReadings } from './test-selection/__fixtures__/readings.js';
 import { withCaseSections } from './test-selection/case-record.js';
-import { commitRunsFile } from './test-selection/commit-runs.js';
+import { commitRunsFile } from './test-selection/commit-runs-read.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { encodeExecutionIndex } from './test-selection/execution-format.js';
 import { encodeAsSetExecutionIndex } from './test-selection/execution-set-format.js';
 import { encodeTestCoverage } from './test-selection/format.js';
 import { testCoverageFile } from './test-selection/record-location.js';
-import type { ExecutionIndex } from './test-selection/index.js';
+import type { ExecutionIndex } from './test-selection/reverse.js';
 
 /**
  * The reading `variance ask retried-tests` is made of: the cases a recorded

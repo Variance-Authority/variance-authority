@@ -73,14 +73,11 @@ what order; the arms taken inside a declaration and how many times are carried
 on its step, the arms it never went into are carried once for the route, and
 the order of every visit inside it stays on the tape. A package
 is the one its manifest says, never one computed from how the code is called. Steps are numbered and the number is the only join between
-parts of a route: a visit is not a call, a function that returns leaves no
-mark, so no step is drawn as another's parent. `--amplifiers` alone reads
-calls, and says it infers them: only a function's entry is a call, and its
-caller is the function below it on a stack the tape does not hold, kept only
-while the story comes back to that function, or to a callback written in it
-before its caller goes on, so a call made last thing is
-charged to the caller below, and a function nothing instrumented called is the
-runner's.
+parts of a route. A visit stays on the tape and a recorded return sits beside
+it. The route draws no step as another's parent. `--amplifiers` reads calls
+from function entries and uses the matching returns to keep their callers on
+the stack. Where a return cannot be matched, later body visits help place the
+end of the call. A function nothing instrumented called belongs to the runner.
 
 What a **story** could not keep is said, not dropped: visits past its limit,
 another case's work that ran inside this one, a case that threw. A module whose
@@ -88,10 +85,18 @@ regions the record does not hold at the text the story visited stays on the
 route as its file and is named as unresolved; it is never matched to a region
 by guess.
 
+The Node tap also counts regions and completed synchronous calls while it
+records a case. Those counts carry the same module ids and region ordinals
+as the route. The detectors can use them beyond a full tape. A suspension or
+an ambiguous recursive unwind leaves the call evidence unavailable from the
+tap. The route and its clock still have their own limit.
+
 ## Implementation coordinates
 
 - `packages/sense/src/instrument/story-tap.cts` — the root that stands in front
   of the engine, tapes every hit and forwards it
+- `packages/sense/src/instrument/story-evidence.cts` — the counts of regions and
+  completed calls the Node tap took while it recorded the route
 - `packages/sense/src/instrument/story-listen.cts` — what a realm announces and
   prints, put on its tap as notes
 - `packages/react/src/story-suspense.ts` — the watch that tells the story each

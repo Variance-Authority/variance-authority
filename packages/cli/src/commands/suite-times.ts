@@ -10,8 +10,9 @@
  * the primary checkout's record would stand in for it.
  */
 
-import { gitReading, recordedTimes } from '@variance-authority/sense';
-import type { SuiteTimes } from '@variance-authority/sense/test-selection';
+import { gitReading } from '@variance-authority/sense/checkout';
+import { recordedTimes } from '@variance-authority/sense/recorded';
+import type { SuiteTimes } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
 import { mainlineMissed } from './mainline-base.js';
 import { mainlineFork } from './select-local.js';

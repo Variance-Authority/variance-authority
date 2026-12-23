@@ -21,11 +21,13 @@ pub(super) struct Scope {
     pub(super) anonymous: bool,
     /// The region a function's own `return` and `throw` hand their value back under: `walk_capture.rs`' `result`.
     pub(super) result: Option<u32>,
+    /// Whether a `return` here can be followed by execution in this call, such as a `finally` or iterator cleanup.
+    pub(super) unrecorded: bool,
 }
 
 impl Scope {
     pub(super) fn new(name: String) -> Self {
-        Self { names: Names::new(name), anonymous: false, result: None }
+        Self { names: Names::new(name), anonymous: false, result: None, unrecorded: false }
     }
 }
 
@@ -40,7 +42,7 @@ impl Walker<'_> {
     pub(super) fn named(&mut self, own: Option<String>) {
         let anonymous = own.is_none();
         let names = self.scope().names.opened(own);
-        self.scopes.push(Scope { names, anonymous, result: None });
+        self.scopes.push(Scope { names, anonymous, result: None, unrecorded: false });
     }
 
     /// Keep the name a declaration binds a function or arrow to, for that function's entry: `reached`.

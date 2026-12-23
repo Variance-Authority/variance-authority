@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { OwnedFile } from '@variance-authority/sense/test-selection';
+import type { OwnedFile } from '@variance-authority/sense/coverage-count';
 import { ownershipLines, ownershipMarkdown } from './coverage-owner-text.js';
 import type { CoverageSource } from './coverage-source.js';
 

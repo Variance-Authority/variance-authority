@@ -171,6 +171,7 @@ class Carried implements Channel {
   }
 
   on(event: string, listener: (params: any) => void): void {
+    // A new list, so one added while `receive` calls the others waits for the next event.
     this.#listeners.set(event, [...(this.#listeners.get(event) ?? []), listener]);
   }
 

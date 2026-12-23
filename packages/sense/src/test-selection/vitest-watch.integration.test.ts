@@ -7,8 +7,8 @@ import { promisify } from 'node:util';
 import { afterEach, expect, it } from 'vitest';
 import { decodeTestCoverage } from './format.js';
 import { storyDirectory } from '../story/directory.js';
-import { recordDigest } from './record-base.js';
-import { readCommitRuns } from './commit-runs.js';
+import { recordDigest } from './record-digest.js';
+import { readCommitRuns } from './commit-runs-read.js';
 import { storyRunsOver } from './commit-runs-text.js';
 import { testPlaces } from './test-places.js';
 

@@ -1,10 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/TestGrowth.tla",
   "replays": [
-    {
-      "file": "packages/cli/src/commands/test-growth.integration.test.ts",
-      "suite": "integration"
-    }
+    "packages/cli/src/commands/test-growth.tla.integration.test.ts"
   ],
   "config": [
     "INIT Init",
@@ -17,8 +14,8 @@
       "name": "recorded test growth",
       "config": [
         "CONSTANT Policy = \"contract\"",
-        "PROPERTY RefinesEvidence",
-        "INVARIANT Export"
+        "INVARIANT Export",
+        "INVARIANT Accounted"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/test-growth.cases.json",
@@ -38,6 +35,22 @@
         "CONSTANT Policy = \"borrow-reach\""
       ],
       "violates": "Grounded"
+    },
+    {
+      "name": "empty-answer",
+      "config": [
+        "CONSTANT Policy = \"empty-answer\"",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "omit-probes",
+      "config": [
+        "CONSTANT Policy = \"omit-probes\"",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
     }
   ]
 }

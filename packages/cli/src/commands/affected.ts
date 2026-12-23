@@ -3,8 +3,8 @@ import {
   type SourceIndex,
 } from '@variance-authority/core/attribute';
 import { type BeforeReach, type Relations, within } from '@variance-authority/core/relate';
-import { indexDeclarations } from '@variance-authority/sense';
-import { ignoredBy } from '@variance-authority/sense/test-selection';
+import { indexDeclarations } from '@variance-authority/sense/declarations';
+import { ignoredBy } from '@variance-authority/sense/narrowing';
 import type { InstallDiff } from './installed.js';
 import { affectedComponents, ignoredSaid, refused, type MovedExports } from './reach.js';
 import { listed, many } from './prose-counts.js';

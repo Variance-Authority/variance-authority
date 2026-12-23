@@ -2,15 +2,16 @@
 /**
  * The fine breaks of one function's own code: each condition negated, each
  * comparison, equality and logical operator swapped, each numeric literal
- * bumped, each call statement removed, and each object property or spread
- * removed, alone. Each is made behind a switch, so one run repeats a case once
- * per break, and with every switch off the code is the code as written.
+ * bumped, each call statement removed, and each property, entry or spread of
+ * an object or array literal removed, alone. Each is made behind a switch, so
+ * one run repeats a case once per break, and with every switch off the code is
+ * the code as written.
  */
 
 import { around, functionAt, parseRead, type Insertion } from './break-text.js';
 
 /** One way an expression of a function's own code is broken. */
-export type FineOperator = 'negated' | 'swapped' | 'bumped' | 'callRemoved' | 'propertyRemoved';
+export type FineOperator = 'negated' | 'swapped' | 'bumped' | 'callRemoved' | 'propertyRemoved' | 'entryRemoved';
 
 /** One fine break: where its change stands, what it changes, and the text its switch inserts, or why its switch cannot go in. */
 export interface FineSite {
@@ -76,6 +77,17 @@ export function fineSites(path: string, source: string, block: Span, functions: 
   ) => {
     sites.push({ kind: 'fine', operator, ...place(at), change, start: node.start, end: node.end, switched: insert, ...(replacement === undefined ? {} : { replacement }) });
   };
+  // Take `node` out of the literal it stands in, `empty` when nothing is in it: spread there behind its switch, it adds nothing.
+  const remove = (operator: FineOperator, node: Node, empty: '{}' | '[]') => {
+    const said = (kind: string, { start, end }: Node) => `${kind}${short(source.slice(start, end))}\` removed`;
+    if (node.type === 'SpreadElement') {
+      const argument = node.argument as Node;
+      add(operator, node.start, said('spread `...', argument), node, (on) => around(argument.start, argument.end, `((${on}) ? ${empty} : `, ')'));
+      return;
+    }
+    add(operator, node.start, node.type === 'Property' ? said('property `', node.key as Node) : said('entry `', node), node, (on) =>
+      around(node.start, node.end, `...((${on}) ? ${empty} : ${empty[0]}`, `${empty[1]})`));
+  };
   const visit = (node: unknown, parent?: Node): void => {
     if (node === null || typeof node !== 'object') return;
     if (Array.isArray(node)) {
@@ -85,7 +97,7 @@ export function fineSites(path: string, source: string, block: Span, functions: 
     const each = node as Node;
     if (typeof each.type !== 'string') return;
     if ('params' in each && own(each)) return;
-    if (TYPED.has(each.type)) return visit(each.expression, each);
+    if (TYPED.has(each.type) || each.type === 'ParenthesizedExpression') return visit(each.expression, parent);
     if (each.type.startsWith('TS')) return;
     sited(each, parent);
     for (const [key, value] of Object.entries(each)) {
@@ -143,18 +155,22 @@ export function fineSites(path: string, source: string, block: Span, functions: 
     if (node.type === 'ExpressionStatement' && called(node.expression as Node)) {
       add('callRemoved', node.start, 'call removed', node, (on) => around(node.start, node.end, `{if (!(${on})) {`, '}}'));
     }
-    if (parent?.type === 'ObjectExpression' && node.type === 'Property' && node.kind === 'init' && !node.method && !(named(node.key as Node) === '__proto__' && !node.computed && !node.shorthand)) {
-      add('propertyRemoved', node.start, `property \`${short(source.slice((node.key as Node).start, (node.key as Node).end))}\` removed`, node, (on) =>
-        around(node.start, node.end, `...((${on}) ? {} : {`, '})'));
+    if (parent?.type === 'ObjectExpression' && (node.type === 'SpreadElement' || (node.kind === 'init' && !node.method && !(named(node.key as Node) === '__proto__' && !node.computed && !node.shorthand)))) {
+      remove('propertyRemoved', node, '{}');
     }
-    if (parent?.type === 'ObjectExpression' && node.type === 'SpreadElement') {
-      const argument = node.argument as Node;
-      add('propertyRemoved', node.start, `spread \`...${short(source.slice(argument.start, argument.end))}\` removed`, node, (on) =>
-        around(argument.start, argument.end, `((${on}) ? {} : `, ')'));
+    // An array that is itself an entry, a row of a table, is taken out whole. One handed to a call on
+    // `import.meta` is read by the bundler as text, and a switch in it would fail the file's build.
+    if (node.type === 'ArrayExpression' && parent?.type !== 'ArrayExpression' && !(parent?.type === 'CallExpression' && onImportMeta(parent.callee as Node))) {
+      for (const entry of node.elements as readonly (Node | null)[]) if (entry !== null) remove('entryRemoved', entry, '[]');
     }
   };
   visit(fn.body);
   return sites.sort((a, b) => a.line - b.line || a.column - b.column);
+}
+
+/** Whether a callee is a member of `import.meta`, at any depth. */
+function onImportMeta(callee: Node): boolean {
+  return callee.type === 'MetaProperty' || (callee.type === 'MemberExpression' && onImportMeta(callee.object as Node));
 }
 
 /** The expression inside any parentheses around it. */

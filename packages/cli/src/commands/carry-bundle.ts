@@ -17,8 +17,8 @@ import { execFileSync } from 'node:child_process';
 import { closeSync, existsSync, openSync, writeSync } from 'node:fs';
 import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { namedCommits } from '@variance-authority/sense/test-selection';
-import { holdsCommit } from '@variance-authority/sense';
+import { namedCommits } from '@variance-authority/sense/commit-runs';
+import { holdsCommit } from '@variance-authority/sense/branches';
 
 /** The file beside the records that holds the commits no remote holds. */
 export const BUNDLE = 'commits.bundle';

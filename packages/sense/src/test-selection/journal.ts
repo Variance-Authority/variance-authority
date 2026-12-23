@@ -61,7 +61,7 @@ import {
 } from './observed.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord } from './finished-files.js';
-import { laidProbes, landRun } from './commit-runs.js';
+import { heldToLeftOut, laidProbes, landRun } from './commit-runs.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { busyIndex, withIndexLock } from './index-lock.js';
@@ -75,10 +75,7 @@ import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
 import type { RunCoverage } from './format.js';
-import {
-  type CoveragePrecondition,
-  type CoverageTest,
-} from './index.js';
+import type { CoveragePrecondition, CoverageTest } from './coverage.js';
 
 export { EXECUTION_GLOBAL } from './execution-global.js';
 export {
@@ -97,15 +94,10 @@ export {
   type TestSelectionRuleOptions,
 } from './probes-rule.js';
 
-/** What a module reports itself as, for a driver that writes its own journal. */
-export type { ModuleId };
 export { moduleId } from './captured-modules.js';
 
 /** Replacing one hook of a resolved Vite plugin, keeping its `order` and `filter`. */
 export { afterHook, type AfterHook, type HookedPlugin } from './plugin-hooks.js';
-
-/** The probe recipe both halves of this seam have to agree on. */
-export type { InstrumentMode };
 
 /** Where the probes go: after the project's transforms, or ahead of them. */
 export type { ProbePlacement } from './instrumented-modules.js';
@@ -122,11 +114,11 @@ export {
   type ObservedCase,
   type ObservedSubject,
 } from './observed.js';
+export { projectsLeftOut } from './left-out.js';
 export type { ObservedEyes } from './eyes-record.js';
 export type { ObservedAttempt } from './attempts-record.js';
 export type { CheckedAttempt, ChecksScope } from './checks-record.js';
 export { listenForPreconditions, type PreconditionListener, type PreconditionStanding } from './precondition-listener.js';
-export { preconditionText, saidAcross, type CasePrecondition, type Said } from './case-said.js';
 export {
   STAGE_VARIABLE,
   closeStage,
@@ -156,7 +148,7 @@ export {
   type SubjectSurface,
 } from './subject-recorder.js';
 
-
+/** What a finished recording lands: the subjects it saw, and where their rows go. */
 export interface RecordExecutionOptions {
   /** Repository root the paths in the inventory are relative to. */
   readonly root: string;
@@ -210,6 +202,8 @@ export interface RecordExecutionOptions {
    * with whoever pays for the file.
    */
   readonly cases?: readonly ObservedCase[];
+  /** The projects the run left out of a file, by the file; its row lands incomplete while the record may hold it in one (`left-out.ts`). */
+  readonly leftOut?: ReadonlyMap<string, readonly string[]>;
   /**
    * Which declared checks the run's cases entered, and the scope it ran in
    * (`checks-record.ts`). It replaces the record's whole; absent, the record
@@ -429,7 +423,8 @@ export async function recordExecution(
   const observed = options.cases ?? [];
   const eyes = eyesOfCases(observed);
   const attempts = attemptsOfCases(observed, root);
-  const owned = observed.length === 0 ? undefined : ownedExecutionIndexFrom(caseJournals(observed), byId);
+  const journals = caseJournals(observed);
+  const owned = observed.length === 0 ? undefined : ownedExecutionIndexFrom(journals, byId);
   const retried = owned === undefined ? undefined : retriedReadings(observed, byId);
   const cases =
     owned === undefined
@@ -448,7 +443,8 @@ export async function recordExecution(
     // A worktree layers onto the repository's months of recording rather than
     // onto nothing. A no-op here and after the first run.
     await prepareRecord(lock, root, laidProbes(current), { cacheRoot: options.cacheRoot });
-    await landRun(coverageFile, current, root, options.cacheRoot, cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
+    const laid = await heldToLeftOut(coverageFile, current, cases, options.leftOut);
+    await landRun(coverageFile, laid.current, root, options.cacheRoot, laid.cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
     markCheckout(repositoryRoot(root), options.cacheRoot);
   });
   if (!merged.held) {

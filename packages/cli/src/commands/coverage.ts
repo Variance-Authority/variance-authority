@@ -17,38 +17,21 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import {
-  coverageAtDistance,
-  countCoverage,
-  coverageChange,
-  coverageFanIn,
-  declaredSuites,
-  earnedCoverage,
-  keepsCases,
-  recordedCommit,
-  testCoverageFile,
-  testHops,
-  type CountedSuite,
-  type CoverageCount,
-  type DeclaredSuite,
-  type EarnedCoverage,
-  type FanIn,
-  type OwnedFile,
-  type SuiteChange,
-  type SuiteKind,
-  type TestHops,
-} from '@variance-authority/sense/test-selection';
+import { coverageAtDistance, countCoverage, coverageChange, coverageFanIn, earnedCoverage, testHops, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
+import { recordedCommit } from '@variance-authority/sense/coverage';
+import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
+import { keepsCases } from '@variance-authority/sense/cases';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import type { ParsedCoverage } from '../coverage-args.js';
 import { OperatorError } from '../exit.js';
 import { selectedRecordOf } from './mainline-selected.js';
 import { parseAtDistance } from './select-leg.js';
-import { carriedOver, diffFromBase } from './base-diff.js';
+import { diffFromBase } from './base-diff.js';
 import { baseCommit } from './covering-motion.js';
 import { coverageSource, harnessOf, readSource, readWithin, type CoverageSource, type MissedEntry } from './coverage-source.js';
 import { countEntries, packageOwnership, type CountedEntry } from './coverage-packages.js';
 import { mainlineBase, mainlineMissed } from './mainline-base.js';
 import type { textOver } from './coverage-over-text.js';
-import { runsOf } from './record-runs.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import { coverageSessions, type CoverageSessions } from './coverage-sessions.js';
 import { asOperator, nothingRecorded } from './suite-record.js';
@@ -209,7 +192,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       continue;
     }
     const { index: base } = await readWithin(found.from, scope);
-    const { commit, diff, repository } = await diffFromBase(found.commit, request.root, found);
+    const { commit, diff } = await diffFromBase(found.commit, request.root, found);
     bases.push({ ...(one === undefined ? {} : { name: one.name, kind: one.kind }), index: base });
     suites.push({
       ...named,
@@ -218,7 +201,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       base: {
         from: found.from,
         commit,
-        change: coverageChange(base, index, { diff, ...carriedOver(await runsOf(from, request.root), repository) }),
+        change: coverageChange(base, index, { diff }),
       },
     });
   }
@@ -341,8 +324,8 @@ async function changeNoSuiteLoads(
 
 /** Whether a suite's count is the base's, part for part. */
 function unchanged(change: SuiteChange): boolean {
-  return change.gained === 0 && change.lost === 0 && change.hidden === 0 && change.thinned === 0 && change.unmeasured === 0 &&
-    change.written.regions === 0 && change.deleted.regions === 0 &&
+  return change.gained === 0 && change.lost === 0 && change.hidden === 0 && change.thinned === 0 && change.unmeasured === 0 && change.unknownBefore === 0 &&
+    change.written.regions === 0 && change.deleted.regions === 0 && change.unplaced.base.regions === 0 &&
     change.arrived.files.length === 0 && change.departed.files.length === 0 &&
     change.testFiles.every((file) => file.entered.length === 0 && file.left.length === 0);
 }

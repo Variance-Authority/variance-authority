@@ -24,7 +24,7 @@ export interface Case extends Labelled {
   readonly source: string;
 }
 
-const none = { growth: [], 'growth:hidden': [], repeats: [], 'amplifiers:quadratic': [], 'amplifiers:growing': [] } as const;
+const none = { growth: [], 'growth:hidden': [], repeats: [], 'amplifiers:quadratic': [], 'amplifiers:driven': [], 'amplifiers:growing': [] } as const;
 const dispatchFixture = {
   before: 'A model of the subscription checks in the React Redux cost-model harness.',
   source: 'reduxjs/react-redux-benchmarks#46',
@@ -54,10 +54,10 @@ export const INVENTORY: readonly Case[] = [
     measured: 'Timed here, n 1,600 → 3,200: 72.6 → 225.4 ms (slope 1.63). Fork PR, the same pattern on childNodes: see jsdom-child-nodes.',
     source: 'thearnica/jsdom#1',
     labels: [
-      { id: 'update', callee: 'HTMLCollection-impl.js/HTMLCollectionImpl/_update', real: true },
+      { id: 'update', callee: 'HTMLCollection.js/ProxyHandler/get', real: true },
       { id: 'walk', callee: 'dom-tree.js/descendantsToArray', real: true },
     ],
-    marks: { ...none, 'amplifiers:growing': ['update'], repeats: ['walk'] },
+    marks: { ...none, 'amplifiers:driven': ['update'], 'amplifiers:growing': ['update'], repeats: ['walk'] },
   },
   {
     id: 'jsdom-child-nodes',
@@ -70,10 +70,10 @@ export const INVENTORY: readonly Case[] = [
     fix: 'Answer `length` from the count the node already keeps; rebuild only for an indexed read.',
     source: 'thearnica/jsdom#1',
     labels: [
-      { id: 'update', callee: 'NodeList-impl.js/NodeListImpl/_update', real: true },
+      { id: 'update', callee: 'NodeList.js/ProxyHandler/get', real: true },
       { id: 'walk', callee: 'dom-tree.js/childrenToArray', real: true },
     ],
-    marks: { ...none, 'amplifiers:growing': ['update'], repeats: ['walk'] },
+    marks: { ...none, 'amplifiers:driven': ['update'], 'amplifiers:growing': ['update'], repeats: ['walk'] },
   },
   {
     id: 'role-depth',
@@ -90,16 +90,15 @@ export const INVENTORY: readonly Case[] = [
     fix: 'Cache `isSubtreeInaccessible` per query, and walk `querySelectorAll(\'*\')` once into one list per role. The parse and outerHTML costs are unfixed.',
     source: 'thearnica/dom-testing-library#1',
     labels: [
-      { id: 'ancestors', caller: 'getRoles', callee: 'isInaccessible', real: true },
-      { id: 'parse', caller: 'HTMLDocumentParser/pump', callee: 'NodeImpl/_preInsert', real: true },
-      { id: 'parse-adapter', caller: 'HTMLDocumentParser/pump', callee: 'JSDOMParse5Adapter/insertBefore', real: true },
-      { id: 'parse-insert', caller: 'HTMLDocumentParser/pump', callee: 'NodeImpl/_insert', real: true },
+      { id: 'roles', caller: 'getRoles', callee: 'getRoles/filter.arg0', real: true },
+      { id: 'parse-append', caller: 'HTMLDocumentParser/pump', callee: 'JSDOMParse5Adapter/appendChild', real: true },
+      { id: 'parse-text', caller: 'HTMLDocumentParser/pump', callee: 'JSDOMParse5Adapter/insertText', real: true },
       { id: 'serialise', caller: 'Element/outerHTML', callee: 'dom-tree.js/childrenToArray', real: true },
       { id: 'selectors', caller: 'getImplicitAriaRoles', callee: 'selectors.js/parseSelectors', real: false, class: 'calls each run flat' },
       { id: 'style', caller: 'getResolvedValue', callee: 'resolve.js/getComputedValue', real: false, class: 'calls each run flat' },
       { id: 'flatten', callee: 'getRoles/reduce.arg0', real: false, class: 'top of the ranking by volume, linear in visits' },
     ],
-    marks: { ...none, 'amplifiers:quadratic': ['parse'], 'amplifiers:growing': ['ancestors', 'parse', 'parse-adapter', 'parse-insert'], repeats: ['flatten'] },
+    marks: { ...none, 'amplifiers:growing': ['roles', 'parse-append', 'parse-text'], repeats: ['flatten'] },
   },
   {
     id: 'role-rows',
@@ -211,10 +210,9 @@ export const INVENTORY: readonly Case[] = [
     source: 'Variance-Authority/variance-authority#2728',
     labels: [
       { id: 'lay', caller: 'landCases', callee: 'layCases', real: true },
-      { id: 'spell', caller: 'landCases', callee: 'spelledLast', real: true },
       { id: 'land', callee: 'landCases', real: true },
     ],
-    marks: { ...none, 'amplifiers:quadratic': ['lay', 'spell'], 'amplifiers:growing': ['lay', 'spell'], repeats: ['land'] },
+    marks: { ...none, 'amplifiers:quadratic': ['lay'], 'amplifiers:growing': ['lay'], repeats: ['land'] },
   },
   {
     id: 'blocks-around',
@@ -244,10 +242,12 @@ export const INVENTORY: readonly Case[] = [
     labels: [
       { id: 'filter', callee: 'sessionsAgainst/map.arg0/filter.arg0', real: true },
       { id: 'each', callee: 'sessionsAgainst/map.arg0', real: true },
+      { id: 'rows', caller: 'sessionsAgainst', callee: 'sessionsAgainst/map.arg0', real: true },
+      { id: 'gone', caller: 'sessionsAgainst', callee: 'sessionsAgainst/filter.arg0', real: true },
       { id: 'lines', caller: 'sessionsAgainst', callee: 'sourceLines', real: false, class: 'called once, linear' },
       { id: 'search', caller: 'sessionsAgainst', callee: 'lineOfStart', real: false, class: 'binary search' },
     ],
-    marks: { ...none, growth: ['filter'], repeats: ['each'] },
+    marks: { ...none, growth: ['filter'], 'amplifiers:quadratic': ['rows', 'gone'], 'amplifiers:growing': ['gone'], repeats: ['each'] },
   },
   {
     id: 'grow-candidates',
@@ -290,8 +290,8 @@ export const INVENTORY: readonly Case[] = [
     before: '165d3102a',
     measured: 'Visits 220/840/3,280/12,960 at n 10–80, all in the test\'s n calls of n lines.',
     source: 'the verification of PR 2725, row 12',
-    labels: [{ id: 'scan', callee: 'pageChanges', real: false, class: 'runner as caller' }],
-    marks: none,
+    labels: [{ id: 'scan', callee: 'pageChanges', real: false, class: 'fresh input for each call' }],
+    marks: { ...none, 'amplifiers:driven': ['scan'] },
   },
   {
     ...dispatchFixture,
@@ -307,6 +307,49 @@ export const INVENTORY: readonly Case[] = [
       { id: 'updates', callee: 'updateRows', real: true },
     ],
     marks: { ...none, 'amplifiers:quadratic': ['scan'], repeats: ['updates'] },
+  },
+  {
+    ...dispatchFixture,
+    id: 'dispatch-driven',
+    scenario: 'dispatch-driven',
+    slope: 'superlinear',
+    problem: 'The same updates as `dispatch-global`, benchmarked the usual way: the loop over the dispatches is the test\'s own.',
+    mechanism: 'Each of n dispatches checks n mounted selectors of one list the test keeps.',
+    measured: 'At 16, 32, 64 and 128 rows, each dispatch checks n selectors and renders one row.',
+    fix: 'Notify the changed row by index.',
+    labels: [{ id: 'scan', callee: 'dispatchGlobal', real: true }],
+    marks: { ...none, 'amplifiers:driven': ['scan'], repeats: ['scan'] },
+  },
+  {
+    id: 'listening-rows',
+    scenario: 'listening-rows',
+    slope: 'superlinear',
+    problem: 'One change notifies n mounted rows, and each row looks itself up in the list of n. The test has no loop: Node\'s event emitter, which the run does not instrument, makes the calls.',
+    mechanism: 'n listeners × n rows for one event.',
+    before: 'A model of a row that subscribes to a store and finds its own data by id.',
+    measured: 'Visits 561/2,145/8,385/33,153 at 16, 32, 64 and 128 rows, for one event.',
+    fix: 'Hand each listener its own row, or index the rows by id.',
+    source: 'Variance-Authority/variance-authority#2990',
+    labels: [{ id: 'listener', callee: 'mountRows/on.arg1', real: true }],
+    marks: { ...none, 'amplifiers:driven': ['listener'], repeats: ['listener'] },
+  },
+  {
+    id: 'react-placement',
+    scenario: 'react-placement',
+    slope: 'superlinear',
+    problem: 'Under `enablePermanentTree`, creating 10,000 rows took 264 ms and swapping 2 of 1,000 rows took 33 ms.',
+    mechanism:
+      'Each placed row scans every later placed sibling for a host node to insert before: n placements × n siblings. With every sibling new, the scan is the same as React without the flag.',
+    before: 'An excerpt of React at aidenybai/react 86412bb behind `enablePermanentTree`: the commit recursion and the scan for an insertion anchor, cut to placing new rows into one host parent.',
+    measured:
+      'The pull request: create 10k rows 264 → 42 ms, swap 2 of 1,000 rows 33 → 2.6 ms. Timed here under jsdom, React built with the flag on, median of 5: create 4k → 8k → 16k rows 113.5 → 296.2 → 814.0 ms before (slope 1.5), 74.2 → 163.8 → 318.2 ms after; swap 2 of 4k → 8k → 16k rows 347.7 → 1,341.6 → 5,719.0 ms before (slope 2.1), 19.0 → 38.2 → 83.6 ms after.',
+    fix: 'Find each insertion anchor once per parent and cache it, and insert a run of placed rows as one batch.',
+    source: 'aidenybai/react#1',
+    labels: [
+      { id: 'commit', caller: 'recursivelyTraverseMutationEffects', callee: 'commitMutationEffectsOnFiber', real: true },
+      { id: 'rows', callee: 'createRows', real: true },
+    ],
+    marks: { ...none, 'amplifiers:quadratic': ['commit'], repeats: ['rows'] },
   },
   {
     ...linearDispatchFixture,

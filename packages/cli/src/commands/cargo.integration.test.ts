@@ -52,6 +52,42 @@ describe('`variance cargo` on a crate that declares one suite', () => {
     expect(recorded).toBe(EXIT_CLEAN);
   });
 
+  it.each([
+    ['a named suite without config', undefined, ['--suite', 'rust-unit'], 'the suite "rust-unit" is named, and the root variance.config.json declares no suites'],
+    ['an undeclared name', { unit: { kind: 'unit' }, e2e: { kind: 'e2e' } }, ['--suite', 'rust-unit'], 'the suite "rust-unit" is not declared'],
+    ['no name among several suites', { unit: { kind: 'unit' }, e2e: { kind: 'e2e' } }, [], 'none is named'],
+    ['an invalid kind', { unit: { kind: 'nope' } }, ['--suite', 'unit'], '"suites.unit" must be'],
+  ] as const)('reports %s as a configuration error', async (_title, suites, flags, diagnostic) => {
+    const checkout = await committedCheckout('variance-cargo-suite-', {
+      ...(await crateFiles()),
+      ...(suites === undefined ? {} : { 'variance.config.json': JSON.stringify({ suites }) }),
+    });
+    process.chdir(checkout);
+    try {
+      const { code, err } = await run(['cargo', ...flags, '--', '--offline', '--locked', '--lib']);
+      expect(code).toBe(EXIT_OPERATOR);
+      expect(err).toContain(diagnostic);
+      expect(err).not.toMatch(/variance failed in a way it does not have a code for|^\s+at /mu);
+    } finally {
+      process.chdir(root);
+      await rm(checkout, { recursive: true, force: true });
+    }
+  });
+
+  it('records an unnamed suite without a config', async () => {
+    const checkout = await committedCheckout('variance-cargo-unnamed-', await crateFiles());
+    process.chdir(checkout);
+    try {
+      expect((await run(['cargo', '--', '--offline', '--locked', '--lib'])).code).toBe(EXIT_CLEAN);
+      const { code, out } = await run(['covering', '--file', 'src/lib.rs', '--line', '1']);
+      expect(code).toBe(EXIT_CLEAN);
+      expect(out).toContain('tests::adds');
+    } finally {
+      process.chdir(root);
+      await rm(checkout, { recursive: true, force: true });
+    }
+  }, 120_000);
+
   it('reports the recorded Rust case with a plain Cargo replay when break planning is unavailable', async () => {
     expect(recorded).toBe(EXIT_CLEAN);
     const args = ['proves', '--file', 'src/lib.rs', '--name', 'tests::adds', '--source', 'src/lib.rs', '--function', 'add'];

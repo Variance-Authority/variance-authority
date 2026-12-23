@@ -24,21 +24,23 @@ import { plural } from '@variance-authority/help/tools';
 import {
   cappedLayers,
   cappedTiers,
-  declaredRoles,
-  packageLayers,
-  publishedSources,
   restrictedChains,
   restrictedImports,
-  shippedFiles,
   type CapViolation,
   type ChainViolation,
-  type DeclaredRoleFinding,
   type RuleFile,
   type TierCapFinding,
   type TierCapReport,
   type Tiers,
   type Violation,
-} from '@variance-authority/sense';
+} from '@variance-authority/sense/packages';
+import {
+  declaredRoles,
+  packageLayers,
+  shippedFiles,
+  type DeclaredRoleFinding,
+} from '@variance-authority/sense/code-map';
+import { publishedSources } from '@variance-authority/sense/published';
 import { readTiers } from '../config-declared.js';
 import { EXIT_CLEAN, EXIT_REVIEW, OperatorError, type ExitCode } from '../exit.js';
 import type { ParsedRestrictions } from '../restrictions-args.js';

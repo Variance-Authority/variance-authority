@@ -8,7 +8,7 @@
 // compass: variance-authority.report.agent-surface
 
 import type { Deep, Help, Taken, Use } from '@variance-authority/package/help';
-import { encodeHelpStore, type StoreUse } from '@variance-authority/sense';
+import { encodeHelpStore, type StoreUse } from '@variance-authority/sense/names';
 import { heldStore } from '../snapshot.js';
 import { specifierOf } from '../tools/find.js';
 

@@ -42,6 +42,10 @@ resting on a comparison nobody made.
 
 ## Boundary
 
+An explicit sweep requires a second reading. The CLI and programmatic
+`run` use the same check before starting acquisition or history. With
+`alone.limit: 0`, the sweep request is refused.
+
 It advances time and holds the world; that neither outcome clears anything is
 [the block's rule](../README.md). A third sample could only say how often it
 happens, which is not the question — the question is where it comes from, and
@@ -60,12 +64,9 @@ image of something that was moving is a baseline that never corresponded to a
 state of the product, and every later run compares against it.
 
 Two readings is a lower bound, not a certificate. A subject that reads
-differently one time in fifty passes this forty-nine times out of fifty, and an
-absent finding means *this run's two readings agreed* and may never be presented
-as stability. The rate is not computed here: the denominator of every rate about
-instability is **sweeps**, not runs, because a green subject in a normal run was
-never asked the question at all — this component produces the occurrences and
-marks the runs that swept, and [`retention`](../../retention/README.md) divides.
+differently one time in fifty passes this forty-nine times out of fifty, and only a completed examination supplies an answer about its two readings.
+This component hands the examined subject to [`retention`](../../retention/README.md),
+which counts applicable **sweeps** for recurrence.
 
 A subject that declared what it is asserted on has already said which movements
 are not its business, and the same predicate the verdict uses decides that here.
@@ -102,5 +103,5 @@ flowchart TB
   ACQ -->|a second document and snapshot| AGAIN
   AGAIN -->|two snapshots that should have agreed| INST
   AGAIN -->|quiet: the world may now be varied| ALONE
-  AGAIN -->|occurrences, and which runs swept| RET
+  AGAIN -->|occurrences and examined subjects| RET
 ```

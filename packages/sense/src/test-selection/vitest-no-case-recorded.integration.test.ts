@@ -12,7 +12,7 @@ import { caseSectionsAt, keepsCases } from './case-record.js';
 import { CrossingSets } from './crossing-sets.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
-import { writeTestCoverage } from './index.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 import { coveringTests } from './reverse.js';
 
 const execute = promisify(execFile);

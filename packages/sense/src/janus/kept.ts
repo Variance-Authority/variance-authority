@@ -19,14 +19,14 @@ import type { Block, WalkMode } from '../instrument/spliced.js';
 import { cacheRootFor } from '../test-selection/cache-layers.js';
 import { sourceCut } from '../test-selection/coverage-rows.js';
 import { regionKey } from '../test-selection/region-key.js';
-import { writeCoverageBytes } from '../test-selection/record-location.js';
+import { writeCoverageBytes } from '../test-selection/record-bytes.js';
 import { recordedConditionOwner } from './asked-tests.js';
 import { cutOf, matchingCutRows, type Cut, type TestRead } from './extreme.js';
 import { noticedBy, type ExtremePolicy, type Verdict } from './extreme-policy.js';
 import type { Kept, KeptVerdict, Learnt } from './reuse.js';
 
 /** Bumped when an older kept file cannot be read safely by this release. */
-const VERSION = 12;
+const VERSION = 13;
 
 /** A test as the unbroken run left it: what it read, why it was left out of every verdict when it was, and the digest that names those reads. */
 interface KeptTest {

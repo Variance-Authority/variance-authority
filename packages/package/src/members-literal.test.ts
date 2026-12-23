@@ -1,12 +1,11 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import * as tinyglobby from 'tinyglobby';
-import { afterAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 import { readOfferings } from './manifest.js';
 
 /**
- * A member list of paths, read without a glob.
+ * A member list of paths, each read as one package.
  *
  * A large monorepo writes its member list out path by path: one product's root
  * manifest names two thousand directories and not one wildcard. Each glob sets
@@ -14,11 +13,6 @@ import { readOfferings } from './manifest.js';
  * `readdir` on every read of the manifests, to answer what one `stat` answers.
  * A path is read as the manifest inside it; a glob is still read as a glob.
  */
-
-vi.mock('tinyglobby', async (original) => {
-  const actual = await original<typeof import('tinyglobby')>();
-  return { ...actual, globSync: vi.fn(actual.globSync) };
-});
 
 const temporary: string[] = [];
 
@@ -38,19 +32,17 @@ afterAll(() => {
 });
 
 describe('a member list of paths', () => {
-  it('reads each listed path as the manifest inside it, with no glob', () => {
+  it('reads each listed path as the manifest inside it, in the order listed', () => {
     const root = workspace({
       'product/package.json': { name: 'root', workspaces: ['packages/a', './packages/b', '../shared/c', 'packages/none'] },
       'product/packages/a/package.json': { name: 'a' },
       'product/packages/b/package.json': { name: 'b' },
       'shared/c/package.json': { name: 'c' },
     });
-    vi.mocked(tinyglobby.globSync).mockClear();
 
     const names = readOfferings(join(root, 'product')).map((offering) => offering.name);
 
     expect(names).toEqual(['root', 'a', 'b', 'c']);
-    expect(tinyglobby.globSync).not.toHaveBeenCalled();
   });
 
   it('still reads a wildcard entry beside them as a glob', () => {

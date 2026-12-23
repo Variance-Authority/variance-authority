@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { beforeReach, changedBefore, relationsOfFiles, type Relations } from '@variance-authority/core/relate';
-import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense';
-import { beforeOf } from '@variance-authority/sense/test-selection';
+import { readPublishedSources, sourcesWithin, updateSourceIndex } from '@variance-authority/sense/published';
+import { beforeOf } from '@variance-authority/sense/suites';
 import { AGENTS, ROOT, inputsOf } from './page-agents.mjs';
 
 /**
@@ -42,7 +42,7 @@ describe('the page-agent bundles rest under the chromium suite', () => {
     expect(declared.filter((entry) => !entries.has(entry))).toEqual([]);
   });
 
-  it('runs the whole suite for an edit to any file a bundle is built from', () => {
+  it('runs the whole suite for an edit to any checkout file a bundle is built from', () => {
     const inputs = [...new Set(bundles.flatMap((bundle) => bundle.inputs))].sort();
     expect(inputs.length).toBeGreaterThan(AGENTS.length);
     const before = beforeReach(relations, declared);

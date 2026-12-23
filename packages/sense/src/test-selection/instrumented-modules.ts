@@ -12,7 +12,7 @@ import { readFile, readdir } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { native, nativeRefusal } from '../addon.js';
 import type { ModuleId } from '../instrument/index.js';
-import type { CoverageBlock } from './index.js';
+import type { CoverageBlock } from './coverage.js';
 
 /**
  * Where a module's probes go, on every seam that places them.

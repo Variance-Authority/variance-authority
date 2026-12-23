@@ -12,7 +12,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { native } from './addon.js';
+import addon from './addon.cjs';
 
 export interface NativeMemoryCeiling {
   /** Watch this process as `command`; throws the refusal of a limit it cannot read. */
@@ -31,7 +31,7 @@ const REFUSED = 2;
  */
 export function guardMemory(command: string): void {
   try {
-    native()?.guardMemory?.(command);
+    addon.native()?.guardMemory?.(command);
   } catch (error) {
     const program = command.split(' ')[0] ?? command;
     process.stderr.write(`${program}: ${error instanceof Error ? error.message : String(error)}\n`);

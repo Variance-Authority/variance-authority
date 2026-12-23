@@ -1,0 +1,19 @@
+[
+  {
+    "question": {
+      "scenario": "one case of an admitted file"
+    },
+    "answers": {
+      "admitted": [
+        "B1",
+        "B2"
+      ],
+      "landed": [
+        "B1"
+      ],
+      "ran": [
+        "B1"
+      ]
+    }
+  }
+]

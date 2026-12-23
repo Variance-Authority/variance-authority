@@ -24,7 +24,8 @@ import { dirname, join } from 'node:path';
 import { native } from '../addon.js';
 import { cacheRootFor, listWorktrees, primaryCacheRoot, primaryCheckout } from './cache-layers.js';
 import { commitRunsIn, commitRunsText } from './commit-runs-text.js';
-import { commitRunsFile, type CommitRuns } from './commit-runs.js';
+import { commitRunsFile } from './commit-runs-read.js';
+import type { CommitRuns } from './commit-runs.js';
 import { caseSectionsOf } from './case-record.js';
 import { decodeExecutionTests } from './execution-format.js';
 import { openSetExecutionIndex } from './execution-set-format.js';
@@ -113,7 +114,7 @@ export function readFetchedMainline(readRoot: string): FetchedMainline | undefin
 /**
  * The mainline record of `suite` for `root`'s `HEAD`: the first of
  * {@link keptMainlines} this build reads. A checkout a run handed its read
- * takes that read alone. Synchronous, as {@link nearestTestCoverage} cannot
+ * takes that read alone. Synchronous, as `nearestTestCoverage` cannot
  * wait.
  */
 export function lastFetchedMainline(root: string, suite: string | undefined, cacheRoot?: string, selected?: string | null): LastFetched | undefined {

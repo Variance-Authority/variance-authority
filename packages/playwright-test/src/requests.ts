@@ -36,6 +36,26 @@ export function nameOf(request: Request): { readonly method: string; readonly pa
 }
 
 /**
+ * How `response` came to the page: from the service, from the browser's cache,
+ * or with nothing sent for it, as an answer the test gives is. Nothing where the
+ * browser does not say: a service worker's answer, a redirect with no address,
+ * which WebKit gives for one the service answered, and a request cut off once sent.
+ */
+export async function sourceOf(response: Response): Promise<'server' | 'cached' | 'unsent' | undefined> {
+  if (response.fromServiceWorker()) return undefined;
+  const request = response.request();
+  if ((await response.serverAddr()) === null) {
+    const redirect = response.status() >= 300 && response.status() < 400;
+    return redirect || request.timing().requestStart >= 0 ? undefined : 'unsent';
+  }
+  // Only a read is answered from a cache, so a page that posts and leaves before the answer is whole was still served.
+  if (!['GET', 'HEAD'].includes(request.method())) return 'server';
+  // Known once the whole answer arrived. A cached one counts headers it read and no byte it moved.
+  const { responseHeadersSize, responseBodySize } = await request.sizes();
+  return responseHeadersSize > 0 && responseHeadersSize + responseBodySize === 0 ? 'cached' : 'server';
+}
+
+/**
  * The requests a story tells: the ones arrivals counts as carrying what a page
  * waits on. A font, an image and a channel are not, and every page has them.
  */

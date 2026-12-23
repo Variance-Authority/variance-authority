@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { discover } from '@variance-authority/help/tools';
 import { readTree } from '@variance-authority/mcp/tools';
-import { sourceIndexPath } from '@variance-authority/sense';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { run } from './ask-packages.fixture.js';
 import { askSource, type SourceRequest } from './ask.js';

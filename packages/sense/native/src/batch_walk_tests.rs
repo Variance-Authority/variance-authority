@@ -42,7 +42,7 @@ fn a_sliced_wave_keeps_every_file_on_its_own_row() {
 
 /// macOS spells every temporary directory through a link, and the resolver
 /// answers through links: a walk from a linked root lands its imports and
-/// spells its alias candidates as from the canonical root.
+/// spells the paths it missed as from the canonical root.
 #[cfg(unix)]
 #[test]
 fn a_walk_from_a_linked_root_lands_as_from_its_canonical_root() {

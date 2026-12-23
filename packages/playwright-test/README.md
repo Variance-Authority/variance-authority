@@ -400,7 +400,10 @@ const variance = await createVariance(page, {
 | `accepting` | This run is the one promoting candidates to baselines. | `false`. Under `TestInfo` it is `--update-snapshots=all\|changed` and nothing else — `missing` is the flag's absence. |
 
 `runOf(testInfo)` is the same reading, exported for a suite that takes
-Playwright's answer and overrides one field.
+Playwright's answer and overrides one field. A session that is given it with
+`tests: true` cannot record its spec whole, in any runner: how many tests the
+spec declares is read from `testInfo` itself. Such a spec runs every time,
+unless its tests also use this package's `test`, which records it.
 
 #### An Rstest suite
 
@@ -481,10 +484,24 @@ unit of execution is the file, so an attribution finer than that is one no
 selector could spend. A worker accumulates and writes once at teardown, under a
 lock on the index, so parallel workers do not overwrite each other. A spec whose
 test failed, timed out or was interrupted is recorded as incomplete — its
-crossings still count, and it can never justify skipping itself later. A
-skipped test leaves the file whole: it covered nothing, and every way it stops
-being skipped edits either the spec file or a module the file already reaches,
-both of which select it anyway.
+crossings still count, and it can never justify skipping itself later. So is a
+spec the run did not reach whole: `--grep`, `--last-failed`, a line number or
+`.only` left a test of it out, `--project` left out a project in which the
+record holds tests of it, or may hold them because only `createVariance` recorded
+it and names no test, or `--max-failures` stopped the run first. So is a spec with a
+test that passed and recorded nothing, because its worker process died before it
+wrote, or because the test used neither this package's `test` nor
+`createVariance`. The tests that finished replace what they recorded before, and
+the others keep theirs. The next selection runs the whole spec, which records it
+whole again. A spec that a project stopped taking runs every time while the
+record holds tests of it in that project. A skipped test leaves the file whole: it covered nothing, and where
+the source decides the skip, every way it ends edits either the spec file or a
+module the file already reaches, both of which select it anyway. A skip the
+environment decides, such as `test.skip(!process.env.FEATURE)`, can end with no
+edit, and nothing selects the spec then. What the test entered in a run that did
+not skip it is no longer in the record. The same holds for a test declared only
+under such a variable, and for a test that passed on a page with no collector,
+such as a build without `testSelectionProbes()`.
 
 Your specs do not have to ask for `variance` to be recorded. A spec that
 destructures only `page` is recorded the same way, because recording reads the
@@ -512,11 +529,11 @@ Storybook.
 ### Fold what the workers recorded
 
 Playwright runs specs in worker processes, and the execution index is one file
-that is merged rather than appended to. When two workers each record part of one
-spec file, the later merge retires the earlier worker's crossings: the file is
-then recorded as fully observed with half of what it walked, and the next
-`--since` skips it over a line that ran. Nothing fails — the run is green and
-the index quietly wrong, which is the one direction selection may not go.
+that is merged rather than appended to. A worker that merges for itself knows
+only its own tests, so a spec whose tests ran in several workers, or that has a
+skipped test, that two projects run, or that records through `createVariance`
+and not through this package's `test`, is recorded incomplete and runs every
+time.
 
 So add the reporter. The workers stage what they recorded and it folds once, at
 the end of the run:
@@ -826,8 +843,8 @@ story was recorded for the case:
 - `cached by the browser`: the browser had the answer already and asked nobody.
   Playwright turns the browser's cache off in a case that sets any route.
 - `answered by the server`: the answer came over the network.
-- `not known`: the request failed, or the answer to a `GET` or `HEAD` was not
-  whole when the page left or the case ended; a service worker answered it; or the answer has no
+- `not known`: the request failed or was cut off, or the answer to a `GET` or
+  `HEAD` was not whole when the page left or the case ended; a service worker answered it; or the answer has no
   server address and is a redirect, or came in a browser other than Chromium.
   So a case run in WebKit or Firefox never says `mocked by the test`.
 
@@ -975,16 +992,93 @@ export default {
 };
 ```
 
-Every test mints one **journey** — an opaque id for one execution of one subject,
+Every test that has a browser context mints one **journey** — an opaque id for one execution of one subject,
 one per attempt, because a flake and its retry are two executions a service has
-to be able to tell apart. The fixture puts it on the browser context before the
-spec navigates, beside the address this worker is listening on. The browser
-attaches both to every same-origin request, so nothing in the application is
+to be able to tell apart. The fixture puts it on every browser context open
+during the test before the spec navigates, beside the address this worker is listening on. The browser
+attaches both to every request that takes the service's cookies, so nothing in the application is
 touched to send them, and the spec file's *name* never leaves the runner.
 `VARIANCE_AUTHORITY_JOURNEYS` only marks the service as under a run — any
 value will do, because where to report is a fact about the request rather than
 about the environment. `origin` overrides the origin the cookies are scoped to
-and defaults to the project's `baseURL`.
+and defaults to the project's `baseURL`. A path in either is ignored, and an address that
+does not start with `http://` or `https://` counts as none.
+
+A page that a worker fixture opens while it is set up is shared by the tests of that
+worker, so its context never carries a test's journey. It carries one that names no test,
+and what the page asks for, whichever test is running, counts for every spec that worker
+ran. Every other context carries that journey while no test runs, and while a worker fixture
+is set up or torn down, so what a `beforeAll`, an `afterAll` or a worker fixture asks for
+counts for every spec too. A value that a worker fixture or a module looks up later, when a
+test first asks for it, counts for that test alone: look it up in a worker fixture's setup
+instead. A spec whose test or hook runs while a page another spec opened is still open is
+recorded as incomplete and runs next time, so close what a spec opens.
+So is a spec whose hook opens a page in a worker where none of its tests does.
+When two workers run one spec, as two projects do, and in one of them a service named in
+`heads` reports nothing or there is no `baseURL`, a spec that opened a page in that one is
+recorded as incomplete, whatever the other recorded.
+The `request` fixture carries no journey, because a state you save from it would
+hold one. The service cannot say when it is done with such a call, so a spec that
+makes one, in a test or a hook, is recorded as incomplete and runs every time. So is
+every spec of the worker when a worker fixture makes one. This holds for a call to any
+address, a service you do not record included. No journey is on the context
+while your code calls `storageState()` or `cookies()`, so a saved state holds only your suite's own
+cookies. A request the page sends to the service during such a call may leave
+without the journey: the spec is then recorded as incomplete and runs next time. So is a spec
+whose page opens a WebSocket to the service at any time after such a call, or is still opening
+one when it starts, because nothing says which cookies a WebSocket took along. A WebSocket to
+the service from a page of another host or scheme, or from one that shows a frame of another,
+counts the same, and so does one from a page you wrote with `page.setContent()`. On a page
+with a service worker it always is, because the worker's own requests may not be heard.
+
+A request that leaves for the host of your `baseURL`, or of `origin` where you set it, on any
+port, without the cookies makes the spec incomplete, and it runs every time. `credentials:
+'omit'` leaves them behind, and so does a plain `fetch` from a page on another port: send it
+with `credentials: 'include'`. One the test answers with `route.fulfill()` or the browser
+answers from its cache does not count, unless it sent no cookies and the answer is a redirect.
+A call of `page.request`, `context.request` or `route.fetch()` to the service that sets its own
+`Cookie` header counts too, because Playwright then sends no other cookie: put yours on the
+context with `context.addCookies()` instead. The same holds for a context opened with a `Cookie`
+in its `extraHTTPHeaders`. Setting one with `context.setExtraHTTPHeaders()` makes every spec of
+the worker incomplete.
+
+When a worker ends, the run prints each spec it recorded as incomplete for a lost journey, and why:
+
+```text
+variance-authority: tests/cart.spec.ts is recorded as incomplete and runs next time: a request to http://localhost:3000/api/price left without the journey, or nothing says that it carried it
+```
+
+A request to that host that nobody can judge counts too, in a spec that asks for `events` as
+well:
+
+- a long poll still unanswered when its page closes, one a navigation cancels, or one that cannot connect
+- one a service worker answers, and in Chromium the script of a service worker or a `SharedWorker`
+- one that `route.abort()` ends: in Chromium only when it left its cookies behind, in WebKit always
+- a redirect the browser answers from its cache, and in WebKit any redirect
+- in WebKit, every request the page lets through to the service while it has any `page.route`
+
+Playwright does not announce every request, so a spec can be skipped over the lines one of these
+ran: the `OPTIONS` request a browser sends before some requests to another port, a `fetch` with
+`keepalive` in Chromium as the page unloads, and what a `SharedWorker` asks for. Send the last
+two with cookies, and not while your code calls `storageState()` or `cookies()`, and cover what an `OPTIONS` request runs in a test that calls the handler
+itself.
+
+A request to another host does not count, and carries no journey, also when a service `heads`
+names answers it: the spec can then be skipped when the lines it ran there change. `localhost`
+and `127.0.0.1` are two hosts, so ask for the service by the one your `baseURL` has.
+
+`document.cookie` in the page does show both cookies. An application that drops
+every cookie, at logout for example, drops these too, and its spec is also recorded as
+incomplete, or every spec of the worker when it happens while no test runs. So is a spec
+that calls `context.request` while it reads the same context's cookies. A call your spec
+makes with Node's own `fetch` carries no journey, and nothing records it.
+
+If you have an automatic worker fixture that asks the service for something, add it after
+`varianceFixtures`. One set up before them can still ask for something after recording ends.
+When it opened a page or a `request` context before recording started, every spec of that
+worker is recorded as incomplete and runs each time. What it opens for the first time
+in its own teardown is not noticed, and a spec can then be skipped over it. The same is true
+when its teardown waits for work a test left the service doing: that work is not recorded.
 
 Nothing is written by the service. Its accounts are acknowledged over the same
 listener the announcements below use, under the same journey, and the run's only
@@ -995,6 +1089,16 @@ log flushed after `end()`. The head reports that a request opened before the
 handler runs, so at teardown the worker waits up to five seconds for every
 opened request to report. One still open at that point retires the run the same
 way a silent head does, and the reason names the head.
+
+The worker does not wait for work the handler starts and does not return. That
+work is recorded under the test that asked for it while the worker is still
+running, and is not recorded after the worker has ended. A test that waits for
+work that a test in another file, in the same worker or not, or in another worker
+started can be skipped when that work's code changes. Start the work in the test
+that waits for it. This reaches a spec that names only `page` too: when its page
+reports nothing itself, it runs every time without `heads`, and can be skipped with
+them. See
+[what no record shows](https://variance-authority.dev/docs/selection-safety#what-no-record-shows).
 
 Nothing above happens when `heads` is empty, which is the default and the
 ordinary case. A suite driving one application has one instrumented process, and

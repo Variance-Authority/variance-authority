@@ -17,18 +17,19 @@ import { storyDirectory } from '../story/directory.js';
 import type { Handed } from '../story/handed.js';
 import type { StoryEntry } from '../story/entries.js';
 import { unrendered } from '../story/rendered.js';
-import { readCommitRuns } from './commit-runs.js';
+import { readCommitRuns } from './commit-runs-read.js';
 import { storyRunsOver } from './commit-runs-text.js';
 import type { StateMoves } from './grow-moves.js';
 import { statesOf, type StateAxis, type StateOutcomes } from './grow-states.js';
 import { BINDING } from './grow-values-notes.js';
 import { valuesOf, type FunctionHops, type LocatedCase, type ParameterValues, type StoryNote } from './grow-values.js';
+import { partsOf, type UnneededParts } from './grow-values-parts.js';
 import { ranked } from './grow-values-rank.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
 import type { GrowAreaOf, GrowJoined, GrowReading, GrowRegion } from './grow-area.js';
-import { backThrough } from './placed.js';
+import { editLines } from './edit-lines.js';
 import { declaredCaseKey } from './range-state.js';
-import { recordDigestAt } from './record-base.js';
+import { recordDigestAt } from './record-digest.js';
 import type { CoveringTest } from './reverse.js';
 import { blocksOfTarget, lineGrain } from './source-target.js';
 import { storyRunFor, testPlaces, type TestPlace as RecordedPlace } from './test-places.js';
@@ -46,6 +47,8 @@ export interface FunctionValues {
    * entry `valuesOf` put after it.
    */
   readonly params: readonly ParameterValues[];
+  /** The parts of its tests no noted value needed: `partsOf`'s, absent when every part it could ask was. */
+  readonly parts?: readonly UnneededParts[];
   /** When no story reached it: the test files of the cases the record says ran it, to run with the story variable. */
   readonly record?: readonly string[];
   /** Why its guards were not read: every class is then listed as handed, and none as unhanded. */
@@ -233,12 +236,14 @@ function valuesFrom({ readFunctions }: ReturnType<typeof planValues>, limit: num
     const calls = ran.filter((one) => one.partial || (one.notes ?? []).length > 0).map((one) => ({ ...one, notes: one.notes ?? [] }));
     // A parameter and each path below it are axes of the states: an object handed again may hold another state there.
     // A value no parameter holds, a call's or a local's, is no axis.
+    const parts = partsOf(own?.parameters ?? [], own?.tests ?? [], reaching);
     const states = statesOf(own?.parameters ?? [], (own?.guards ?? []).filter((guard) => guard.site == null && own!.parameters.includes(BINDING.exec(guard.name)![0])), calls, limit);
     const reach = functionHops(joined, hops, ran);
     return [{
       ...at,
       stories: reached,
-      params: ranked(valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching, reach)),
+      params: ranked(valuesOf(own?.parameters ?? [], own?.guards ?? [], reaching, reach, own?.reads)),
+      ...(parts.length === 0 ? {} : { parts }),
       ...(reached === 0 ? { record: [...new Set([...cases].map((key) => key.split('\0')[0]!))].sort(codeUnitOrder) } : {}),
       ...(unread === undefined ? {} : { guardsUnread: unread }),
       ...(incomplete === 0 ? {} : { incomplete }),
@@ -349,7 +354,8 @@ function functionHops(
     const reached = [];
     for (const reading of data) {
       if (reading.regions === undefined || reading.regions.length === 0) return undefined;
-      const at = backThrough(reading.toFrame?.get(file) ?? [], line);
+      const edit = reading.toFrame?.get(file);
+      const at = edit === undefined ? line : editLines(edit).back(line);
       if (at === undefined || lineGrain(reading.regions, at) !== 'region') return undefined;
       const charged = blocksOfTarget(reading.regions, { file, line: at });
       if (charged.some((region) => region.overwritten?.length || region.stopped?.length)) return undefined;

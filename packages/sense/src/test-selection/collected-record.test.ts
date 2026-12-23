@@ -8,7 +8,7 @@ import { decodeExecutionIndex } from './execution-format.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
 import { encodeRecordedEyes, readableEyes } from './eyes-record.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
-import type { CoverageBlock, TestCoverage } from './index.js';
+import type { CoverageBlock, TestCoverage } from './coverage.js';
 
 const KEPT = 'test/kept.test.ts';
 const FOREIGN = 'test/elsewhere.chromium.test.ts';

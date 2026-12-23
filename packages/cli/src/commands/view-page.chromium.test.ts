@@ -4,7 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { chromium, type Browser, type Page } from '@playwright/test';
-import { commitRunsFile, encodeTestCoverage, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { encodeTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { viewOutput } from './view-command.js';
 
@@ -38,13 +40,19 @@ const TESTS = [
 const COVERAGE = {
   version: 3,
   instrumentation: 'fixture',
-  tests: TESTS.map(({ file, duration }) => ({ file, duration, complete: true, preconditions: [] })),
+  tests: TESTS.map(({ file, duration }, index) => ({
+    file, duration, ...(index === 0 ? { phases: { collect: 10, cases: duration } } : {}), complete: true, preconditions: [],
+  })),
   modules: [
     {
       file: 'src/world.ts',
       sourceDigest: 'd',
       instrumented: true,
-      blocks: [{ ordinal: 0, kind: 'module' as const, digest: 'b', name: '', path: '', startLine: 1, endLine: 1, source: true, testFiles: ['src/slow.test.ts'] }],
+      blocks: [
+        { ordinal: 0, kind: 'module' as const, digest: 'b', name: '', path: '', startLine: 1, endLine: 3, source: true, testFiles: ['src/slow.test.ts'] },
+        { ordinal: 1, kind: 'function' as const, digest: 'one', name: 'one', path: 'one', startLine: 2, endLine: 2, source: true, testFiles: ['src/slow.test.ts'] },
+        { ordinal: 2, kind: 'function' as const, digest: 'two', name: 'two', path: 'two', startLine: 3, endLine: 3, source: true, testFiles: [] },
+      ],
     },
   ],
 };
@@ -82,22 +90,52 @@ afterAll(async () => {
 });
 
 describe.runIf(BROWSER_AVAILABLE)('the view page in a browser', () => {
-  it('opens on the overview, counting what the record holds', async () => {
+  it('opens on the overview with findings and keeps one primary navigation row', async () => {
+    const links = page!.locator('nav.tabs a');
+    expect(await links.allTextContents()).toEqual(['Overview', 'Map', 'Tests', 'History', 'Record']);
     expect(await page!.locator('nav.tabs a[aria-current="page"]').textContent()).toBe('Overview');
-    const facts = await page!.locator('dl.facts').textContent();
-    expect(facts).toContain('test files3');
-    expect(facts).toContain('modules1');
+    expect(await page!.locator('main').textContent()).toContain('2 of 3 recorded regions entered');
+    expect(await page!.locator('main').textContent()).toContain('66.7%');
+    expect(await page!.locator('main').textContent()).toContain('10 ms before cases');
+    await page!.getByRole('link', { name: 'src/slow.test.ts', exact: true }).click();
+    await page!.locator('h1.title', { hasText: 'src/slow.test.ts' }).waitFor();
+    await page!.setViewportSize({ width: 375, height: 800 });
+    try {
+      expect(await links.evaluateAll((nodes) => new Set(nodes.map((node) => node.getBoundingClientRect().top)).size)).toBe(1);
+    } finally {
+      await page!.setViewportSize({ width: 1280, height: 800 });
+    }
+  });
+
+  it('opens the requested evidence measure from the overview', async () => {
+    const chooser = page!.getByRole('combobox', { name: 'Measure' });
+    for (const [label, expected] of [['Explore test cost', 'cost'], ['Explore coverage', 'coverage']]) {
+      await go('#overview');
+      await page!.getByRole('link', { name: label!, exact: true }).click();
+      await chooser.waitFor();
+      expect(await chooser.inputValue()).toBe(expected);
+      if (expected === 'coverage') {
+        await page!.getByRole('group', { name: 'Treemap' }).getByRole('button', { name: /^src\/ · .*66\.7% entered/u }).waitFor();
+      }
+    }
+  });
+
+  it('keeps the timeline address informative when no timeline is available in Tests', async () => {
+    await go('#timeline');
+    await page!.locator('nav.tabs a[href="#tests"][aria-current="page"]').waitFor();
+    expect(await page!.getByRole('link', { name: 'Timeline', exact: true }).count()).toBe(0);
+    expect(await page!.locator('main').textContent()).toContain('no start');
   });
 
   it('lists the machines the runs beside the record name, with how many test files each ran', async () => {
-    await go('#overview');
-    await page!.locator('nav.tabs a[href="#overview"][aria-current="page"]').waitFor();
+    await go('#run-metadata');
+    await page!.locator('nav.tabs a[href="#record"][aria-current="page"]').waitFor();
     expect(await firstCells()).toEqual(['x64, 2 cores', '(none named)']);
   });
 
   it('routes a tab by its address', async () => {
     await go('#files');
-    await page!.locator('nav.tabs a[href="#files"][aria-current="page"]').waitFor();
+    await page!.locator('nav.tabs a[href="#tests"][aria-current="page"]').waitFor();
     // In the record's order, which is by path.
     expect(await firstCells()).toEqual(['src/fast.test.ts', 'src/mid.test.ts', 'src/slow.test.ts']);
   });
@@ -113,7 +151,7 @@ describe.runIf(BROWSER_AVAILABLE)('the view page in a browser', () => {
 
   it('sorts a number column slowest first, then fastest first', async () => {
     await go('#files');
-    const took = page!.locator('.row.head button.col', { hasText: /^took$/u });
+    const took = page!.locator('.row.head button.col', { hasText: /^runner duration$/u });
     await took.click();
     expect(await firstCells()).toEqual(['src/slow.test.ts', 'src/mid.test.ts', 'src/fast.test.ts']);
     await took.click();

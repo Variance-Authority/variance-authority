@@ -72,8 +72,36 @@ describe('stability is drawn as three states, not as a percentage', () => {
 
     // "6 of 20" is the same number in both and the instruction to the reader is
     // opposite, which is why the second sentence exists at all.
-    expect(live).toContain('most recently in the latest sweep');
-    expect(stale).toContain('none in the last 9 sweeps');
+    expect(live).not.toContain('latest sweep');
+    expect(stale).toContain('9 sweep(s) have not seen it since');
+  });
+
+  it('keeps historical occurrences visible when the rate is unknown', () => {
+    const markup = renderToStaticMarkup(<StabilityLine flakiness={flakiness({
+      sweeps: 0, rate: undefined, occurrences: 1, causes: [{ component: 'Clock', runs: 1 }],
+    })} />);
+
+    expect(markup).toContain('1 run(s)');
+    expect(markup).toContain('rate is unknown');
+    expect(markup).toContain('Clock');
+  });
+
+  it('keeps a measured disagreement when the window omits its occurrence details', () => {
+    const markup = renderToStaticMarkup(<StabilityLine flakiness={flakiness({
+      sweeps: 1, occurrences: 0, rate: 1,
+    })} />);
+
+    expect(markup).toContain('Read differently in 100%');
+    expect(markup).not.toContain('never disagreed');
+  });
+
+  it('states that a limited window is partial even when the retained sweep was clean', () => {
+    const markup = renderToStaticMarkup(<StabilityLine flakiness={flakiness({
+      sweeps: 1, occurrences: 0, rate: 0, omittedExaminations: 2,
+    })} />);
+
+    expect(markup).toContain('limit omitted 2 sweep(s)');
+    expect(markup).toContain('va-unknown');
   });
 
   it('names what read differently when the readings could name it', () => {

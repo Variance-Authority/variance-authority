@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage, type TestCoverageView } from './format-view.js';
-import type { TestCoverage } from './index.js';
+import type { TestCoverage } from './coverage.js';
 import { coverage, testFiles } from './__fixtures__/coverage.js';
 import {
   findModule,

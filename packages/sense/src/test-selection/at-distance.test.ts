@@ -12,6 +12,23 @@ const distances = distanceFromView(coverage, narrowByExecutionFromView(coverage,
   relations: relationsOfFiles(layerRecords),
 });
 
+/** How many items every array handed out while `run` ran, a copy's items among them. */
+function itemsRead(run: () => void): number {
+  const iterate = Array.prototype[Symbol.iterator];
+  let read = 0;
+  // Set by hand: a spy iterates arrays itself, and would count its own calls without end.
+  Array.prototype[Symbol.iterator] = function (this: unknown[]) {
+    read += this.length;
+    return iterate.call(this);
+  };
+  try {
+    run();
+  } finally {
+    Array.prototype[Symbol.iterator] = iterate;
+  }
+  return read;
+}
+
 describe('groupByDistance', () => {
   it('rings the suite outwards from the change', () => {
     // The edit is in the base component and every one of these tests is
@@ -44,6 +61,19 @@ describe('groupByDistance', () => {
     ]);
 
     expect(sparse.map(({ hops }) => hops)).toEqual([1, 7]);
+  });
+
+  it('groups eight times the tests at one distance for eight times the reads', () => {
+    const ring = (size: number) =>
+      Array.from({ length: size }, (_, at) => ({ test: `${at}.test.ts`, bearing: 'direct' as const, hops: 1 }));
+    const few = ring(200);
+    const many = ring(1600);
+
+    const readForFew = itemsRead(() => groupByDistance(few));
+    const readForMany = itemsRead(() => groupByDistance(many));
+
+    expect(readForFew).toBeGreaterThanOrEqual(200);
+    expect(readForMany / readForFew).toBeLessThan(10);
   });
 });
 

@@ -22,11 +22,11 @@ import { askCoverageFile } from '../test-selection/coverage-file.js';
 import { decodeExecutionTests } from '../test-selection/execution-format.js';
 import { BLOCK_KINDS } from '../test-selection/format-layout.js';
 import type { TestCoverageView } from '../test-selection/format-view.js';
-import type { CoverageBlock } from '../test-selection/index.js';
+import type { CoverageBlock } from '../test-selection/coverage.js';
 import type { ExecutionTest } from '../test-selection/reverse.js';
 import { findModules, findString } from '../test-selection/lookup.js';
 import { breakText, type RegionOperator } from './break-text.js';
-import type { RunEnd } from './extreme-policy.js';
+import type { RunEnd, Served } from './extreme-policy.js';
 
 /** One region the asked test entered. */
 export interface ExtremeRegion {
@@ -61,22 +61,31 @@ export interface Asked {
   readonly identity: { readonly key: string; readonly digest: string } | undefined;
 }
 
+/** What a run was served broken. */
+interface Broke {
+  /** Every file the ask breaks, from the checkout's root: another run at once may have broken any of them. */
+  readonly files: ReadonlySet<string>;
+  /** Those of them this run broke. */
+  readonly modules: ReadonlySet<string>;
+  /** Whether the region a record of those modules holds by this key and digest is one this run broke. */
+  readonly isBroken: (key: string, digest: string) => boolean;
+}
+
 /**
- * How one run's own record, kept in `cacheRoot`, has the asked test end, and
- * whether the test entered `region` in that run. `apart` holds the digests of
- * the other regions of the file that carry the region's key, which are not it. `stopped` is
+ * How one run's own record, kept in `cacheRoot`, has the asked test end, and,
+ * of a run on `broke`, whose text of the broken files it ran over. `stopped` is
  * whether its runner failed the test, or its body stopped where the run kept no
  * attempts: of every case of that name, two in the file or one in two projects,
  * failed when one is known to have. It is undefined when the run recorded no
  * such test or fewer than `cases` of it, its record does not read, or it does
  * not say of one of them; `last` is the last attempt of one that failed.
  */
-export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, cases = 1, region?: { module: string; key: string; apart: ReadonlySet<string> }): RunEnd {
+export function judgedBy(root: string, file: string, asked: NativeJourneyCase, cacheRoot: string, cases = 1, broke?: Broke): RunEnd {
   try {
     const ends: (boolean | undefined)[] = [];
     const bodies: (boolean | undefined)[] = [];
     let held = 0;
-    let entered = false;
+    const texts: Served[] = [];
     let last: RunEnd['last'];
     for (const { ran, recording } of replayRecords(root, file, asked, cacheRoot)) {
       const { index, attempts } = caseSectionsAt(recording, ['index', 'attempts']);
@@ -94,21 +103,36 @@ export function judgedBy(root: string, file: string, asked: NativeJourneyCase, c
         // How it stopped is read from a case that says it stopped.
         if (fails === true) last = attempt ?? last;
       }
-      if (region === undefined || entered) continue;
-      askCoverageFile(recording, (coverage) => {
-        // Emptying a region keeps its row and key and changes its digest, so the key and a digest no other region of that key holds say it is the one.
-        entered ||= identified(coverage, ran.modules.filter(({ file: module }) => module === region.module)).some(({ regions }) =>
-          regions.some(({ region: each, identity }) => each.entered && identity?.key === region.key && !region.apart.has(identity.digest)),
-        );
-      });
+      if (broke === undefined) continue;
+      askCoverageFile(recording, (coverage) => void texts.push(servedIn(coverage, ran.modules, broke)));
     }
     // What every case says: yes when one is known to, and no only when each is known not to.
     const any = (said: readonly (boolean | undefined)[]): boolean | undefined => said.includes(true) || (held < cases || said.includes(undefined) ? undefined : false);
-    return { stopped: any(ends), threw: any(bodies), cases: held, entered, asked: file, ...(last === undefined ? {} : { last }) };
+    const stopped = any(ends);
+    const saw = (how: keyof Served): boolean => texts.some((each) => each[how]);
+    // With nothing broken every text is the same one, and the end names none.
+    const text = broke === undefined ? {} : { text: { own: saw('own'), other: saw('other'), ran: saw('ran'), entered: saw('entered') } };
+    return { stopped, threw: any(bodies), cases: held, ...text, asked: file, ...(last === undefined ? {} : { last }) };
   } catch {
     // A record that does not read says nothing of how the test ended.
-    return { stopped: undefined, entered: false };
+    return { stopped: undefined };
   }
+}
+
+/** A record holds a module it was served over another text by a row without probes, since the probes that ran name a text the run cannot read. */
+function servedIn(coverage: TestCoverageView, modules: readonly NativeRanModule[], { files, modules: broken, isBroken }: Broke): Served {
+  const probed = (file: string, as: 0 | 1): boolean => findModules(coverage, file).some((row) => coverage.moduleInstrumented.at(row) === as);
+  const entered = identified(coverage, modules.filter(({ file }) => broken.has(file))).flatMap(({ regions }) => regions.filter(({ region: each }) => each.entered));
+  return {
+    own: [...broken].some((file) => probed(file, 1)),
+    other: [...files].some((file) => probed(file, 0)),
+    entered: entered.some(({ identity }) => identity !== undefined && isBroken(identity.key, identity.digest)),
+    // By any test of the file, or as it loaded: a hook or a load may run the region that stops the test.
+    ran: [...broken].flatMap((file) => recordedBlocks(coverage, file)).some((block) => {
+      const { key, digest } = blockIdentity(coverage, block);
+      return isBroken(key, digest) && [coverage.blockSet.at(block), coverage.blockLoadedSet.at(block)].some((set) => coverage.crossings.members(set).length > 0);
+    }),
+  };
 }
 
 /** Every case of a record's index that is called what the asked test is, in its file. */

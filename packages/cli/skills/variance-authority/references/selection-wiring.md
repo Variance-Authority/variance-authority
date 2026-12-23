@@ -279,7 +279,7 @@ by name; the bundle reads only in a clone that holds `origin/<base>`, so check
 out with `fetch-depth: 0`. `take` removes the suites it left from the directory and names the
 ones it took; a later `take` over that directory exits 2 when it leaves one of
 them. `carry save` and `carry restore` print the cache path and key, as
-[What the next job reads](https://variance-authority.dev/reference/packages/cli#what-the-next-job-reads) shows.
+[What the next job reads](https://variance-authority.dev/docs/cli-reference#what-the-next-job-reads) shows.
 
 ## What selection refuses to narrow
 
@@ -336,13 +336,14 @@ and is reported as declined.
 
 `variance select` runs every stage in the order above. When the files are
 already known, or invented for a simulation, call the stage itself from
-`@variance-authority/sense/test-selection` over an open record:
+`@variance-authority/sense/selection` over an open record:
 `testsLoadingFromView(view, paths)` for every test that loaded each path,
 `testsEnteringFromView(view, change, { precision })` for invented ranges,
 `testsDeclaringFromView(view, change)` for preconditions,
 `importersFromView(view, change, { relations })` and `dependsReachFromView` for
 the graph's walk, `readRowlessFromView` for a module
-the record never measured, and `changeOfFiles(paths)` to build the change.
+the record never measured, and `changeOfFiles(paths)` from
+`@variance-authority/sense/change` to build the change.
 Each answers `{ entered, because, unanswered }`, reads no git, and reads the
 checkout only through `root`; `unanswered` is never a reason to widen. Pass
 `sourceAt` for the frame check and the parser's reading; lines with no hunks

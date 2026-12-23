@@ -13,7 +13,7 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { remoteOf } from '@variance-authority/help';
-import { workingTreeChanges } from '@variance-authority/sense';
+import { workingTreeChanges } from '@variance-authority/sense/checkout';
 import { pullRequestHead, type Env } from '../share-lines.js';
 import type { Review } from './review.js';
 

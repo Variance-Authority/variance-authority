@@ -30,7 +30,7 @@ import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { INSTRUMENTATION_ID, instrument } from '../../instrument/index.js';
 import { caseSectionsAt } from '../case-record.js';
-import { landRun } from '../commit-runs.js';
+import { heldToLeftOut, landRun } from '../commit-runs.js';
 import { coverageBlocks, lineAt } from '../coverage-rows.js';
 import { CrossingSets } from '../crossing-sets.js';
 import { changedLines } from '../diff-lines.js';
@@ -38,7 +38,9 @@ import { narrowByJourneys } from '../execution-select.js';
 import { decodeExecutionIndex } from '../execution-format.js';
 import { encodeSetExecutionIndex } from '../execution-set-format.js';
 import { NO_OWNER } from '../format-layout.js';
-import { readTestCoverage, testCoverageFile, type TestCoverage } from '../index.js';
+import { readTestCoverage } from '../coverage-snapshot.js';
+import { testCoverageFile } from '../record-location.js';
+import type { TestCoverage } from '../coverage.js';
 import { readJourneyChange } from '../journey-reading.js';
 import { endpointsIn, type Answered } from './carry-endpoints.js';
 import { labelsBy, regionLabels, regionsOf, SUBJECT, type Region } from './carry-regions.js';
@@ -64,7 +66,7 @@ export interface Walk {
   readonly scratch: string;
   readonly coverageFile: string;
   readonly cacheRoot: string;
-  /** Which labels each test hits: the fixture's ground truth. */
+  /** Which labels each test hits, by its file or by the id of one case of it: the fixture's ground truth. */
   readonly hits: Readonly<Record<string, readonly string[]>>;
   readonly actions: Action[];
   readonly checks: { readonly name: string; readonly expected: unknown; readonly actual: unknown }[];
@@ -88,7 +90,7 @@ export async function openWalk(text: string, hits: Readonly<Record<string, reado
   const cacheRoot = resolve(scratch, 'cache');
   await mkdir(resolve(root, 'src'), { recursive: true });
   await mkdir(resolve(root, 'test'), { recursive: true });
-  for (const test of [...Object.keys(hits), ELSEWHERE_TEST]) await writeFile(resolve(root, test), '', 'utf8');
+  for (const test of new Set([...Object.keys(hits).map(fileOf), ELSEWHERE_TEST])) await writeFile(resolve(root, test), '', 'utf8');
   await writeFile(resolve(root, ELSEWHERE), 'export const elsewhere = 1;\n', 'utf8');
   await writeFile(resolve(root, SUBJECT), text, 'utf8');
   await git(root, 'init', '--quiet');
@@ -185,14 +187,17 @@ export interface RunOptions {
   readonly ms?: number;
   /** What the runner timed the one case of each file at. */
   readonly caseMs?: number;
-  /** The run took only some of the cases of each file, as one under a name filter does. */
+  /** The run took only some of the cases of each file, each to its end, as one under a name filter does. */
   readonly partial?: true;
+  /** The projects that take each file this run ran and did not run it. */
+  readonly leftOut?: ReadonlyMap<string, readonly string[]>;
 }
 
 /** A run of `tests` over the subject at HEAD, landed into the walk's record. */
 export async function runTests(walk: Walk, tests: readonly string[], options: RunOptions = {}): Promise<void> {
   const { head } = walk;
   const complete = options.partial !== true;
+  const files = [...new Set(tests.map(fileOf))];
   const text = options.over ?? walk.text;
   const all = regionsOf(text);
   const labels = regionLabels(all);
@@ -226,8 +231,8 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit: head,
-    tests: tests.map((file) => ({
-      file, complete, preconditions: [{ name: file, digest: `source:${file}` }], ...(options.ms === undefined ? {} : { duration: options.ms }),
+    tests: files.map((file) => ({
+      file, complete, preconditions: [file, ...tests.filter((test) => fileOf(test) === file).flatMap(setupOf)].map((name) => ({ name, digest: `source:${name}` })), ...(options.ms === undefined ? {} : { duration: options.ms }),
     })),
     modules: [{
       file: SUBJECT,
@@ -239,8 +244,8 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
         return {
           ...block,
           ...(owner === undefined ? {} : { owner }),
-          testFiles: entering(region).sort(),
-          ...(region.block.kind === 'module' ? { loadedBy: [...tests].sort() } : {}),
+          testFiles: [...new Set(entering(region).map(fileOf))].sort(),
+          ...(region.block.kind === 'module' ? { loadedBy: [...files].sort() } : {}),
         };
       }),
     }],
@@ -248,7 +253,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   const sets = new CrossingSets(tests.length);
   sets.intern([]);
   const fresh = encodeSetExecutionIndex({
-    tests: tests.map((file) => ({ id: caseOf(file), file, name: 'runs', ...(options.caseMs === undefined ? {} : { duration: options.caseMs }), ...endpointsIn(walk, file, options.answered) })),
+    tests: tests.map((test) => ({ id: caseOf(test), file: fileOf(test), name: caseOf(test).split(' > ').slice(1).join(' > '), ...(complete ? {} : { stopped: false }), ...(options.caseMs === undefined ? {} : { duration: options.caseMs }), ...endpointsIn(walk, test, options.answered) })),
     modules: [{
       file: SUBJECT,
       blocks: kept.map(({ block }) => ({
@@ -268,10 +273,9 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   walk.actions.push({ action: complete ? 'run' : 'run in part', tests, ...(options.lacks === undefined ? {} : { lacks: options.lacks }), text: walk.texts.length - 1 });
   await writeFile(resolve(walk.root, SUBJECT), text, 'utf8');
   try {
-    await landRun(walk.coverageFile, { ...coverage, ...(options.storyRun === undefined ? {} : { storyRun: options.storyRun }) }, walk.root, walk.cacheRoot, {
-      fresh,
-      run: { tests: tests.map((file) => ({ file, complete })), commit: head },
-    });
+    const run = { ...coverage, ...(options.storyRun === undefined ? {} : { storyRun: options.storyRun }) };
+    const laid = await heldToLeftOut(walk.coverageFile, run, { fresh, run: { tests: files.map((file) => ({ file, complete })), commit: head } }, options.leftOut);
+    await landRun(walk.coverageFile, laid.current, walk.root, walk.cacheRoot, laid.cases);
   } finally {
     await writeFile(resolve(walk.root, SUBJECT), walk.text, 'utf8');
   }
@@ -316,9 +320,19 @@ export async function runElsewhere(walk: Walk): Promise<void> {
   });
 }
 
-/** The case a test file's run holds. */
-export function caseOf(file: string): string {
-  return `${file} > runs`;
+/** The case a test a walk names stands for: itself, or the one case of a file named whole. */
+export function caseOf(test: string): string {
+  return test.includes(' > ') ? test : `${test} > runs`;
+}
+
+/** The file of a test a walk names, less the project in front of it. */
+function fileOf(test: string): string {
+  return test.split(' > ')[0]!.replace(/^\|\w+\| /, '');
+}
+
+/** The setup file of the project a test names, which only that project's tests run. */
+function setupOf(test: string): string[] {
+  return [...test.matchAll(/^\|(\w+)\| /g)].map(([, project]) => `test/${project}.setup.ts`);
 }
 
 /** What the record holds of the subject, by the label each region stands for. */

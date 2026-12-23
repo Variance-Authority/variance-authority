@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { CasesEntered, OrientFlows, OrientPackage, Orientation } from '@variance-authority/sense';
+import type { CasesEntered, OrientFlows, OrientPackage, Orientation } from '@variance-authority/sense/orient';
 import { followUps, formatOrientation, percent, type OrientReading } from './orient-format.js';
 
 /**

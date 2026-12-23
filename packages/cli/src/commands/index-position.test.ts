@@ -18,13 +18,13 @@ import { indexPosition } from './since.js';
 
 const { commitOfIndex } = vi.hoisted(() => ({ commitOfIndex: vi.fn() }));
 
-vi.mock('@variance-authority/sense/test-selection', () => ({
-  declaredSuites: () => undefined,
-  onlySuite: () => undefined,
+vi.mock('@variance-authority/sense/suites', () => ({ declaredSuites: () => undefined, onlySuite: () => undefined }));
+vi.mock('@variance-authority/sense/mainline', () => ({
+  mainlineHanded: () => false,
   nearestRecord: () => ({ file: '/nowhere/coverage.bin', origin: 'own' }),
-  recordedCommit: commitOfIndex,
-  testCoverageFile: () => '/nowhere/own/coverage.bin',
 }));
+vi.mock('@variance-authority/sense/coverage', () => ({ recordedCommit: commitOfIndex }));
+vi.mock('@variance-authority/sense/record-location', () => ({ testCoverageFile: () => '/nowhere/own/coverage.bin' }));
 
 const cwd = process.cwd();
 afterEach(() => {

@@ -17,7 +17,16 @@ import { execFile, execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { join, relative, resolve, sep } from 'node:path';
-import { changedAndNew, changedFiles, DIFF_UNDECORATED, GIT_PLAIN, newFileDiff, newFileShown, untrackedFiles } from '@variance-authority/sense';
+import { append } from '@variance-authority/core/append';
+import {
+  changedAndNew,
+  changedFiles,
+  DIFF_UNDECORATED,
+  GIT_PLAIN,
+  newFileDiff,
+  newFileShown,
+  untrackedFiles,
+} from '@variance-authority/sense/checkout';
 import { OperatorError } from '../exit.js';
 import type { DiffPoint } from './installed.js';
 import type { MovedExports } from './reach.js';
@@ -283,7 +292,7 @@ export async function indexPosition(
   roots: readonly string[] = [],
   suite?: string,
 ): Promise<{ readonly commit: string; readonly changed: number } | undefined> {
-  const selection = await import('@variance-authority/sense/test-selection');
+  const { recordedCommit } = await import('@variance-authority/sense/coverage');
 
   try {
     const repository = await topLevel(roots[0] === undefined ? root : join(root, roots[0]));
@@ -292,7 +301,7 @@ export async function indexPosition(
     // repository holds hundreds of thousands of regions and this asks it for
     // forty characters.
     // FIXME: reads what this machine holds, not the record `select` reads, so a new worktree answers from a stale record (#962).
-    const commit = await selection.recordedCommit(await suiteRecord(repository, suite));
+    const commit = await recordedCommit(await suiteRecord(repository, suite));
     if (commit === undefined) return undefined;
     const changed = (await changedFiles(repository, commit)).length;
     return { commit, changed };
@@ -368,7 +377,7 @@ export async function movedSince(point: DiffPoint | undefined, changed: readonly
     const at = relative(point.repository, join(here, file));
     if (!at.startsWith('..')) named.set(at, file);
   }
-  const { runsAsBefore } = await import('@variance-authority/sense/test-selection');
+  const { runsAsBefore } = await import('@variance-authority/sense/landing');
   const read = runsAsBefore(point.repository, point.base, [...named.keys()]);
   if ('unread' in read) return undefined;
   return new Map([...read.moved].map(([file, exports]) => [named.get(file)!, exports]));
@@ -412,7 +421,7 @@ function filesAt(repository: string, revision: string): (path: string) => Promis
       }
       const paths = turn.get(revision) ?? new Map<string, Answer[]>();
       turn.set(revision, paths);
-      paths.set(path, [...(paths.get(path) ?? []), { answer, fail }]);
+      append(paths, path, { answer, fail });
     });
 }
 
@@ -432,7 +441,7 @@ const pending = new Map<string, Map<string, Map<string, Answer[]>>>();
 async function readTurn(repository: string, turn: ReadonlyMap<string, ReadonlyMap<string, readonly Answer[]>>): Promise<void> {
   let texts: ReadonlyMap<string, ReadonlyMap<string, string>>;
   try {
-    const { textsAt } = await import('@variance-authority/sense/test-selection');
+    const { textsAt } = await import('@variance-authority/sense/change');
     texts = textsAt(repository, new Map([...turn].map(([revision, paths]) => [revision, paths.keys()])));
   } catch (why) {
     for (const paths of turn.values()) for (const answers of paths.values()) for (const { fail } of answers) fail(why);

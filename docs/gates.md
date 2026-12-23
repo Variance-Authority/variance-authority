@@ -52,13 +52,13 @@ or an error diagnostic still gives `1`. An operational failure still gives `2`.
 A second check is opt-in and asks a different question: `variance review
 --fail-on-uncovered` exits `1` when a function the change touched holds code no
 case ran, and `--fail-on-lost` exits `1` when the change stopped running regions
-its mainline ran. The [CLI reference](../packages/cli/README.md#review-what-a-change-did-for-the-person-merging-it)
+its mainline ran. The [CLI reference](cli-reference.md#review-what-a-change-did-for-the-person-merging-it)
 has what each counts.
 
 Posting the result to the pull request is not part of the gate. `variance
 comment` writes a comment body and posts nothing. On GitHub,
 `Variance-Authority/action` posts it as one comment updated in place; the
-[CLI reference](../packages/cli/README.md#run-it-in-ci) has the step, and
+[CLI reference](cli-reference.md#run-it-in-ci) has the step, and
 [baseline placement](placement.md#the-whole-job) prints a whole job around it.
 Elsewhere, your pipeline posts it.
 
@@ -92,7 +92,7 @@ gated in CI.
 | Several widths | **yes** — each width is a distinct planned subject |
 | Local or remote deferred render | **yes** — `portable: true` closes the collected document over the bytes the wire served |
 | Vendor-hosted device and rendering fleet | **no** — engines and capacity are operator-owned |
-| Hosted review UI | **partial** — `@variance-authority/tribunal` provides self-hosted review with per-subject decisions; [`variance push`](https://variance-authority.dev/reference/packages/cli) uploads runs using an operator-supplied review endpoint and ingest token |
+| Hosted review UI | **partial** — `@variance-authority/tribunal` provides self-hosted review with per-subject decisions; [`variance push`](cli-reference.md) uploads runs using an operator-supplied review endpoint and ingest token |
 
 **Summary:** Good fit when the suite has explicit routes or static pages and
 the team runs its own renderer and its own review instead of Percy's

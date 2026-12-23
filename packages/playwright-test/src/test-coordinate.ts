@@ -67,6 +67,11 @@ export function fileOf(root: string, file: Suite): string {
   return fileOwner(root, file.location?.file ?? file.title);
 }
 
+/** One attempt at a test, as its worker and the reporter both spell it. */
+export function attemptKey(id: string, retry: number): string {
+  return `${id}#${retry}`;
+}
+
 /** The key a worker files one case under: the attempts of a retry share it. */
 export function caseKey(owner: string, id: string): string {
   return `${owner}\u0000${id}`;

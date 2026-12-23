@@ -10,24 +10,17 @@ use napi_derive::napi;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::case_readings_lay::{self, Announced, Run};
-use crate::off_thread::{off_thread, OffThread};
+use crate::off_thread::{off_thread_on_libuv, OffThread};
 
 use crate::journey_record::Block;
+use crate::line_map_napi::{line_map_of, EditHunk};
 
 use super::case_layer::{follow_cuts, layer, layer_before, Edits, Files, Present, RowCut};
-use super::case_layer_landing::{cut_apart, Edit, Hunk};
-
-#[napi(object)]
-pub struct CaseHunk {
-    pub old_start: i64,
-    pub old_count: i64,
-    pub new_start: i64,
-    pub new_count: i64,
-}
+use super::case_layer_landing::{cut_apart, Edit};
 
 #[napi(object)]
 pub struct CaseEdit {
-    pub hunks: Vec<CaseHunk>,
+    pub hunks: Vec<EditHunk>,
     /// The selector's reading of the two texts; absent where no module reader claims the file.
     pub reading: Option<String>,
 }
@@ -38,6 +31,8 @@ pub struct CaseRunFiles {
     pub ran: Vec<String>,
     /// The files that ran to the end.
     pub finished: Vec<String>,
+    /// The cases the run ran; absent when its index holds only its own.
+    pub cases: Option<Vec<String>>,
     /// The test files the checkout holds are the ones on disk under this root.
     pub present_under: Option<String>,
     /// The test files the checkout holds are these.
@@ -71,7 +66,7 @@ pub struct CaseCut {
 
 fn edit_of(edit: CaseEdit) -> Edit {
     Edit {
-        hunks: edit.hunks.into_iter().map(|hunk| Hunk { old_start: hunk.old_start, old_count: hunk.old_count, new_start: hunk.new_start, new_count: hunk.new_count }).collect(),
+        lines: line_map_of(edit.hunks),
         reading: edit.reading,
     }
 }
@@ -111,6 +106,7 @@ pub fn layer_case_index(previous: Option<Buffer>, fresh: Buffer, files: CaseRunF
     let laid = Files {
         ran: files.ran.into_iter().collect(),
         finished: files.finished.into_iter().collect(),
+        cases: files.cases.map(|cases| cases.into_iter().collect()),
         present: present_of(files.present_under, files.present_among),
         edits: if edit.is_some() { Edits::Asked(&ask) } else { Edits::One },
         same_text: files.same_text.map(|files| files.into_iter().collect::<FxHashSet<_>>()),
@@ -155,12 +151,13 @@ pub fn lay_case_run(previous: Option<Buffer>, fresh: Buffer, files: CaseRunFiles
     let (previous, fresh, base, kept) = (previous.map(|bytes| bytes.to_vec()), fresh.to_vec(), files.base.map(|bytes| bytes.to_vec()), kept.map(|bytes| bytes.to_vec()));
     let attempts = attempts.map(|bytes| bytes.to_vec());
     let same: Vec<String> = files.same_text.unwrap_or_default();
-    let (ran, finished, present, same_before_text) = (files.ran, files.finished, present_of(files.present_under, files.present_among), files.same_before_text);
+    let (ran, finished, cases, present, same_before_text) = (files.ran, files.finished, files.cases, present_of(files.present_under, files.present_among), files.same_before_text);
     let before = files.before;
-    Ok(off_thread(move || {
+    Ok(off_thread_on_libuv(move || {
         let laid = Files {
             ran: ran.into_iter().collect(),
             finished: finished.into_iter().collect(),
+            cases: cases.map(|cases| cases.into_iter().collect()),
             present,
             edits: Edits::Given(edits),
             same_text: Some(same.iter().cloned().collect()),
@@ -192,7 +189,7 @@ pub fn layer_case_before(kept: Option<Buffer>, retired: Option<Buffer>, ran: Vec
 }
 
 /// The index with each module `cuts` names laid onto that cut, or absent when
-/// nothing moved. `edit` is asked only of a held module laid onto another cut.
+/// it holds none of them. `edit` is asked only of a module it holds.
 #[napi(catch_unwind)]
 pub fn follow_case_cuts(index: Buffer, cuts: Vec<CaseCut>, edit: Function<String, Option<CaseEdit>>) -> napi::Result<Option<Buffer>> {
     let cuts: Vec<RowCut> = cuts.into_iter().map(|cut| RowCut { file: cut.file, blocks: cut.blocks, owners: cut.owners }).collect();

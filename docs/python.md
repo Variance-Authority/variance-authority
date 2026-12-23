@@ -29,9 +29,9 @@ Record the whole suite once, from the directory pytest runs in. What follows
 npm exec -- variance python --suite unit -- tests/ -q
 ```
 
-It exits `0` when every test passed and `1` when one failed. Record without `-k`
-or `-m`: a test the narrowed run left out has no row, so it is never left out
-later.
+It exits `0` when every test passed and `1` when one failed. After a run
+narrowed by `-k`, `-m` or a node id, `variance select` keeps the test files that
+ran only in part, until a run takes each of them whole.
 
 Now change a function and hand pytest the files to leave out, through its own
 `--ignore`, from the repository root:
@@ -79,5 +79,5 @@ says what else counts.
 
 - [The pytest reference](python-reference.md): how CPython reports the lines, and what the command writes.
 - [When a left-out pytest test could still have failed](python-reference.md#when-a-left-out-test-could-still-have-failed), and what `before` closes.
-- [The `select` command](../packages/cli/README.md#select-what-your-own-runner-may-skip): every format and what stderr says.
+- [The `select` command](cli-reference.md#select-what-your-own-runner-may-skip): every format and what stderr says.
 - [Supported frameworks](supported-frameworks.md) puts pytest beside every other runner.

@@ -1,0 +1,40 @@
+[
+  {
+    "question": {
+      "event": "pull_request",
+      "restored": "mainline"
+    },
+    "answers": {
+      "files": [
+        "affected"
+      ],
+      "outcome": "selected"
+    }
+  },
+  {
+    "question": {
+      "event": "pull_request",
+      "restored": "none"
+    },
+    "answers": {
+      "files": [
+        "affected",
+        "other"
+      ],
+      "outcome": "full"
+    }
+  },
+  {
+    "question": {
+      "event": "push",
+      "restored": "mainline"
+    },
+    "answers": {
+      "files": [
+        "affected",
+        "other"
+      ],
+      "outcome": "full"
+    }
+  }
+]

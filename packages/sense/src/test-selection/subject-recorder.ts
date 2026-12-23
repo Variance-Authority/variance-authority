@@ -13,7 +13,7 @@ import { resolve } from 'node:path';
 import type { InstrumentMode } from '../instrument/index.js';
 import { askedForStories } from '../story/directory.js';
 import { drainExecution, type EvaluatingPage } from './drain.js';
-import type { CoveragePrecondition } from './index.js';
+import type { CoveragePrecondition } from './coverage.js';
 import { recordExecution } from './journal.js';
 import { recordFileFor } from './record-location.js';
 import { driveJourneys, type JourneyCookie } from './journey-driver.js';

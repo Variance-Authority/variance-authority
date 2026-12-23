@@ -43,6 +43,7 @@ mod case_visits;
 pub mod cli;
 mod covering_answer;
 mod checkout_layers;
+mod commit_changes;
 mod commit_text;
 mod compact;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -132,6 +133,10 @@ mod journeys_record;
 mod journeys_roots;
 mod journeys_steps;
 mod journeys_walk;
+mod line_map;
+mod line_map_napi;
+mod line_runs;
+mod line_runs_napi;
 mod lfs;
 mod listing;
 mod log;
@@ -185,6 +190,9 @@ mod block_owner;
 mod region_effects;
 mod left_out;
 mod region_guards;
+mod region_parts;
+mod region_pattern;
+mod region_possible;
 mod read_any;
 mod read_napi;
 mod ready_index;
@@ -285,7 +293,9 @@ mod tree;
 #[cfg(unix)]
 mod watchman;
 mod witness;
+mod workspace_checkout_view;
 mod workspace_members;
+mod workspace_offerings;
 mod workspace_members_napi;
 mod world;
 

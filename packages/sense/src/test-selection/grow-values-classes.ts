@@ -12,6 +12,9 @@ export const FAMILIES: readonly (readonly string[])[] = [
   ['0n', 'bigint'],
 ];
 export const NULLISH: readonly string[] = ['undefined', 'null'];
+
+/** The classes of one value: whatever arbitrary spells it, it is the same input. */
+export const ONE_VALUE: ReadonlySet<string> = new Set([...NULLISH, 'false', 'true', '0', '0n', 'NaN', "''"]);
 /** A value standing for each class no case handed, put to a guard as the case would. */
 export const SAMPLE: ReadonlyMap<string, unknown> = new Map<string, unknown>([
   ['0', 0], ['neg', -1], ['num', 1], ['NaN', Number.NaN], ["''", ''], ['str', 'a'], ['Array(0)', []], ['Array(1)', [0]], ['Array(n)', [0, 0]],
@@ -87,6 +90,18 @@ export function sparse(length: number): readonly unknown[] {
   const array: unknown[] = [];
   array.length = length;
   return array;
+}
+
+/** The classes of a value that holds no path a note could give: below these the code throws, so no case holds a value at a path there. */
+export const THROWS = new Set(NULLISH);
+
+/**
+ * The text of a string before its spelling merges a line break and backslash text, or nothing where it never does: the
+ * tap spells the first as the second, which it leaves intact.
+ */
+export function beforeAmbiguity(shown: string): string | undefined {
+  const at = shown.startsWith("'") ? shown.search(/\\[nr]/u) : -1;
+  return at === -1 ? undefined : shown.slice(1, at);
 }
 
 /** A handed value as the case handed it, where the note says it; a sample of its class, said to be known only partly, where it shows only a ref or a string's start. */

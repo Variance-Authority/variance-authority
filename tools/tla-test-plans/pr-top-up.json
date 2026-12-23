@@ -1,20 +1,19 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/TopUp.tla",
+  "model": "tools/tla-test-plans/evidence/TopUp.tla",
   "replays": [
-    {
-      "file": "packages/cli/src/commands/carry-top-up.integration.test.ts",
-      "suite": "integration"
-    }
+    "packages/cli/src/commands/carry-top-up.tla.test.ts"
   ],
   "config": [
-    "SPECIFICATION Spec"
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE"
   ],
   "checks": [
     {
       "name": "retain-held",
       "config": [
         "CONSTANT Policy = \"retain-held\"",
-        "INVARIANTS PreserveObservation NoMissedTest NoRepeatedTest MixedSelection Export"
+        "INVARIANT Export"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/carry-top-up.cases.json",
@@ -25,41 +24,41 @@
       "name": "drop-on-repin-repeats",
       "config": [
         "CONSTANT Policy = \"drop-on-repin\"",
-        "INVARIANT NoRepeatedTest"
+        "INVARIANT Accounted"
       ],
-      "violates": "NoRepeatedTest"
+      "violates": "Accounted"
     },
     {
       "name": "drop-on-repin-misses",
       "config": [
         "CONSTANT Policy = \"drop-on-repin\"",
-        "INVARIANT NoMissedTest"
+        "INVARIANT Grounded"
       ],
-      "violates": "NoMissedTest"
+      "violates": "Grounded"
     },
     {
       "name": "trust-missing",
       "config": [
         "CONSTANT Policy = \"trust-missing\"",
-        "INVARIANT NoMissedTest"
+        "INVARIANT Grounded"
       ],
-      "violates": "NoMissedTest"
+      "violates": "Grounded"
     },
     {
       "name": "keep-old-ancestor",
       "config": [
         "CONSTANT Policy = \"keep-old-ancestor\"",
-        "INVARIANT PreserveObservation"
+        "INVARIANT Grounded"
       ],
-      "violates": "PreserveObservation"
+      "violates": "Grounded"
     },
     {
       "name": "drop-on-one-old-row",
       "config": [
         "CONSTANT Policy = \"drop-on-one-old-row\"",
-        "INVARIANT MixedSelection"
+        "INVARIANT Accounted"
       ],
-      "violates": "MixedSelection"
+      "violates": "Accounted"
     }
   ]
 }

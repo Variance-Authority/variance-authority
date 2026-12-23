@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process';
 import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { promisify } from 'node:util';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { updateSourceIndex } from '@variance-authority/sense';
-import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/test-selection';
+import { updateSourceIndex } from '@variance-authority/sense/published';
+import { repositoryLayers } from '@variance-authority/sense/record-location';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import '../bin.fixture.js';
@@ -14,7 +12,7 @@ import { flagsFor, synopsisFor } from '../usage.js';
 import type { Covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
 import { coveringAnswer } from './covering-suites.js';
-import { committedCheckout, repository } from './committed-checkout.fixture.js';
+import { branchCutAway, checkout, vitest } from './covering-overwritten.fixture.js';
 import { git } from './review-fixture.js';
 
 // A full run, then an edit inside `beta`, a run of the one case that does not
@@ -44,20 +42,6 @@ describe('a', () => {
 });
 `;
 
-const CONFIG = `import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { withTestSelection } from '@variance-authority/sense/vitest';
-import { defineConfig } from 'vitest/config';
-
-const root = fileURLToPath(new URL('.', import.meta.url));
-const source = resolve(root, 'src');
-
-export default withTestSelection(
-  defineConfig({ root, test: { include: ['src/*.test.ts'], environment: 'node' } }),
-  { coverageFile: process.env['VARIANCE_AUTHORITY_COVERAGE']!, include: (file) => file.startsWith(source) && !file.endsWith('.test.ts') },
-);
-`;
-
 const UNKNOWN = 'is in a text a case ran over, but a run over another text has landed there since, so which case ran it is not known.';
 
 const ask = async (root: string, ...argv: string[]): Promise<{ readonly answer: Covering; readonly text: string }> => {
@@ -65,19 +49,55 @@ const ask = async (root: string, ...argv: string[]): Promise<{ readonly answer: 
   return { answer, text: formatCovering(answer, 'text', Date.now()) };
 };
 
-const vitest = (root: string, ...argv: string[]) => promisify(execFile)(
-  process.execPath,
-  [resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', resolve(root, 'vitest.config.ts'), ...argv],
-  { cwd: root, env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: testCoverageFile(root) } },
-);
-
-/** A committed checkout of `files` beside the repository's modules, with a vitest config that records the source. */
-const checkout = (files: Readonly<Record<string, string>>): Promise<string> =>
-  committedCheckout('variance-covering-overwritten-', {
-    'package.json': '{ "name": "overwritten-fixture", "private": true, "type": "module" }\n',
-    'vitest.config.ts': CONFIG,
-    ...files,
+it('accounts for the same older module load when asked by file and by line', async () => {
+  const before = `export function before(): number {
+  return 3;
+}
+`;
+  const imports = `import { expect, test } from 'vitest';
+import { variancePrecondition } from '@variance-authority/sense/precondition';
+import { before } from './a.js';
+`;
+  const root = await checkout({
+    'src/a.ts': `${before}
+export function fresh(): number {
+  return 4;
+}
+`,
+    'src/a.test.ts': `${imports}test('calls before', () => {
+  variancePrecondition('flags', { active: true });
+  expect(before()).toBe(3);
+});
+`,
+    'src/b.test.ts': `${imports}test('loads before', () => {
+  variancePrecondition('flags', { active: false });
+  expect(typeof before).toBe('function');
+});
+`,
   });
+  try {
+    await vitest(root);
+    await writeFile(join(root, 'src/a.ts'), before);
+    await vitest(root, 'src/a.test.ts');
+    git(root, ['checkout', '--quiet', 'src/a.ts']);
+    await updateSourceIndex(root);
+
+    const span = [{ startLine: 4, endLine: 7 }];
+    for (const target of [[], ['--line', '4-7'], ['--line', '3-7']]) {
+      for (const filter of [[], ['--where', 'flags:active=true']]) {
+        const { answer } = await ask(root, '--file', 'src/a.ts', ...target, ...filter);
+        expect(answer.overwritten, [...target, ...filter].join(' ') || 'whole file').toEqual(span);
+        expect(answer.written).toBeUndefined();
+        expect(answer.gap).toMatchObject({ reason: 'stale', remedy: 'record' });
+      }
+      const { answer } = await ask(root, '--file', 'src/a.ts', ...target, '--cases', 'src/a.test.ts');
+      expect(answer.written, `caller-only scope ${target.join(' ')}`).toEqual(span);
+      expect(answer.overwritten).toBeUndefined();
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+}, 120_000);
 
 describe('a region a run in part cut to another text, with a case that ran it at the commit', () => {
   const cwd = process.cwd();
@@ -126,6 +146,9 @@ describe('a region a run in part cut to another text, with a case that ran it at
   it('never calls the region unwalked in the whole file, nor under --since', async () => {
     const file = await ask(root, '--file', 'src/a.ts');
     expect(file.text).not.toContain('unwalked');
+    expect(file.answer.overwritten).toEqual([{ startLine: 9, endLine: 9 }]);
+    expect(file.answer.written).toBeUndefined();
+    expect(file.answer.gap).toMatchObject({ reason: 'stale', remedy: 'record', scope: 'src/a.ts' });
     await writeFile(join(root, 'src/a.ts'), (await readFile(join(root, 'src/a.ts'), 'utf8')).replace('const again = more;', 'const again = more * 1;'));
     try {
       const since = await ask(root, '--since', 'HEAD');
@@ -268,47 +291,24 @@ describe('a module a run in part laid over a text the landing cannot find', () =
   });
 });
 
-// A full run, an edit inside the branch of `gamma`, and a run of the one case
-// that calls `gamma` without taking it, over the edited text. The case that
-// took the branch ran it in the committed text, so which case runs the branch
-// now is not known, though a case called into `gamma` over this text.
-const BRANCHED = `export function gamma(value: number): number {
-  if (value > 0) {
-    return value - 1;
-  }
-  return 0;
-}
-`;
-
-const GAMMA = `import { describe, expect, it } from 'vitest';
-import { gamma } from './a.js';
-
-describe('a', () => {
-  it('gamma subtracts', () => expect(gamma(2)).toBe(1));
-  it('gamma zero', () => expect(gamma(0)).toBe(0));
-});
-`;
-
 describe('a branch a run in part cut to another text, inside a function a case called into there', () => {
   const cwd = process.cwd();
   const previous = process.env['VARIANCE_AUTHORITY_CACHE'];
   let root: string;
   let cache: string;
 
-  const review = async (format: string): Promise<string> => {
+  const cli = async (...argv: string[]): Promise<string> => {
     let out = '';
-    await main(['review', '--since', 'HEAD', '--root', root, '--format', format], { out: (text) => (out += text), err: () => {} });
+    const code = await main([...argv, '--root', root], { out: (text) => (out += text), err: () => {} });
+    expect(code).toBe(0);
     return out;
   };
+  const review = (format: string) => cli('review', '--since', 'HEAD', '--format', format);
 
   beforeAll(async () => {
     cache = await mkdtemp(join(tmpdir(), 'variance-covering-overwritten-cache-'));
     process.env['VARIANCE_AUTHORITY_CACHE'] = cache;
-    root = await checkout({ 'src/a.ts': BRANCHED, 'src/a.test.ts': GAMMA });
-    await vitest(root);
-    await writeFile(join(root, 'src/a.ts'), BRANCHED.replace('return value - 1;', 'return value - 1 + 0;'));
-    await vitest(root, 'src/a.test.ts', '-t', 'gamma zero');
-    await updateSourceIndex(root);
+    root = await branchCutAway();
     process.chdir(root);
   }, 120_000);
 

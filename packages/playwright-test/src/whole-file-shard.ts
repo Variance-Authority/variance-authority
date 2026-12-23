@@ -8,7 +8,7 @@
  * Playwright shards it — after `--project`, `--grep` and `.only` — and may turn
  * Playwright's split off and exclude what is not its own. So the placement is
  * the one every runner's shard takes (`shardOf` in
- * `@variance-authority/sense/test-selection`): by the times the record holds, or
+ * `@variance-authority/sense/suites`): by the times the record holds, or
  * by file count when it holds none, every file whole, and stderr says which part.
  *
  * Below 1.62 Playwright would split the shard by test, and a run that asks for
@@ -28,7 +28,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import type { FullConfig, Suite, TestRun } from '@playwright/test/reporter';
-import { shardOf, type SuiteTimes } from '@variance-authority/sense/test-selection';
+import { shardOf, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileOf } from './test-coordinate.js';
 
 /** What `Reporter.preprocess` is handed. */

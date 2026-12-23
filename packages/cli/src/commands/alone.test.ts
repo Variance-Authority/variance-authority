@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RenderDocument } from '@variance-authority/core/format';
 import type { Found } from '@variance-authority/raster';
+import { createAbsentStore, type RunRecord } from '@variance-authority/history';
 import type { Collector, Plan } from './collector.js';
 import {
   collectorOf,
@@ -104,6 +105,38 @@ describe('a change that does not survive a clean world', () => {
     expect(report.observations[0]?.verdict).toBe('changed');
     expect(report.observations[0]?.alone?.reproduced).toBe(true);
     expect(report.observations[0]?.alone?.because).toContain('still there');
+  });
+
+  it.each(['durable', 'ephemeral'] as const)('keeps the %s sweep outcome when the clean-world capture throws', async (retention) => {
+    const subject = 'fixture:a';
+    const collector = leaking([subject]);
+    const written: RunRecord[] = [];
+    const { report } = await runWith(
+      configOf({ retention, history: { endpoint: 'http://history.internal', token: 'fixture-token' } }),
+      {
+        ...collector,
+        async collect(planned) {
+          const shared = await collector.collect(planned);
+          return shared.ok ? { ...shared, before: documentPainted(subject, 'plain') } : shared;
+        },
+        async collectAlone() { throw new Error('cannot open clean world'); },
+      },
+      storeAnswering(baselineOf(subject)),
+      {
+        renderer: painter(), flakes: true, identity: { run: 'sweep', commit: 'a'.repeat(40) },
+        history: {
+          ...createAbsentStore(),
+          async current() { return { observations: [], tokens: [] }; },
+          async record(run) { written.push(run); },
+        },
+      },
+    );
+
+    expect(written).toMatchObject([{ examinedSubjects: [subject] }]);
+    expect(report.observations[0]).toMatchObject({
+      verdict: 'changed',
+      alone: { because: 'not re-run alone: collecting it failed: cannot open clean world' },
+    });
   });
 
   it('never re-collects a subject that did not change, so a green run pays nothing', async () => {

@@ -22,7 +22,8 @@ import { DIFF_LINES, gitRead as git } from './git-plain.js';
 import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { gapAfter, type LineRange } from './test-selection/diff-lines.js';
 import { newFileDiff, newFileShown } from './new-file-diff.js';
-import { changeInRecord, changeReadOf, placeThrough, type ChangeRead, type Hunk } from './test-selection/placed.js';
+import { editLines } from './test-selection/edit-lines.js';
+import { changeInRecord, changeReadOf, type ChangeRead, type Hunk } from './test-selection/placed.js';
 import { editsWithin, gitDirectoryOf, pushedCopies, remoteBranches, worktreeMoved } from './active-work.js';
 import { readChangeNames, type ChangeNamed } from './unmerged-reads.js';
 import { sharingOf, together, type BranchPlace, type Sharing, type UnmergedPlace } from './unmerged-sharing.js';
@@ -203,22 +204,20 @@ const inverse = (hunks: readonly Hunk[]): readonly Hunk[] =>
  */
 function plannedAt(planned: readonly PlannedPlace[], mine: AskedChange): ReadonlyMap<string, readonly LineRange[]> {
   const out = new Map<string, LineRange[]>();
+  const backs = new Map<string, readonly Hunk[]>();
   for (const { file, lines } of planned) {
     const ranges = out.get(file) ?? [];
     out.set(file, ranges);
     if (lines === undefined) continue;
-    const back = inverse(mine.hunks.get(file) ?? []);
-    const placed = placeThrough(back, { startLine: lines.start, endLine: lines.end });
+    const back = backs.get(file) ?? inverse(mine.hunks.get(file) ?? []);
+    backs.set(file, back);
+    const [edit, held] = [editLines(back), { startLine: lines.start, endLine: lines.end }];
+    const placed = edit.place(held);
     if (placed !== undefined) ranges.push({ start: placed.lines.startLine, end: placed.lines.endLine });
-    ranges.push(...written(back, lines));
+    // Read back, an insertion is a removal: it stands after the base line it follows.
+    ranges.push(...edit.gaps(held).map(gapAfter));
   }
   return out;
-}
-
-/** Where in the base a change inserted the lines of `range`: after the line its insertion follows. */
-function written(back: readonly Hunk[], range: LineRange): readonly LineRange[] {
-  return back.filter((hunk) => hunk.newCount === 0 && hunk.oldStart <= range.end && hunk.oldStart + hunk.oldCount - 1 >= range.start)
-    .map((hunk) => gapAfter(hunk.newStart));
 }
 
 /**

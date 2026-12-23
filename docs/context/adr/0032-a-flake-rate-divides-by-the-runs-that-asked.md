@@ -104,3 +104,16 @@ larger than the sweeps that could have seen it.
 **A window measured in days.** Rejected in favour of sweeps for `sweepsSince`, and
 kept for the window bound itself, where a calendar is what an operator means by
 "lately". The two are different questions and the answer says which unit it used.
+
+## Amendment — count examinations per subject
+
+Scoped sweeps and capture gaps made a run flag insufficient to establish
+which subjects were examined. The record indexes each reported subject outcome
+by subject and examination time. A read filters by the requested window before
+limiting distinct project and workflow runs. The newest examination and the
+first and last disagreements keep the rate and recency tied to the same
+retained workflows. A workflow with a sweep disagreement cannot extend the clean
+streak through a later clean append. The shipped backends read runs,
+occurrences, outcomes and omission counts in one SQL snapshot. Older records
+with unknown scope still contribute
+occurrences. [Reproduction and decision](https://github.com/Variance-Authority/variance-authority/issues/2893)

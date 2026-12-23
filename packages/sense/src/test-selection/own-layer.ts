@@ -21,8 +21,8 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import type { CoverageTest } from './index.js';
-import { writeCoverageBytes } from './record-location.js';
+import type { CoverageTest } from './coverage.js';
+import { writeCoverageBytes } from './record-bytes.js';
 
 /** The ledger beside a checkout's record. */
 export interface OwnLayer {
@@ -65,7 +65,10 @@ export interface OwnState {
    * the id is compared, never opened.
    */
   readonly tree?: string;
-  /** Verified prior-push commits for observations this state still holds. */
+  /**
+   * Verified commits this state's observations were made at before it: a prior
+   * push's, and those of the checkout's own runs kept through a move.
+   */
   readonly carriedFrom?: readonly string[];
   /** In code-unit order. */
   readonly files: readonly string[];

@@ -173,8 +173,8 @@ describe('how much of what the suites loaded each suite ran', () => {
 describe('what changed one suite\'s count', () => {
   function sums(change: SuiteChange): { run: number; regions: number } {
     return {
-      run: change.gained - change.lost - change.hidden + change.written.run - change.deleted.run + change.arrived.run - change.departed.run,
-      regions: change.written.regions - change.deleted.regions + change.arrived.regions - change.departed.regions,
+      run: change.gained + change.unknownBefore - change.lost - change.hidden - change.unmeasured + change.written.run - change.deleted.run + change.arrived.run - change.departed.run + change.unplaced.now.run - change.unplaced.base.run,
+      regions: change.written.regions - change.deleted.regions + change.arrived.regions - change.departed.regions + change.unplaced.now.regions - change.unplaced.base.regions,
     };
   }
 
@@ -201,6 +201,26 @@ describe('what changed one suite\'s count', () => {
       departed: { regions: 2, run: 1, files: ['src/old.ts'], ran: ['src/old.ts'] },
     });
     expect(sums(change)).toEqual({ run: is!.run - was!.run, regions: is!.regions - was!.regions });
+  });
+
+  it('counts apart the regions a case marked in either record may run there, and the parts still add up', () => {
+    const marked = (held: ExecutionBlock, test: number): ExecutionBlock => ({ ...held, crossings: [{ test, distance: 0, overwritten: true }] });
+    const base = index(
+      module('src/total.ts', marked(block('apply', []), 0), block('round', [0])),
+      module('src/tax.ts', marked(block('rate', []), 0), block('band', [1])),
+    );
+    const now = index(
+      module('src/total.ts', block('apply', [0]), block('round', [0])),
+      module('src/tax.ts', block('rate', []), marked(block('band', []), 1)),
+    );
+
+    const change = coverageChange(base, now, UNCHANGED);
+
+    expect(change).toMatchObject({ gained: 0, lost: 0, unmeasured: 1, unknownBefore: 1 });
+    expect(change.files).toEqual([{ file: 'src/tax.ts', started: 0, stopped: 1 }, { file: 'src/total.ts', started: 1, stopped: 0 }]);
+    const [was] = countCoverage([{ index: base }]).suites;
+    const [is] = countCoverage([{ index: now }]).suites;
+    expect(sums(change).run).toBe(is!.run - was!.run);
   });
 
   it('names each source file with the regions that started and stopped running in it, and they add up to the suite', () => {
@@ -235,6 +255,22 @@ describe('what changed one suite\'s count', () => {
 
     expect(change).toMatchObject({ gained: 0, lost: 0, written: { regions: 1, run: 1 }, deleted: { regions: 1, run: 1 } });
     expect(sums(change)).toEqual({ run: 0, regions: 0 });
+  });
+
+  it.each([
+    ['several lines', { startLine: 5, endLine: 8 }, [{ startLine: 5, endLine: 7 }, { startLine: 8, endLine: 11 }], { oldStart: 6, oldCount: 1, newStart: 6, newCount: 4 }],
+    ['one line', { startLine: 5, endLine: 5 }, [{ startLine: 5, endLine: 5 }, { startLine: 6, endLine: 6 }], { oldStart: 5, oldCount: 1, newStart: 5, newCount: 2 }],
+  ])('counts a callback of %s apart when the edit leaves two of its name, neither gone nor added, and still adds up', (_lines, was, is, hunk) => {
+    const base = index(module('src/panel.ts', block('panel/when.arg0', [0], was)));
+    const now = index(module('src/panel.ts', block('panel/when.arg0', [], is[0]), block('panel/when.arg0', [0], is[1])));
+
+    const change = coverageChange(base, now, { diff: new Map([['src/panel.ts', [hunk]]]) });
+
+    expect(change).toMatchObject({
+      gained: 0, lost: 0, hidden: 0, unmeasured: 0, written: { regions: 0, run: 0 }, deleted: { regions: 0, run: 0 },
+      unplaced: { base: { regions: 1, run: 1 }, now: { regions: 2, run: 1 } }, files: [], testFiles: [],
+    });
+    expect(sums(change)).toEqual({ run: 0, regions: 1 });
   });
 
   it('counts a loss behind a stopped case as hidden, and still adds up', () => {

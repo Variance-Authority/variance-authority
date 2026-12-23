@@ -1,6 +1,6 @@
 import type { Served, Tool } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
-import { asOneQuestion } from '@variance-authority/sense';
+import { asOneQuestion } from '@variance-authority/sense/help-question';
 import { snapshotLine } from './caught-up.js';
 import { operatorError } from './operator.js';
 import { workspaceGeneration } from './snapshot.js';
@@ -181,7 +181,7 @@ export { declarationLookupsOf } from './tools/declaration-key.js';
 export type { DeclarationLookups } from './tools/exported-matches.js';
 export type { ImportedIn } from './tools/uses-count.js';
 export type { Help };
-export { audience, block, importing, line, plural, reach, said } from './tools/format.js';
+export { audience, block, firstNames, importing, line, plural, reach, said } from './tools/format.js';
 export { firstSentence } from '@variance-authority/package/help';
 export { sharedSegments } from './tools/shared-segments.js';
 export { doorOf, entriesNamed, isPackage, openingOf, packageOf, specifierOf, unfound } from './tools/find.js';

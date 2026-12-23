@@ -33,6 +33,7 @@
  */
 
 import type { ReactElement } from 'react';
+import { append } from '@variance-authority/core/append';
 import type { JourneyRegionRecord, JourneysReport, VariationRecord } from '@variance-authority/report';
 import { columnsOf, familyOf, type FamilyColumn } from '../family.js';
 import type { BuildDetail } from '../review-types.js';
@@ -73,7 +74,7 @@ export function familiesOf(
   const grouped = new Map<string, { readonly subject: string; readonly member: string }[]>();
   for (const subject of journeys.whole) {
     const { family, member } = familyOf(subject);
-    grouped.set(family, [...(grouped.get(family) ?? []), { subject, member }]);
+    append(grouped, family, { subject, member });
   }
 
   return [...grouped.entries()]

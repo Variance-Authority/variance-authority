@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { INSTRUMENTATION_ID, instrument } from '../instrument/index.js';
 import { coverageBlock } from './coverage-rows.js';
 import { laidCoverage } from './__fixtures__/laid.js';
-import type { CoverageModule, TestCoverage } from './index.js';
+import type { CoverageModule, TestCoverage } from './coverage.js';
 
 const BASELINE = '1111111111111111111111111111111111111111';
 const LOCAL = '2222222222222222222222222222222222222222';

@@ -2,20 +2,15 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { withCaseSections } from './case-record.js';
+import { withCaseSections, caseSectionsAt } from './case-record.js';
 import { encodeExecutionIndex } from './execution-format.js';
 import { encodeTestCoverage } from './format.js';
-import {
-  BLOCK_KINDS,
-  caseSectionsAt,
-  encodeAsSetExecutionIndex,
-  openCoverageFile,
-  openSetColumns,
-  type CoverageBlock,
-  type ExecutionIndex,
-  type StringTable,
-  type TestCoverage,
-} from './index.js';
+import { BLOCK_KINDS } from './format-layout.js';
+import { encodeAsSetExecutionIndex, openSetColumns } from './execution-set-format.js';
+import { openCoverageFile } from './coverage-file.js';
+import type { CoverageBlock, TestCoverage } from './coverage.js';
+import type { ExecutionIndex } from './reverse.js';
+import type { StringTable } from './execution-set-columns.js';
 
 const TEST = 'test/total.test.ts';
 

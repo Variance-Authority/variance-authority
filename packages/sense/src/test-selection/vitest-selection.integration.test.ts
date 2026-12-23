@@ -8,13 +8,10 @@ import { promisify } from 'node:util';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { decodeTestCoverage } from './format.js';
-import {
-  mainlineReadRoot,
-  readOwnLayer,
-  testCoverageFile,
-  writeFetchedMainline,
-  writeTestCoverage,
-} from './index.js';
+import { mainlineReadRoot, writeFetchedMainline } from './mainline-layer.js';
+import { readOwnLayer } from './own-layer.js';
+import { testCoverageFile } from './record-location.js';
+import { writeTestCoverage } from './coverage-snapshot.js';
 
 const execute = promisify(execFile);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -282,8 +279,8 @@ describe('a Vitest run under --shard, in a cache holding a fetched mainline', ()
     expect(far.read).toBe(true);
   });
 
-  // A second run of the same selection under another configuration, as the
-  // shared-modules run follows a pull request's unit waves: its part stays what the waves ran.
+  // A second run of the same selection under another configuration: its part
+  // stays what the waves ran.
   it('runs what its selection kept and leaves its part as the waves landed it, when it records nothing', async () => {
     await shard(1, true, [], { skip: [at('dom/dom.case.ts')] }, 'quiet');
     const coverageFile = testCoverageFile(repository, { cacheRoot: resolve(directory, 'quiet'), suite: 'unit' });

@@ -3,9 +3,8 @@
  * asked its last selection by a reader the caller names: in-process, or the
  * CLI in a process of its own that opens the record cold.
  * The pull-request journeys live beside their carrier in
- * `packages/cli/src/commands/carry-top-up.integration.test.ts` and
- * `carry-lifecycle.integration.test.ts`. The declared TLA+ replays run them
- * directly in the rules job alongside these histories.
+ * `packages/cli/src/commands/carry-top-up.tla.test.ts` and
+ * `carry-lifecycle.tla.integration.test.ts`, as replays of a TLA+ model.
  *
  * Every expectation is written from the labels the fixture's tests hit, never
  * read back from the code under test, and every selection is compared whole,
@@ -16,8 +15,10 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect } from 'vitest';
 import { caseSectionsAt } from '../case-record.js';
+import { writeOwnLayer } from '../own-layer.js';
 import { keepRecord, type Compare } from './carry-comparison.js';
 import { caseOf, commit, flagged, held, noted, owed, runElsewhere, runTests, selected, touching, walking, type Walk } from './carry-contract.js';
+import { mainlineOf, movedOnto, readFrom } from './carry-moved.js';
 import type { Ran, Stood } from './carry-ran.js';
 import { renamedSubject, type Since } from './carry-since.js';
 import type { Paths } from './carry-visits.js';
@@ -249,8 +250,8 @@ export async function importEditedThenRunElsewhere(compare: Compare): Promise<vo
 export async function lastRunAfterCarry(ask: Ask, scope: (walk: Walk) => Promise<readonly string[]>): Promise<void> {
   // Defer the reader so the fault-injection harness installs its edit-reading mock before the landing loads.
   const { lastCaseRunOf } = await import('../case-last-run.js');
-  const { recordDigest } = await import('../record-base.js');
-  const { readCommitRuns } = await import('../commit-runs.js');
+  const { recordDigest } = await import('../record-digest.js');
+  const { readCommitRuns } = await import('../commit-runs-read.js');
   const { storyRunsOver } = await import('../commit-runs-text.js');
   const { storyRunFor, testPlaces } = await import('../test-places.js');
   await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
@@ -470,5 +471,25 @@ export async function renamedThenEdited(ask: Since): Promise<void> {
     await writeFile(join(walk.root, moved), touching(walk.text, 'first'));
 
     check(walk, 'an edit under the name the mainline gave it', await ask(walk, mainline), []);
+  });
+}
+
+/** A run of one case of a file and a move to a newer mainline record, in the order `readFirst` says: each case is the last run's that ran it, and an edit selects by it. */
+export async function partOfAFileThenMoved(readFirst: boolean): Promise<void> {
+  const [pays, refunds] = [`${A} > pays`, `${A} > refunds`];
+  await walking(effects(), { [pays]: ['first'], [refunds]: ['first'] }, async (walk) => {
+    await runTests(walk, [pays, refunds]);
+    await writeOwnLayer(walk.coverageFile, { pinned: { mainline: 'main', commit: walk.head }, ran: [] });
+    const next = await commit(walk, effects({ note: true }), 'the mainline moves on');
+    const mainline = mainlineOf(walk, { [pays]: ['second'], [refunds]: ['second'] });
+    await runTests(mainline, [pays, refunds]);
+    const here = await commit(walk, walk.text, 'work of this checkout');
+    if (readFirst) await movedOnto(walk, mainline, next);
+    await runTests(walk, [pays], { partial: true });
+    if (!readFirst) await movedOnto(walk, mainline, next);
+    check(walk, 'whose run each case is read from', await readFrom(walk), {
+      [pays]: { entered: ['top', 'outer', 'first'], at: [here] }, [refunds]: { entered: ['top', 'outer', 'second'], at: [next] },
+    });
+    check(walk, 'an edit only the newer mainline saw the file enter', await selected(walk, touching(walk.text, 'second')), [A]);
   });
 }

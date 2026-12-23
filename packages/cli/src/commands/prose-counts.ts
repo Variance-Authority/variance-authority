@@ -6,9 +6,12 @@
  * differently read as two tools that happened to agree.
  */
 
-/** `1 component`, `3 components` — never `3 component(s)`, which is storage. */
-export function many(count: number, singular: string): string {
-  return `${count} ${singular}${count === 1 ? '' : 's'}`;
+/**
+ * `1 component`, `3 components` — never `3 component(s)`, which is storage.
+ * `write` spells the number where a plain one is hard to read, as `68,878` is easier.
+ */
+export function many(count: number, singular: string, write: (count: number) => string = String): string {
+  return `${write(count)} ${singular}${count === 1 ? '' : 's'}`;
 }
 
 /** Up to three names in prose, and a count for the rest. */

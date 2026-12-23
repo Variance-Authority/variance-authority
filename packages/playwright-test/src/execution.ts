@@ -16,35 +16,44 @@
  * file is what gets selected.
  */
 
+import { append, include } from '@variance-authority/core/append';
 import {
   drainExecution,
   driveJourneys,
+  enteredModules,
+  enterModules,
   joinObservations,
   listenForPreconditions,
   modulesEntered,
   preconditionOf,
   recordExecution,
-  saidAcross,
   stageExecution,
   stagingDirectory,
+  type EnteredModules,
   type ObservedAttempt,
   type ObservedCase,
   type ObservedEyes,
   type ObservedSubject,
   type PreconditionStanding,
 } from '@variance-authority/sense/journal';
+import { instrumentationId } from '@variance-authority/sense/instrument';
 import { timedSubjects } from './file-timing.js';
+import { addressable } from './journey-origin.js';
 import { stitchJourneys } from '@variance-authority/sense/journey';
 import { askedForStories, pageStories, storyPageSource, type StoryCase } from '@variance-authority/sense/story';
-import { limitAcross, recordFileFor, repositoryRoot, type CoveragePrecondition } from '@variance-authority/sense/test-selection';
+import { saidAcross } from '@variance-authority/sense/case-said';
+import { limitAcross } from '@variance-authority/sense/execution';
+import { recordFileFor } from '@variance-authority/sense/record-location';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
+import type { CoveragePrecondition } from '@variance-authority/sense/coverage';
 import type { Wire } from '@variance-authority/wire/listen';
 import { resolve } from 'node:path';
-import { absorb, accumulation, type Accumulated } from './accumulated.js';
-import type { ExecutionRecorder } from './execution-recorder.js';
+import type { ExecutionRecorder, Landing } from './execution-recorder.js';
 import type { ExecutionRecording } from './execution-recording.js';
+import { doubtOf } from './journey-verdict.js';
 import { quietly } from './quiet.js';
 import { reachedLines } from './reached-lines.js';
-import { caseKey, ownerOf, type ObservedTest } from './test-coordinate.js';
+import { attemptKey, caseKey, ownerOf, type ObservedTest } from './test-coordinate.js';
 import { visitedPaths } from './visited-paths.js';
 import { askedEndpoints } from './asked-endpoints.js';
 
@@ -53,10 +62,12 @@ import { askedEndpoints } from './asked-endpoints.js';
  *
  * Workers are processes, and each one writes the shared index at teardown under
  * the lock `recordExecution` takes. Accumulating first is what keeps that
- * to one contended write per worker instead of one per assertion.
+ * to one contended write per worker instead of one per assertion. `landing`
+ * decides what that write may retire.
  */
 export function createExecutionRecorder(
-  recording: ExecutionRecording = {},
+  recording: ExecutionRecording,
+  landing: Landing,
   wire?: Wire,
   standing?: () => PreconditionStanding,
 ): ExecutionRecorder {
@@ -71,18 +82,20 @@ export function createExecutionRecorder(
   // Cases that drove a page carrying no execution collector: what that page
   // read went unheard, so an empty facet would claim it read nothing.
   const unheard = new Set<string>();
-  const owners = new Map<string, Accumulated>();
+  const owners = new Map<string, EnteredModules>();
   // Kept beside the owners rather than derived from them: a case is a window
   // inside a file's window, and both are wanted whole. The key carries all
   // three coordinates because a test retried in the same worker drains twice
   // and is one case.
-  const cases = new Map<string, { readonly of: Omit<ObservedCase, 'journal'>; readonly hits: Accumulated }>();
+  const cases = new Map<string, { readonly of: Omit<ObservedCase, 'journal'>; readonly hits: EnteredModules }>();
   // The line that first reached each region of a case, by the key `cases` uses.
   const reached = reachedLines();
   const visited = visitedPaths();
   const asked = askedEndpoints();
   const heads = recording.heads ?? [];
   const minted = new Map<string, string>();
+  // The journeys minted for no spec: what ran between two tests.
+  const ownerless = new Set<string>();
   // The case each journey was minted for, where the run records cases: a head
   // knows only the journey, so this is the one place its crossings meet a test.
   const mintedFor = new Map<string, { readonly owner: string; readonly subject: ObservedTest }>();
@@ -90,6 +103,8 @@ export function createExecutionRecorder(
   // How each case settled, by the key `cases` uses. A retry in the same worker
   // settles the case again, and one attempt that finished is a whole journey.
   const stopped = new Map<string, boolean>();
+  const declared = new Map<string, number>(); // how many tests each owner's text declares
+  const attempts = new Set<string>(); // the attempts this process holds evidence of
   // What the runner counted, per owner and per case key, summed over attempts.
   const spent = new Map<string, number>();
   // The longest limit an attempt of each case ran under, by the key `cases` uses.
@@ -107,14 +122,25 @@ export function createExecutionRecorder(
   // another process, and a listener nobody can find is a port for nothing.
   const journeys = driveJourneys(wire);
   const reports = journeys.reports;
+  // The one place a spec's verdict is kept: it can be given before the page
+  // has reported anything, or where no page ever does.
+  const retire = (owner: string): void => void failed.add(owner);
+  // Why a spec may have reached a service without its journey, and why, under no owner, every
+  // spec the worker runs may have: those are retired as it closes, one not declared yet too.
+  const doubts = new Map<string | undefined, Set<string>>();
+  const doubt: ExecutionRecorder['doubt'] = (owner, why) => {
+    if (owner !== undefined) retire(owner);
+    include(doubts, owner, why);
+  };
+  let saidUnaddressable = false;
   // The cases whose story is missing a document, until it is written.
   const lostCases = new Set<string>();
   let seen = false;
-  let announced = false;
   let instrumentation: string | undefined;
 
   return {
     root,
+    heads,
     ...(stories === undefined
       ? {}
       : {
@@ -128,12 +154,13 @@ export function createExecutionRecorder(
     eyes: (owner, subject, attempt, journal) => {
       caseOf(owner, subject);
       const key = caseKey(owner, subject.id);
-      looked.set(key, [...(looked.get(key) ?? []), ...(journal === undefined ? [] : [{ attempt, journal }])]);
+      if (journal !== undefined) append(looked, key, { attempt, journal });
+      else if (!looked.has(key)) looked.set(key, []);
     },
     ended: (owner, subject, attempt) => {
       caseOf(owner, subject);
       const key = caseKey(owner, subject.id);
-      tried.set(key, [...(tried.get(key) ?? []), attempt]);
+      append(tried, key, attempt);
     },
     follow: (context, owner, subject) => {
       const key = caseKey(owner, subject.id);
@@ -150,39 +177,56 @@ export function createExecutionRecorder(
       }
       seen = true;
       instrumentation = journal.instrumentation;
-      const accumulated = owners.get(owner) ?? accumulation();
-      absorb(accumulated, journal);
+      const accumulated = owners.get(owner) ?? enteredModules();
+      enterModules(accumulated, journal.modules);
       owners.set(owner, accumulated);
       if (journal.read !== undefined) listener?.laid(subject && caseKey(owner, subject.id), journal.read);
       if (subject !== undefined) {
         const held = caseOf(owner, subject);
         if (line !== undefined) reached.charge(caseKey(owner, subject.id), held, journal.modules, line, hook === true);
-        absorb(held, journal);
+        enterModules(held, journal.modules);
         // The frame stays one object across its documents, so the story can say which frame each part ran in.
         if (journal.story !== undefined) stories?.add(storyCase(owner, subject), journal.story, page);
       }
       return journal.replaced ?? 0;
     },
 
-    join: async (page, owner, origin, subject) => {
+    join: async (owner, origin, subject) => {
       if (heads.length === 0) return undefined;
-      const url = recording.origin ?? origin;
+      const given = recording.origin ?? origin;
+      const url = addressable(given);
       if (url === undefined) {
-        // Nothing is set, so every head stays silent and `close` declines. The
-        // sentence is here because this failure has a fix the generic one does
-        // not name.
+        // No head hears of the journey, and another worker may have had an address: the row
+        // this leaves stops that one's from speaking for the spec.
+        if (owner === undefined) doubt(undefined, 'its worker opened a page for no test, with no address to scope a journey to');
+        else retire(owner);
+        // The sentence is here because this failure has a fix the generic one does
+        // not name. Every attempt asks, and one answer serves the worker.
+        if (saidUnaddressable) return undefined;
+        saidUnaddressable = true;
         process.stderr.write(
-          'variance-authority: journey recording needs an origin to scope its cookie to and ' +
-            'this project has no `baseURL`; heads will report nothing and this run will not ' +
-            'narrow the next one\n',
+          'variance-authority: journey recording scopes its cookie to an address that starts with http:// or https://, and ' +
+            `was given ${given === undefined ? 'none' : JSON.stringify(given)}; set the project's \`baseURL\`, or \`origin\` in ` +
+            '`varianceEvents` or `varianceExecution`. Heads will report nothing and this run will not narrow the next one\n',
         );
         return undefined;
       }
-      const { journey, cookies } = await journeys.mint(url);
-      minted.set(journey, owner);
-      if (subject !== undefined) mintedFor.set(journey, { owner, subject });
-      await page.context().addCookies([...cookies]);
-      return journey;
+      const joined = await journeys.mint(url);
+      if (owner === undefined) {
+        ownerless.add(joined.journey);
+        return joined;
+      }
+      minted.set(joined.journey, owner);
+      if (subject !== undefined) mintedFor.set(joined.journey, { owner, subject });
+      return joined;
+    },
+
+    doubt,
+
+    declares: (testInfo, tests) => {
+      const owner = ownerOf(root, testInfo);
+      declared.set(owner, Math.max(tests, declared.get(owner) ?? 0));
+      attempts.add(attemptKey(testInfo.testId, testInfo.retry));
     },
 
     mark: (owner, complete, subject, duration, limit, start, lane) => {
@@ -207,20 +251,23 @@ export function createExecutionRecorder(
       // Conservative on purpose: one failed test in a file retires the whole
       // file's claim, because the crossings it did not reach are unknowable and
       // an exclusion built on them would be a skip nobody asked for.
-      //
-      // Held apart from the accumulation rather than on it, because a head-only
-      // run has no page journal to hang the verdict from and the verdict is the
-      // same fact either way.
-      if (complete) return;
-      failed.add(owner);
-      const accumulated = owners.get(owner);
-      if (accumulated !== undefined) accumulated.complete = false;
+      if (!complete) retire(owner);
     },
 
     close: async () => {
       try {
         listener?.close();
         await journeys.settled();
+        const own = new Set(minted.values());
+        for (const owner of declared.keys()) {
+          const why = doubtOf({ of: 'worker page', opened: ownerless.size > 0, own: own.has(owner) });
+          if (doubts.has(undefined)) retire(owner);
+          else if (why !== undefined) doubt(owner, why);
+        }
+        for (const [owner, whys] of doubts) {
+          const more = whys.size > 1 ? ` (and ${whys.size - 1} more)` : '';
+          process.stderr.write(`variance-authority: ${owner ?? 'every spec of this worker'} is recorded as incomplete and runs next time: ${[...whys][0]}${more}\n`);
+        }
         await contribute();
       } finally {
         // Only a listener this recorder opened for itself: one it was handed
@@ -232,19 +279,20 @@ export function createExecutionRecorder(
   };
 
   /** An accumulation as a journal again, which is what both records are made of. */
-  function journalOf(accumulated: Accumulated) {
+  function journalOf(accumulated: EnteredModules) {
     return {
-      instrumentation: instrumentation!,
+      // No page may have reported: a spec can be retired without one.
+      instrumentation: instrumentation ?? instrumentationId(recording.mode),
       modules: modulesEntered(accumulated),
     };
   }
 
   /** One case's accumulation, made on first sight from whichever half saw it first. */
-  function caseOf(owner: string, subject: ObservedTest): Accumulated {
+  function caseOf(owner: string, subject: ObservedTest): EnteredModules {
     const key = `${owner}\u0000${subject.id}`;
     const held = cases.get(key) ?? {
       of: { file: owner, name: subject.name, id: subject.id, ...(subject.project === undefined ? {} : { project: subject.project }) },
-      hits: accumulation(),
+      hits: enteredModules(),
     };
     cases.set(key, held);
     return held.hits;
@@ -280,6 +328,17 @@ export function createExecutionRecorder(
   }
 
   async function contribute(): Promise<void> {
+    const staging = stagingDirectory();
+    // A worker that entered nothing says so, or its tests read as lost with it.
+    const stage = async (subjects: readonly ObservedSubject[], held: readonly ObservedCase[]): Promise<void> => {
+      if (staging === undefined) return;
+      await stageExecution(staging, {
+        subjects,
+        ...(held.length === 0 ? {} : { cases: held }),
+        declared: Object.fromEntries(declared),
+        attempts: [...attempts],
+      });
+    };
     if (!seen && heads.length === 0) {
       process.stderr.write(
         'variance-authority: execution recording is on and the page under test has no ' +
@@ -287,13 +346,13 @@ export function createExecutionRecorder(
           '`@variance-authority/sense/journal`, or the next `--since` will run ' +
           'every spec\n',
       );
-      return;
+      return stage([], []);
     }
 
     // Every spec this worker ran, whether or not the page had anything to
     // drain: a suite may instrument only its services, and the spec files are
     // still the owners those services report against.
-    const everyOwner = new Set([...owners.keys(), ...minted.values()]);
+    const everyOwner = new Set([...owners.keys(), ...minted.values(), ...failed]);
     const preconditions = new Map<string, readonly CoveragePrecondition[]>();
     const incomplete = new Set<string>(failed);
     for (const owner of everyOwner) {
@@ -307,6 +366,7 @@ export function createExecutionRecorder(
       reports,
       heads,
       owners: minted,
+      ownerless,
       preconditions,
       incomplete,
     });
@@ -318,24 +378,26 @@ export function createExecutionRecorder(
     if (mintedFor.size > 0) {
       const keys = new Map([...mintedFor].map(([journey, { owner, subject }]) => [journey, `${owner}\u0000${subject.id}`]));
       const byKey = new Map([...mintedFor.values()].map((minted) => [`${minted.owner}\u0000${minted.subject.id}`, minted]));
-      for (const subjects of stitchJourneys({ reports, heads, owners: keys }).heads.values()) {
+      for (const subjects of stitchJourneys({ reports, heads, owners: keys, ownerless }).heads.values()) {
         for (const { owner: key, journal } of subjects) {
           const { owner, subject } = byKey.get(key)!;
           instrumentation ??= journal.instrumentation;
-          absorb(caseOf(owner, subject), journal);
+          enterModules(caseOf(owner, subject), journal.modules);
         }
       }
     }
 
     const subjects: ObservedSubject[] = [];
-    for (const [owner, accumulated] of owners) {
+    // A retired spec has a row with nothing in it too, and so has one whose journey no head
+    // can be believed on: another worker's row would speak for the whole file.
+    for (const owner of new Set([...owners.keys(), ...failed, ...(stitched.complete ? [] : minted.values())])) {
       subjects.push({
         owner,
-        complete: accumulated.complete && stitched.complete,
+        complete: !failed.has(owner) && stitched.complete,
         ...(spent.has(owner) ? { duration: spent.get(owner)! } : {}),
         ...(began.has(owner) ? { start: began.get(owner)! } : {}),
         ...(laned.has(owner) ? { lane: laned.get(owner)! } : {}),
-        journal: journalOf(accumulated),
+        journal: journalOf(owners.get(owner) ?? enteredModules()),
         ...(preconditions.has(owner) ? { preconditions: preconditions.get(owner)! } : {}),
       });
     }
@@ -346,43 +408,17 @@ export function createExecutionRecorder(
     // wrote. They are joined here and written once, against every inventory
     // the run drove.
     const joined = timedSubjects(joinObservations([subjects, ...stitched.heads.values()]), spent, began, laned);
-    if (joined.length === 0) return;
+    if (joined.length === 0) return stage([], []);
 
-    // A worker is one process of several and the index is one file, so a worker
-    // that merged for itself would be writing a whole-run answer from a
-    // fragment. The merge retires the previous crossings of every file whose
-    // incoming row says it finished; two workers that each ran part of one spec
-    // — `fullyParallel`, a second project, a shard, a retry that landed
-    // elsewhere — would each write a finished-looking row and the later one
-    // would drop the earlier one's regions. The spec is then recorded as fully
-    // observed with half of what it walked, and the next `--since` skips it
-    // over a line the other worker was in. So a run with the reporter installed
-    // stages here and is folded once, by the process that saw all of it.
-    const staging = stagingDirectory();
-    if (staging !== undefined) {
-      await stageExecution(staging, {
-        subjects: joined,
-        ...(cases.size === 0 ? {} : { cases: observedCases() }),
-      });
-      return;
-    }
-    // Said once, and only from inside a worker, which is the case the reporter
-    // exists for: a process running by itself sees the whole run and merging
-    // for itself is exactly right. Playwright names its workers in the
-    // environment, so the difference is readable without asking the runner.
-    // Without the reporter each worker merges the index on its own, and a spec
-    // two of them shared keeps only the later half of what it walked.
-    if (!announced && process.env.TEST_WORKER_INDEX !== undefined) {
-      announced = true;
-      process.stderr.write(
-        'variance-authority: execution recording is on without its reporter; add ' +
-          '`@variance-authority/playwright-test/reporter` to `reporter`, or a spec two workers ' +
-          'shared keeps only the later worker\'s half.\n',
-      );
-    }
+    // A merge retires what earlier runs recorded for every spec whose row says
+    // it finished, and no worker sees whether another ran part of the same spec:
+    // `fullyParallel`, a second project, a retry that landed elsewhere. So a run
+    // with the reporter stages here, and the process that saw all of it folds.
+    if (staging !== undefined) return stage(joined, observedCases());
+    const held = observedCases();
     const record = await recordExecution({
       root,
-      subjects: joined,
+      ...landing({ root, subjects: joined, cases: held, declared: Object.fromEntries(declared) }),
       ...(recording.cacheRoot === undefined ? {} : { cacheRoot: recording.cacheRoot }),
       ...(recording.coverageFile === undefined ? {} : { coverageFile: resolve(start, recording.coverageFile) }),
       ...(recording.suite === undefined ? {} : { suite: recording.suite }),
@@ -390,7 +426,7 @@ export function createExecutionRecorder(
       ...(recording.preconditions === undefined
         ? {}
         : { preconditions: recording.preconditions }),
-      ...(cases.size === 0 ? {} : { cases: observedCases() }),
+      ...(held.length === 0 ? {} : { cases: held }),
     });
     if (!record.recorded) {
       process.stderr.write(`variance-authority: recorded no test execution — ${record.because}\n`);

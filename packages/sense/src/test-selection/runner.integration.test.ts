@@ -13,7 +13,7 @@ import { decodeExecutionIndex } from './execution-format.js';
 import { openSetColumns } from './execution-set-format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { decodeTestCoverage } from './format.js';
-import { selectTestFiles } from './index.js';
+import { selectTestFiles } from './file-readers.js';
 import storyRuns from './story-run.cjs';
 const { decodeStory } = (await import('../../dist/story/decode.js')) as typeof import('../story/decode.js');
 // The runner's modules `require` the collectors, so they are loaded built, and

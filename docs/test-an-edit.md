@@ -62,7 +62,7 @@ starts any of them, and print one line to stderr first:
 
 To check the wrap took, run `variance doctor --config variance.config.json`
 after one run. For each of the
-[`suites`](../packages/cli/README.md#configuration) the repository's root
+[`suites`](cli-reference.md#configuration) the repository's root
 `variance.config.json` declares, it names the record a run left and its file. A
 suite it still calls `not recorded yet` was not run through the wrap.
 
@@ -81,7 +81,7 @@ sees the same list in every shard:
 [Jest](../packages/sense/README.md#cut-a-jest-run-down-to-a-diff),
 [Rstest](../packages/sense/README.md#cut-an-rstest-run-down-to-a-diff) and
 [Playwright](../packages/playwright-test/README.md#leave-out-the-specs-a-change-did-not-reach). For any other runner,
-[`variance select`](../packages/cli/README.md#select-what-your-own-runner-may-skip)
+[`variance select`](cli-reference.md#select-what-your-own-runner-may-skip)
 prints the same skip list, one path per line, for your script to subtract.
 
 ## Run the tests nearest the edit first
@@ -226,7 +226,7 @@ ways:
   could not answer this edit, as [below](#when-it-runs-everything).
 
 When a run keeps or leaves out a test you did not expect, ask why.
-[`variance select`](../packages/cli/README.md#select-what-your-own-runner-may-skip)
+[`variance select`](cli-reference.md#select-what-your-own-runner-may-skip)
 reads the same change with nothing run, given the same range, and `--suite` with
 the name of the suite when `variance.config.json` declares suites:
 
@@ -283,12 +283,9 @@ costs](#what-a-selection-costs) gives the times of the line alone.
 
 ## Run it on a pull request
 
-A pull request selects from the record your main branch saved, so its CI job
-runs the tests the change needs and leaves the rest out. Your main branch runs
-the whole suite and saves the record to the CI cache, and the pull request
-restores it and sets the variable. [The workflow](cache.md#in-ci) is one file,
-and the page lists what declared suites and a package per configuration change
-in it.
+By default, the review action runs the whole suite on your main branch and
+saves the record. On a pull request it restores the record, runs the test files
+the change needs, and prints how many it kept. [Set up the CI workflow](cache.md#in-ci).
 
 ## When it runs everything
 
@@ -335,4 +332,4 @@ import graph does not ·
 [Distance](distance.md) ·
 [Share the record](sharing.md) ·
 [The runner seam](../packages/sense/README.md#let-the-runner-skip-them) ·
-[`variance select`](../packages/cli/README.md#select-what-your-own-runner-may-skip)
+[`variance select`](cli-reference.md#select-what-your-own-runner-may-skip)

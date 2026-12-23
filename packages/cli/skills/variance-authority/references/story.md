@@ -282,6 +282,25 @@ rate 12 items make 72 visits; the call made 144, so 72 are beyond the list.
 Functions past the twentieth are counted, in JSON too: narrow with `--file` to
 see them. `--growth` takes one `--name`, not several.
 
+Record the stories `--growth` reads with `VARIANCE_AUTHORITY_STORY_PAGE=off`
+beside `VARIANCE_AUTHORITY_STORY=1`: the page watch's reads of a document in
+Node, such as jsdom 26, can slow a test's own inserts, which `--growth` then
+reads as time the code spent. Off, the story keeps no `dom` or `page` lines.
+
+A slope measured in a DOM that runs in Node can be the DOM's own cost, not
+the code's. Known ones:
+
+- jsdom 26 and older rebuild a `childNodes` or `children` list on every insert
+  into its node once anything has read that list; a test that appends rows to
+  such a node is quadratic, recorded or not. jsdom 31 does not.
+- happy-dom finds `nextSibling` and `previousSibling` by searching the parent's
+  children, so walking a wide parent's children by sibling, or with a
+  `TreeWalker`, is quadratic.
+
+Before a row from such a run becomes a change, time the same work in a browser
+or on a jsdom without the cost; where only the DOM is slow, the fix is the
+DOM's.
+
 - A row is a place to read, not a defect. The longer list can hold bigger items:
   code that visits each row of each record is listed though its work is its
   input. Open the line and ask what it goes over.
@@ -303,6 +322,11 @@ see them. `--growth` takes one `--name`, not several.
   files changed between stories (record the older tests again), files the
   recording holds no functions for, calls handed more than the 240 characters a
   note holds, and stories that lost some of what their test ran or said.
+- Synchronous JavaScript tests in Node record region counts and direct array
+  observations as they run. The detectors can use those counts after the
+  route or its notes fill. Keep each size in its own test when a single
+  function receives many array lengths. Callback work uses the ordered
+  calls. Hidden timing needs the whole route for each size it reads.
 - A test that builds its input from a number hands no list. Then the tests
   that start on one line, such as those a loop or `it.each` writes, are one
   family; across three of their stories or more, the growth that the regions no
@@ -314,7 +338,7 @@ see them. `--growth` takes one `--name`, not several.
   shared alike has no size, and is counted.
 
 To find a caller that calls one function once for each item, where that
-function goes over every item, ask over one test whose loop makes the call nine
+function goes over every item, ask over one test whose loop makes the call eight
 times or more, or one test recorded at three sizes or more, with the same flags
 as `--growth`:
 
@@ -323,17 +347,22 @@ variance story --file src/cart.test.ts --amplifiers   # the first 20 rows
 ```
 
 ```text
-  beyond 280  3-15 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 1 story
+  beyond 308  4-16 calls each run  4-16 visits each call  in 3 stories  quadratic  growing in 2 stories
       src/cart.ts:4-8 Cart/addAll
         calls src/cart.ts:10-15 Cart/add
       growing in src/cart.test.ts > adds 16 items
-      15 calls each run, 16 visits each call in src/cart.test.ts > adds 16 items
+      growing in src/cart.test.ts > adds 8 items
+      16 calls each run, 16 visits each call in src/cart.test.ts > adds 16 items
 ```
 
 A row is a caller and a function it calls, marked rows first, then ordered by
 `beyond`, an estimate of the visits of every call past the first: the calls past
 one in each run of the caller that called it, times the mean visits each call
-made. A mark claims visits grow faster than calls. Two marks: `quadratic` where
+made. `calls each run` and `visits each call` come from one run in each story.
+Among runs that called more than once, the reader takes the one that made the
+most visits. If every run called once, it takes the dearest one. When
+overlapping calls leave no usable run, these figures are unavailable.
+A mark claims visits grow faster than calls. Two marks: `quadratic` where
 one test (its first line that ran, so one `it.each` is one test) runs the row at
 three call counts or more, the most at least four times the fewest, a call's
 median cost ranks with the count of calls (cases handing in different inputs
@@ -347,6 +376,15 @@ or a flush that starts partway is a step); `growing in` names those stories. A
 not: later calls handed larger inputs grow too, as a caller run over larger
 tables one after another does. The other cases under a row are where it did the
 most: read those first.
+
+A row `driven by the runner` passes the `quadratic` comparison with `the runner`
+as its caller: the test's own loop made the calls, as in a benchmark that
+updates one store n times, or a library the run did not instrument, such as a
+framework rendering n rows. Where the row says `through X or directly`, X may
+have made them. Read what the calls share. On one input, the work is
+quadratic wherever the application makes as many calls. With a new input for
+each, no call pays for the others, and the callee's own growth is a separate
+question.
 
 A row marked `unproven` is a lead, not a mark: across three stories or more of
 different tests, its calls each run span at least twice, a call's median cost
@@ -362,25 +400,28 @@ write it as the suite writes its tests. A row that is marked, or that ordinary
 runs already reach at three sizes of one test, has no `scale` line.
 
 - A test file the run did not instrument is not a caller: what it calls is
-  called by `the runner`, and a loop in the test is that row's calls. A test's
-  own loop over its own n items makes the square itself, so a row of the runner
-  is never `quadratic` or `unproven`; it can be `growing`, where a call costs
-  more for the calls before it.
-- A story records no returns. A function counts as returned once another
-  function runs and the story comes back neither to it nor, before its caller
-  goes on, to a callback written in it, so a call made as the last thing a
-  function does is counted for the caller below it, and the row
-  names that function: `through` it `or directly`, so read both. A callback
-  written inside its caller counts for that caller. A function called again
-  straight after its own call is a second call by the same caller, and a
-  recursion only where the story shows the outer call going on in its body
-  afterwards.
-- Two sizes are never `quadratic`, fewer than eight calls in one run of the
-  caller never `growing` (a loop whose last call ends its caller counts that
-  call below, so it needs nine items), and a story that lost some of what its
-  test ran, in which another test ran in the middle, or that ran a file at a
-  text the record holds no functions for, marks nothing, nor
-  does a run of the caller whose calls overlapped: where an await returned
+  called by `the runner`, and a loop in the test is that row's calls. A row of
+  the runner is never `quadratic` or `unproven`; it can be `driven by the
+  runner`, or `growing`, where a call costs more for the calls before it.
+- A call whose recorded return can be matched to its entry is nested as it ran. A
+  call that threw, or of an unnamed, async or generator function, or one that
+  returned with a `finally` block or iterator cleanup still to run, has none:
+  it counts as returned once another function runs and the story comes back
+  neither to it nor, before its caller goes on, to a callback written in it, so
+  a call made after it may be counted for it or for a caller below, and the row
+  names that function: `through` it `or directly`, so read both. The reader also
+  infers where a recursion went on when a return could belong to either call.
+- When a synchronous JavaScript test in Node fills its route, the amplifier
+  reads the caller runs the recorder completed for size comparisons. A
+  missing return can leave a run unmeasured. The output counts stories with
+  omitted runs and still reads their complete runs. If too many calls remain open, the recorder keeps
+  region counts and stops placing calls for that case. The recorder also keeps
+  the order of up to 256 calls in a caller activation for the `growing` mark.
+- Two sizes are never `quadratic` or `driven by the runner`, fewer than eight
+  calls in one run of the caller never `growing`. A story `--amplifiers` reports as incomplete,
+  a story with another test's work in the middle, and a story with
+  unresolved source supply no evidence for marks. Neither does a run of
+  the caller whose calls overlapped, where an await returned
   into one call while another was still waiting, as under `Promise.all` or
   `pLimit`. Calls awaited one after another keep their cost.
   Different tests are not sizes: `quadratic` compares one test's sizes alone,

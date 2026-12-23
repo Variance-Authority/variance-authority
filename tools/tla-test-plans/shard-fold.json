@@ -1,16 +1,13 @@
 {
-  "model": "packages/cli/src/commands/__fixtures__/ShardFold.tla",
+  "model": "tools/tla-test-plans/evidence/ShardFold.tla",
   "replays": [
-    {
-      "file": "packages/cli/src/commands/land-shards.test.ts",
-      "suite": "unit"
-    }
+    "packages/cli/src/commands/shard-fold.tla.test.ts"
   ],
   "config": [
     "INIT Init",
-    "NEXT Fold",
+    "NEXT Next",
     "CHECK_DEADLOCK FALSE",
-    "INVARIANTS RefusedWhenDifferent LeavesHeldOnRefusal LandsCompatible UnknownIsUnchecked Export"
+    "INVARIANTS Grounded Accounted Export"
   ],
   "checks": [
     {
@@ -28,42 +25,42 @@
       "config": [
         "CONSTANT Policy = \"ignore-read\""
       ],
-      "violates": "RefusedWhenDifferent"
+      "violates": "Grounded"
     },
     {
       "name": "ignore-laid-over",
       "config": [
         "CONSTANT Policy = \"ignore-laid-over\""
       ],
-      "violates": "RefusedWhenDifferent"
+      "violates": "Grounded"
     },
     {
       "name": "reject-unknown",
       "config": [
         "CONSTANT Policy = \"reject-unknown\""
       ],
-      "violates": "LandsCompatible"
+      "violates": "Accounted"
     },
     {
       "name": "accept-duplicate",
       "config": [
         "CONSTANT Policy = \"accept-duplicate\""
       ],
-      "violates": "RefusedWhenDifferent"
+      "violates": "Grounded"
     },
     {
       "name": "assume-known",
       "config": [
         "CONSTANT Policy = \"assume-known\""
       ],
-      "violates": "UnknownIsUnchecked"
+      "violates": "Grounded"
     },
     {
       "name": "clear-on-refusal",
       "config": [
         "CONSTANT Policy = \"clear-on-refusal\""
       ],
-      "violates": "LeavesHeldOnRefusal"
+      "violates": "Accounted"
     }
   ]
 }

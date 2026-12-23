@@ -9,11 +9,7 @@
  * old numbers would land them on whatever code holds those numbers now.
  */
 
-import {
-  coveringTestsInFile,
-  type CoveringTest,
-  type ExecutionIndex,
-} from '@variance-authority/sense/test-selection';
+import { coveringTestsInFile, type CoveringTest, type ExecutionIndex } from '@variance-authority/sense/execution';
 import type { CoveringAt } from '../covering-args.js';
 import { countOf, loadersOf } from './covering-at.js';
 import type { Graph } from './gap-selection.js';
@@ -49,7 +45,7 @@ export async function staleAnswer(
   const { index, before, from, near, at } = read;
   const file = request.file;
   // No recorded line is a place here, so the question is the whole module's, whatever line it named.
-  const graph = await loadersOf(before ?? index, file, read.graph, from);
+  const graph = await loadersOf(before ?? index, file, read.graph, from)();
   const found = once(coveringTestsInFile(before ?? index, file, graph).flatMap((range) => range.tests));
   const kept = near.whole ? found : found.filter(near.keep);
   if (before !== undefined) reach?.(kept);

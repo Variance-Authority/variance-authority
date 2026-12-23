@@ -18,10 +18,10 @@
 
 // compass: variance-authority.reach
 
-import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { kept, type SuiteSelection } from '@variance-authority/sense/test-selection';
+import { kept, type SuiteSelection } from '@variance-authority/sense/suites';
+import { playwrightMatchers } from './playwright-answers.js';
 import { fileOwner } from './test-coordinate.js';
 
 /** The `globalSetup` that reads the selection, by the path Playwright loads it from. */
@@ -83,12 +83,6 @@ export class SkippedFiles extends RegExp {
  * through and a project's `testMatch` takes, matched as Playwright matches it.
  */
 export function keptFiles(asked: FileSelection, testMatches: readonly unknown[]): readonly string[] {
-  // The `playwright` installed beside the adopter's `@playwright/test`, not
-  // ours, and an internal no export of it opens: only a load from there reaches it.
-  const playwright = createRequire(createRequire(import.meta.url).resolve('@playwright/test/package.json'));
-  const { createFileMatcher } = playwright('playwright/lib/util') as {
-    createFileMatcher: (patterns: unknown) => (file: string) => boolean;
-  };
-  const matchers = testMatches.map(createFileMatcher);
+  const matchers = testMatches.map(playwrightMatchers().files);
   return [...asked.passed].filter((file) => matchers.some((matches) => matches(file))).map((file) => fileOwner(asked.root, resolve(file)));
 }

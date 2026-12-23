@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { promisify } from "node:util";
 import { chromium } from "@playwright/test";
-import { testCoverageFile } from "@variance-authority/sense/test-selection";
+import { testCoverageFile } from "@variance-authority/sense/record-location";
 import { afterAll, describe, expect, it } from "vitest";
 
 const run = promisify(execFile);

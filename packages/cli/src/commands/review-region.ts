@@ -18,18 +18,12 @@
 
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import {
-  coveringChange,
-  coveringTestsInFile,
-  distancesToSources,
-  hunksOf,
-  caseHeard,
-  recordedCommit,
-  type CoveringRegion,
-  type ExecutionIndex,
-  type LineRange,
-  type SourceTestRange,
-} from '@variance-authority/sense/test-selection';
+import { append } from '@variance-authority/core/append';
+import { coveringChange, distancesToSources, type CoveringRegion } from '@variance-authority/sense/covering';
+import { coveringTestsInFile, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
+import { hunksOf, type LineRange } from '@variance-authority/sense/change';
+import { caseHeard } from '@variance-authority/sense/case-said';
+import { recordedCommit } from '@variance-authority/sense/coverage';
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder as order } from '@variance-authority/core/segment';
 import { unrunOf } from './covering-frame.js';
@@ -88,7 +82,7 @@ export function removedText(diff: string): Removed {
     }
     if (!held.some((text) => text !== '\0')) continue;
     texts.set(file, `\n${held.join('\n')}\n`);
-    for (const text of new Set(held)) if (text !== '\0') holders.set(text, [...(holders.get(text) ?? []), file]);
+    for (const text of new Set(held)) if (text !== '\0') append(holders, text, file);
   }
   for (const files of holders.values()) files.sort(order);
   return { texts, holders };

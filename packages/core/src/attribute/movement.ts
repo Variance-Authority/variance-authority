@@ -1,3 +1,4 @@
+import { include } from '../append.js';
 import type { Band } from '../compare/band.js';
 import type { Composition, ComponentEntry, Site } from './composition.js';
 import { becauseUpstream, unexplainedBecause } from './because.js';
@@ -324,30 +325,26 @@ interface Graph {
 const IN = '\u0000';
 
 function graphOf(composition: Composition): Graph {
-  const within = new Map<string, string[]>();
-  const wrote = new Map<string, string[]>();
-
-  const add = (graph: Map<string, string[]>, key: string, name: string): void => {
-    const names = graph.get(key);
-    if (names === undefined) graph.set(key, [name]);
-    else if (!names.includes(name)) names.push(name);
-  };
+  const within = new Map<string, Set<string>>();
+  const wrote = new Map<string, Set<string>>();
 
   for (const entry of composition.components) {
     for (const group of entry.classes) {
       for (const rendering of group.renderings) {
         for (const site of rendering.sites) {
           const key = `${site.subject}${IN}${entry.component}`;
-          if (site.within !== undefined) add(within, key, site.within);
-          if (site.createdBy !== undefined) add(wrote, key, site.createdBy);
+          if (site.within !== undefined) include(within, key, site.within);
+          if (site.createdBy !== undefined) include(wrote, key, site.createdBy);
         }
       }
     }
   }
 
-  for (const names of within.values()) names.sort();
-  for (const names of wrote.values()) names.sort();
-  return { within, wrote };
+  return { within: sortedGroups(within), wrote: sortedGroups(wrote) };
+}
+
+function sortedGroups(groups: ReadonlyMap<string, ReadonlySet<string>>): Enclosures {
+  return new Map([...groups].map(([key, names]) => [key, [...names].sort()]));
 }
 
 /** An edited component above a moved one, and the components in between. */

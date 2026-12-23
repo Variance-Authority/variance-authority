@@ -10,7 +10,8 @@
  * record it is.
  */
 
-import type { OwnLayer, OwnState, Repin, RepinRefusal } from '@variance-authority/sense/test-selection';
+import type { OwnLayer, OwnState } from '@variance-authority/sense/record-location';
+import type { Repin, RepinRefusal } from '@variance-authority/sense/job-record';
 import { ask, countPast } from '../clone-cut.js';
 
 /** Test files a state lists by name; past it, a count. */

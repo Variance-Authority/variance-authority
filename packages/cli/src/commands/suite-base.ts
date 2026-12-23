@@ -17,7 +17,9 @@
  */
 
 import { readFile } from 'node:fs/promises';
-import type { LastFetched, OwnLayer, RecordOrigin, Repin } from '@variance-authority/sense/test-selection';
+import type { LastFetched, RecordOrigin } from '@variance-authority/sense/mainline';
+import type { OwnLayer } from '@variance-authority/sense/record-location';
+import type { Repin } from '@variance-authority/sense/job-record';
 import type { Env } from '../share-lines.js';
 import { checkoutRead } from './checkout-read.js';
 import { mainlineBase, mainlineMissed, mainlineRead, mainlineReading, primaryRead, type MainlineAsk, type MainlineMissed, type MainlineRecord } from './mainline-base.js';
@@ -59,14 +61,17 @@ export interface SuiteBaseOptions {
  * write.
  */
 export async function suiteBase(root: string, options: SuiteBaseOptions = {}): Promise<SuiteBase> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const suites = selection.declaredSuites(root);
-  const suite = options.suite ?? selection.onlySuite(suites);
+  const { declaredSuites, onlySuite } = await import('@variance-authority/sense/suites');
+  const { testCoverageFile, readOwnLayer } = await import('@variance-authority/sense/record-location');
+  const { mainlineHanded, readableTestCoverage } = await import('@variance-authority/sense/mainline');
+  const { repinOwnLayer } = await import('@variance-authority/sense/job-record');
+  const suites = declaredSuites(root);
+  const suite = options.suite ?? onlySuite(suites);
   const declared = suites?.find((one) => one.name === suite);
   const named = { ...(suite === undefined ? {} : { suite }), ...(options.cacheRoot === undefined ? {} : { cacheRoot: options.cacheRoot }) };
   // Asked first so a suite the declaration does not carry, or no suite where
   // it declares several, is refused before anything is fetched.
-  const own = selection.testCoverageFile(root, named);
+  const own = testCoverageFile(root, named);
   const at = suite === undefined ? {} : { suite };
   const ask: MainlineAsk = {
     ...(options.env === undefined ? {} : { env: options.env }),
@@ -74,14 +79,14 @@ export async function suiteBase(root: string, options: SuiteBaseOptions = {}): P
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
   };
   // A shard passes over its own record only where a read was handed to it: see sense's `RecordLocationOptions.beneath`.
-  const beneath = options.beneath === true && selection.mainlineHanded(root, suite, options.cacheRoot);
+  const beneath = options.beneath === true && mainlineHanded(root, suite, options.cacheRoot);
   if (!beneath && (await recordHeld(own))) {
     // The milestone under the checkout moves forward when the mainline's
     // newest record is one HEAD contains: see `repinOwnLayer`. A read that
     // fetches nothing can be killed mid-way, so it rewrites nothing either.
     const read = declared?.carry === 'share' && options.fetch !== 'never' ? await mainlineBase(root, declared, ask) : undefined;
-    const repin = read === undefined || 'miss' in read ? undefined : await selection.repinOwnLayer(own, fetchedOf(read), root);
-    const layer = await selection.readOwnLayer(own);
+    const repin = read === undefined || 'miss' in read ? undefined : await repinOwnLayer(own, fetchedOf(read), root);
+    const layer = await readOwnLayer(own);
     return { from: 'own', ...at, file: own, ...(layer === undefined ? {} : { layer }), ...(repin === undefined ? {} : { repin }) };
   }
 
@@ -95,7 +100,7 @@ export async function suiteBase(root: string, options: SuiteBaseOptions = {}): P
   // A miss names the mainline selected, so nothing fetched for another answers,
   // and a share section that does not parse names none, so nothing fetched does.
   const selected = read?.miss.kind === 'unconfigured' ? null : read?.mainline;
-  const nearest = await selection.readableTestCoverage(root, { ...named, selected, beneath });
+  const nearest = await readableTestCoverage(root, { ...named, selected, beneath });
   if (nearest !== own && (await recordHeld(nearest))) return { from: 'primary', ...at, file: nearest, ...missed, ...hint };
   return { from: 'none', ...at, file: own, ...missed, ...hint };
 }
@@ -150,7 +155,7 @@ export async function recordedOrMainline(
     const { file, origin } = await recordedSuite(request.root, name, request.beneath === true ? { beneath: true } : {});
     const selected = name === undefined ? {} : { suite: name };
     if (origin === undefined) return { at: file, held: false, ...selected };
-    const pinned = origin === 'own' ? (await (await import('@variance-authority/sense/test-selection')).readOwnLayer(file))?.pinned : undefined;
+    const pinned = origin === 'own' ? (await (await import('@variance-authority/sense/record-location')).readOwnLayer(file))?.pinned : undefined;
     return { at: file, held: true, origin, ...selected, ...(pinned === undefined ? {} : { pinned }) };
   }
   const suite = declared.name;
@@ -199,20 +204,23 @@ export async function layMainline(
   instrumentation: string | undefined,
   options: { readonly cacheRoot?: string } = {},
 ): Promise<MainlineLaid> {
-  const selection = await import('@variance-authority/sense/test-selection');
-  const own = selection.testCoverageFile(root, {
+  const { testCoverageFile } = await import('@variance-authority/sense/record-location');
+  const { foreignProbes } = await import('@variance-authority/sense/landing');
+  const { withIndexLock, busyIndex } = await import('@variance-authority/sense/record-upkeep');
+  const { layFetchedMainline } = await import('@variance-authority/sense/mainline');
+  const own = testCoverageFile(root, {
     suite: record.suite,
     ...(options.cacheRoot === undefined ? {} : { cacheRoot: options.cacheRoot }),
   });
   if (instrumentation !== undefined) {
     const bytes = await readFile(record.coverage).catch(() => undefined);
-    const written = bytes === undefined ? undefined : selection.foreignProbes(bytes, instrumentation);
+    const written = bytes === undefined ? undefined : foreignProbes(bytes, instrumentation);
     if (written !== undefined) {
       return { passed: { suite: record.suite, file: record.coverage, instrumentation: written, run: instrumentation } };
     }
   }
-  const laid = await selection.withIndexLock(own, (lock) => selection.layFetchedMainline(fetchedOf(record), lock));
-  if (!laid.held) throw new Error(selection.busyIndex(own));
+  const laid = await withIndexLock(own, (lock) => layFetchedMainline(fetchedOf(record), lock));
+  if (!laid.held) throw new Error(busyIndex(own));
   return laid.value ? { laid: own } : undefined;
 }
 

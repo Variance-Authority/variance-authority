@@ -256,15 +256,18 @@ two cannot drift: **entirely**, so a subject where any changed band *is* asserte
 is reported in full, including the bands that would have been absorbed. `strict`
 absorbs nothing and is how the exception inside a relaxed group is spelled.
 
-**The sweep, for the other half of the question.** The rule above fires only on a
-subject the run already called `changed`, which means the first time a flake is
-seen it has already cost a red build. `variance run --flakes` reads *every*
-subject twice instead, so a subject that agrees with its baseline and disagrees
-with itself is found one run earlier — and that is something no verdict can
-find, because a green suite settles on its digests and never builds a
-comparison at all. It costs one collection per subject and no render, which is
-the shape that pays for itself nightly rather than on every pull request, and it
-exits `1` even when every verdict is green.
+### Sweep for instability
+
+Ordinary runs take a second reading for subjects already called `changed`.
+`variance run --flakes` also asks when the first reading agrees with its
+baseline. A disagreement between the two readings exits `1` if the subject
+asserts on what moved, even when the initial verdict is `unchanged`. The
+sweep adds one collection per subject that reached a verdict, so it fits a
+nightly job.
+
+A sweep requires second readings to be enabled. With second readings disabled,
+the command reports a configuration error before collecting.
+[Sweep options](cli-reference.md#detect-instability-with-run---flakes)
 
 On GitHub Actions the sweep is one step of
 [`Variance-Authority/action`](https://github.com/Variance-Authority/action) on a
@@ -315,35 +318,32 @@ a document digest.
 ### Has this happened before?
 
 The question two readings cannot answer, and the one that decides who fixes it.
-*Unstable in 6 of 20* reads as a bad fixture; *6 times, and the last 9 sweeps
-were clean* shows somebody already fixed it, and rewriting that fix is a day
-spent re-solving a solved problem.
+*Unstable in 6 of 20* reads as a bad fixture. If the last nine sweeps that
+examined the subject were clean, check whether a fix already landed.
 
 A run records what it observed when a [history service](history.md) is
 configured, then queries the record for every subject it just called unstable.
 The answer travels in the report, so the summary, the pull-request comment and
-an agent all read one sentence:
+an agent all see the same explanation.
 
 ```
 UNSTABLE: 1 subject(s) read twice in a row, nothing changed between, …
     story:checkout--summary — Clock (content)
-      read differently in 6 run(s), 50% of the 12 sweep(s) that asked, and the most recent
-      sweep still saw it
-      — recurring, and the most recent sweep still saw it: the fixture is the bug
+      Instability was recorded in 6 run(s). Read differently in 50% of the 12 sweep(s) with recorded outcomes
+      — recurring, with no later sweep of this subject to check whether it stopped
 ```
 
-**The denominator is sweeps, not runs**, and that is the whole arithmetic. An
-ordinary run reads a subject twice only after the comparison called it
-`changed`, so a subject that was green in eighteen runs was never *read twice*
-to check that it agrees with itself. Dividing by runs would report a flake that
-fires every single time anybody looks as firing one time in ten. `variance run
---flakes` sweeps, a sweep is recorded as one, and a window containing no sweep
-has **no rate at all** — absent, never zero.
+The rate counts sweeps with a recorded outcome for this subject. An ordinary run reads
+it twice only after the comparison called it `changed`. A `variance run
+--flakes` sweep can also leave the subject unread when a filter excludes it or
+the first capture fails. Those runs contribute no examination of this subject.
+Older history may have recorded the sweep without its subject list or its
+outcomes. If the window contains no recorded outcome for this subject, the
+rate is absent.
 
-**Recency is counted in sweeps too.** "Nine sweeps have not seen it since" is a
-statement about examinations; "three weeks" is a statement about the calendar, and
-a suite that stopped running would look increasingly healthy the longer nobody
-looked at it.
+Recency counts clean workflow sweeps for the same subject since the last
+disagreement. A later clean examination in a workflow that already disagreed in a sweep
+does not extend the clean streak.
 
 **Silence from the record is printed as silence.** A subject with no history
 entry prints *No history record: recurrence unknown* — because the reader most
@@ -793,10 +793,11 @@ pixels that moved back to the component that moved them.**
 The two instruments differ in what they need and in what they can show. Counting
 fingerprints needs a *window* — several runs, and a store to keep them in — and
 answers with a probability. Reading the subject twice needs one run and answers
-with a component and a band, because the evidence is two documents and not
-two images. The cost of ours is that it only ever fires on a subject the run
-already called `changed`; the cost of theirs is that the first several
-occurrences are red builds.
+with a component and a band, because the evidence is two documents. An ordinary
+run takes that second reading for a subject called `changed`. A
+[sweep](#sweep-for-instability) also asks when the first reading agrees with
+its baseline. The first several occurrences a fingerprint counts can each cost
+a red build.
 
 We run **both halves**, and the difference from their design is in the last step
 only. We count occurrences over a window, keyed on the

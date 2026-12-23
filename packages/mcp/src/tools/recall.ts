@@ -121,7 +121,7 @@ interface Shared {
 function sharedWith(echoes: CompositionReport['echoes'], subject: string): readonly Shared[] {
   const rows = new Map<
     string,
-    { component: string; rendering: string; others: string[]; example?: string }
+    { component: string; rendering: string; others: Set<string>; example?: string }
   >();
   for (const echo of echoes) {
     if (!echo.subjects.includes(subject)) continue;
@@ -133,17 +133,18 @@ function sharedWith(echoes: CompositionReport['echoes'], subject: string): reado
         (row = {
           component: echo.component,
           rendering: echo.rendering,
-          others: [],
+          others: new Set(),
         }),
       );
     }
     for (const each of echo.subjects) {
-      if (each !== subject && !row.others.includes(each)) row.others.push(each);
+      if (each !== subject) row.others.add(each);
     }
     if (row.example === undefined && echo.example !== undefined) row.example = echo.example;
   }
   return [...rows.values()].map((row) => ({
     ...row,
+    others: [...row.others],
     ...(row.example === undefined ? {} : { example: row.example }),
   }));
 }

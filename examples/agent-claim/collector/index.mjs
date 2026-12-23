@@ -4,7 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { causesBetween, hashComponents } from '@variance-authority/core/attribute';
 import { normalize } from '@variance-authority/core/rules';
 import { createHarness } from '@variance-authority/playwright';
-import { indexDeclarations } from '@variance-authority/sense';
+import { indexDeclarations } from '@variance-authority/sense/declarations';
 import { AGENT_GLOBAL } from '@variance-authority/playwright/agent';
 import { SUBJECTS } from '../src/system.js';
 

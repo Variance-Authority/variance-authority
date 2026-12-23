@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { parseSync } from 'oxc-parser';
 import { MODULES, ROOT, tracked } from './modules.mjs';
@@ -58,6 +59,14 @@ export function definitionsOver(lists) {
   }
   return over;
 }
+
+/**
+ * Bytes of a skill's `SKILL.md`: an agent that opens the skill reads all of it,
+ * whichever question it holds, and a reference only when a row sends it there.
+ * One skill is held.
+ */
+// Under 5,000 tokens to open it: a file of 14,375 bytes added 4,975 to an agent's context.
+export const SKILL_BYTES = { 'packages/cli/skills/variance-authority/SKILL.md': 14400 };
 
 const PRAGMA =
   /^\s*(?:compass:|eslint-|oxlint-|@ts-|biome-ignore|prettier-ignore|c8 |v8 |istanbul |@vitest-environment|@jsx|#region|#endregion|<reference|<depends)/;
@@ -242,8 +251,8 @@ export function overBudget(modules, pages, read = (file) => readFileSync(join(RO
   const debt = new Map();
   const where = new Map();
   const add = (key, lines, at) => {
-    debt.set(key, [...(debt.get(key) ?? []), lines]);
-    where.set(key, [...(where.get(key) ?? []), at]);
+    append(debt, key, lines);
+    append(where, key, at);
   };
   let surfaces = 0;
 

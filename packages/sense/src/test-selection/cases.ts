@@ -1,5 +1,5 @@
 /**
- * `@variance-authority/sense/test-selection` — the same instrument, scoped to one
+ * `@variance-authority/sense/cases` — the instrument of a run, scoped to one
  * test case.
  *
  * The file-level seam next door ([`vitest.ts`](./vitest.ts)) answers *which files
@@ -116,6 +116,7 @@
  * ({@link ExecutionBlock.loaded}).
  */
 
+import { append, include } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { ModuleId } from '../instrument/index.js';
 import caseOwner from './case-owner.cjs';
@@ -129,7 +130,7 @@ import { saidAcross, type Said } from './case-said.js';
 import type { ExecutionBlock, ExecutionCrossing, ExecutionIndex, ExecutionTest } from './reverse.js';
 import { isWritten } from './written-lines.js';
 import type { CaseLines } from './case-lines.js';
-import type { CoverageBlock, WrittenLines } from './index.js';
+import type { CoverageBlock, WrittenLines } from './coverage.js';
 import type { SetExecutionModule } from './execution-set-format.js';
 import { linesAcross, linesOverIndex, type ReachedLines } from './reached-lines.js';
 import { pagesAcross, visitsOverIndex, type CaseVisits, type ReachedVisit } from './case-visits.js';
@@ -253,6 +254,11 @@ export function inCaseOrder<Case extends CaseCoordinate>(cases: Iterable<Case>):
   );
 }
 
+/** What the id of every case of `file` run by `project` starts with; no other project's does. */
+export function idPrefix(file: string, project: string | undefined): string {
+  return project === undefined ? `${file} > ` : `|${project}| ${file} > `;
+}
+
 /**
  * The id the case index gives each of a run's cases, by {@link caseKey}.
  *
@@ -285,7 +291,7 @@ export function caseIds(cases: Iterable<CaseCoordinate>): ReadonlyMap<string, st
     const key = caseKey(coordinate);
     if (ids.has(key)) continue;
     const { file, name, project } = coordinate;
-    const prefix = project === undefined ? `${file} > ` : `|${project}| ${file} > `;
+    const prefix = idPrefix(file, project);
     const named = `${prefix}${name}`;
     const repeat = seen.get(named) ?? 0;
     seen.set(named, repeat + 1);
@@ -339,7 +345,7 @@ export function ownedExecutionIndexFrom(
   const byCase = new Map<string, CaseJournal>();
   for (const journal of journals) {
     if (journal.name === AMBIENT && journal.id === AMBIENT) {
-      ambient.set(journal.file, [...(ambient.get(journal.file) ?? []), journal]);
+      append(ambient, journal.file, journal);
       continue;
     }
     const key = caseKey(journal);
@@ -355,9 +361,7 @@ export function ownedExecutionIndexFrom(
       ...pagesAcross(first, journal),
     });
   }
-  const cases = [...byCase.values()];
-
-  const ordered = inCaseOrder(cases);
+  const ordered = inCaseOrder([...byCase.values()]);
   const ids = caseIds(ordered);
   const tests: ExecutionTest[] = ordered.map((journal) => {
     // One owner or the other: a driver that carries the time on the case has no
@@ -383,14 +387,14 @@ export function ownedExecutionIndexFrom(
   const loaded = new Map<ModuleId, Set<number>>();
   const record = (module: ModuleId, ordinal: number, test: number): void => {
     const byOrdinal = crossings.get(module) ?? new Map<number, Set<number>>();
-    byOrdinal.set(ordinal, (byOrdinal.get(ordinal) ?? new Set<number>()).add(test));
+    include(byOrdinal, ordinal, test);
     crossings.set(module, byOrdinal);
   };
   const visit = (module: CaseJournal['modules'][number], test: number): void => {
     const evaluating = new Set(module.shared);
     for (const ordinal of module.hits) {
       if (!evaluating.has(ordinal)) record(module.id, ordinal, test);
-      else loaded.set(module.id, (loaded.get(module.id) ?? new Set<number>()).add(ordinal));
+      else include(loaded, module.id, ordinal);
     }
   };
 

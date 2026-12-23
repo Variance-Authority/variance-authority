@@ -2,7 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readPublishedSources, sourceIndexPath, updateSourceIndex } from '@variance-authority/sense';
+import { readPublishedSources, updateSourceIndex } from '@variance-authority/sense/published';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { readWorkspace } from './read.js';
 
