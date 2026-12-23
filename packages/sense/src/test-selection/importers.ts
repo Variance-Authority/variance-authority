@@ -2,6 +2,7 @@ import {
   EDGE_KINDS, NOTHING, RUNTIME_EDGES, WHOLE, carried, dependentsOf, idOf, nodeAt, trailOf, type EdgeKind, type NodeId, type Relations,
 } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { append } from '../append.js';
 import { declaredBehind, declaredBehindFiles } from './declared.js';
 import type { TestCoverageView } from './format-view.js';
 import { findModules, findTest, testsGovernedBy } from './lookup.js';
@@ -230,7 +231,7 @@ export function answerByImporters(
       const trail = [...lead, ...trailOf(traversal, other).map((step) => relations.names[step]!)];
       if (read(other, trail, seed, undefined) || !unheld || answers.get(other)?.governs.length !== 0) continue;
       const name = relations.names[other]!;
-      for (const known of knownAs(name)) governing.set(known, [...(governing.get(known) ?? []), { reason: { kind: 'importer', trail }, seed, from: undefined }]);
+      for (const known of knownAs(name)) append(governing, known, { reason: { kind: 'importer', trail }, seed, from: undefined });
       if (declines && !readers.includes(name)) readers.push(name);
       else if (!declines) importersUntil(relations, other, walk, (next, rest) => read(next, [...trail, ...rest.slice(1).map((step) => relations.names[step]!)], seed, name));
     }

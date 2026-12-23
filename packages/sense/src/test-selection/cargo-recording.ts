@@ -18,6 +18,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { availableParallelism } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { append } from '../append.js';
 import { native } from '../addon.js';
 import { digestString } from '../digest.js';
 import { askedForStories } from '../story/directory.js';
@@ -399,7 +400,7 @@ function manifestOf(args: readonly string[]): string[] {
 
 function byTestFile(binaries: readonly Binary[]): Map<string, Binary[]> {
   const files = new Map<string, Binary[]>();
-  for (const binary of binaries) files.set(binary.testFile, [...files.get(binary.testFile) ?? [], binary]);
+  for (const binary of binaries) append(files, binary.testFile, binary);
   return files;
 }
 

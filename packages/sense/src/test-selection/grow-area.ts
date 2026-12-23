@@ -15,6 +15,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { append } from '../append.js';
 import { declaredCaseKey, outermostOf, reachOf, type Reach, type ReachRecord } from './range-state.js';
 import { functionsUnder, regionsUnder } from './source-target.js';
 import type { LineRange } from './diff-lines.js';
@@ -259,11 +260,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
     ...inFile.filter((row) => row.region.kind === 'module'),
     ...outermostOf(
       inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: [row.kind!, row.reach!, row.region.name, ...(row.kind === 'to-read' ? [] : unsettledOf(row))].join('\0') })),
-      (part, scope) => {
-        const parts = into.get(scope.row);
-        if (parts === undefined) into.set(scope.row, [part.row]);
-        else parts.push(part.row);
-      },
+      (part, scope) => append(into, scope.row, part.row),
     ).map(({ row }) => row),
   ]);
   const touchedRow = (row: Row) => row.touched || (into.get(row) ?? []).some((part) => part.touched);
@@ -446,9 +443,7 @@ function takersFirst(cases: readonly CoveringTest[], parts: readonly Row[]): rea
 function byNearestFile(cases: readonly CoveringTest[]): readonly CoveringTest[] {
   const files = new Map<string, CoveringTest[]>();
   for (const test of [...cases].sort(nearerTest)) {
-    const file = files.get(test.file);
-    if (file === undefined) files.set(test.file, [test]);
-    else file.push(test);
+    append(files, test.file, test);
   }
   return [...files.values()]
     .sort((left, right) => left[0]!.distance - right[0]!.distance || right.length - left.length || codeUnitOrder(left[0]!.file, right[0]!.file))
@@ -480,9 +475,7 @@ function groupBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): M
   const groups = new Map<string, Item[]>();
   for (const item of items) {
     const key = keyOf(item);
-    const group = groups.get(key);
-    if (group === undefined) groups.set(key, [item]);
-    else group.push(item);
+    append(groups, key, item);
   }
   return groups;
 }

@@ -8,6 +8,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { append } from '../append.js';
 import { digestString } from '../digest.js';
 import type { WalkMode } from '../instrument/spliced.js';
 import { sourceCut } from './coverage-rows.js';
@@ -157,7 +158,7 @@ export function sessionsAgainst(
     }
   });
   const recorded = new Map<string, CoverageModule[]>();
-  for (const module of suites.flat()) recorded.set(module.file, [...(recorded.get(module.file) ?? []), module]);
+  for (const module of suites.flat()) append(recorded, module.file, module);
 
   const files: SessionsFile[] = [];
   const uncut: string[] = [];
@@ -227,7 +228,7 @@ function byKey<T>(items: readonly T[], rowOf: (item: T) => CoverageBlock): Reado
   for (const item of items) {
     const row = rowOf(item);
     if (row.kind !== 'function') continue;
-    groups.set(keyOf(row), [...(groups.get(keyOf(row)) ?? []), item]);
+    append(groups, keyOf(row), item);
   }
   return groups;
 }

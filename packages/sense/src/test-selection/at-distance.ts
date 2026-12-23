@@ -53,6 +53,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { append } from '../append.js';
 import type { TestDistance } from './distance.js';
 
 /** Every test the change reached in `hops` hops. */
@@ -75,9 +76,8 @@ export function groupByDistance(distances: readonly TestDistance[]): readonly Di
   const byHops = new Map<number, string[]>();
   const unplaced: string[] = [];
   for (const distance of distances) {
-    const group = distance.hops === undefined ? unplaced : byHops.get(distance.hops);
-    if (group === undefined) byHops.set(distance.hops!, [distance.test]);
-    else group.push(distance.test);
+    if (distance.hops === undefined) unplaced.push(distance.test);
+    else append(byHops, distance.hops, distance.test);
   }
 
   const groups: DistanceGroup[] = [...byHops.keys()]

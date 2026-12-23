@@ -12,6 +12,7 @@
  * entered, and ranges fold only where that list agrees.
  */
 
+import { append } from '../append.js';
 import { reachOf, type ReachRecord } from './range-state.js';
 import type { ExecutionBlock, ExecutionTest } from './reverse.js';
 
@@ -103,7 +104,7 @@ export function unenteredSaid(regions: readonly Unentered[]): readonly Unentered
 /** `the functions on lines 60-69 and 95, or the branch on line 134`: each kind once, in the order it first stands. */
 function byKind(regions: readonly Unentered[]): string {
   const kinds = new Map<string, Unentered[]>();
-  for (const region of regions) kinds.set(region.kind, [...kinds.get(region.kind) ?? [], region]);
+  for (const region of regions) append(kinds, region.kind, region);
   const named = [...kinds].map(([kind, of]) => {
     const spans = of.map((region) => region.startLine === region.endLine ? `${region.startLine}` : `${region.startLine}-${region.endLine}`);
     const single = of.length === 1 && of[0]!.startLine === of[0]!.endLine;

@@ -13,6 +13,7 @@ import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promise
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { append } from '../append.js';
 import { saidAcross } from './case-said.js';
 import { timedAcross } from './case-durations.js';
 import { pagesAcross } from './case-visits.js';
@@ -161,7 +162,7 @@ function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase
     // The attempt the source began with orders it among the others; written order where it names none.
     const first = Math.min(...(observed.attempts ?? []).map(({ attempt }) => attempt));
     const attempt: ObservedTry = { ...(observed.stopped === undefined ? {} : { stopped: observed.stopped }), journal: observed.journal, ...(observed.lines === undefined ? {} : { lines: observed.lines }) };
-    tried.set(owner, [...(tried.get(owner) ?? []), { first, attempt, observed }]);
+    append(tried, owner, { first, attempt, observed });
     const held = settled.get(owner) ?? {};
     const eyes = [...(held.eyes ?? []), ...(observed.eyes ?? [])];
     const attempts = [...(held.attempts ?? []), ...(observed.attempts ?? [])];

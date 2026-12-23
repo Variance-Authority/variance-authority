@@ -36,6 +36,7 @@ import {
   type Relations,
 } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { append } from './append.js';
 import { chainBetween, holds, inside, type Decision, type RuleFile } from './restrictions.js';
 
 /** One import that carries a chain from a seed into a file a transitive rule restricts. */
@@ -99,9 +100,7 @@ export function restrictedChains(records: readonly FileRecord[], files: readonly
     const id = idOf(relations, 'file', seed);
     const key = id === undefined ? undefined : keyOf(files, seed);
     if (id === undefined || key === undefined) continue;
-    const group = groups.get(key);
-    if (group === undefined) groups.set(key, [id]);
-    else group.push(id);
+    append(groups, key, id);
   }
 
   const found = new Map<string, ChainViolation>();

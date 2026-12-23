@@ -16,6 +16,7 @@
 
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { append } from '../append.js';
 import { askCoverageFile } from './coverage-file.js';
 import { projectPath } from './instrumented-modules.js';
 
@@ -66,9 +67,7 @@ export function lateLoads(recording: string, root: string, tests: readonly strin
       if (!existsSync(file)) return;
       for (const row of loading) {
         const test = selected.get(row)!;
-        const files = late.get(test);
-        if (files === undefined) late.set(test, [file]);
-        else files.push(file);
+        append(late, test, file);
       }
     });
     return late;

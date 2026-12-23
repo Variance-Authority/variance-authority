@@ -22,6 +22,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText, place } from '@variance-authority/core/shard';
+import { append } from '../append.js';
 import type { SuiteTimes } from './suite-selection.js';
 
 /** `--shard k/n` as the runner parsed it: `index` from 1. */
@@ -78,7 +79,7 @@ export function recordedAt(times: Exclude<SuiteTimes, { readonly unread: string 
 /** Every position in `files` of each of `keys`, in the order of `keys`. */
 function positions(files: readonly string[], keys: readonly string[]): number[] {
   const at = new Map<string, number[]>();
-  files.forEach((file, position) => at.set(file, [...(at.get(file) ?? []), position]));
+  files.forEach((file, position) => append(at, file, position));
   return keys.flatMap((key) => at.get(key) ?? []);
 }
 

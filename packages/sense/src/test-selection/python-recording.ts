@@ -13,6 +13,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { append } from '../append.js';
 import { native } from '../addon.js';
 import { openRun, writeJournals } from './case-journals.js';
 import { finishedCase } from './case-durations.js';
@@ -65,7 +66,7 @@ export async function recordPython(run: PythonRun): Promise<number> {
     // Without a single test written, pytest failed before running any: its own output says why.
     if (tests.length === 0) throw new Error(`pytest ran no test (exit ${code}); the recorder wrote nothing`);
     const files = new Map<string, Written[]>();
-    for (const test of tests) files.set(test.file, [...files.get(test.file) ?? [], test]);
+    for (const test of tests) append(files, test.file, test);
     const finished = [];
     for (const [testFile, ran] of files) {
       const entered = pythonCoverage(ran.map((test) => Object.entries(test.lines).map(([file, lines]) => ({ file, lines: Uint32Array.from(lines) }))), root);

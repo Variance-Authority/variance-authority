@@ -17,6 +17,7 @@
  * before this column holds for every case. It is never a case that visited none.
  */
 
+import { append } from '../append.js';
 import { caseBytes, decodeCaseLines, encodeCaseLines, invalid, rowsColumn, type CaseLines, type RowsTable } from './case-lines.js';
 import type { CaseJournal } from './cases.js';
 import type { Stored } from './format-layout.js';
@@ -68,7 +69,7 @@ export function visitsOverIndex(
       for (const { id, hits } of entered) {
         const byOrdinal = on.get(id) ?? new Map<number, number[]>();
         on.set(id, byOrdinal);
-        for (const ordinal of hits) byOrdinal.set(ordinal, [...(byOrdinal.get(ordinal) ?? []), visit]);
+        for (const ordinal of hits) append(byOrdinal, ordinal, visit);
       }
     }
     return on;

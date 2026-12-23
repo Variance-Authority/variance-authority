@@ -17,6 +17,7 @@
 
 // compass: variance-authority.reach
 
+import { append } from './append.js';
 import { testsReachingFromView } from './test-selection/at-source.js';
 import type { TestCoverageView } from './test-selection/format-view.js';
 import { coveringTestsInFile, type ExecutionIndex } from './test-selection/reverse.js';
@@ -115,7 +116,7 @@ export function scopeOfCases(index: ExecutionIndex, scope: DurationScope): Scope
   if (scope.to === undefined) return { declared, entered: always, unrecorded: [] };
 
   const at = new Map<string, number[]>();
-  index.tests.forEach((test, number) => at.set(test.id, [...(at.get(test.id) ?? []), number]));
+  index.tests.forEach((test, number) => append(at, test.id, number));
   const entered = new Set<number>();
   const unrecorded: string[] = [];
   for (const term of scope.to) {

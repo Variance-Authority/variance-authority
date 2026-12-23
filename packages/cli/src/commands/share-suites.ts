@@ -189,7 +189,11 @@ async function recordsOf(
   suiteOf: (file: string) => string | undefined,
 ): Promise<ReadonlyMap<string, readonly string[]>> {
   const bySuite = new Map<string, string[]>();
-  const add = (of: string, file: string) => bySuite.set(of, [...(bySuite.get(of) ?? []), file]);
+  const add = (of: string, file: string): void => {
+    const files = bySuite.get(of);
+    if (files === undefined) bySuite.set(of, [file]);
+    else files.push(file);
+  };
   for (const path of given) {
     const at = resolve(root, path);
     const kind = await stat(at).catch(() => undefined);

@@ -13,6 +13,7 @@
 // compass: variance-authority.reach.relations
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { append } from './append.js';
 import type { NativeOrientPackageLayer as PackageLayer } from './native-orient.js';
 import { packageCycles } from './package-cycles.js';
 
@@ -118,7 +119,7 @@ export function layerMoves(base: readonly PackageLayer[], head: readonly Package
   const users = new Map<string, string[]>();
   const unchanged = [...moved.keys()].filter((name) => !changed(name));
   for (const name of unchanged) {
-    for (const dependency of movers(name)) users.set(dependency, [...(users.get(dependency) ?? []), name]);
+    for (const dependency of movers(name)) append(users, dependency, name);
   }
 
   // Whom each mover is counted under, the nearest first: one ring of movers at
@@ -160,7 +161,7 @@ export function layerMoves(base: readonly PackageLayer[], head: readonly Package
   const carriedBy = new Map<string, string[]>();
   for (const name of moved.keys()) {
     const cause = owner.get(name);
-    if (cause !== undefined && cause !== name) carriedBy.set(cause, [...(carriedBy.get(cause) ?? []), name]);
+    if (cause !== undefined && cause !== name) append(carriedBy, cause, name);
   }
   const carriedUnder = (name: string): string[] => (carriedBy.get(name) ?? []).sort(codeUnitOrder);
 

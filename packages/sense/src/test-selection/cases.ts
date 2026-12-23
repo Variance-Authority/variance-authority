@@ -117,6 +117,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { append } from '../append.js';
 import type { ModuleId } from '../instrument/index.js';
 import caseOwner from './case-owner.cjs';
 import journalFormat from './journal-format.cjs';
@@ -339,12 +340,11 @@ export function ownedExecutionIndexFrom(
   durations: CaseDurations = UNTIMED,
 ): { readonly index: ExecutionIndex; readonly owners: readonly Uint32Array[]; readonly lines?: readonly (CaseLines | undefined)[]; readonly visits?: readonly (CaseVisits | undefined)[] } {
   const ambient = new Map<string, CaseJournal[]>();
-  // A case is written when it settles, so work that outlived it arrives as a
-  // second frame under the same coordinate: one case, joined here.
+  // Work that outlived its case is a second frame under its coordinate, joined here.
   const byCase = new Map<string, CaseJournal>();
   for (const journal of journals) {
     if (journal.name === AMBIENT && journal.id === AMBIENT) {
-      ambient.set(journal.file, [...(ambient.get(journal.file) ?? []), journal]);
+      append(ambient, journal.file, journal);
       continue;
     }
     const key = caseKey(journal);

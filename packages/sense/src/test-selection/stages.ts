@@ -11,6 +11,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { append } from '../append.js';
 import { builtNamesOf } from './built-names.js';
 import { chargeAt, chargeLines, chargeLoaded, entering, selector, type Charge } from './charging.js';
 import { frameOf } from './frame.js';
@@ -66,7 +67,7 @@ export function runOf(coverage: TestCoverageView, asked: ExecutionNarrowingOptio
     charge: chargeAt(coverage, options.precision, entering(coverage, disowned, select)),
     pick: select,
     whole: (file, reason) => {
-      wholes.set(file, [...(wholes.get(file) ?? []), reason]);
+      append(wholes, file, reason);
     },
     disowned,
     selected,

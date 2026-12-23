@@ -39,6 +39,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { append } from '../append.js';
 import { changeOfDiff, type Change } from './change.js';
 import type { CommitRuns } from './commit-runs.js';
 import { sameInstall, type KeptInstall } from './kept-install.js';
@@ -228,10 +229,7 @@ export function readingFrom({
   ];
   const grouped = new Map<string, string[]>();
   for (const [test, stand] of stands) {
-    if (stand === commit) continue;
-    const tests = grouped.get(stand);
-    if (tests === undefined) grouped.set(stand, [test]);
-    else tests.push(test);
+    if (stand !== commit) append(grouped, stand, test);
   }
   const landed = [...grouped.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const said = assumed === undefined ? '' : `; ${assumed}`;

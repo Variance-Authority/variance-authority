@@ -14,6 +14,7 @@
 // compass: variance-authority.reach
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { append } from '../append.js';
 import type { CommitRuns, RecordedTests, StandingEntry } from './commit-runs.js';
 import { installKey } from './kept-install.js';
 import { partlyIn, partOf } from './landings.js';
@@ -69,9 +70,7 @@ export function standingAfter(
   for (const test of unobserved) {
     const at = listed.get(test) ?? start;
     if (at === undefined) return undefined;
-    const tests = grouped.get(at);
-    if (tests === undefined) grouped.set(at, [test]);
-    else tests.push(test);
+    append(grouped, at, test);
   }
   // A stand that ran a file in part is kept while the file stands elsewhere
   // unfinished, so a reader can name both.

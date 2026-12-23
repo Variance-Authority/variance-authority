@@ -21,6 +21,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { append } from '../append.js';
 import type { ChangeHops } from './change-hops.js';
 import { projectPath } from './instrumented-modules.js';
 import { jestDependency } from './jest-dependency.js';
@@ -124,7 +125,7 @@ export function placingSequencer(
       if (!told) say(part.line);
       told = true;
       const handed = new Map<string, typeof tests>();
-      for (const test of tests) handed.set(test.path, [...(handed.get(test.path) ?? []), test]);
+      for (const test of tests) append(handed, test.path, test);
       return [...new Set(part.take.map((at) => across[at]!))].flatMap((path) => handed.get(path) ?? []);
     },
     ordered: async (sorted: readonly { path: string }[], globalConfig: object, failed: (test: unknown) => boolean): Promise<unknown> => {

@@ -14,6 +14,7 @@ import { watch } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { place } from '@variance-authority/core/shard';
+import { append } from '../append.js';
 import caseBreaks from '../test-selection/case-breaks.cjs';
 import { physical } from '../physical.js';
 import { observedAttempt, recordedAttempt } from '../test-selection/attempts-record.js';
@@ -174,12 +175,7 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
   }
   const cases = new Map<string, number[]>();
   breaks.forEach(({ tests }, id) => {
-    if (!made[id]) return;
-    for (const name of tests) {
-      const ids = cases.get(name);
-      if (ids === undefined) cases.set(name, [id]);
-      else ids.push(id);
-    }
+    if (made[id]) for (const name of tests) append(cases, name, id);
   });
   const real = physical(resolve(root, file));
   const split = Object.keys(served).length === 0 ? [] : shardsOf(cases, width);
