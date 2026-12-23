@@ -18,7 +18,6 @@
 // project without a name and a Vitest run under a project filter for a file held
 // without a case, such as one that ran in a page. Issue 2961.
 
-import { resolve } from 'node:path';
 import { idPrefix } from './cases.js';
 import type { CoverageTest } from './coverage.js';
 import { projectPath } from './instrumented-modules.js';
@@ -82,9 +81,9 @@ export function projectsHeld(root: string, cases: HeldTests['cases']): readonly 
   const held = new Map<string, Set<string>>();
   for (const { id, file } of cases) {
     const name = projectOf(id, file);
-    held.set(name, (held.get(name) ?? new Set()).add(resolve(root, file)));
+    held.set(name, (held.get(name) ?? new Set()).add(file));
   }
-  return [...held].map(([name, files]) => ({ name, takes: (file) => files.has(file) }));
+  return [...held].map(([name, files]) => ({ name, takes: (file) => files.has(projectPath(root, file)) }));
 }
 
 function projectsOf(ran: readonly RanFile[]): ReadonlyMap<string, ReadonlySet<string>> {

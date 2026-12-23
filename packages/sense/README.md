@@ -2680,8 +2680,9 @@ reads the left-out projects from the recorded cases, so a run of one project
 replaces a file recorded without cases: by `mode: 'loads'`, in Vitest's browser
 mode, or with cases that run at once and no `continuations: true`. Run all of
 such a file's projects together. However a project was left out, a file that has
-cases in some of its projects keeps only those projects' record. A project you remove from the configuration leaves the record at
-the next run without `--project`.
+cases in some of its projects keeps only those projects' record. A project you
+remove from the configuration leaves the record at the next run without
+`--project`.
 
 Give each Jest project a `displayName`: projects without one are recorded as one
 project, so a run of one of them replaces what the others recorded. An Rstest

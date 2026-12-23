@@ -5,7 +5,7 @@ import { PLAIN_LINE, PREMIUM_LINE, diffAt, forgetThePage, inRoot, twoCases } fro
 import { readTestCoverage } from './coverage-snapshot.js';
 import { selectTestFiles } from './file-readers.js';
 import { recordExecution } from './journal.js';
-import { projectsLeftOut } from './left-out.js';
+import { projectsHeld, projectsLeftOut } from './left-out.js';
 
 // A runner's projects run one file as separate cases, and a run of one of them
 // sees nothing of the others. `desktop` enters the plain branch of the module
@@ -121,5 +121,15 @@ describe('the projects a run left out', () => {
   it('are none for a file the run did not finish, or every project ran', () => {
     expect(projectsLeftOut([project('desktop', file), project('', file, '/repo/b.test.ts')], [{ filepath: file, project: 'desktop' }, { filepath: file, project: '' }]))
       .toEqual(new Map());
+  });
+});
+
+describe('the projects a record names', () => {
+  it('take a file they have a case in, however the runner spells its path', () => {
+    const [mobile] = projectsHeld('/repo', [{ id: '|mobile| test/a.test.ts > pays', file: 'test/a.test.ts' }]);
+
+    expect(mobile?.name).toBe('mobile');
+    expect(mobile?.takes('/repo/src/../test/a.test.ts')).toBe(true);
+    expect(mobile?.takes('/repo/test/b.test.ts')).toBe(false);
   });
 });
