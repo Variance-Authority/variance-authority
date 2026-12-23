@@ -1,0 +1,56 @@
+//! Which of one module's regions hold a line, asked of a tree over their lines
+//! so that a question reads what it answers with and not the whole module.
+
+/// Regions by first line. The middle one of a slice is its root, the slices to
+/// either side its branches, and `reach` at a root is the furthest last line in
+/// its slice: a branch that ends above the line is not entered.
+pub(crate) struct RegionHolders {
+    /// First line, last line and row.
+    regions: Vec<(u32, u32, usize)>,
+    reach: Vec<u32>,
+}
+
+impl RegionHolders {
+    pub fn of(mut regions: Vec<(u32, u32, usize)>) -> Self {
+        regions.sort_unstable();
+        let mut reach = vec![0; regions.len()];
+        lay(&regions, &mut reach);
+        Self { regions, reach }
+    }
+
+    /// The rows whose lines hold `line`, in row order.
+    pub fn of_line(&self, line: u32) -> Vec<usize> {
+        let mut rows = Vec::new();
+        self.gather(0, self.regions.len(), line, &mut rows);
+        rows.sort_unstable();
+        rows
+    }
+
+    fn gather(&self, first: usize, end: usize, line: u32, rows: &mut Vec<usize>) {
+        let root = first + (end - first) / 2;
+        if first == end || self.reach[root] < line {
+            return;
+        }
+        self.gather(first, root, line, rows);
+        let (start, last, row) = self.regions[root];
+        if start > line {
+            return;
+        }
+        if last >= line {
+            rows.push(row);
+        }
+        self.gather(root + 1, end, line, rows);
+    }
+}
+
+/// Writes the reach of every root of `regions`, and answers the whole slice's.
+fn lay(regions: &[(u32, u32, usize)], reach: &mut [u32]) -> u32 {
+    if regions.is_empty() {
+        return 0;
+    }
+    let root = regions.len() / 2;
+    let (before, after) = reach.split_at_mut(root);
+    let sides = lay(&regions[..root], before).max(lay(&regions[root + 1..], &mut after[1..]));
+    after[0] = sides.max(regions[root].1);
+    after[0]
+}

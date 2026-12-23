@@ -26,3 +26,15 @@ it('lays the regions of a module once however many of its lines are asked', () =
   expect(passedAt(module, 8)).toMatchObject({ region: { line: 7, end: 9 }, partly: false });
   expect(reads() - first).toBeLessThan(first);
 });
+
+it('reads the regions that hold a line, not every region of the module for each', () => {
+  const readsPerLine = (count: number): number => {
+    const { module, reads } = moduleOf(count);
+    passedAt(module, 1);
+    const laid = reads();
+    for (let index = 0; index < count; index += 1) passedAt(module, index * 3 + 2);
+    return (reads() - laid) / count;
+  };
+
+  expect(readsPerLine(400)).toBe(readsPerLine(100));
+});

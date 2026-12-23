@@ -7,6 +7,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::record_layout::LAYOUT;
+use crate::region_holders::RegionHolders;
 
 /// How a region's own lines meet the text around it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -71,7 +72,8 @@ pub(crate) struct Charged {
 
 /// One module's lines cut into stretches that charge the same regions. The
 /// answer changes only where a region starts or ends, so a question reads what
-/// it answers with, however many regions the module has or deep they nest.
+/// it answers with. Laying them writes a row for each region a stretch charges:
+/// few where regions nest, and one per pair where awaits nest in one another.
 pub(crate) struct RegionLayout {
     regions: usize,
     stretches: Vec<Stretch>,
@@ -80,6 +82,8 @@ pub(crate) struct RegionLayout {
     /// Every region but the module's own, by first line: that line, and the
     /// furthest last line of the regions up to it.
     inner: Vec<(u32, u32)>,
+    /// The regions with source but the module's own.
+    holders: RegionHolders,
 }
 
 /// Lines from `from` to the next stretch.
@@ -105,6 +109,8 @@ impl RegionLayout {
             (region.start, reach)
         });
         let inner = inner.collect();
+        let holders = starting.iter().filter(|row| regions[**row].source && !regions[**row].module);
+        let holders = RegionHolders::of(holders.map(|row| (regions[*row].start, regions[*row].end, *row)).collect());
 
         // A first and a last line stand alone: text of the region around may be on them.
         let mut cuts: Vec<u32> = starting
@@ -135,7 +141,7 @@ impl RegionLayout {
             let held = open.charge(from, edge, &regions, &mut charged);
             stretches.push(Stretch { from, end: charged.len(), held });
         }
-        Self { regions: regions.len(), stretches, charged, inner }
+        Self { regions: regions.len(), stretches, charged, inner, holders }
     }
 
     /// What each line of `first..=last` charges, up to the first line no region
@@ -170,6 +176,11 @@ impl RegionLayout {
         }
         rows.sort_unstable();
         rows
+    }
+
+    /// The regions with source that hold `line`, but for the module's own, in row order.
+    pub fn holding(&self, line: u32) -> Vec<usize> {
+        self.holders.of_line(line)
     }
 
     /// Whether a region other than the module's own holds both `first` and `last`.

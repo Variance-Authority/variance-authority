@@ -46,6 +46,13 @@ impl RegionLayout {
         ChargedRows { rows: charged.rows.into_iter().map(|row| row as u32).collect(), held: charged.held }
     }
 
+    /// The regions with source that hold `line`, but for the module's own, by their place in it.
+    /// bound: one module's regions
+    #[napi]
+    pub fn holding(&self, line: f64) -> Vec<u32> {
+        self.layout.holding(line as u32).into_iter().map(|row| row as u32).collect()
+    }
+
     /// Whether a region other than the module's own holds both lines.
     #[napi]
     pub fn inside(&self, start: f64, end: f64) -> bool {

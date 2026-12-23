@@ -6,7 +6,7 @@
 // compass: variance-authority.reach.relations
 
 import type { NativeRanModule, NativeRanRegion } from './native-journeys.js';
-import { blocksChargedAt } from './test-selection/blocks-around.js';
+import { blocksChargedAt, blocksHolding } from './test-selection/blocks-around.js';
 import type { RegionLines } from './test-selection/region-layout.js';
 
 /**
@@ -27,14 +27,10 @@ export type PassedAt =
  * otherwise, in the outermost region holding it that it did not enter.
  */
 export function passedAt(module: NativeRanModule, line: number): PassedAt {
-  const holding = module.regions.filter((region) => region.kind !== 'module' && region.source && region.line <= line && line <= region.end);
+  const blocks = blocksOf(module);
+  const holding = blocksHolding(blocks, line).map(({ region }) => region);
   const span = (region: NativeRanRegion): number => region.end - region.line;
-  // Lines cannot nest two regions of one span: a function holds a branch of its
-  // own on it, its one-line guard; two functions or two branches sit side by side.
-  const holds = (outer: NativeRanRegion) => (inner: NativeRanRegion): boolean =>
-    outer.line <= inner.line && inner.end <= outer.end &&
-    (span(inner) < span(outer) || (outer.kind === 'function' && inner.kind !== 'function' && inner.function === outer.function));
-  const innermost = holding.filter((region) => !holding.some(holds(region)));
+  const innermost = innermostOf(holding);
   if (innermost.length === 0) return undefined;
   const ran = innermost.filter((region) => region.entered);
   const [beside] = ran;
@@ -48,18 +44,40 @@ export function passedAt(module: NativeRanModule, line: number): PassedAt {
   }
   // `covering --line` charges a line that opens a region to the enclosing one
   // too: safe for choosing tests, wrong here, so it only says the rest ran.
-  const charged = blocksChargedAt(blocksOf(module), line);
+  const charged = blocksChargedAt(blocks, line);
   const region = holding
     .filter((region) => !region.entered)
     .reduce((best, region) => (span(region) > span(best) ? region : best));
   return { region, partly: charged.some(({ region }) => region.entered) };
 }
 
+/** Those of `holding`, which all hold one line, with no other of them inside, in the order given. */
+function innermostOf(holding: readonly NativeRanRegion[]): readonly NativeRanRegion[] {
+  // From the last to start: a region holds one before it that ends no later.
+  const inwards = [...holding].sort((left, right) => right.line - left.line || left.end - right.end);
+  const around = new Set<NativeRanRegion>();
+  let nearest = Infinity;
+  for (let first = 0, next = 0; first < inwards.length; first = next) {
+    const { line, end } = inwards[first]!;
+    while (next < inwards.length && inwards[next]!.line === line && inwards[next]!.end === end) next += 1;
+    // Lines cannot nest two regions of the same lines: a function holds a branch
+    // of its own on them, its one-line guard; two functions or two branches sit
+    // side by side.
+    const alike = inwards.slice(first, next);
+    const guarded = new Set(alike.filter((region) => region.kind !== 'function').map((region) => region.function));
+    for (const region of alike) {
+      if (nearest <= end || (region.kind === 'function' && guarded.has(region.function))) around.add(region);
+    }
+    nearest = Math.min(nearest, end);
+  }
+  return holding.filter((region) => !around.has(region));
+}
+
 interface RanBlock extends RegionLines {
   readonly region: NativeRanRegion;
 }
 
-/** The regions of `module` as blocks: one list per module, by which `blocksChargedAt` keeps their layout. */
+/** The regions of `module` as blocks: one list per module, by which its layout is kept. */
 function blocksOf(module: NativeRanModule): readonly RanBlock[] {
   let blocks = blocksPerModule.get(module);
   if (blocks === undefined) {

@@ -173,10 +173,19 @@ export function blocksAroundAny(coverage: TestCoverageView, first: number, end: 
  */
 export function blocksChargedAt<Block extends RegionLines>(blocks: readonly Block[], line: number): readonly Block[] {
   if (!Number.isInteger(line) || line < 1) return [];
+  const { rows, held } = layoutOfBlocks(blocks).chargeRange(line, line);
+  return held ? [...rows].sort((left, right) => left - right).map((row) => blocks[row]!) : [];
+}
+
+/** The blocks with source of one module that hold `line`, but for the module's own, in the order given. */
+export function blocksHolding<Block extends RegionLines>(blocks: readonly Block[], line: number): readonly Block[] {
+  return layoutOfBlocks(blocks).holding(line).map((row) => blocks[row]!);
+}
+
+function layoutOfBlocks(blocks: readonly RegionLines[]): NativeRegionLayoutHeld {
   let layout = layoutPerBlocks.get(blocks);
   if (layout === undefined) layoutPerBlocks.set(blocks, layout = regionLayout(blocks));
-  const { rows, held } = layout.chargeRange(line, line);
-  return held ? [...rows].sort((left, right) => left - right).map((row) => blocks[row]!) : [];
+  return layout;
 }
 
 /** One layout per list of blocks, so a caller asking line by line lays them once. */
