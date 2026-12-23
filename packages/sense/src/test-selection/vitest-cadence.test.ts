@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -17,7 +17,7 @@ describe('a test file is cut at each statement of its tests, unless the run turn
     await rm(root, { recursive: true, force: true });
   });
 
-  function transform(test: { include?: string[]; dir?: string } = {}, options: Partial<TestSelectionOptions> = {}): Transform {
+  function transform(test: { root?: string; include?: string[]; includeSource?: string[]; exclude?: string[]; dir?: string } = {}, options: Partial<TestSelectionOptions> = {}): Transform {
     const configured = withTestSelection({ test }, { root, coverageFile: resolve(root, 'coverage.bin'), ...options });
     return (configured.plugins as unknown as Array<{ transform: Transform }>)[0]!.transform;
   }
@@ -42,5 +42,20 @@ describe('a test file is cut at each statement of its tests, unless the run turn
     const cuts = transform({ dir: 'spec', include: ['**/*.check.js'] });
     expect(cuts.handler(TEST, resolve(root, 'spec/add.check.js'))!.code).toContain('__vaC(3);');
     expect(cuts.handler(TEST, resolve(root, 'src/add.test.ts'))).toBeNull();
+  });
+
+  it('reads `test.include` under `test.root`, and cuts nothing `test.exclude` names', () => {
+    const cuts = transform({ root: resolve(root, 'pk'), include: ['spec/*.js'], exclude: ['spec/slow.js'] });
+    expect(cuts.handler(TEST, resolve(root, 'pk/spec/add.js'))!.code).toContain('__vaC(3);');
+    expect(cuts.handler(TEST, resolve(root, 'pk/spec/slow.js'))).toBeNull();
+    expect(cuts.handler(TEST, resolve(root, 'spec/add.js'))).toBeNull();
+  });
+
+  it('cuts a source `test.includeSource` names only where it holds tests of its own', async () => {
+    const own = `if (import.meta.vitest) {\n  const { it, expect } = import.meta.vitest;\n  it('adds', () => {\n    expect(1 + 1).toBe(2);\n  });\n}\n`;
+    await Promise.all([writeFile(resolve(root, 'own.js'), own), writeFile(resolve(root, 'none.js'), TEST)]);
+    const cuts = transform({ includeSource: ['*.js'] });
+    expect(cuts.handler(own, resolve(root, 'own.js'))!.code).toContain('__vaC(4);');
+    expect(cuts.handler(TEST, resolve(root, 'none.js'))).toBeNull();
   });
 });

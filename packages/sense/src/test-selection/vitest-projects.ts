@@ -13,6 +13,8 @@
 // its own. The record's cases still name it; a file held without any case does
 // not, and lands whole.
 
+import { readFileSync } from 'node:fs';
+import { fileOrNone } from './instrumented-modules.js';
 import type { ConfiguredProject } from './left-out.js';
 import { testFilesAt } from './test-files.js';
 
@@ -51,16 +53,29 @@ export function filtersProjects({ config, configOverride }: FilteredRun): boolea
   return [config?.project, config?.cliOptions?.project, configOverride?.project].some((project) => project !== undefined && project.length > 0);
 }
 
+/**
+ * Which files `config` runs as tests, read under its own root, or `configRoot`
+ * where it names none: what `include` takes, and what `includeSource` takes and
+ * holds tests of its own, less what `exclude` does. Vitest answers this only for
+ * a project it made, which one `--project` left out never is.
+ */
+export function vitestTestFiles({ root, test }: ProjectConfig, configRoot: string, include = test?.include): (file: string) => boolean {
+  const matching = (globs?: readonly string[]) => testFilesAt(test?.root ?? root ?? configRoot, test?.dir, globs);
+  const takes = matching(include);
+  const inSource = matching(test?.includeSource ?? []);
+  const excluded = matching(test?.exclude ?? []);
+  return (file) => !excluded(file) && (takes(file) || (inSource(file) && holdsTests(file)));
+}
+
+/** Whether a source holds tests of its own, by the text Vitest looks for. */
+function holdsTests(file: string): boolean {
+  return fileOrNone(file, (at) => readFileSync(at, 'utf8'))?.includes('import.meta.vitest') === true;
+}
+
 /** The projects `config` runs as: one, or one for each browser. One without a name has an empty one. */
 export function vitestProjects(config: ProjectConfig, configRoot: string): readonly ConfiguredProject[] {
   const { test } = config;
-  const root = test?.root ?? config.root ?? configRoot;
-  const project = (name: string, include = test?.include): ConfiguredProject => {
-    const takes = testFilesAt(root, test?.dir, include);
-    const inSource = testFilesAt(root, test?.dir, test?.includeSource ?? []);
-    const excluded = testFilesAt(root, test?.dir, test?.exclude ?? []);
-    return { name, takes: (file) => (takes(file) || inSource(file)) && !excluded(file) };
-  };
+  const project = (name: string, include?: readonly string[]): ConfiguredProject => ({ name, takes: vitestTestFiles(config, configRoot, include) });
   // A page's files run under its browser's name and never under the project's own.
   if (test?.browser?.enabled === true) {
     return (test.browser.instances ?? []).flatMap(({ name, include }) => (name === undefined ? [] : [project(name, include)]));

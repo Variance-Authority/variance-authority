@@ -18,7 +18,7 @@ import { handedRecord } from './nearest-record.js';
 import { recordFileFor } from './record-location.js';
 import { takeReadFor } from './record-base.js';
 import { recordsAlone } from './mainline-layer.js';
-import { testFilesAt } from './test-files.js';
+import { vitestTestFiles, type ProjectConfig } from './vitest-projects.js';
 import { selectionReporter } from './vitest-reporter.js';
 import { repositoryRoot } from './repository-root.js';
 import { changeHops } from './change-hops.js';
@@ -234,7 +234,7 @@ export function withTestSelection(
       // Under `loads` no region is probed, so no line of a test can be said to
       // have reached one first: the cut would cost a call per statement for nothing.
       : selectionPlugin(root, setupId, runnerId, { globalSetup, controllerReads }, run, { include, unprobed }, { capture, after }, mode, declared, settle,
-        options.cadence === false || (!run.cases && story === undefined) ? undefined : testFiles(config, configRoot),
+        options.cadence === false || (!run.cases && story === undefined) ? undefined : vitestTestFiles(config as ProjectConfig, configRoot),
         options.placement ?? 'after-transforms', story);
   return {
     ...config,
@@ -382,13 +382,4 @@ function dependsOnRunner(entry: string): boolean {
 
 function array<T>(value: T | readonly T[] | undefined): T[] {
   return value === undefined ? [] : Array.isArray(value) ? [...value] : [value as T];
-}
-
-/**
- * Which files this configuration runs as tests: its `test.include` globs, under
- * `test.dir` or the root, as Vitest's own search reads them.
- */
-function testFiles(config: UserConfig, configRoot: string): (file: string) => boolean {
-  const test = config.test as { include?: readonly string[]; dir?: string } | undefined;
-  return testFilesAt(configRoot, test?.dir, test?.include);
 }

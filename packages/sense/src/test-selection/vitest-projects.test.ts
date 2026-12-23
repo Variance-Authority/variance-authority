@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { filtersProjects, vitestProjects } from './vitest-projects.js';
 
@@ -14,9 +17,12 @@ describe('the projects a Vitest configuration runs as', () => {
     expect(names(test)).toEqual(expected);
   });
 
-  it('take what they include, in source or not, and nothing they exclude', () => {
-    const [project] = vitestProjects({ root: '/repo', test: { name: 'mobile', include: ['test/*.ts'], includeSource: ['src/*.ts'], exclude: ['**/slow.ts'] } }, '/');
-    expect(['test/a.ts', 'src/a.ts', 'test/slow.ts', 'other/a.ts'].map((file) => project?.takes(`/repo/${file}`))).toEqual([true, true, false, false]);
+  it('take what they include, a source only where it holds tests, and nothing they exclude', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-vitest-projects-'));
+    await mkdir(resolve(root, 'src'));
+    await Promise.all([writeFile(resolve(root, 'src/a.ts'), 'if (import.meta.vitest) {}\n'), writeFile(resolve(root, 'src/none.ts'), '')]);
+    const [project] = vitestProjects({ root, test: { name: 'mobile', include: ['test/*.ts'], includeSource: ['src/*.ts'], exclude: ['**/slow.ts'] } }, '/');
+    expect(['test/a.ts', 'src/a.ts', 'src/none.ts', 'test/slow.ts', 'other/a.ts'].map((file) => project?.takes(resolve(root, file)))).toEqual([true, true, false, false, false]);
   });
 
   it.each(['../../test/*.ts', './../../test/*.ts', '/repo/test/*.ts'])('take a file above their root that %s reaches', (include) => {
