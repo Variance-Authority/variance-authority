@@ -20,7 +20,6 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   httpLineCell,
-  SHARE_TIMEOUT_MS,
   statusMiss,
   thrownMiss,
   type Descends,
@@ -248,7 +247,7 @@ export async function lineCellOf(
   if (share.kind === 'http') {
     let token: string | undefined;
     try {
-      token = await share.token?.(AbortSignal.timeout(SHARE_TIMEOUT_MS));
+      token = await share.token?.();
     } catch (error) {
       if (error instanceof TokenMiss) return tokenMiss(error);
       if (error instanceof ConfigError) return { kind: 'unconfigured', detail: error.message };
@@ -277,7 +276,7 @@ export async function lineCellOf(
 async function tokenMiss({ met, asked, message }: TokenMiss): Promise<ShareMiss | Unconfigured> {
   if (met.kind === 'no-permission') return { kind: 'unconfigured', detail: message };
   if (met.kind === 'unreadable') return { kind: 'unreadable', detail: message };
-  if (met.kind === 'failed') return thrownMiss(asked, met.error, SHARE_TIMEOUT_MS);
+  if (met.kind === 'failed') return thrownMiss(asked, met.error);
   const miss = await statusMiss(asked, met.response);
   return miss.kind === 'absent' ? { kind: 'refused', detail: `${asked}: HTTP 404` } : miss;
 }

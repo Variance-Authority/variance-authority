@@ -406,7 +406,6 @@
         "LineManifest": "interface",
         "PublishOptions": "interface",
         "Published": "interface",
-        "SHARE_TIMEOUT_MS": "const",
         "ShareEntry": "interface",
         "ShareLine": "interface",
         "ShareMiss": "type",

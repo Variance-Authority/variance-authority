@@ -299,7 +299,6 @@ describe('what a run and `variance share` say', () => {
     ['the runner has no such address', async () => new Response('nope', { status: 404 }), 'refused', /HTTP 404/],
     ['the runner is busy', async () => new Response('nope', { status: 429 }), 'unreachable', /HTTP 429: nope/],
     ['the runner cannot be reached', async () => { throw new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED') }); }, 'unreachable', /fetch failed: connect ECONNREFUSED/],
-    ['the runner never answers', async (_url: unknown, init?: RequestInit) => { throw init?.signal ? new DOMException('late', 'TimeoutError') : new Error('no limit'); }, 'unreachable', /timed out after 60 s/],
     ['the runner answers with no token', async () => Response.json({}), 'unreadable', /no token that reads/],
   ])('says a GitHub Actions share token is missing when %s', async (_when, runner, kind, why) => {
     vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', runner && 'https://runner.invalid/token');

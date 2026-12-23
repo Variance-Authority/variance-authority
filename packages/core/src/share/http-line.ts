@@ -39,7 +39,7 @@ const REASON_LIMIT = 1000;
  * say. A store that accepts a connection and never answers would otherwise
  * hold `ask`, `serve` and a publish open with nothing said.
  */
-export const SHARE_TIMEOUT_MS = 60_000;
+const DEFAULT_TIMEOUT_MS = 60_000;
 
 export interface HttpLineOptions {
   /** Base URL. Every path is appended to it, with exactly one `/` between. */
@@ -63,8 +63,12 @@ export interface HttpLineOptions {
 export function httpLineCell(options: HttpLineOptions): LineCell {
   const base = options.endpoint.replace(/\/+$/, '');
   const headers = options.headers ?? {};
-  const timeoutMs = options.timeoutMs ?? SHARE_TIMEOUT_MS;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const where = (line: ShareLine, path: 'manifest.json' | BlobPath): string => `${base}/${sharedPath(line, path)}`;
+  const threw = (url: string, error: unknown): ShareMiss =>
+    (error as { readonly name?: unknown }).name === 'TimeoutError'
+      ? { kind: 'unreachable', detail: `${url}: timed out after ${String(timeoutMs / 1000)} s` }
+      : thrownMiss(url, error);
 
   // The signal is made per request and covers reading the body, so a store
   // that sends its headers and then stalls times out like one that never
@@ -75,7 +79,7 @@ export function httpLineCell(options: HttpLineOptions): LineCell {
       if (!response.ok) return await statusMiss(url, response);
       return { bytes: new Uint8Array(await response.arrayBuffer()), etag: response.headers.get('etag') };
     } catch (error) {
-      return thrownMiss(url, error, timeoutMs);
+      return threw(url, error);
     }
   }
 
@@ -89,7 +93,7 @@ export function httpLineCell(options: HttpLineOptions): LineCell {
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (error) {
-      return thrownMiss(url, error, timeoutMs);
+      return threw(url, error);
     }
     if (response.ok) return 'written';
     if (response.status === 412 || response.status === 409) return 'conflict';
@@ -135,16 +139,12 @@ export function httpLineCell(options: HttpLineOptions): LineCell {
 }
 
 /**
- * A request that threw, as the miss it is. A timeout says how long it waited;
- * anything else says the platform's message and, when it wraps one, the
- * reason underneath, which is where a refused connection or an unknown host
- * is named. `asked` opens the detail: a URL, or what was asked for.
+ * A request that threw, as the miss it is: the platform's message and, when it
+ * wraps one, the reason underneath, which is where a refused connection or an
+ * unknown host is named. `asked` opens the detail: a URL, or what was asked for.
  */
-export function thrownMiss(asked: string, error: unknown, timeoutMs: number): ShareMiss {
-  const failed = error as { readonly name?: unknown; readonly message?: unknown; readonly cause?: { readonly message?: unknown } };
-  if (failed.name === 'TimeoutError') {
-    return { kind: 'unreachable', detail: `${asked}: timed out after ${String(timeoutMs / 1000)} s` };
-  }
+export function thrownMiss(asked: string, error: unknown): ShareMiss {
+  const failed = error as { readonly message?: unknown; readonly cause?: { readonly message?: unknown } };
   const cause = typeof failed.cause?.message === 'string' ? `: ${failed.cause.message}` : '';
   return { kind: 'unreachable', detail: `${asked}: ${String(failed.message)}${cause}` };
 }

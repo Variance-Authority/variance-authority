@@ -49,12 +49,12 @@ export function githubActionsToken(
   audience: string,
   field: string,
   options: GithubActionsTokenOptions = {},
-): (signal?: AbortSignal) => Promise<string> {
+): () => Promise<string> {
   const { env = process.env, fetch = globalThis.fetch, now = Date.now } = options;
   const asked = `\`${field}\`: asking the runner for a token`;
   let held: { readonly value: string; readonly until: number } | undefined;
 
-  return async (signal) => {
+  return async () => {
     if (held !== undefined && now() < held.until - EXPIRY_MARGIN_MS) return held.value;
 
     const address = env['ACTIONS_ID_TOKEN_REQUEST_URL'];
@@ -73,7 +73,7 @@ export function githubActionsToken(
     let response: Response;
     let body: string | undefined;
     try {
-      response = await fetch(url, { headers: { authorization: `Bearer ${bearer}` }, ...(signal !== undefined ? { signal } : {}) });
+      response = await fetch(url, { headers: { authorization: `Bearer ${bearer}` } });
       if (response.ok) body = await response.text();
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);

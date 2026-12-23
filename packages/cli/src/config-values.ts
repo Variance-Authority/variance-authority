@@ -159,8 +159,8 @@ export function secret(
   return held(variable, field, options);
 }
 
-/** A token read when it is sent, which for a runner-issued one means fetched, for as long as `signal` allows. */
-export type Credential = (signal?: AbortSignal) => string | Promise<string>;
+/** A token read when it is sent, which for a runner-issued one means fetched. */
+export type Credential = () => string | Promise<string>;
 
 /**
  * A secret one command needs and the others must not be stopped by.
