@@ -33,7 +33,7 @@ import type {
   NativeJourneyGraph, NativeJourneySelection, NativeJourneyChange,
   NativeJourneyProjection, NativeJourneyFold, NativeJourneyFoldResult,
   NativeJourneyModule, NativeJourneyStitch, NativeJourneyStitchResult, NativeCaseJournals,
-  NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles, NativeCaseMotion,
+  NativeCaseCut, NativeCaseEdit, NativeCaseLayers, NativeCaseRegion, NativeCaseRunFiles, NativeCaseRunGiven, NativeCaseRunLaid, NativeCaseMotion,
 } from './native-journey.js';
 import type { AskedLine, FileDeclarations, LineHeld } from './orient.js';
 import type { NativeCasesEntered, NativeDependencyLexicon, NativeExternalOrientation, NativeOrientation, NativeOrientMapListing, NativeOrientMaps } from './native-orient.js';
@@ -297,24 +297,23 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
   stitchJourneysTo?(files: string[], output: string): NativeJourneyStitchResult;
   /** One run's case index laid over the one it replaces, and the before it retired: `native/src/case_layer.rs`. */
   layerCaseIndex?(previous: Uint8Array | undefined, fresh: Uint8Array, files: NativeCaseRunFiles, edit?: (file: string) => NativeCaseEdit | undefined): NativeCaseLayers;
-  /** {@link layerCaseIndex} with each changed module's edit given, and the readings section laid with it, off the JavaScript thread: `native/src/case_layer_napi.rs`. */
+  /** {@link layerCaseIndex} with each changed module's edit given, and the last-run, before and readings sections laid with it, off the JavaScript thread: `native/src/case_layer_napi.rs`. */
   layCaseRun?(
     previous: Uint8Array | undefined,
     fresh: Uint8Array,
     files: NativeCaseRunFiles,
+    given: NativeCaseRunGiven,
     edits: { file: string; edit?: NativeCaseEdit | undefined; error?: string | undefined }[],
     kept: Uint8Array | undefined,
     inputs?: string[][],
     attempts?: Uint8Array,
-  ): Promise<{ layers: NativeCaseLayers; readings: Buffer | null }>;
+  ): Promise<NativeCaseRunLaid>;
   /** The id of each of `rows` in the case index `index`, `null` for a row it does not hold: `native/src/case_last_napi.rs`. */
   caseRowIds?(index: Uint8Array, rows: number[]): (string | null)[];
   /** The cases the last-run layer `last` names, by test file in `index`'s order: `native/src/case_last_napi.rs`. */
   casesRanOf?(last: Uint8Array, index: Uint8Array): { file: string; cases: string[] }[];
   /** Which of `directories` each path is under, by position, `-1` for none; `paths` are ids of the strings `blob` and `offsets` hold: `native/src/package_owners.rs`. */
   nearestDirectories?(directories: readonly string[], blob: Uint8Array, offsets: Uint32Array, paths: Uint32Array): Int32Array;
-  /** What the runs at one commit retired, as one before: `retired` laid over `kept`. */
-  layerCaseBefore?(kept: Uint8Array | undefined, retired: Uint8Array | undefined, ran: string[]): Buffer | null;
   /** The case index with each module `cuts` names laid onto that cut; `null` when every one already stands at it. `edit` is asked only of a module laid onto another cut. */
   followCaseCuts?(index: Uint8Array, cuts: NativeCaseCut[], edit: (file: string) => NativeCaseEdit | undefined): Buffer | null;
   /** Whether a case index's cut of a module stands at other text than a snapshot row's cut of it: `native/src/case_layer_landing.rs`. */
