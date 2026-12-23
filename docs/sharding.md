@@ -265,7 +265,10 @@ the share, as above, and places only the files the change selects.
   again. Shards that each read the change can read it differently: in a clone
   without trees, one whose fetch fails declines and runs every file while its
   siblings run the selection, so a file lands in two shards. A shard handed a
-  file it cannot read stops, naming the file. Each shard also starts its files
+  file it cannot read stops, naming the file. Give every shard the record the
+  plan read as well, with `carry hand` and `carry receive`: a shard that finds
+  no record where the plan read one, or one where the plan read none, stops
+  before any test, since it would split the files differently. Each shard also starts its files
   by the distances in that reading, so it builds no index and reads no git to
   order them. When shards of a pull request run several passes, count with
   `--at-distance 0-` so the reading carries every hop.

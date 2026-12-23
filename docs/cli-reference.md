@@ -3086,7 +3086,8 @@ answer counts the whole suite and says so. `--hand <file>` writes the reading
 `--since` made to that file; a runner's seam handed it in
 `VARIANCE_AUTHORITY_READING` cuts every shard's selection and placement from it
 instead of reading the change from git, so the shards of one run place one
-selection, and a file it cannot read stops the shard. When `--hand` is used
+selection, and a file it cannot read stops the shard. So does a record that is
+not the one the reading names, or no record where the reading names one. When `--hand` is used
 with `--ran-at`, pass full commit IDs to both `--since` and `--ran-at`.
 Without `--since`, only the recorded files
 are counted. With nothing recorded the answer is `1 shard` and says so, unless
