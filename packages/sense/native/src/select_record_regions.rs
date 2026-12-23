@@ -86,6 +86,8 @@ impl<'a, 'record> Selection<'a, 'record> {
             let candidates: Vec<_> = all.iter().copied().filter(|region| region.holds_any(&lines)).collect();
             let kind = |region: &Region| layout.block_kinds[region.kind as usize].as_str();
             let kinds: Vec<_> = candidates.iter().map(kind).collect();
+            let spans: Vec<_> = candidates.iter().map(|region| (region.start, region.end)).collect();
+            let laid = LineRuns::of(&spans);
             let mut gathered = Vec::new();
             let mut seen = HashSet::new();
             let mut charged = Vec::new();
@@ -99,8 +101,7 @@ impl<'a, 'record> Selection<'a, 'record> {
                 {
                     continue;
                 }
-                let asked = LineRuns::of(&[range]);
-                if body && !candidates.iter().any(|region| region.holds_any(&asked)) {
+                if body && !laid.meet(start, end) {
                     continue;
                 }
                 for line in start..=end {

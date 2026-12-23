@@ -8,6 +8,7 @@ use serde::Serialize;
 
 use super::Target;
 use crate::journey_read::{charge_line, Journey, Region};
+use crate::line_runs::LineRuns;
 use crate::order::code_unit;
 
 #[derive(Clone, Copy, Serialize)]
@@ -296,6 +297,8 @@ impl<'a> View<'a> {
 
     fn unrun(&self, function: &str, selected: &BTreeSet<usize>) -> Option<Vec<usize>> {
         let mut regions = Vec::new();
+        let spans: Vec<_> = selected.iter().map(|row| self.region(*row)).map(|held| (held.start, held.end)).collect();
+        let held = LineRuns::of(&spans);
         for region in self.regions {
             if !region.source
                 || self.kind(region.at) == "module"
@@ -303,10 +306,7 @@ impl<'a> View<'a> {
             {
                 continue;
             }
-            if !selected.iter().any(|row| {
-                let held = self.region(*row);
-                held.start <= region.end && region.start <= held.end
-            }) {
+            if !region.holds_any(&held) {
                 continue;
             }
             let cases = self.witnesses([region])?;

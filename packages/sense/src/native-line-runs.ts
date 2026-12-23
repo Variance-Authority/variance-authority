@@ -4,7 +4,7 @@ import type { LineRange } from './test-selection/diff-lines.js';
 
 /** One list of ranges held for the questions asked of it. */
 export interface NativeLineRunsHeld {
-  runs(): readonly LineRange[];
+  mergedRuns(): readonly LineRange[];
   meet(start: number, end: number): boolean;
   outside(start: number, end: number): readonly LineRange[];
 }

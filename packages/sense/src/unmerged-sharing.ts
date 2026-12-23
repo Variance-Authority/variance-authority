@@ -51,7 +51,8 @@ export function meeting(mine: readonly LineRange[], theirs: readonly LineRange[]
       else if (start === end + 1) met.push({ start: end, end: start });
     }
   }
-  return lineRuns(met).runs();
+  // bound: the ranges two changes of one file share
+  return lineRuns(met).mergedRuns();
 }
 
 /** The readings of one change, those that share the same files and lines named together, in the order first read. */

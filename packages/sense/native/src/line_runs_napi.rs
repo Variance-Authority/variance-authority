@@ -33,7 +33,7 @@ impl LineRuns {
     /// The lines in order, ranges that overlap or touch made one.
     /// bound: the ranges it was made from
     #[napi]
-    pub fn runs(&self) -> Vec<LineSpan> {
+    pub fn merged_runs(&self) -> Vec<LineSpan> {
         spans(self.runs.runs())
     }
 

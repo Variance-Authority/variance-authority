@@ -12,7 +12,7 @@ import type { LineRange } from './diff-lines.js';
 /** The lines a list of ranges holds. */
 export interface LineRuns {
   /** The lines in order, ranges that overlap or touch made one. */
-  runs(): readonly LineRange[];
+  mergedRuns(): readonly LineRange[];
   /** Whether `range` holds one of the lines. */
   meet(range: LineRange): boolean;
   /** The lines of `range` that are none of them. */
@@ -23,7 +23,8 @@ export interface LineRuns {
 export function lineRuns(ranges: readonly LineRange[]): LineRuns {
   const held = laid(ranges);
   return {
-    runs: () => held.runs(),
+    // bound: the ranges it was made from
+    mergedRuns: () => held.mergedRuns(),
     meet: ({ start, end }) => held.meet(start, end),
     outside: ({ start, end }) => held.outside(start, end),
   };

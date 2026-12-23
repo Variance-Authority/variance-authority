@@ -196,8 +196,8 @@ function chargedHunks(part: string): readonly ChargedHunk[] {
 /**
  * A change listed from one commit, read in the numbers of another: `diff` runs
  * from that other commit to the same tree. Every file listed stays. A line
- * cannot be placed by {@link editLines} here: a line the record's side wrote
- * has no place to go, and a hunk both sides wrote is read at its own grain.
+ * is read back through {@link editLines} one at a time: a line the record's side
+ * wrote has no place to go, and a hunk both sides wrote is read at its own grain.
  */
 export function changeInRecord(diff: string, listed: ChangeRead): ReadonlyMap<string, readonly LineRange[]> {
   const read = listedParts(diff, listed);

@@ -21,7 +21,7 @@ describe('meeting', () => {
 
 describe('lineRuns', () => {
   it('makes one of ranges that overlap or touch, in order', () => {
-    expect(lineRuns([at(9, 10), at(1, 3), at(4), at(2, 3)]).runs()).toEqual([at(1, 4), at(9, 10)]);
+    expect(lineRuns([at(9, 10), at(1, 3), at(4), at(2, 3)]).mergedRuns()).toEqual([at(1, 4), at(9, 10)]);
   });
 });
 

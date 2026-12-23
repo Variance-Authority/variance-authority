@@ -1,5 +1,5 @@
-//! Ranges of lines as runs in order, for every question of which lines two
-//! lists share: the journeys reader asks it here, and selection through the
+//! Ranges of lines as runs in order, for the question of which of them a range
+//! shares: the journeys reader asks it here, and selection through the
 //! class in `line_runs_napi.rs`.
 
 /// Inclusive line ranges in ascending order, none touching the next, so each
