@@ -4135,6 +4135,7 @@
         "RecordExecutionOptions": "interface",
         "SETTLING_MS": "const",
         "STAGE_VARIABLE": "const",
+        "SaidStarts": "type",
         "StagedExecution": "interface",
         "SubjectNote": "interface",
         "SubjectRecorder": "interface",
@@ -4154,6 +4155,7 @@
         "executionCollectorSource": "function",
         "foldStage": "function",
         "joinObservations": "function",
+        "joinedStarts": "function",
         "listenForPreconditions": "function",
         "moduleId": "function",
         "modulesEntered": "function",
@@ -4168,7 +4170,8 @@
         "testSelectionProbes": "function",
         "testSelectionRule": "function",
         "unwatchStarted": "function",
-        "watchStarted": "function"
+        "watchStarted": "function",
+        "watchesStarted": "function"
       },
       "./journey": {
         "JOURNEY_COOKIE": "const",
