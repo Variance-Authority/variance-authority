@@ -124,7 +124,7 @@ describe('whether `agent:debugging` comes off', () => {
     it('does on a head the verdict never came to, and says to name it', () => {
       const { done, reason } = handover(labelled, finished, { wrote: WROTE }, at('2026-12-11T06:14:00Z'));
       expect(done).toBe(true);
-      expect(reason).toContain("the Alignment verdict never came: name that in the report");
+      expect(reason).toContain("the Alignment gate gave no verdict: report it as missing, never as skipped");
     });
 
     it('does not where a push landed between the checks it read and the verdict', () => {
