@@ -52,8 +52,8 @@
  * place.
  */
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { append } from '../append.js';
 import type { TestDistance } from './distance.js';
 
 /** Every test the change reached in `hops` hops. */

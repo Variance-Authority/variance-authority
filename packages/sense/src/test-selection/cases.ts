@@ -116,8 +116,8 @@
  * ({@link ExecutionBlock.loaded}).
  */
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { append } from '../append.js';
 import type { ModuleId } from '../instrument/index.js';
 import caseOwner from './case-owner.cjs';
 import journalFormat from './journal-format.cjs';
@@ -340,7 +340,8 @@ export function ownedExecutionIndexFrom(
   durations: CaseDurations = UNTIMED,
 ): { readonly index: ExecutionIndex; readonly owners: readonly Uint32Array[]; readonly lines?: readonly (CaseLines | undefined)[]; readonly visits?: readonly (CaseVisits | undefined)[] } {
   const ambient = new Map<string, CaseJournal[]>();
-  // Work that outlived its case is a second frame under its coordinate, joined here.
+  // A case is written when it settles, so work that outlived it arrives as a
+  // second frame under the same coordinate: one case, joined here.
   const byCase = new Map<string, CaseJournal>();
   for (const journal of journals) {
     if (journal.name === AMBIENT && journal.id === AMBIENT) {
@@ -360,9 +361,7 @@ export function ownedExecutionIndexFrom(
       ...pagesAcross(first, journal),
     });
   }
-  const cases = [...byCase.values()];
-
-  const ordered = inCaseOrder(cases);
+  const ordered = inCaseOrder([...byCase.values()]);
   const ids = caseIds(ordered);
   const tests: ExecutionTest[] = ordered.map((journal) => {
     // One owner or the other: a driver that carries the time on the case has no

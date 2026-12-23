@@ -15,6 +15,7 @@
  * `covering`'s reading, `outermostReachOf`, so the two never disagree.
  */
 
+import { append } from '@variance-authority/core/append';
 import { gitRead as git } from '@variance-authority/sense/checkout';
 import { unheldBy } from '@variance-authority/sense/branches';
 import { unheldLines } from '@variance-authority/sense/covering';
@@ -63,10 +64,8 @@ export function listedOf(read: Pick<Landed, 'regions'>): ChangeRead {
   const lines = new Map<string, { start: number; end: number }[]>();
   const hunks = new Map<string, Hunk[]>();
   for (const { file, start, end } of read.regions) {
-    if (!lines.has(file)) lines.set(file, []);
-    if (!hunks.has(file)) hunks.set(file, []);
-    lines.get(file)!.push({ start, end });
-    hunks.get(file)!.push({ oldStart: start, oldCount: end - start + 1, newStart: start, newCount: end - start + 1 });
+    append(lines, file, { start, end });
+    append(hunks, file, { oldStart: start, oldCount: end - start + 1, newStart: start, newCount: end - start + 1 });
   }
   return { lines, hunks };
 }

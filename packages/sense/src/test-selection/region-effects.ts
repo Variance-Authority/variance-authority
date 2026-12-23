@@ -14,7 +14,7 @@
  */
 
 import { extname, isAbsolute } from 'node:path';
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import { readTexts } from '../checkout-texts.js';
 import { native } from '../addon.js';
 import { MODULE_EXTENSIONS } from '../read.js';

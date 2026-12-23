@@ -17,7 +17,7 @@
 
 // compass: variance-authority.reach
 
-import { append } from './append.js';
+import { append } from '@variance-authority/core/append';
 import { testsReachingFromView } from './test-selection/at-source.js';
 import type { TestCoverageView } from './test-selection/format-view.js';
 import { coveringTestsInFile, type ExecutionIndex } from './test-selection/reverse.js';

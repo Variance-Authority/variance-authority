@@ -17,7 +17,7 @@
  * before this column holds for every case. It is never a case that visited none.
  */
 
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import { caseBytes, decodeCaseLines, encodeCaseLines, invalid, rowsColumn, type CaseLines, type RowsTable } from './case-lines.js';
 import type { CaseJournal } from './cases.js';
 import type { Stored } from './format-layout.js';

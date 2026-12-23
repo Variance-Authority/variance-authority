@@ -16,6 +16,7 @@
  * file is what gets selected.
  */
 
+import { append } from '@variance-authority/core/append';
 import {
   drainExecution,
   driveJourneys,
@@ -153,12 +154,12 @@ export function createExecutionRecorder(
     eyes: (owner, subject, attempt, journal) => {
       caseOf(owner, subject);
       const key = caseKey(owner, subject.id);
-      looked.set(key, [...(looked.get(key) ?? []), ...(journal === undefined ? [] : [{ attempt, journal }])]);
+      append(looked, key, ...(journal === undefined ? [] : [{ attempt, journal }]));
     },
     ended: (owner, subject, attempt) => {
       caseOf(owner, subject);
       const key = caseKey(owner, subject.id);
-      tried.set(key, [...(tried.get(key) ?? []), attempt]);
+      append(tried, key, attempt);
     },
     follow: (context, owner, subject) => {
       const key = caseKey(owner, subject.id);

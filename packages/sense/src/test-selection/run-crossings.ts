@@ -9,7 +9,7 @@
  * millions of them (#1748).
  */
 
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import { native } from '../addon.js';
 import type { ModuleId } from '../instrument/index.js';
 import type { NativeCarriedJournal, NativeRunCrossed, NativeRunCrossings } from '../native-run-crossings.js';

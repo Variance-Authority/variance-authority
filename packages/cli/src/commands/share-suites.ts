@@ -20,6 +20,7 @@
 import { readdir, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { rm } from 'node:fs/promises';
+import { append } from '@variance-authority/core/append';
 import type { ParsedShare } from '../share-args.js';
 import { loadRenderless } from '../config-load.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, type ExitCode } from '../exit.js';
@@ -189,11 +190,7 @@ async function recordsOf(
   suiteOf: (file: string) => string | undefined,
 ): Promise<ReadonlyMap<string, readonly string[]>> {
   const bySuite = new Map<string, string[]>();
-  const add = (of: string, file: string): void => {
-    const files = bySuite.get(of);
-    if (files === undefined) bySuite.set(of, [file]);
-    else files.push(file);
-  };
+  const add = (of: string, file: string): void => append(bySuite, of, file);
   for (const path of given) {
     const at = resolve(root, path);
     const kind = await stat(at).catch(() => undefined);

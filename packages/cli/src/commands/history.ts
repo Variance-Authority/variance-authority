@@ -1,3 +1,4 @@
+import { append } from '@variance-authority/core/append';
 import { hashComponents, type SourceIndex } from '@variance-authority/core/attribute';
 import type { SemanticSnapshot } from '@variance-authority/core/format';
 import {
@@ -430,9 +431,7 @@ class Failures {
   add(error: string, question: 'flakiness' | 'drift' | 'churn', name: string): void {
     const questions = this.byError.get(error) ?? new Map<'flakiness' | 'drift' | 'churn', string[]>();
     this.byError.set(error, questions);
-    const names = questions.get(question);
-    if (names === undefined) questions.set(question, [name]);
-    else names.push(name);
+    append(questions, question, name);
   }
 
   lines(): readonly string[] {

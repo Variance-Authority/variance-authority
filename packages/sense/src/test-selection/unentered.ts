@@ -12,7 +12,7 @@
  * entered, and ranges fold only where that list agrees.
  */
 
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import { reachOf, type ReachRecord } from './range-state.js';
 import type { ExecutionBlock, ExecutionTest } from './reverse.js';
 

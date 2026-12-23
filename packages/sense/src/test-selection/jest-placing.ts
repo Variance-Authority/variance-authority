@@ -21,7 +21,7 @@
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import type { ChangeHops } from './change-hops.js';
 import { projectPath } from './instrumented-modules.js';
 import { jestDependency } from './jest-dependency.js';

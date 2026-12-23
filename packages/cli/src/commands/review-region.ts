@@ -18,6 +18,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { append } from '@variance-authority/core/append';
 import { coveringChange, distancesToSources, type CoveringRegion } from '@variance-authority/sense/covering';
 import { coveringTestsInFile, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
 import { hunksOf, type LineRange } from '@variance-authority/sense/change';
@@ -81,12 +82,7 @@ export function removedText(diff: string): Removed {
     }
     if (!held.some((text) => text !== '\0')) continue;
     texts.set(file, `\n${held.join('\n')}\n`);
-    for (const text of new Set(held)) {
-      if (text === '\0') continue;
-      const files = holders.get(text);
-      if (files === undefined) holders.set(text, [file]);
-      else files.push(file);
-    }
+    for (const text of new Set(held)) if (text !== '\0') append(holders, text, file);
   }
   for (const files of holders.values()) files.sort(order);
   return { texts, holders };

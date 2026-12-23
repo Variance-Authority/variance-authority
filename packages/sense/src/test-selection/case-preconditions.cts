@@ -145,7 +145,7 @@ function recorder(
   let phase: Where | undefined;
   const where: { ask?: () => Where | undefined } = {};
 
-  const onto = <Held,>(into: Map<string, Held[]>, key: string, said: readonly Held[]): void => {
+  const onto = <Key, Held>(into: Map<Key, Held[]>, key: Key, said: readonly Held[]): void => {
     const held = into.get(key);
     if (held === undefined) into.set(key, [...said]);
     else held.push(...said);
@@ -163,7 +163,7 @@ function recorder(
       case 'each': {
         const said = entries.map(([name, value]): Said => [name, value, site, at.depth]);
         if (at.case !== undefined) onto(byCase, at.case, said);
-        else pending.set(at.token, [...(pending.get(at.token) ?? []), ...said]);
+        else onto(pending, at.token, said);
         return;
       }
       case 'after':
@@ -195,7 +195,7 @@ function recorder(
     // A read under a `beforeEach` is the case's: the code ran for it.
     const { case: entered, token } = at;
     if (entered !== undefined) return { under: entered, lay: (held) => onto(readByCase, entered, [held]) };
-    return { under: token, lay: (held) => pendingRead.set(token, [...(pendingRead.get(token) ?? []), held]) };
+    return { under: token, lay: (held) => onto(pendingRead, token, [held]) };
   };
   // Each `(name, value)` read so far under each `under`, and each `(argument,
   // value)` misused, so a key read on every render costs a set lookup after its

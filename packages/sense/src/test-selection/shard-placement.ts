@@ -20,9 +20,9 @@
 
 // compass: variance-authority.reach
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { durationText, place } from '@variance-authority/core/shard';
-import { append } from '../append.js';
 import type { SuiteTimes } from './suite-selection.js';
 
 /** `--shard k/n` as the runner parsed it: `index` from 1. */

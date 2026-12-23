@@ -12,7 +12,7 @@
  * something else, and the reading that depends on it is not made.
  */
 
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import { diffPath } from './diff-lines.js';
 
 export interface Patched {

@@ -1,3 +1,4 @@
+import { append } from '@variance-authority/core/append';
 import {
   createCallSiteResolver,
   type FetchModule,
@@ -125,7 +126,7 @@ export function createDeclarationReader(
   function add(name: string, ref: SourceRef): void {
     const held = index.get(name) ?? [];
     if (held.some((it) => it.file === ref.file && it.line === ref.line)) return;
-    index.set(name, [...held, ref]);
+    append(index, name, ref);
   }
 
   async function locateNew(cdp: CDPSession, names: readonly string[]): Promise<void> {

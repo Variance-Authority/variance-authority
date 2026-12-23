@@ -5,7 +5,7 @@
  * case index keeps that union, and the attempts are read apart here.
  */
 
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import { native, nativeRefusal } from '../addon.js';
 import type { ModuleId } from '../instrument/index.js';
 import { AMBIENT, caseIds, caseKey, ownedExecutionIndexFrom } from './cases.js';

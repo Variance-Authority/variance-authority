@@ -1,3 +1,4 @@
+import { append } from '@variance-authority/core/append';
 import { OperatorError } from './exit.js';
 import { didYouMean } from '@variance-authority/core/nearest';
 import { quoted } from './direct-call.js';
@@ -231,7 +232,7 @@ export function readFlags(
     if (inline === undefined) index += 1;
     if (twice) throw new OperatorError(givenTwice(name, patterns.has(name) ? [values.get(name) ?? '', value] : []));
     values.set(name, value);
-    if (repeatable) repeated.set(name, [...repeated.get(name) ?? [], value]);
+    if (repeatable) append(repeated, name, value);
   }
 
   return { values, present, positionals, repeated, unknown };

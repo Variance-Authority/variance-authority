@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, wri
 import { availableParallelism } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import { native } from '../addon.js';
 import { digestString } from '../digest.js';
 import { askedForStories } from '../story/directory.js';
@@ -202,7 +202,7 @@ async function built(run: CargoRun, workspace: Workspace, root: string, profile:
     const kind = message.target?.kind ?? [];
     // A build script's own Rust runs before every test is built, as the script does.
     if (kind.includes('custom-build')) read.push(...sources);
-    else if (typeof message.executable !== 'string') libraries.set(crate, [...libraries.get(crate) ?? [], ...sources]);
+    else if (typeof message.executable !== 'string') append(libraries, crate, ...sources);
     else if (message.profile?.test === true) binaries.push({ executable: message.executable, testFile: message.target!.src_path!, crate: message.target!.name!.replaceAll('-', '_'), cwd: crate, sources });
     else if (kind.includes('bin')) {
       launchable.push(message.executable);

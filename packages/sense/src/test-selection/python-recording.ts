@@ -13,7 +13,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import { native } from '../addon.js';
 import { openRun, writeJournals } from './case-journals.js';
 import { finishedCase } from './case-durations.js';

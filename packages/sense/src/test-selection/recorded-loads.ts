@@ -16,7 +16,7 @@
 
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import { askCoverageFile } from './coverage-file.js';
 import { projectPath } from './instrumented-modules.js';
 

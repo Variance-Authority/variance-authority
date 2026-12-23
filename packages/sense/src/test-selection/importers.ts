@@ -1,8 +1,8 @@
+import { append } from '@variance-authority/core/append';
 import {
   EDGE_KINDS, NOTHING, RUNTIME_EDGES, WHOLE, carried, dependentsOf, idOf, nodeAt, trailOf, type EdgeKind, type NodeId, type Relations,
 } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { append } from '../append.js';
 import { declaredBehind, declaredBehindFiles } from './declared.js';
 import type { TestCoverageView } from './format-view.js';
 import { findModules, findTest, testsGovernedBy } from './lookup.js';
@@ -74,7 +74,7 @@ export interface ImporterReason {
 
 export interface ImporterAnswer {
   /** Test rows selected, each with every chain that selected it. */
-  readonly selected: ReadonlyMap<number, readonly ImporterReason[]>;
+  readonly selected: ReadonlyMap<number, ReadonlySet<ImporterReason>>;
   /** Changed paths the graph does not hold; every one of them when there is no graph, or the suite declines it. */
   readonly unread: readonly string[];
   /**
@@ -94,7 +94,7 @@ export interface ImporterAnswer {
    */
   readonly governed: GovernedTests;
   /** Test rows that loaded a file the caller asked to have answered whole → those files. */
-  readonly wholes: ReadonlyMap<number, readonly string[]>;
+  readonly wholes: ReadonlyMap<number, ReadonlySet<string>>;
   /** In a suite that declines relations, modules declaring an ignored file that no row holds and no test declares. */
   readonly unheld: readonly string[];
 }
@@ -281,8 +281,9 @@ export function answerByImporters(
     ...new Set([...changed.flatMap((file) => [...knownAs(file)]), ...governing.keys(), ...also]),
   ], arrived);
 
-  const selected = new Map<number, ImporterReason[]>();
-  const whole = new Map<number, string[]>();
+  // One walk reaching a test through two rows of one module is one reason.
+  const selected = new Map<number, Set<ImporterReason>>();
+  const whole = new Map<number, Set<string>>();
   const keep = (test: number, { reason, seed, from, whole: file }: Reached): void => {
     // A test that declares the changed file itself is already selected by its
     // preconditions, and a chain that reached it would only say so again.
@@ -291,15 +292,10 @@ export function answerByImporters(
     // never ran it.
     if (from !== undefined && disowned?.(from, test) === true) return;
     if (file !== undefined) {
-      const files = whole.get(test) ?? [];
-      if (!files.includes(file)) whole.set(test, [...files, file]);
+      whole.set(test, (whole.get(test) ?? new Set()).add(file));
       return;
     }
-    const reasons = selected.get(test) ?? [];
-    // One walk reaching a test through two rows of one module is one reason.
-    if (reasons.includes(reason)) return;
-    reasons.push(reason);
-    selected.set(test, reasons);
+    selected.set(test, (selected.get(test) ?? new Set()).add(reason));
   };
   for (const entry of reached) keep(entry.test, entry);
   for (const [test, names] of held.tests) {

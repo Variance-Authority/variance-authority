@@ -7,8 +7,8 @@
  * a case: nothing here writes a record, and `select` reads none of it.
  */
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { append } from '../append.js';
 import { digestString } from '../digest.js';
 import type { WalkMode } from '../instrument/spliced.js';
 import { sourceCut } from './coverage-rows.js';

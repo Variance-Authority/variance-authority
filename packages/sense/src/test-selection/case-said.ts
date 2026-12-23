@@ -5,7 +5,7 @@
  * `tests.misused` sections and resolving a row are its calls; `case-said-read.ts`
  * reads the sections back, and here is how a resolved row is printed.
  */
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import { native, nativeRefusal } from '../addon.js';
 import preconditions from './case-preconditions.cjs';
 import type { NativeSaid } from '../native-said.js';

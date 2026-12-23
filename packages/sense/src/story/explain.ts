@@ -7,7 +7,7 @@
  * story's.
  */
 
-import { append } from '../append.js';
+import { append } from '@variance-authority/core/append';
 import { lineOf } from '../test-selection/case-lines.js';
 import { FIGURES, shareOf, type CaseTime } from '../test-selection/case-times.js';
 import { newestRegions, visitedRegions, type VisitedRegions } from '../test-selection/case-readings.js';

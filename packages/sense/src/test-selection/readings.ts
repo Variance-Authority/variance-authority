@@ -19,8 +19,8 @@
  */
 
 import { resolve } from 'node:path';
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { append } from '../append.js';
 import type { InstrumentMode, ModuleId } from '../instrument/index.js';
 import { native, nativeRefusal } from '../addon.js';
 import { readTexts } from '../checkout-texts.js';

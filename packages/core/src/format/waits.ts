@@ -43,7 +43,9 @@ export const waitForFonts: Intervention = {
               const source = rule.style?.getPropertyValue('src') ?? '';
               if (source === '') continue;
               const family = unquoted(rule.style!.getPropertyValue('font-family'));
-              sources.set(family, [...(sources.get(family) ?? []), source]);
+              const held = sources.get(family);
+              if (held === undefined) sources.set(family, [source]);
+              else held.push(source);
             }
           };
           for (const sheet of Array.from(view.document.styleSheets)) {

@@ -19,8 +19,8 @@
 
 // compass: variance-authority.reach.relations
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { append } from './append.js';
 import type { NativeOrientPackageLayer as PackageLayer } from './native-orient.js';
 import { tierOf, type TierPlace, type Tiers } from './tiers.js';
 

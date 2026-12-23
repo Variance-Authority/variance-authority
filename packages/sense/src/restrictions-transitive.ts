@@ -23,6 +23,7 @@
 
 // compass: variance-authority.reach.relations
 
+import { append } from '@variance-authority/core/append';
 import {
   EDGE_KINDS,
   dependenciesOf,
@@ -36,7 +37,6 @@ import {
   type Relations,
 } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { append } from './append.js';
 import { chainBetween, holds, inside, type Decision, type RuleFile } from './restrictions.js';
 
 /** One import that carries a chain from a seed into a file a transitive rule restricts. */

@@ -13,8 +13,8 @@
 
 // compass: variance-authority.reach
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { append } from '../append.js';
 import type { CommitRuns, RecordedTests, StandingEntry } from './commit-runs.js';
 import { installKey } from './kept-install.js';
 import { partlyIn, partOf } from './landings.js';

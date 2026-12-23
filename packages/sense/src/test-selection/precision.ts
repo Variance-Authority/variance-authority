@@ -2,6 +2,7 @@
 /** Selection at the two steps the import graph answers, `file` and `symbol`. */
 
 import { extname } from 'node:path';
+import { append } from '@variance-authority/core/append';
 import { RUNTIME_EDGES, affectedBy, idOf, trailOf, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native } from '../addon.js';
@@ -102,7 +103,7 @@ export function withGraph<Reading extends Required<Pick<ExecutionNarrowing, 'ent
   const via = new Map<string, SelectionReason[]>(reading.because.map((cause) => [cause.test, [...cause.via]]));
   for (const [test, reasons] of selectedByRelations(coverage, relations, changed, moved)) {
     const path = testPathOf(coverage, test);
-    via.set(path, [...(via.get(path) ?? []), ...reasons]);
+    append(via, path, ...reasons);
   }
   const because = [...via]
     .map(([test, reasons]): SelectionCause => ({ test, via: reasons }))
