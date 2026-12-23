@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { heldRanges } from './blocks-around.js';
 import { coveringChange, unheldLines } from './covering-change.js';
+import type { TestCoverageView } from './format-view.js';
 import type { ExecutionBlock } from './reverse.js';
 import { NO_LINE } from './written-lines.js';
 
@@ -39,6 +41,28 @@ describe('the changed lines no recorded region holds', () => {
 
   it('reads each region about as often in a file eight times the size', () => {
     expect(reads(1600, unheldLines) / reads(200, unheldLines)).toBeLessThan(16);
+  });
+});
+
+describe('the changed ranges a recorded region holds a line of', () => {
+  type Regions = readonly { readonly startLine: number; readonly endLine: number }[];
+  const recorded = (regions: Regions) => ({
+    blockStart: { at: (row: number) => regions[row]!.startLine },
+    blockEnd: { at: (row: number) => regions[row]!.endLine },
+  }) as unknown as TestCoverageView;
+
+  it('keeps a range a region holds in part or whole, and drops one that lies above, between or below every region', () => {
+    const [above, between, below] = [{ start: 1, end: 3 }, { start: 13, end: 14 }, { start: 21, end: 21 }];
+    const held = [{ start: 1, end: 4 }, { start: 5, end: 6 }, { start: 11, end: 16 }, { start: 20, end: 30 }, { start: 1, end: 40 }];
+    const regions = spans([[NO_LINE, NO_LINE], [15, 19], [4, 9], [6, 12], [20, 18]]);
+    expect(heldRanges(recorded(regions), 0, regions.length, [above, ...held, between, below])).toEqual(held);
+  });
+
+  it('reads each region about as often in a file eight times the size', () => {
+    const asked = (count: number): number => reads(count, (regions, ranges) => {
+      expect(heldRanges(recorded(regions), 0, regions.length, ranges)).toHaveLength(ranges.length);
+    });
+    expect(asked(1600) / asked(200)).toBeLessThan(16);
   });
 });
 

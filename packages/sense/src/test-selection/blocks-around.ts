@@ -8,7 +8,7 @@
 
 import { BLOCK_KINDS } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
-import type { LineRange } from './diff-lines.js';
+import { merged, outside, type LineRange } from './diff-lines.js';
 import { NO_LINE } from './written-lines.js';
 
 /** The `region` reason for one recorded block of the module held under `file`. */
@@ -47,21 +47,28 @@ export function gapInside(coverage: TestCoverageView, first: number, end: number
   return false;
 }
 
+/** The lines the rows from `first` to `end` hold, as runs in order. A region without an origin holds none, and one whose end is before its start holds its first line. */
+export function heldLines(rows: RegionSpans, first: number, end: number): readonly LineRange[] {
+  const held: LineRange[] = [];
+  for (let row = first; row < end; row += 1) {
+    const start = rows.start(row);
+    if (start !== NO_LINE) held.push({ start, end: Math.max(start, rows.end(row)) });
+  }
+  return merged(held);
+}
+
 /**
- * Whether no recorded region, the module's own included, holds a line of the
- * range: text above the module's first statement or below its last.
+ * The ranges a recorded region, the module's own included, holds a line of.
+ * The rest are text above the module's first statement or below its last.
  *
  * `blocksAround` answers such a line with the whole module, because in a text
  * the snapshot never saw it is a line the file grew. In the recorded text it is
  * a line the recording placed nowhere: a comment or a blank line the transform
  * gave no origin, which nothing ran.
  */
-export function outsideRegions(coverage: TestCoverageView, first: number, end: number, range: LineRange): boolean {
-  for (let block = first; block < end; block += 1) {
-    const start = coverage.blockStart.at(block);
-    if (start !== NO_LINE && start <= range.end && Math.max(start, coverage.blockEnd.at(block)) >= range.start) return false;
-  }
-  return true;
+export function heldRanges(coverage: TestCoverageView, first: number, end: number, ranges: readonly LineRange[]): readonly LineRange[] {
+  const held = heldLines(rowsOf(coverage), first, end);
+  return ranges.filter((range) => outside(range, held).every((rest) => rest.start !== range.start || rest.end !== range.end));
 }
 
 /**

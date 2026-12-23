@@ -5,13 +5,13 @@
  * stopped before it.
  */
 import type { Relations } from '@variance-authority/core/relate';
+import { heldLines } from './blocks-around.js';
 import { merged, outside, type LineRange } from './diff-lines.js';
 import { firstAt } from './first-at.js';
 import { regionAddresses } from './case-motion.js';
 import type { LeftOutLines } from './region-effects.js';
 import { ownedBlocks } from './shadowed.js';
 import { stoppedIn } from './stopped.js';
-import { NO_LINE } from './written-lines.js';
 import { blockRecord, loadersOf, type CoveringTest, type ExecutionIndex, type ExecutionTest } from './reverse.js';
 
 /**
@@ -162,10 +162,9 @@ export function coveringChange(
 
 /**
  * The lines of each changed range no recorded region holds, one list to a range: a range a region only partly holds
- * keeps the rest. The record cannot say whether any case runs them. A region without an origin, at `NO_LINE`, holds
- * no line, and one whose end is above its start holds its first line.
+ * keeps the rest. The record cannot say whether any case runs them.
  */
 export function unheldLines(regions: readonly Pick<CoveringRegion, 'startLine' | 'endLine'>[], ranges: readonly LineRange[]): readonly (readonly LineRange[])[] {
-  const held = merged(regions.flatMap(({ startLine, endLine }) => (startLine === NO_LINE ? [] : [{ start: startLine, end: Math.max(startLine, endLine) }])));
+  const held = heldLines({ start: (row) => regions[row]!.startLine, end: (row) => regions[row]!.endLine }, 0, regions.length);
   return ranges.map((range) => outside(range, held));
 }
