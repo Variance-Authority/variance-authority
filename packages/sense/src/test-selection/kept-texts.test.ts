@@ -208,6 +208,16 @@ describe('a run recorded over an edit keeps the text it ran over', () => {
     });
   });
 
+  it('answers no text and lists none where the configuration that names the cache cannot be read', async () => {
+    await checkout(async (at) => {
+      await writeFile(resolve(at.root, 'variance.config.json'), 'not JSON', 'utf8');
+
+      expect(() => repositoryLayers(at.root)).toThrow('is not JSON');
+      expect(keptTexts(at.root)(digestString(NOTED))).toBeUndefined();
+      expect(keptDigests(at.root)()).toEqual([]);
+    });
+  });
+
   it('writes a text once, and answers that it is kept every time it is asked to keep it', async () => {
     const top = await realpath(await mkdtemp(resolve(tmpdir(), 'variance-keep-text-')));
     try {

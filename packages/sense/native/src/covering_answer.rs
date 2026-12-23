@@ -360,52 +360,14 @@ fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {
 }
 
 fn recorded_frame(record: &mut FileFrame, request: &Request<'_>) -> bool {
-    fn checked(record: &mut FileFrame, request: &Request<'_>) -> Option<bool> {
-        if !LAYOUT.coverage.readable(record.version) {
-            return None;
-        }
-        let mut columns = record
-            .selected(&[
-                "strings.blob",
-                "strings.off",
-                "snapshot.instrumentation",
-                "modules.path",
-                "modules.source",
-                "modules.instrumented",
-            ])
-            .ok()?;
+    if !LAYOUT.coverage.readable(record.version) { return false }
+    let texts = match crate::recorded_text::Texts::read(record, &[request.file.as_str()]) {
+        Err(_) => return false,
         // A case-only record has no probes or source digest to frame against.
-        if columns.is_empty() {
-            return Some(true);
-        }
-        let recipe = columns.take_words("snapshot.instrumentation").ok()?;
-        let paths = columns.take_words("modules.path").ok()?;
-        let sources = columns.take_words("modules.source").ok()?;
-        let instrumented = columns.take_bytes("modules.instrumented").ok()?;
-        let offsets = columns.take_words("strings.off").ok()?;
-        let strings = std::str::from_utf8(columns.held("strings.blob").ok()?).ok()?;
-        let word = |id: u32| strings.get(*offsets.get(id as usize)? as usize..*offsets.get(id as usize + 1)? as usize);
-        let [recipe] = recipe.as_slice() else { return None };
-        let recipe = word(*recipe)?;
-        use variance_sense_instrument::Mode;
-        if recipe != Mode::Presence.instrumentation()
-            && recipe != Mode::Entries.instrumentation()
-            && recipe != "sense:instrument/loads-v1"
-        {
-            return Some(false);
-        }
-        if sources.len() != paths.len() || instrumented.len() != paths.len() {
-            return None;
-        }
-        let Ok(text) = std::fs::read(request.root.join(&request.file)) else { return Some(true) };
-        let text = String::from_utf8_lossy(&text);
-        let hash = crate::digest::of_string(&text);
-        for ((path, source), cut) in paths.into_iter().zip(sources).zip(instrumented) {
-            if cut == 1 && word(path)? == request.file && word(source)? != hash {
-                return Some(false);
-            }
-        }
-        Some(true)
-    }
-    checked(record, request).unwrap_or(false)
+        Ok(None) => return true,
+        Ok(Some(texts)) => texts,
+    };
+    if !texts.follows() { return false }
+    let Ok(text) = std::fs::read(request.root.join(&request.file)) else { return true };
+    texts.holds(&request.file, &crate::digest::of_string(&String::from_utf8_lossy(&text))) != Some(false)
 }

@@ -11,6 +11,7 @@ use crate::emitted::{Emitted, Origin};
 use crate::journey_columns::FileFrame;
 use crate::read_any::{language_of, Language};
 use crate::record_coverage::{self, Coverage, Text};
+use crate::recorded_text::{cut_from, Cut};
 use crate::source_query::RuntimeTree;
 
 use super::{patch, source, Read, Reading, Unread};
@@ -177,7 +178,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     let mut rows = HashMap::<&str, Vec<usize>>::new();
     let emitted = Emitted::default();
-    let kept = Kept::read(&layers)?;
+    let kept = crate::kept_texts::digests(&layers).ok()?;
     for (row, &id) in coverage.module_path.iter().enumerate() {
         if coverage.module_instrumented[row] != 1 {
             continue;
@@ -192,7 +193,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             return None;
         }
         let digest = dictionary.at(coverage.module_source[row]);
-        if kept.has(digest) && (!handed || paths.contains(name)) {
+        if kept.contains(digest) && (!handed || paths.contains(name)) {
             return None;
         }
     }
@@ -227,7 +228,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             let name = file.change.file.as_str();
             let proof = texts.get(name).filter(|before| {
                 let digest = crate::digest::of_string(before);
-                rows[name].iter().all(|&row| dictionary.at(coverage.module_source[row]) == digest)
+                let named = rows[name].iter().map(|&row| dictionary.at(coverage.module_source[row]));
+                cut_from(named, Some(&digest)) == Cut::Committed
             });
             if let Some(before) = proof {
                 let read = read(file, before)?;
@@ -395,29 +397,6 @@ fn no_retained(value: &Value, field: &str) -> bool {
 
 fn parse_files(value: &Value) -> Option<HashSet<&str>> {
     value.as_array()?.iter().map(Value::as_str).collect()
-}
-
-struct Kept(HashSet<String>);
-
-impl Kept {
-    fn read(layers: &Layers) -> Option<Self> {
-        let mut found = HashSet::new();
-        for layer in std::iter::once(&layers.top).chain((layers.base != layers.top).then_some(&layers.base)) {
-            let names = match fs::read_dir(layer.join(".texts")) {
-                Ok(names) => names,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(_) => return None,
-            };
-            for entry in names {
-                found.insert(entry.ok()?.file_name().into_string().ok()?);
-            }
-        }
-        Some(Self(found))
-    }
-
-    fn has(&self, digest: &str) -> bool {
-        digest.strip_prefix("v1:").is_some_and(|hex| self.0.contains(hex))
-    }
 }
 
 #[cfg(test)]

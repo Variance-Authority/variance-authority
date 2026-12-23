@@ -5,7 +5,9 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
+import { repositoryLayers } from './cache-layers.js';
 import { changedLines } from './diff-lines.js';
+import { keepText } from './kept-texts.js';
 import { encodeTestCoverage } from './format.js';
 import type { TestCoverage } from './coverage.js';
 import { editLines } from './edit-lines.js';
@@ -194,6 +196,8 @@ describe('the one state a range is painted as', () => {
 const HELD = ['export function pay(amount) {', '  return amount;', '}', 'export function fee() {', '  return 2;', '}', ''].join('\n');
 const RAN = ['export function pay(amount) {', '  return amount;', '}', 'export function fee() {', '  return 1;', '}', ''].join('\n');
 
+const NOTED = `// scratch\n${RAN}`;
+
 describe('a range of one text placed in another', () => {
   it('is the same where no hunk touched it, and moved where one did', () => {
     const place = placeAcross(HELD, RAN);
@@ -205,7 +209,8 @@ describe('a range of one text placed in another', () => {
 /**
  * A repository holding `src/pay.ts` and `src/same.ts` at {@link RAN}, and a
  * snapshot at its commit with both instrumented over it, `src/env.ts` loaded
- * uninstrumented, and `src/two.ts` cut from two texts.
+ * uninstrumented, `src/two.ts` cut from two texts, and `src/noted.ts` cut from
+ * {@link NOTED}, which no commit holds.
  */
 async function recorded(run: (root: string, snapshot: string) => Promise<void>): Promise<void> {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'variance-placed-')));
@@ -238,6 +243,7 @@ async function recorded(run: (root: string, snapshot: string) => Promise<void>):
         module('src/env.ts', 'source:env', false),
         module('src/two.ts', 'source:one', true),
         module('src/two.ts', 'source:two', true),
+        module('src/noted.ts', digestString(NOTED), true),
       ],
     };
     const snapshot = join(root, 'coverage.bin');
@@ -263,6 +269,21 @@ describe('the text a snapshot recorded each held file from', () => {
       const stale = placed.get('src/two.ts')!;
       expect([stale.place({ startLine: 1, endLine: 2 }), stale.recordedLine(1)]).toEqual([undefined, undefined]);
       expect(placeInText(snapshot, root, 'src/pay.ts', HELD)?.recorded).toBe(RAN);
+    });
+  });
+
+  // A git hook runs with `GIT_DIR` set, and in a linked worktree it names a directory outside the checkout.
+  it('is the text its landing kept where no commit holds it, with GIT_DIR set too', async () => {
+    await recorded(async (root, snapshot) => {
+      vi.stubEnv('GIT_DIR', join(root, '.git'));
+      try {
+        expect(await keepText(repositoryLayers(root).top, digestString(NOTED), NOTED)).toBe(true);
+        const placed = placeInText(snapshot, root, 'src/noted.ts', `// top\n${NOTED}`)!;
+        expect([placed.frame, placed.recorded]).toEqual(['mapped', NOTED]);
+        expect(placed.place({ startLine: 2, endLine: 4 })).toEqual({ lines: { startLine: 3, endLine: 5 }, moved: false });
+      } finally {
+        vi.unstubAllEnvs();
+      }
     });
   });
 });

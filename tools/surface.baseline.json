@@ -3495,6 +3495,7 @@
         "growCounts": "function",
         "leftOutIn": "function",
         "leftOutOf": "function",
+        "meetsLeftOut": "function",
         "regionCaseFiles": "function",
         "regionEffects": "function",
         "scopeAnswer": "function",

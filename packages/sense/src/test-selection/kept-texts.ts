@@ -26,12 +26,12 @@
 
 // compass: variance-authority.reach
 
-import { readdirSync, readFileSync } from 'node:fs';
-import { access, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { digestOfSha256 } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { native, nativeRefusal } from '../addon.js';
 import { digestString } from '../digest.js';
+import type { NativeCommitTexts } from '../native-commit-text.js';
 import { namesOnDisk } from '../tree.js';
 import { workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
 import { layeredFiles, repositoryLayers } from './cache-layers.js';
@@ -39,17 +39,20 @@ import type { TestCoverageView } from './format-view.js';
 import type { CoverageModule, CoverageTest, TestCoverage } from './coverage.js';
 import { findModules, findString } from './lookup.js';
 import { blobsAt } from './recorded-text.js';
-import { writeCoverageBytes } from './record-bytes.js';
 import { repositoryRoot } from './repository-root.js';
 
-/** The directory inside a layer the kept texts are written to. */
-// TODO: nothing prunes `.texts`; a text no recording's row names any more is
-// dead weight, and removing it needs prune to ask every record in the layer.
+/** The directory inside a layer the kept texts are written to, as `kept_texts.rs` names it. */
 export const KEPT_TEXTS = '.texts';
 
-/** Where one digest's text sits inside a layer. */
-function keptName(digest: string): string {
-  return `${KEPT_TEXTS}/${digest.replace(/^[^:]+:/u, '')}`;
+/** The addon's `kept_texts.rs`, which keeps a text in a layer, reads one back by its digest and lists them. */
+// TODO: nothing prunes `.texts`; a text no recording's row names any more is
+// dead weight, and removing it needs prune to ask every record in the layer.
+function keptByAddon(): Required<Pick<NativeCommitTexts, 'keptText' | 'keptDigests'>> {
+  const addon = native();
+  if (addon?.keptText === undefined || addon.keptDigests === undefined) {
+    throw new Error(`the texts a landing kept are read by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return { keptText: addon.keptText, keptDigests: addon.keptDigests };
 }
 
 /** The checkout a landing keeps texts for: its top, the layer they go to, and what git says differs from `HEAD`. */
@@ -202,79 +205,42 @@ export function keptTextsOf(value: unknown): KeptTexts | undefined {
  * it is there already. `false` when it could not be written.
  */
 export async function keepText(top: string, digest: string, text: string): Promise<boolean> {
-  const at = resolve(top, keptName(digest));
+  return native()?.keepText?.(top, digest, text) ?? false;
+}
+
+/**
+ * The layers a reader looks for a kept text in: this checkout's first, then the
+ * primary checkout's. None when the checkout's cannot be found, which finds no text.
+ */
+export function keptLayers(root: string, cacheRoot?: string): string[] {
   try {
-    // The name is the content, so a text already there is this text.
-    await access(at);
-    return true;
+    return [...layeredFiles(repositoryLayers(root, cacheRoot), '')];
   } catch {
-    try {
-      await writeCoverageBytes(at, Buffer.from(text, 'utf8'));
-      return true;
-    } catch {
-      return false;
-    }
+    return [];
   }
 }
 
 /**
- * A reader of kept texts for `root`: this checkout's layer first, then the
- * primary checkout's. `undefined` when no layer kept the digest, or the file
- * found does not hash to it.
+ * A reader of kept texts for `root`, in its {@link keptLayers}. `undefined` when
+ * no layer kept the digest, or the file found does not hash to it.
  */
 export function keptTexts(root: string, cacheRoot?: string): (digest: string) => string | undefined {
-  let layers: ReturnType<typeof repositoryLayers> | undefined;
+  let layers: string[] | undefined;
   return (digest) => {
-    try {
-      layers ??= repositoryLayers(root, cacheRoot);
-    } catch {
-      return undefined;
-    }
-    for (const file of layeredFiles(layers, keptName(digest))) {
-      let text: string;
-      try {
-        text = readFileSync(file, 'utf8');
-      } catch {
-        continue;
-      }
-      if (digestString(text) === digest) return text;
-    }
-    return undefined;
+    layers ??= keptLayers(root, cacheRoot);
+    return keptByAddon().keptText(layers, digest) ?? undefined;
   };
 }
 
 /**
- * A lister of every digest a landing kept a text for, in this checkout's layer
- * and the primary checkout's: one directory read per layer, and no text read.
+ * A lister of every digest a landing kept a text for, in the {@link keptLayers}
+ * of `root`: one directory read per layer, and no text read.
  *
  * A reader asks it to find what the diff from the commit cannot name: a module
  * recorded over an edit that has since been undone (`recordedOverKept`).
  */
 export function keptDigests(root: string, cacheRoot?: string): () => readonly string[] {
-  return () => {
-    let layers: ReturnType<typeof repositoryLayers>;
-    try {
-      layers = repositoryLayers(root, cacheRoot);
-    } catch {
-      return [];
-    }
-    const digests = new Set<string>();
-    for (const directory of layeredFiles(layers, KEPT_TEXTS)) {
-      let names: string[];
-      try {
-        names = readdirSync(directory);
-      } catch {
-        continue;
-      }
-      // `keepRecordedTexts` names each text by its digest's hex alone; anything
-      // else in the directory, a write in flight among them, is not a kept text.
-      for (const name of names) {
-        const digest = digestOfSha256(name);
-        if (/^[0-9a-f]+$/u.test(name) && digest.endsWith(`:${name}`)) digests.add(digest);
-      }
-    }
-    return [...digests];
-  };
+  return () => keptByAddon().keptDigests(keptLayers(root, cacheRoot));
 }
 
 /**

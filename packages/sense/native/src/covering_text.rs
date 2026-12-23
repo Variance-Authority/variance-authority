@@ -72,7 +72,7 @@ pub(super) fn text(
             }
             if !unrun.is_empty() {
                 let mut parts = Vec::new();
-                for &row in unrun {
+                for &(row, _) in unrun {
                     let kind = view.kind(row);
                     let mut label = part_name(view, *target, row);
                     if label == kind {
@@ -218,7 +218,7 @@ fn notes(lines: &mut Vec<String>, ranges: &[Range], view: &View<'_>) -> Option<(
     let mut quiet: Vec<(&str, Vec<Span>)> = Vec::new();
     let mut unseen = BTreeSet::new();
     for range in ranges {
-        unseen.extend(range.unentered.iter().copied());
+        unseen.extend(range.unentered.iter().map(|&(row, _)| row));
         let named = &range.named;
         let state_word = named.state();
         let where_ = if single(&[range.span]) { "line" } else { "lines" };
