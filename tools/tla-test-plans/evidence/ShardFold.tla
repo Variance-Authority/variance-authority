@@ -1,10 +1,9 @@
 ---- MODULE ShardFold ----
-EXTENDS Sequences, TLC, Json
+EXTENDS Naturals, Sequences, TLC, Json
 
 CONSTANT Policy
 VARIABLE state
 
-Shards == {1, 2}
 Profiles == {"same", "other-read", "other-base", "other-commit", "unknown-read", "duplicate-file"}
 
 Inputs(profile) ==
@@ -15,9 +14,9 @@ Inputs(profile) ==
      base |-> IF profile = "other-base" THEN "two" ELSE "none",
      file |-> IF profile = "duplicate-file" THEN "a" ELSE "b"]>>
 
-Compatible(inputs, unchecked) ==
-  LET first == inputs[1]
-      second == inputs[2]
+Compatible(inputs, unchecked) == \A i, j \in DOMAIN inputs : i < j =>
+  LET first == inputs[i]
+      second == inputs[j]
   IN  /\ first.commit = second.commit
       /\ (Policy = "accept-duplicate" \/ first.file # second.file)
       /\ (Policy = "ignore-laid-over" \/ first.base = second.base)
@@ -28,20 +27,24 @@ Compatible(inputs, unchecked) ==
 Init == state = [status |-> "waiting"]
 
 \* The shards' parts arrive, and the caller asks for them as one record in the destination.
-Ask == /\ state.status = "waiting"
-       /\ \E profile \in Profiles: state' = [profile |-> profile, status |-> "asked"]
+AskWith(profile, inputs) ==
+  /\ state.status = "waiting"
+  /\ state' = [profile |-> profile, inputs |-> inputs, status |-> "asked"]
+Ask == \E profile \in Profiles: AskWith(profile, Inputs(profile))
+
+Brought(inputs) == {inputs[i].file : i \in DOMAIN inputs}
 
 Fold ==
   /\ state.status = "asked"
-  /\ LET inputs == Inputs(state.profile)
-         unchecked == {i \in Shards : inputs[i].read = "unknown"}
+  /\ LET inputs == state.inputs
+         unchecked == {i \in DOMAIN inputs : inputs[i].read = "unknown"}
      IN IF Compatible(inputs, unchecked)
-        THEN state' = [profile |-> state.profile, status |-> "landed",
-                       files |-> {"held", inputs[1].file, inputs[2].file},
+        THEN state' = [profile |-> state.profile, inputs |-> inputs, status |-> "landed",
+                       files |-> {"held"} \cup Brought(inputs),
                        unchecked |-> unchecked,
                        read |-> IF unchecked # {} /\ Policy # "assume-known"
-                                THEN "unknown" ELSE inputs[2].read]
-        ELSE state' = [profile |-> state.profile, status |-> "refused",
+                                THEN "unknown" ELSE inputs[Len(inputs)].read]
+        ELSE state' = [profile |-> state.profile, inputs |-> inputs, status |-> "refused",
                        files |-> IF Policy = "clear-on-refusal" THEN {} ELSE {"held"},
                        unchecked |-> {}, read |-> "held"]
 Next == Ask \/ Fold
@@ -69,10 +72,10 @@ readings == IF requested = {} THEN {} ELSE
     [] state.profile = "unknown-read" -> Findings({"held", "a", "b"}, {"b"}, {})
     [] OTHER -> Findings({"held"}, {}, {})
 \* A landed record lists the shards that named no start. A refusal lands nothing of the parts.
-Unchecked == {<<"a", "b">>[shard] : shard \in state.unchecked}
+Unchecked == {state.inputs[i].file : i \in state.unchecked}
 claims ==
   CASE state.status = "landed" ->
-         Findings(state.files, {"a", "b"} \ Unchecked, {state.read} \ {"unknown"})
+         Findings(state.files, Brought(state.inputs) \ Unchecked, {state.read} \ {"unknown"})
     [] state.status = "refused" -> Findings(state.files, {}, {})
     [] OTHER -> {}
 gaps ==
