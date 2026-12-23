@@ -19,23 +19,24 @@ export interface PlacedRecord {
   readonly module: ExecutionModule;
   /** `index` with the file read as {@link PlacedRecord.module}. */
   readonly within: (index: ExecutionIndex) => ExecutionIndex;
-  /** `options` naming who loaded a placed region as they name who loaded the recorded one. */
+  /** `options` naming who loaded a region of {@link PlacedRecord.within} as they name who loaded the recorded one. */
   readonly reading: <Options extends Pick<CoveringOptions, 'loadedIn'>>(options: Options) => Options;
 }
 
-/** What tells one recorded region of a file from another. */
-export const blockKey = ({ kind, name, path, startLine, endLine }: Pick<ExecutionBlock, 'kind' | 'name' | 'path' | 'startLine' | 'endLine'>): string =>
-  `${kind}\0${name}\0${path}\0${startLine}\0${endLine}`;
+/** A placed region holding the recorded one it is, for what only the record answers of it: a field, so a reader's copy of the region keeps it. */
+interface PlacedBlock extends ExecutionBlock {
+  readonly was: ExecutionBlock;
+}
 
 /** `recorded` placed by `placement`. */
 export function placedRecord(recorded: ExecutionModule, placement: Placement): PlacedRecord {
   const { regions, unsure } = placeRegions(recorded, placement);
   const module = placedModule(recorded, regions);
-  const lines = new Map([...regions].map(([block, { lines: own }]) => [blockKey(block), own]));
-  // The index before `--where` holds the same regions with more cases in each.
-  const stood = (block: ExecutionBlock): readonly ExecutionBlock[] => {
-    const own = lines.get(blockKey(block));
-    return own === undefined ? [] : [{ ...block, startLine: own.startLine, endLine: own.endLine }];
+  // The index before `--where` holds the same regions in the same order, with more cases in each, so a region is found by
+  // its place there: two callbacks on one line share a kind, a name and lines.
+  const stood = (block: ExecutionBlock, at: number): readonly PlacedBlock[] => {
+    const own = regions.get(recorded.blocks[at]!)?.lines;
+    return own === undefined ? [] : [{ ...block, startLine: own.startLine, endLine: own.endLine, was: block }];
   };
   return {
     regions,
@@ -44,9 +45,7 @@ export function placedRecord(recorded: ExecutionModule, placement: Placement): P
     within: (index) => ({ ...index, modules: index.modules.map((each) => (each.file === module.file ? { ...each, blocks: each.blocks.flatMap(stood) } : each)) }),
     reading: (options) => {
       const { loadedIn } = options;
-      if (loadedIn === undefined) return options;
-      const was = new Map(recorded.blocks.filter((block) => regions.get(block)?.lines !== undefined).map((block, at) => [blockKey(module.blocks[at]!), block]));
-      return { ...options, loadedIn: (block: ExecutionBlock) => loadedIn(was.get(blockKey(block))!) };
+      return loadedIn === undefined ? options : { ...options, loadedIn: (block: ExecutionBlock) => loadedIn((block as PlacedBlock).was) };
     },
   };
 }

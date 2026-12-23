@@ -36,3 +36,28 @@ export function round(price: number): number {
   const around = ranges.filter(({ startLine, endLine }) => startLine <= 4 && 4 <= endLine);
   expect(around.flatMap(({ tests: ran }) => ran.map(({ name }) => name))).toEqual(['t0']);
 });
+
+it('gives each of two callbacks recorded on one line its own case when an edit parts them', () => {
+  const FILE = 'src/pair.ts';
+  const recorded = 'export const pair = [useIt(() => { one(); }), useIt(() => { two(); })];\n';
+  const held = recorded.replace('), useIt', '),\n  useIt');
+  let ran = 0;
+  const blocks = sourceCut(recorded, FILE, 'presence')!.rows.map(({ kind, name, path, source, startLine, endLine }): ExecutionBlock =>
+    ({ kind, name, path, source, startLine: startLine!, endLine: endLine!, loaded: true, crossings: kind === 'function' ? [{ test: ran++, distance: 0 }] : [] }));
+  const index = { tests: ['one', 'two'].map((name) => ({ id: name, file: 'test/pair.test.ts', name, stopped: false })), modules: [{ file: FILE, blocks }] };
+  const placement: Placement = {
+    frame: 'mapped', recorded, edit: { held, hunks: [{ oldStart: 1, oldCount: 1, newStart: 1, newCount: 2 }] },
+    place: placeAcross(recorded, held), recordedLine: () => undefined, unplacedLines: () => [1, 2],
+  };
+  const asked: ExecutionBlock[] = [];
+  const loadedIn = (block: ExecutionBlock): readonly string[] => (asked.push(block), []);
+
+  const { ranges } = placedRanges(index, FILE, { loadedIn }, coveringTestsInFile(index, FILE), placement);
+
+  const on = (line: number): readonly string[] => ranges.filter(({ startLine, endLine }) => startLine <= line && line <= endLine)
+    .flatMap(({ tests }) => tests.map(({ name }) => name));
+  expect([on(1), on(2)]).toEqual([['one'], ['two']]);
+  // Who loaded a region is asked of the recorded one, each its own.
+  expect(new Set(asked)).toEqual(new Set(blocks));
+  expect(asked.every((block) => blocks.includes(block))).toBe(true);
+});

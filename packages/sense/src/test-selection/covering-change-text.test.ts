@@ -82,11 +82,13 @@ describe('formatCoveringChange', () => {
   });
 
   it('says why the cases evaluation carried in are not counted, rather than printing none', () => {
-    const text = formatCoveringChange([file({ regions: [region({ passengers: undefined })] })]);
+    const loaded = { ...region({ kind: 'module', name: '', stopped: [], passengers: undefined }), loaded: true as const };
+    const text = formatCoveringChange([file({ regions: [loaded, { ...loaded, startLine: 8, endLine: 9, tests: [witness('guest')] }] })]);
 
-    expect(text).toContain(
-      '1-6 function priceOf — no case covered this region (also ran while the module evaluated; no file graph this reading held names who loaded it)',
-    );
+    expect(text.split('\n')[0]).toContain(': 0 nothing covered, 1 run only while the module loaded, 1 covered by one case.');
+    expect(text).toContain('1-6 module — run only while the module loaded, and no file graph this reading held names who loaded it\n');
+    expect(text).toContain('(also ran while the module evaluated; no file graph this reading held names who loaded it)');
+    expect(text).not.toContain('no case covered');
   });
 
   it('prints no call-stack depth beside a witness, because nothing here records one', () => {
@@ -162,6 +164,13 @@ describe('formatCoveringChange', () => {
     expect(text).toContain('1-6 module — run only while the module loaded, by 1 case\n');
     expect(text).toContain('test/cart.test.ts');
     expect(text).not.toContain('no case covered');
+  });
+
+  it('says a region its caller read as loaded is no gap when the cases that loaded it are not listed', () => {
+    const text = formatCoveringChange([file({ regions: [{ ...region({ kind: 'module', name: '', stopped: [] }), state: 'loaded' as const }] })]);
+
+    expect(text.split('\n')[0]).toBe('1 changed file, 1 changed region: 0 nothing covered, 1 run only while the module loaded, 0 covered by one case.');
+    expect(text).toContain('1-6 module — run only while the module loaded, by cases not listed here');
   });
 
   it('says a region a case ran in another text is neither covered nor unwalked, and its one case not alone', () => {

@@ -51,7 +51,7 @@ import { outermostReachOf } from './covering-frame.js';
 import { relationsFor } from './source-graph.js';
 import type { Covering, CoveringTarget } from './covering.js';
 import type { AskedLines } from './covering-lines.js';
-import { blockKey, placedRecord, type PlacedRecord } from './covering-placed.js';
+import { placedRecord, type PlacedRecord } from './covering-placed.js';
 import { whyUnplaced, within } from './covering-unplaced.js';
 import type { Graph } from './gap-selection.js';
 
@@ -406,11 +406,13 @@ export function loadersOf(
  */
 function recordedLoaders(from: string, module: ExecutionModule): Pick<CoveringOptions, 'loadedBy' | 'loadedIn'> | undefined {
   if (!isTestCoverageFile(from)) return undefined;
+  // The rows are asked by a region's kind and lines, so two regions that share them have the same loaders.
+  const key = (block: ExecutionBlock) => `${block.kind}\0${block.startLine}\0${block.endLine}`;
   return askCoverageFile(from, (coverage) => {
     const loadedBy = testFilesLoadingFromView(coverage, module.file);
     const regions = new Map(module.blocks.filter((block) => block.loaded === true)
-      .map((block) => [blockKey(block), testFilesLoadingFromView(coverage, module.file, block)] as const));
-    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (block) => regions.get(blockKey(block)) ?? [] };
+      .map((block) => [key(block), testFilesLoadingFromView(coverage, module.file, block)] as const));
+    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (block) => regions.get(key(block)) ?? [] };
   });
 }
 

@@ -1,5 +1,5 @@
 import { heldText } from './case-said.js';
-import type { RangeState } from './range-state.js';
+import { regionRecord, stateOf, type RangeState } from './range-state.js';
 import type { CoveringChange } from './covering-change.js';
 import type { CoveringTest, ExecutionTest } from './reverse.js';
 
@@ -257,7 +257,7 @@ function claim(region: StatedCoveringRegion): string {
   if (tests === 0 && covered(region.state)) {
     return `covered only by ${region.state === 'alone' ? 'a case' : 'cases'} not listed here${also}`;
   }
-  if (ranLoading(region)) return `run only while the module loaded, by ${count(region.passengers!.length, 'case')}${also}`;
+  if (ranLoading(region)) return `run only while the module loaded, ${loadersText(region.passengers)}${also}`;
   if (tests === 1 && stopped === 0 && region.state === 'walked') return '1 case listed, and cases not listed here also covered it';
   if (tests === 0) {
     if (stopped > 0) return `a hole: no case covered this region, and ${count(stopped, 'case')} that could have reached it stopped first`;
@@ -283,9 +283,15 @@ export function lostText(which?: { readonly other: boolean; readonly it: 'it' | 
   return which === undefined ? lost : `${lost}, so which ${which.other ? 'other ' : ''}case ran ${which.it} is not known`;
 }
 
-/** Named cases ran the region only while its module loaded: that is a case that ran it, as `covering --line` says, never none. */
+/** Cases ran the region only while its module loaded, whether or not any is named: a case ran it, as `covering --line` says. */
 function ranLoading(region: StatedCoveringRegion): boolean {
-  return region.overwritten === undefined && region.tests.length === 0 && !covered(region.state) && (region.passengers?.length ?? 0) > 0;
+  return (region.state ?? stateOf(regionRecord(region))) === 'loaded';
+}
+
+/** Who loaded a region that ran only then: absent when nobody could name them, and none when the listing left them out. */
+function loadersText(passengers: StatedCoveringRegion['passengers']): string {
+  if (passengers === undefined) return 'and no file graph this reading held names who loaded it';
+  return passengers.length === 0 ? 'by cases not listed here' : `by ${count(passengers.length, 'case')}`;
 }
 
 /** A state that says a case went there, whether or not it is listed. */
