@@ -43,8 +43,11 @@ export function projectNamed(displayName: unknown): string | undefined {
   return typeof name === 'string' && name !== '' ? name : undefined;
 }
 
+/** What a resolved configuration decides a project's test files by. */
+const DECIDING = ['rootDir', 'roots', 'testMatch', 'testRegex', 'testPathIgnorePatterns'] as const;
+
 /** The options Jest decides a project's test files by, as `SearchSource` reads them once resolved, and the two it resolves them with. */
-const MATCHING = ['rootDir', 'preset', 'roots', 'testMatch', 'testRegex', 'testPathIgnorePatterns'] as const;
+const MATCHING = ['preset', ...DECIDING] as const;
 
 /** A project of the configuration as the reporter is handed it: what it wrote, for its own Jest to resolve. */
 export interface JestProject {
@@ -61,9 +64,12 @@ export function describedProject(config: JestConfig): JestProject {
   };
 }
 
+/** A project's configuration as Jest resolved it, as far as this module reads it. */
+export type ResolvedProject = Readonly<Partial<Record<(typeof DECIDING)[number] | 'displayName', unknown>>>;
+
 /** What the Jest installed at a project is asked for: a resolved configuration, and whether it takes a file. */
 interface InstalledJest {
-  readonly normalize: (options: object, argv: object, configPath: null, projectIndex: number, isProjectOptions: true) => Promise<{ readonly options: object }>;
+  readonly normalize: (options: object, argv: object, configPath: null, projectIndex: number, isProjectOptions: true) => Promise<{ readonly options: ResolvedProject }>;
   readonly SearchSource: new (context: { readonly config: object }) => { readonly isTestFilePath: (path: string) => boolean };
 }
 
@@ -72,8 +78,14 @@ interface InstalledJest {
  * that runs from `rootDir`: its defaults, presets and patterns are its own. A
  * project it does not resolve is said to take every file, which can only leave
  * a file selected longer.
+ *
+ * The command line speaks over every project's configuration, and only the
+ * projects that ran show it: `ran` is each of those as the run resolved it.
+ * Where one matches files by something else than its configuration says, the
+ * configuration does not say what a left-out project takes either, and every
+ * project is said to take every file.
  */
-export async function configuredProjects(rootDir: string, projects: readonly JestProject[]): Promise<readonly ConfiguredProject[]> {
+export async function configuredProjects(rootDir: string, projects: readonly JestProject[], ran: Iterable<ResolvedProject>): Promise<readonly ConfiguredProject[]> {
   if (projects.length === 0) return [];
   let jest: InstalledJest;
   try {
@@ -83,14 +95,22 @@ export async function configuredProjects(rootDir: string, projects: readonly Jes
   } catch {
     return projects.map(({ name }) => ({ name, takes: () => true }));
   }
-  return Promise.all(projects.map(async ({ name, options }) => {
+  const resolved = await Promise.all(projects.map(async ({ name, options }) => {
     try {
-      const resolved = await jest.normalize(options, {}, null, Infinity, true);
-      const source = new jest.SearchSource({ config: resolved.options });
-      return { name, takes: (file: string) => source.isTestFilePath(file) };
+      const config = (await jest.normalize(options, {}, null, Infinity, true)).options;
+      return { name, config, source: new jest.SearchSource({ config }) };
     } catch {
-      return { name, takes: () => true };
+      return { name };
     }
+  }));
+  const decided = (config: ResolvedProject): string => JSON.stringify(DECIDING.map((option) => config[option]));
+  const overridden = [...ran].some((config) => {
+    const own = resolved.filter(({ name }) => name === (projectNamed(config.displayName) ?? ''));
+    return own.length > 0 && !own.some((written) => written.config !== undefined && decided(written.config) === decided(config));
+  });
+  return resolved.map(({ name, source }) => ({
+    name,
+    takes: (file: string) => overridden || source === undefined || source.isTestFilePath(file),
   }));
 }
 

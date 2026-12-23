@@ -97,3 +97,10 @@ which then says which question would have seen the test.
    collided, and each review found another way copies collide without
    differing. One run with nothing beside it says which it was. The fidelity
    reviewer asks it of every diff that infers a cause. #2957.
+21. **Is the place this fact about a run is read from still there under every
+   way the run can be started, and from every state the record can be in?** A
+   reporter learned that a project filter was on, and `--reporter` replaces the
+   reporters. The projects were read from the configuration, and `--testMatch`
+   speaks after it. Every case began with a run of all projects, so none saw
+   that a record one project began loses it to the next. The fidelity reviewer
+   asks it of every diff that reads how a run was started. #3012.

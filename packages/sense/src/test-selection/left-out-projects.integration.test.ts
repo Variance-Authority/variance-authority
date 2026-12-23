@@ -22,18 +22,21 @@ const RUNNERS = [
   { runner: 'Jest', fixture: 'env-projects-jest', bin: 'jest/bin/jest.js', args: ['--config', 'jest.config.mjs', '--watchman=false'], only: (names: readonly string[]) => (names.length === 0 ? [] : ['--selectProjects', ...names]) },
 ] as const;
 
-describe.each(RUNNERS)('a file two $runner projects run', ({ fixture, bin, args, only }) => {
+describe.each(RUNNERS)('a file two $runner projects run', ({ runner, fixture, bin, args, only }) => {
   const at = `packages/sense/test/fixtures/${fixture}`;
 
   /** The record the runs of `chosen` left, one after another; a run of no names takes every project. */
-  async function recordAfter(...chosen: readonly (readonly string[])[]): Promise<string> {
+  const recordAfter = (...chosen: readonly (readonly string[])[]): Promise<string> => recordOf(chosen.map(only));
+
+  /** The record left by runs under these arguments, one after another. */
+  async function recordOf(runs: readonly (readonly string[])[]): Promise<string> {
     const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-left-out-'));
     directories.push(directory);
     const coverageFile = resolve(directory, 'coverage.bin');
-    for (const names of chosen) {
+    for (const own of runs) {
       await promisify(execFile)(
         process.execPath,
-        [resolve(repository, 'node_modules', bin), ...args, ...only(names)],
+        [resolve(repository, 'node_modules', bin), ...args, ...own],
         {
           cwd: resolve(repository, at),
           env: {
@@ -66,6 +69,13 @@ describe.each(RUNNERS)('a file two $runner projects run', ({ fixture, bin, args,
     expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
   }, 120_000);
 
+  // Neither run has the other's setup file, and no run had both.
+  it('keeps what one project entered when the next run is of another alone', async () => {
+    const coverageFile = await recordAfter(['desktop'], ['mobile']);
+    expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
+    expect(await selectedBy(coverageFile, MOBILE)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
   it('is whole once every project that takes it ran, whichever other project did not', async () => {
     expect(await whole(await recordAfter([], ['mobile'], ['mobile', 'desktop']))).toBe(true);
   }, 120_000);
@@ -74,5 +84,19 @@ describe.each(RUNNERS)('a file two $runner projects run', ({ fixture, bin, args,
     const coverageFile = await recordAfter(['mobile'], ['mobile']);
     expect(await selectedBy(coverageFile, DESKTOP)).toEqual([]);
     expect(await selectedBy(coverageFile, MOBILE)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
+  // The command line speaks after the configuration: it replaces Vitest's
+  // reporters, and the patterns of every Jest project.
+  it('keeps what a left-out project entered, whatever the command line replaced', async () => {
+    const replaced = runner === 'Vitest' ? ['--reporter=dot'] : ['--testMatch', '**/test/*.case.ts'];
+    const first = runner === 'Vitest' ? 'desktop' : 'elsewhere';
+    const coverageFile = await recordOf([[...only([first]), ...replaced], [...only(['mobile']), ...replaced]]);
+    expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
+  it.runIf(runner === 'Jest')('is whole again once the command line no longer gives the file to a project', async () => {
+    const coverageFile = await recordOf([[...only(['elsewhere']), '--testMatch', '**/test/*.case.ts'], []]);
+    expect(await whole(coverageFile)).toBe(true);
   }, 120_000);
 });

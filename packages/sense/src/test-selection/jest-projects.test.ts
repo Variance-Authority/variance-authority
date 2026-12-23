@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import journalNames from './jest-journal-name.cjs';
 import journalFormat from './journal-format.cjs';
-import { configuredProjects, describedProject, journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
+import { configuredProjects, describedProject, journalsOf, oneTestPerFile, projectNamed, readProjectJournals, type ResolvedProject } from './jest-projects.js';
 import type { CoverageTest } from './coverage.js';
 
 const file = 'test/greet.case.ts';
@@ -95,8 +95,8 @@ describe('a project of the configuration', () => {
   });
 
   /** Whether the project takes `file`, asked of the Jest found from `from`: this package's own, unless a case says. */
-  const takes = async (config: object, file: string, from = import.meta.dirname): Promise<boolean> => {
-    const [project] = await configuredProjects(from, [describedProject({ rootDir: root, ...config })]);
+  const takes = async (config: object, file: string, from = import.meta.dirname, ran: readonly ResolvedProject[] = []): Promise<boolean> => {
+    const [project] = await configuredProjects(from, [describedProject({ rootDir: root, ...config })], ran);
     return project!.takes(join(root, file));
   };
 
@@ -129,5 +129,14 @@ describe('a project of the configuration', () => {
   it('takes every file where Jest does not say', async () => {
     expect(await takes({ preset: './missing.cjs' }, 'a.case.ts')).toBe(true);
     expect(await takes({}, 'a.case.ts', root)).toBe(true);
+  });
+
+  it('takes every file where a project ran by other patterns than its configuration says', async () => {
+    const ranBy = (testMatch: string): ResolvedProject => ({
+      rootDir: root, roots: [root], testMatch: [testMatch], testRegex: [], testPathIgnorePatterns: ['/node_modules/'],
+    });
+    const config = { testMatch: ['**/*.case.ts'] };
+    expect(await takes(config, 'a.test.ts', undefined, [ranBy('**/*.case.ts')])).toBe(false);
+    expect(await takes(config, 'a.test.ts', undefined, [ranBy('**/*.test.ts')])).toBe(true);
   });
 });

@@ -77,3 +77,26 @@ fn owes_a_run_to_a_test_whose_region_has_no_place_when_the_region_around_it_does
     let complete: Vec<_> = tests.iter().map(|(file, complete, _)| (file.as_str(), *complete)).collect();
     assert_eq!(complete, [("a.test.ts", true), ("b.test.ts", false), ("c.test.ts", true)]);
 }
+
+/// The tests on the function's region after a run recorded `a.test.ts` incomplete
+/// under `now` over a row held under `held`, the run entering only the top level.
+fn kept_on_the_other_region(held: &[(&'static str, &'static str)], now: &[(&'static str, &'static str)]) -> Vec<String> {
+    use crate::record_fixture::{self as fixture, block, module, spec, test, Block, Test};
+    let under = |complete: bool, inputs: &[(&'static str, &'static str)]| Test { complete, preconditions: inputs.to_vec(), ..test("a.test.ts") };
+    let inner = |called: &[u32]| Block { owner: 0, ..block(1, called) };
+    let previous = fixture::write(&spec(vec![under(true, held)], vec![module("src/a.ts", vec![block(0, &[]), inner(&[0])])]));
+    let current = fixture::write(&spec(vec![under(false, now)], vec![module("src/a.ts", vec![block(0, &[0]), inner(&[])])]));
+    let (_, modules) = fixture::read(&laid(&previous, &current, LayOptions::default()).unwrap().unwrap());
+    modules[0].2[1].1.clone()
+}
+
+#[test]
+fn an_incomplete_run_keeps_what_was_entered_while_every_precondition_it_was_entered_under_stands() {
+    let held = [("a.test.ts", "one"), ("desktop.cjs", "one")];
+    assert_eq!(kept_on_the_other_region(&held, &held), ["a.test.ts"]);
+    // Another project of the file brings a setup file of its own.
+    assert_eq!(kept_on_the_other_region(&held, &[held[0], held[1], ("mobile.cjs", "one")]), ["a.test.ts"]);
+    // One that changed, and one that is gone.
+    assert!(kept_on_the_other_region(&held, &[("a.test.ts", "two"), held[1]]).is_empty());
+    assert!(kept_on_the_other_region(&held, &[held[0]]).is_empty());
+}

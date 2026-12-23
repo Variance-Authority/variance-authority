@@ -36,12 +36,23 @@ export interface ProjectConfig {
   } | undefined;
 }
 
-/**
- * The projects `config` runs as: one, or one for each browser. `named` says
- * Vitest has named it, so no name is a project without one; before that, none
- * is a name still to be derived, and no project is given.
- */
-export function vitestProjects(config: ProjectConfig, configRoot: string, named: boolean): readonly ConfiguredProject[] {
+/** Where Vitest holds the projects a run was told to take. */
+export interface FilteredRun {
+  /** What `--project` named; watch mode's `w` names it among the command line's options in Vitest 5. */
+  readonly config?: { readonly project?: ProjectFilter; readonly cliOptions?: { readonly project?: ProjectFilter } };
+  /** Where watch mode's `w` names it in Vitest 4. */
+  readonly configOverride?: { readonly project?: ProjectFilter };
+}
+
+type ProjectFilter = string | readonly string[] | undefined;
+
+/** Whether a run is told which projects to take. */
+export function filtersProjects({ config, configOverride }: FilteredRun): boolean {
+  return [config?.project, config?.cliOptions?.project, configOverride?.project].some((project) => project !== undefined && project.length > 0);
+}
+
+/** The projects `config` runs as: one, or one for each browser. One without a name has an empty one. */
+export function vitestProjects(config: ProjectConfig, configRoot: string): readonly ConfiguredProject[] {
   const { test } = config;
   const root = test?.root ?? config.root ?? configRoot;
   const project = (name: string, include = test?.include): ConfiguredProject => {
@@ -58,5 +69,5 @@ export function vitestProjects(config: ProjectConfig, configRoot: string, named:
   if (typeof name === 'string' && name !== '') return [project(name)];
   // An unnamed configuration that lists projects describes the run and runs no file.
   const describes = test?.projects !== undefined || test?.workspace !== undefined;
-  return named && !describes ? [project('')] : [];
+  return describes ? [] : [project('')];
 }

@@ -31,7 +31,7 @@ import { stageJestJourneys } from './jest-journey-artifact.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord, statusesComplete } from './finished-files.js';
 import { jestPhases, reportedDuration, type JestPerfStats } from './reported-time.js';
-import { configuredProjects, journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
+import { configuredProjects, journalsOf, oneTestPerFile, projectNamed, readProjectJournals, type ResolvedProject } from './jest-projects.js';
 import { noteABusyIndex, withIndexLock } from './index-lock.js';
 import { heldToLeftOut, laidProbes, landRun } from './commit-runs.js';
 import { configuredWorkers } from './machine.js';
@@ -86,7 +86,7 @@ export interface JestRunResults {
 
 /** The field of a Jest test context this reads. */
 export interface JestTestContext {
-  readonly config: {
+  readonly config: ResolvedProject & {
     readonly cacheDirectory: string;
     readonly id?: string;
     /** Resolved by Jest: a path for a file of the project's, and for a package, into its install. */
@@ -121,6 +121,9 @@ class JestCoverageReporter {
    */
   readonly #governing = new Map<string, Set<string>>();
 
+  /** The projects that ran a file, each as the run resolved it, command line included. */
+  readonly #ran = new Set<ResolvedProject>();
+
   /** Whether this run is a part of one whole run — see `recordsAlone`. */
   readonly #alone: boolean;
 
@@ -152,6 +155,7 @@ class JestCoverageReporter {
   onTestFileResult(test: JestTest): void {
     const own = this.#governing.get(test.path) ?? new Set<string>();
     for (const file of projectPreconditions(test.context.config)) own.add(file);
+    this.#ran.add(test.context.config);
     this.#governing.set(test.path, own);
   }
 
@@ -279,7 +283,7 @@ class JestCoverageReporter {
           foldCases(caseDirectory, root, modules, { durations: caseDurations(reported, root), tried: caseAttempts(reported, root) }),
           { tests, ...(commit === undefined ? {} : { commit }) },
         );
-    const leftOut = projectsLeftOut(await configuredProjects(this.#rootDir ?? root, selection.projects ?? []), results.testResults.map((result) => ({
+    const leftOut = projectsLeftOut(await configuredProjects(this.#rootDir ?? root, selection.projects ?? [], this.#ran), results.testResults.map((result) => ({
       filepath: result.testFilePath,
       project: projectNamed(result.displayName) ?? '',
     })), (file) => projectPath(root, file));

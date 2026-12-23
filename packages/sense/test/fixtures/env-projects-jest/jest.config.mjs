@@ -28,7 +28,7 @@ export default withTestSelection(
     projects: [
       project('mobile', { testMatch: ['<rootDir>/test/*.case.ts'], setupFiles: ['<rootDir>/mobile.cjs'] }),
       project('desktop', { rootDir: `${root}desktop`, preset: './preset.cjs', setupFiles: ['<rootDir>/setup.cjs'] }),
-      project('elsewhere', { testMatch: ['<rootDir>/elsewhere/*.case.ts'] }),
+      project('elsewhere', { testMatch: ['<rootDir>/elsewhere/*.case.ts'], setupFiles: ['<rootDir>/desktop/setup.cjs'] }),
     ],
   },
   { coverageFile },
