@@ -115,10 +115,10 @@ function tiles(canvas: HTMLElement, groups: readonly EvidenceTile[], measure: Me
   canvas.replaceChildren(...(parts.length > 0 ? parts : [html('p', 'empty', 'No positive values to draw here. The table shows zero and unavailable readings.')]));
 }
 
-/** A drill-down over the recorded suite's source regions or test-file cost. */
-export function evidencePane(read: () => EvidenceRows) {
+/** A drill-down over the source regions or test-file cost of `of`, the suites as a sentence names them. */
+export function evidencePane(read: () => EvidenceRows, of = 'the recorded suite') {
   let view: ReturnType<typeof evidenceElement> | undefined;
-  const opened = () => (view ??= evidenceElement(read()));
+  const opened = () => (view ??= evidenceElement(read(), of));
   const tab: Tab = {
     id: 'evidence', label: 'Run evidence', facts: () => [], tables: () => [],
     element: () => {
@@ -136,7 +136,7 @@ export function evidencePane(read: () => EvidenceRows) {
   };
 }
 
-function evidenceElement(rows: EvidenceRows) {
+function evidenceElement(rows: EvidenceRows, of: string) {
   const root = html('section', 'evidence');
   const controls = html('div', 'evidence-controls');
   const label = html('label', '', 'Measure ');
@@ -185,8 +185,8 @@ function evidenceElement(rows: EvidenceRows) {
     folders.replaceChildren(button('Repository', () => open('')), ...segments.map((name, at) => button(name, () => open(segments.slice(0, at + 1).join('/')))));
     folders.lastElementChild!.setAttribute('aria-current', 'location');
     note.textContent = measure === 'coverage'
-      ? 'For the recorded suite, tile area shows recorded regions. Color shows the share entered by at least one test.'
-      : 'For the recorded suite, tile area shows summed test-file cost, including runner phases. Parallel files can add up to more than elapsed time.';
+      ? `For ${of}, tile area shows recorded regions. Color shows the share entered by at least one test.`
+      : `For ${of}, tile area shows summed test-file cost, including runner phases. Parallel files can add up to more than elapsed time.`;
     key.hidden = measure !== 'coverage';
     data.replaceChildren(groups.length === 0 ? html('p', 'empty', 'No recorded files in this folder.') : table(groups, measure));
     draw();

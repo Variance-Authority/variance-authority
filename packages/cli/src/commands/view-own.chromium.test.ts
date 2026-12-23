@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { viewOutput } from './view-command.js';
 import { unevenWorkspace } from './view-tests.fixture.js';
 
-/** What the Map says of each package's own tests, read from the picture in a browser. */
+/** What the page over every recorded suite says: of each package's own tests on its Map, and of code only one suite entered. */
 
 const BROWSER_AVAILABLE = ((): boolean => {
   try {
@@ -42,8 +42,9 @@ afterAll(async () => {
   await browser?.close();
 });
 
+const go = (hash: string): Promise<unknown> => page.evaluate((to) => (location.hash = to), hash);
 const open = async (hash: string): Promise<void> => {
-  await page.evaluate((to) => (location.hash = to), hash);
+  await go(hash);
   await page.locator('svg.map').first().waitFor();
 };
 const colour = (by: string) => page.locator('.colour button', { hasText: by }).first().click();
@@ -100,5 +101,35 @@ describe.runIf(BROWSER_AVAILABLE)('what own tests entered, on the Map in a brows
     await open('#package/%40t%2Faside');
     await page.locator('h1.title', { hasText: '@t/aside' }).waitFor();
     expect(await page.locator('dl.facts').textContent()).toContain('its own tests enterednot counted: the workspaces of package.json do not name it');
+  });
+});
+
+/** `unit` enters none of it; only `e2e` does. */
+const APP = 'packages/app/src/index.ts';
+
+describe.runIf(BROWSER_AVAILABLE)('the page over every recorded suite, in a browser', () => {
+  it('opens on the figures of both suites, each named with its share', async () => {
+    await go('#');
+    const suites = page.locator('.overview-scope');
+    await suites.waitFor();
+    expect(await suites.locator('.overview-figure').textContent()).toBe('2');
+    const lines = await suites.locator('li').allTextContents();
+    expect(lines).toEqual([expect.stringMatching(/^unit: 2 cases in 2 test files.*%$/u), expect.stringMatching(/^e2e: 1 case in 1 test file.*%$/u)]);
+  });
+
+  it('colours a package only the second suite entered on the Map', async () => {
+    await go('#map');
+    await page.locator('.colour button', { hasText: 'what tests entered' }).click();
+    const bucket = (name: string) => page.locator(`svg.map a.package[data-key="@t/${name}"]`).getAttribute('data-bucket');
+    expect(await Promise.all(['app', 'kit'].map(bucket))).toEqual(['over 75%', 'over 75%']);
+  });
+
+  it('holds that package in Run evidence, and its file says which suite entered it', async () => {
+    await go('#evidence-folder/coverage%2Fpackages%2Fapp%2Fsrc');
+    await page.getByText('For every recorded suite together').waitFor();
+    expect(await page.locator('main').textContent()).toContain(APP);
+    await go(`#module/${encodeURIComponent(APP)}`);
+    await page.getByText('variance view --suite e2e').waitFor();
+    expect(await page.getByText('variance view --suite unit').count()).toBe(0);
   });
 });

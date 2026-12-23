@@ -10,6 +10,7 @@ import { drawAddress, html, type PlacedModules, type ViewChange, type ViewConcur
 import type { History } from './view-history-tables.js';
 import type { MachinesBeside } from '@variance-authority/sense/recorded';
 import { openRecord } from './view-record.js';
+import { everyRows, type EveryRead } from './view-every.js';
 import { evidencePane } from './view-evidence.js';
 import { viewNavigation } from './view-nav.js';
 import { panesOf, viewAddress } from './view-panes.js';
@@ -31,20 +32,27 @@ function carriedJson<T>(id: string): T | undefined {
   return held === undefined || held === null ? undefined : (JSON.parse(held) as T);
 }
 
+/** The JSON the page carries packed at `id`. */
+async function inflated<T>(id: string): Promise<T | undefined> {
+  const bytes = await carried(id);
+  return bytes === undefined ? undefined : (JSON.parse(new TextDecoder().decode(bytes)) as T);
+}
+
 async function open(): Promise<void> {
   const main = document.querySelector('main')!;
   const suite = document.body.dataset['suite'] ?? '';
-  const [bytes, cases] = await Promise.all([carried('recording'), carried('tests')]);
-  const tests = cases === undefined ? undefined : (JSON.parse(new TextDecoder().decode(cases)) as ViewTests);
+  const [bytes, every, tests] = await Promise.all([carried('recording'), inflated<EveryRead>('every'), inflated<ViewTests>('tests')]);
   const record = bytes === undefined ? undefined : openRecord(bytes, carriedJson<MachinesBeside>('ran'), document.body.dataset['attempts'] === 'kept');
   let map = carriedJson<ViewMap>('map');
   const coverage = record?.coverage;
   const shared = {
-    evidence: coverage === undefined ? undefined : evidencePane(coverage.evidence),
+    every,
+    evidence: every !== undefined ? evidencePane(() => everyRows(every), 'every recorded suite together') : coverage === undefined ? undefined : evidencePane(coverage.evidence),
     recording: document.body.dataset['recordPath'],
     recordSize: record === undefined ? undefined : Number(document.body.dataset['recordSize']),
     history: carriedJson<History>('history'),
     tests,
+    left: carriedJson<readonly string[]>('left'),
     own: carriedJson<ViewOwn>('own'),
     grades: carriedJson<ViewGrades>('grades'),
     change: carriedJson<ViewChange>('change'),

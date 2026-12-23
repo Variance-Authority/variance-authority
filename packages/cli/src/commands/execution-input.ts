@@ -16,6 +16,9 @@ import { projectJourneyFile } from '@variance-authority/sense/selection';
 import type { DeclaredSuite } from '@variance-authority/sense/suites';
 import type { LineRange } from '@variance-authority/sense/change';
 
+/** How a caller that keeps what it read hands a record's case index on. */
+export type ReadIndex = (file: string) => Promise<ExecutionIndex>;
+
 /**
  * Read an execution index, whichever of its two spellings the file holds.
  *

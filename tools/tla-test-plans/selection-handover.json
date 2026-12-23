@@ -1,0 +1,144 @@
+{
+  "model": "tools/tla-test-plans/evidence/SelectionHandover.tla",
+  "replays": [
+    "packages/cli/src/commands/select-handover.tla.integration.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE"
+  ],
+  "checks": [
+    {
+      "name": "selection handover",
+      "config": [
+        "CONSTANT Policy = \"each-in-turn\"",
+        "INVARIANTS RunsEnough RunsNoMore LeavesByName NoneLost Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/select-handover.cases.json",
+        "statesWithoutCases": 73
+      }
+    },
+    {
+      "name": "no-row-is-nobody",
+      "config": [
+        "CONSTANT Policy = \"no-row-is-nobody\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "old-graph-trusted",
+      "config": [
+        "CONSTANT Policy = \"old-graph-trusted\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "stale-by-line",
+      "config": [
+        "CONSTANT Policy = \"stale-by-line\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "new-to-imports",
+      "config": [
+        "CONSTANT Policy = \"new-to-imports\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "partial-cleared",
+      "config": [
+        "CONSTANT Policy = \"partial-cleared\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "always-both",
+      "config": [
+        "CONSTANT Policy = \"always-both\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "open-unnamed",
+      "config": [
+        "CONSTANT Policy = \"open-unnamed\"",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "own-only",
+      "config": [
+        "CONSTANT Policy = \"own-only\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "partial-left",
+      "config": [
+        "CONSTANT Policy = \"partial-left\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "gate-cut",
+      "config": [
+        "CONSTANT Policy = \"gate-cut\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "widen-covered",
+      "config": [
+        "CONSTANT Policy = \"widen-covered\"",
+        "INVARIANT RunsNoMore"
+      ],
+      "violates": "RunsNoMore"
+    },
+    {
+      "name": "widen-to-each",
+      "config": [
+        "CONSTANT Policy = \"widen-to-each\"",
+        "INVARIANT RunsNoMore"
+      ],
+      "violates": "RunsNoMore"
+    },
+    {
+      "name": "local-doubt-runs-all",
+      "config": [
+        "CONSTANT Policy = \"local-doubt-runs-all\"",
+        "INVARIANT RunsNoMore"
+      ],
+      "violates": "RunsNoMore"
+    },
+    {
+      "name": "left-unnamed",
+      "config": [
+        "CONSTANT Policy = \"left-unnamed\"",
+        "INVARIANT LeavesByName"
+      ],
+      "violates": "LeavesByName"
+    },
+    {
+      "name": "left-unnamed loses a test",
+      "config": [
+        "CONSTANT Policy = \"left-unnamed\"",
+        "INVARIANT NoneLost"
+      ],
+      "violates": "NoneLost"
+    }
+  ]
+}
