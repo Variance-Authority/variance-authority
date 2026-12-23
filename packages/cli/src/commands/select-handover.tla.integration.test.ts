@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { distinct, replays } from '../../../../tools/tla-replay.js';
+import { replays } from '../../../../tools/tla-replay.js';
 import { budgetedSuite } from './select-budget.js';
 import { selectSuite } from './select-command.js';
 import { changed, handover, PIECES, TESTS } from './select-handover.fixture.js';
@@ -30,5 +30,5 @@ replays('$place, record $record, index $index: $change', cases, async ({ record,
   const suite = { root, suite: 'unit' };
   return answered(place === 'gate'
     ? await selectSuite(suite)
-    : await budgetedSuite({ ...suite, local: true, budget: AMPLE }, selectSuite), TESTS, FILES, distinct);
+    : await budgetedSuite({ ...suite, local: true, budget: AMPLE }, selectSuite), TESTS, FILES);
 }, 60_000);

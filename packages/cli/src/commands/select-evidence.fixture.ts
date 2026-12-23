@@ -1,10 +1,10 @@
-import { execFileSync } from 'node:child_process';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexOutput } from './index-command.js';
-import { written } from './select-tested.fixture.js';
+import { git } from './mainline-fixture.js';
+import { DEV, written } from './select-tested.fixture.js';
 
 type Coverage = Parameters<typeof writeTestCoverage>[1];
 
@@ -22,20 +22,19 @@ export async function indexedAt(
   texts: Record<string, string>,
   later: Record<string, string>,
 ): Promise<string> {
-  const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  const commit = (message: string): void => {
-    git('add', '-A');
-    git('-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', 'commit', '--quiet', '-m', message);
+  const commit = async (message: string): Promise<void> => {
+    await git(root, 'add', '-A');
+    await git(root, ...DEV, 'commit', '--quiet', '-m', message);
   };
   await written(root, texts);
-  git('init', '--quiet', '--initial-branch', 'main');
-  commit('start');
+  await git(root, 'init', '--quiet', '--initial-branch', 'main');
+  await commit('start');
   process.chdir(root);
   if (index === 'old') await indexOutput({ cwd: root });
   await written(root, later);
-  commit('later');
+  await commit('later');
   if (index === 'current') await indexOutput({ cwd: root });
-  return git('rev-parse', 'HEAD');
+  return git(root, 'rev-parse', 'HEAD');
 }
 
 /** Writes the record that a run of the suite `unit` at `commit` left. */
