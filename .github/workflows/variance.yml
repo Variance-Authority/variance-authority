@@ -657,8 +657,9 @@ jobs:
           accept: ${{ github.event_name == 'push' || inputs.accept }}
           report-page: 'true'
           image-ref-prefix: ${{ env.VARIANCE_IMAGES }}
-          # The second sentence runs on every row and is there for `tribunal`,
-          # which shares its name with the service and is not it.
+          # The second sentence is there for `tribunal`, which shares its name
+          # with the service: `publish` below sends that service what `main`
+          # rendered, and it accepts nothing.
           to-accept: 'check the report, then tick the box below. That is the whole review: no review service holds this run.'
           tick-to-accept: 'true'
 
@@ -720,3 +721,52 @@ jobs:
       - uses: ./.github/actions/variance/images
         with:
           image-ref-prefix: ${{ env.VARIANCE_IMAGES }}
+
+  # What `main` rendered of the review surface, and the code map of the commit,
+  # sent to this repository's own Tribunal, where anybody reads them:
+  # https://tribunal.variance-authority.dev. Its descriptor is
+  # `packages/tribunal/deployment/wrangler.jsonc`. It decides nothing and holds
+  # no baseline, so a failure here loses one publish and no verdict.
+  #
+  # A job of its own because `id-token: write` is what lets a run write there,
+  # and `project` runs a pull request's code. Only a push to `main` starts
+  # this one.
+  publish:
+    needs: project
+    # A red row does not stop it: `tribunal` uploads its report either way.
+    if: ${{ !cancelled() && github.event_name == 'push' }}
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - shell: bash
+        run: corepack enable && yarn install --immutable
+
+      - uses: ./.github/actions/build
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: tribunal-files
+          path: packages/tribunal/.variance
+
+      - name: send the build
+        shell: bash
+        run: node packages/cli/dist/bin.js push --config packages/tribunal/variance.config.json --branch "$GITHUB_REF_NAME"
+
+      # The map is of the checkout `variance index` read, and goes with the
+      # report's record.
+      - name: send the code map
+        shell: bash
+        run: |
+          node packages/cli/dist/bin.js index
+          node packages/cli/dist/bin.js share --publish --config packages/tribunal/variance.config.json

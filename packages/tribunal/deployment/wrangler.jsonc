@@ -1,0 +1,43 @@
+{
+  // This repository's own Tribunal, at https://tribunal.variance-authority.dev:
+  // what CI records of this package's stories, open for anybody to read.
+  // The descriptor adopters start from is `../wrangler.jsonc`; this one ships
+  // to nobody. Provision and deploy it from the repository root with
+  //   node packages/tribunal/dist/provision/bin.js \
+  //     --config packages/tribunal/deployment/wrangler.jsonc \
+  //     --repository Variance-Authority/variance-authority
+  "$schema": "https://developers.cloudflare.com/schemas/wrangler.json",
+  "name": "variance-authority-tribunal",
+  "account_id": "6dcc9521c43dfae93157e550f4d7aab3",
+  "main": "../dist/worker-entry.js",
+  "compatibility_date": "2026-08-05",
+  "routes": [{ "pattern": "tribunal.variance-authority.dev", "custom_domain": true }],
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "variance-authority-tribunal",
+      "database_id": "1ccfb324-96b5-4e33-8518-a22401af6037",
+      "migrations_dir": "../migrations"
+    }
+  ],
+  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "variance-authority-tribunal" }],
+  "assets": { "directory": "../dist/public" },
+
+  "vars": {
+    "PROJECT": "tribunal",
+    // CI pushes with the token its runner issues, so no secret is stored here
+    // or in the repository, and only `main` moves what a project accepted.
+    "INGEST_CREDENTIALS": "github-actions",
+    "GITHUB_ACTIONS_REPOSITORIES": "Variance-Authority/variance-authority",
+    "GITHUB_ACTIONS_AUDIENCE": "https://tribunal.variance-authority.dev",
+    "GITHUB_ACTIONS_BASELINE_REF": "refs/heads/main",
+    // Anybody reads and nobody decides: a change is accepted on its pull
+    // request. Declared empty, because provisioning adds `github` when absent.
+    "REVIEW_CREDENTIALS": "",
+    "VIEW": "public"
+  },
+
+  "triggers": { "crons": ["17 3 * * *"] },
+  "observability": { "enabled": true }
+}
