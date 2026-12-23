@@ -127,38 +127,3 @@ describe('a Vitest 4 run whose configuration describes it', () => {
     expect(code).toBe(1);
   });
 });
-
-describe('a Vitest 4 run of one project over a record both fed', () => {
-  it('leaves a file the other project runs too to be selected', async () => {
-    const both = { FIXTURE_ONE_ALSO: JSON.stringify(['two.case.ts']) };
-    await projects('one-project', both);
-    const { code } = await projects('one-project', both, '--project', 'two');
-
-    expect(code).toBe(0);
-    const { tests } = decodeTestCoverage(await readFile(resolve(directory, 'one-project.bin')));
-    expect(tests.map(({ file, complete }) => [file, complete])).toEqual([[at('one.case.ts'), true], [at('two.case.ts'), false]]);
-  });
-
-  it('does so where the record holds the file without a case to name the project', async () => {
-    const both = { FIXTURE_ONE_ALSO: JSON.stringify(['two.case.ts']), FIXTURE_MODE: 'loads' };
-    await projects('one-project-loads', both);
-    const { code } = await projects('one-project-loads', both, '--project', 'two');
-
-    expect(code).toBe(0);
-    const { tests } = decodeTestCoverage(await readFile(resolve(directory, 'one-project-loads.bin')));
-    expect(tests.map(({ file, complete }) => [file, complete])).toEqual([[at('one.case.ts'), true], [at('two.case.ts'), false]]);
-  });
-
-  it('does so where the projects are named after their directories, and is whole once both ran', async () => {
-    const whole = async (...args: string[]) => {
-      const { code } = await launch('unnamed', {}, ['--config', 'unnamed.config.ts', ...args]);
-      expect(code).toBe(0);
-      return decodeTestCoverage(await readFile(resolve(directory, 'unnamed.bin'))).tests.map(({ file, complete }) => [file, complete]);
-    };
-
-    expect(await whole('--project', 'three')).toEqual([[at('two.case.ts'), true]]);
-    expect(await whole()).toEqual([[at('two.case.ts'), true]]);
-    expect(await whole('--project', 'three')).toEqual([[at('two.case.ts'), false]]);
-    expect(await whole()).toEqual([[at('two.case.ts'), true]]);
-  });
-});

@@ -403,7 +403,7 @@
       "packages/sense/src/test-selection/rstest.ts",
       "packages/sense/src/test-selection/vitest.ts"
     ],
-    "count": 1
+    "count": 2
   },
   {
     "files": [

@@ -2657,10 +2657,9 @@ producer of an
 `ExecutionIndex` — and anything joining against one, such as an Eyes journal
 read by `variance distill` — has to key the same test by the same string.
 
-A Vitest or Jest run that takes a file in one of its projects (`--project`,
-`--browser`, `--selectProjects`, or Vitest's `related`, `--changed` and
-`--last-failed`) replaces what that project recorded of the file and keeps what
-the other projects did. When the record holds cases of the file in a project
+A Jest run that takes a file in one of its projects (`--selectProjects`,
+`--findRelatedTests`) replaces what that project recorded of the file and keeps
+what the other projects did. When the record holds cases of the file in a project
 whose patterns take it and which the run left out, the file is recorded as
 incomplete: it is selected on every change, including one only the other project
 enters, until one run has every project that takes it. If you work in one
@@ -2670,12 +2669,10 @@ a record only one project ever fed, narrow as usual. A CI that gives each projec
 a job of its own never has such a run, so there a file two projects share is
 selected every time.
 
-Three runs can still replace what another project recorded. On Vitest 3 and 4, a file
-recorded without cases (`mode: 'loads'`, or a test that runs in a browser) is
-kept only when the left-out project sets its `test.name`, or its browser
-`instances` their `name`. A run that turns the browser off
-(`--browser.enabled=false`) replaces the file's record, and so does an Rstest run
-of one project (`--project`), so run all of a file's projects together.
+Give each Jest project a `displayName`: projects without one are recorded as one
+project, so a run of one of them replaces what the others recorded. A Vitest or
+Rstest run of one project (`--project`) replaces the file's record too, so run
+all of a file's projects together there.
 
 A case owns a crossing when the probe fired while that case was the one
 running, not inside a start-and-stop bracket around it. A suite runs its cases

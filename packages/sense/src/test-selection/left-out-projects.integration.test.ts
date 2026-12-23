@@ -17,14 +17,10 @@ afterAll(async () => {
   await Promise.all(directories.map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-const RUNNERS = [
-  { runner: 'Vitest', fixture: 'env-projects-vitest', bin: 'vitest/vitest.mjs', args: ['run', '--config', 'vitest.config.ts'], only: (names: readonly string[]) => names.flatMap((name) => ['--project', name]) },
-  { runner: 'Jest', fixture: 'env-projects-jest', bin: 'jest/bin/jest.js', args: ['--config', 'jest.config.mjs', '--watchman=false'], only: (names: readonly string[]) => (names.length === 0 ? [] : ['--selectProjects', ...names]) },
-] as const;
+const at = 'packages/sense/test/fixtures/env-projects-jest';
+const only = (names: readonly string[]) => (names.length === 0 ? [] : ['--selectProjects', ...names]);
 
-describe.each(RUNNERS)('a file two $runner projects run', ({ runner, fixture, bin, args, only }) => {
-  const at = `packages/sense/test/fixtures/${fixture}`;
-
+describe('a file two Jest projects run', () => {
   /** The record the runs of `chosen` left, one after another; a run of no names takes every project. */
   const recordAfter = (...chosen: readonly (readonly string[])[]): Promise<string> => recordOf(chosen.map(only));
 
@@ -36,7 +32,7 @@ describe.each(RUNNERS)('a file two $runner projects run', ({ runner, fixture, bi
     for (const own of runs) {
       await promisify(execFile)(
         process.execPath,
-        [resolve(repository, 'node_modules', bin), ...(own[0] === 'related' ? [...own, '--run', ...args.slice(1)] : [...args, ...own])],
+        [resolve(repository, 'node_modules/jest/bin/jest.js'), '--config', 'jest.config.mjs', '--watchman=false', ...own],
         {
           cwd: resolve(repository, at),
           env: {
@@ -86,24 +82,15 @@ describe.each(RUNNERS)('a file two $runner projects run', ({ runner, fixture, bi
     expect(await selectedBy(coverageFile, MOBILE)).toEqual([`${at}/test/which.case.ts`]);
   }, 120_000);
 
-  // The command line speaks after the configuration: it replaces Vitest's
-  // reporters, and the patterns of every Jest project.
+  // The command line speaks after the configuration: it replaces the patterns
+  // of every project.
   it('keeps what a left-out project entered, whatever the command line replaced', async () => {
-    const replaced = runner === 'Vitest' ? ['--reporter=dot'] : ['--testMatch', '**/test/*.case.ts'];
-    const first = runner === 'Vitest' ? 'desktop' : 'elsewhere';
-    const coverageFile = await recordOf([[...only([first]), ...replaced], [...only(['mobile']), ...replaced]]);
+    const replaced = ['--testMatch', '**/test/*.case.ts'];
+    const coverageFile = await recordOf([[...only(['elsewhere']), ...replaced], [...only(['mobile']), ...replaced]]);
     expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
   }, 120_000);
 
-  // Vitest cuts file and project pairs here, as `--changed` and `--last-failed`
-  // do, and no project filter is on.
-  it.runIf(runner === 'Vitest')('keeps what a project entered that `related` left out', async () => {
-    const coverageFile = await recordOf([[], ['related', 'src/for-mobile.ts']]);
-    expect(await whole(coverageFile)).toBe(false);
-    expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
-  }, 120_000);
-
-  it.runIf(runner === 'Jest')('is whole again once the command line no longer gives the file to a project', async () => {
+  it('is whole again once the command line no longer gives the file to a project', async () => {
     const coverageFile = await recordOf([[...only(['elsewhere']), '--testMatch', '**/test/*.case.ts'], []]);
     expect(await whole(coverageFile)).toBe(true);
   }, 120_000);

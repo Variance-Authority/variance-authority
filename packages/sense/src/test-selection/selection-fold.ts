@@ -18,9 +18,8 @@ import { runTexts } from '../text-digests.js';
 import { deriveModules } from './captured-modules.js';
 import { commitOf } from './commit.js';
 import { landedTree } from './kept-texts.js';
-import { heldToLeftOut, laidProbes, landRun } from './commit-runs.js';
+import { laidProbes, landRun } from './commit-runs.js';
 import { projectPath, readWritten } from './instrumented-modules.js';
-import { describedProjects, projectsLeftOut, projectsThatRan } from './left-out.js';
 import { crossedModules } from './coverage-rows.js';
 import type { RunCoverage } from './format.js';
 import { joinReadings, ownCut } from './readings.js';
@@ -172,15 +171,6 @@ export function foldRun(
     // seam's modules — has none to lay, and the record's cases stay as they
     // were.
     const cases = folding && await freshCases(folding, { tests, ...(commit === undefined ? {} : { commit }) });
-    // Asked of every run, not only one told which projects to take: Vitest's
-    // `related`, `--changed` and `--last-failed` leave projects of a file out too.
-    const leftOut = projectsLeftOut(describedProjects(run.projects), finished, (file) => projectPath(root, file));
-    // Vitest 4 drops the projects a filter left out before it names some of them,
-    // so a file held with cases is judged by the projects that ran it. The
-    // patterns above decide for a file held without one. A run no filter was given
-    // names every project, as the other runners do, so a case in a project it no
-    // longer names is one to retire.
-    const ranBy = run.filtered() ? projectsThatRan(root, finished) : undefined;
     const merged = await withIndexLock(coverageFile, async (lock) => {
       // The repository's snapshot becomes this checkout's before the first run
       // lands on it, so a worktree layers onto months of recording rather than
@@ -188,8 +178,7 @@ export function foldRun(
       // and not asked by a shard that is a part of one whole run. A cached record
       // under other probes goes first, whichever run this is.
       await prepareRecord(lock, root, laidProbes(current), { alone: run.alone });
-      const laid = await heldToLeftOut(coverageFile, current, cases, leftOut, ranBy);
-      await landRun(coverageFile, laid.current, root, undefined, laid.cases, undefined, landing);
+      await landRun(coverageFile, current, root, undefined, cases, undefined, landing);
       markCheckout(repositoryRoot(root));
     });
     // A run that placed no module says so once the snapshot saying every file

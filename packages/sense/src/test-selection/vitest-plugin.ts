@@ -19,7 +19,6 @@ import { refuseUnreadable } from './precondition-entries.js';
 import { removeSeamModules, writeSeamModule, type SelectionRun } from './selection-run.js';
 import { handedTexts, namesItsMap } from './source-lines.js';
 import { type UnmappedNotes, type UnmappedStep, refuseTransformsAfter, unmappedSteps, watchUnmapped } from './unmapped-transforms.js';
-import { filtersProjects, resolvedProjects, writtenProjects, type FilteredRun, type ProjectConfig } from './vitest-projects.js';
 import { readCommandLine, seedInBanner, type BannerContext } from './vitest-sequencer.js';
 
 /**
@@ -67,7 +66,7 @@ interface VitePlugin extends ConfigPlugin {
  * Vitest 5, `experimental_defineCacheKeyGenerator` on 4.1, neither before.
  */
 interface VitestContext {
-  readonly vitest: BannerContext & FilteredRun & { readonly config: { readonly reporters: unknown[] } };
+  readonly vitest: BannerContext & { readonly config: { readonly reporters: unknown[] } };
   /** The project this hook is called for, which a test file's specification names. */
   readonly project: { readonly config: { readonly globalSetup: readonly string[] } };
   readonly defineCacheKeyGenerator?: (generate: (context: { readonly id: string }) => string | undefined | false) => void;
@@ -166,9 +165,6 @@ export function selectionPlugin(
     // TODO: record cases in a page — a drain per test in `beforeEach` and
     // `afterEach`, carried on each test's `meta` as the file's is.
     async config(config) {
-      // Vitest 4 drops a project `--project` left out before it resolves, so what
-      // is written is all it says. No name is no answer yet: Vitest may derive one.
-      run.projects.push(() => writtenProjects(config as ProjectConfig, root));
       // Vite awaits this hook before the banner prints or a sequencer is
       // made, and both ask whether files are shuffled.
       const reading = readCommandLine(config.test?.sequence?.sequencer);
@@ -194,10 +190,7 @@ export function selectionPlugin(
       }
       await reading;
     },
-    configResolved: (config) => {
-      resolved = config;
-      run.projects.push(resolvedProjects(config as ProjectConfig, root));
-    },
+    configResolved: (config) => { resolved = config; },
     // Vitest 3.1 and on, before any reporter starts: a command-line
     // `--reporter` leaves plugins in place, so the banner still names the seed.
     configureVitest(context) {
@@ -216,8 +209,6 @@ export function selectionPlugin(
         controllerReads.set(key, () => recordConfigInputs(run, key, observedSetupInputs(run, controller.registered())));
       }
       seedInBanner(context.vitest);
-      // Here and not in the reporter, which a command-line `--reporter` drops.
-      run.filtered = () => filtersProjects(context.vitest);
       // At the start and not at `configResolved`, which a project `--project`
       // left out still reaches: a project none of whose files run reads nothing.
       // What it refuses is what the fold reads, the root's entries with its own:

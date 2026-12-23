@@ -134,8 +134,6 @@ export interface FinishedFile {
    * both match ran under both. Absent when the runner did not say.
    */
   readonly configs?: readonly string[];
-  /** The project that ran it, empty for one without a name; absent when the runner did not say. */
-  readonly project?: string;
   /** Milliseconds the runner reported for the file; absent when it reported none. */
   readonly duration?: number;
   /** The phases the runner reported for it before its first case; absent when it reported none. */
@@ -469,7 +467,6 @@ export function coverageTest(
 interface WrittenFile extends RunnerTask {
   readonly filepath: string;
   readonly runnerSkipped?: boolean;
-  readonly project?: string;
   /** The file's phases, under the names {@link FilePhases} gives them. */
   readonly phases?: { readonly [phase in keyof FilePhases]?: unknown };
 }
@@ -491,7 +488,6 @@ export async function readFinished(directory: string): Promise<readonly Finished
     complete: taskComplete(file, file.runnerSkipped !== false),
     ...reportedDuration(file.result?.duration),
     ...reportedPhases(file.phases ?? {}),
-    ...(file.project === undefined ? {} : { project: file.project }),
     ...taskCases(file),
   }));
 }

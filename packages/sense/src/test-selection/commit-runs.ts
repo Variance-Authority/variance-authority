@@ -207,8 +207,7 @@ async function heldTests(coverageFile: string, asked: ReadonlyMap<string, unknow
 
 /**
  * A run and its cases as they may land on the record at `coverageFile`, each
- * file `leftOut` names a project for held to {@link unlessLeftOut}, and where the
- * run says which projects ran its files, each of `ranBy` too. The caller
+ * file `leftOut` names a project for held to {@link unlessLeftOut}. The caller
  * holds the record's lock and has prepared it: which record a run lands on is
  * certain only then.
  */
@@ -217,10 +216,9 @@ export async function heldToLeftOut<Cases extends FreshCases | undefined>(
   current: RunCoverage,
   cases: Cases,
   leftOut: ReadonlyMap<string, readonly string[]> | undefined,
-  ranBy?: ReadonlyMap<string, readonly string[]>,
 ): Promise<{ readonly current: RunCoverage; readonly cases: Cases }> {
-  if (leftOut === undefined || (leftOut.size === 0 && ranBy === undefined)) return { current, cases };
-  const tests = unlessLeftOut(current.tests, leftOut, await heldTests(coverageFile, ranBy ?? leftOut), ranBy);
+  if (leftOut === undefined || leftOut.size === 0) return { current, cases };
+  const tests = unlessLeftOut(current.tests, leftOut, await heldTests(coverageFile, leftOut));
   return {
     // A run that laid no module lands its cases alone and retires no row.
     current: laidProbes(current) === undefined ? current : { ...current, tests },
