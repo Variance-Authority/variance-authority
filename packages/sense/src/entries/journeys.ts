@@ -20,7 +20,7 @@ export type {
   NativeJourneysBlock as JourneysBlock, NativeJourneysCall as JourneysCall, NativeJourneysFile as JourneysFile,
   NativeJourneysFlow as JourneysFlow, NativeJourneysFlows as JourneysFlows, NativeJourneysPlace as JourneysPlace,
   NativeJourneysPlaced as JourneysPlaced, NativeJourneysPrepared as JourneysPrepared,
-  NativeJourneysRegion as JourneysRegion, NativeLinesThen as LinesThen, NativePathsThrough as PathsThrough,
+  NativeJourneysRegion as JourneysRegion, NativeLinesAsked as LinesAsked, NativeLinesThen as LinesThen, NativePathsThrough as PathsThrough,
   NativeRanModule as RanModule, NativeRanRegion as RanRegion, NativeTestComposition as TestComposition,
   NativeTestRan as TestRan,
 } from '../native-journeys.js';

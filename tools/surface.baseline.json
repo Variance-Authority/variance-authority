@@ -3955,6 +3955,7 @@
         "JourneysPlaced": "interface",
         "JourneysPrepared": "interface",
         "JourneysRegion": "interface",
+        "LinesAsked": "interface",
         "LinesThen": "interface",
         "PathsThrough": "interface",
         "PreparedJourneys": "type",

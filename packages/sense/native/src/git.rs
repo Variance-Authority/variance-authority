@@ -343,6 +343,9 @@ fn reason(args: &[&str], refused: Refused) -> String {
     }
 }
 
+/// As many bytes of names as go on git's command line; Windows refuses one past 32,767 characters.
+pub(crate) const NAMED_BYTES: usize = 16_000;
+
 /// Configuration a path is read under, whatever the operator's own says: `GIT_PLAIN` in `git-plain.ts`, and no optional lock.
 const PLAIN: [&str; 7] = ["--no-optional-locks", "-c", "core.quotePath=false", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false"];
 
