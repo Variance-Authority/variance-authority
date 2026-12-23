@@ -1,3 +1,4 @@
+import { native, nativeRefusal } from '../addon.js';
 import { digestString } from '../digest.js';
 import type { TestCoverageView } from './format-view.js';
 import type { ExecutionNarrowingOptions } from './narrowing.js';
@@ -58,41 +59,40 @@ export function frameOf(
     answered = true;
     const rows = rowsOf.get(name);
     if (rows === undefined) continue;
-    const digest = digestString(text);
-    if (rows.every((module) => coverage.string(coverage.moduleSource.at(module)) === digest)) {
-      frame ??= { name, text };
-      continue;
-    }
-    const held = keptFor(coverage, name, rows, keptText);
-    if (held === undefined) return 'stale';
-    kept ??= held;
+    const cut = cutFrom(coverage, name, rows, text, keptText);
+    if (cut === undefined) return 'stale';
+    if (cut.kept === true) kept ??= cut;
+    else frame ??= cut;
   }
   if (frame !== undefined && kept !== undefined) return 'stale';
   if (frame !== undefined || kept !== undefined) return (frame ?? kept)!;
   if (answered) return 'unchecked';
 
   for (const [name, rows] of rowsOf) {
-    const held = keptFor(coverage, name, rows, keptText);
+    const held = cutFrom(coverage, name, rows, undefined, keptText);
     if (held !== undefined) return held;
   }
   return 'stale';
 }
 
-/** The kept text every row of one name was cut from, when they name one and it was kept. */
-function keptFor(
+/** The text the rows of one name were cut from, `committed` being the commit's. The addon's `recorded_text.rs` chooses it. */
+function cutFrom(
   coverage: TestCoverageView,
   name: string,
   rows: readonly number[],
+  committed: string | undefined,
   keptText: ExecutionNarrowingOptions['keptText'],
 ): Frame | undefined {
-  if (keptText === undefined) return undefined;
-  const digests = new Set(rows.map((module) => coverage.string(coverage.moduleSource.at(module))));
-  if (digests.size !== 1) return undefined;
-  const [digest] = digests;
-  const text = keptText(digest!);
-  // The store answers by name, and a name is a claim: the text is held to it.
-  if (text === undefined || digestString(text) !== digest) return undefined;
-  return { name, text, kept: true };
+  const addon = native();
+  if (addon?.recordedTextFrom === undefined) {
+    throw new Error(`the text a file was recorded from is chosen by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  const digests = [...new Set(rows.map((module) => coverage.string(coverage.moduleSource.at(module))))];
+  const from = addon.recordedTextFrom(digests, committed === undefined ? undefined : digestString(committed));
+  if (from === 'committed') return { name, text: committed! };
+  const text = from === 'kept' ? keptText?.(digests[0]!) : undefined;
+  // The caller's reader answers by name, and a name is a claim: the text is held to it.
+  return text === undefined || digestString(text) !== digests[0] ? undefined : { name, text, kept: true };
 }
 
 /**

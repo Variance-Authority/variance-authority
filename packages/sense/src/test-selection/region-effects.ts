@@ -38,6 +38,8 @@ export interface NativeRegionEffects {
   regionGuards?(source: string, file: string): FunctionGuards[] | null;
   /** The lines the author's comments leave out of the probes (`native/src/left_out.rs`), or `null` when the text does not parse. */
   leftOut?(source: string, file: string): LeftOutLines | null;
+  /** Whether each of `ranges`, first and last lines, holds a line of one of `functions`, those {@link LeftOutLines} names. */
+  meetsLeftOut?(functions: LeftOutLines['functions'], ranges: LeftOutLines['functions']): boolean[];
 }
 
 /** What `variance-disable` and `variance-enable` comments leave out of one module, and the comments that were not followed. */
@@ -49,6 +51,9 @@ export interface LeftOutLines {
   /** Each comment not followed, at its line, with why. With one, `lines` is empty: the file is probed whole. */
   readonly refused: readonly { readonly line: number; readonly why: string }[];
 }
+
+/** A range by its first and last line. */
+type LineSpan = { readonly startLine: number; readonly endLine: number };
 
 type Effects = readonly RegionEffects[] | { readonly unread: string };
 
@@ -91,6 +96,14 @@ export function leftOutOf(text: string, file: string): LeftOutLines | undefined 
   if (read === undefined) throw new Error(`reading what a comment leaves out requires the Sense native addon: ${whyAbsent('leftOut')}`);
   const left = read(text, file);
   return left === null || left.lines.length + left.refused.length === 0 ? undefined : left;
+}
+
+/** Whether each of `ranges` holds a line of a function left out, one of `functions`: a case that ran it may not be on the record. */
+export function meetsLeftOut(functions: LeftOutLines['functions'], ranges: readonly LineSpan[]): readonly boolean[] {
+  if (functions.length === 0) return ranges.map(() => false);
+  const read = native()?.meetsLeftOut;
+  if (read === undefined) throw new Error(`reading what a comment leaves out requires the Sense native addon: ${whyAbsent('meetsLeftOut')}`);
+  return read(functions, ranges.map(({ startLine, endLine }) => [startLine, endLine]));
 }
 
 /** Each module of `asked` with a comment {@link leftOutOf} reads, in the text {@link regionEffects} reads. */

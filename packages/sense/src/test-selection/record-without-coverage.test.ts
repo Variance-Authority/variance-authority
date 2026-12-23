@@ -13,6 +13,7 @@ import { DURATION, NAMES } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { decodeTestCoverage } from './format.js';
+import { placeInText } from './placed.js';
 import { recordDigest } from './record-digest.js';
 import { testPlaces } from './test-places.js';
 import { narrowByExecution } from './file-readers.js';
@@ -165,6 +166,7 @@ describe('a record without coverage', () => {
   it('is refused by the coverage reader as unmeasured, not read as a record of nothing', async () => {
     await landRun(record, uninstrumented, root, undefined, fresh());
     expect(() => openTestCoverage(readFileSync(record))).toThrow(RecordWithoutCoverage);
+    expect(() => placeInText(record, root, 'src/a.ts', '')).toThrow(new RecordWithoutCoverage().message);
   });
 
   it('is laid over by a covered run as nothing to lay over, and keeps the cases the run in part kept none of', async () => {

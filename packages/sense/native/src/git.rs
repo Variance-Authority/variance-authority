@@ -17,7 +17,7 @@
 
 use std::collections::HashMap;
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 use crate::git::git_porcelain::{configured, porcelain, settings_of, untracked_question};
 use crate::stages::{part, summed, Sum};
@@ -329,13 +329,18 @@ pub(crate) fn git(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Option<V
 /// ended when it wrote nothing. For a caller whose answer is wrong without
 /// git's, which then fails with git's own reason rather than a softer answer.
 pub(crate) fn answer(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
-    run(root, args, stdin).map_err(|refused| match refused {
+    run(root, args, stdin).map_err(|refused| reason(args, refused))
+}
+
+/// Why git did not answer `args`, as [`answer`] words it.
+fn reason(args: &[&str], refused: Refused) -> String {
+    match refused {
         Refused::Start(error) => format!("git did not start: {error}"),
         Refused::Input => "git took no input".to_owned(),
         Refused::Finish(error) => format!("git did not finish: {error}"),
         Refused::Said(said) => said,
         Refused::Ended(status) => format!("git {} ended with {status}", args.join(" ")),
-    })
+    }
 }
 
 /// Configuration a path is read under, whatever the operator's own says: `GIT_PLAIN` in `git-plain.ts`, and no optional lock.
@@ -403,7 +408,20 @@ enum Refused {
     Ended(std::process::ExitStatus),
 }
 
+/// What `git diff -U0` prints for the directories `before` and `after` of
+/// `directory`, which no repository need hold; or why git could not say. Such a
+/// diff ends with 1 where the two differ, whatever it warned of.
+pub(crate) fn unindexed_diff(directory: &str, before: &str, after: &str) -> Result<Vec<u8>, String> {
+    let args = ["diff", "--no-index", "--no-color", "--no-ext-diff", "--no-renames", "-U0", before, after];
+    let ended = output(directory, &args, None).and_then(|output| if output.status.code() == Some(1) { Ok(output.stdout) } else { printed(output) });
+    ended.map_err(|refused| reason(&args, refused))
+}
+
 fn run(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, Refused> {
+    output(root, args, stdin).and_then(printed)
+}
+
+fn output(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Output, Refused> {
     let mut command = Command::new("git");
     command
         .args(args)
@@ -428,7 +446,10 @@ fn run(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, Ref
         });
     }
 
-    let output = child.wait_with_output().map_err(Refused::Finish)?;
+    child.wait_with_output().map_err(Refused::Finish)
+}
+
+fn printed(output: Output) -> Result<Vec<u8>, Refused> {
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
         let said = said.trim();
