@@ -1,11 +1,12 @@
 //! The files an `import.meta.glob` call loads: those of the listed tree its
 //! patterns match, less those its `!` patterns do.
 //!
-//! The rules are Vite's. A pattern is relative to the module that writes it. A
-//! module never matches itself, an installed file never matches, and a name
-//! that opens with a dot matches only a pattern that spells the dot. An
-//! exclusion opening with `**` is matched below the directory each pattern
-//! searches.
+//! A pattern is relative to the module that writes it, a module never matches
+//! itself, and an exclusion opening with `**` is matched below the directory
+//! each pattern searches. What Vite leaves out beyond that, dotted names and
+//! installed files, is kept: a file too many runs a test that need not run,
+//! and a file too few skips one that must. ADR-0105 holds why this is answered
+//! here, and `glob-vite.integration.test.ts` asks Vite whether a file is missed.
 //!
 //! A pattern splits into the directory it names and the glob below it, so only
 //! that directory's files are matched, and the importer's own path, which may
@@ -39,8 +40,8 @@ pub(crate) fn matched(world: &World, file: &str, value: &str, candidates: &mut V
             directories.extend(below.match_indices('/').take(pattern.depth()).map(|(at, _)| &path[..path.len() - below.len() + at]));
             if path != file
                 && pattern.matches(path)
-                && !excluded.iter().any(|pattern| pattern.matches(path))
-                && !anywhere.iter().any(|glob| fast_glob::glob_match(glob, below))
+                && !excluded.iter().any(|pattern| pattern.excludes(path))
+                && (is_dotted(path) || !anywhere.iter().any(|glob| fast_glob::glob_match(glob, below)))
             {
                 found.insert(path.to_owned());
             }
@@ -78,11 +79,18 @@ impl Below {
     }
 
     fn matches(&self, path: &str) -> bool {
-        let Some(below) = self.below(path) else { return false };
-        let dotted = self.glob.starts_with('.') || self.glob.contains("/.");
-        !below.split('/').any(|name| name == "node_modules" || (name.starts_with('.') && !dotted))
-            && fast_glob::glob_match(&self.glob, below)
+        self.below(path).is_some_and(|below| fast_glob::glob_match(&self.glob, below))
     }
+
+    fn excludes(&self, path: &str) -> bool {
+        self.matches(path) && !self.below(path).is_some_and(is_dotted)
+    }
+}
+
+/// Whether a name on the path opens with a dot. An exclusion's wildcard never
+/// takes such a file out: Vite's does not, unless the exclusion spells the dot.
+fn is_dotted(path: &str) -> bool {
+    path.split('/').any(|name| name.starts_with('.'))
 }
 
 /// Whether a segment holds a character a glob reads, unless a `\` writes it out.

@@ -31,8 +31,8 @@ fn a_pattern_matches_listed_files_relative_to_its_module() {
         (&["./parts/{a,x}.{ts,css}"], &["src/parts/a.css", "src/parts/a.ts"]),
         (&["../*.ts"], &["top.ts"]),
         (&["./parts/*/*.ts"], &["src/parts/deep/c.ts"]),
-        // Neither itself, an installed file nor a dotted name.
-        (&["./**/*.ts"], &["src/parts/a.ts", "src/parts/b.ts", "src/parts/deep/c.ts"]),
+        // Never itself. Vite leaves out the dotted and the installed file; kept, they skip nothing.
+        (&["./**/*.ts"], &["src/.hidden.ts", "src/node_modules/p/a.ts", "src/parts/a.ts", "src/parts/b.ts", "src/parts/deep/c.ts"]),
         (&["./.*.ts"], &["src/.hidden.ts"]),
         (&["./parts/*.ts", "!./parts/b.ts"], &["src/parts/a.ts"]),
         (&["./parts/**/*.ts", "!**/deep/**"], &["src/parts/a.ts", "src/parts/b.ts"]),
