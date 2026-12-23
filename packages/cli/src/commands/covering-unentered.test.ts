@@ -18,7 +18,9 @@ import { formatCovering } from './covering-text.js';
  */
 const MAPPED: Placement = {
   frame: 'mapped',
-  place: (range) => ({ lines: range, moved: false }),
+  place: ({ startLine, endLine }) => ({
+    lines: { startLine: startLine < 3 ? startLine : startLine + 1, endLine: endLine < 3 ? endLine : endLine + 1 }, moved: startLine < 3 && endLine >= 3,
+  }),
   recordedLine: (line) => (line === 3 ? undefined : line < 3 ? line : line - 1),
 };
 

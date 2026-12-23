@@ -7,11 +7,12 @@
  * one region.
  */
 
-import { stateOf, coveringTestsInFile, type CoveringOptions, type ExecutionBlock, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
-import { placedModule, placeRegions, type HeldLines, type Placement } from '@variance-authority/sense/change';
+import { stateOf, coveringTestsInFile, type CoveringOptions, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
+import type { HeldLines, Placement } from '@variance-authority/sense/change';
 import { meetsLeftOut, type LeftOutLines } from '@variance-authority/sense/grow-area';
-import { blockKey, runsOfLines } from './covering-at.js';
+import { runsOfLines } from './covering-at.js';
 import type { CoveringRange } from './covering-frame.js';
+import { placedRecord } from './covering-placed.js';
 import { linesIn, unplacedIn, whyUnplaced } from './covering-unplaced.js';
 import type { Covering } from './covering.js';
 
@@ -41,14 +42,8 @@ export function placedRanges(
     return { ranges: recorded.map((range, at) => stated(range, unseen[at] === true)) };
   }
 
-  const regions = placeRegions(module, placement);
-  const now = placedModule(module, regions);
-  const was = new Map(module.blocks.filter((block) => regions.get(block)?.lines !== undefined).map((block, at) => [blockKey(now.blocks[at]!), block]));
-  const { loadedIn } = options;
-  const folded = coveringTestsInFile({ ...index, modules: index.modules.map((each) => (each === module ? now : each)) }, file, {
-    ...options,
-    ...(loadedIn === undefined ? {} : { loadedIn: (block: ExecutionBlock) => loadedIn(was.get(blockKey(block))!) }),
-  });
+  const { regions, within, reading } = placedRecord(module, placement);
+  const folded = coveringTestsInFile(within(index), file, reading(options));
 
   const edited = new Set(placement.unplacedLines?.());
   const hidden = new Set(unplacedIn(module, regions, placement));

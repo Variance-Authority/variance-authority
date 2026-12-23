@@ -51,10 +51,10 @@ const recordedBlocks = () => blocksOf(RECORDED, ({ kind, endLine }) => (endLine 
 
 /** What `covering` says of the file, or of one function of it, from {@link RECORDED}'s record asked over `tree`, which no run has seen. */
 const askedOver = (tree: string, ...question: string[]) =>
-  askedOf(RECORDED, { applyDiscount: [1, 7], round: [9, 14] }, recordedBlocks(), tree, ...question);
+  askedOf(RECORDED, { applyDiscount: [1, 7], round: [9, 14] }, recordedBlocks(), tree, {}, ...question);
 
-/** The same, from a record of `text` holding `blocks`. */
-async function askedOf(text: string, lines: TotalLines, blocks: readonly ExecutionBlock[], tree: string, ...question: string[]) {
+/** The same, from a record of `text` holding `blocks`; `loads` is a case whose file ran `round` while the module evaluated. */
+async function askedOf(text: string, lines: TotalLines, blocks: readonly ExecutionBlock[], tree: string, { loads }: { readonly loads?: typeof ROUNDS }, ...question: string[]) {
   const { root } = await changed({ suites: ['unit'] });
   await writeFile(join(root, FILE), text);
   git(root, ['commit', '--quiet', '-am', 'recorded']);
@@ -62,9 +62,10 @@ async function askedOf(text: string, lines: TotalLines, blocks: readonly Executi
     commit: git(root, ['rev-parse', 'HEAD']),
     text,
     lines,
-    tests: [{ file: 'test/total.test.ts', complete: true, preconditions: [] }],
+    tests: ['test/total.test.ts', ...(loads === undefined ? [] : [loads.file])].map((file) => ({ file, complete: true, preconditions: [] })),
+    ...(loads === undefined ? {} : { roundLoadedBy: [loads.file] }),
     entered: Object.fromEntries(Object.keys(lines).map((name) => [name, ['test/total.test.ts']])),
-    index: { tests: [DISCOUNTS, ROUNDS], modules: [{ file: FILE, blocks }] },
+    index: { tests: [DISCOUNTS, ROUNDS, ...(loads === undefined ? [] : [loads])], modules: [{ file: FILE, blocks }] },
   });
   await writeFile(join(root, FILE), tree);
   await updateSourceIndex(root);
@@ -107,7 +108,7 @@ describe('`covering --function`, of a function edited since its recording', () =
     const branches = blocksOf(recorded, () => []).filter(({ kind }) => kind === 'branch');
     expect(branches).toHaveLength(2);
     const unrunWhen = async (ran: string) => (await askedOf(recorded, { applyDiscount: [1, 3], round: [4, 6] },
-      blocksOf(recorded, ({ kind, path }) => (kind === 'function' || (kind === 'branch' && path === ran) ? [1] : [])), split, '--function', 'round')).unrun?.map(({ startLine, endLine }) => [startLine, endLine]);
+      blocksOf(recorded, ({ kind, path }) => (kind === 'function' || (kind === 'branch' && path === ran) ? [1] : [])), split, {}, '--function', 'round')).unrun?.map(({ startLine, endLine }) => [startLine, endLine]);
 
     expect(await unrunWhen(branches[1]!.path)).toEqual([[5, 7]]);
     expect(await unrunWhen(branches[0]!.path)).toEqual([[7, 9]]);
@@ -142,6 +143,63 @@ describe('`covering --line`, of a function edited since its recording', () => {
     // The blank line between the two is the module's, which both cases loaded.
     expect(across.tests?.map(({ name, loaded }) => [name, loaded === true])).toEqual([['discounts', false], ['rounds', true]]);
     expect(across.unknown?.lines).toEqual([{ startLine: 9, endLine: 13 }]);
+  });
+});
+
+describe('`covering`, of a function whose body an edit moved into a new one under it', () => {
+  const cwd = process.cwd();
+  afterEach(() => process.chdir(cwd));
+
+  const BODY = RECORDED.slice(RECORDED.indexOf(BRANCH));
+  const EXTRACTED = RECORDED.replace(BODY, `  return inner(amount, rate);\n}\n\nfunction inner(amount: number, rate: number): number {\n${BODY}`);
+
+  it('credits no case with a line of the new function, asked of the file or of each line', async () => {
+    const { ranges, unknown } = await askedOver(EXTRACTED);
+    expect(linesOf(ranges!).filter((line) => line >= 13)).toEqual([]);
+    // Lines 10 to 13 are the edit's own.
+    expect(linesOf(unknown!.lines)).toEqual([10, 11, 12, 13, 14, 15, 16, 17, 18]);
+
+    for (const line of [14, 17, 18]) {
+      const answer = await askedOver(EXTRACTED, '--line', String(line));
+      expect(answer.tests).toEqual([]);
+      expect(answer.unknown?.lines).toEqual([{ startLine: line, endLine: line }]);
+    }
+  });
+
+  it('lists no line of the new function as a part of the old one no case ran', async () => {
+    expect(await unrunOver(EXTRACTED)).toEqual([]);
+  });
+
+  it('credits a line with the cases of the function that holds it now, as the file does', async () => {
+    const alone = RECORDED.slice(RECORDED.indexOf('export function round'));
+    const { ranges } = await askedOver(alone);
+    const named = (tests: readonly { readonly name: string; readonly loaded?: true }[]) => tests.map(({ name, loaded }) => [name, loaded === true]);
+    for (const line of [1, 2, 6]) {
+      const answer = await askedOver(alone, '--line', String(line));
+      expect(named(answer.tests!)).toEqual(named(ranges!.find(({ startLine, endLine }) => startLine <= line && line <= endLine)!.tests));
+    }
+  });
+});
+
+describe('`covering --line`, of a line whose region the edit moved', () => {
+  const cwd = process.cwd();
+  afterEach(() => process.chdir(cwd));
+
+  it('reads a line a function closes below now as the function\'s, as the file does', async () => {
+    // `applyDiscount` ends a line lower, so the blank under it is inside.
+    const tree = RECORDED.replace('  return sum;\n}\n\nexport', '  return sum;\n\n}\nexport');
+    const { ranges } = await askedOver(tree);
+    const answer = await askedOver(tree, '--line', '7');
+    expect(answer.grain).toBeUndefined();
+    expect(answer.tests!.map(({ name }) => name)).toEqual([DISCOUNTS.name]);
+    expect(ranges!.find(({ startLine, endLine }) => startLine <= 7 && 7 <= endLine)!.tests.map(({ name }) => name)).toEqual([DISCOUNTS.name]);
+  });
+
+  it('names the test the record says loaded the region, and not the ones that import the module', async () => {
+    const loads = { id: 'test/loads.test.ts > loads', file: 'test/loads.test.ts', name: 'loads' };
+    const blocks = recordedBlocks().map((block) => (block.kind === 'function' && block.startLine === 9 ? { ...block, crossings: [], loaded: true as const } : block));
+    const answer = await askedOf(RECORDED, { applyDiscount: [1, 7], round: [9, 14] }, blocks, `// moved\n${RECORDED}`, { loads }, '--line', '11');
+    expect(answer.tests!.map(({ name }) => name)).toEqual(['loads']);
   });
 });
 

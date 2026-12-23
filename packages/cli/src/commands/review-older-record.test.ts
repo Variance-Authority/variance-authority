@@ -1,5 +1,6 @@
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import type { ExecutionBlock } from '@variance-authority/sense/execution';
 import { updateSourceIndex } from '@variance-authority/sense/published';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -331,9 +332,12 @@ describe('a review of a change its record was cut before', () => {
     expect(formatReview(answer, 'text')).toContain('an edit reached a part of the top level no case in the record is known to have run');
     expect(formatHandover([{ review: answer }])).toContain('❔ the top level in `src/total.ts` — a part no case in the record is known to have run');
 
-    const ran = (await editedSince(text.replace(branch, "mode = limit > 20 ? 'b' : mode;\n"), text, AFTER_LINES, undefined, text, {
-      blocks: blocks.map((one) => (one.kind === 'branch' ? { ...one, crossings: [{ test: 0, distance: 0 }] } : one)), kept: true,
+    const ranWith = async (how: Partial<ExecutionBlock>) => (await editedSince(text.replace(branch, "mode = limit > 20 ? 'b' : mode;\n"), text, AFTER_LINES, undefined, text, {
+      blocks: blocks.map((one) => (one.kind === 'branch' ? { ...one, ...how } : one)), kept: true,
     })).answer;
+    // A part that ran while the module loaded holds no crossing.
+    expect(formatReview(await ranWith({ loaded: true }), 'text')).not.toContain('an edit reached a part of');
+    const ran = await ranWith({ crossings: [{ test: 0, distance: 0 }] });
     const [missed, walked] = [{ suite: 'unit', review: answer }, { suite: 'web', review: ran }];
     for (const sections of [[missed, walked], [walked, missed]]) expect(formatHandover(sections)).not.toContain('❔');
   });

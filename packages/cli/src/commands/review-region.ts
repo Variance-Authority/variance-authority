@@ -407,7 +407,7 @@ function editedNote(lost: readonly string[]): string | undefined {
 function unrunPartsLost(module: ExecutionModule, placed: ReturnType<typeof placeRegions>, placement: Placement, written: readonly LineRange[], counts: (block: ExecutionBlock) => boolean): readonly ExecutionBlock[] {
   const holders = module.blocks.filter(({ kind, source }) => kind === 'module' || (kind === 'function' && source));
   return [...new Set(module.blocks.flatMap((block) => {
-    if (holders.includes(block) || block.crossings.length > 0 || placed.get(block)?.lines !== undefined || !counts(block)) return [];
+    if (holders.includes(block) || block.crossings.length > 0 || block.loaded === true || placed.get(block)?.lines !== undefined || !counts(block)) return [];
     const holder = holders.filter((one) => within(block, one))
       .reduce<ExecutionBlock | undefined>((inner, one) => (inner === undefined || inner.kind === 'module' || (one.kind !== 'module' && within(one, inner)) ? one : inner), undefined);
     if (holder === undefined || (holder.crossings.length === 0 && holder.loaded !== true) || placed.get(holder)?.lines === undefined) return [];

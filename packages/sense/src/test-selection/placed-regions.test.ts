@@ -87,6 +87,14 @@ describe('where a region an edit touched stands', () => {
     expect(at('f/forEach.arg0')).toBeUndefined();
   });
 
+  it('has no place for a branch the edit carried unchanged into a function written under its own', () => {
+    const body = '  if (a) {\n    one();\n  }\n  return a;\n}\n';
+    const at = placedIn(`function f(a) {\n${body}`, `function f(a) {\n  return g(a);\n}\n\nfunction g(a) {\n${body}`);
+
+    expect(at('f')).toEqual([1, 3]);
+    expect(at('f', 'if#0/then')).toBeUndefined();
+  });
+
   it('has no place in a language whose functions the cut does not read, where one written under it would be counted as its own', () => {
     const recorded = 'class A {\n  int a() {\n    return 1;\n  }\n  int b() {\n    return 2;\n  }\n}\n';
     const held = recorded.replace('return 2;\n  }\n', 'return 3; }\n  int c() {\n    return 4;\n  }\n');

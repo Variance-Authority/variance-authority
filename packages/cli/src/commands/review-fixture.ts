@@ -177,6 +177,8 @@ export async function recordTotal(coverageFile: string, record: {
   readonly lines?: TotalLines;
   readonly tests: readonly { readonly file: string; readonly complete: boolean; readonly preconditions: readonly { readonly name: string; readonly digest: string }[] }[];
   readonly entered: { readonly applyDiscount: readonly string[]; readonly round: readonly string[] };
+  /** The test files `round` ran for while the module evaluated; none unless given. */
+  readonly roundLoadedBy?: readonly string[];
   readonly index: ExecutionIndex;
 }): Promise<void> {
   const lines = record.lines ?? AFTER_LINES;
@@ -193,7 +195,7 @@ export async function recordTotal(coverageFile: string, record: {
       instrumented: true,
       blocks: [
         { ordinal: 0, kind: 'function', digest: digestString('applyDiscount'), name: 'applyDiscount', path: 'entry', startLine: lines.applyDiscount[0], endLine: lines.applyDiscount[1], source: true, testFiles: record.entered.applyDiscount },
-        { ordinal: 1, kind: 'function', digest: digestString('round'), name: 'round', path: 'entry', startLine: lines.round[0], endLine: lines.round[1], source: true, testFiles: record.entered.round },
+        { ordinal: 1, kind: 'function', digest: digestString('round'), name: 'round', path: 'entry', startLine: lines.round[0], endLine: lines.round[1], source: true, testFiles: record.entered.round, ...(record.roundLoadedBy === undefined ? {} : { loadedBy: record.roundLoadedBy }) },
       ],
     }],
   });

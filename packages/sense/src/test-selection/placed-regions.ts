@@ -46,7 +46,11 @@ export function placeRegions(
   return withinPlaced(module, placed);
 }
 
-/** `placed` with each region in a function that has no lines, or is gone, as that function is. */
+/**
+ * `placed` with each region in a function that has no lines, or is gone, as that
+ * function is, and with no lines for one standing outside its function: an edit
+ * can carry a branch unchanged into another.
+ */
 function withinPlaced(module: ExecutionModule, placed: Map<ExecutionBlock, PlacedRegion>): ReadonlyMap<ExecutionBlock, PlacedRegion> {
   const functions = new Map<string, ExecutionBlock[]>();
   for (const block of module.blocks) {
@@ -62,7 +66,9 @@ function withinPlaced(module: ExecutionModule, placed: Map<ExecutionBlock, Place
   for (const block of outward) {
     const holder = block.kind === 'function' ? block.name.slice(0, Math.max(block.name.lastIndexOf('/'), 0)) : block.name;
     const around = functions.get(holder)?.find(({ startLine, endLine }) => startLine <= block.startLine && block.endLine <= endLine);
-    if (around === undefined || placed.get(around)?.lines !== undefined) continue;
+    if (around === undefined) continue;
+    const [holds, own] = [placed.get(around)?.lines, placed.get(block)?.lines];
+    if (holds !== undefined && (own === undefined || (holds.startLine <= own.startLine && own.endLine <= holds.endLine))) continue;
     if (placed.has(around)) placed.set(block, { moved: true });
     else placed.delete(block);
   }

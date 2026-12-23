@@ -10,8 +10,9 @@ import type { HeldLines, Placement, placeRegions } from '@variance-authority/sen
 
 /**
  * The held lines that stand where a region with no known lines, or none left,
- * did, and that no placed region but the ones the record has around it holds,
- * ascending. `asked` narrows the regions read; every one is when absent.
+ * did, or that a placed one was recorded with and no longer holds, and that no
+ * placed region but the ones the record has around it holds, ascending. `asked` narrows the
+ * regions read; every one is when absent.
  */
 export function unplacedIn(
   module: ExecutionModule,
@@ -20,13 +21,15 @@ export function unplacedIn(
   asked: (block: ExecutionBlock) => boolean = () => true,
 ): readonly number[] {
   const lines = module.blocks.flatMap((block) => {
-    if (!block.source || block.kind === 'module' || regions.get(block)?.lines !== undefined || !asked(block)) return [];
+    if (!block.source || block.kind === 'module' || !asked(block)) return [];
+    const now = regions.get(block)?.lines;
     const span = placement.place(block)?.lines;
-    if (span === undefined) return [];
+    if (span === undefined || (now !== undefined && within(span, now))) return [];
     const held = new Set([...regions].flatMap(([other, { lines: own }]) =>
       own === undefined || !other.source || within(block, other) ? [] : linesIn({
         startLine: Math.max(own.startLine, span.startLine), endLine: Math.min(own.endLine, span.endLine),
       })));
+    if (now !== undefined) for (const line of linesIn(span)) if (within({ startLine: line, endLine: line }, now) || placement.recordedLine(line) === undefined) held.add(line);
     return linesIn(span).filter((line) => !held.has(line));
   });
   return [...new Set(lines)].sort((left, right) => left - right);

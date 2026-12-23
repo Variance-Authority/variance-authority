@@ -9,9 +9,9 @@
  *
  * Which regions a place lands on is the record's reading in
  * `source-target.ts`, shared with selection's line rule. What this module adds
- * is the held text: each asked line is carried to the record's coordinates
- * first, and the answer says which ones the record holds at no finer grain
- * than the file. Which asked lines no case is known to have run is decided
+ * is the held text: each asked line is read off the regions as `placedRecord`
+ * has them there, and the answer says which ones the record holds at no finer
+ * grain than the file. Which asked lines no case is known to have run is decided
  * once, over these lines and the texts the cases ran over (`covering-lines.ts`).
  */
 
@@ -42,7 +42,7 @@ import {
   testFilesLoadingFromView,
   type CoveringChangeOptions,
 } from '@variance-authority/sense/covering';
-import { placeRegions, type HeldLines, type Placement } from '@variance-authority/sense/change';
+import type { HeldLines, Placement } from '@variance-authority/sense/change';
 import { meetsLeftOut, type LeftOutLines } from '@variance-authority/sense/grow-area';
 import type { Relations } from '@variance-authority/core/relate';
 import { OperatorError } from '../exit.js';
@@ -52,6 +52,7 @@ import { outermostReachOf } from './covering-frame.js';
 import { relationsFor } from './source-graph.js';
 import type { Covering, CoveringTarget } from './covering.js';
 import type { AskedLines } from './covering-lines.js';
+import { blockKey, placedRecord, type PlacedRecord } from './covering-placed.js';
 import { unplacedIn, whyUnplaced, within } from './covering-unplaced.js';
 import type { Graph } from './gap-selection.js';
 
@@ -84,6 +85,7 @@ export async function coveringAt(
 ): Promise<{ readonly answer: Covering; readonly lines: AskedLines } | undefined> {
   const { index, before, module, from, placement, near, leftOut } = read;
   const file = request.file;
+  const placed = placement === undefined ? undefined : placedRecord(module, placement);
   let target: SourceTestTarget;
   let asked: CoveringTarget;
   let grain: Pick<Covering, 'grain' | 'fileGrain' | 'outside'> = {};
@@ -92,7 +94,7 @@ export async function coveringAt(
   let unsure: readonly number[] = [];
   if (request.line !== undefined || request.lines !== undefined) {
     const held = request.lines ?? { startLine: request.line!, endLine: request.line! };
-    const lines = recordedLines(held, module, placement);
+    const lines = recordedLines(held, module, placement, placed);
     asked = request.lines === undefined ? { line: held.startLine } : { lines: held };
     unsure = lines.unsure;
     const unknown = unsureLines(file, unsure);
@@ -110,8 +112,8 @@ export async function coveringAt(
       };
       return { answer, lines: { placed: [], unplaced: lines.unplaced, ...unknown } };
     }
-    target = request.lines === undefined ? { file, line: lines.lines[0]! } : { file, lines: lines.lines };
-    onRecord = lines.held.map((line, at) => ({ held: line, recorded: lines.lines[at]! }));
+    target = request.lines === undefined ? { file, line: lines.lines[0]!.held } : { file, lines: lines.lines.map((line) => line.held) };
+    onRecord = lines.lines;
     unplaced = lines.unplaced;
     const whole = lines.fileGrain.length === lines.lines.length;
     grain = {
@@ -124,39 +126,45 @@ export async function coveringAt(
     if (functionsUnder(module.blocks, named).length === 0) throw noFunction(file, named, module);
     target = { file, function: named };
     asked = { function: named };
-    onRecord = functionLines(module, named, placement);
-    if (placement?.frame === 'mapped') {
+    onRecord = functionLines(module, named, placement, placed);
+    if (placement?.frame === 'mapped' && placed !== undefined) {
       const asks = functionsUnder(module.blocks, named);
-      unsure = unplacedIn(module, placeRegions(module, placement), placement, (block) => asks.some((one) => within(block, one)));
+      unsure = unplacedIn(module, placed.regions, placement, (block) => asks.some((one) => within(block, one)));
     }
   } else {
     return undefined;
   }
 
-  const graph = await read.loaders(target);
-  const unknown = overwrittenOn(before ?? index, target, graph);
+  // A line is one of the held text, so it is read off the placed regions; a name is the record's own.
+  const byLine = !('function' in target);
+  const every = before ?? index;
+  const inPlace = placed?.within(every) ?? every;
+  const loading = await read.loaders(target, byLine ? placed?.module.blocks : undefined);
+  const inHeld = placed?.reading(loading) ?? loading;
+  const graph = byLine ? inHeld : loading;
+  const [asking, cases] = byLine ? [before === undefined ? inPlace : placed?.within(index) ?? index, inPlace] : [index, every];
+  const unknown = overwrittenOn(cases, target, graph);
   // Each placed line is read on its own: a call into one of its regions outranks a flag there, whatever the rest of the target holds.
-  const line = (recorded: number): SourceTestTarget => ({ file, line: recorded });
+  const line = (held: number): SourceTestTarget => ({ file, line: held });
   const lines: AskedLines = {
-    placed: onRecord.map(({ held, recorded }) => ({
+    placed: onRecord.map(({ held }) => ({
       held,
-      called: () => coveringTests(before ?? index, line(recorded), graph).length > 0,
-      flagged: () => overwrittenOn(before ?? index, line(recorded), graph) !== undefined,
+      called: () => coveringTests(inPlace, line(held), inHeld).length > 0,
+      flagged: () => overwrittenOn(inPlace, line(held), inHeld) !== undefined,
     })),
     unplaced,
     ...unsureLines(file, unsure),
   };
-  const found = coveringTests(index, target, graph);
+  const found = coveringTests(asking, target, graph);
   const kept = near.whole ? found : found.filter(near.keep);
-  const reached = before === undefined ? kept : coveringTests(before, target, graph).filter(near.keep);
+  const reached = before === undefined ? kept : coveringTests(cases, target, graph).filter(near.keep);
   if (before !== undefined) reach?.(reached);
-  const stopped = stoppedBefore(before ?? index, target, graph);
+  const stopped = stoppedBefore(cases, target, graph);
   // Parts are read over every case, so whether any case entered the function is asked before `--at-distance` narrows them.
-  const entered = (): boolean => (before === undefined ? found : coveringTests(before, target, graph)).length > 0;
+  const entered = (): boolean => (before === undefined ? found : coveringTests(cases, target, graph)).length > 0;
   // Under a stale frame no recorded line is a place in the held text, so no part of the function is one either.
-  const placed = placement?.frame !== 'stale';
-  const unrun = 'function' in asked && placed && (entered() || unknown !== undefined)
-    ? unrunParts(before ?? index, module, asked.function, { ...graph, leftOut: new Map([[file, leftOut]]) }, placement)
+  const unrun = 'function' in asked && placement?.frame !== 'stale' && (entered() || unknown !== undefined)
+    ? unrunParts(every, module, asked.function, { ...graph, leftOut: new Map([[file, leftOut]]) }, placed)
     : [];
   const unseen = meetsLeftOut(leftOut, onRecord.map(({ recorded }) => ({ startLine: recorded, endLine: recorded }))).includes(true);
   // Only a mapped frame tells an edit apart from none: a recorded one holds no edit, and under a stale one no line is placed.
@@ -169,7 +177,7 @@ export async function coveringAt(
     ...(stopped === undefined ? {} : { stopped }),
     ...(unrun.length === 0 ? {} : { unrun }),
     ...(moved ? { moved: true as const } : {}),
-    ...stateFor(reached, ranWhileLoading(before ?? index, target, graph), stopped, unknown?.tests, unseen),
+    ...stateFor(reached, ranWhileLoading(cases, target, graph), stopped, unknown?.tests, unseen),
     ...grain,
     ...(placement === undefined ? {} : { frame: placement.frame }),
     from,
@@ -194,10 +202,6 @@ export interface UnrunPart {
   readonly moved?: true;
 }
 
-/** What tells one recorded region of a file from another. */
-export const blockKey = ({ kind, name, path, startLine, endLine }: Pick<ExecutionBlock, 'kind' | 'name' | 'path' | 'startLine' | 'endLine'>): string =>
-  `${kind}\0${name}\0${path}\0${startLine}\0${endLine}`;
-
 /**
  * The outermost recorded regions under the scope that no case called, read
  * with the review's `outermostReachOf`. A part inside one no case
@@ -208,13 +212,12 @@ function unrunParts(
   module: ExecutionModule,
   scope: string,
   graph: Pick<CoveringChangeOptions, 'relations' | 'leftOut'>,
-  placement: Placement | undefined,
+  record: PlacedRecord | undefined,
 ): readonly UnrunPart[] {
   const spans = functionsUnder(module.blocks, scope).map((block) => ({ start: block.startLine, end: block.endLine }));
   const regions = regionsUnder(coveringChange(index, new Map([[module.file, spans]]), graph)[0]?.regions ?? [], scope);
-  const now = placement === undefined ? undefined : placeRegions(module, placement);
   // Two regions recorded on one line share a kind, a name and lines, so each is joined by the address the record names it by.
-  const placed = now === undefined ? undefined : new Map(regionAddresses(module.blocks).map(([address, block]) => [address, now.get(block)]));
+  const placed = record === undefined ? undefined : new Map(regionAddresses(module.blocks).map(([address, block]) => [address, record.regions.get(block)]));
   const parts: UnrunPart[] = [];
   for (const { region, reach } of outermostReachOf(regions)) {
     // A part a case ran in another text, or one a comment leaves out of the recording, is not one no case ran.
@@ -254,10 +257,8 @@ interface RecordedLine {
 
 /** The asked lines, sorted by what the record holds them at. */
 interface ReadLines {
-  /** In the record's coordinates: every asked line a recorded region holds. */
-  readonly lines: readonly number[];
-  /** In the held text: each of {@link ReadLines.lines}, at the same position. */
-  readonly held: readonly number[];
+  /** Every asked line a placed region holds. */
+  readonly lines: readonly RecordedLine[];
   /** In the held text: the lines of {@link ReadLines.lines} whose edit charges the module's own region. */
   readonly fileGrain: readonly number[];
   /** In the held text: the recorded lines no region holds. */
@@ -274,18 +275,17 @@ function unsureLines(file: string, lines: readonly number[]): Pick<AskedLines, '
 }
 
 /**
- * Each held line carried to the record's coordinates and read at the grain the
- * record holds it. A line written since the recording has no place there, and
+ * Each held line the record has a place for, read at the grain the placed regions
+ * hold it. A line written since the recording has no place there, and
  * a line no region holds — a blank, an import, a type — has nothing to answer.
  */
-function recordedLines(held: HeldLines, module: ExecutionModule, placement: Placement | undefined): ReadLines {
-  const lines: number[] = [];
-  const asked: number[] = [];
+function recordedLines(held: HeldLines, module: ExecutionModule, placement: Placement | undefined, placed: PlacedRecord | undefined): ReadLines {
+  const lines: RecordedLine[] = [];
   const fileGrain: number[] = [];
   const outside: number[] = [];
   const unplaced: number[] = [];
   const unsure: number[] = [];
-  const lost = new Set(placement?.frame === 'mapped' ? unplacedIn(module, placeRegions(module, placement), placement) : []);
+  const lost = new Set(placement?.frame === 'mapped' && placed !== undefined ? unplacedIn(module, placed.regions, placement) : []);
   for (let at = held.startLine; at <= held.endLine; at += 1) {
     const line = placement === undefined ? at : placement.recordedLine(at);
     if (line === undefined) {
@@ -296,16 +296,15 @@ function recordedLines(held: HeldLines, module: ExecutionModule, placement: Plac
       unsure.push(at);
       continue;
     }
-    const grain = lineGrain(module.blocks, line);
+    const grain = lineGrain((placed?.module ?? module).blocks, at);
     if (grain === undefined) {
       outside.push(at);
       continue;
     }
-    lines.push(line);
-    asked.push(at);
+    lines.push({ held: at, recorded: line });
     if (grain === 'file') fileGrain.push(at);
   }
-  return { lines, held: asked, fileGrain, outside, unplaced, unsure };
+  return { lines, fileGrain, outside, unplaced, unsure };
 }
 
 /**
@@ -313,16 +312,15 @@ function recordedLines(held: HeldLines, module: ExecutionModule, placement: Plac
  * that the record places in a recorded region, ascending. A function is named,
  * not numbered, so a line written inside it is not asked: `moved` says it.
  */
-function functionLines(module: ExecutionModule, named: string, placement: Placement | undefined): readonly RecordedLine[] {
+function functionLines(module: ExecutionModule, named: string, placement: Placement | undefined, placed: PlacedRecord | undefined): readonly RecordedLine[] {
   const held = new Set<number>();
-  const placed = placement === undefined ? undefined : placeRegions(module, placement);
   for (const block of functionsUnder(module.blocks, named)) {
-    const where = placed === undefined ? block : placed.get(block)?.lines;
+    const where = placed === undefined ? block : placed.regions.get(block)?.lines;
     for (let line = where?.startLine ?? 1; where !== undefined && line <= where.endLine; line += 1) held.add(line);
   }
   return [...held].sort((left, right) => left - right).flatMap((line) => {
     const recorded = placement === undefined ? line : placement.recordedLine(line);
-    return recorded === undefined || lineGrain(module.blocks, recorded) === undefined ? [] : [{ held: line, recorded }];
+    return recorded === undefined || lineGrain((placed?.module ?? module).blocks, line) === undefined ? [] : [{ held: line, recorded }];
   });
 }
 
@@ -395,11 +393,12 @@ export function loadersOf(
   file: string,
   graph: Graph,
   from: string,
-): (target?: SourceTestTarget) => Promise<Pick<CoveringOptions, 'relations' | 'loadedBy' | 'loadedIn'>> {
+): (target?: SourceTestTarget, blocks?: readonly ExecutionBlock[]) => Promise<Pick<CoveringOptions, 'relations' | 'loadedBy' | 'loadedIn'>> {
   const module = index.modules.find((candidate) => candidate.file === file);
   let recorded: ReturnType<typeof recordedLoaders> | null;
-  return async (target) => {
-    const loads = module !== undefined && marksLoadTime(module.blocks, target);
+  // `blocks` are the regions a target's lines are read off, when they are not the recorded ones.
+  return async (target, blocks) => {
+    const loads = module !== undefined && marksLoadTime(blocks ?? module.blocks, target);
     if (!loads && !anyStopped(index)) return {};
     if (loads && recorded === undefined) recorded = recordedLoaders(from, module) ?? null;
     return { relations: await graph(), ...(loads ? recorded : undefined) };
