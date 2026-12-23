@@ -302,8 +302,9 @@ each is a run in this repository, accepted by its box. The check called
 `tribunal` observes that package's Storybook, and is reviewed here like the
 others. After a push to `main`, the `publish` job sends that run and the code
 map to <https://tribunal.variance-authority.dev>, where anybody can read them
-and nobody decides. Only that job may write there, with the token GitHub issues
-to the run, so the repository stores no secret for it.
+and nobody decides. It writes with the token GitHub issues to the run, so the
+repository stores no secret for it. The service accepts that token from any
+workflow of this repository, and only this job asks for one.
 
 What differs is what reaching `1` *means*:
 

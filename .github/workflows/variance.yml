@@ -730,10 +730,13 @@ jobs:
   #
   # A job of its own because `id-token: write` is what lets a run write there,
   # and `project` runs a pull request's code. Only a push to `main` starts
-  # this one.
+  # this one, once every row of `project` has finished. The address is in
+  # `variance.publish.json`, which only this job reads: a run that finds a
+  # `share` it holds no token for stops before it reports.
   publish:
     needs: project
-    # A red row does not stop it: `tribunal` uploads its report either way.
+    # A row that found a change is red and has uploaded its report. One that
+    # died before reporting left nothing to send, and this job fails with it.
     if: ${{ !cancelled() && github.event_name == 'push' }}
     permissions:
       actions: read
@@ -761,7 +764,7 @@ jobs:
 
       - name: send the build
         shell: bash
-        run: node packages/cli/dist/bin.js push --config packages/tribunal/variance.config.json --branch "$GITHUB_REF_NAME"
+        run: node packages/cli/dist/bin.js push --config packages/tribunal/variance.publish.json --branch "$GITHUB_REF_NAME"
 
       # The map is of the checkout `variance index` read, and goes with the
       # report's record.
@@ -769,4 +772,4 @@ jobs:
         shell: bash
         run: |
           node packages/cli/dist/bin.js index
-          node packages/cli/dist/bin.js share --publish --config packages/tribunal/variance.config.json
+          node packages/cli/dist/bin.js share --publish --config packages/tribunal/variance.publish.json
