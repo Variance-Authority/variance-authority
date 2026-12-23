@@ -63,14 +63,18 @@ export async function begun(root: string): Promise<void> {
   await landed(root, NAMES, NAMES);
 }
 
+/** What each step of a developer does to the checkout. */
+const DOES: Readonly<Record<string, (root: string, piece: Piece, text: string) => Promise<unknown>>> = {
+  edit: (root, piece, text) => written(root, { [FILE[piece]]: TEXT[piece](text) }),
+  undo: (root, piece) => git(root, 'checkout', '--quiet', '--', FILE[piece]),
+  commit: (root) => git(root, ...DEV, 'commit', '--quiet', '-am', 'mine'),
+  switch: async (root) => git(root, 'checkout', '--quiet', await git(root, 'branch', '--show-current') === 'mine' ? 'theirs' : 'mine'),
+  pull: (root) => git(root, ...DEV, 'merge', '--quiet', '--no-edit', 'theirs'),
+};
+
 /** Does what a developer does between two runs. */
 export async function did(root: string, [step, piece, text]: Step): Promise<void> {
-  if (step === 'edit') await written(root, { [FILE[piece as Piece]]: TEXT[piece as Piece](text!) });
-  else if (step === 'undo') await git(root, 'checkout', '--quiet', '--', FILE[piece as Piece]);
-  else if (step === 'commit') await git(root, ...DEV, 'commit', '--quiet', '-am', 'mine');
-  else if (step === 'switch') await git(root, 'checkout', '--quiet', await git(root, 'branch', '--show-current') === 'mine' ? 'theirs' : 'mine');
-  else if (step === 'pull') await git(root, ...DEV, 'merge', '--quiet', '--no-edit', 'theirs');
-  else throw new Error(`no such step: ${step}`);
+  await DOES[step!]!(root, piece as Piece, text!);
 }
 
 /** The tests the next run selects. */
