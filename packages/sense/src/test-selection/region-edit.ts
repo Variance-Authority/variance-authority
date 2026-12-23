@@ -6,11 +6,11 @@
  * the recorded one say where every region stands, and the selector's reading
  * of the two texts ({@link readEdit}) says how far the edit reaches what runs.
  * An untouched region keeps its cases at the lines the hunks place it. A
- * touched one keeps them only where the reading spares its kind, the rule the
- * snapshot's landing demotes by, which the addon owns. The two
- * still part where their evidence does: a region here has no digest, so the
- * hunks say whether it moved, and a reached region drops its cases where the
- * snapshot keeps its row with every crosser owed a run.
+ * touched one keeps them only where the reading spares its kind. The addon owns
+ * that rule, and the snapshot's landing demotes by it too. The two still part
+ * where their evidence does: a region here has no digest, so the hunks say
+ * whether it moved, and a reached region drops its cases where the snapshot
+ * keeps its row with every crosser owed a run.
  */
 
 import { readFileSync } from 'node:fs';
