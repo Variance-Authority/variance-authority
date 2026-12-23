@@ -10,6 +10,7 @@ import { attemptsKept, caseSectionsOf, rawRecord } from '@variance-authority/sen
 import { declaredSuites } from '@variance-authority/sense/suites';
 import { nearestRecord } from '@variance-authority/sense/mainline';
 import { recordedCommit } from '@variance-authority/sense/coverage';
+import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { keptInOrder, lineCellOf, READ_REUSE_MS } from '../share-lines.js';
 import { VIEW_SINCE_DEFAULT, type ParsedView } from '../view-args.js';
@@ -76,7 +77,7 @@ export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, 
   const history = await historyFor(cwd, selected, since, here);
   const read = readOnce();
   const [own, grades, together] = await Promise.all([
-    readOwn(cwd, declared, whole, read), readGrades(cwd, declared, whole), parsed.suite === undefined ? readEvery(cwd, declared, read) : undefined,
+    readOwn(cwd, declared, whole, read), readGrades(cwd, declared, whole, read), parsed.suite === undefined ? readEvery(cwd, declared, first, read) : undefined,
   ]);
   const beside = { tests: gzipSync(JSON.stringify(readTests(declared, whole))), own, grades, history };
   if (together !== undefined && 'every' in together) {
@@ -85,11 +86,20 @@ export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, 
   }
   // The first record on disk may be damaged where another reads.
   const { suite, recording } = together?.only ?? first;
-  const left = together?.only === undefined || together.left.length === 0 ? {} : { left: together.left };
+  const left = together === undefined || together.left.length === 0 ? {} : { left: together.left };
   const record = readFileSync(recording);
   const ran = machinesBeside(recording, await recordedCommit(recording));
-  const { attempts, index } = caseSectionsOf(record);
+  const { attempts, index } = sectionsOf(recording, record);
   return prepared({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, ...left, ...beside, ...(ran === undefined ? {} : { ran }) }, '', (map) => placedModules(map, record, whole));
+}
+
+/** The case sections of `record`, or which record to make again. */
+function sectionsOf(recording: string, record: Uint8Array): ReturnType<typeof caseSectionsOf> {
+  try {
+    return caseSectionsOf(record);
+  } catch (error) {
+    throw new OperatorError(`view: the record at ${recording} could not be read, so record the suite again: ${messageOf(error)}`);
+  }
 }
 
 /** Each record's case index, read once however many counts ask for it. */

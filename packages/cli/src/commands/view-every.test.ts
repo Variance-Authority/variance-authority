@@ -28,6 +28,12 @@ function carried(page: string, id: string): any {
   return base64 === undefined ? undefined : JSON.parse(gunzipSync(Buffer.from(base64, 'base64')).toString('utf8'));
 }
 
+/** The suites one suite's page says it leaves out. */
+const leftOut = (page: string) => JSON.parse(/<script id="left" type="application\/json">([^<]*)</u.exec(page)?.[1] ?? 'null');
+
+/** The Map's own-test counts the page carries. */
+const carriedOwn = (page: string) => JSON.parse(/<script id="own" type="application\/json">([^<]*)</u.exec(page)![1]!);
+
 /** Overwrite the record at `at` from a third of the way in, so its header still reads. */
 function damage(at: string): void {
   const bytes = readFileSync(at);
@@ -92,7 +98,8 @@ describe('variance view over every recorded suite', () => {
     damage(testCoverageFile(root, { suite: 'unrun' }));
     const every = carried(await written(root), 'every');
     expect(every.suites.map(({ name }: any) => name)).toEqual(['unit', 'e2e']);
-    expect(every.left).toEqual([expect.stringMatching(/^unrun: its record could not be read: ./u)]);
+    expect(every.left).toEqual([expect.stringMatching(/^unrun: its record could not be read, so record the suite again: ./u)]);
+    expect(carriedOwn(await written(root))).toMatchObject({ packages: { 'packages/core': expect.anything() }, left: every.left });
   });
 
   it('opens the one suite that reads, and names the others, though a damaged one is looked for first', async () => {
@@ -101,7 +108,22 @@ describe('variance view over every recorded suite', () => {
     const page = await written(root);
     expect(page).toContain('<body data-suite="unit"');
     expect(page).toContain('<script id="recording"');
-    expect(JSON.parse(/<script id="left" type="application\/json">([^<]*)</u.exec(page)![1]!)).toEqual(['e2e: its record does not read', 'unrun: nothing is recorded']);
+    expect(leftOut(page)).toEqual(['e2e: its record does not read', 'unrun: nothing is recorded']);
+  });
+
+  it('names every other suite where no record can be counted and one is shown alone', async () => {
+    const root = await suitesWorkspace();
+    for (const suite of ['unit', 'e2e']) damage(testCoverageFile(root, { suite }));
+    const page = await written(root);
+    const [shown, other] = page.includes('<body data-suite="unit"') ? ['unit', 'e2e'] : ['e2e', 'unit'];
+    expect(page).toContain(`<body data-suite="${shown}"`);
+    expect(leftOut(page)).toEqual([expect.stringMatching(new RegExp(`^${other}: its record could not be read`, 'u')), 'unrun: nothing is recorded']);
+  });
+
+  it('says which record to make again where none opens at all', async () => {
+    const root = await suitesWorkspace();
+    for (const suite of ['unit', 'e2e']) writeFileSync(testCoverageFile(root, { suite }), 'not a record');
+    await expect(written(root)).rejects.toThrow(/^view: the record at .+ could not be read, so record the suite again: ./u);
   });
 
   it('carries one whole record, and no combined figures, where a suite is named', async () => {

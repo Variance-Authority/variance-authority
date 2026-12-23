@@ -2,12 +2,11 @@
 /** The figures of every recorded suite together, counted as `variance coverage` counts them in any text, for the page of `variance view`. */
 
 import type { ViewMap } from '@variance-authority/report/map';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { rawRecord } from '@variance-authority/sense/cases';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { countCoverage, countCoverageByFile, type CountedSuite } from '@variance-authority/sense/coverage-count';
-import { messageOf } from '../config-values.js';
 import { readSource, within } from './coverage-source.js';
 import type { ReadIndex } from './execution-input.js';
 import type { EverySuite, EveryRead } from './view-every.js';
@@ -16,20 +15,29 @@ import { placedPaths } from './view-map-read.js';
 import { keepingCases, type Located } from './view-own-read.js';
 import { openRecord } from './view-record.js';
 
-/** The records of `declared` read together, or, where one alone reads, that one; and why each other suite is left out. */
-export type EveryReading = { readonly every: EveryRead } | { readonly only?: Located; readonly left: readonly string[] };
+/** The records of `declared` read together, or the one to show alone; and why each other suite is left out. */
+export type EveryReading = { readonly every: EveryRead } | { readonly only: Located; readonly left: readonly string[] };
 
-/** The combined figures of `declared`, over what the entry points `root` declares reach. */
-export async function readEvery(root: string, declared: readonly Located[], read: ReadIndex): Promise<EveryReading> {
-  const { kept, left: unkept } = keepingCases(declared);
-  const missing = declared.filter(({ recording }) => !existsSync(recording)).map(({ suite }) => `${suite ?? 'the suite'}: nothing is recorded`);
-  const tried = await Promise.all(kept.map((one) => openOne(one, read)));
-  const opened = tried.flatMap((one) => (typeof one === 'string' ? [] : [one]));
-  const left = [...unkept, ...tried.filter((one) => typeof one === 'string'), ...missing];
-  if (opened.length < 2) return { ...(opened[0] === undefined ? {} : { only: opened[0].from }), left };
+/** The combined figures of `declared`, over what the entry points `root` declares reach; `first` is shown alone where no record can be counted. */
+export async function readEvery(root: string, declared: readonly Located[], first: Located, read: ReadIndex): Promise<EveryReading> {
+  const { kept, left: unread, missing } = await keepingCases(declared, read);
+  const unrecorded = missing.map((suite) => `${suite}: nothing is recorded`);
+  if (kept.length < 2) {
+    const only = kept[0] ?? first;
+    const others = await keepingCases(declared.filter(({ recording }) => recording !== only.recording), read);
+    return { only, left: [...others.left, ...unrecorded] };
+  }
+  const left = [...unread, ...unrecorded];
+  const opened = await Promise.all(kept.map(async ({ suite, kind, recording }) => ({
+    suite,
+    kind,
+    index: await read(recording),
+    commit: await recordedCommit(recording),
+    cost: openRecord(rawRecord(readFileSync(recording))).coverage?.evidence().cost ?? [],
+  })));
   const source = await readSource(root, undefined);
   const scope = 'missed' in source ? undefined : source.scope;
-  const counted = opened.map(({ from: { suite, kind }, index }): CountedSuite => ({
+  const counted = opened.map(({ suite, kind, index }): CountedSuite => ({
     ...(suite === undefined ? {} : { name: suite }), ...(kind === undefined ? {} : { kind }), index: within(index, scope),
   }));
   const { regions, run, unjoined, suites } = countCoverage(counted);
@@ -60,20 +68,6 @@ export async function readEvery(root: string, declared: readonly Located[], read
     })).sort((a, b) => codeUnitOrder(a.path, b.path)),
     tests: costOf(opened.map(({ cost }, at) => ({ suite: suites[at]!.name ?? '', cost }))),
   } };
-}
-
-/** What the page takes from one suite's record, or why it could not be read: a record whose header reads can be damaged further in. */
-async function openOne(from: Located, read: ReadIndex) {
-  try {
-    return {
-      from,
-      index: await read(from.recording),
-      commit: await recordedCommit(from.recording),
-      cost: openRecord(rawRecord(readFileSync(from.recording))).coverage?.evidence().cost ?? [],
-    };
-  } catch (error) {
-    return `${from.suite ?? 'the suite'}: its record could not be read: ${messageOf(error)}`;
-  }
 }
 
 /** Each test file once, with what it cost in every suite that ran it: known only where each of them timed it. */

@@ -6,20 +6,21 @@ import { readScope } from '@variance-authority/sense/selection';
 import { growPolicy } from '../config-grow.js';
 import { messageOf } from '../config-values.js';
 import { GRADES } from '../grades.js';
+import { readExecutionIndex, type ReadIndex } from './execution-input.js';
 import { scopeLeftOut } from './left-out.js';
-import { keepingCases, NO_CASES, type Located } from './view-own-read.js';
+import { keepingCases, noneKept, type Located } from './view-own-read.js';
 
 /** The counts over `recorded`, for a page that draws `map`; or why there are none. */
-export async function readGrades(root: string, recorded: readonly Located[], map: ViewMap): Promise<ViewGrades> {
+export async function readGrades(root: string, recorded: readonly Located[], map: ViewMap, read: ReadIndex = readExecutionIndex): Promise<ViewGrades> {
   if ('unread' in map) return { unread: map.unread };
-  const { kept, left } = keepingCases(recorded);
-  if (kept.length === 0) return { unread: NO_CASES };
+  const { kept, left } = await keepingCases(recorded, read);
+  if (kept.length === 0) return { unread: noneKept(left) };
   try {
     const records = kept.map(({ recording }) => recording);
     const leftOut = await scopeLeftOut(root, [], records);
-    const read = await readScope({ records, scopes: ['.'], rows: 0, limit: 0, storied: [], judged: [], counted: [...listedDirectories(map).keys()], policy: growPolicy(root), leftOut });
-    if ('unread' in read) return read;
-    return { grades: GRADES, counts: Object.fromEntries((read.grades.counted ?? []).map(({ path, counts }) => [path, counts])), left };
+    const scoped = await readScope({ records, scopes: ['.'], rows: 0, limit: 0, storied: [], judged: [], counted: [...listedDirectories(map).keys()], policy: growPolicy(root), leftOut });
+    if ('unread' in scoped) return scoped;
+    return { grades: GRADES, counts: Object.fromEntries((scoped.grades.counted ?? []).map(({ path, counts }) => [path, counts])), left };
   } catch (error) {
     return { unread: messageOf(error) };
   }
