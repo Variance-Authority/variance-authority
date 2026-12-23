@@ -33,8 +33,9 @@ pub(crate) fn diff_pairs(pairs: &[(&str, &str)]) -> Result<Vec<String>, String> 
     // Each pair's section opens with a header naming its file, and its hunks with the first `@@`.
     let (mut pair, mut in_hunks) = (None, false);
     for line in String::from_utf8_lossy(&printed).split_inclusive('\n') {
-        if let Some(named) = line.strip_prefix("diff --git a/before/") {
-            pair = named.split(' ').next().and_then(|at| at.parse::<usize>().ok());
+        if line.starts_with("diff --git ") {
+            let named = line.strip_prefix("diff --git a/before/").and_then(|named| named.split(' ').next()?.parse::<usize>().ok());
+            pair = Some(named.ok_or_else(|| format!("git's diff of two texts opens with a header this reading does not follow: {}", line.trim_end()))?);
             in_hunks = false;
         }
         in_hunks |= line.starts_with("@@ ");

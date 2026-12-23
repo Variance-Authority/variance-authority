@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -292,6 +292,23 @@ describe('variance ask uses beside a recording', () => {
       const missing = await run(['ask', 'uses', '--name', 'format']);
 
       expect(missing.out).toMatch(/\nNot every recording was read: .*suite stories/u);
+    });
+
+    it('names a suite whose cases do not read beside the lines another marks', async () => {
+      const root = await used({ more });
+      await record(root, { suite: 'unit' });
+      await record(root, { suite: 'stories' });
+      const at = recordingOf(root, 'stories');
+      const damaged = readFileSync(at);
+      const name = damaged.indexOf('runs the mock');
+      expect(name).toBeGreaterThan(0);
+      damaged[name] = 0xff;
+      writeFileSync(at, damaged);
+
+      const answered = await run(['ask', 'uses', '--name', 'format']);
+
+      expect(rowOf(answered.out, 'src/page.ts')).toBe('src/page.ts:1; used on lines 3, 7; no case ran line 7');
+      expect(answered.out).toMatch(/\nNot every recording was read: .*suite stories/u);
     });
 
     it('names a suite whose recording does not read beside a file no other recording holds', async () => {

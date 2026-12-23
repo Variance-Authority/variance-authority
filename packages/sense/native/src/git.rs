@@ -413,7 +413,7 @@ enum Refused {
 /// diff ends with 1 where the two differ, whatever it warned of. The texts are
 /// compared as they are written: no line ending is converted.
 pub(crate) fn unindexed_diff(directory: &str, before: &str, after: &str) -> Result<Vec<u8>, String> {
-    let options = ["-c", "core.autocrlf=false", "diff", "--no-index", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--text"];
+    let options = ["-c", "core.autocrlf=false", "diff", "--no-index", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--text", "--src-prefix=a/", "--dst-prefix=b/"];
     let args: Vec<&str> = PLAIN.iter().chain(&options).copied().chain(["--", before, after]).collect();
     let ended = output(directory, &args, None).and_then(|output| if output.status.code() == Some(1) { Ok(output.stdout) } else { printed(output) });
     ended.map_err(|refused| reason(&args, refused))

@@ -137,7 +137,7 @@ pub(super) fn closing(asking: &Asking<'_>) -> String {
         Some(Err(why)) => return format!("\nNo recording was read, {unmarked}: {why}."),
         Some(Ok(recordings)) => recordings,
     };
-    let unread = recordings.unread.join("; ");
+    let unread = recordings.unread();
     if recordings.is_empty() {
         let why = if unread.is_empty() { String::new() } else { format!(": {unread}") };
         return format!("\nNo recording was read, {unmarked}{why}.");
