@@ -337,8 +337,8 @@ impl Journey {
 
 /// A module's regions laid by line, `kinds[at]` the kind of `regions[at]`.
 pub(crate) fn laid(regions: &[Region], kinds: &[&str]) -> RegionLayout {
-    let laid = regions.iter().zip(kinds).map(|(region, kind)| LaidRegion::new(kind, region.start, region.end, region.source));
-    RegionLayout::of(laid.collect())
+    let laid: Vec<LaidRegion> = regions.iter().zip(kinds).map(|(region, kind)| LaidRegion::new(kind, region.start, region.end, region.source)).collect();
+    RegionLayout::of(&laid)
 }
 
 /// `[start, end]` pairs out of the flat list the boundary carries.
