@@ -3,6 +3,8 @@
  * selection walks, a change, and the counts and names a fold or stitch reports.
  */
 
+import type { Hunk } from './test-selection/placed.js';
+
 export interface NativeJourneyGraph {
   readonly names: readonly string[];
   readonly kinds: Uint8Array;
@@ -202,7 +204,7 @@ export interface NativeCaseJournals {
 
 /** One module's edit between two texts, as git's `-U0` hunks and the selector's reading. */
 export interface NativeCaseEdit {
-  readonly hunks: readonly { readonly oldStart: number; readonly oldCount: number; readonly newStart: number; readonly newCount: number }[];
+  readonly hunks: readonly Hunk[];
   readonly reading?: string;
 }
 

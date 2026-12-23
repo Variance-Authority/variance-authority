@@ -1,5 +1,6 @@
 import { askCoverageFile } from './coverage-file.js';
 import { changedLines, diffPath, gapAfter, type LineRange } from './diff-lines.js';
+import { editLines, type EditLines, type PlacedLines } from './edit-lines.js';
 import { frameOf } from './frame.js';
 import { keptTexts } from './kept-texts.js';
 import { findModules } from './lookup.js';
@@ -33,7 +34,7 @@ export interface Placement {
    * A recorded range in the held text. `moved` when an edit touched it, with
    * the lines it spans now; absent when the edit removed every line of it.
    */
-  place(range: HeldLines): { readonly lines: HeldLines; readonly moved: boolean } | undefined;
+  place(range: HeldLines): PlacedLines | undefined;
   /** The recorded line a held line was, or absent when an edit wrote it. */
   recordedLine(line: number): number | undefined;
   /** The lines an edit wrote in the held text, when both texts were available. */
@@ -77,7 +78,7 @@ export function placeInTexts(snapshot: string, root: string, texts: ReadonlyMap<
     } else {
       const hunks = hunksBetween(framed.text, text);
       placements.set(file, {
-        frame: 'mapped', ...at, recorded: framed.text, place: (lines) => placeThrough(hunks, lines), recordedLine: (line) => backThrough(hunks, line),
+        frame: 'mapped', ...at, recorded: framed.text, place: editLines(hunks).place, recordedLine: editLines(hunks).back,
         unplacedLines: () => unplacedLines(hunks),
       });
     }
@@ -98,8 +99,7 @@ export function placeInText(snapshot: string, root: string, file: string, text: 
  * or a function an edit elsewhere in the file left alone is the same in both.
  */
 export function placeAcross(from: string, to: string): Placement['place'] {
-  const hunks = hunksBetween(from, to);
-  return (range) => placeThrough(hunks, range);
+  return editLines(hunksBetween(from, to)).place;
 }
 
 /** One `-U0` hunk: old lines `oldStart..+oldCount` became new `newStart..+newCount`. */
@@ -174,11 +174,9 @@ export function writtenOf(change: ChangeRead): ChangeRead {
   for (const [file, all] of change.hunks) {
     const wrote = all.filter((hunk) => hunk.newCount > 0);
     if (wrote.length === 0) continue;
-    const cut = all.filter((hunk) => hunk.newCount === 0);
-    const removedOnly = (range: LineRange): boolean =>
-      cut.some((hunk) => range.start >= hunk.oldStart && range.end <= hunk.oldStart + hunk.oldCount - 1);
+    const { place } = editLines(all);
     hunks.set(file, wrote);
-    lines.set(file, (change.lines.get(file) ?? []).filter((range) => !removedOnly(range)));
+    lines.set(file, (change.lines.get(file) ?? []).filter(({ start, end }) => place({ startLine: start, endLine: end }) !== undefined));
   }
   return { lines, hunks };
 }
@@ -198,8 +196,8 @@ function chargedHunks(part: string): readonly ChargedHunk[] {
 /**
  * A change listed from one commit, read in the numbers of another: `diff` runs
  * from that other commit to the same tree. Every file listed stays. A line
- * cannot be carried by {@link placeThrough} here: a line the record's side wrote
- * has no place to go, and a hunk both sides wrote is read at its own grain.
+ * is read back through {@link editLines} one at a time: a line the record's side
+ * wrote has no place to go, and a hunk both sides wrote is read at its own grain.
  */
 export function changeInRecord(diff: string, listed: ChangeRead): ReadonlyMap<string, readonly LineRange[]> {
   const read = listedParts(diff, listed);
@@ -232,21 +230,22 @@ function listedParts(diff: string, listed: ChangeRead): string {
 function inRecord(ranges: readonly LineRange[] | undefined, hunks: readonly ChargedHunk[], change: readonly Hunk[] | undefined, whole: readonly LineRange[]): readonly LineRange[] {
   if (change === undefined || change.length === 0) return whole;
   if (ranges !== undefined && hunks.length === 0) return ranges;
-  const written = hunks.filter(({ hunk }) => change.some((other) => hunksMeet(hunk, other))).flatMap(({ lines }) => lines);
-  const held = hunks.map(({ hunk }) => hunk);
+  const { meets } = editLines(change);
+  const written = hunks.filter(({ hunk }) => meets(hunk)).flatMap(({ lines }) => lines);
+  const held = editLines(hunks.map(({ hunk }) => hunk));
   return [...written, ...change.flatMap((hunk) => carried(hunk, held))].sort((one, other) => one.start - other.start || one.end - other.end);
 }
 
 /** The lines the record holds that a hunk of the change stands on: a line a hunk from the record wrote has none, and a removal no such hunk met opens a gap there. */
-function carried(change: Hunk, hunks: readonly Hunk[]): readonly LineRange[] {
+function carried(change: Hunk, held: EditLines): readonly LineRange[] {
   if (change.newCount === 0) {
-    if (hunks.some((hunk) => hunksMeet(hunk, change))) return [];
-    const line = backThrough(hunks, change.newStart);
+    if (held.meets(change)) return [];
+    const line = held.back(change.newStart);
     return line === undefined ? [] : [gapAfter(line)];
   }
   const runs: { start: number; end: number }[] = [];
   for (let at = change.newStart; at < change.newStart + change.newCount; at++) {
-    const line = backThrough(hunks, at);
+    const line = held.back(at);
     if (line === undefined) continue;
     const run = runs.at(-1);
     if (run?.end === line - 1) run.end = line;
@@ -255,90 +254,10 @@ function carried(change: Hunk, hunks: readonly Hunk[]): readonly LineRange[] {
   return runs;
 }
 
-/** Whether two hunks' new sides share a line of the tree. A pure removal has no line, so its position meets what touches it. */
-export function hunksMeet(one: Hunk, other: Hunk): boolean {
-  const [from, to] = [treeSpan(one), treeSpan(other)];
-  if (one.newCount === 0 || other.newCount === 0) return from.start <= to.end && to.start <= from.end;
-  return from.start < to.end && to.start < from.end;
-}
-
-/** A hunk's new side as offsets between the tree's lines. Git names the line a pure removal follows, so its offset is that line's end. */
-function treeSpan(hunk: Hunk): { readonly start: number; readonly end: number } {
-  const start = hunk.newCount === 0 ? hunk.newStart : hunk.newStart - 1;
-  return { start, end: start + hunk.newCount };
-}
-
-/**
- * A recorded range in the held text.
- *
- * A hunk that removes or rewrites none of its lines and inserts none between
- * them leaves it whole, shifted by what came before. Any other hunk touching it
- * makes it `moved`, spanning from where its first line went to where its last
- * went. `git` writes a pure insertion after old line `oldStart`, and a pure
- * removal before new line `newStart + 1`.
- */
-export function placeThrough(hunks: readonly Hunk[], range: HeldLines): { readonly lines: HeldLines; readonly moved: boolean } | undefined {
-  // FIXME: `place_through` in `native/src/case_layer_landing.rs` is this step
-  // for the case index; selection should ask the addon for it too.
-  let shift = 0;
-  let moved = false;
-  let start: number | undefined;
-  let end: number | undefined;
-  let removed = 0;
-  for (const hunk of hunks) {
-    const oldEnd = hunk.oldStart + hunk.oldCount - 1;
-    if (hunk.oldCount === 0) {
-      if (hunk.oldStart < range.startLine) shift += hunk.newCount;
-      else if (hunk.oldStart < range.endLine) moved = true;
-      continue;
-    }
-    if (oldEnd < range.startLine) {
-      shift += hunk.newCount - hunk.oldCount;
-      continue;
-    }
-    if (hunk.oldStart > range.endLine) break;
-    moved = true;
-    const newEnd = hunk.newStart + Math.max(hunk.newCount, 1) - 1;
-    if (hunk.oldStart <= range.startLine) start = hunk.newCount === 0 ? hunk.newStart + 1 : hunk.newStart;
-    if (oldEnd >= range.endLine) end = hunk.newCount === 0 ? hunk.newStart : newEnd;
-    removed += Math.min(oldEnd, range.endLine) - Math.max(hunk.oldStart, range.startLine) + 1;
-  }
-  if (removed === range.endLine - range.startLine + 1 && !hunks.some((hunk) =>
-    hunk.newCount > 0 && hunk.oldStart <= range.endLine && hunk.oldStart + hunk.oldCount - 1 >= range.startLine)) {
-    return undefined;
-  }
-  if (!moved) return { lines: { startLine: range.startLine + shift, endLine: range.endLine + shift }, moved };
-  const startLine = start ?? range.startLine + shift;
-  const endLine = end ?? range.endLine + shiftBefore(hunks, range.endLine);
-  return { lines: { startLine, endLine: Math.max(startLine, endLine) }, moved };
-}
-
-/** How far the edit moved an old line nothing touched. */
-function shiftBefore(hunks: readonly Hunk[], line: number): number {
-  let shift = 0;
-  for (const hunk of hunks) {
-    const before = hunk.oldCount === 0 ? hunk.oldStart < line : hunk.oldStart + hunk.oldCount - 1 < line;
-    if (before) shift += hunk.newCount - hunk.oldCount;
-  }
-  return shift;
-}
-
 function unplacedLines(hunks: readonly Hunk[]): readonly number[] {
   const lines: number[] = [];
   for (const hunk of hunks) {
-    const { start, end } = treeSpan(hunk);
-    for (let line = start + 1; line <= end; line += 1) lines.push(line);
+    for (let line = hunk.newStart; line < hunk.newStart + hunk.newCount; line += 1) lines.push(line);
   }
   return lines;
-}
-
-/** The recorded line a held line was, or absent when a hunk wrote it. */
-export function backThrough(hunks: readonly Hunk[], line: number): number | undefined {
-  let shift = 0;
-  for (const hunk of hunks) {
-    const { start, end } = treeSpan(hunk);
-    if (start < line && line <= end) return undefined;
-    if (end < line) shift += hunk.newCount - hunk.oldCount;
-  }
-  return line - shift;
 }

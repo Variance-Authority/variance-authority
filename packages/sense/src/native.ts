@@ -19,6 +19,8 @@ import type { NativeStory } from './story/native.js';
 import type { NativeRegionEffects } from './test-selection/region-effects.js';
 import type { NativeCaseAttempts } from './test-selection/attempts-kept.js';
 import type { NativeChangeNames } from './unmerged-reads.js';
+import type { NativeEditLines } from './native-edit-lines.js';
+import type { NativeLineRuns } from './native-line-runs.js';
 import type { NativeProductSources } from './test-selection/instrumented-modules.js';
 import type { NativeCargo } from './native-rust.js';
 import type { Digest } from '@variance-authority/core/format';
@@ -154,7 +156,7 @@ export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
   readonly records?: string;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitChanges, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCargo, NativeCaseMotion, NativeProductSources, NativeCaseAttempts, NativeChangeNames {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitChanges, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCargo, NativeCaseMotion, NativeProductSources, NativeCaseAttempts, NativeChangeNames, NativeEditLines, NativeLineRuns {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**

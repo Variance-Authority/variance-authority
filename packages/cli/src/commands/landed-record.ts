@@ -88,7 +88,7 @@ export function regionsOf(answer: Covering, lines: ReadonlyMap<string, readonly 
       continue;
     }
     const inner = file.regions.filter((region) => region.kind !== 'module');
-    const outside = unheldLines(inner, lines.get(file.file) ?? []).length > 0;
+    const outside = unheldLines(inner, lines.get(file.file) ?? []).some((rest) => rest.length > 0);
     const top = inner.length === 0 || !outside ? [] : file.regions.filter((region) => region.kind === 'module');
     const kept = [...outermostReachOf(inner.length === 0 ? file.regions : inner), ...top.map((region) => ({ region, reach: unrunOf(region) ?? ('entered' as const) }))];
     for (const { region, reach } of kept) {

@@ -19,6 +19,9 @@ export interface LineRange {
   readonly added?: string;
 }
 
+/** The lines a recorded region holds. */
+export const regionLines = ({ startLine, endLine }: { readonly startLine: number; readonly endLine: number }): LineRange => ({ start: startLine, end: endLine });
+
 /** The lines either side of a gap opened after `line`: the first line alone when no line stands above it. */
 export const gapAfter = (line: number): LineRange => ({ start: Math.max(line, 1), end: Math.max(line + 1, 1) });
 

@@ -105,7 +105,7 @@ fn open(bytes: &[u8]) -> Result<Option<Index>, String> {
     {
         return Err("module columns disagree".to_owned());
     }
-    Ok(Some(index))
+    crate::line_runs::in_order(&index.starts, &index.ends).map(|()| Some(index))
 }
 
 impl Index {

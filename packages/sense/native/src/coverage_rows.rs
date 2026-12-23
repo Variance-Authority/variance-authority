@@ -20,6 +20,7 @@ use std::ops::Range;
 use crate::journey_columns::{self, Decoded};
 use crate::case_shard::strings;
 use crate::crossing_sets::decode_set;
+use crate::line_runs::in_order;
 use crate::record_layout::LAYOUT;
 /// `BLOCK_KINDS` in `format-layout.ts`.
 pub(crate) const MODULE: u32 = 0;
@@ -95,6 +96,7 @@ impl CoverageRows {
         if [rows.start.len(), rows.end.len(), rows.source.len(), rows.loaded_set.len()].iter().any(|length| *length != blocks) {
             return Err("coverage block columns disagree".to_owned());
         }
+        in_order(&rows.start, &rows.end)?;
         // `presence` in `format-validation.ts`: a module has regions exactly when the build says it instrumented one.
         if (0..rows.modules()).any(|module| (rows.instrumented[module] == 1) != (rows.bounds[module + 1] > rows.bounds[module])) {
             return Err("a coverage module's regions disagree with whether it was instrumented".to_owned());
@@ -248,3 +250,7 @@ impl CoverageRows {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "coverage_rows_tests.rs"]
+mod tests;

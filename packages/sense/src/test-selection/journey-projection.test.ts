@@ -68,6 +68,25 @@ describe('projecting a journey file whose regions share their case sets', () => 
     expect(projected?.index.tests).toEqual(decodeExecutionIndex(BYTES).tests);
   });
 
+  it('refuses a file holding a region that ends above its start, as the whole decode does', async () => {
+    const sets = new CrossingSets(1);
+    const file = join(mkdtempSync(join(tmpdir(), 'journey-projection-')), 'journeys.bin');
+    const bytes = encodeSetExecutionIndex({
+      tests: [{ id: 'a > a', file: 'test/a.test.ts', name: 'a' }],
+      modules: [{
+        file: 'src/total.ts',
+        blocks: [region('module', '', 1, 30), region('function', 'total', 5, 4)],
+        called: Uint32Array.of(sets.intern([0]), sets.intern([0])),
+        loaded: Uint8Array.of(0, 0),
+        overwritten: Uint32Array.of(sets.intern([]), sets.intern([])),
+      }],
+      sets: sets.pool(),
+    });
+    writeFileSync(file, bytes);
+    await expect(projectJourneyFile(file, new Map([['src/total.ts', []]]))).rejects.toThrow('a region ends above its start');
+    expect(() => decodeExecutionIndex(bytes)).toThrow('not a variance-authority execution index');
+  });
+
   it('hands the regions that hold the same pair of sets one crossings array, across modules too', async () => {
     const projected = await projectJourneyFile(FILE, WHOLE);
     const [api, http] = projected!.index.modules;
