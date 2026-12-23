@@ -58,7 +58,6 @@ impl<'a> Cases<'a> {
             loaders: Vec::new(),
             region_loaders: HashMap::new(),
             owns_load: true,
-            left_out: Vec::new(),
         }
     }
 
@@ -196,11 +195,10 @@ pub(crate) fn seen<'t>(
     let regions = journey.regions(module)?;
     let kinds = regions.iter().map(|region| journey.text(region.kind)).collect::<Result<Vec<_>, _>>()?;
     let mut view = cases.entered(journey, &regions, &kinds);
-    view.left_out = left_out.to_vec();
     let mut held = BTreeMap::new();
     let mut open = Vec::new();
     for &line in lines {
-        let (seen, settled) = line_seen(&view, line)?;
+        let (seen, settled) = line_seen(&view, line, left_out)?;
         if !settled && cases.wants_reach(&view, Some(Target::Line { line })) { open.push(line); }
         held.insert(line, seen);
     }
@@ -208,18 +206,18 @@ pub(crate) fn seen<'t>(
         let loads = open.iter().any(|&line| view.has_loads(Some(Target::Line { line })));
         let recorded = if loads { loaders()? } else { Loaders::default() };
         cases.reached(&mut view, tree()?, file, recorded)?;
-        for line in open { held.insert(line, line_seen(&view, line)?.0); }
+        for line in open { held.insert(line, line_seen(&view, line, left_out)?.0); }
     }
     Ok(held)
 }
 
 /// What `view` holds of `line`, and whether that is so without the module's loads and the cases that stopped.
-fn line_seen(view: &View<'_>, line: u32) -> Result<(Seen, bool), String> {
+fn line_seen(view: &View<'_>, line: u32, left_out: &[(u32, u32)]) -> Result<(Seen, bool), String> {
     Ok(match view.read(Some(Target::Line { line }))? {
         // A crossing whose case was overwritten: some case ran the line.
         None => (Seen::Ran, true),
         Some(Body::At { placed: false, .. }) => (Seen::Uncounted, true),
-        Some(Body::At { named, .. }) => match named.reach() {
+        Some(Body::At { named, .. }) => match named.crossed(left_out.iter().any(|&(first, last)| first <= line && line <= last)).reach() {
             Reach::Entered | Reach::Overwritten | Reach::LeftOut => (Seen::Ran, true),
             Reach::Loaded => (Seen::Ran, false),
             Reach::Hole => (Seen::Hole, false),
@@ -242,10 +240,10 @@ mod tests {
         let mut regions = journey.regions(0).unwrap();
         let kinds = ["function"];
         let cases = Cases::of(journey).unwrap();
-        assert!(matches!(line_seen(&cases.entered(journey, &regions, &kinds), 2), Ok((Seen::Ran, true))));
+        assert!(matches!(line_seen(&cases.entered(journey, &regions, &kinds), 2, &[]), Ok((Seen::Ran, true))));
 
         regions[0].called = u32::MAX;
-        let refused = line_seen(&cases.entered(journey, &regions, &kinds), 2);
+        let refused = line_seen(&cases.entered(journey, &regions, &kinds), 2, &[]);
         assert!(refused.as_ref().is_err_and(|why| why.contains("out of bounds")));
     }
 }

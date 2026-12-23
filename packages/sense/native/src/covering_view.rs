@@ -39,25 +39,26 @@ pub(super) struct Witnesses {
     pub(super) loaded: bool,
     pub(super) stopped: Option<Vec<u32>>,
     pub(super) overwritten: Vec<u32>,
-    /// Whether a comment leaves code of the asked lines out of the recording.
-    pub(super) left_out: bool,
 }
 
 impl Witnesses {
-    fn crossed(&self) -> Crossed {
+    /// `left_out` is whether a comment leaves code of the range out of the recording, which no column of it holds.
+    pub(super) fn crossed(&self, left_out: bool) -> Crossed {
         Crossed {
             called: self.tests.len() as u32,
             overwritten: !self.overwritten.is_empty(),
-            left_out: self.left_out,
+            left_out,
             loaded: self.loaded,
             stopped: self.stopped.as_ref().map(|stopped| !stopped.is_empty()),
         }
     }
-    pub(super) fn reach(&self) -> Reach {
-        self.crossed().reach()
+    /// The reach in a file no comment leaves code out of, the only ones `covering` answers here.
+    fn reach(&self) -> Reach {
+        self.crossed(false).reach()
     }
+    /// The state in such a file.
     pub(super) fn state(&self) -> Option<&'static str> {
-        self.crossed().state()
+        self.crossed(false).state()
     }
 }
 
@@ -109,8 +110,6 @@ pub(super) struct View<'a> {
     /// A region's own loaders by its row, `loadedIn` in `reverse.ts`: absent leaves it [`View::loaders`].
     pub(super) region_loaders: HashMap<usize, Vec<u32>>,
     pub(super) owns_load: bool,
-    /// The functions a comment leaves out of the recording, by their recorded lines.
-    pub(super) left_out: Vec<(u32, u32)>,
 }
 
 impl<'a> View<'a> {
@@ -203,10 +202,6 @@ impl<'a> View<'a> {
         if !placed {
             named.stopped = None;
         }
-        named.left_out = placed && match target {
-            Target::Line { line } => self.left_out.iter().any(|&(first, last)| first <= line && line <= last),
-            _ => false,
-        };
         Ok(Some(Body::At { target, named, unrun, outside, file_grain, grain, placed }))
     }
 
@@ -299,7 +294,7 @@ impl<'a> View<'a> {
         let mut tests: Vec<_> = tests.into_iter().collect();
         tests.sort_by(|a, b| self.case_order(*a, *b));
         overwritten.retain(|test| !tests.contains(test));
-        Ok(Witnesses { tests, loaders, loaded, stopped, overwritten: overwritten.into_iter().collect(), left_out: false })
+        Ok(Witnesses { tests, loaders, loaded, stopped, overwritten: overwritten.into_iter().collect() })
     }
 
     pub(super) fn case_order(&self, a: u32, b: u32) -> std::cmp::Ordering {
