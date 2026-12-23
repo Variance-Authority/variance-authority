@@ -35,8 +35,8 @@ does that and sends the result here, so set it up first. It takes screens from
 3. Leave it running. In a second terminal,
    [connect your suite](https://variance-authority.dev/docs/tribunal-reference#connect-your-suite) with the same name and token, run
    it and push the result.
-4. Open `http://127.0.0.1:7789`. The run is there, with each changed screen
-   waiting for your decision.
+4. Open `http://127.0.0.1:7789`. The run is there, with each new or changed
+   screen waiting for your decision.
 
 ## Review a change
 

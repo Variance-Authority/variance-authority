@@ -1115,8 +1115,8 @@ rows, their coverage rows, and every image they kept. A subject no kept build an
 no baseline has leaves the catalog. The call **reports counts** for
 everything it removed — `builds`, `subjects`, `objects`.
 
-A build that still has a changed or new subject nobody decided is kept past the
-window and counted as `held`. A build with `ephemeral` retention is not held: both
+A build that still has a changed, new or incomparable subject nobody decided is
+kept past the window and counted as `held`. A build with `ephemeral` retention is not held: both
 its images came from one run, so there is nothing to approve.
 
 What it does not remove: **promoted baselines** (what the next run compares
