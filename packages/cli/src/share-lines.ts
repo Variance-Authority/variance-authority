@@ -274,8 +274,7 @@ export async function lineCellOf(
  * own answers are read with. A 404 is no empty share here: the runner has no
  * token at that address, which is a refusal.
  */
-async function tokenMiss({ met, message }: TokenMiss): Promise<ShareMiss | Unconfigured> {
-  const asked = '`share.token`: asking the runner for a token';
+async function tokenMiss({ met, asked, message }: TokenMiss): Promise<ShareMiss | Unconfigured> {
   if (met.kind === 'no-permission') return { kind: 'unconfigured', detail: message };
   if (met.kind === 'unreadable') return { kind: 'unreadable', detail: message };
   if (met.kind === 'failed') return thrownMiss(asked, met.error, SHARE_TIMEOUT_MS);

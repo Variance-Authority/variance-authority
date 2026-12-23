@@ -28,11 +28,14 @@ export type TokenOutcome =
 /** No token, and what was met instead; what that means is the caller's to say. */
 export class TokenMiss extends OperatorError {
   readonly met: TokenOutcome;
+  /** What was asked for, and for which field: how every message about it opens. */
+  readonly asked: string;
 
-  constructor(met: TokenOutcome, said: string, options?: ErrorOptions) {
+  constructor(met: TokenOutcome, asked: string, said: string, options?: ErrorOptions) {
     super(said, options);
     this.name = 'TokenMiss';
     this.met = met;
+    this.asked = asked;
   }
 }
 
@@ -48,6 +51,7 @@ export function githubActionsToken(
   options: GithubActionsTokenOptions = {},
 ): (signal?: AbortSignal) => Promise<string> {
   const { env = process.env, fetch = globalThis.fetch, now = Date.now } = options;
+  const asked = `\`${field}\`: asking the runner for a token`;
   let held: { readonly value: string; readonly until: number } | undefined;
 
   return async (signal) => {
@@ -58,6 +62,7 @@ export function githubActionsToken(
     if (address === undefined || bearer === undefined) {
       throw new TokenMiss(
         { kind: 'no-permission' },
+        asked,
         `\`${field}\` is a GitHub Actions credential and this job has none to ask for. ` +
           "Add `id-token: write` to the workflow's `permissions`",
       );
@@ -72,17 +77,17 @@ export function githubActionsToken(
       if (response.ok) body = await response.text();
     } catch (error) {
       const why = error instanceof Error ? error.message : String(error);
-      throw new TokenMiss({ kind: 'failed', error }, `\`${field}\`: asking the runner for a token: ${why}`, { cause: error });
+      throw new TokenMiss({ kind: 'failed', error }, asked, `${asked}: ${why}`, { cause: error });
     }
     if (body === undefined) {
-      throw new TokenMiss({ kind: 'answered', response }, `\`${field}\`: the runner answered ${response.status} when asked for a token`);
+      throw new TokenMiss({ kind: 'answered', response }, asked, `${asked}: HTTP ${response.status}`);
     }
 
     try {
       const { value } = JSON.parse(body) as { readonly value: string };
       held = { value, until: expiryOf(value) };
     } catch (error) {
-      throw new TokenMiss({ kind: 'unreadable' }, `\`${field}\`: the runner answered with no token that reads`, { cause: error });
+      throw new TokenMiss({ kind: 'unreadable' }, asked, `${asked}: the answer holds no token that reads`, { cause: error });
     }
     return held.value;
   };
