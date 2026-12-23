@@ -111,6 +111,8 @@ Missed == \E test \in Tests :
 \* Issue 3059: the code dates a test that the last run left out by the commit it last ran at. An edit
 \* that was committed since then is charged to it, although it ran over that same text before the commit.
 \* Where the record's own text of the code is not the commit's, "spare" is charged with the whole file.
+\* The same issue skips a test when the edit is taken back. That takes a third developer step, which
+\* TLC judges here and no saved case holds.
 \* `landed` is what the last run's commit held, and the text of the code that the record now holds.
 Recharged == \E test \in Tests \ (Runs \cup {"feeder"}) :
   /\ last[test].base.code \notin {landed.commit.code, tree.code}
