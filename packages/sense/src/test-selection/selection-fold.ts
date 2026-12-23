@@ -100,7 +100,7 @@ export function foldRun(
     const written = await readWritten(runDirectory);
     // Asked for here because `cleared` removes what it reads. Files that ran in
     // a page, a Playwright worker or a JVM get no answer: nothing watched them.
-    const started = await startedByPath(runDirectory, root, finished.flatMap((file) => file.journal === undefined ? [] : [projectPath(root, file.filepath)]));
+    const started = await startedByPath(runDirectory, root, finished.map((file) => file.filepath));
     // Each remaining scratch tree stays until its last reader is done. The
     // journals and finished files are in memory, and the case fold reads its
     // own tree. The fold resolves after they are gone.

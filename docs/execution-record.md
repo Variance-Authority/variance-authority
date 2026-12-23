@@ -590,14 +590,14 @@ out: `git init -q && git add .` is not a start. The text is searched and not
 understood, so `git checkout node` is kept as a start that names no program.
 
 A file watched and seen to start nothing is not a file nobody watched, and
-`tests.watch` keeps them apart. Starting nothing is an answer only for a complete
-file: in an incomplete one, a case that did not run may have started a program. A case
-the file itself skips, as `test.skip` does, leaves it complete.
-A pytest or Cargo test runs in no Node process, so what it starts cannot be seen,
-and its file says so. Every other file reads as unwatched: a Playwright spec, a
-file whose tests run in a page, since its runner's server may start a program
-for it, a [JVM](jvm.md) test, and every file of a record written before
-`tests.watch`.
+`tests.watch` keeps them apart. Starting nothing is an answer only for a
+complete file: in an incomplete one, a case that did not run may have started a
+program. A case the file itself skips, as `test.skip` does, leaves it complete.
+A pytest or Cargo test runs in no Node process, so what it starts cannot be
+seen, and its file says so. Every other file reads as unwatched: a Playwright
+spec, a file whose tests run in a page, since its runner's server may start a
+program for it, a file that one of its projects ran without the recorder, a
+[JVM](jvm.md) test, and every file of a record written before `tests.watch`.
 
 The watch runs from when the recorder's setup loads in the process to the end of
 the file, its last hook included. It does not see a program started:
@@ -610,9 +610,9 @@ the file, its last hook included. It does not see a program started:
   `timeout 5 ./cli.js`, or name it only in the environment, as `GIT_SSH_COMMAND` does
 - by a shell script that reaches Node without naming it
 - by a shell line whose text names neither Node nor the program's path as it
-  stands, because the shell works it out: a variable, a pattern, an escape, a `~`
-  or a quoted part in the path, as in `$PWD/cli.js`, a `PATH` set in the line, or a directory it
-  changed to, as in `cd tool && ./cli.js`
+  stands, because the shell works it out: a variable, a pattern, an escape, a
+  `~` or a quoted part in the path, as in `$PWD/cli.js`, a `PATH` set in the
+  line, or a directory it changed to, as in `cd tool && ./cli.js`
 - by a shell that reads its commands from its input and has an argument that is
   no option, as in `sh -s fast`
 - by a copy of Node under another name

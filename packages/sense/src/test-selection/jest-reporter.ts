@@ -252,7 +252,7 @@ class JestCoverageReporter {
       journalsOf(crossings.journalsOf(projectPath(root, result.testFilePath)), projects, projectNamed(result.displayName)),
       crossings,
       numbered,
-    ))), await startedByPath(runDirectory, root));
+    ))), await startedByPath(runDirectory, root, results.testResults.map((result) => result.testFilePath)));
     const commit = await commitOf(root);
     const current: RunCoverage = {
       version: 3,

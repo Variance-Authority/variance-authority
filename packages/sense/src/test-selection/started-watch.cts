@@ -117,6 +117,9 @@ function wrapStarts(): Open {
  */
 const actual = (childProcess.ChildProcess.constructor as FunctionConstructor)('return process')() as NodeJS.Process;
 
+/** Where a command is looked up when its environment has no `PATH`: by the system, then by a shell. Windows asks this process's. */
+const SYSTEM_PATH = '/usr/bin:/bin:/usr/local/bin';
+
 /** Write one call down for every open watch, where the command starts Node. */
 function note(from: Starter, read: () => [string, readonly string[], Options]): void {
   let command: Command | undefined;
@@ -127,7 +130,7 @@ function note(from: Starter, read: () => [string, readonly string[], Options]): 
       args,
       shell: Boolean(shell),
       cwd: path.resolve(cwd instanceof URL ? url.fileURLToPath(cwd) : cwd ?? ''),
-      path: env['PATH'] ?? env['Path'] ?? actual.env['PATH'] ?? '',
+      path: env['PATH'] ?? env['Path'] ?? (process.platform === 'win32' ? actual.env['PATH'] : SYSTEM_PATH) ?? '',
       node: process.execPath,
     };
   } catch {

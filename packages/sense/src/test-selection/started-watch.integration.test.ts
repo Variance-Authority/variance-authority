@@ -29,7 +29,7 @@ describe('the watch over one test file', () => {
   const watchRun = (directory: string) => started.install(directory, commands.programOf);
   const node = (code = '') => spawnSync(process.execPath, ['-e', code]);
   /** What a run wrote down, as how many starts each test file made. */
-  const written = async (name: string) => Object.fromEntries([...await startedByPath(run(name), root)].map(([file, seen]) => [basename(file), seen.length]));
+  const written = async (name: string) => Object.fromEntries([...await startedByPath(run(name), root, [])].map(([file, seen]) => [basename(file), seen.length]));
 
   beforeAll(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'started-watch-')));
@@ -42,7 +42,22 @@ describe('the watch over one test file', () => {
     for (const program of programs) spawnSync(process.execPath, [join(root, program)]);
     spawnSync(process.execPath, [join(tmpdir(), 'elsewhere/node_modules/tool/cli.js')]);
     started.handOver(run('named'), 'one', join(root, 'one.test.js'));
-    expect((await startedByPath(run('named'), root)).get('one.test.js')?.map(({ program }) => program)).toEqual([...programs, null]);
+    expect((await startedByPath(run('named'), root, [])).get('one.test.js')?.map(({ program }) => program)).toEqual([...programs, null]);
+  });
+
+  it.runIf(process.platform !== 'win32')('looks a command up where the system does when its environment has no PATH', async () => {
+    mkdirSync(join(root, 'parent'));
+    writeFileSync(join(root, 'parent/only-here'), '#!/usr/bin/env node\n', { mode: 0o755 });
+    const { PATH } = process.env;
+    process.env['PATH'] = `${join(root, 'parent')}:${PATH}`;
+    watchRun(run('no-path'));
+    try {
+      expect(spawnSync('only-here', [], { env: {} }).error).toMatchObject({ code: 'ENOENT' });
+    } finally {
+      process.env['PATH'] = PATH;
+    }
+    started.handOver(run('no-path'), 'one', join(root, 'one.test.js'));
+    expect(await written('no-path')).toEqual({ 'one.test.js': 0 });
   });
 
   it('reads the files a command names as they are at the start', async () => {
@@ -61,7 +76,7 @@ describe('the watch over one test file', () => {
     rmSync(join(root, 'bin'), { recursive: true });
     rmSync(join(root, 'node_modules'), { recursive: true });
     started.handOver(run('files'), 'one', join(root, 'one.test.js'));
-    expect((await startedByPath(run('files'), root)).get('one.test.js')?.map(({ program }) => program)).toEqual(['cli.js', 'late.js', null]);
+    expect((await startedByPath(run('files'), root, [])).get('one.test.js')?.map(({ program }) => program)).toEqual(['cli.js', 'late.js', null]);
   });
 
   it('has no answer once it does not watch, and not that nothing was started', async () => {
@@ -72,13 +87,13 @@ describe('the watch over one test file', () => {
     expect(await written('ended')).toEqual({ 'one.test.js': 0 });
   });
 
-  it('joins every run of a file, and has no answer for one that also ran in a page', async () => {
+  it('joins every run of a file, and has no answer for one that ran once more than it was watched', async () => {
     watchRun(run('joined'));
     node();
     started.handOver(run('joined'), 'b', join(root, 'one.test.js'));
     started.handOver(run('joined'), 'c', join(root, 'one.test.js'));
     expect(await written('joined')).toEqual({ 'one.test.js': 2 });
-    expect(await startedByPath(run('joined'), root, ['one.test.js'])).toEqual(new Map());
+    expect(await startedByPath(run('joined'), root, Array.from({ length: 3 }, () => join(root, 'one.test.js')))).toEqual(new Map());
   });
 
   it('keeps what it saw while a run inside the test file watches its own', async () => {
@@ -126,7 +141,7 @@ describe('the watch over one test file', () => {
     expect([status, after, Error.stackTraceLimit]).toEqual([0, prepare, stackTraceLimit]);
     const own = join(import.meta.dirname, 'started-watch.integration.test.ts');
     started.handOver(run('prepared'), 'one', join(root, 'one.test.js'));
-    expect([...(await startedByPath(run('prepared'), import.meta.dirname)).values()].flat().map(({ caller }) => join(import.meta.dirname, caller))).toEqual([own]);
+    expect([...(await startedByPath(run('prepared'), import.meta.dirname, [])).values()].flat().map(({ caller }) => join(import.meta.dirname, caller))).toEqual([own]);
     rmSync(started.startedDirectory(run('prepared')), { recursive: true });
   });
 });
