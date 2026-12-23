@@ -1,6 +1,6 @@
 //! The lines of one module its author left out of the probes, and the comments
 //! that asked for it and were refused: the instrument's own reading, so
-//! `covering` and `grow` say of a line what the recording did with it.
+//! `grow` says of a line what the recording did with it.
 
 // compass: variance-authority.reach
 
@@ -51,18 +51,6 @@ pub fn left_out(source: String, file: String) -> Option<LeftOutLines> {
         let functions = outermost(program, left).into_iter().map(|span| within(span.start, span.end)).collect();
         LeftOutLines { lines: spans, functions, refused }
     })
-}
-
-/// Whether `range`, first and last line, holds a line of a function left out, as [`LeftOutLines::functions`] names
-/// them: a case that ran such a line may not be on the record, so none there is not that none ran it.
-pub(crate) fn meets(functions: &[(u32, u32)], range: (u32, u32)) -> bool {
-    functions.iter().any(|left| left.0 <= range.1 && range.0 <= left.1)
-}
-
-/// [`LeftOutLines::functions`] of `source`: none where no comment asks, or it does not parse.
-pub(crate) fn functions(source: &str, file: &str) -> Vec<(u32, u32)> {
-    if !LeftOut::asked(source) { return Vec::new() }
-    left_out(source.to_owned(), file.to_owned()).map_or_else(Vec::new, |left| left.functions)
 }
 
 fn read<T>(source: &str, file: &str, of: impl FnOnce(&Program, LeftOut) -> T) -> Option<T> {
@@ -118,12 +106,6 @@ impl<'a> Visit<'a> for Outermost {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_range_meets_a_function_left_out_by_any_line_they_share() {
-        assert_eq!([(1, 2), (1, 3), (4, 4), (2, 9), (5, 7), (6, 7)].map(|range| meets(&[(3, 5)], range)), [false, true, true, true, true, false]);
-        assert!(!meets(&[], (1, 2)));
-    }
 
     #[test]
     fn each_segment_is_said_by_its_lines_and_each_refused_comment_by_its_own() {

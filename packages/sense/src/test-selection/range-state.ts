@@ -7,10 +7,9 @@ import type { ExecutionTest, SourceTestRange } from './reverse.js';
 /**
  * The one word every client paints for a range, ranked by the reader: an
  * `entered` {@link Reach} is `walked` when two or more cases called in, or one
- * did beside a case that stopped, one whose run of it is not known, or code a
- * comment leaves out of the recording, and `alone`
+ * did beside a case that stopped or one whose run of it is not known, and `alone`
  * when one did and every case that could have reached it finished; any other
- * reach is its own word. Absent when the reach is `overwritten`, `left-out` or
+ * reach is its own word. Absent when the reach is `overwritten` or
  * `unknown`, or when one case called in and whether the others stopped was not
  * recorded.
  */
@@ -20,14 +19,13 @@ export type RangeState = 'walked' | 'alone' | 'loaded' | 'hole' | 'unwalked';
  * How far the record says cases got into a range, read by every covering answer
  * and the review: `entered`, a case called in; `loaded`, only while its module
  * evaluated; `overwritten`, a case ran it in a text an edit wrote over, so which
- * case is not known; `left-out`, a comment leaves code of it out of the recording,
- * so a case that ran that code is not recorded; and with nobody in, `hole` when a case that could have
+ * case is not known; and with nobody in, `hole` when a case that could have
  * reached it stopped, `unwalked` when each finished, `unknown` when not recorded.
  */
-export type Reach = 'entered' | 'loaded' | 'overwritten' | 'left-out' | 'hole' | 'unwalked' | 'unknown';
+export type Reach = 'entered' | 'loaded' | 'overwritten' | 'hole' | 'unwalked' | 'unknown';
 
 /** The part of a range its reach and its state are read from. */
-export type ReachRecord = Pick<SourceTestRange, 'tests' | 'loaded' | 'stopped' | 'overwritten'> & Pick<CoveringRegion, 'leftOut'>;
+export type ReachRecord = Pick<SourceTestRange, 'tests' | 'loaded' | 'stopped' | 'overwritten'>;
 
 /** The reach a range's cases, its load flag, its stopped cases and its cases not known to have run it add up to. */
 export function reachOf(range: ReachRecord): Reach {
@@ -45,7 +43,6 @@ function crossed(range: ReachRecord): Parameters<Required<NativeRangeReach>['ran
   return [
     called,
     (range.overwritten?.length ?? 0) > 0,
-    range.leftOut === true,
     range.loaded === true || range.tests.length > called,
     range.stopped === undefined ? undefined : range.stopped.length > 0,
   ];
@@ -89,7 +86,6 @@ export function joinedRecord(ranges: readonly ReachRecord[]): ReachRecord {
     ...(ranges.some((range) => range.loaded === true) ? { loaded: true as const } : {}),
     ...(stopped === undefined ? {} : { stopped }),
     ...(overwritten.length === 0 ? {} : { overwritten }),
-    ...(ranges.some((range) => range.leftOut === true) ? { leftOut: true as const } : {}),
   };
 }
 

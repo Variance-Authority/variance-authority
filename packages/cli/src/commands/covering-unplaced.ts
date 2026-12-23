@@ -7,9 +7,9 @@
 
 import type { HeldLines } from '@variance-authority/sense/change';
 
-/** Why the run of a line `placeRegions` is unsure of is not known. */
-export function whyUnplaced(file: string): string {
-  return `the record does not say which code of ${file} as it is now is the recorded one`;
+/** Why the run of a line `placeRegions` is unsure of is not known, or of the function `named`. */
+export function whyUnplaced(file: string, named = 'code'): string {
+  return `the record does not say which ${named} of ${file} as it is now is the recorded one`;
 }
 
 /** Whether `inner` stands inside `outer`, or on the same lines. */

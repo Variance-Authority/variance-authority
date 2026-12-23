@@ -16,7 +16,6 @@ export const REACH_WORD: Readonly<Record<Reach, string>> = {
   unplaced: 'distance not measured',
   loaded: 'ran only while its module loaded',
   overwritten: 'not known',
-  'left-out': 'not known',
   hole: 'no case',
   unwalked: 'no case',
   unknown: 'no case',
@@ -29,7 +28,6 @@ export const REACH_TEXT: Readonly<Record<Reach, string>> = {
   unplaced: 'covered by tests the import graph does not hold, so how far is not known',
   loaded: 'ran only while its module loaded',
   overwritten: 'no case is known to have covered it: a case ran it in a text an edit wrote over',
-  'left-out': 'no case is known to have covered it: a comment leaves it out of the recording',
   hole: 'no case covered it, and a case that could have stopped first',
   unwalked: 'no case covered it',
   unknown: 'no case covered it, and the record cannot say whether one stopped first',
@@ -41,7 +39,7 @@ export const REACH_TEXT: Readonly<Record<Reach, string>> = {
  * covered from further away than the file's own importers, green is covered
  * from one import away, white ran only while its module loaded, and the
  * question mark is code no case is known to have run: a case ran it in a text
- * an edit wrote over, or a comment leaves it out of the recording.
+ * an edit wrote over.
  */
 export const MARK: Readonly<Record<Reach, string>> = {
   near: '🟢',
@@ -49,7 +47,6 @@ export const MARK: Readonly<Record<Reach, string>> = {
   unplaced: '🟠',
   loaded: '⚪',
   overwritten: '❔',
-  'left-out': '❔',
   hole: '🔴',
   unwalked: '🔴',
   unknown: '🔴',

@@ -258,10 +258,12 @@ describe('code a comment leaves out, over a recorded run', () => {
   it('no command says that no case runs left-out code, or that a case is the only one to', async () => {
     await during('src/table.ts', FILES['src/table.ts'].replace('value * 2', 'value * 3'), async () => {
       const review = await said('review', '--since', 'HEAD');
-      expect(review).toContain('a comment leaves it out of the recording');
+      expect(review).not.toMatch(/left out|leaves it/);
+      expect(review).toMatch(/1 \(0\) +ran only while its module loaded/);
       expect(review).not.toMatch(/[1-9]\d* no case covered|only witness/);
       const grown = await said('grow', '--since', 'HEAD');
-      expect(grown).toContain('Left out: a comment keeps code of it out of every recording');
+      expect(grown).not.toContain('Left out:');
+      expect(grown).toContain('src/table.ts were left out of the recording by a comment');
       expect(grown).not.toMatch(/no case runs|A run recorded over/);
       expect(await said('covering', '--since', 'HEAD')).not.toMatch(/no case covered|only witness/);
     });

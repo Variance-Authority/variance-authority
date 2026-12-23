@@ -3490,7 +3490,6 @@
         "GrowTest": "interface",
         "GrowUnsettled": "interface",
         "LeftOutLines": "interface",
-        "RecordOfRows": "interface",
         "RegionEffects": "interface",
         "ScopeAnswer": "interface",
         "ScopeFunction": "interface",

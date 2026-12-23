@@ -169,7 +169,7 @@ pub(crate) enum Seen {
     Hole,
     /// Why it is not known whether a case ran the line.
     Unknown(String),
-    /// A case ran the line, a load did, or whether one did was not kept: its run was overwritten, or a comment leaves it out.
+    /// A case ran the line, a load did, or whether one did was not kept: its run was overwritten.
     Ran,
 }
 
@@ -180,14 +180,12 @@ pub(crate) fn no_case_ran(what: &str) -> String { format!("no case ran {what}") 
 pub(crate) fn stopped_first(who: &str, it: &str) -> String { format!("{who} that could have reached {it} stopped first") }
 
 /// What is held of each of `lines` of `file`, numbered as they were recorded: the state `covering --line` gives each.
-/// `left_out` holds the functions a comment leaves out of the recording: a line of one is never said to be unrun.
 /// `tree` and `loaders` are read only where no case entered a line and its state rests on them.
 pub(crate) fn seen<'t>(
     journey: &Journey,
     cases: &Cases<'_>,
     file: &str,
     lines: &BTreeSet<u32>,
-    left_out: &[(u32, u32)],
     tree: impl FnOnce() -> Result<&'t RuntimeTree, String>,
     loaders: impl FnOnce() -> Result<Loaders, String>,
 ) -> Result<BTreeMap<u32, Seen>, String> {
@@ -198,7 +196,7 @@ pub(crate) fn seen<'t>(
     let mut held = BTreeMap::new();
     let mut open = Vec::new();
     for &line in lines {
-        let (seen, settled) = line_seen(&view, line, left_out)?;
+        let (seen, settled) = line_seen(&view, line)?;
         if !settled && cases.wants_reach(&view, Some(Target::Line { line })) { open.push(line); }
         held.insert(line, seen);
     }
@@ -206,19 +204,19 @@ pub(crate) fn seen<'t>(
         let loads = open.iter().any(|&line| view.has_loads(Some(Target::Line { line })));
         let recorded = if loads { loaders()? } else { Loaders::default() };
         cases.reached(&mut view, tree()?, file, recorded)?;
-        for line in open { held.insert(line, line_seen(&view, line, left_out)?.0); }
+        for line in open { held.insert(line, line_seen(&view, line)?.0); }
     }
     Ok(held)
 }
 
 /// What `view` holds of `line`, and whether that is so without the module's loads and the cases that stopped.
-fn line_seen(view: &View<'_>, line: u32, left_out: &[(u32, u32)]) -> Result<(Seen, bool), String> {
+fn line_seen(view: &View<'_>, line: u32) -> Result<(Seen, bool), String> {
     Ok(match view.read(Some(Target::Line { line }))? {
         // A crossing whose case was overwritten: some case ran the line.
         None => (Seen::Ran, true),
         Some(Body::At { placed: false, .. }) => (Seen::Uncounted, true),
-        Some(Body::At { named, .. }) => match named.crossed(crate::left_out::meets(left_out, (line, line))).reach() {
-            Reach::Entered | Reach::Overwritten | Reach::LeftOut => (Seen::Ran, true),
+        Some(Body::At { named, .. }) => match named.reach() {
+            Reach::Entered | Reach::Overwritten => (Seen::Ran, true),
             Reach::Loaded => (Seen::Ran, false),
             Reach::Hole => (Seen::Hole, false),
             Reach::Unwalked | Reach::Unknown => (Seen::Unrun, false),
@@ -240,10 +238,10 @@ mod tests {
         let mut regions = journey.regions(0).unwrap();
         let kinds = ["function"];
         let cases = Cases::of(journey).unwrap();
-        assert!(matches!(line_seen(&cases.entered(journey, &regions, &kinds), 2, &[]), Ok((Seen::Ran, true))));
+        assert!(matches!(line_seen(&cases.entered(journey, &regions, &kinds), 2), Ok((Seen::Ran, true))));
 
         regions[0].called = u32::MAX;
-        let refused = line_seen(&cases.entered(journey, &regions, &kinds), 2, &[]);
+        let refused = line_seen(&cases.entered(journey, &regions, &kinds), 2);
         assert!(refused.as_ref().is_err_and(|why| why.contains("out of bounds")));
     }
 }

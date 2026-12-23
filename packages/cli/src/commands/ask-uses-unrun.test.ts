@@ -159,15 +159,19 @@ describe('variance ask uses beside a recording', () => {
     expect(covering.out).toContain('No named test covered line 2');
   });
 
-  it('marks no line of a function a comment leaves out of the recording, and covering answers it from the module around', async () => {
-    const left = "import { format } from './format';\n// variance-disable\nexport const mocked = () => format('mocked');\n// variance-enable\n";
-    await record(await used({ more: { 'src/mocked.ts': left } }), { blocks: { 'src/mocked.ts': [region('module', '', 1, 4, [], true)] } });
+  it.each([
+    ['src/checks.ts', 'loaded', ''],
+    ['src/mocked.ts', 'never ran', '; no case ran line 3'],
+  ])('answers a line a comment disables in %s from the module around it, which %s, as covering does', async (file, _, mark) => {
+    const disabled = "import { format } from './format';\n// variance-disable\nexport const made = () => format('made');\n// variance-enable\n";
+    await record(await used({ more: { [file]: disabled } }), { blocks: { [file]: [region('module', '', 1, 4, [], true)] } });
 
     const answered = await run(['ask', 'uses', '--name', 'format']);
 
-    expect(rowOf(answered.out, 'src/mocked.ts')).toBe('src/mocked.ts:1; used on line 3');
-    const covering = await run(['covering', '--file', 'src/mocked.ts', '--line', '3']);
-    expect(covering.out).not.toMatch(/left out|unwalked/);
+    expect(rowOf(answered.out, file)).toBe(`${file}:1; used on line 3${mark}`);
+    const covering = await run(['covering', '--file', file, '--line', '3']);
+    expect(covering.out.includes('No named test covered line 3')).toBe(mark !== '');
+    expect(covering.out).not.toContain('left out');
   });
 
   it('leaves unmarked a line of a file no recording holds, and closes with that file', async () => {

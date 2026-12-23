@@ -13,5 +13,5 @@ export {
 export { framesOf } from '../test-selection/grow-rows.js';
 export { scopeAnswer, scopePlan, type ScopeAnswer, type ScopeFunction } from '../test-selection/grow-scope.js';
 export {
-  leftOutIn, leftOutOf, regionEffects, type LeftOutLines, type RecordOfRows,
+  leftOutIn, leftOutOf, regionEffects, type LeftOutLines,
 } from '../test-selection/region-effects.js';

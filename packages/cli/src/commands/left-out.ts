@@ -7,15 +7,10 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { leftOutIn, type LeftOutLines, type RecordOfRows } from '@variance-authority/sense/grow-area';
+import { leftOutIn, type LeftOutLines } from '@variance-authority/sense/grow-area';
 import { readScope } from '@variance-authority/sense/selection';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { runsText } from './covering-at.js';
-
-/** The functions comments leave out of each of `files`, by their lines, in the text the record of its rows ran over. */
-export function leftOutFunctions(root: string, files: readonly string[], record: RecordOfRows): ReadonlyMap<string, LeftOutLines['functions']> {
-  return new Map(leftOutIn(root, new Map(files.map((file) => [file, record]))).map(({ file, functions }) => [file, functions]));
-}
 
 /**
  * The functions comments leave out of the files under `scopes`, or of every file, in the text each of `records` ran

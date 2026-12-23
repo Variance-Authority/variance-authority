@@ -96,3 +96,10 @@ which then says which question would have seen the test.
    collided, and each review found another way copies collide without
    differing. One run with nothing beside it says which it was. The fidelity
    reviewer asks it of every diff that infers a cause. #2957.
+21. **When a change removes a state or an option from a shared function, does
+   every caller lose it in the same change?** `covering` stopped tracking
+   disabled code while `review` and `grow` still passed it to the
+   `coveringChange` they share, so one region had two answers and an option
+   chose between them. The work was split by command; the split had to follow
+   the shared function. The `alignment` reviewer asks it of every diff that
+   deletes a state. #3075.

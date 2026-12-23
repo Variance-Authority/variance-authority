@@ -32,7 +32,6 @@ import { changeSince, listedChange, nothingChanged, type ListedChange } from './
 import type { StatedChange } from './covering.js';
 import { unreadDiff } from './base-diff.js';
 import { storyCommand } from './evidence-gap.js';
-import { leftOutFunctions } from './left-out.js';
 import { graphOnce, type Graph } from './gap-selection.js';
 import { diffSince } from './since.js';
 import { recordedOrMainline } from './suite-base.js';
@@ -215,13 +214,10 @@ async function wholeFiles(
     const { index } = await readIndex(from, changed);
     const at = record?.at;
     const laid = { ...(found?.origin === undefined ? {} : { origin: found.origin }), ...(found?.pinned === undefined ? {} : { pinned: found.pinned }) };
-    const known = new Set(index.modules.map((module) => module.file));
-    const rows = { ...(at === undefined ? {} : { cut: at }), ...(record === undefined ? {} : { snapshot: record.snapshot }) };
-    const leftOut = leftOutFunctions(source.root, named.filter((file) => known.has(file)), rows);
     return {
       from, ...(at === undefined ? {} : { at }), ...(record === undefined ? {} : { snapshot: record.snapshot }), ...laid,
       ...(storySnapshot === undefined ? {} : { storySnapshot }),
-      changed: recordedChange({ index }, changed, { relations: await graph(), leftOut }, { root: source.root, from, at }),
+      changed: recordedChange({ index }, changed, { relations: await graph() }, { root: source.root, from, at }),
       tests: index.tests,
     };
   } catch (error) {
