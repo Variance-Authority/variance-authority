@@ -5,7 +5,7 @@ import { PLAIN_LINE, PREMIUM_LINE, diffAt, forgetThePage, inRoot, twoCases } fro
 import { readTestCoverage } from './coverage-snapshot.js';
 import { selectTestFiles } from './file-readers.js';
 import { recordExecution } from './journal.js';
-import { projectsLeftOut, unlessLeftOut } from './left-out.js';
+import { projectsLeftOut } from './left-out.js';
 
 // A runner's projects run one file as separate cases, and a run of one of them
 // sees nothing of the others. `desktop` enters the plain branch of the module
@@ -121,26 +121,5 @@ describe('the projects a run left out', () => {
   it('are none for a file the run did not finish, or every project ran', () => {
     expect(projectsLeftOut([project('desktop', file), project('', file, '/repo/b.test.ts')], [{ filepath: file, project: 'desktop' }, { filepath: file, project: '' }]))
       .toEqual(new Map());
-  });
-});
-
-describe('a run under a filter that kept one project', () => {
-  const file = 'a.test.ts';
-  const whole = [{ file, complete: true, preconditions: [] }];
-  const live = new Set(['desktop']);
-  const held = (...ids: readonly string[]) => ({ files: [{ file }], cases: ids.map((id) => ({ id, file })) });
-  const after = (...ids: readonly string[]) =>
-    unlessLeftOut(whole as never, new Map(), held(...ids) as never, live).map(({ complete }) => complete);
-
-  it('keeps the case of a project the filter left out', () => {
-    expect(after('|desktop| a.test.ts > pays', '|mobile| a.test.ts > pays')).toEqual([false]);
-  });
-
-  it('keeps the case of a project without a name the filter left out', () => {
-    expect(after('a.test.ts > pays')).toEqual([false]);
-  });
-
-  it('lets go of the cases of the project it kept', () => {
-    expect(after('|desktop| a.test.ts > pays')).toEqual([true]);
   });
 });

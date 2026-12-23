@@ -21,8 +21,15 @@ interface Plugin {
   readonly transform: { handler(code: string, file: string): unknown };
 }
 
-/** Whether `SPEC`, held with a case in `desktop` and in `mobile`, is whole after Vitest ran it in `desktop` alone. */
-async function wholeAfterDesktop(vitestHolds: readonly string[], filter: readonly string[]) {
+/**
+ * Whether `SPEC`, held with a case in `desktop` and in each of `others`, is
+ * whole after Vitest ran it in `desktop` alone.
+ */
+async function wholeAfterDesktop(
+  vitestHolds: readonly string[],
+  filter: readonly string[],
+  others: readonly (string | undefined)[] = ['mobile'],
+) {
   let whole: boolean | undefined;
   await inRoot(async (root) => {
     const coverageFile = resolve(root, 'coverage.bin');
@@ -30,13 +37,13 @@ async function wholeAfterDesktop(vitestHolds: readonly string[], filter: readonl
     const page = twoCases(root);
     await page.write();
     await writeFile(spec, '');
-    const entered = [{ project: 'desktop', journal: page.plain }, { project: 'mobile', journal: page.premium }];
+    const entered = [{ project: 'desktop', journal: page.plain }, ...others.map((project) => ({ project, journal: page.premium }))];
     await recordExecution({
       root,
       cacheRoot: resolve(root, 'cache'),
       coverageFile,
       subjects: entered.map(({ journal }) => ({ owner: SPEC, journal, complete: true })),
-      cases: entered.map(({ project, journal }) => ({ file: SPEC, name: 'pays', id: project, project, journal, stopped: false })),
+      cases: entered.map(({ project, journal }) => ({ file: SPEC, name: 'pays', id: project ?? 'unnamed', ...(project === undefined ? {} : { project }), journal, stopped: false })),
     });
 
     const config = withTestSelection({}, { root, coverageFile, placement: 'before-transforms' });
@@ -73,6 +80,14 @@ describe('a Vitest run of one of the two projects a file is recorded in', () => 
 
   it('leaves the file incomplete when a filter dropped the other', async () => {
     expect(await wholeAfterDesktop(['desktop'], ['desktop'])).toBe(false);
+  });
+
+  it('leaves the file incomplete when a filter dropped a project without a name', async () => {
+    expect(await wholeAfterDesktop(['desktop'], ['desktop'], [undefined])).toBe(false);
+  });
+
+  it('records the file whole under a filter when the record holds the kept project alone', async () => {
+    expect(await wholeAfterDesktop(['desktop'], ['desktop'], [])).toBe(true);
   });
 
   it('records the file whole when the configuration has no other and no filter is on', async () => {

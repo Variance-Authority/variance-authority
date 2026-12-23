@@ -18,8 +18,10 @@
 // project without a name and a Vitest run under a project filter for a file held
 // without a case, such as one that ran in a page. Issue 2961.
 
+import { resolve } from 'node:path';
 import { idPrefix } from './cases.js';
 import type { CoverageTest } from './coverage.js';
+import { projectPath } from './instrumented-modules.js';
 
 /** The files a record holds a row of, and the cases it names. */
 export interface HeldTests {
@@ -41,14 +43,6 @@ export interface RanFile {
   readonly project: string;
 }
 
-/** What a runner that drops the projects a filter left out can still say of a run's projects. */
-export interface RunProjects {
-  /** The projects the runner kept. */
-  readonly live: readonly ConfiguredProject[];
-  /** Whether a filter may have dropped others. */
-  readonly filtered: boolean;
-}
-
 /**
  * The projects that take each file the run finished and did not run it, by the
  * path the run gave the file. Runners differ only in who says that a project
@@ -66,23 +60,43 @@ export function projectsLeftOut(
   return leftOut;
 }
 
+/** {@link projectsLeftOut} of a run that gave its files by absolute path, by the path the record under `root` gives them. */
+export function recordedLeftOut(
+  root: string,
+  configured: readonly ConfiguredProject[],
+  ran: readonly RanFile[],
+): ReadonlyMap<string, readonly string[]> {
+  return new Map([...projectsLeftOut(configured, ran)].map(([file, names]) => [projectPath(root, file), names]));
+}
+
+/** The project that ran the case `id` of `file`, read back from its {@link idPrefix}; empty for one without a name. */
+function projectOf(id: string, file: string): string {
+  return id.startsWith(idPrefix(file, undefined)) ? '' : id.slice(1, id.indexOf(`| ${file} > `));
+}
+
+/**
+ * The projects a record's cases name, each taking the files it has a case in:
+ * what is known of a project the runner dropped before it said which it had.
+ */
+export function projectsHeld(root: string, cases: HeldTests['cases']): readonly ConfiguredProject[] {
+  const held = new Map<string, Set<string>>();
+  for (const { id, file } of cases) {
+    const name = projectOf(id, file);
+    held.set(name, (held.get(name) ?? new Set()).add(resolve(root, file)));
+  }
+  return [...held].map(([name, files]) => ({ name, takes: (file) => files.has(file) }));
+}
+
 function projectsOf(ran: readonly RanFile[]): ReadonlyMap<string, ReadonlySet<string>> {
   const ranBy = new Map<string, Set<string>>();
   for (const { filepath, project } of ran) ranBy.set(filepath, (ranBy.get(filepath) ?? new Set()).add(project));
   return ranBy;
 }
 
-/** Whether a case of `file` is of one of `projects`: its id starts with its project, the only place the index names one. */
-function isOf(projects: Iterable<string>, id: string, file: string): boolean {
-  return [...projects].some((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project)));
-}
-
 /**
  * The run's rows, each incomplete where the record it lands on holds its file
  * and may hold it in a project that `leftOut` names for that file: `cases` has
- * one there, or `files` has the file and `cases` has none of it. Under a filter
- * `live` names the projects it kept, and a case of any other counts the same:
- * one the configuration no longer has cannot be told from one the filter dropped.
+ * one there, or `files` has the file and `cases` has none of it.
  *
  * Such a row also keeps the held preconditions the run did not name: a setup
  * file only the left-out project has. Without them the row would stand on other
@@ -92,12 +106,11 @@ export function unlessLeftOut(
   tests: readonly CoverageTest[],
   leftOut: ReadonlyMap<string, readonly string[]>,
   held: HeldTests,
-  live?: ReadonlySet<string>,
 ): readonly CoverageTest[] {
   const named = new Set(held.cases.map(({ file }) => file));
   const kept = new Set([
     ...held.files.filter(({ file }) => leftOut.has(file) && !named.has(file)),
-    ...held.cases.filter(({ id, file }) => isOf(leftOut.get(file) ?? [], id, file) || (live !== undefined && !isOf(live, id, file))),
+    ...held.cases.filter(({ id, file }) => leftOut.get(file)?.includes(projectOf(id, file)) === true),
   ].map(({ file }) => file));
   const inputs = new Map(held.files.map(({ file, preconditions }) => [file, preconditions]));
   return tests.map((test) => {

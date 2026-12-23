@@ -53,7 +53,7 @@ import {
   type SelectionReporterConfig,
 } from './jest.js';
 import type { CoveragePrecondition, CoverageTest } from './coverage.js';
-import { projectsLeftOut } from './left-out.js';
+import { recordedLeftOut } from './left-out.js';
 import { prepareRecord } from './replaced-record.js';
 import { recordsAlone } from './mainline-layer.js';
 import { handedRecord } from './nearest-record.js';
@@ -279,11 +279,10 @@ class JestCoverageReporter {
           foldCases(caseDirectory, root, modules, { durations: caseDurations(reported, root), tried: caseAttempts(reported, root) }),
           { tests, ...(commit === undefined ? {} : { commit }) },
         );
-    const leftOutByPath = projectsLeftOut(await configuredProjects(this.#rootDir ?? root, selection.projects ?? []), results.testResults.map((result) => ({
+    const leftOut = recordedLeftOut(root, await configuredProjects(this.#rootDir ?? root, selection.projects ?? []), results.testResults.map((result) => ({
       filepath: result.testFilePath,
       project: projectNamed(result.displayName) ?? '',
     })));
-    const leftOut = new Map([...leftOutByPath].map(([file, projects]) => [projectPath(root, file), projects]));
     const merged = await withIndexLock(coverageFile, async (lock) => {
       // The repository's snapshot becomes this checkout's before the first run
       // lands on it, so a worktree layers onto months of recording rather than
