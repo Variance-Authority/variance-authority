@@ -3,8 +3,13 @@ import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { keepText } from './kept-texts.js';
+import { digestString } from '../digest.js';
+import type { TestCoverageView } from './format-view.js';
+import { frameOf } from './frame.js';
+import { keepText, keptDigests, keptTexts } from './kept-texts.js';
 import { placeInTexts } from './placed.js';
+import { reachOf, stateOf } from './range-state.js';
+import { meetsLeftOut } from './region-effects.js';
 import { diffTextPairs } from './text-diff.js';
 
 vi.mock('../addon.js', () => ({ native: () => undefined, nativeRefusal: () => 'scan.node: not found' }));
@@ -25,5 +30,31 @@ describe('recorded texts with no addon', () => {
   it('refuses to compare two texts, naming why the addon did not load', () => {
     expect(() => diffTextPairs([['before', 'after']]))
       .toThrow('two texts are compared by the native addon, which scan.node: not found');
+  });
+
+  it('refuses to read or list the kept texts, naming why the addon did not load', () => {
+    const why = 'the texts a landing kept are read by the native addon, which scan.node: not found';
+
+    expect(() => keptTexts('.')(digestString('text'))).toThrow(why);
+    expect(() => keptDigests('.')()).toThrow(why);
+  });
+
+  it('refuses to choose the text a file was recorded from, naming why the addon did not load', () => {
+    const cut = { commit: 'recorded', moduleSource: { at: () => 0 }, string: () => digestString('ran') } as unknown as TestCoverageView;
+
+    expect(() => frameOf(cut, ['a.ts'], new Map([['a.ts', [0]]]), () => 'committed', () => 'ran'))
+      .toThrow('the text a file was recorded from is chosen by the native addon, which scan.node: not found');
+  });
+
+  it('refuses to answer how far cases got, naming why the addon did not load', () => {
+    const why = 'reading how far cases got requires the Sense native addon: scan.node: not found';
+
+    expect(() => reachOf({ tests: [] })).toThrow(why);
+    expect(() => stateOf({ tests: [] })).toThrow(why);
+  });
+
+  it('refuses to answer whether a range meets a function left out, naming why the addon did not load', () => {
+    expect(() => meetsLeftOut([[1, 3]], [{ startLine: 2, endLine: 2 }]))
+      .toThrow('reading what a comment leaves out requires the Sense native addon: scan.node: not found');
   });
 });
