@@ -724,8 +724,10 @@ has none of.
 
 ## When a share fails
 
-**A share never fails a run.** `variance run` does not read or write the share,
-so nothing a run decides depends on it.
+**A share never fails a run.** `variance run` reads one thing from it: how long
+each subject took on the mainline, to divide the subjects between shards and to
+order them. When it cannot read those times, it still captures and compares
+every subject.
 
 A **miss** is a lookup or a publish the share did not complete.
 **`variance share` exits 0 on every miss**, because a share saves you a run of
@@ -735,6 +737,8 @@ the suite and nothing more, and prints which miss it met:
 - a request the store refused, such as a rejected credential or a file it may
   not write;
 - a token variable that is not set, or is empty;
+- a job that GitHub Actions gives no token, such as one without
+  `id-token: write` or a pull request from a fork;
 - an entry in a format this version does not read;
 - bytes that do not decode;
 - a line with nothing published on it.

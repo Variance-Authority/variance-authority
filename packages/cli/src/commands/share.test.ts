@@ -36,6 +36,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.unstubAllEnvs();
+  vi.restoreAllMocks();
   await rm(home, { recursive: true, force: true });
 });
 
@@ -290,6 +291,24 @@ describe('what a run and `variance share` say', () => {
     expect(await shareLines(config, { publish: true, report: await reportAt(repository.commits[0]!) }, { env: PUSH, cwd: repository.dir }))
       .toEqual([`nothing published to mainline main in the endpoint ${endpoint}: ${unset}.`]);
     expect(await shareLines(config, { publish: false }, { env: LOCAL, cwd: repository.dir })).toEqual([`mainline main: ${unset}.`]);
+  });
+
+  it.each([
+    ['the job lacks the permission', undefined, /`id-token: write`/],
+    ['the runner refuses', async () => new Response('nope', { status: 403 }), /answered 403/],
+    ['the runner cannot be reached', async () => { throw new TypeError('fetch failed'); }, /fetch failed/],
+  ])('says a GitHub Actions share token is missing when %s', async (_when, runner, why) => {
+    vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', runner && 'https://runner.invalid/token');
+    vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_TOKEN', runner && 'runner-held');
+    if (runner !== undefined) vi.spyOn(globalThis, 'fetch').mockImplementation(runner);
+    const token = { 'github-actions': { audience: 'https://share.invalid' } };
+    const share = parseShare(
+      { kind: 'http', endpoint: 'https://share.invalid', token, mainlines: ['main'] },
+      { source: 'variance.config.json', baseDir: home },
+    );
+
+    expect(await mainlineIndex({ ...configOf({}), share } as Config, { env: LOCAL, cwd: home }))
+      .toMatchObject({ mainline: 'main', miss: { kind: 'unconfigured', detail: expect.stringMatching(why) as string } });
   });
 });
 

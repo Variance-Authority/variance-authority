@@ -28,7 +28,6 @@ import {
 import { createDirectoryLineCell, createGitLineCell, gitDescends } from '@variance-authority/store/share';
 import { countPast } from './clone-cut.js';
 import type { Config } from './config.js';
-import { ConfigError } from './config-values.js';
 import { onGitHub } from './exit.js';
 import { shareRoot } from './commands/cache-of.js';
 
@@ -212,7 +211,7 @@ export const READ_REUSE_MS = 60_000;
 
 /**
  * A share this environment was not given what it needs: the config names a
- * credential and the environment does not hold it.
+ * credential and the environment does not hold it, or could not get it.
  */
 export interface Unconfigured {
   readonly kind: 'unconfigured';
@@ -229,9 +228,9 @@ export function keepsByCommit(share: Config['share']): boolean {
  *
  * `git` needs the remote's URL, which is your clone's to answer; a clone with
  * no such remote is a share that cannot be reached, not a share that is empty.
- * `http` needs its token only here, so a job without the variable the config
- * names — a pull request from a fork — gets a miss that names it, and every
- * other command in that job runs.
+ * `http` needs its token only here, so a job that cannot get one — the variable
+ * is unset, or GitHub issues a pull request from a fork no token — gets a miss
+ * that says why, and every other command in that job runs.
  */
 export async function lineCellOf(
   config: Pick<Config, 'share' | 'cacheRoot'>,
@@ -245,8 +244,7 @@ export async function lineCellOf(
     try {
       token = await share.token?.();
     } catch (error) {
-      if (!(error instanceof ConfigError)) throw error;
-      return { kind: 'unconfigured', detail: error.message };
+      return { kind: 'unconfigured', detail: error instanceof Error ? error.message : String(error) };
     }
     return httpLineCell({
       endpoint: share.endpoint,
