@@ -93,6 +93,7 @@ pub struct RecordedDiffs {
 /// The text each of `files` was recorded from in the recording at `snapshot`,
 /// and the hunks from it to `held[at]`, the text the caller holds: an editor's
 /// buffer as well as the file on disk.
+/// bound: the files whose text the caller holds
 #[napi(catch_unwind)]
 pub fn recorded_diffs(root: String, snapshot: String, files: Vec<String>, held: Vec<String>) -> napi::Result<RecordedDiffs> {
     read(&root, &snapshot, &files, &held).map_err(napi::Error::from_reason)

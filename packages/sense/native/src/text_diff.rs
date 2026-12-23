@@ -7,6 +7,7 @@ use napi_derive::napi;
 
 /// The `-U0` hunks from `before[at]` to `after[at]`, headers and bodies, empty
 /// where the two are equal.
+/// bound: the texts the caller already holds
 #[napi(catch_unwind)]
 pub fn diff_text_pairs(before: Vec<String>, after: Vec<String>) -> napi::Result<Vec<String>> {
     if before.len() != after.len() { return Err(napi::Error::from_reason("each text is compared with one other")) }
