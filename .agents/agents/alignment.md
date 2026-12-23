@@ -63,8 +63,9 @@ line, what your design would do instead, and **blocking** or **not blocking**.
 A break of a rule you own, or a flag, an unasked option or an abstraction with
 one caller, is **blocking** whenever step 4 found no evidence that clears it.
 That it is a few lines, that a follow-up will fold it, that the two copies
-answer slightly different questions, or that the body names it as set aside
-clears nothing: CodeRabbit asks the same questions of the pushed diff and fails
+answer slightly different questions, that the repetition predates the change
+which adds one more copy, or that the body names it as set aside clears
+nothing: CodeRabbit asks the same questions of the pushed diff and fails
 it. **Not blocking** is for a gap that breaks no rule. A
 gap where the change is better than your design says so and is not a finding.
 End with the one change you would make first.

@@ -1,14 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { landRun } from '@variance-authority/sense/landing';
-import { sourceCut, type TestCoverage } from '@variance-authority/sense/coverage';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexOutput } from './index-command.js';
 import { selectOutput } from './select-command.js';
+import { coverageOf } from './select-evidence.fixture.js';
 import { diffSince, diffToTree } from './since.js';
 
 // Spied, not replaced: one case edits the tree after select's first diff of it, and every diff stays git's.
@@ -207,34 +206,12 @@ it.todo('a test that ran over an uncommitted JSON edit is selected once the edit
 it.todo('a test that passed over an edit before its commit is judged by that text, not by the commit it ran at: not repeated over it, and selected when it is taken back — needs a stand to hold the text a test ran over (#3059)');
 
 /**
- * What a run records: the tests it ran, and the regions of each module they
- * loaded as a seam cuts them from the text on disk (`sourceCut`). Every test that
- * loaded a module enters its root, and a test enters a function named for it:
- * `far` enters `forFar`. `loads` names the module a test loads instead of
- * `src/shared.ts`.
+ * What a run of `names` records. A test enters the function named for it: `far` enters `forFar`.
+ * `loads` names the module a test loads instead of `src/shared.ts`.
  */
-function run(root: string, commit: string, names: readonly string[], loads: Readonly<Record<string, string>> = {}): TestCoverage {
-  const files = [...new Set(names.map((name) => loads[name] ?? 'src/shared.ts'))].sort();
-  return {
-    version: 3,
-    instrumentation: INSTRUMENTATION_ID,
-    commit,
-    tests: names.map((name) => ({ file: `test/${name}.test.ts`, complete: true, preconditions: [] })),
-    modules: files.map((file) => {
-      const text = readFileSync(join(root, file), 'utf8');
-      const cut = sourceCut(text, file, 'presence')!;
-      const loaders = names.filter((name) => (loads[name] ?? 'src/shared.ts') === file);
-      return {
-        file,
-        sourceDigest: cut.sourceDigest,
-        instrumented: true,
-        blocks: cut.rows.map((row) => ({
-          ...row,
-          testFiles: loaders
-            .filter((name) => row.kind === 'module' || row.name === `for${name[0]!.toUpperCase()}${name.slice(1)}`)
-            .map((name) => `test/${name}.test.ts`),
-        })),
-      };
-    }),
-  };
+function run(root: string, commit: string, names: readonly string[], loads: Readonly<Record<string, string>> = {}) {
+  return coverageOf(root, commit, names.map((name) => ({
+    test: { file: `test/${name}.test.ts`, complete: true, preconditions: [] },
+    entered: { [loads[name] ?? 'src/shared.ts']: [`for${name[0]!.toUpperCase()}${name.slice(1)}`] },
+  })));
 }

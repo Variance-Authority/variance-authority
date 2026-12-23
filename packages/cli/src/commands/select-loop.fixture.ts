@@ -1,13 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
-import { sourceCut } from '@variance-authority/sense/coverage';
-import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { landRun } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { kept } from '@variance-authority/sense/suites';
 import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
+import { coverageOf } from './select-evidence.fixture.js';
 import { DEV, kindsOf, written } from './select-tested.fixture.js';
 
 /** The two files a developer edits: one the record measures, and one it cannot. */
@@ -91,23 +90,12 @@ export async function selected(root: string): Promise<ReadonlySet<Test>> {
 export async function landed(root: string, ran: readonly Test[], finished: readonly Test[]): Promise<void> {
   const read = (file: string): string => readFileSync(join(root, file), 'utf8');
   const passed = (test: Test): boolean => !RESTS[test].some((piece) => read(FILE[piece]) === TEXT[piece]('broken'));
-  await landRun(testCoverageFile(root, { suite: 'unit' }), {
-    version: 3,
-    instrumentation: INSTRUMENTATION_ID,
-    commit: await git(root, 'rev-parse', 'HEAD'),
-    tests: ran.map((test) => ({ file: TESTS[test], complete: finished.includes(test) && passed(test), preconditions: [{ name: TESTS[test], digest: digestString(read(TESTS[test])) }] })),
-    modules: [CODE, FEED].filter((file) => ran.some((test) => file in ENTERS[test])).map((file) => {
-      const text = read(file);
-      return {
-        file,
-        sourceDigest: digestString(text),
-        instrumented: true,
-        blocks: sourceCut(text, file, 'presence')!.rows.map((block) => ({
-          ...block,
-          testFiles: ran.filter((test) => block.kind === 'module' ? file in ENTERS[test] : ENTERS[test][file]?.includes(block.name))
-            .map((test) => TESTS[test]).sort(),
-        })),
-      };
-    }),
-  }, root);
+  await landRun(testCoverageFile(root, { suite: 'unit' }), coverageOf(root, await git(root, 'rev-parse', 'HEAD'), ran.map((test) => ({
+    test: {
+      file: TESTS[test],
+      complete: finished.includes(test) && passed(test),
+      preconditions: [{ name: TESTS[test], digest: digestString(read(TESTS[test])) }],
+    },
+    entered: ENTERS[test],
+  }))), root);
 }
