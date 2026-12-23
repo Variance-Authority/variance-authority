@@ -30,7 +30,7 @@ import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { INSTRUMENTATION_ID, instrument } from '../../instrument/index.js';
 import { caseSectionsAt } from '../case-record.js';
-import { landRun } from '../commit-runs.js';
+import { heldToLeftOut, landRun } from '../commit-runs.js';
 import { coverageBlocks, lineAt } from '../coverage-rows.js';
 import { CrossingSets } from '../crossing-sets.js';
 import { changedLines } from '../diff-lines.js';
@@ -189,6 +189,8 @@ export interface RunOptions {
   readonly caseMs?: number;
   /** The run took only some of the cases of each file, each to its end, as one under a name filter does. */
   readonly partial?: true;
+  /** The projects that take each file this run ran and did not run it. */
+  readonly leftOut?: ReadonlyMap<string, readonly string[]>;
 }
 
 /** A run of `tests` over the subject at HEAD, landed into the walk's record. */
@@ -230,7 +232,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     instrumentation: INSTRUMENTATION_ID,
     commit: head,
     tests: files.map((file) => ({
-      file, complete, preconditions: [{ name: file, digest: `source:${file}` }], ...(options.ms === undefined ? {} : { duration: options.ms }),
+      file, complete, preconditions: [file, ...tests.filter((test) => fileOf(test) === file).flatMap(setupOf)].map((name) => ({ name, digest: `source:${name}` })), ...(options.ms === undefined ? {} : { duration: options.ms }),
     })),
     modules: [{
       file: SUBJECT,
@@ -251,7 +253,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   const sets = new CrossingSets(tests.length);
   sets.intern([]);
   const fresh = encodeSetExecutionIndex({
-    tests: tests.map((test) => ({ id: caseOf(test), file: fileOf(test), name: caseOf(test).slice(fileOf(test).length + 3), ...(complete ? {} : { stopped: false }), ...(options.caseMs === undefined ? {} : { duration: options.caseMs }), ...endpointsIn(walk, test, options.answered) })),
+    tests: tests.map((test) => ({ id: caseOf(test), file: fileOf(test), name: caseOf(test).split(' > ').slice(1).join(' > '), ...(complete ? {} : { stopped: false }), ...(options.caseMs === undefined ? {} : { duration: options.caseMs }), ...endpointsIn(walk, test, options.answered) })),
     modules: [{
       file: SUBJECT,
       blocks: kept.map(({ block }) => ({
@@ -271,10 +273,9 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   walk.actions.push({ action: complete ? 'run' : 'run in part', tests, ...(options.lacks === undefined ? {} : { lacks: options.lacks }), text: walk.texts.length - 1 });
   await writeFile(resolve(walk.root, SUBJECT), text, 'utf8');
   try {
-    await landRun(walk.coverageFile, { ...coverage, ...(options.storyRun === undefined ? {} : { storyRun: options.storyRun }) }, walk.root, walk.cacheRoot, {
-      fresh,
-      run: { tests: files.map((file) => ({ file, complete })), commit: head },
-    });
+    const run = { ...coverage, ...(options.storyRun === undefined ? {} : { storyRun: options.storyRun }) };
+    const laid = await heldToLeftOut(walk.coverageFile, run, { fresh, run: { tests: files.map((file) => ({ file, complete })), commit: head } }, options.leftOut);
+    await landRun(walk.coverageFile, laid.current, walk.root, walk.cacheRoot, laid.cases);
   } finally {
     await writeFile(resolve(walk.root, SUBJECT), walk.text, 'utf8');
   }
@@ -324,9 +325,14 @@ export function caseOf(test: string): string {
   return test.includes(' > ') ? test : `${test} > runs`;
 }
 
-/** The file of a test a walk names. */
+/** The file of a test a walk names, less the project in front of it. */
 function fileOf(test: string): string {
-  return test.split(' > ')[0]!;
+  return test.split(' > ')[0]!.replace(/^\|\w+\| /, '');
+}
+
+/** The setup file of the project a test names, which only that project's tests run. */
+function setupOf(test: string): string[] {
+  return [...test.matchAll(/^\|(\w+)\| /g)].map(([, project]) => `test/${project}.setup.ts`);
 }
 
 /** What the record holds of the subject, by the label each region stands for. */

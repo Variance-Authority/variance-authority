@@ -225,6 +225,8 @@ export interface SelectionReporterConfig {
   readonly preconditions: readonly string[];
   /** Absolute paths of the preconditions declared for every test, whichever project ran it. */
   readonly declared?: readonly string[];
+  /** Every project of the configuration as it was written, those `--selectProjects` leaves out included. */
+  readonly projects?: readonly JestConfig[];
   /** The probe recipe the transforms placed; `presence` when absent. */
   readonly mode?: InstrumentMode;
   /** Whether that recording follows each case through the async context, and names the runaways. */
@@ -353,6 +355,7 @@ export function withTestSelection(
     root,
     coverageFile,
     preconditions: [...new Set(preconditions)],
+    ...(inline === undefined ? {} : { projects: inline }),
     ...(declared.length === 0 ? {} : { declared }),
     ...(mode === undefined ? {} : { mode }),
     ...(options.continuations === true ? { continuations: true } : {}),
