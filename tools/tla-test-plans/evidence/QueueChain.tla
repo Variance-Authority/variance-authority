@@ -5,7 +5,7 @@ EXTENDS Naturals, Sequences, TLC, Json
 \* run answers, which shard gets each of the others, what the shards ran, and what the merged
 \* record holds. A step here takes the files, and the reading a part stands on, from the claims and
 \* gaps the last model published. The world gives the rest: one queued commit, and no pushed record
-\* under it. Every wrong policy is a join that loses or invents one of them.
+\* under it. Every wrong policy is a join that loses or invents a file.
 CONSTANT Policy
 VARIABLES reuse, handoff, first, second, fold, queue
 
