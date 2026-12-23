@@ -16,9 +16,9 @@ export interface StartedProgram {
   /** The nearest repository module on the stack; the test file itself where the stack held none. */
   readonly caller: string;
   /**
-   * The program: a repository path as it was started, a package's file from its
-   * last `node_modules/`, or null for inline code, for a file outside both, and
-   * where the command does not say which program it runs.
+   * The program's path in the repository, an installed package's file included,
+   * or null for inline code, for a file outside the repository, and where the
+   * command does not say which program it runs.
    */
   readonly program: string | null;
 }

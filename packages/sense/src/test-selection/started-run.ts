@@ -1,6 +1,5 @@
 // compass: variance-authority.acquisition.suite-observation
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { sep } from 'node:path';
 import { physical } from '../physical.js';
 import { repositoryFrame } from './attempts-record.js';
 import type { CoverageTest } from './coverage.js';
@@ -43,15 +42,8 @@ function startNames(root: string): (start: SeenStart, testFile: string) => Start
   const named = (file: string): string | undefined => insideRoot(from, file) ? projectPath(from, file) : undefined;
   return ({ stack, program }, testFile) => ({
     caller: repositoryFrame(stack, from)?.file ?? named(physical(testFile)) ?? testFile,
-    program: program === null ? null : installedName(program) ?? named(physical(program)) ?? null,
+    program: program === null ? null : named(physical(program)) ?? null,
   });
-}
-
-/** An installed program by its path from the innermost `node_modules`, wherever that is on this machine. */
-function installedName(program: string): string | undefined {
-  const spelled = program.split(sep).join('/');
-  const installed = spelled.lastIndexOf('/node_modules/');
-  return installed === -1 ? undefined : spelled.slice(installed + 1);
 }
 
 /** Each test with what it started, or with one answer for all; one nobody watched stays without. */
@@ -68,6 +60,11 @@ const WORKER = 'worker';
 /** Watch the Node programs this process starts from here, for a runner that runs many test files in it. */
 export function watchStarted(): void {
   startedWatch.install(WORKER);
+}
+
+/** Stop, and leave `child_process` as it was, where the runner turns out to record nothing. */
+export function unwatchStarted(): void {
+  startedWatch.end(WORKER);
 }
 
 /**

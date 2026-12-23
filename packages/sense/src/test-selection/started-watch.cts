@@ -398,4 +398,4 @@ function headOf(file: string): string {
   }
 }
 
-export = { nodeProgram, install, drain, handOver, startedDirectory };
+export = { nodeProgram, install, end, drain, handOver, startedDirectory };

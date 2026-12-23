@@ -37,4 +37,8 @@ describe.runIf(BROWSER_AVAILABLE)('the Node programs a Playwright spec started, 
   it('holds what a test started while the additive helper was open', () => {
     expect(started[at('tests/d-helper.spec.ts')]).toContain(at('programs/helper.mjs'));
   });
+
+  it('says nobody watched a spec whose project records nothing, and not that it started none', () => {
+    expect(started).toHaveProperty([at('tests/e-off.spec.ts')], undefined);
+  });
 });

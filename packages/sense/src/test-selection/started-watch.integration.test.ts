@@ -32,6 +32,15 @@ describe('the watch over one test file', () => {
   });
   afterAll(() => rmSync(root, { recursive: true, force: true }));
 
+  it('names a program by its own path in the repository, and names none outside it', () => {
+    const programs = ['a/node_modules/tool/cli.js', 'b/node_modules/tool/cli.js'];
+    started.install(run('named'));
+    for (const program of programs) spawnSync(process.execPath, [join(root, program)]);
+    spawnSync(process.execPath, [join(tmpdir(), 'elsewhere/node_modules/tool/cli.js')]);
+    started.handOver(run('named'), 'one', join(root, 'one.test.js'));
+    expect(startedByPath(run('named'), root).get('one.test.js')?.map(({ program }) => program)).toEqual([...programs, null]);
+  });
+
   it('keeps what it saw while a run inside the test file watches its own', () => {
     started.install(run('outer'));
     node();

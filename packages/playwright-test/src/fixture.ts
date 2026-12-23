@@ -45,6 +45,7 @@ import {
 import { runnerReprieve, varianceDesk, varianceVantageFixtures } from './vantage.js';
 import type { VarianceDesk, VarianceVantageFixtures, VarianceVantageWorkerFixtures } from './vantage.js';
 import { varianceWireFixtures, type VarianceWireFixtures } from './wire.js';
+import { recordsNothing } from './started.js';
 import { startWorker } from './worker-journey.js';
 import { varianceDriveFixtures, type VarianceDriveFixtures } from './drive.js';
 import {
@@ -201,6 +202,7 @@ export const varianceFixtures: Fixtures<
   varianceRecorder: [
     async ({ playwright, varianceEvents, varianceExecution, varianceWire }, use, workerInfo) => {
       if (varianceExecution === false) {
+        recordsNothing();
         startWorker(undefined, playwright, undefined);
         await use(undefined);
         return;

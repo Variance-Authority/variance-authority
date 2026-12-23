@@ -564,13 +564,13 @@ name. `tests.started` says which programs those were. While a file runs, the
 recorder watches the `child_process` functions of the process its tests run in,
 and keeps a start whose command is Node: the program, and the
 nearest repository module on the stack that asked for it, or the test file
-where the stack holds none. A program is a path from the repository root, or a
-package's file from its last `node_modules/`. A launcher npm puts in
+where the stack holds none. A program is a path from the repository root, an
+installed package's file included. A launcher npm puts in
 `node_modules/.bin` is read as the package file it runs. The same start made
 twice is one row.
 
 A start is kept with no program named where no file holds the code, as with
-`node -e`, and where the command does not say which program it runs. A shell
+`node -e`, where the file is outside the repository, and where the command does not say which program it runs. A shell
 line is one: it is kept when a word of it starts Node or a command in it is
 named by a variable, and the program is not read out of it. So are a directory
 that holds a `package.json`, and a Node option the recorder does not know
