@@ -12,7 +12,7 @@ use crate::covering_answer::seen::{seen, Cases, Loaders, Seen};
 use crate::journey_columns::FileFrame;
 use crate::journey_read::Journey;
 use crate::journeys_graph::short;
-use crate::journeys_read::{diff_since, line_then};
+use crate::journeys_read::line_then;
 use crate::line_map::LineMap;
 use crate::recorded_text::{Recorded, RecordedTexts, Texts};
 use crate::source_query::RuntimeTree;
@@ -179,8 +179,7 @@ impl Suite {
         let framed = match framed { Ok(framed) => framed, Err(why) => return every(why) };
         held.iter().zip(framed).map(|(&(file, _), framed)| {
             let diff = framed.and_then(|framed| match framed {
-                // The recording names no text for the file, so the commit it ran at stands for it.
-                None => diff_since(root, &self.commit, file),
+                None => Err(format!("the recording at commit {commit} names no text for {file}")),
                 Some((Recorded::Lost, _)) => Err(format!("the text of {file} that was recorded is not on disk, in commit {commit} or among the texts kept beside the recording")),
                 Some((_, diff)) => Ok(diff),
             });

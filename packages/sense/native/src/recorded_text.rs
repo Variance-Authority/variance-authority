@@ -1,6 +1,6 @@
 //! The text each file of a recording was recorded from, and how it differs from
-//! the text held now. A recording numbers its lines in that text, so every
-//! reader that places a recorded line in the text on screen asks here.
+//! the text held now. A recording numbers its lines in that text, so a
+//! reader that places a line by the text the recording names asks here.
 
 // compass: variance-authority.reach
 

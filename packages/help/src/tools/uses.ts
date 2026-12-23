@@ -1,6 +1,6 @@
 import type { FileSet, Tool, ToolInvocation } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
-import { fileSetOf, foundAnswer, nativeAnswer, saidLimit } from './native-answer.js';
+import { fileSetOf, foundAnswer, saidLimit, usesRestsOn } from './native-answer.js';
 
 /**
  * `docs_uses` — how this repository actually writes a name.
@@ -143,5 +143,5 @@ function usesFiles(help: Help, input: Readonly<Record<string, unknown>>, invocat
  * reveals is the one thing a look at them cannot see.
  */
 export function usesPrinted(help: Help, input: Readonly<Record<string, unknown>>, invocation?: ToolInvocation<Help>): Iterable<string> {
-  return nativeAnswer('uses', help, invocation, input, saidLimit(input, invocation)).restsOn ?? [];
+  return usesRestsOn(help, invocation, input, saidLimit(input, invocation));
 }

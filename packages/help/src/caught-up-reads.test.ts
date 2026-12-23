@@ -51,6 +51,7 @@ describe('the look at an answer whose files are unchanged', () => {
 
   it.each([
     [symbol, { name: 'taxOf' }],
+    [uses, { name: 'taxOf' }],
     [search, { query: 'taxOf' }],
   ])('asks the source index nothing more once `$name` has answered', async (tool, input) => {
     const root = await fixture.published();

@@ -242,11 +242,10 @@ pub struct LinesThen {
 
 /// `file`'s `git diff -U0` against `commit`, empty when it has not changed; or
 /// why git could not say. The path is passed as a literal pathspec, so a file
-/// named `[id].ts` is not read as a pattern matching `i.ts`. A file
-/// `.gitattributes` calls binary is compared by its lines too.
-pub(crate) fn diff_since(root: &str, commit: &str, file: &str) -> Result<String, String> {
+/// named `[id].ts` is not read as a pattern matching `i.ts`.
+fn diff_since(root: &str, commit: &str, file: &str) -> Result<String, String> {
     let literal = format!(":(literal){file}");
-    let args = ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", commit, "--", &literal];
+    let args = ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", commit, "--", &literal];
     crate::git::git(root, &args, None)
         .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
         .ok_or_else(|| format!("git could not diff it against commit {}", crate::journeys_graph::short(commit)))
