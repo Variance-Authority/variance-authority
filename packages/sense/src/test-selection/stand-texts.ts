@@ -1,0 +1,105 @@
+/**
+ * The change since a stand, read from the texts its tests ran over.
+ *
+ * A run over a working tree with uncommitted edits is evidence of the texts it
+ * read, and the commit it stood at names only the others. So a file the stand
+ * names a text of (`Stand.texts`) is read from that text to the tree: it is no
+ * change when the tree holds it, whichever commit brought it there, and a
+ * change when the commit's own text is back. A text nobody kept is unknown,
+ * which is never the same: the file is charged whole, and named.
+ */
+
+// compass: variance-authority.reach
+
+import { digestString } from '../digest.js';
+import { cutFiles, wholeEntry } from './diff-files.js';
+import { textNamed } from './kept-texts.js';
+import { readTextsAt } from './recorded-text.js';
+import type { Stand } from './stands.js';
+import { textChanges, type TextPair } from './text-diff.js';
+
+/** A stand and the change from what its tests ran over to the tree. */
+interface StandSince {
+  /** The stand, with `changed` read by the texts its tests ran over. */
+  readonly stand: Stand;
+  /** The diff to the tree with no context lines. */
+  readonly diff: string;
+  /** The files its tests ran over a text of that is not known, charged whole, in code-unit order. */
+  readonly unknown: readonly string[];
+}
+
+/** The checkout and the record the stands are read against. */
+interface Against {
+  readonly root: string;
+  /** The snapshot's commit. */
+  readonly commit: string;
+  /** The tree's own text of a file a stand names, absent where the tree holds none or it could not be read. */
+  readonly tree: (file: string) => string | undefined;
+  /** The reader of kept texts (`keptTexts`). */
+  readonly kept: (digest: string) => string | undefined;
+}
+
+/** A section that says more than its hunks do: the file is gone, or its mode moved, which no text shows. */
+const MORE = /^(?:old mode|deleted file mode) /m;
+
+/**
+ * Each stand's diff to the tree, `diff`, from its commit, read instead from
+ * the texts its tests ran over.
+ */
+export function sinceTexts(since: readonly { readonly stand: Stand; readonly diff: string }[], against: Against): readonly StandSince[] {
+  const named = new Set(since.flatMap(({ stand }) => Object.keys(stand.texts ?? {})));
+  if (named.size === 0) return since.map((one) => ({ ...one, unknown: [] }));
+
+  const asked = new Map<string, Set<string>>([[against.commit, named]]);
+  for (const { stand } of since) {
+    const at = asked.get(stand.commit) ?? new Set<string>();
+    for (const file of Object.keys(stand.texts ?? {})) at.add(file);
+    asked.set(stand.commit, at);
+  }
+  const { texts } = readTextsAt(against.root, asked);
+  const held = new Map([...named].map((file) => [file, decoded(against.tree(file))]));
+
+  // Every pair is written by one git process, however many stands name it.
+  const pairs = new Map<string, TextPair>();
+  const read = since.map(({ stand, diff }) => {
+    const ran = Object.entries(stand.texts ?? {});
+    if (ran.length === 0) return () => ({ stand, diff, unknown: [] });
+    const { rest, cut } = cutFiles(diff, new Set(ran.map(([file]) => file)));
+    const sections: (string | TextPair)[] = [rest];
+    const changed = new Set(stand.changed);
+    const unknown: string[] = [];
+    for (const [file, digest] of ran) {
+      const recorded = texts.get(against.commit)?.get(file);
+      if (recorded !== undefined && digestString(recorded) === digest) changed.delete(file);
+      else changed.add(file);
+      const tree = held.get(file);
+      const more = MORE.test(cut.get(file) ?? '');
+      if (!more && tree !== undefined && digestString(tree) === digest) continue;
+      const text = textNamed(digest, against.kept, [recorded, texts.get(stand.commit)?.get(file)]);
+      if (text === undefined) unknown.push(file);
+      if (more || tree === undefined || text === undefined) {
+        sections.push(wholeEntry(file));
+        continue;
+      }
+      const key = `${file}\0${digest}`;
+      const pair = pairs.get(key) ?? { file, ran: text, tree };
+      pairs.set(key, pair);
+      sections.push(pair);
+    }
+    const placed = { ...stand, changed: [...changed].sort() };
+    return (written: ReadonlyMap<TextPair, string>) =>
+      ({ stand: placed, diff: sections.map((one) => typeof one === 'string' ? one : written.get(one)!).join('\n'), unknown: unknown.sort() });
+  });
+  const moved = [...pairs.values()];
+  const changes = textChanges(moved);
+  const written = new Map(moved.map((pair, at) => [pair, changes[at] === undefined ? wholeEntry(pair.file) : `${wholeEntry(pair.file)}\n${changes[at]}`]));
+  return read.map((one) => one(written));
+}
+
+/**
+ * `text`, unless it holds U+FFFD: bytes that are not UTF-8 are all read as
+ * that, so such a text can equal another it is not, and is not known.
+ */
+function decoded(text: string | undefined): string | undefined {
+  return text?.includes('\uFFFD') === true ? undefined : text;
+}

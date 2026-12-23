@@ -18,7 +18,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-loop.cases.json",
-        "count": 136
+        "count": 146
       }
     },
     {
@@ -97,6 +97,22 @@
       "name": "charges-the-file",
       "config": [
         "CONSTANTS Policy = \"charges-the-file\" Depth = 7",
+        "INVARIANT AgainByName"
+      ],
+      "violates": "AgainByName"
+    },
+    {
+      "name": "dated-by-commit skips",
+      "config": [
+        "CONSTANTS Policy = \"dated-by-commit\" Depth = 10",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "dated-by-commit runs again",
+      "config": [
+        "CONSTANTS Policy = \"dated-by-commit\" Depth = 10",
         "INVARIANT AgainByName"
       ],
       "violates": "AgainByName"

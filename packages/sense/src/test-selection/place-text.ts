@@ -7,7 +7,7 @@
  * reads only what it is handed.
  */
 
-import { digestString } from '../digest.js';
+import { textNamed } from './kept-texts.js';
 import type { Placement } from './placed.js';
 import type { TestPlace } from './test-places.js';
 
@@ -99,9 +99,8 @@ export function ranOver(run: TestPlace, test: string, file: string, held: HeldNa
   const named = run.texts[file];
   if (named !== undefined) {
     if (named === held.digest || named === held.own) return 'held';
-    // Kept by a landing, or, where none kept it, the commit's own text when that is the one it names.
     const committed = run.commit === undefined ? undefined : evidence.committed.get(run.commit)?.get(file);
-    const text = evidence.kept.get(named) ?? (committed !== undefined && digestString(committed) === named ? committed : undefined);
+    const text = textNamed(named, (digest) => evidence.kept.get(digest), [committed]);
     return text === undefined ? { text: undefined } : { text, name: named };
   }
   const blob = run.commit === undefined ? undefined : evidence.blobs.get(run.commit)?.get(file);

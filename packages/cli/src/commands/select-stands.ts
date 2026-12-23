@@ -50,13 +50,28 @@ export async function standsOf(
   return reading === undefined ? undefined : { reading, stands: reading.stands };
 }
 
-/** What the journal says about where its tests last ran, as notes after the verdict. */
+/**
+ * What the journal says about where its tests last ran, as notes after the
+ * verdict: one per commit, whose tests that ran over uncommitted texts there
+ * are counted apart from the ones that ran over its own, and so are the ones
+ * whose run named no texts.
+ */
 export function standingNotes(reading: StandReading, commit: string): readonly string[] {
-  const notes = reading.stands.map(
-    (stand) =>
-      `${many(stand.tests.length, 'test file')} last ran at ${stand.commit.slice(0, 12)}, before the journal's commit ` +
-      `${commit.slice(0, 12)}, so ${stand.tests.length === 1 ? 'it is' : 'they are'} ` +
-      `charged what changed from ${stand.commit.slice(0, 12)} to the tree, read in the journal's lines`,
+  const ran = new Map<string, { readonly at: string; readonly over: boolean; readonly named: boolean; count: number }>();
+  for (const { commit: at, texts, tests } of reading.stands) {
+    const named = texts !== undefined;
+    const over = Object.keys(texts ?? {}).length > 0;
+    const key = `${at} ${over} ${named}`;
+    const one = ran.get(key) ?? { at: at.slice(0, 12), over, named, count: 0 };
+    one.count += tests.length;
+    ran.set(key, one);
+  }
+  const notes = [...ran.values()].map(
+    ({ at, over, named, count }) =>
+      `${many(count, 'test file')} last ran at ${at}${over ? ' over uncommitted edits' : ''}, before the journal's commit ` +
+      `${commit.slice(0, 12)}, so ${count === 1 ? 'it is' : 'they are'} ` +
+      `charged what changed from ${over ? `the text ${count === 1 ? 'it' : 'they'} ran over` : at} to the tree, read in the journal's lines` +
+      (named ? '' : `. The runs record does not say which uncommitted edits ${count === 1 ? 'it' : 'they'} ran over, so one taken back since is not seen`),
   );
   if (reading.widened !== undefined) notes.push(reading.widened);
   if (reading.assumed !== undefined) notes.push(reading.assumed);

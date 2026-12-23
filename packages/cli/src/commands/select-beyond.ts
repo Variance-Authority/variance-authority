@@ -71,10 +71,10 @@ export function withWhole(diff: string, files: readonly string[]): string {
  * ordered by the files they reached, most first, so the bump that entered the
  * suite is among the three named when more moved.
  */
-export function installReached(
-  installs: ReadonlyMap<string | undefined, InstallDiff | undefined>,
-  beyond: ReadonlyMap<string | undefined, BeyondReach>,
-  from: (stand: string | undefined) => string,
+export function installReached<At>(
+  installs: ReadonlyMap<At, InstallDiff | undefined>,
+  beyond: ReadonlyMap<At, BeyondReach>,
+  from: (stand: At) => string,
 ): SelectInstall | undefined {
   const reaching = [...beyond].filter(([, one]) => one.files.length > 0);
   if (reaching.length === 0) return undefined;

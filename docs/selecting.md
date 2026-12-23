@@ -179,7 +179,8 @@ other ways to fetch less give a wrong answer or cost more:
 Each push to a pull request is a fresh CI machine, and measured from the
 mainline's record it reruns the whole change, so a one-line fix runs as much
 as the push before it. Your laptop does not: it keeps the record its last run
-wrote, and a selection diffs each test from the commit that test last ran at.
+wrote, and a selection compares each test from the text it last ran over: the
+commit it ran at, with the edits you had not committed.
 Carry that record from push to push and CI does the same. The next push runs
 what changed since the last push ran, and every test file that push did not
 finish green: a failed one, and one the run never reached.

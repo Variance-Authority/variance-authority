@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { wholeEntry, withoutFiles } from './stands.js';
+import { wholeEntry, withoutFiles } from './diff-files.js';
 
 /**
  * A file charged whole for a stand is read whole, so its sections are cut out

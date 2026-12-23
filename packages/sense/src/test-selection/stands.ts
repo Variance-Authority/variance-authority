@@ -38,11 +38,11 @@
  * the stand's tests and charged whole. Both select more and never skip.
  */
 
-import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { changeOfDiff, type Change } from './change.js';
 import type { CommitRuns } from './commit-runs.js';
 import { sameInstall, type KeptInstall } from './kept-install.js';
+import type { KeptTexts } from './kept-texts.js';
 import { whatLanded } from './landings.js';
 import { testPlaces } from './test-places.js';
 import { askCoverageFile } from './coverage-file.js';
@@ -55,16 +55,21 @@ import { native } from '../addon.js';
 /** One git invocation, answering its stdout and throwing when git fails. */
 export type Git = (...args: string[]) => string;
 
-/** The tests that last ran at one commit other than the snapshot's, and what changed from it. */
+/** The tests that last ran at one commit other than the snapshot's, over the same texts, and what changed from it. */
 export interface Stand {
   readonly commit: string;
+  /**
+   * The texts `tests` ran over where they were not `commit`'s, by digest
+   * (`TestPlace.texts`); absent when the runs record does not know them.
+   */
+  readonly texts?: KeptTexts;
   /** In code-unit order. */
   readonly tests: readonly string[];
-  /** Every file changed from `commit` to the snapshot's commit, in code-unit order. */
+  /** Every file `tests` ran over another text of than the snapshot's commit holds, in code-unit order; by `commit`'s texts until `sinceTexts` reads `texts`. */
   readonly changed: readonly string[];
   /**
    * The files charged whole for `tests` rather than read by their change to the tree:
-   * `changed`, for the merge base with a ref, which reads the whole branch;
+   * `changed` and `texts`, for the merge base with a ref, which reads the whole branch;
    * empty for a stand the runs recorded.
    */
   readonly whole: readonly string[];
@@ -129,13 +134,21 @@ function isAncestor(git: Git, ancestor: string, commit: string): boolean {
   }
 }
 
-/** The commit each of `tests` last ran at, and why where the record could not say: {@link testPlaces}, by commit. */
+/** Where a test last ran: a commit, and the texts it ran over that were not the commit's, when the record knows them. */
+type Stood = Pick<Stand, 'commit' | 'texts'>;
+
+/** Where each of `tests` last ran, and why where the record could not say: {@link testPlaces}, as a stand reads it. */
 function standsOf(of: { readonly commit: string; readonly runs: CommitRuns | undefined; readonly tests: readonly string[] }): {
-  readonly stands: Map<string, string>;
+  readonly stands: Map<string, Stood>;
   readonly assumed: string | undefined;
 } {
   const { places, assumed } = testPlaces(of);
-  return { stands: new Map([...places].map(([test, place]) => [test, place.commit])), assumed };
+  return { stands: new Map(places), assumed };
+}
+
+/** One name for each commit and the texts run over there, so tests that ran over the same are one stand; texts the record does not name are not the commit's own. */
+function standName({ commit, texts }: Stood): string {
+  return JSON.stringify(texts === undefined ? [commit] : [commit, Object.entries(texts).sort(([a], [b]) => codeUnitOrder(a, b))]);
 }
 
 /** The install every test of a stand ran on, when the entries `runs` observed them in at `stand` say one alike. */
@@ -207,8 +220,9 @@ export function readingFrom({
     if (isAncestor(git, merged, commit)) {
       const lower = new Map<string, boolean>();
       for (const [test, stand] of stands) {
-        if (!lower.has(stand)) lower.set(stand, stand !== merged && isAncestor(git, merged, stand));
-        if (lower.get(stand) === true) stands.set(test, merged);
+        const at = stand.commit;
+        if (!lower.has(at)) lower.set(at, at !== merged && isAncestor(git, merged, at));
+        if (lower.get(at) === true) stands.set(test, { ...stand, commit: merged });
       }
     } else note = `; the merge base with ${ref} is not before it`;
   }
@@ -227,27 +241,36 @@ export function readingFrom({
       ...(merged === undefined ? [] : [merged]),
     ]),
   ];
-  const grouped = new Map<string, string[]>();
+  const grouped = new Map<string, { readonly stand: Stood; readonly tests: string[] }>();
+  const names = new Map<Stood, string>();
   for (const [test, stand] of stands) {
-    if (stand !== commit) append(grouped, stand, test);
+    if (stand.commit === commit) continue;
+    const name = names.get(stand) ?? standName(stand);
+    names.set(stand, name);
+    const group = grouped.get(name) ?? { stand, tests: [] };
+    grouped.set(name, group);
+    group.tests.push(test);
   }
-  const landed = [...grouped.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  const landed = [...grouped.values()].sort((a, b) => order.indexOf(a.stand.commit) - order.indexOf(b.stand.commit));
   const said = assumed === undefined ? '' : `; ${assumed}`;
   if (landed.length === 0) return { base: commit, from: commit, stands: [], says: `where the snapshot was recorded${note}${said}`, ...also };
 
   const at = commit.slice(0, 12);
-  const first = landed[0]!;
+  const first = landed[0]!.stand.commit;
   const reason =
-    first === merged ? `the merge base with ${ref}` : `where ${grouped.get(first)!.length} test(s) the runs at ${at} did not run last ran`;
+    first === merged ? `the merge base with ${ref}` : `where ${landed.reduce((sum, { stand, tests: those }) => sum + (stand.commit === first ? those.length : 0), 0)} test(s) the runs at ${at} did not run last ran`;
   const read: Stand[] = [];
-  for (const stand of landed) {
-    const standing = grouped.get(stand)!.sort();
+  const since = new Map<string, readonly string[]>();
+  for (const { stand: { commit: stand, texts }, tests: standing } of landed) {
+    standing.sort();
     try {
       // FIXME: a submodule's change lists only its gitlink path here, so neither a
       // test under it nor one that entered a file inside it is charged with that change.
-      const changed = [...new Set(paths(git('diff', '--name-only', '-z', '--no-renames', stand, commit)))].sort();
+      const changed = since.get(stand) ?? [...new Set(paths(git('diff', '--name-only', '-z', '--no-renames', stand, commit)))].sort();
+      since.set(stand, changed);
       const installed = runs?.commit === commit ? installOfStand(runs, stand, standing) : undefined;
-      read.push({ commit: stand, tests: standing, changed, whole: stand === merged ? changed : [], ...(installed === undefined ? {} : { installed }) });
+      const whole = stand === merged ? [...new Set([...changed, ...Object.keys(texts ?? {})])].sort() : [];
+      read.push({ commit: stand, ...(texts === undefined ? {} : { texts }), tests: standing, changed, whole, ...(installed === undefined ? {} : { installed }) });
     } catch {
       const why = heldNot(git, stand);
       return {
@@ -307,60 +330,17 @@ export function standsAt(
   const commit = recorded.commit;
   if (commit === undefined) return undefined;
   const { stands } = standsOf({ commit, runs, tests: recorded.tests });
-  const gone = new Set([...stands].filter(([test, stand]) => stand !== commit && !exists(test)).map(([test]) => test));
+  const gone = new Set([...stands].filter(([test, stand]) => stand.commit !== commit && !exists(test)).map(([test]) => test));
   const tests = recorded.tests.filter((test) => !gone.has(test));
   const reading = readingFrom({ commit, ref: undefined, runs, tests, git });
   const landed = runs === undefined ? undefined : whatLanded(runs.landings);
   const ran = new Set(landed?.files);
   const installed =
-    runs?.commit === commit && landed?.installed !== undefined && tests.every((test) => stands.get(test) !== commit || ran.has(test))
+    runs?.commit === commit && landed?.installed !== undefined && tests.every((test) => stands.get(test)?.commit !== commit || ran.has(test))
       ? { installed: landed.installed }
       : {};
   return { ...reading, ...(gone.size === 0 ? {} : { gone: [...gone].sort(codeUnitOrder) }), ...installed };
 }
-
-/** A path as a `diff --git` header spells it, unquoted where git quoted it. */
-function headerPath(rest: string): string {
-  if (!rest.startsWith('"')) return rest.slice(2, 2 + (rest.length - 5) / 2);
-  const bytes: number[] = [];
-  const escapes: Record<string, number> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, '"': 34, '\\': 92 };
-  for (let at = 1; at < rest.length && rest[at] !== '"'; at += 1) {
-    if (rest[at] !== '\\') {
-      const character = String.fromCodePoint(rest.codePointAt(at)!);
-      bytes.push(...Buffer.from(character));
-      at += character.length - 1;
-    } else if (/[0-7]/.test(rest[at + 1] ?? '')) {
-      bytes.push(Number.parseInt(rest.slice(at + 1, at + 4), 8));
-      at += 3;
-    } else {
-      bytes.push(escapes[rest[at + 1]!] ?? rest.charCodeAt(at + 1));
-      at += 1;
-    }
-  }
-  return Buffer.from(bytes).toString('utf8').slice(2);
-}
-
-/**
- * The diff with every section for one of `files` left out, so none of them is
- * also read by its hunks. Cut from the diff's own text rather than asked of git
- * with a pathspec per file, which a long branch would push past the argument
- * limit. A `diff --git` line at the start of a line is always a header: a hunk
- * line starts with a space, `+`, `-` or `\`.
- */
-export function withoutFiles(diff: string, files: readonly string[]): string {
-  if (files.length === 0) return diff;
-  const drop = new Set(files);
-  const out: string[] = [];
-  let keep = true;
-  for (const line of diff.split('\n')) {
-    if (line.startsWith('diff --git ')) keep = !drop.has(headerPath(line.slice('diff --git '.length)));
-    if (keep) out.push(line);
-  }
-  return out.join('\n');
-}
-
-/** A file named with no hunk, which the selector charges every region of. */
-export const wholeEntry = (file: string): string => `diff --git a/${file} b/${file}`;
 
 /**
  * The change from the snapshot's commit back to `stand`, as `git diff` writes
@@ -397,8 +377,8 @@ export function standChange(record: string, stand: string, differs: readonly str
  * install at `at`.
  */
 export type StandQuestion =
-  | { readonly read: 'tree'; readonly at: string | undefined; readonly whole: readonly string[] }
-  | { readonly read: 'stand'; readonly at: string };
+  | { readonly read: 'tree'; readonly at: Stand | undefined; readonly whole: readonly string[] }
+  | { readonly read: 'stand'; readonly at: Stand };
 
 /** What a selector answers one {@link StandQuestion} with. */
 export interface StandAnswer<Distance extends TestDistance> {
@@ -452,7 +432,7 @@ export async function askPerStand<Distance extends TestDistance>(
   const here = await ask({ read: 'tree', at: undefined, whole: [] });
   keep(here, -1);
   for (const [at, stand] of stands.entries()) {
-    keep(await ask(stand.whole.length === 0 ? { read: 'stand', at: stand.commit } : { read: 'tree', at: stand.commit, whole: stand.whole }), at);
+    keep(await ask(stand.whole.length === 0 ? { read: 'stand', at: stand } : { read: 'tree', at: stand, whole: stand.whole }), at);
   }
   const order = [...entered];
   return {

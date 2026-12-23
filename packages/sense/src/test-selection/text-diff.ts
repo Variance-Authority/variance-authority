@@ -28,6 +28,31 @@ export function diffTextPairs(pairs: readonly (readonly [before: string, after: 
   return addon.diffTextPairs(pairs.map(([before]) => before), pairs.map(([, after]) => after));
 }
 
+/** A text of `file` that tests ran over, and the text the tree holds. */
+export interface TextPair {
+  readonly file: string;
+  readonly ran: string;
+  readonly tree: string;
+}
+
+/**
+ * The change from the text each pair's tests ran over to the tree's, with the
+ * file's `---` and `+++` lines: empty for the same text, and absent where git
+ * wrote no hunks for two that differ, as for binary ones, or could not compare
+ * them. A caller charges an absent one whole, never as no change.
+ */
+export function textChanges(pairs: readonly TextPair[]): readonly (string | undefined)[] {
+  const moved = pairs.filter(({ ran, tree }) => ran !== tree);
+  let hunks: readonly string[] = [];
+  try {
+    if (moved.length > 0) hunks = diffTextPairs(moved.map(({ ran, tree }) => [ran, tree] as const));
+  } catch {
+    // None was written, so every pair that differs is absent below.
+  }
+  const written = new Map(moved.map((pair, at) => [pair, hunks[at] ? `--- a/${pair.file}\n+++ b/${pair.file}\n${hunks[at]}` : undefined]));
+  return pairs.map((pair) => (written.has(pair) ? written.get(pair) : ''));
+}
+
 /** One file's change, as `changedLines` and `hunksOf` read it. */
 export interface Rebased {
   readonly ranges: readonly LineRange[];
@@ -42,8 +67,9 @@ export interface Rebased {
  * nothing for a file the commit does not hold — with its hunks applied. The
  * change from the recorded text to that is what the tests have not run. Absent
  * when the hunks do not apply to `base`, because the diff was written against
- * some other text and there is no new side to read, and when git could not diff
- * the two texts. The caller charges the module whole either way.
+ * some other text and there is no new side to read, and when git wrote no
+ * change between two texts that differ ({@link textChanges}). The caller
+ * charges the module whole either way.
  */
 export function rebasedChange(
   file: string,
@@ -53,13 +79,7 @@ export function rebasedChange(
 ): Rebased | undefined {
   const after = applied(base ?? '', hunks)?.after;
   if (after === undefined) return undefined;
-  let body: string;
-  try {
-    body = diffTexts(recorded, after);
-  } catch {
-    return undefined;
-  }
-  if (body === '') return { ranges: [], hunks: [] };
-  const diff = `--- a/${file}\n+++ b/${file}\n${body}`;
-  return { ranges: changedLines(diff).get(file) ?? [], hunks: hunksOf(diff).get(file) ?? [] };
+  const [patch] = textChanges([{ file, ran: recorded, tree: after }]);
+  if (patch === undefined) return undefined;
+  return { ranges: changedLines(patch).get(file) ?? [], hunks: hunksOf(patch).get(file) ?? [] };
 }

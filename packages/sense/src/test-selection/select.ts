@@ -140,7 +140,7 @@ function readDiff(
   const undone = new Set(
     options.keptDigests === undefined || options.keptText === undefined || options.sourceAt === undefined
       ? []
-      : recordedOverKept(coverage, options.keptDigests(), (file) => named.has(file) || knownAs(file).some((name) => run.rowed.has(name)))
+      : recordedOverKept(coverage, options.keptDigests(), (file) => named.has(file) || options.readFromRun?.has(file) === true || knownAs(file).some((name) => run.rowed.has(name)))
           .filter((file) => ignores?.(file) !== true),
   );
   for (const file of undone) {

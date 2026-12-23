@@ -280,6 +280,12 @@ export interface ExecutionNarrowingOptions {
    */
   readonly keptDigests?: () => readonly string[];
   /**
+   * The files whose change is already read from the text the asked tests ran
+   * over (`sinceTexts`). One the diff does not name holds that text, so its
+   * edit is not read as undone.
+   */
+  readonly readFromRun?: ReadonlySet<string>;
+  /**
    * The checkout every name is relative to, so a package's manifest can say
    * that loading a module does something (`sideEffects`). Without it, no
    * manifest is asked, and loading a module is assumed only to declare what it
