@@ -3437,6 +3437,7 @@
         "StandReading": "interface",
         "askPerStand": "function",
         "readingFrom": "function",
+        "sinceTexts": "function",
         "standChange": "function",
         "standDiff": "const",
         "standsAt": "function",

@@ -98,11 +98,8 @@ export function ranOver(run: TestPlace, test: string, file: string, held: HeldNa
   if (run.texts === undefined) return { unknown: `the runs record does not say which text of ${file} its runs there ran over` };
   const named = run.texts[file];
   if (named !== undefined) {
-    if (named === held.digest || named === held.own) return 'held';
-    // Kept by a landing, or, where none kept it, the commit's own text when that is the one it names.
     const committed = run.commit === undefined ? undefined : evidence.committed.get(run.commit)?.get(file);
-    const text = evidence.kept.get(named) ?? (committed !== undefined && digestString(committed) === named ? committed : undefined);
-    return text === undefined ? { text: undefined } : { text, name: named };
+    return ranOverNamed(named, [held.digest, held.own], (digest) => evidence.kept.get(digest), [committed]);
   }
   const blob = run.commit === undefined ? undefined : evidence.blobs.get(run.commit)?.get(file);
   if (blob === held.blob) return 'held';
@@ -117,6 +114,25 @@ export function ranOver(run: TestPlace, test: string, file: string, held: HeldNa
       ? `this clone holds no committed text of ${file} where that run stood`
       : `the checkout is in no git repository, so no committed text of ${file} can be read`,
   };
+}
+
+/**
+ * What a run whose record names the text `named` ran over: the held text when
+ * one of its digests, `held`, is the one named; else the text a landing kept,
+ * or, where none kept it, the first of `committed` that is the one named. Never
+ * read from disk, and with no text when none is it or the record names `null`,
+ * so it is not known.
+ */
+export function ranOverNamed(
+  named: string | null,
+  held: readonly (string | undefined)[],
+  kept: (digest: string) => string | undefined,
+  committed: readonly (string | undefined)[],
+): 'held' | { readonly text: string | undefined; readonly name?: string } {
+  if (named === null) return { text: undefined };
+  if (held.includes(named)) return 'held';
+  const text = kept(named) ?? committed.find((one) => one !== undefined && digestString(one) === named);
+  return text === undefined ? { text: undefined } : { text, name: named };
 }
 
 /**

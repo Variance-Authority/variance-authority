@@ -27,6 +27,7 @@ import { endpointsThenRunElsewhere, endpointsInProcess } from './__fixtures__/ca
 import { pathsInProcess } from './__fixtures__/carry-visits.js';
 import { oneProjectThenRunElsewhere } from './__fixtures__/carry-projects.js';
 import { everyTestSkippedThenRunElsewhere } from './__fixtures__/carry-skipped.js';
+import { ranOverThenCommittedThenRunInPart, ranOverThenCommittedThenTakenBack, treeInProcess } from './__fixtures__/carry-stands.js';
 import { startedThenPartialRun } from './__fixtures__/carry-started.js';
 import { partialRunAfterCarry, timesInProcess } from './__fixtures__/carry-times.js';
 import { forgetKept, selectedFromTree } from './__fixtures__/carry-tree.js';
@@ -91,6 +92,14 @@ describe('a record carried through a history, asked in-process', () => {
 
   it('dates a test file by the landing it last ran in, never by a later one that carried it, and holds the text it ran over only while it is kept or committed', async () => {
     await ranOverThenCommittedElsewhere(ranInProcess, forgetKept);
+  });
+
+  it('compares a test with the text it ran over once that text is committed: nothing for the commit, its run for the edit taken back', async () => {
+    await ranOverThenCommittedThenTakenBack(treeInProcess);
+  });
+
+  it('reads a file run in part from the text its whole run ran over, never from the part', async () => {
+    await ranOverThenCommittedThenRunInPart(treeInProcess);
   });
 
   it('answers for a change the record already holds by the test that entered it, and for what it does not hold beside it', async () => {

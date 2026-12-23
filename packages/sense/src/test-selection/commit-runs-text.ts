@@ -7,7 +7,6 @@
 // compass: variance-authority.reach
 
 import type { CommitRuns, StandingEntry } from './commit-runs.js';
-import { keptInstallOf } from './kept-install.js';
 import { keptTextsOf } from './kept-texts.js';
 import { whatLanded, type Landing } from './landings.js';
 import { machineOf } from './machine.js';
@@ -72,7 +71,7 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
   const storySnapshot = typeof parsed.storySnapshot === 'string' ? parsed.storySnapshot : undefined;
   const known = (of: Fields): Fields => {
     const { installed, texts, machine, storyRun, ...rest } = of;
-    const install = keptInstallOf(installed);
+    const install = keptTextsOf(installed);
     const ranOver = keptTextsOf(texts);
     const ranOn = machineOf(machine);
     return {

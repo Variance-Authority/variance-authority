@@ -37,7 +37,7 @@
  */
 
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
-import type { StandQuestion } from '@variance-authority/sense/stands';
+import type { Stand, StandQuestion } from '@variance-authority/sense/stands';
 import { OperatorError } from '../exit.js';
 import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
 import { installDiffs, installDiffOfPatch, ranOn, withoutManifests, type InstallDiff } from './installed.js';
@@ -46,7 +46,7 @@ import { budgetedSuite } from './select-budget.js';
 import { explainedOutput } from './select-explain.js';
 import { journeyAgainst, recordAgainst, recordPerStand } from './resources.js';
 import { commitPoint, diffPoint, diffSince, diffToTree, topLevel } from './since.js';
-import { everyTest, groupsOf, hitNote, suiteHit, unreadHits, type Group } from './select-groups.js';
+import { everyTest, groupsOf, hitNote, suiteHit, unreadHits, unknownNote, type Group } from './select-groups.js';
 import { restingOf } from './select-before.js';
 import { withCases } from './select-cases.js';
 import { handedChange, isHanded, journeyReading } from './select-journey.js';
@@ -282,7 +282,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     ...(gap === undefined ? [] : [probesNote(gap, undefined, '--execution').replace(/\.$/, '')]),
     ...(stood === undefined ? [] : 'unread' in stood ? [stood.unread] : handed ? handedNotes(stood.reading, commit!) : standingNotes(stood.reading, commit!)),
   ];
-  const stands = handed || stood === undefined || 'unread' in stood ? [] : stood.stands;
+  const placed = handed || stood === undefined || 'unread' in stood ? [] : stood.stands;
   const recorded = { at, ...(commit === undefined ? {} : { commit }), ...(standing.length === 0 ? {} : { standing }) };
   if (!handed && reading?.widened !== undefined) {
     return said({ ...recorded, ground: { kind: 'no-diff', from: reading.from! } });
@@ -299,7 +299,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           ? await diffSince(request.since ?? base, [], undefined, { cwd: here, unified: 0 })
           : await diffToTree(commit!, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env });
       if (diff === undefined) return undefined;
-      const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(stands, diff, snapshot, here);
+      const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, { here, commit: commit!, kept: keptTexts(request.root) });
       return { diff, groups, ...(snapshot === undefined ? {} : { markdown: await markdownOnly(here, commit!, snapshot, groups[0]!.changed) }) };
     } finally {
       snapshot?.close();
@@ -307,14 +307,15 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   })();
   if (changes === undefined) return said({ ...recorded, ground: { kind: 'no-diff', from: base } });
   const { diff, groups } = changes;
+  const stands = groups.flatMap(({ stand }) => stand ?? []);
 
   // Each group's install is read from the commit it last ran at, through the
-  // install its runs kept, keyed by that commit (`undefined` for the journal's).
+  // install its runs kept, keyed by the stand (`undefined` for the journal's).
   // A comparison that could not be made runs that group whole; a kept text this
   // checkout cannot read is read whole, with one note per commit.
-  const installs = new Map<string | undefined, InstallDiff | undefined>();
+  const installs = new Map<Stand | undefined, InstallDiff | undefined>();
   const unkept = new Set<string>();
-  const ranOver = new Set<string | undefined>();
+  const ranOver = new Set<Stand | undefined>();
   if (handed) installs.set(undefined, await installDiffOfPatch(diff, here));
   else {
     const read = groups.filter((group) => group.diff !== undefined);
@@ -328,7 +329,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       const note = missing
         ? `the suite ran over a ${ran.missing} that ${at} does not hold, and that text is not kept here, so the install is compared from ${at}`
         : undefined;
-      if (!missing && ran !== point) ranOver.add(stand?.commit);
+      if (!missing && ran !== point) ranOver.add(stand);
       // A manifest the run kept is compared whether or not the tree still
       // differs from the commit there: one undone since moved for these tests.
       const kept = missing || ran === point ? [] : Object.keys(installed!);
@@ -336,7 +337,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     }));
     for (const { note } of asked) if (note !== undefined) unkept.add(note);
     const answers = await installDiffs(asked, here);
-    read.forEach(({ stand }, index) => installs.set(stand?.commit, answers[index]));
+    read.forEach(({ stand }, index) => installs.set(stand, answers[index]));
   }
   const manifests = [...installs.values()].flatMap((installed) => compared(installed)?.manifests ?? []);
   // Read the index for a Markdown question or a stand still open to narrowing.
@@ -356,7 +357,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // Exact install reach requires a graph read for this checkout.
   const currentGraph = stale === undefined ? relations : undefined;
   const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(currentGraph, installed)] as const));
-  const beyondFiles = (group: Group) => beyond.get(group.stand?.commit)?.files ?? [];
+  const beyondFiles = (group: Group) => beyond.get(group.stand)?.files ?? [];
   // What the suite rests on before reach, moved by a group's own diff or install, runs that group whole.
   const { declared } = await namedSuite(here, request.suite);
   const suite = declared?.name;
@@ -381,14 +382,14 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const moved = [...new Set(groups.flatMap((group) => [...group.changed, ...beyondFiles(group)]))];
   // What the install changed whole is named whichever way the answer goes: a test it entered was entered by no line.
   const install = installReached(installs, beyond, (stand) =>
-    handed ? 'before the patch' : `${ranOver.has(stand) ? 'the install recorded ' : ''}at ${(stand ?? commit)?.slice(0, 12) ?? base}`,
+    handed ? 'before the patch' : `${ranOver.has(stand) ? 'the install recorded ' : ''}at ${(stand?.commit ?? commit)?.slice(0, 12) ?? base}`,
   );
   const whole = suiteHit(groups, hits);
   const hitNotes = whole !== undefined || markdown !== undefined ? [] : groups.flatMap((group) => {
     const hit = hits.get(group);
     return hit === undefined ? [] : [hitNote(group, hit, commit)];
   });
-  const notes = [...(recorded.standing ?? []), ...unkept, ...hitNotes];
+  const notes = [...(recorded.standing ?? []), ...unkept, ...groups.flatMap(unknownNote), ...hitNotes];
   const rested = { ...recorded, ...(notes.length === 0 ? {} : { standing: notes }), ...(resting.length === 0 ? {} : { resting }), ...(install === undefined ? {} : { install }) };
   if (whole?.kind === 'before' && markdown === undefined) {
     return said(withEdits({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, moved));
@@ -405,12 +406,12 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const standDiff = (group: Group, installed: readonly string[]) =>
     withWholeFiles(standChange(diff, group.diff!, group.stand!.changed), installed);
   const ask = async (question: StandQuestion) => {
-    const group = groups.find((one) => one.stand?.commit === question.at)!;
+    const group = groups.find((one) => one.stand === question.at)!;
     const hit = hits.get(group);
     if (hit !== undefined && group.stand !== undefined) return everyTest(group.stand.tests, hit);
     const files = beyondFiles(group);
     const answer = question.read === 'stand'
-      ? await recordAgainst(here, standDiff(group, files), options)
+      ? await recordAgainst(here, standDiff(group, files), group.stand?.texts === undefined ? options : { ...options, undone: false })
       : await recordAgainst(
           here,
           withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]),
