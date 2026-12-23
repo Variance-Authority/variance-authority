@@ -67,13 +67,13 @@ matcher Vite uses:
 | 542 repositories, 569 calls with a relative pattern | |
 | --- | --- |
 | Files a pattern matches and the index lacks | 0 |
-| Calls given exactly the files they match | 510 |
+| Calls given exactly the files they match | 512 |
 | Files too many per call, median | 0 |
-| Files too many per call, 90th and 95th percentile | 1 and 3 |
+| Files too many per call, 90th and 95th percentile | 0 and 2 |
 | Files too many, worst call | 10,582 |
 
 The worst call is `./content/**/app.{tsx,jsx}` over a tree of examples. Without
-it, all calls together match 24,723 files and are given 25,716, 4% more.
+it, all calls together match 24,870 files and are given 25,716, 3% more.
 
 The same search returned 165 more calls, of 734 in all, that write no relative
 pattern: 99 from the project root, 48 through an alias spelled with `@`, `~` or
