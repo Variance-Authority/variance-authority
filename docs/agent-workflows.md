@@ -6,7 +6,7 @@ find who imports a name before you record a test or configure visual review.
 ## Check the CLI installation
 
 Use Node.js 22.15 or newer on a [supported scanner platform](native-code.md#platforms-and-architectures), or build the scanner addon locally. From the root of your project, install the
-[CLI](../packages/cli/README.md#install) and list the questions it supports.
+[CLI](cli-reference.md#install) and list the questions it supports.
 
 ```bash
 npm install --save-dev @variance-authority/cli

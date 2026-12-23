@@ -70,6 +70,6 @@ for Nx tasks; `variance job` records any command on your own CI or machine,
 wherever `strace` runs. It does not
 restore a skipped job's outputs or order jobs, so those still need a build tool.
 
-[`job` in the CLI reference](../packages/cli/README.md#job-record-what-a-build-read)
+[`job` in the CLI reference](cli-reference.md#job-record-what-a-build-read)
 covers the suite config, recording from a Mac through Docker, and
 `--complete-on`.

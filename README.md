@@ -40,7 +40,7 @@ with the test runner and CI you already have.
 | 🧬 **[Test strength](docs/own-fewer-tests.md#turn-a-reported-bug-into-a-regression-test)** | Break JavaScript or TypeScript code on purpose under Vitest or Jest, and see which breaks no test noticed |
 | ✂️ **[Leaner suites](docs/path-lean-suite.md)** | Find tests that repeat what other tests already cover |
 | ⚖️ **[Balanced CI shards](docs/sharding.md)** | Split the suite by recorded time instead of file count |
-| 🚨 **[Red build diagnosis](packages/cli/README.md#culprit-why-a-run-on-a-branch-went-red)** | Tell a breaking commit from a flaky test, test order or the environment |
+| 🚨 **[Red build diagnosis](docs/cli-reference.md#culprit-why-a-run-on-a-branch-went-red)** | Tell a breaking commit from a flaky test, test order or the environment |
 | 👁️ **[Visual review](docs/path-visual-review.md)** | Compare a screen before and after, down to the component that changed |
 | 🧱 **[Package boundaries](docs/boundaries.md)** | See the layers your packages form, and fail CI when an import breaks a rule you wrote |
 | 📦 **[Public API checks](docs/how-to-check-public-api.md)** | See what a change adds to or removes from a package's exports |

@@ -13,7 +13,7 @@ that component too; React is not a requirement for the rest of the reading.
 [Test selection](selecting.md) asks the same [execution record](execution-record.md)
 which tests reached a set of changed lines.
 
-[`variance distill`](../packages/cli#distill-find-a-smaller-test-boundary) brings
+[`variance distill`](cli-reference.md#distill-find-a-smaller-test-boundary) brings
 together three kinds of evidence about the same test:
 
 - **Which files loaded.** [Sense](../packages/sense) records the modules whose
@@ -441,7 +441,7 @@ cases used.
 | --- | --- | --- |
 | CLI | the run recorded in this checkout, or a record you name | `variance distill [--file <path> [--test <name>] \| --test <name> \| --from <dir>] [--suite <name> \| --execution <path>]` |
 | [MCP](agent-questions.md#distill-one-test) | a producer already supplies Eyes and Sense evidence to a connection | `variance_distill {"test":"<id>"}` |
-| [`variance-authority` skill](../packages/cli#ask-the-agent-answers-without-an-agent-protocol) | an agent must turn opportunities into a smaller verified test | install the skill shipped by `@variance-authority/cli` |
+| [`variance-authority` skill](cli-reference.md#ask-the-agent-answers-without-an-agent-protocol) | an agent must turn opportunities into a smaller verified test | install the skill shipped by `@variance-authority/cli` |
 
 The CLI and MCP tool call the same analyzer and text formatter. `--format json`
 exposes the analyzer result for another deterministic consumer. The skill adds

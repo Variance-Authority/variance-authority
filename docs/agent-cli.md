@@ -19,7 +19,7 @@ npm exec -- variance ask
 
 The listing names each question, the arguments it takes, and what it answers.
 It reads no configuration, so it is available before a run exists. For commands
-outside `ask`, see the [CLI reference](../packages/cli/README.md#commands).
+outside `ask`, see the [CLI reference](cli-reference.md#commands).
 
 ## Start with the code: no run needed
 
@@ -198,7 +198,7 @@ which case those are read and merged — the same selection `variance report`
 takes, for the same sharded runs. When the configured report is not on disk,
 `ask` answers from the report CI published for your branch or mainline, and
 the answer opens with the line and commit it read; the CLI's page says
-[which record that is](../packages/cli/README.md#a-checkout-with-no-run-of-its-own).
+[which record that is](cli-reference.md#a-checkout-with-no-run-of-its-own).
 
 ### Check the run against what you meant to change
 
@@ -625,4 +625,4 @@ An MCP connection serves the same report questions as `variance_*` tools, and
 additionally serves domains kept by the integration that produced them, which is
 the one thing a report file cannot answer: [question retained evidence over
 MCP](agent-mcp.md). The command contracts are in the
-[`@variance-authority/cli` package reference](../packages/cli/README.md).
+[CLI reference](cli-reference.md).

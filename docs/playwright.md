@@ -90,7 +90,7 @@ says which requests are listed.
 
 `variance covering --file src/cart.ts --line 40` names the Playwright tests
 whose pages ran line 40.
-[Covering](../packages/cli/README.md#covering-which-tests-covered-this-line)
+[Covering](cli-reference.md#covering-which-tests-covered-this-line)
 lists every way to ask.
 
 ### Visual review

@@ -79,5 +79,5 @@ says what else counts.
 
 - [The pytest reference](python-reference.md): how CPython reports the lines, and what the command writes.
 - [When a left-out pytest test could still have failed](python-reference.md#when-a-left-out-test-could-still-have-failed), and what `before` closes.
-- [The `select` command](../packages/cli/README.md#select-what-your-own-runner-may-skip): every format and what stderr says.
+- [The `select` command](cli-reference.md#select-what-your-own-runner-may-skip): every format and what stderr says.
 - [Supported frameworks](supported-frameworks.md) puts pytest beside every other runner.
