@@ -20,7 +20,6 @@
 
 import { idPrefix } from './cases.js';
 import type { CoverageTest } from './coverage.js';
-import { projectPath } from './instrumented-modules.js';
 
 /** The files a record holds a row of, and the cases it names. */
 export interface HeldTests {
@@ -34,6 +33,13 @@ export interface ConfiguredProject {
   readonly name: string;
   /** Whether it has tests in the file, called as the run calls it. */
   readonly takes: (file: string) => boolean;
+}
+
+/** The projects a runner holds as a run ends, each asked by the path the record gives a file. */
+export interface RunnerProjects {
+  readonly kept: readonly ConfiguredProject[];
+  /** Whether a filter may have dropped others, which the runner no longer names. */
+  readonly filtered: boolean;
 }
 
 /** A test file a run finished, and the project that ran it; empty for one without a name. */
@@ -59,31 +65,25 @@ export function projectsLeftOut(
   return leftOut;
 }
 
-/** {@link projectsLeftOut} of a run that gave its files by absolute path, by the path the record under `root` gives them. */
-export function recordedLeftOut(
-  root: string,
-  configured: readonly ConfiguredProject[],
-  ran: readonly RanFile[],
-): ReadonlyMap<string, readonly string[]> {
-  return new Map([...projectsLeftOut(configured, ran)].map(([file, names]) => [projectPath(root, file), names]));
-}
-
 /** The project that ran the case `id` of `file`, read back from its {@link idPrefix}; empty for one without a name. */
 function projectOf(id: string, file: string): string {
   return id.startsWith(idPrefix(file, undefined)) ? '' : id.slice(1, id.indexOf(`| ${file} > `));
 }
 
 /**
- * The projects a record's cases name, each taking the files it has a case in:
- * what is known of a project the runner dropped before it said which it had.
+ * The projects known of a run whose runner dropped some before it said which it
+ * had: those it `kept`, and each other one the record's `cases` name, taking
+ * the files it has a case in. A project gone from the configuration reads the
+ * same as a dropped one, until a run that drops none.
  */
-export function projectsHeld(root: string, cases: HeldTests['cases']): readonly ConfiguredProject[] {
+export function withHeldProjects(kept: readonly ConfiguredProject[], cases: HeldTests['cases']): readonly ConfiguredProject[] {
+  const names = new Set(kept.map(({ name }) => name));
   const held = new Map<string, Set<string>>();
   for (const { id, file } of cases) {
     const name = projectOf(id, file);
-    held.set(name, (held.get(name) ?? new Set()).add(file));
+    if (!names.has(name)) held.set(name, (held.get(name) ?? new Set()).add(file));
   }
-  return [...held].map(([name, files]) => ({ name, takes: (file) => files.has(projectPath(root, file)) }));
+  return [...kept, ...[...held].map(([name, files]) => ({ name, takes: (file: string) => files.has(file) }))];
 }
 
 function projectsOf(ran: readonly RanFile[]): ReadonlyMap<string, ReadonlySet<string>> {

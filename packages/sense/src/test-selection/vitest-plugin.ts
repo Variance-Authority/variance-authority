@@ -215,18 +215,15 @@ export function selectionPlugin(
       seedInBanner(context.vitest);
       // Here and not in the reporter, which a command-line `--reporter` drops.
       const { vitest } = context;
-      run.projects = async (held) => {
+      run.projects = async () => ({
         // The files it runs, which its patterns alone do not say: one that only checks types runs none.
-        const kept = await Promise.all(vitest.projects.map(async (project) => {
-          const files = new Set((await project.globTestFiles()).testFiles);
+        kept: await Promise.all(vitest.projects.map(async (project) => {
+          const files = new Set((await project.globTestFiles()).testFiles.map((file) => projectPath(root, file)));
           return { name: project.name, takes: (file: string) => files.has(file) };
-        }));
-        if (vitest.config.project.length === 0) return kept;
-        // Vitest forgets a project `--project` dropped, so the record names it.
-        // One gone from the configuration reads the same until a run without a filter.
-        const names = new Set(kept.map(({ name }) => name));
-        return [...kept, ...held().filter(({ name }) => !names.has(name))];
-      };
+        })),
+        // Vitest forgets a project `--project` dropped.
+        filtered: vitest.config.project.length > 0,
+      });
       // At the start and not at `configResolved`, which a project `--project`
       // left out still reaches: a project none of whose files run reads nothing.
       // What it refuses is what the fold reads, the root's entries with its own:
