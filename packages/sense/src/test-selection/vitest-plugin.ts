@@ -19,7 +19,7 @@ import { refuseUnreadable } from './precondition-entries.js';
 import { removeSeamModules, writeSeamModule, type SelectionRun } from './selection-run.js';
 import { handedTexts, namesItsMap } from './source-lines.js';
 import { type UnmappedNotes, type UnmappedStep, refuseTransformsAfter, unmappedSteps, watchUnmapped } from './unmapped-transforms.js';
-import { filtersProjects, vitestProjects, type FilteredRun, type ProjectConfig } from './vitest-projects.js';
+import { filtersProjects, resolvedProjects, writtenProjects, type FilteredRun, type ProjectConfig } from './vitest-projects.js';
 import { readCommandLine, seedInBanner, type BannerContext } from './vitest-sequencer.js';
 
 /**
@@ -168,7 +168,7 @@ export function selectionPlugin(
     async config(config) {
       // Vitest 4 drops a project `--project` left out before it resolves, so what
       // is written is all it says. No name is no answer yet: Vitest may derive one.
-      run.projects.push(() => vitestProjects(config as ProjectConfig, root).filter(({ name }) => name !== ''));
+      run.projects.push(() => writtenProjects(config as ProjectConfig, root));
       // Vite awaits this hook before the banner prints or a sequencer is
       // made, and both ask whether files are shuffled.
       const reading = readCommandLine(config.test?.sequence?.sequencer);
@@ -196,7 +196,7 @@ export function selectionPlugin(
     },
     configResolved: (config) => {
       resolved = config;
-      run.projects.push(() => vitestProjects(config as ProjectConfig, root));
+      run.projects.push(resolvedProjects(config as ProjectConfig, root));
     },
     // Vitest 3.1 and on, before any reporter starts: a command-line
     // `--reporter` leaves plugins in place, so the banner still names the seed.
