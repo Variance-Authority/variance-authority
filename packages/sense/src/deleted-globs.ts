@@ -20,7 +20,9 @@ export async function withDeletedMatches(
   deleted: readonly string[],
 ): Promise<readonly FileRecord[]> {
   if (deleted.length === 0) return records;
-  const found = (await native()?.globImporters(index, [...deleted])) ?? [];
+  const found = await native()?.globImporters(index, [...deleted]);
+  // The records came from this index, so no answer is a fault and not an absence of patterns: read as none, it would skip a test.
+  if (found == null) throw new Error(`the source index at ${index} could not be asked which globs match the deleted files`);
   if (found.length === 0) return records;
   const byFile = new Map<string, GlobImport[]>();
   for (const edge of found) byFile.set(edge.file, [...(byFile.get(edge.file) ?? []), edge]);

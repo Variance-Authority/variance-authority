@@ -62,10 +62,11 @@ async function observe(
         // Narrowing reads HEAD's edges: an index left at an older commit may lack the import where the two sides meet.
         const stale = await indexUpToCheckout(here, undefined, !asked.noGit);
         if (stale !== undefined) return { kind: 'failed', why: stale };
-        const relations = await relationsFor(here, ['.'], [], [], asked.noGit);
-        const side = (end: string, again?: Again) => reachOf(git, read, { ...asked, at: full.reading.at, relations, recorded: full.whole }, record, fork, end, again);
         const again = await changedAgain(here, fork, mainline);
         if (typeof again === 'string') return { kind: 'failed', why: again };
+        // HEAD holds both sides, so what it lost since the fork is what either deleted; a file the mainline landed and took back is in `again` alone.
+        const relations = await relationsFor(here, ['.'], [], [], asked.noGit, [...changedBetween(git, fork, 'HEAD'), ...again.files]);
+        const side = (end: string, again?: Again) => reachOf(git, read, { ...asked, at: full.reading.at, relations, recorded: full.whole }, record, fork, end, again);
         return { kind: 'sides', pull: await side(tested), main: await side(mainline, again) };
       } catch (error) {
         return { kind: 'failed', why: `the record could not read a side of the merge (${error instanceof Error ? error.message : String(error)})` };
@@ -102,6 +103,11 @@ function mergeOf(git: Git, asked: TestedRequest): MergeAnswer {
   } catch {
     return { is: 'unknown', why: `git could not read the merge of ${asked.ranAt} onto ${asked.since}` };
   }
+}
+
+/** The files `from` and `to` hold differently, a rename as the path it left and the path it took. */
+function changedBetween(git: Git, from: string, to: string): readonly string[] {
+  return git('diff', '--name-only', '-z', '--no-renames', from, to).split('\0').filter(Boolean);
 }
 
 /** Files the mainline changed in more than one commit past the fork, and the commits that changed them. */
@@ -144,7 +150,7 @@ async function reachOf(
 ): Promise<SideAnswer> {
   const { readByInstall } = await import('@variance-authority/sense/mainline');
   const { standDiff, withoutFiles } = await import('@variance-authority/sense/stands');
-  const names = (from: string, to: string) => git('diff', '--name-only', '-z', '--no-renames', from, to).split('\0').filter(Boolean);
+  const names = (from: string, to: string) => changedBetween(git, from, to);
   const own = new Set([...names(fork, end), ...(again?.files ?? [])]);
   const ownCode = [...own].filter((file) => !readByInstall(file));
   const walk = (files: Parameters<typeof affectedBy>[1]) => affectedBy(asked.relations, files, { through: RUNTIME_EDGES }).files;

@@ -11,7 +11,7 @@
 //! that directory's files are matched, and the importer's own path, which may
 //! hold `[slug]` or `(group)`, is never read as a glob.
 
-// compass: variance-authority.reach.source-index
+// compass: variance-authority.reach.source-scan
 
 use std::collections::BTreeSet;
 
