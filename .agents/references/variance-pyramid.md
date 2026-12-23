@@ -206,6 +206,8 @@ process, so a whole recording of the test holds none of it. The
 [started programs plan](../../tools/tla-test-plans/started-programs.json) asks
 which of them the declarations of the current tree read. It rejects one
 declaration standing for every program, a run in part erasing what a whole run
-started, and a declaration still trusted after its removal. Its
+started, and a declaration still trusted after its removal. A runner that cannot
+watch what its tests start leaves such a test out and says so. Reading that as
+a test that started nothing is rejected too. Its
 [replay](../../packages/cli/src/commands/started-programs.tla.integration.test.ts)
 records tests that start real programs, and asks the selector about each change.

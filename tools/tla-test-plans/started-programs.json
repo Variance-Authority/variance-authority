@@ -11,12 +11,13 @@
   "checks": [
     {
       "name": "a skip needs every started program read",
-      "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS NoMissedFailure Export"],
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS NoMissedFailure UnwatchableOnlyWhereItCannotBe Export"],
       "cases": { "file": "packages/cli/src/commands/__fixtures__/started-programs.cases.json", "count": 11 }
     },
     { "name": "follow-nothing-say-nothing", "config": ["CONSTANT Policy = \"follow-nothing-say-nothing\""], "violates": "Grounded" },
     { "name": "any-declaration", "config": ["CONSTANT Policy = \"any-declaration\""], "violates": "Grounded" },
     { "name": "absent-is-empty", "config": ["CONSTANT Policy = \"absent-is-empty\""], "violates": "Grounded" },
+    { "name": "cannot-is-empty", "config": ["CONSTANT Policy = \"cannot-is-empty\""], "violates": "Grounded" },
     { "name": "last-run-wins", "config": ["CONSTANT Policy = \"last-run-wins\""], "violates": "Grounded" },
     { "name": "stored-discharge", "config": ["CONSTANT Policy = \"stored-discharge\""], "violates": "Grounded" },
     { "name": "run-every-starter", "config": ["CONSTANT Policy = \"run-every-starter\""], "violates": "Accounted" },

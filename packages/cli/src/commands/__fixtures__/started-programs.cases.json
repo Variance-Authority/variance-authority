@@ -7,7 +7,7 @@
           "started": [
             "cli"
           ],
-          "watched": false,
+          "watch": "not watched",
           "whole": true
         }
       ],
@@ -29,12 +29,12 @@
           "started": [
             "cli"
           ],
-          "watched": true,
+          "watch": "watched",
           "whole": true
         },
         {
           "started": [],
-          "watched": true,
+          "watch": "watched",
           "whole": false
         }
       ],
@@ -58,7 +58,7 @@
           "started": [
             "cli"
           ],
-          "watched": true,
+          "watch": "watched",
           "whole": true
         }
       ],
@@ -84,7 +84,7 @@
           "started": [
             "cli"
           ],
-          "watched": true,
+          "watch": "watched",
           "whole": true
         }
       ],
@@ -110,7 +110,7 @@
           "started": [
             "cli"
           ],
-          "watched": true,
+          "watch": "watched",
           "whole": true
         }
       ],
@@ -135,7 +135,7 @@
             "cli",
             "inline"
           ],
-          "watched": true,
+          "watch": "watched",
           "whole": true
         }
       ],
@@ -163,7 +163,7 @@
           "started": [
             "cli"
           ],
-          "watched": true,
+          "watch": "watched",
           "whole": true
         }
       ],
@@ -189,7 +189,7 @@
           "started": [
             "cli"
           ],
-          "watched": true,
+          "watch": "watched",
           "whole": true
         }
       ],
@@ -213,7 +213,7 @@
           "started": [
             "inline"
           ],
-          "watched": true,
+          "watch": "watched",
           "whole": true
         }
       ],
@@ -237,7 +237,7 @@
       "history": [
         {
           "started": [],
-          "watched": true,
+          "watch": "watched",
           "whole": true
         }
       ],
@@ -260,7 +260,7 @@
             "cli",
             "worker"
           ],
-          "watched": true,
+          "watch": "watched",
           "whole": true
         }
       ],
