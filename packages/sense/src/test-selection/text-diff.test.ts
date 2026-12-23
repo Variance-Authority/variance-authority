@@ -26,7 +26,7 @@ describe('the change from a text a run read to the text the tree holds', () => {
     expect(rebasedChange('a.ts', TREE, TREE, [])).toEqual({ ranges: [], hunks: [] });
   });
 
-  it.each(['a\tb.ts', 'a\nb.ts', 'a"b.ts', 'a\\b.ts', 'é\t.ts', 'a b.ts'])('names %j as the readers of a diff read it', (file) => {
+  it.each(['a\tb.ts', 'a\nb.ts', 'a"b.ts', 'a\\b.ts', 'é\t.ts', 'a😀\tb.ts', 'a b.ts'])('names %j as the readers of a diff read it', (file) => {
     const [change] = textChanges([{ file, ran: 'one\ntwo\n', tree: TREE }]);
 
     expect([...changedLines(change!).keys()]).toEqual([file]);

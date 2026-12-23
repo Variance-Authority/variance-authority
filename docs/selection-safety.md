@@ -324,7 +324,9 @@ trace a record or a file graph can read:
   test last ran at the commit the record names. Once another run lands at a
   later commit, the test that ran over the edit is selected. An undone edit to
   a file the record holds no text of, such as a JSON file the code imports,
-  selects nothing in either case.
+  selects nothing in either case. Nor does one made over a run that did not
+  record which edits it ran over, such as one merged from shards that ran over
+  different edits.
 - **A branch no run has taken.** A changed line no test executed charges no
   test. That is correct for selection — no test exercised it — and it is a
   coverage gap, which [the record also shows](selecting.md#a-branch-no-run-has-taken).
