@@ -99,6 +99,8 @@ interface Recording {
   readonly entered?: readonly string[];
   /** Whether it keeps how each test ended. */
   readonly ends?: boolean;
+  /** The files it names no text for. */
+  readonly textless?: readonly string[];
 }
 
 /** The texts in place of the committed ones of the files it names. */
@@ -135,7 +137,7 @@ export function recordingOf(root: string, suite?: string): string {
 }
 
 /** Records the four tests over the texts the checkout at `root` holds now. */
-export async function record(root: string, { suite, commit = git(root, ['rev-parse', 'HEAD']), entered, ends = true }: Recording = {}): Promise<void> {
+export async function record(root: string, { suite, commit = git(root, ['rev-parse', 'HEAD']), entered, ends = true, textless = [] }: Recording = {}): Promise<void> {
   const modules = Object.entries(MODULES).map(([file, blocks]) => ({
     file,
     blocks: entered === undefined || entered.includes(file) ? blocks : blocks.map((block) => ({ ...block, crossings: [] })),
@@ -151,7 +153,7 @@ export async function record(root: string, { suite, commit = git(root, ['rev-par
     modules: modules.map(({ file, blocks }) => ({
       file,
       sourceDigest: digestString(readFileSync(join(root, file), 'utf8')),
-      instrumented: true,
+      instrumented: !textless.includes(file),
       blocks: blocks.map(({ crossings, ...block }, ordinal) => ({
         ...block, ordinal, digest: `block:${file}:${ordinal}`, testFiles: crossings.map(({ test }) => TESTS[test]?.file ?? ''),
       })),

@@ -325,6 +325,17 @@ describe('variance ask uses beside a recording', () => {
     });
   });
 
+  it('marks no line of a file whose recording names no text for it, and closes with that file', async () => {
+    const root = await used();
+    await record(root, { textless: ['src/page.ts'] });
+
+    const answered = await run(['ask', 'uses', '--name', 'format']);
+
+    expect(rowOf(answered.out, 'src/page.ts')).toBe('src/page.ts:1; used on lines 3, 7');
+    expect(rowOf(answered.out, 'src/menu.ts')).toContain('line 3 is a hole');
+    expect(answered.out).toMatch(/\nNot every use line was looked up: .*names no text for src\/page\.ts/u);
+  });
+
   it('says once that there is no recording, and marks no line', async () => {
     await used();
 
