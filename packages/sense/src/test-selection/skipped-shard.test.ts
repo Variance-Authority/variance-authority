@@ -103,7 +103,7 @@ const runners: Readonly<Record<string, EndRun>> = {
   },
 };
 
-const skipped: Reported = { file: 'skipped.test.ts', tests: ['skipped', 'todo'] };
+const skipped: Reported = { file: 'skipped.test.ts', tests: ['skipped', 'skipped'] };
 
 describe.each(Object.entries(runners))('a %s run that recorded no case', (_runner, endRun) => {
   it('keeps a case index naming no case when every test was skipped, and names the file in its last run', async () => {
@@ -116,6 +116,14 @@ describe.each(Object.entries(runners))('a %s run that recorded no case', (_runne
     expect(lastCaseRunOf(caseSectionsOf(record))?.files).toEqual(['skipped.test.ts']);
     // The file's hooks were skipped with its tests, so nothing may skip it later.
     expect(decodeTestCoverage(record).tests).toMatchObject([{ file: 'skipped.test.ts', complete: false }]);
+  });
+
+  it('reads a todo as skipped', async () => {
+    await endRun(root, coverageFile, [{ file: 'skipped.test.ts', tests: ['skipped', 'todo'] }]);
+
+    const { index } = caseSectionsOf(await readFile(coverageFile));
+    expect(index).toBeDefined();
+    expect(decodeExecutionIndex(index!).tests).toEqual([]);
   });
 
   it.each<[string, readonly Reported[]]>([

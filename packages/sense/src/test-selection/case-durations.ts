@@ -235,8 +235,8 @@ export function isSkip(state: string | undefined): boolean {
 /**
  * Whether the run's files finished and every test in them was skipped, so the
  * run is known to have no case. A file is `complete` here as its runner
- * announced it, whether or not it left a journal: a runner skips a file's
- * hooks with its tests, so such a file never leaves one.
+ * announced it, whether or not it left a journal: a runner usually skips a
+ * file's hooks with its tests, and then the file leaves none.
  */
 export function everyTestSkipped(files: readonly (FinishedFile & { readonly complete: boolean })[]): boolean {
   return files.length > 0
