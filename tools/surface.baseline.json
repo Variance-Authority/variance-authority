@@ -4147,6 +4147,7 @@
         "TestSelectionRule": "interface",
         "TestSelectionRuleOptions": "interface",
         "afterHook": "function",
+        "answerStarted": "function",
         "claimPageSource": "function",
         "closeStage": "function",
         "createSubjectRecorder": "function",
@@ -4167,8 +4168,10 @@
         "recordExecution": "function",
         "stageExecution": "function",
         "stagingDirectory": "function",
+        "startedByPath": "function",
         "testSelectionProbes": "function",
-        "testSelectionRule": "function"
+        "testSelectionRule": "function",
+        "watchStarted": "function"
       },
       "./journey": {
         "JOURNEY_COOKIE": "const",

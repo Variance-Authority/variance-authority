@@ -9,7 +9,7 @@
  */
 
 import { mkdirSync, rmSync } from 'node:fs';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, readdir, rename, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { append } from '@variance-authority/core/append';
@@ -22,6 +22,7 @@ import { limitAcross } from './execution-set-columns.js';
 import { linesAcross } from './reached-lines.js';
 import { isMissing } from './instrumented-modules.js';
 import { joinObservations, type ObservedCase, type ObservedSubject, type ObservedTry } from './observed.js';
+import { removeRunDirectory } from './started-run.js';
 
 /**
  * Where a process that is one of several puts what it recorded.
@@ -194,5 +195,5 @@ function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase
 /** Stop staging and take the directory back down. */
 export async function closeStage(directory: string): Promise<void> {
   delete process.env[STAGE_VARIABLE];
-  await rm(directory, { recursive: true, force: true });
+  await removeRunDirectory(directory);
 }

@@ -112,8 +112,8 @@ export interface CoverageTest {
    */
   readonly lane?: number;
   /**
-   * The Node programs the file's run started, whose own loads this record does
-   * not hold. Absent when nobody watched, which is not the same as none.
+   * The Node programs the file's process started, whose own loads this record
+   * does not hold. Absent when nobody watched, which is not the same as none.
    */
   readonly startedPrograms?: StartedPrograms;
 }

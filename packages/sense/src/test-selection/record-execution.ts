@@ -35,6 +35,8 @@ import { coverageModule } from './coverage-rows.js';
 import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
+import { withStarted } from './started-run.js';
+import type { StartedProgram } from './started-programs.js';
 import type { RunCoverage } from './format.js';
 import type { CoveragePrecondition, CoverageTest } from './coverage.js';
 
@@ -106,6 +108,8 @@ export interface RecordExecutionOptions {
    * TODO: Storybook's recorder does not say them yet.
    */
   readonly workers?: number;
+  /** What the process of each file started, by the file's path (`startedByPath`). A file with no entry is one nobody watched. */
+  readonly started?: ReadonlyMap<string, readonly StartedProgram[]>;
 }
 
 /** What a run learned, or why it learned nothing. */
@@ -234,7 +238,7 @@ export async function recordExecution(
     await Promise.all((options.preconditions ?? []).map((file) => preconditionOf(root, file)))
   ).filter((precondition): precondition is CoveragePrecondition => precondition !== undefined);
 
-  const tests: readonly CoverageTest[] = subjects
+  const tests: readonly CoverageTest[] = withStarted(subjects
     .map((subject): CoverageTest => {
       // A module no store holds a record of is dropped: its ordinals name regions nobody
       // can point at. The subject did enter it, so its row is incomplete: a complete one
@@ -266,7 +270,7 @@ export async function recordExecution(
         ...(subject.lane === undefined ? {} : { lane: subject.lane }),
       };
     })
-    .sort((left, right) => codeUnitOrder(left.file, right.file));
+    .sort((left, right) => codeUnitOrder(left.file, right.file)), options.started ?? new Map());
 
   const commit = options.commit ?? (await commitOf(root));
   const current: RunCoverage = {

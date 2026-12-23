@@ -93,6 +93,8 @@ export {
   stagingDirectory,
   type StagedExecution,
 } from './stage.js';
+export { answerStarted, watchStarted } from './started-attempts.js';
+export { startedByPath } from './started-run.js';
 export { claimPageSource, drainExecution, type EvaluatingPage } from './drain.js';
 // The driver's half of a journey. It opens a socket, so it is here, beside the
 // recorders, and not on the bundle-safe `journey` entry a Worker imports.

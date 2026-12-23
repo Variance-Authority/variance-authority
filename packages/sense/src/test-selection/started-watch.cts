@@ -43,13 +43,14 @@ interface Options {
   readonly shell?: boolean | string | undefined;
 }
 
-/** What was started by the test file one run loads, by what tells two starts apart. */
+/** What one run is told of. */
 interface Watch {
   /** The rule its run gave. */
   readonly programOf: ProgramOf;
+  /** What was started since the watch began, by what tells two starts apart. */
   readonly starts: Map<string, SeenStart>;
-  /** Called after each start once the file was handed over: a hook of the test file may run after the recorder's. */
-  late?: () => void;
+  /** Adds a line to what was handed over, once something was: a hook of the test file may start a program after the recorder's. */
+  add?: (line: Line) => void;
 }
 
 /** What the wrappers write to, and how they come off. */
@@ -136,7 +137,7 @@ function note(from: Starter, read: () => [string, readonly string[], Options]): 
   } catch {
     // Read below as a command that may start Node.
   }
-  for (const { programOf, starts, late } of host[OPEN]?.watches.values() ?? []) {
+  for (const { programOf, starts, add } of host[OPEN]?.watches.values() ?? []) {
     let program: Program | undefined = null;
     try {
       if (command !== undefined) program = startedBy(command, programOf);
@@ -145,8 +146,10 @@ function note(from: Starter, read: () => [string, readonly string[], Options]): 
     }
     if (program === undefined) continue;
     const stack = stackUnder(from);
-    starts.set(JSON.stringify([stack, program]), { stack, program });
-    late?.();
+    const key = JSON.stringify([stack, program]);
+    if (starts.has(key)) continue;
+    starts.set(key, { stack, program });
+    add?.({ stack, program });
   }
 }
 
@@ -206,15 +209,32 @@ function stackUnder(from: Starter): string {
   }
 }
 
-/** What {@link handOver} writes for one run of a test file. */
+/** A line of what a watch writes: a start as it was seen, or the test files an answer is for. */
+type Line = SeenStart | { readonly files: readonly string[] };
+
+/** What one watch wrote, read back. */
 interface Written {
-  readonly file: string;
-  readonly started: readonly SeenStart[];
+  /** The test files answered for, each once for every answer. */
+  readonly files: readonly string[];
+  /** All the watch saw. `during` is the test file that answered next, or last: the one a start with no other caller is laid to. */
+  readonly started: readonly (SeenStart & { readonly during: string })[];
 }
 
-/** What {@link handOver} wrote, read back. */
+/** Read what a watch wrote. A line its process was cut off in writing has no end, and is no answer. */
 function read(written: string): Written {
-  return JSON.parse(written) as Written;
+  const files: string[] = [];
+  const started: (SeenStart & { during: string })[] = [];
+  let laid = 0;
+  for (const text of written.split('\n').slice(0, -1)) {
+    const line = JSON.parse(text) as Line;
+    if ('files' in line) {
+      files.push(...line.files);
+      for (; laid < started.length; laid++) started[laid]!.during = line.files[0]!;
+    } else {
+      started.push({ ...line, during: files.at(-1) ?? '' });
+    }
+  }
+  return { files, started };
 }
 
 /** Where a run's starts are written: beside its run directory, every file of which is read as a journal. */
@@ -223,29 +243,35 @@ function startedDirectory(runDirectory: string): string {
 }
 
 /**
- * Write what `testFile` started, an empty list too: a file nobody watched is the
- * one with none. What it starts after this is added as it happens, until the
- * run's next file is watched or the run was read and its directory removed.
+ * Answer for `testFiles` with all this watch sees, an empty list too: a file nobody
+ * watched is the one with none. What is started after this is added as it happens,
+ * until the run's next file is watched, or the run was read and its directory removed.
  */
-function handOver(runDirectory: string, stamp: string, testFile: string): void {
+function handOver(runDirectory: string, stamp: string, ...testFiles: readonly string[]): void {
   const watch = host[OPEN]?.watches.get(runDirectory);
   if (watch === undefined) return;
-  const directory = startedDirectory(runDirectory);
-  const written = `${directory}/${stamp}.json`;
-  const write = (): void => {
-    const answer: Written = { file: testFile, started: [...watch.starts.values()] };
-    writeFileSync(written, JSON.stringify(answer));
-  };
-  mkdirSync(directory, { recursive: true });
-  write();
-  watch.late = () => {
-    if (existsSync(written)) write();
+  const answer: Line = { files: testFiles };
+  if (watch.add !== undefined) return watch.add(answer);
+  const written = `${startedDirectory(runDirectory)}/${stamp}.jsonl`;
+  mkdirSync(startedDirectory(runDirectory), { recursive: true });
+  appendFileSync(written, linesOf(...watch.starts.values(), answer));
+  watch.add = (line) => {
+    if (existsSync(written)) appendFileSync(written, linesOf(line));
     else end(runDirectory);
   };
 }
 
+function linesOf(...lines: readonly Line[]): string {
+  return lines.map((line) => `${JSON.stringify(line)}\n`).join('');
+}
+
+/** Whether this process watches for the run of `runDirectory`. */
+function watches(runDirectory: string): boolean {
+  return host[OPEN]?.watches.has(runDirectory) ?? false;
+}
+
 // Taken once: a test that replaces one of these must neither answer the watch nor count its calls.
-const { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } = fs;
+const { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync } = fs;
 
 /** How much of a file is read to tell what runs it. */
 const HEAD_BYTES = 2048;
@@ -299,4 +325,4 @@ function textOf(file: string): string {
   }
 }
 
-export = { install, end, handOver, read, startedDirectory };
+export = { install, end, handOver, read, startedDirectory, watches };

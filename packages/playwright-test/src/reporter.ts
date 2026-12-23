@@ -24,6 +24,7 @@ import {
   recordChecks,
   recordExecution,
   stagingDirectory,
+  startedByPath,
   type CheckedAttempt,
   type ChecksScope,
 } from '@variance-authority/sense/journal';
@@ -33,7 +34,7 @@ import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileSelection, keptFiles } from './file-selection.js';
-import { reportedTests, takes } from './playwright-answers.js';
+import { attemptedFiles, reportedTests, takes } from './playwright-answers.js';
 import { settled } from './reached.js';
 import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
 import { fileOf, fileOwner, testCaseOf } from './test-coordinate.js';
@@ -317,7 +318,8 @@ export default class implements Reporter {
       // A run that staged nothing — a grep or a selection that left no case —
       // still replaces the checks, or the run before it would answer for it.
       if (staged.subjects.length === 0) return await recordChecks(where, checks);
-      const tests = reportedTests(this.#root, this.#suite, new Set(staged.attempts), settled);
+      const attempts = new Set(staged.attempts);
+      const tests = reportedTests(this.#root, this.#suite, attempts, settled);
       const record = await recordExecution({
         root: this.#root,
         ...landedRun({ subjects: staged.subjects, declared: staged.declared ?? {} }, tests, this.#config?.projects ?? [], takes),
@@ -332,6 +334,7 @@ export default class implements Reporter {
           ? { cases: staged.cases }
           : {}),
         ...(this.#config === undefined ? {} : { workers: this.#config.workers }),
+        started: await startedByPath(directory, this.#root, attemptedFiles(this.#suite)),
         checks,
       });
       if (!record.recorded) {

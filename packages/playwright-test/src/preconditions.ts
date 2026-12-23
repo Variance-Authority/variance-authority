@@ -98,11 +98,18 @@ let unread: Error | undefined;
 export async function enterDescribes(testInfo: TestInfo): Promise<number> {
   if (unread !== undefined) throw unread;
   try {
-    return (await readDescribes(testInfo as unknown as WorkerTestInfo)).get(testInfo.file) ?? 0;
+    return (await readDescribes(testInfo)).get(testInfo.file) ?? 0;
   } catch (error) {
     unread = error as Error;
     throw unread;
   }
+}
+
+/** The test file the worker loaded to run a test, which may take its tests from others: `testInfo.file` is the one that declares it. */
+export function loadedFile(testInfo: TestInfo): string {
+  const file = (testInfo as unknown as WorkerTestInfo)._requireFile;
+  if (typeof file !== 'string') throw missing('TestInfo._requireFile');
+  return file;
 }
 
 /**
@@ -151,13 +158,13 @@ export function runsForWorker(testInfo: TestInfo): boolean | undefined {
  * Playwright made when it was declared, which the worker's timeout slot holds. No
  * filter has narrowed the tests this tree declares.
  */
-async function readDescribes(worker: WorkerTestInfo): Promise<ReadonlyMap<string, number>> {
+async function readDescribes(testInfo: TestInfo): Promise<ReadonlyMap<string, number>> {
+  const worker = testInfo as unknown as WorkerTestInfo;
   if (typeof worker._currentHookType !== 'function') throw missing('TestInfo._currentHookType()');
   if (worker._timeoutManager?._running?.runnable === undefined) {
     throw missing('TestInfo._timeoutManager._running.runnable');
   }
-  const file = worker._requireFile;
-  if (typeof file !== 'string') throw missing('TestInfo._requireFile');
+  const file = loadedFile(testInfo);
   const known = read.get(file);
   if (known !== undefined) return known;
   let root: LoadedSuite;
