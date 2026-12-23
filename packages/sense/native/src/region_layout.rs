@@ -221,8 +221,8 @@ pub(crate) struct Stop<'a> {
 }
 
 impl Stop<'_> {
-    /// The spans the line charges, but for those of `Open::resumes` and around
-    /// them, which it always does: none when no region with source holds it.
+    /// The spans the line charges but for `Open::resumed`: none when no region
+    /// with source holds it.
     fn spans(&self) -> Option<BTreeSet<i64>> {
         let (narrowest, _) = self.open.around.first()?;
         // Regions of one span over one line are the same lines: all are charged.
@@ -242,10 +242,7 @@ impl Stop<'_> {
     fn charge(&self, charged: &mut Vec<usize>) -> bool {
         charged.extend(&self.open.without_source);
         let Some(mut spans) = self.spans() else { return false };
-        for span in &self.open.resumes {
-            spans.insert(*span);
-            spans.extend(self.open.wider(*span));
-        }
+        spans.extend(&self.open.resumed);
         charged.extend(spans.into_iter().flat_map(|span| self.open.of_span(span)));
         true
     }
@@ -268,16 +265,18 @@ struct Open {
     /// Those with source, narrowest first. Regions that hold one line mostly
     /// nest, so this is the chain from the line outwards, except where two meet.
     around: BTreeSet<(i64, usize)>,
-    /// The spans of `around` that only resumes have, charged on every line with the
-    /// next wider of each: the text before the `await` is the wider region's, and
-    /// the awaited expression is evaluated before it settles.
+    /// The spans of `around` that only resumes have.
     resumes: BTreeSet<i64>,
+    /// What those charge on every line, their own span and the next wider: the text
+    /// before the `await` is the wider region's, and the awaited expression is
+    /// evaluated before it settles.
+    resumed: BTreeSet<i64>,
     /// How many regions of `around` that are no resume each other span has.
     others: HashMap<i64, usize>,
     without_source: BTreeSet<usize>,
     /// How many regions of `around` that were entered each span has, if any.
     entered: HashMap<i64, usize>,
-    /// Those of `entered` that `resumes` charges: its own, and the next wider of each.
+    /// The spans of `resumed` that `entered` names.
     entered_resumed: BTreeSet<i64>,
     entered_without_source: usize,
 }
@@ -319,15 +318,17 @@ impl Open {
         self.settle(span);
     }
 
-    /// Puts `span` in `resumes`, or out of it, by the regions it has now, and in
-    /// `entered_resumed` with the next wider, the one other it is charged with.
+    /// Puts `span` in `resumes`, or out of it, by the regions it has now, and
+    /// decides whether it and the next wider are charged for one.
     fn settle(&mut self, span: i64) {
         let resumes = !self.others.contains_key(&span) && self.of_span(span).next().is_some();
         place(&mut self.resumes, span, resumes);
         for span in [Some(span), self.wider(span)].into_iter().flatten() {
             let narrower = self.around.range(..(span, 0)).next_back().map(|(narrower, _)| *narrower);
-            let charged = self.resumes.contains(&span) || narrower.is_some_and(|narrower| self.resumes.contains(&narrower));
-            place(&mut self.entered_resumed, span, charged && self.entered.contains_key(&span));
+            let resumed = self.of_span(span).next().is_some()
+                && (self.resumes.contains(&span) || narrower.is_some_and(|narrower| self.resumes.contains(&narrower)));
+            place(&mut self.resumed, span, resumed);
+            place(&mut self.entered_resumed, span, resumed && self.entered.contains_key(&span));
         }
     }
 
