@@ -72,12 +72,10 @@ export function matchedThrough(
     if (block.source && !taken.has(block) && !landed.has(block)) listed(between, place(block, block), block);
   }
   const edited: { readonly of: string; readonly lines: HeldLines; readonly row?: ExecutionBlock; readonly block?: ExecutionBlock }[] = [];
-  for (const [row, { lines, moved }] of left) {
+  for (const [row, { lines }] of left) {
     const kept = [row.startLine, row.endLine].every((line) => edit.place({ startLine: line, endLine: line })?.moved === false);
     const block = kept ? between.get(place(row, lines))?.pop() : undefined;
-    // An untouched row that a region stands on exactly is paired above or not at all: here it only keeps that region from an edited one.
-    // Where none does, the edit wrote against its first or last line, and it is read with the edited ones.
-    if (!moved && block !== undefined) continue;
+    // An untouched row is here only when no region stands on its lines: the edit wrote against its first or last one.
     if (block === undefined) edited.push({ of: alike(row), lines, row });
     else pairs.push([row, block]);
   }
