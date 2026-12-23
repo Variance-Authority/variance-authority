@@ -1,5 +1,5 @@
 import { native } from '../addon.js';
-import type { NativeCaseEdit, NativeCaseRunFiles } from '../native-journey.js';
+import type { NativeCaseEdit, NativeCaseRunFiles, NativeCaseRunGiven } from '../native-journey.js';
 import { linesOf, movedLines, type CaseLines } from './case-lines.js';
 import { visitsOf } from './case-visits.js';
 import { decodeSetExecutionIndex, encodeAsSetExecutionIndex, openSetColumns, openSetExecutionIndex, type OpenedSetExecutionIndex } from './execution-set-format.js';
@@ -30,8 +30,6 @@ export interface CaseLayers {
    * before it. Absent when there was no index to take them from.
    */
   readonly before?: Buffer;
-  /** The file of every module `before` holds, in its order. Absent with `before`. */
-  readonly beforeModules?: readonly string[];
   /** The modules of `before` cut at another text than the one they are named at, whose lines nothing could carry onto it. */
   readonly unlined?: readonly string[];
 }
@@ -47,13 +45,13 @@ export interface CaseLayers {
 export function layerCaseIndex(previous: Uint8Array | undefined, fresh: Uint8Array, files: CaseRunFiles, edit?: EditOf): CaseLayers {
   const layer = native()?.layerCaseIndex;
   if (layer === undefined) throw new Error(`the case layering requires the Sense native addon: ${whyAbsent('layerCaseIndex')}`);
-  const { merged, cases, last, announced, before, beforeModules, unlined } = layer(previous, fresh, files, edit === undefined ? undefined : (file) => nativeEdit(edit(file)));
+  const { merged, cases, last, announced, before, unlined } = layer(previous, fresh, files, edit === undefined ? undefined : (file) => nativeEdit(edit(file)));
   return {
     merged,
     cases,
     last,
     announced,
-    ...(before == null ? {} : { before, beforeModules }),
+    ...(before == null ? {} : { before }),
     ...(unlined.length === 0 ? {} : { unlined }),
   };
 }
@@ -116,14 +114,30 @@ export function repinnedCases(
   return { merged, kept: last, laid: fresh };
 }
 
-/** One run laid by {@link layCaseRun}: its layers, and the readings section laid with them; absent when it holds none. */
-export interface CaseRunLaid extends CaseLayers {
+/** The run a lay names last, and the last-run section and the before layer the record held of the runs before it. */
+export interface CaseRunGiven extends Omit<NativeCaseRunGiven, 'texts'> {
+  /** The text the snapshot names each module of the record's index at, by file. */
+  readonly texts?: ReadonlyMap<string, string> | undefined;
+}
+
+/** One run laid by {@link layCaseRun}: the index, and the sections laid with it. */
+export interface CaseRunLaid {
+  readonly merged: Buffer;
+  /** The id of every case `merged` holds, in its order. */
+  readonly cases: readonly string[];
+  /** The cases the run recorded whose files it announced. */
+  readonly announced: readonly string[];
+  /** The last-run section, naming its cases by row of `merged`. */
+  readonly last: Buffer;
+  /** The before layer; absent when the record has none. */
+  readonly before?: Buffer;
+  /** Absent when it holds none. */
   readonly readings?: Buffer;
 }
 
 /**
- * {@link layerCaseIndex} and the readings lay as one native job, run off the
- * JavaScript thread, so a caller that starts it early overlaps it with its own
+ * {@link layerCaseIndex} with the last-run section, the before layer and the
+ * readings laid beside it, as one native job run off the JavaScript thread, so a caller that starts it early overlaps it with its own
  * work. `edits` holds, for each module the run recorded from another text than
  * the index names it at, the edit between the two, `undefined` where one text
  * could not be had, and the error reading it failed with, raised only if the
@@ -135,6 +149,7 @@ export async function layCaseRun(
   previous: Uint8Array | undefined,
   fresh: Uint8Array,
   files: CaseRunFiles,
+  { texts, ...named }: CaseRunGiven,
   edits: ReadonlyMap<string, Edit | undefined | Error>,
   kept: Uint8Array | undefined,
   inputs?: ReadonlyMap<string, string>,
@@ -143,28 +158,8 @@ export async function layCaseRun(
   const lay = native()?.layCaseRun;
   if (lay === undefined) throw new Error(`the case layering requires the Sense native addon: ${whyAbsent('layCaseRun')}`);
   const given = Array.from(edits, ([file, edit]) => edit instanceof Error ? { file, error: edit.message } : { file, edit: nativeEdit(edit) });
-  const { layers, readings } = await lay(previous, fresh, files, given, kept, inputs === undefined ? undefined : [...inputs], attempts);
-  const { merged, cases, last, announced, before, beforeModules, unlined } = layers;
-  return {
-    merged,
-    cases,
-    last,
-    announced,
-    ...(before == null ? {} : { before, beforeModules }),
-    ...(unlined.length === 0 ? {} : { unlined }),
-    ...(readings === null ? {} : { readings }),
-  };
-}
-
-/**
- * What the runs at one commit retired, as one before: `retired` laid over
- * `kept`, which the earlier runs at that commit left. A file this run ran
- * again keeps what it retired this time.
- */
-export function layerBefore(kept: Uint8Array | undefined, retired: Uint8Array | undefined, ran: ReadonlySet<string>): Buffer | undefined {
-  const layer = native()?.layerCaseBefore;
-  if (layer === undefined) throw new Error(`the case layering requires the Sense native addon: ${whyAbsent('layerCaseBefore')}`);
-  return layer(kept, retired, [...ran]) ?? undefined;
+  const { before, readings, ...laid } = await lay(previous, fresh, files, { ...named, ...(texts === undefined ? {} : { texts: [...texts] }) }, given, kept, inputs === undefined ? undefined : [...inputs], attempts);
+  return { ...laid, ...(before == null ? {} : { before }), ...(readings == null ? {} : { readings }) };
 }
 
 /** `edit`'s answer, as the addon reads it. */

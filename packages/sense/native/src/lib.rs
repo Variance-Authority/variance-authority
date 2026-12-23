@@ -27,6 +27,7 @@ mod condition_definitions;
 mod case_charge;
 mod case_fold;
 mod case_id;
+mod case_last_lay;
 mod case_last_napi;
 mod case_lines;
 mod case_motion_modules;
