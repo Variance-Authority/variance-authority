@@ -118,7 +118,11 @@ export async function foldCases(
  * replaced them; laid where none was, it would answer *which cases walk this
  * line* with none.
  *
- * A file that finished did learn, even when none of its cases entered
+ * A run whose every test was skipped, as `allSkipped` says its runner reported,
+ * did learn: it has no case, and its index says so. No file of it is
+ * `complete`, so what an earlier run recorded for them stays.
+ *
+ * A file that finished did learn too, even when none of its cases entered
  * anything: its cases walk no line, and what an earlier run recorded for them
  * is retired. The run already carries that answer — a test is `complete` only
  * when its file wrote a journal and ran to the end — so it is read from
@@ -128,9 +132,9 @@ export async function foldCases(
  * `folding` is {@link foldCases} already in flight; `landRun` lays the result
  * in the same write as the coverage.
  */
-export async function freshCases(folding: Promise<CaseFold>, run: LaidRun): Promise<FreshCases | undefined> {
+export async function freshCases(folding: Promise<CaseFold>, run: LaidRun, allSkipped: boolean): Promise<FreshCases | undefined> {
   const folded = await folding;
-  if (folded.cases === 0 && !run.tests.some((test) => test.complete)) return undefined;
+  if (folded.cases === 0 && !allSkipped && !run.tests.some((test) => test.complete)) return undefined;
   return {
     fresh: folded.bytes,
     run: {

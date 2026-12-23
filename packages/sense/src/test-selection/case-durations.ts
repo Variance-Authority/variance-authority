@@ -33,6 +33,8 @@ export interface FinishedCase {
   readonly limit?: number;
   /** How each attempt of the case ended, as the runner's seam reads its report; absent when it counts none. */
   readonly attempts?: readonly ObservedAttempt[];
+  /** The runner reported the case as skipped, or as a todo. */
+  readonly skipped?: true;
 }
 
 /** The runner's duration for one recorded case, or `undefined` when no runner timed it. */
@@ -147,7 +149,8 @@ function timed(duration: number | undefined): number | null {
  * the suites between, as the case runner's `getNames(test).slice(1)` names it.
  */
 export function taskCases(file: RunnerTask): Pick<{ cases?: readonly FinishedCase[] }, 'cases'> {
-  return { cases: namedTasks(file).map(({ task, name }) => finishedCase(name, task.id, task.result?.duration)) };
+  return { cases: namedTasks(file).map(({ task, name }) => finishedCase(
+    name, task.id, task.result?.duration, undefined, undefined, isSkip(task.result?.state ?? task.mode))) };
 }
 
 /** Every leaf under a Vitest 2 file task, with the name the record knows it by. */
@@ -202,7 +205,7 @@ function ranOnce(test: ReportedTest): readonly VitestAttempt[] | undefined {
 export function reportedCases(module: ReportedModule): Pick<{ cases?: readonly FinishedCase[] }, 'cases'> {
   return {
     cases: [...module.children.allTests()].map((test) =>
-      finishedCase(test.fullName ?? '', test.id, test.diagnostic?.()?.duration, undefined, vitestAttempts(test))),
+      finishedCase(test.fullName ?? '', test.id, test.diagnostic?.()?.duration, undefined, vitestAttempts(test), isSkip(test.result().state))),
   };
 }
 
@@ -212,6 +215,7 @@ export function finishedCase(
   duration: unknown,
   limit?: number,
   attempts?: readonly ObservedAttempt[],
+  skipped = false,
 ): FinishedCase {
   return {
     name,
@@ -219,5 +223,22 @@ export function finishedCase(
     ...(typeof duration === 'number' && Number.isFinite(duration) && duration >= 0 ? { duration } : {}),
     ...(limit === undefined ? {} : { limit }),
     ...(attempts === undefined ? {} : { attempts }),
+    ...(skipped ? { skipped } : {}),
   };
+}
+
+/** Whether a runner's word for how a test ended says it was skipped, or is a todo. */
+export function isSkip(state: string | undefined): boolean {
+  return state === 'skip' || state === 'skipped' || state === 'todo';
+}
+
+/**
+ * Whether the run's files finished and every test in them was skipped, so the
+ * run is known to have no case. A file is `complete` here as its runner
+ * announced it, whether or not it left a journal: a runner skips a file's
+ * hooks with its tests, so such a file never leaves one.
+ */
+export function everyTestSkipped(files: readonly (FinishedFile & { readonly complete: boolean })[]): boolean {
+  return files.length > 0
+    && files.every(({ complete, cases = [] }) => complete && cases.length > 0 && cases.every((held) => held.skipped === true));
 }

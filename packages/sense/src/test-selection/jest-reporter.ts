@@ -26,7 +26,7 @@ import { foldCases, freshCases } from './case-fold.js';
 import { caseAttempts } from './case-attempts.js';
 import { jestAttempts, type JestAttempts } from './jest-attempts.js';
 import concurrentCases from './jest-concurrent.cjs';
-import { caseDurations, finishedCase } from './case-durations.js';
+import { caseDurations, everyTestSkipped, finishedCase, isSkip } from './case-durations.js';
 import { stageJestJourneys } from './jest-journey-artifact.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord, statusesComplete } from './finished-files.js';
@@ -264,13 +264,14 @@ class JestCoverageReporter {
     };
     // In the record, with the coverage, in one write. A run that recorded no
     // case and finished no file has none to lay, and the record's cases stay
-    // as they were.
+    // as they were, unless its every test was skipped: it is known to have none.
     const concurrent = concurrentCases.readConcurrent(runDirectory);
     const reported = results.testResults.map((result) => ({
       filepath: result.testFilePath,
+      complete: !cut.has(result.testFilePath) && ranToTheEnd(result, this.#named),
       cases: result.testResults.map((test) => {
         const name = test.fullName ?? '';
-        return finishedCase(name, undefined, test.duration, undefined, jestAttempts(test, concurrent.get(result.testFilePath)?.has(name) === true));
+        return finishedCase(name, undefined, test.duration, undefined, jestAttempts(test, concurrent.get(result.testFilePath)?.has(name) === true), isSkip(jestOutcomes[test.status]));
       }),
     }));
     const cases = caseDirectory === undefined
@@ -278,6 +279,7 @@ class JestCoverageReporter {
       : await freshCases(
           foldCases(caseDirectory, root, modules, { durations: caseDurations(reported, root), tried: caseAttempts(reported, root) }),
           { tests, ...(commit === undefined ? {} : { commit }) },
+          everyTestSkipped(reported),
         );
     const leftOutByPath = projectsLeftOut(await configuredProjects(this.#rootDir ?? root, selection.projects ?? []), results.testResults.map((result) => ({
       filepath: result.testFilePath,
@@ -314,6 +316,15 @@ const UNREACHED =
 
 /** Jest's case statuses in the words `statusesComplete` reads; any other is not an outcome. */
 const jestOutcomes: Readonly<Record<string, string>> = { passed: 'pass', pending: 'skip', todo: 'todo' };
+
+/** Whether Jest reported the file as run to the end; `named` is whether a name filter ran. */
+function ranToTheEnd(result: JestRunResults['testResults'][number], named: boolean): boolean {
+  return statusesComplete(
+    result.testExecError === undefined ? 'pass' : 'fail',
+    result.testResults.map((assertion) => jestOutcomes[assertion.status] ?? 'fail'),
+    named,
+  );
+}
 
 /**
  * One test file's observation, and whether it was whole.
@@ -382,11 +393,7 @@ function coverageTest(
   // edits either the test file or a module its collection entered, both of which
   // already select it. A failure or an error is a different thing and still
   // spoils the file — it recorded only as far as it got.
-  const complete = !partial && placed && recorded && statusesComplete(
-    result.testExecError === undefined ? 'pass' : 'fail',
-    result.testResults.map((assertion) => jestOutcomes[assertion.status] ?? 'fail'),
-    named,
-  );
+  const complete = !partial && placed && recorded && ranToTheEnd(result, named);
   return {
     file,
     complete,

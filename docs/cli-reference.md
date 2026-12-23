@@ -1309,9 +1309,11 @@ case index with the commit they were recorded at. What the base's branch changed
 after that commit is left out and named, as in
 [What a change moved](#what-a-change-moved). Only the test files that a run at
 this commit wrote to the case index are compared, as are the cases each test
-file added and removed. A run that writes no case index, such as one whose only
-file a browser gate skips, replaced no case: the review names its files and
-compares nothing for them. A second run at this commit that ran a test file
+file added and removed. A run that writes no case index, such as one whose test
+files run in a page, replaced no case: the review names its files and compares
+nothing for them. A run whose every test was skipped writes an index with no
+case in it: the cases an earlier run recorded for its files stay, and one whose
+code changed since is listed as not measured. A second run at this commit that ran a test file
 again retired cases that name no commit to diff from, so the review compares no
 case and says why, in every format, under `motion.undiffed` in `review.json`;
 the rest of the review is answered as usual. Commit, and the first run after it
@@ -2390,7 +2392,9 @@ of some of them would say no case of the rest runs a line; until then the record
 keeps none, and `journeys` names a test file the shards did not run to the end.
 A shard keeps no cases when its seam recorded none, and one that kept cases
 beside one that kept none is refused, because their combined record could
-answer for the cases of only some of its files. If another run is writing
+answer for the cases of only some of its files. A shard whose every test was
+skipped is not such a shard: its record says the run had no case there, and it
+combines with the others. If another run is writing
 the record when you land, nothing is written and `journeys` exits non-zero; land
 again once that run ends.
 
