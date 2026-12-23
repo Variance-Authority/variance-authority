@@ -439,7 +439,7 @@ pub(super) fn resolve_all(
                         Language::Style => {
                             resolvers.resolve_style(root, &from, &request.value, known, &mut reached.candidates).into_iter().collect()
                         },
-                        Language::Module if crate::resolve_glob::is_glob(&request.value) => {
+                        Language::Module if request.glob => {
                             crate::resolve_glob::bounded(world, file, &request.value, &mut reached.listed)
                         },
                         Language::Module => {

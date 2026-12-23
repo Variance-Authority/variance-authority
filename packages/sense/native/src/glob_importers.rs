@@ -2,12 +2,12 @@
 //!
 //! The index resolves a pattern against the files that are there, so a file the
 //! change took away has no edge left in it. The pattern itself is still stored,
-//! as the request that carries it, and it is resolved here over the changed
+//! as a request of its own, and it is resolved here over the changed
 //! paths by the rule that resolved it then.
 
 // compass: variance-authority.reach.source-index
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
@@ -17,7 +17,9 @@ use crate::index_chain::OpenedChain;
 use crate::off_thread::{off_thread, OffThread};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::NO_OWNER;
-use crate::resolve_glob::{bounded, is_glob};
+use crate::parse_columns::GLOB_FLAG;
+use crate::resolve_glob::bounded;
+use crate::specifier::kind_for;
 use crate::world::World;
 
 /// A module that could load a file by a pattern, and how it loads what it matches.
@@ -25,7 +27,8 @@ use crate::world::World;
 pub struct GlobImport {
     pub file: String,
     pub to: String,
-    /// `imports` for an eager call, `dynamic` for a lazy one.
+    /// The kind the index gives such an edge: `imports` for an eager call and
+    /// `dynamic` for a lazy one, or `asset` for a file that is not read as code.
     pub kind: String,
 }
 
@@ -36,11 +39,11 @@ pub struct GlobImport {
 /// bound: `files` is one change, and the answer is only the modules that glob
 /// one of them.
 #[napi(ts_return_type = "Promise<GlobImport[] | null>")]
-pub fn glob_importers(index: String, files: Vec<String>) -> AsyncTask<OffThread<Option<Vec<GlobImport>>>> {
-    off_thread(move || importing(&index, &files))
+pub fn glob_importers(index: String, files: Vec<String>, code_extensions: Vec<String>) -> AsyncTask<OffThread<Option<Vec<GlobImport>>>> {
+    off_thread(move || importing(&index, &files, &code_extensions.into_iter().collect()))
 }
 
-fn importing(index: &str, files: &[String]) -> napi::Result<Option<Vec<GlobImport>>> {
+fn importing(index: &str, files: &[String], code: &HashSet<String>) -> napi::Result<Option<Vec<GlobImport>>> {
     let Some(chain) = OpenedChain::read(index).map_err(napi::Error::from_reason)? else { return Ok(None) };
     let layers = chain.layers();
     let known: HashMap<String, u32> = files.iter().cloned().zip(0..).collect();
@@ -56,13 +59,13 @@ fn importing(index: &str, files: &[String]) -> napi::Result<Option<Vec<GlobImpor
         let Some((layer, row)) = crossing.parse else { continue };
         let (text, parses) = (&layers[layer].stored, &layers[layer].parses);
         for request in parses.requests.range(row) {
-            let value = text.text(parses.request_value.at(request));
-            if !is_glob(value) {
+            if parses.request_flags[request] & GLOB_FLAG == 0 {
                 continue;
             }
+            let pattern = text.text(parses.request_value.at(request));
             let kind = text.text(parses.request_kind.at(request));
-            found.extend(bounded(&world, crossing.file, value, &mut Vec::new()).into_iter()
-                .map(|to| GlobImport { file: crossing.file.to_owned(), to, kind: kind.to_owned() }));
+            found.extend(bounded(&world, crossing.file, pattern, &mut Vec::new()).into_iter()
+                .map(|to| GlobImport { file: crossing.file.to_owned(), kind: kind_for(kind, &to, code).to_owned(), to }));
         }
     }
     Ok(Some(found))

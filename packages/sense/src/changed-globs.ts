@@ -6,13 +6,15 @@
  * renamed, and the module that would load it looks unrelated to the change. An
  * `import` keeps its specifier's target; a pattern keeps only itself, so it is
  * asked again here, for every changed file: which of them the index still lists
- * is not the disk's to say.
+ * is not the disk's to say. The answer for a file it does list is the edge its
+ * module already holds, of the same kind, so nothing is added for it.
  */
 
 // compass: variance-authority.reach.source-index
 
 import type { FileRecord } from '@variance-authority/core/relate';
 import { native } from './addon.js';
+import { CODE_EXTENSIONS } from './language.js';
 import type { GlobImport } from './native-source-index.js';
 
 /** `records` of the index at `index`, each module holding an edge to every one of the `changed` files its patterns could load. */
@@ -22,7 +24,7 @@ export async function withChangedMatches(
   changed: readonly string[],
 ): Promise<readonly FileRecord[]> {
   if (changed.length === 0) return records;
-  const found = await native()?.globImporters(index, [...changed]);
+  const found = await native()?.globImporters(index, [...changed], CODE_EXTENSIONS);
   // The records came from this index, so no answer is a fault and not an absence of patterns: read as none, it would skip a test.
   if (found == null) throw new Error(`the source index at ${index} could not be asked which globs match the changed files`);
   if (found.length === 0) return records;

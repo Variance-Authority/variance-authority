@@ -114,6 +114,17 @@ describe('the native warm update', () => {
     git('rm', '-q', '-f', 'app/registry.ts');
   });
 
+  it('publishes what a cold build publishes after a glob gains the first file of a directory that held only a declined one', async () => {
+    await write('app/registry.ts', "export const parts = import.meta.glob('./parts/**/*.ts', { eager: true });\n");
+    await write('app/parts/x/dist/a.ts', 'export const a = 1;\n');
+    git('add', '--force', '.');
+    await agree(async () => {
+      await write('app/parts/x/b.ts', 'export const b = 1;\n');
+      git('add', '.');
+    });
+    git('rm', '-q', '-f', 'app/registry.ts', 'app/parts/x/b.ts', 'app/parts/x/dist/a.ts');
+  });
+
   /** The segments the manifest at `index` names, and how many of the last are the working layer. */
   async function chain(index: string): Promise<{ segments: number; working: number }> {
     const manifest = JSON.parse((await readFile(index)).subarray(12).toString('utf8')) as { segments: unknown[]; working?: number };

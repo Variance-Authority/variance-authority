@@ -1,15 +1,15 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use super::bounded;
-use crate::loads::GLOB;
 use crate::world::World;
 
 /// What `patterns` written in `file` could load of `paths`, and the directories they witness.
 fn over(paths: &[&str], file: &str, patterns: &[&str]) -> (Vec<String>, Vec<String>) {
     let known: HashMap<String, u32> = paths.iter().map(|path| (*path).to_owned()).zip(0..).collect();
     let mut listed = Vec::new();
-    let found = bounded(&World::new(Some(&known), None), file, &format!("{GLOB}{}", patterns.join("\n")), &mut listed);
-    (found, listed)
+    let world = World::new(Some(&known), None);
+    let found: BTreeSet<String> = patterns.iter().flat_map(|pattern| bounded(&world, file, pattern, &mut listed)).collect();
+    (found.into_iter().collect(), listed)
 }
 
 const PATHS: [&str; 8] = [
@@ -67,10 +67,11 @@ fn a_module_below_a_directory_spelled_with_brackets_reads_it_as_a_name() {
 /// be a record whose own imports resolve to nothing.
 #[test]
 fn gives_no_file_in_a_directory_an_import_is_not_resolved_into() {
-    let paths = ["app/build/a.ts", "app/coverage/route.ts", "app/dist/deep/a.ts", "app/page.ts", "app/registry.ts"];
+    let paths = ["app/build/a.ts", "app/coverage/route.ts", "app/dist/deep/a.ts", "app/only/dist/a.ts", "app/page.ts", "app/registry.ts"];
     let (found, witnessed) = over(&paths, "app/registry.ts", &["./**/*.ts"]);
     assert_eq!(found, ["app/build/a.ts", "app/page.ts"]);
-    assert_eq!(witnessed, ["app", "app/build"]);
+    // `app` names `app/only` already, so only its own names say that a file was added to it.
+    assert_eq!(witnessed, ["app", "app/build", "app/only"]);
     assert!(over(&paths, "app/registry.ts", &["./coverage/*.ts"]).0.is_empty());
 }
 

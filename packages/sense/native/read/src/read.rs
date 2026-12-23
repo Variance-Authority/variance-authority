@@ -155,7 +155,7 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
     }
     imports.sort_by_key(|group| group.at);
     let static_request = |value, kind, bindings, line, republishes| Request {
-        value, kind, bindings, line, republishes, guessed: false, item: false, binds: false,
+        value, kind, bindings, line, republishes, guessed: false, item: false, binds: false, glob: false,
     };
     for mut group in imports {
         let line = lines.at(group.at);

@@ -15,34 +15,31 @@
 
 use std::collections::BTreeSet;
 
-use crate::loads::GLOB;
+use crate::path::excluded_when_listed;
+use crate::tree::basename;
 use crate::witness::{dirname, join};
 use crate::world::World;
 
 /// What a glob gives a meaning, a `\` that takes it away among them.
 const MAGIC: [char; 11] = ['*', '?', '[', ']', '{', '}', '(', ')', '|', '"', '\\'];
 
-pub(crate) fn is_glob(value: &str) -> bool {
-    value.starts_with(GLOB)
-}
-
-/// The files `file` could load through the call `value` carries, sorted and
-/// never itself, and every directory whose names decided it, added to
-/// `listed`.
-pub(crate) fn bounded(world: &World, file: &str, value: &str, listed: &mut Vec<String>) -> Vec<String> {
+/// The files `file` could load through `pattern`, sorted and never itself, and
+/// every directory whose names decided it, added to `listed`: each that holds
+/// anything, down to the first the scan declines, since a file added to one
+/// that held only a declined directory changes no other's names.
+pub(crate) fn bounded(world: &World, file: &str, pattern: &str, listed: &mut Vec<String>) -> Vec<String> {
+    let Some(Bound { directory, ending }) = Bound::of(file, pattern) else { return Vec::new() };
     let mut found = BTreeSet::new();
-    for pattern in value.strip_prefix(GLOB).unwrap_or_default().split('\n') {
-        let Some(Bound { directory, ending }) = Bound::of(file, pattern) else { continue };
-        let mut directories = BTreeSet::from([directory.as_str()]);
-        let from = if directory.is_empty() { 0 } else { directory.len() + 1 };
-        for &path in world.below(&directory).iter().filter(|path| world.importer(path).is_some()) {
-            directories.extend(path[from..].match_indices('/').map(|(at, _)| &path[..from + at]));
-            if path != file && format!("/{}", &path[from..]).ends_with(&ending) {
-                found.insert(path.to_owned());
-            }
+    let mut directories = BTreeSet::from([directory.as_str()]);
+    let from = if directory.is_empty() { 0 } else { directory.len() + 1 };
+    for &path in world.below(&directory) {
+        let within = path[from..].match_indices('/').map(|(at, _)| &path[..from + at]);
+        directories.extend(within.take_while(|within| !excluded_when_listed(basename(within))));
+        if path != file && format!("/{}", &path[from..]).ends_with(&ending) && world.importer(path).is_some() {
+            found.insert(path.to_owned());
         }
-        listed.extend(directories.into_iter().map(str::to_owned));
     }
+    listed.extend(directories.into_iter().map(str::to_owned));
     found.into_iter().collect()
 }
 

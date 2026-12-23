@@ -45,7 +45,7 @@ export interface NativeSourceIndexes {
   /** The index turn at `path`, `holder` written beside it; `null` while another process holds it (`native/src/index_turn.rs`). */
   takeIndexTurn(path: string, holder: string): { release(): void } | null;
   /** The modules in the index at `index` whose `import.meta.glob` patterns could load one of `files`, in the tree or not; `null` when there is no index (`native/src/glob_importers.rs`). */
-  globImporters(index: string, files: string[]): Promise<readonly GlobImport[] | null>;
+  globImporters(index: string, files: string[], codeExtensions: string[]): Promise<readonly GlobImport[] | null>;
   /** The source tree in `bytes`, as the workspace `workspace` below its root sees it (`native/src/source_query.rs`). */
   openSourceTree(bytes: Uint8Array, workspace: string): SourceTree;
   /** The source tree drawn from the source index at `index`; `null` when none was published (`native/src/source_query.rs`). */

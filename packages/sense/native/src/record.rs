@@ -169,8 +169,9 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
         let Some(bare) = request_of(&request.value) else { continue };
         let kind = request.kind.as_str();
         if target.is_empty() {
-            // A guess that lands is an edge; one that does not is silence (`Request.guessed` in `read.ts`).
-            if request.guessed {
+            // A guess that lands is an edge, and one that does not is silence (`Request.guessed` in
+            // `read.ts`). A glob that matches no file is no hole either: it loads an empty map.
+            if request.guessed || request.glob {
                 continue;
             }
             unresolved.push(request.value.as_str());
@@ -200,7 +201,7 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
         witnesses_of(
             file,
             language,
-            read.requests.iter().map(|request| request.value.as_str()),
+            read.requests.iter().filter(|request| !request.glob).map(|request| request.value.as_str()),
             settled.iter().map(|edge| edge.to.as_str()),
             settling.directories,
             reached.candidates.iter().map(String::as_str),

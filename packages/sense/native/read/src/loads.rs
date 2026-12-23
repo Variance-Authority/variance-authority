@@ -21,7 +21,7 @@
 //!
 //! Vite's `import.meta.glob('./parts/*.ts')` imports every file its patterns
 //! match, eagerly or behind an `import()` each. Which files those could be is the
-//! tree's to say, so the call is one request carrying its patterns ([`GLOB`]).
+//! tree's to say, so each pattern is a request of its own, marked `glob`.
 //!
 //! This holds what one walk finds and walks nothing itself: the walk in
 //! [`members`](crate::members) drives it, because a name read through an
@@ -37,10 +37,6 @@ use oxc_syntax::reference::ReferenceId;
 
 use crate::read::{Kind, Lines, Request};
 
-/// What opens the value of an `import.meta.glob` request; its patterns follow,
-/// one a line, its exclusions left out. No specifier spells a line break.
-pub const GLOB: &str = "import.meta.glob\n";
-
 pub struct Loads<'l> {
     lines: &'l Lines,
     /// The `import()` requests, in the order the walk first met each call.
@@ -54,7 +50,7 @@ pub struct Loads<'l> {
     pub typed: Vec<Request>,
     /// The `import()` types whose specifier no text holds.
     pub unread_typed: usize,
-    /// The `import.meta.glob` calls, in the order the walk met them.
+    /// The patterns of the `import.meta.glob` calls, in the order the walk met them.
     pub globs: Vec<Request>,
     /// The `import.meta.glob` calls with a pattern or an option that is not read.
     pub unread_globs: usize,
@@ -142,11 +138,11 @@ impl<'l> Loads<'l> {
         Some(self.typed.len() as u32 - 1)
     }
 
-    /// The request an `import.meta.glob` call makes. A pattern is read when it is
+    /// The requests an `import.meta.glob` call makes, one a pattern. A pattern is read when it is
     /// a constant relative to this module: a project root, an alias or an option
     /// that moves what a pattern matches is the bundler's configuration, and the
     /// call is counted unread. An exclusion only takes files out, so it is not
-    /// carried. The request is guessed: a pattern that matches no file is no error.
+    /// carried.
     pub fn glob(&mut self, it: &CallExpression) {
         if !globs(&it.callee) {
             return;
@@ -161,14 +157,16 @@ impl<'l> Loads<'l> {
         if eager.is_none() || patterns.len() < written.len() {
             self.unread_globs += 1;
         }
-        let Some(eager) = eager.filter(|_| !patterns.is_empty()) else { return };
+        let Some(eager) = eager else { return };
         let kind = if eager { Kind::Imports } else { Kind::Dynamic };
-        let request = self.request(&format!("{GLOB}{}", patterns.join("\n")), kind, it.span.start);
-        self.globs.push(Request { guessed: true, ..request });
+        for pattern in patterns {
+            let request = self.request(pattern, kind, it.span.start);
+            self.globs.push(Request { glob: true, ..request });
+        }
     }
 
     fn request(&self, value: &str, kind: Kind, at: u32) -> Request {
-        Request { value: value.to_owned(), kind, bindings: Vec::new(), line: self.lines.at(at), republishes: false, guessed: false, item: false, binds: false }
+        Request { value: value.to_owned(), kind, bindings: Vec::new(), line: self.lines.at(at), republishes: false, guessed: false, item: false, binds: false, glob: false }
     }
 }
 
@@ -179,7 +177,7 @@ pub fn globs(callee: &Expression) -> bool {
 }
 
 fn relative_glob(pattern: &str) -> bool {
-    (pattern.starts_with("./") || pattern.starts_with("../")) && !pattern.contains('\n')
+    pattern.starts_with("./") || pattern.starts_with("../")
 }
 
 /// Whether a glob's options load what it matches at once, and none when they
