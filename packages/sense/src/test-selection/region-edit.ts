@@ -146,8 +146,8 @@ type Region = { readonly kind: string } & HeldLines;
 
 /**
  * Whether an edit along `edits` changed `region`. The addon says where each
- * edit leaves it, by the rule the case layering carries a region's cases by
- * (`runs_on` in `native/src/case_layer_landing.rs`). Each edit starts at the
+ * edit leaves it (`runs_on` in `native/src/case_layer_landing.rs`), by the
+ * tests of an edit the case layering carries a region's cases by. Each edit starts at the
  * text the one before it ends at, and the region is numbered in the first.
  */
 export function regionTouched(region: Region, edits: readonly Edit[]): boolean {

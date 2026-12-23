@@ -51,8 +51,7 @@ export function joinedRows(readings: readonly GrowReading[], framing: readonly G
   const files = new Set<string>();
   const every = [...framing, ...readings];
   const frames = framesOf(every);
-  const frameRegions = new Map<string, readonly CoveringRegion[]>();
-  for (const { changes } of every) for (const { file, regions } of changes) if (regions.length > 0 && !frameRegions.has(file)) frameRegions.set(file, regions);
+  const regionsOf = every.map(({ changes }) => new Map(changes.map(({ file, regions }) => [file, regions])));
   const measured = new Set<string>();
   const unsaid = new Map<string, Map<number, boolean>>();
   for (const [at, { changes, touched, toFrame, cut }] of readings.entries()) {
@@ -63,7 +62,7 @@ export function joinedRows(readings: readonly GrowReading[], framing: readonly G
       if (change.regions.length > 0) measured.add(change.file);
       const changed = touchedRegions(change.regions, touched?.get(change.file) ?? []);
       const framed = frames.get(change.file);
-      const frame = frameRegions.get(change.file);
+      const frame = framed === undefined ? undefined : regionsOf[framed]!.get(change.file);
       const hunks = framed === undefined || framed === placed ? undefined : toFrame?.get(change.file);
       const { keys: keyOf, candidates } = hunks === undefined ? { keys: undefined, candidates: [] } : framedKeys(change.regions, frame!, hunks, cut ?? `${placed}`);
       for (const { key, ran } of candidates) {

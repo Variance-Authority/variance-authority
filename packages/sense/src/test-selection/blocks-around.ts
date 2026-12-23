@@ -8,7 +8,7 @@
 
 import { BLOCK_KINDS } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
-import { merged, outside, type LineRange } from './diff-lines.js';
+import { meets, merged, regionLines, type LineRange } from './diff-lines.js';
 import { NO_LINE } from './written-lines.js';
 
 /** The `region` reason for one recorded block of the module held under `file`. */
@@ -47,12 +47,12 @@ export function gapInside(coverage: TestCoverageView, first: number, end: number
   return false;
 }
 
-/** The lines the rows from `first` to `end` hold, as runs in order. A region without an origin holds none, and one whose end is before its start holds its first line. */
+/** The lines the rows from `first` to `end` hold, as runs in order. A region without an origin holds none. */
 export function heldLines(rows: RegionSpans, first: number, end: number): readonly LineRange[] {
   const held: LineRange[] = [];
   for (let row = first; row < end; row += 1) {
     const start = rows.start(row);
-    if (start !== NO_LINE) held.push({ start, end: Math.max(start, rows.end(row)) });
+    if (start !== NO_LINE) held.push(regionLines({ startLine: start, endLine: rows.end(row) }));
   }
   return merged(held);
 }
@@ -68,7 +68,7 @@ export function heldLines(rows: RegionSpans, first: number, end: number): readon
  */
 export function heldRanges(coverage: TestCoverageView, first: number, end: number, ranges: readonly LineRange[]): readonly LineRange[] {
   const held = heldLines(rowsOf(coverage), first, end);
-  return ranges.filter((range) => outside(range, held).every((rest) => rest.start !== range.start || rest.end !== range.end));
+  return ranges.filter((range) => meets(range, held));
 }
 
 /**

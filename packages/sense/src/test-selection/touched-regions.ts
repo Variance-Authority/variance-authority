@@ -1,7 +1,6 @@
 // compass: variance-authority.reach
 import type { CoveringRegion } from './covering-change.js';
-import { merged, outside, type LineRange } from './diff-lines.js';
-import { firstAt } from './first-at.js';
+import { meets, merged, outside, regionLines, type LineRange } from './diff-lines.js';
 
 /** Regions of one kind and name on the same lines, which a change lands in together, and the lines of the functions nested in them. */
 interface Seat {
@@ -49,7 +48,7 @@ function nest(seats: readonly Seat[]): void {
       if (region.kind !== 'function') continue;
       const holds = (open: Seat[]): void => {
         closed(open, startLine);
-        for (const seat of open) if (seat.region.endLine >= endLine) seat.nested.push({ start: startLine, end: endLine });
+        for (const seat of open) if (seat.region.endLine >= endLine) seat.nested.push(regionLines(region));
       };
       holds(modules);
       for (let cut = region.name.indexOf('/'); cut >= 0; cut = region.name.indexOf('/', cut + 1)) {
@@ -66,10 +65,5 @@ function closed(open: Seat[], line: number): void {
 
 /** Whether a changed run of `lines` holds a line of the seat's region outside every function in it. */
 function landsIn({ region, nested }: Seat, lines: readonly LineRange[]): boolean {
-  const inside = merged(nested);
-  for (let at = firstAt(lines.length, (one) => lines[one]!.end >= region.startLine); at < lines.length && lines[at]!.start <= region.endLine; at += 1) {
-    const [start, end] = [Math.max(lines[at]!.start, region.startLine), Math.min(lines[at]!.end, region.endLine)];
-    if (outside({ start, end }, inside).length > 0) return true;
-  }
-  return false;
+  return outside(regionLines(region), merged(nested)).some((own) => meets(own, lines));
 }

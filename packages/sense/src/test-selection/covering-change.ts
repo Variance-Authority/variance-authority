@@ -6,8 +6,7 @@
  */
 import type { Relations } from '@variance-authority/core/relate';
 import { heldLines } from './blocks-around.js';
-import { merged, outside, type LineRange } from './diff-lines.js';
-import { firstAt } from './first-at.js';
+import { meets, merged, outside, regionLines, type LineRange } from './diff-lines.js';
 import { regionAddresses } from './case-motion.js';
 import type { LeftOutLines } from './region-effects.js';
 import { ownedBlocks } from './shadowed.js';
@@ -130,18 +129,14 @@ export function coveringChange(
     // `ownedBlocks` keeps every block in its place, so the module's addresses are read by position.
     const addresses = regionAddresses(module.blocks).map(([address]) => address);
     const lines = merged(ranges);
-    const changes = (startLine: number, endLine: number): boolean => {
-      const met = lines[firstAt(lines.length, (at) => lines[at]!.end >= startLine)];
-      return met !== undefined && met.start <= endLine;
-    };
-    const leftOut = (options.leftOut?.get(file) ?? []).filter(([first, last]) => changes(first, last));
+    const leftOut = (options.leftOut?.get(file) ?? []).filter(([first, last]) => meets({ start: first, end: last }, lines));
     const touchesLeftOut = (block: Pick<CoveringRegion, 'startLine' | 'endLine'>): boolean => leftOut.some(([first, last]) =>
       (block.startLine <= first && last <= block.endLine) || (first <= block.startLine && block.endLine <= last));
     let loaders: readonly CoveringTest[] | undefined;
     const regions = ownedBlocks(index, module, options.relations)
       .map((block, at) => ({ block, address: addresses[at] }))
       .filter(({ block }) =>
-        block.source && changes(block.startLine, block.endLine),
+        block.source && meets(regionLines(block), lines),
       )
       .map(({ block, address }): CoveringRegion => {
         const record = blockRecord(index, stopped, block);
