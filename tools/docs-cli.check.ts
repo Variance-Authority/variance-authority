@@ -37,8 +37,8 @@ const DOCUMENTED = MARKDOWN.filter((file) => !NOT_OF_TODAY.some((dir) => file.st
  *
  * Flags travel a chain rather than being checked here twice: `PER_COMMAND` is the
  * truth, `bin.test.ts` asserts that `USAGE` names every flag in it, and the last
- * link is below — the README shows `USAGE` itself, line for line. A renamed flag
- * therefore reaches the README through two failing tests instead of through
+ * link is below — the CLI reference shows `USAGE` itself, line for line. A renamed flag
+ * therefore reaches the reference through two failing tests instead of through
  * nobody noticing.
  */
 describe('the documented command line is the real one', () => {
@@ -56,12 +56,12 @@ describe('the documented command line is the real one', () => {
 
   it("shows the binary's own usage, line for line", () => {
     const usage = USAGE_LINES;
-    const readme = readFileSync(join(ROOT, 'packages/cli/README.md'), 'utf8');
+    const reference = readFileSync(join(ROOT, 'docs/cli-reference.md'), 'utf8');
 
     expect(usage.length).toBe(dispatched.length);
     // Verbatim, not paraphrased. A synopsis a reader retypes has to be the one
     // the parser prints back at them when they get it wrong.
-    expect(usage.filter((line) => !readme.includes(line))).toEqual([]);
+    expect(usage.filter((line) => !reference.includes(line))).toEqual([]);
   });
 
   it.each(DOCUMENTED)('%s names no command the binary refuses', (file) => {
@@ -83,8 +83,8 @@ describe('the documented command line is the real one', () => {
   });
 
   it('documents every command the binary dispatches', () => {
-    const readme = readFileSync(join(ROOT, 'packages/cli/README.md'), 'utf8');
-    expect(dispatched.filter((command) => !new RegExp(`variance ${command}\\b`).test(readme))).toEqual([]);
+    const reference = readFileSync(join(ROOT, 'docs/cli-reference.md'), 'utf8');
+    expect(dispatched.filter((command) => !new RegExp(`variance ${command}\\b`).test(reference))).toEqual([]);
   });
 
   /**
@@ -110,7 +110,7 @@ describe('the documented command line is the real one', () => {
    * carried five of the six commands for a session inside a block that presents
    * itself as *the contract*, and neither rule fired: every command it named
    * exists, so the first rule passed, and the second reads only
-   * `packages/cli/README.md`, so the missing one was missing somewhere it does
+   * `docs/cli-reference.md`, so the missing one was missing somewhere it does
    * not look. A reader implementing against that spec would never learn
    * `comment` is there; the action that posts the docket calls it.
    *
@@ -124,7 +124,7 @@ describe('the documented command line is the real one', () => {
    * Both other kinds are in this repository and both are correctly excluded.
    * `cases/README.md` begins every line with `variance ` and keeps `on a fresh
    * checkout  8 new  exit 1` — a record of what four runs did. The
-   * `variance comment --config … --marker` block in `packages/cli/README.md` is one
+   * `variance comment --config … --marker` block in `docs/cli-reference.md` is one
    * concrete call with no placeholder in it; requiring it to name all six
    * commands is what the first draft of this rule did, and it was wrong. The
    * placeholder is required of the block rather than of each line, because a
@@ -166,7 +166,7 @@ describe('the documented command line is the real one', () => {
 
   it('finds the synopses, so a parsing change cannot empty this rule', () => {
     // Named rather than counted: an empty list would pass every rule below.
-    expect(SYNOPSES.map((fence) => fence.file)).toContain('packages/cli/README.md');
+    expect(SYNOPSES.map((fence) => fence.file)).toContain('docs/cli-reference.md');
   });
 
   it.each(SYNOPSES.map((fence) => [`${fence.file}:${fence.line}`, fence] as const))(

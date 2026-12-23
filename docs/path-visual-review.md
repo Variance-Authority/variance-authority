@@ -139,7 +139,7 @@ Cause: **`Notice`** at `examples/visual-review-case/src/plans.js:78`
 
 The example's [`comment.md`](../examples/visual-review-case/artifacts/comment.md)
 is that comment for the run, and the
-[`variance comment`](../packages/cli/README.md#run-it-in-ci) reference owns
+[`variance comment`](cli-reference.md#run-it-in-ci) reference owns
 its options.
 
 ## 1. Connect the harness that already reaches the state

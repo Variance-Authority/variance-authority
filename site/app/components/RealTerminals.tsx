@@ -76,7 +76,7 @@ const pillars: Pillar[] = [
     answer:
       "Every other worktree already changing the lines you plan to edit, by file and by line, asked before you edit.",
     output: coordination,
-    href: "/reference/packages/cli",
+    href: "/docs/cli-reference#ask-the-agent-answers-without-an-agent-protocol",
   },
 ];
 

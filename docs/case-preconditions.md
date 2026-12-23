@@ -175,7 +175,7 @@ Kept the 2 of 4 cases that covered function total of src/checkout/total.ts and r
 `--where` works with `--line`, `--function`, a whole file and `--since`, and in
 every format. The count in `Kept` is out of the tests that covered what you
 asked, before `--where`, and within the
-[`--cases`](../packages/cli/README.md#reading-the-test-you-are-writing) scope
+[`--cases`](cli-reference.md#reading-the-test-you-are-writing) scope
 when you give one. When `--where` keeps none, `covering` prints that and counts
 them:
 

@@ -7,7 +7,7 @@ the same report.
 ## Create the example page
 
 You need Node.js 22.15 or newer and npm. Create a new project and install the
-[CLI](../packages/cli/README.md#install), the
+[CLI](cli-reference.md#install), the
 [route collector](../packages/route-collector/README.md) and Chromium.
 
 ```bash

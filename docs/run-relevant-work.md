@@ -112,7 +112,7 @@ tests may also run, so use `skip` as the exclusions.
 It needs no `variance.config.json`, so a repository that uses Variance Authority
 for nothing else can still ask; with one, it reads the declared suites and what
 each rests on [before reach](changes-before-and-beyond.md#how-a-change-before-reach-is-declared). The
-[CLI reference](https://variance-authority.dev/reference/packages/cli) has the
+[CLI reference](cli-reference.md) has the
 other output formats and the conditions under which it declines to narrow.
 
 Use [distance](distance.md) when feedback order matters: it orders a selection

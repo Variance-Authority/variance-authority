@@ -156,8 +156,8 @@ collect portable evidence and use [`variance distill`](distill.md). The full
 route from a question to the evidence that answers it is in [everything an agent
 can ask](agent-questions.md).
 
-The shell contract is in the [`@variance-authority/cli`
-reference](https://variance-authority.dev/reference/packages/cli), the stdio
+The shell contract is in the [CLI
+reference](cli-reference.md), the stdio
 contract in the [`@variance-authority/mcp`
 reference](https://variance-authority.dev/reference/packages/mcp), and the
 producing side in

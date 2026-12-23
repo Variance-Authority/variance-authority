@@ -47,6 +47,17 @@ export const PUBLIC_MARKDOWN = MARKDOWN.filter(
     file !== 'docs/visual-guidelines.md',
 );
 
+/** The CLI's contract outgrew its README, which routes to this page for it. */
+const REFERENCE: Readonly<Record<string, string>> = { 'packages/cli': 'docs/cli-reference.md' };
+
+/** Everything a package documents: its README, and its reference page when it has one. */
+export function packageDocs(dir: string): string {
+  return [`${dir}/README.md`, REFERENCE[dir]]
+    .filter((file) => file !== undefined)
+    .map((file) => readFileSync(resolve(ROOT, file), 'utf8'))
+    .join('\n');
+}
+
 /** Markdown with fenced blocks blanked out, so a prose rule cannot read an example. */
 export function prose(file: string): string {
   return readFileSync(resolve(ROOT, file), 'utf8').replace(

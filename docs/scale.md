@@ -419,7 +419,7 @@ path.
 
 **In CI there are shards, and they are stitched afterwards.** A suite split
 across machines produces one record per shard.
-[`variance journeys`](../packages/cli#sharding-journeys-takes-more-than-one-file-too)
+[`variance journeys`](cli-reference.md#sharding-journeys-takes-more-than-one-file-too)
 is the command that reads execution journals — which regions of which modules
 each test covered on its way through — and folding shards is one of its modes,
 because a fold is several journals read as one. It produces the union the
@@ -521,7 +521,7 @@ query remains unmeasured.
 The file-level relation identifies which test files covered each region.
 When the runner also records individual cases, the index in the same
 file identifies which case reached each region. That is the detail
-[`variance covering`](../packages/cli#covering-which-tests-covered-this-line)
+[`variance covering`](cli-reference.md#covering-which-tests-covered-this-line)
 and [`distill`](distill.md) use to name individual tests.
 
 The case index can be larger or smaller than the file-level data.
@@ -632,7 +632,7 @@ repository*. It is **how often do my pull requests touch a hub**, and your own
 recording answers it, and three commands get you there. Run your suite once
 with its runner's integration installed — that run writes the record —
 then check out a recent pull request and ask
-[`variance select`](../packages/cli#select-what-your-own-runner-may-skip) what
+[`variance select`](cli-reference.md#select-what-your-own-runner-may-skip) what
 it would have skipped:
 
 ```bash

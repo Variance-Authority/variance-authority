@@ -64,7 +64,7 @@ when you use it.
 | Capability | Evidence it reuses | The question it answers |
 | --- | --- | --- |
 | [Test selection](selecting.md) | Source reach, prior per-test execution, and rendered component identities | Which subjects does this diff make worth rendering again? |
-| [`variance select`](../packages/cli#select-what-your-own-runner-may-skip) | The same record, reported as test files rather than as subjects | Which of my test files can my own runner skip for this diff? |
+| [`variance select`](cli-reference.md#select-what-your-own-runner-may-skip) | The same record, reported as test files rather than as subjects | Which of my test files can my own runner skip for this diff? |
 | [Distill](distill.md) | Files loaded and covered by one test, joined to the elements and components it deliberately addressed | Which parts of this test does the behavior it witnesses not need? |
 | [Own fewer tests](own-fewer-tests.md) | Distinct risks, decisions, boundaries, and confirmed distillation findings | Do these six tests protect six decisions, or one decision six times? |
 | [Source scan](source.md), read by [Sense](../packages/sense/README.md) | Imports, exports, declarations, content identities, and incomplete edges read from the checkout | If I change this file, what else is involved? |
