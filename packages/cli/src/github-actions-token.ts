@@ -71,7 +71,7 @@ export function githubActionsToken(
     }
     if (!response.ok) {
       throw new TokenMiss(
-        response.status >= 500 ? 'unreachable' : 'refused',
+        response.status >= 500 || response.status === 408 || response.status === 429 ? 'unreachable' : 'refused',
         `\`${field}\`: the runner answered ${response.status} when asked for a token`,
       );
     }
