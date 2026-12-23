@@ -369,7 +369,8 @@ run their `collect` times come out close together, as they do above.
 
 ### When the cases take the time
 
-Read the shares before the list of files. This is a larger package:
+Read the shares before the list of files. This is a larger package of this
+repository, `variance distill --from packages/cli`:
 
 ```text
 Where the time went, as the runner timed 527 of the 527 test file(s): 1902.2 s.
@@ -379,21 +380,22 @@ Where the time went, as the runner timed 527 of the 527 test file(s): 1902.2 s.
   collect, importing the test file and everything it loads: 351.0 s, 18%
   cases: 1521.2 s, 80%
 Loading took longer than the cases in 243 test file(s): 154.2 s against 52.6 s.
+  ...
 ```
 
-243 files spend longer loading than testing, yet the four loading phases
-together are 20% of the time. If every import, setup file and environment cost
-nothing, the other 80% would remain. That 20% is the ceiling for anything
-that only makes loading cheaper: removing an import, keeping modules loaded
-between test files, or caching compiled code. Many suites are like this,
-integration and browser suites above all, and for them no import is worth
-cutting for speed alone.
+243 files spend longer loading than testing, yet loading is only 20% of the time
+summed over all the files. If everything loaded before the first case cost
+nothing, the other 80% would remain. Removing imports, keeping modules loaded
+between test files or caching compiled code will not make a run of this whole
+package much faster. Cutting an import can still help when you run one of those
+243 files on its own. A module a case loads itself, with an `import()` inside
+the test, counts as `cases`.
 
-What is left is the work the cases do. [A test's story](test-stories.md) shows
-[which work outgrows its list](test-stories.md#which-work-outgrows-its-list) and
-[which callers multiply work](test-stories.md#which-callers-multiply-work).
-Where the cases need all the work they do, running fewer of them after an edit
-is what saves time, and that is [test selection](selecting.md).
+What is left is the work the cases do.
+[A test's explanation](test-stories.md#explain-a-test-without-recording-a-story)
+shows which of its lines took the time. Where the cases need all the work they
+do, running fewer of them after an edit is what saves time, and that is
+[test selection](selecting.md).
 
 ## Imports a folder, a suite or the repository loads for nothing
 
