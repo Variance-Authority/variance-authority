@@ -48,7 +48,7 @@ pub(super) fn diff_since(root: &Path, since: &str) -> Option<String> {
 }
 
 pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig) -> Option<RuntimeTree> {
-    let index = super::super::source_index(root)?;
+    let index = crate::published_index::source_index(root)?;
     let index = index.to_str()?;
     let root = root.to_str()?;
     let tree = change_tree(root.to_owned(), index.to_owned(), vec![".".to_owned()])?;

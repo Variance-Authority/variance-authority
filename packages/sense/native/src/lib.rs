@@ -180,6 +180,7 @@ mod package_graph;
 mod package_owners;
 mod package_reexports;
 mod product_source;
+mod published_index;
 mod parse_columns;
 mod parse_origin;
 mod parse_store;

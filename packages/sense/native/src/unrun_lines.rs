@@ -117,7 +117,7 @@ impl Recordings {
     fn found(&self, suite: &Suite, cases: &Cases<'_>, file: &str, then: &BTreeMap<u32, u32>) -> Result<BTreeMap<u32, Held>, String> {
         let lines: BTreeSet<_> = then.values().copied().collect();
         let tree = || {
-            let tree = self.tree.get_or_init(|| crate::cli::runtime_tree(&self.root));
+            let tree = self.tree.get_or_init(|| crate::published_index::runtime_tree(&self.root));
             tree.as_ref().ok_or_else(|| "the import tree of this checkout does not read".to_owned())
         };
         let seen = seen(&suite.journey, cases, file, &lines, tree, || suite.loaders(file))?;

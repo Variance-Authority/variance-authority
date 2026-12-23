@@ -161,7 +161,7 @@ fn entry(
     let layers = Layers::at(root)?;
     let index = layers.top.join("source-index.bin");
     let config = super::root_config(root)?;
-    let tsconfig = source::tsconfig(root, config.as_ref())?;
+    let tsconfig = crate::checkout_layers::tsconfig(root, config.as_ref())?;
     let entrypoints = source::entrypoints(config.as_ref())?;
     if config.as_ref().and_then(|config| config.pointer("/share/sourceIndex")).and_then(serde_json::Value::as_bool)
         == Some(true)

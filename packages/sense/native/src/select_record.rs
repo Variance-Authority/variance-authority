@@ -40,7 +40,7 @@ struct Snapshot {
 fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
     let layers = Layers::at(root)?;
     let config = root_config(root)?;
-    let tsconfig = crate::cli::source::tsconfig(root, config.as_ref())?;
+    let tsconfig = crate::checkout_layers::tsconfig(root, config.as_ref())?;
     let config = config.as_ref();
     if config.is_some_and(|value| value.pointer("/share/sourceIndex") == Some(&Value::Bool(true))) {
         return None;

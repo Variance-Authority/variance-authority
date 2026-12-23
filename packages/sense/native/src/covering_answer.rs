@@ -191,7 +191,7 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     let cases = seen::Cases::of(&journey).ok()?;
     let mut view = cases.entered(&journey, &regions, &kinds);
     if cases.wants_reach(&view, request.target) {
-        let tree = crate::cli::runtime_tree(&request.root)?;
+        let tree = crate::published_index::runtime_tree(&request.root)?;
         let recorded = match coverage.as_mut() {
             Some(coverage) if view.has_loads(request.target) => {
                 seen::Loaders::of(&crate::coverage_rows::CoverageRows::of_frame(coverage).ok()?, &request.file).ok()?
@@ -211,7 +211,7 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
 }
 
 fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {
-    let index = crate::cli::source_index(root)?;
+    let index = crate::published_index::source_index(root)?;
     let layer = index.parent()?;
     let value = match std::fs::read(root.join("variance.config.json")) {
         Ok(bytes) => Some(serde_json::from_slice::<serde_json::Value>(&bytes).ok()?),
