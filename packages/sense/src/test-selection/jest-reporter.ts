@@ -224,6 +224,7 @@ class JestCoverageReporter {
         parts: this.#config.parts ?? [],
       });
       await removeRunDirectory(runDirectory);
+      await rm(concurrentCases.concurrentDirectory(runDirectory), { recursive: true, force: true });
       return;
     }
 
@@ -306,6 +307,7 @@ class JestCoverageReporter {
     else noteABusyIndex(coverageFile);
     if (caseDirectory !== undefined) await rm(caseDirectory, { recursive: true, force: true });
     await removeRunDirectory(runDirectory);
+    await rm(concurrentCases.concurrentDirectory(runDirectory), { recursive: true, force: true });
   }
 }
 

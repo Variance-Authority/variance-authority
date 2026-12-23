@@ -4,7 +4,6 @@ import { physical } from '../physical.js';
 import { repositoryFrame } from './attempts-record.js';
 import type { CoverageTest } from './coverage.js';
 import { insideRoot, projectPath, readWritten } from './instrumented-modules.js';
-import concurrentCases from './jest-concurrent.cjs';
 import type { StartedProgram } from './started-programs.js';
 import startedWatch from './started-watch.cjs';
 
@@ -45,8 +44,8 @@ export function withStarted(tests: readonly CoverageTest[], started: ReadonlyMap
   });
 }
 
-/** Remove a run's directory, and what its workers write beside it. */
+/** Remove a run's directory, and the starts its workers write beside it. */
 export async function removeRunDirectory(runDirectory: string): Promise<void> {
-  await Promise.all([runDirectory, concurrentCases.concurrentDirectory(runDirectory), startedWatch.startedDirectory(runDirectory)]
+  await Promise.all([runDirectory, startedWatch.startedDirectory(runDirectory)]
     .map((directory) => rm(directory, { recursive: true, force: true })));
 }
