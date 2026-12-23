@@ -48,6 +48,10 @@ export interface CaseFoldOptions {
  * attempts — is asked of the caller by each case it names. The fold itself runs
  * off the JavaScript thread, so a caller that starts it early overlaps it with
  * its own work and awaits it when the bytes are due.
+ *
+ * Materializing every case's crossings as objects first cost the reporter 8.6
+ * times the time and 20 times the heap on a 200-case run over a thousand
+ * ambient modules.
  */
 export async function foldCases(
   directory: string,
@@ -100,37 +104,21 @@ export async function foldCases(
 }
 
 /**
- * A run's case journals as the case index a reporter lays into its record, or
- * `undefined` when the run has none to lay.
+ * A run's case journals, folded a slice at a time by {@link foldCases}, as the
+ * case index a reporter lays into its record; `undefined` when the run learned
+ * nothing of its cases, which leaves the record's as they were.
  *
- * The bounded fold is the writer: it reads the journals a slice at a time and
- * holds one relation per region, where materializing every case's crossings as
- * objects first cost the reporter 8.6 times the time and 20 times the heap on a
- * 200-case run over a thousand ambient modules — the heap arriving at the end
- * of a worker-heavy run, when the machine has least of it.
- *
- * A run that recorded no case and finished no test file has none, and leaves
- * the record's cases as they were. Absent is not empty: such a run — projects
- * that loaded none of this seam's modules, so no case wrote a frame and no file
- * wrote a journal — did not learn that no case walks any line. Laid over the
- * record anyway, it would name itself the last run with no case and put the
- * cases of every file it was handed in the before layer, as though it had
- * replaced them; laid where none was, it would answer *which cases walk this
- * line* with none.
- *
- * A file that finished did learn, even when none of its cases entered
- * anything: its cases walk no line, and what an earlier run recorded for them
- * is retired. The run already carries that answer — a test is `complete` only
- * when its file wrote a journal and ran to the end — so it is read from
- * `run.tests`, not worked out again from the case journals. The cases decide
- * and the modules do not: the fold keeps a module only when a case entered it.
- *
- * `folding` is {@link foldCases} already in flight; `landRun` lays the result
- * in the same write as the coverage.
+ * An index naming no case says no case walks any line, so a run without cases
+ * lays one only when it knows that: its every test was skipped, as `allSkipped`
+ * says its runner reported, or a file of it finished. Only a finished file's
+ * earlier cases are retired; a file whose hooks were skipped too is not `complete`
+ * and keeps them.
  */
-export async function freshCases(folding: Promise<CaseFold>, run: LaidRun): Promise<FreshCases | undefined> {
+export async function freshCases(folding: Promise<CaseFold>, run: LaidRun, allSkipped: boolean): Promise<FreshCases | undefined> {
   const folded = await folding;
-  if (folded.cases === 0 && !run.tests.some((test) => test.complete)) return undefined;
+  // Projects that loaded none of this seam's modules wrote no journal: laid
+  // anyway, their run would seem to have replaced the cases of its files.
+  if (folded.cases === 0 && !allSkipped && !run.tests.some((test) => test.complete)) return undefined;
   return {
     fresh: folded.bytes,
     run: {
