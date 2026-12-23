@@ -110,8 +110,9 @@ A use line in source that no recorded case ran is named after them:
 apps/app/src/hello.ts:1 — @acme/app; used on lines 3, 7; no case ran line 7
 ```
 
-A line with no mark ran, in a case or as its file loaded, or holds nothing the
-recorder counts, such as a constant. The mark is what
+A line with no mark ran, in a case or as its file loaded; or it holds nothing the
+recorder counts, such as a constant; or no recording holds it, because its file
+was not recorded or the line was written since. The mark is what
 `variance covering --file apps/app/src/hello.ts --line 7` answers for that line,
 over every suite `variance.config.json` declares. It does not prove the use is
 dead: a case may be missing. Where a case that could have reached the line stopped
@@ -119,10 +120,13 @@ first, the row says instead that the line is a hole, and finishing that case
 settles it. Under `--consumer`, and under the file that declares the name, the
 mark is a sentence below the lines.
 
-`Not in the recording:` at the end of an answer lists the use lines no recording
-holds, because their file was not recorded or the line was written since. `No recording was read, so no line is marked as unrun.` means that a row with no
-mark carries nothing about which cases ran it. Lines in tests and stories are
-never marked.
+An answer closes with what it could not look up. `No recording was read, so no
+line is marked as unrun.` means that a row with no mark carries nothing about
+which cases ran it. `Not every use line was looked up:` gives the reason, such as
+a file edited since `variance index`. `Not every recording was read:` names the
+suite whose recording is missing or does not read: a case there may have run a
+marked line. Lines in tests and stories, and lines that use the name only as a
+type, are never marked.
 
 In a Rust file these lines are found by scope. The name a `use` binds, its
 alias or the last segment of its path, is listed in a function body, a

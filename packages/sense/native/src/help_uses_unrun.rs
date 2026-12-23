@@ -4,7 +4,7 @@
 
 // compass: variance-authority.report.agent-surface
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::help_symbol_rows::Site;
@@ -13,12 +13,14 @@ use crate::unrun_lines::{Held, Recordings};
 
 use super::{list, site_line, Asking};
 
-/// The recordings one answer read, opened at the first source use it prints, and the lines they do not hold.
+/// The recordings one answer read, opened at the first source use it prints, and what kept a line from being looked up.
 #[derive(Default)]
 pub(crate) struct Unrun {
     recordings: OnceCell<Result<Recordings, String>>,
-    unrecorded: RefCell<BTreeSet<(String, u32)>>,
-    unread: RefCell<BTreeSet<String>>,
+    /// Why a printed line was not looked up.
+    unknown: RefCell<BTreeSet<String>>,
+    /// Whether a printed line is marked, which a recording that was not read could contradict.
+    marked: Cell<bool>,
 }
 
 /// The rows of `sites` under `heading`, each with what is said of its use lines.
@@ -48,14 +50,14 @@ pub(super) fn sentences(asking: &Asking<'_>, at: &str, lines: &[u32]) -> Vec<Str
 }
 
 fn said(held: &HashMap<(&str, u32), Held>, at: &str, lines: &[u32]) -> Vec<String> {
-    let which = |state: Held| -> Vec<String> { lines.iter().filter(|&&line| held.get(&(at, line)) == Some(&state)).map(u32::to_string).collect() };
+    let which = |state: &Held| -> Vec<String> { lines.iter().filter(|&&line| held.get(&(at, line)) == Some(state)).map(u32::to_string).collect() };
     let mut clauses = Vec::new();
-    match which(Held::Unrun).as_slice() {
+    match which(&Held::Unrun).as_slice() {
         [] => {}
         [line] => clauses.push(format!("no case ran line {line}")),
         unrun => clauses.push(format!("no case ran lines {}", unrun.join(", "))),
     }
-    match which(Held::Hole).as_slice() {
+    match which(&Held::Hole).as_slice() {
         [] => {}
         [line] => clauses.push(format!("line {line} is a hole: a case that could have reached it stopped first")),
         holes => clauses.push(format!("lines {} are holes: a case that could have reached them stopped first", holes.join(", "))),
@@ -69,19 +71,26 @@ fn held<'l>(asking: &Asking<'_>, rows: &[(&'l str, Vec<u32>)]) -> HashMap<(&'l s
     if lines.is_empty() { return HashMap::new() }
     let Ok(recordings) = asking.unrun.recordings.get_or_init(|| Recordings::open(asking.root)) else { return HashMap::new() };
     if recordings.is_empty() { return HashMap::new() }
-    match recordings.held(&lines) {
+    let unknown = |why: &String| { asking.unrun.unknown.borrow_mut().insert(why.clone()); };
+    match recordings.held(&lines, |file| crate::chain_lookup::digest(asking.layers, file)) {
         Ok(held) => {
-            asking.unrun.unrecorded.borrow_mut().extend(held.iter().filter(|(_, held)| **held == Held::Unrecorded).map(|((at, line), _)| ((*at).to_owned(), *line)));
+            for state in held.values() {
+                match state {
+                    Held::Unknown(why) => unknown(why),
+                    Held::Unrun | Held::Hole => asking.unrun.marked.set(true),
+                    _ => {}
+                }
+            }
             held
         }
         Err(why) => {
-            asking.unrun.unread.borrow_mut().insert(why);
+            unknown(&why);
             HashMap::new()
         }
     }
 }
 
-/// What closes the answer: the use lines no recording holds, and why a recording was not read.
+/// What closes the answer: why a use line was not looked up, and why a recording was not read.
 pub(super) fn closing(asking: &Asking<'_>) -> String {
     let unmarked = "so no line is marked as unrun";
     let recordings = match asking.unrun.recordings.get() {
@@ -89,20 +98,18 @@ pub(super) fn closing(asking: &Asking<'_>) -> String {
         Some(Err(why)) => return format!("\nNo recording was read, {unmarked}: {why}."),
         Some(Ok(recordings)) => recordings,
     };
-    let mut unread = asking.unrun.unread.take();
-    unread.extend(recordings.unread.iter().cloned());
-    let why: Vec<_> = unread.into_iter().collect();
+    let unread = recordings.unread.join("; ");
     if recordings.is_empty() {
-        let why = if why.is_empty() { String::new() } else { format!(": {}", why.join("; ")) };
+        let why = if unread.is_empty() { String::new() } else { format!(": {unread}") };
         return format!("\nNo recording was read, {unmarked}{why}.");
     }
-    let mut closing: String = why.iter().map(|why| format!("\nNot every recording was read: {why}.")).collect();
-    let unrecorded = asking.unrun.unrecorded.borrow();
-    if !unrecorded.is_empty() {
-        let limit = asking.shown();
-        let shown: Vec<_> = unrecorded.iter().take(limit).map(|(at, line)| format!("{at}:{line}")).collect();
-        let more = if unrecorded.len() > limit { format!(" and {} more", unrecorded.len() - limit) } else { String::new() };
-        closing.push_str(&format!("\nNot in the recording: {}{more}.", shown.join(", ")));
+    let mut closing = String::new();
+    let unknown = asking.unrun.unknown.take();
+    if !unknown.is_empty() {
+        closing.push_str(&format!("\nNot every use line was looked up: {}.", unknown.into_iter().collect::<Vec<_>>().join("; ")));
+    }
+    if asking.unrun.marked.get() && !unread.is_empty() {
+        closing.push_str(&format!("\nNot every recording was read: {unread}."));
     }
     closing
 }

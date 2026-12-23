@@ -149,27 +149,45 @@ pub(crate) fn commit(file: &mut FileFrame) -> Result<Option<String>, String> {
 /// The recordings `symbol --line` orders declarations by in the checkout at
 /// `root`: each of [`recordings`] that keeps its cases, with the commit it ran
 /// at or why it does not read; or why the recordings cannot be found.
-pub(crate) fn recorded(root: &Path) -> Result<Vec<Recorded>, String> {
+pub(crate) fn recorded(root: &Path) -> Result<Vec<Recorded>, String> { found(root).map(|(kept, _)| kept) }
+
+/// [`recorded`], and why each other recording a suite declares is not among them.
+pub(crate) fn found(root: &Path) -> Result<(Vec<Recorded>, Vec<String>), String> {
     let layers = Layers::found(root)?;
     let config = config_read(root)?;
     let records = recordings(&layers, config.as_ref()).ok_or(UNFOLLOWED)?;
     let mut kept = Vec::new();
+    let mut gone = Vec::new();
     for record in records {
         let at = record.file.to_str().ok_or_else(|| format!("the recording path {} is not UTF-8", record.file.display()))?.to_owned();
         let spelled = record.file.strip_prefix(root).ok().and_then(Path::to_str).unwrap_or(&at).to_owned();
         let unread = |why: &str| Some(format!("the recording at {spelled} does not read ({})", why.lines().next().unwrap_or_default()));
         let mut file = match std::fs::File::open(&record.file) {
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                // A checkout that declares no suite is not missing one.
+                if record.suite.is_some() { gone.push(of_suite(record.suite.as_deref(), &format!("no recording at {spelled}"))); }
+                continue;
+            }
             Err(error) => {
                 kept.push(Recorded { suite: record.suite, recording: at.clone(), commit: None, unread: unread(&node_said(&at, &error)) });
                 continue;
             }
             Ok(_) => match FileFrame::open(&record.file) {
                 Ok(Some(file)) => file,
-                _ => continue,
+                Ok(None) => {
+                    gone.push(of_suite(record.suite.as_deref(), &format!("the recording at {spelled} is not one this reading knows")));
+                    continue;
+                }
+                Err(why) => {
+                    gone.push(of_suite(record.suite.as_deref(), &unread(&why.to_string()).unwrap_or_default()));
+                    continue;
+                }
             },
         };
-        if !file.columns.iter().any(|section| section.name == LAYOUT.coverage.part("index")) { continue }
+        if !file.columns.iter().any(|section| section.name == LAYOUT.coverage.part("index")) {
+            gone.push(of_suite(record.suite.as_deref(), &format!("the recording at {spelled} keeps no cases")));
+            continue;
+        }
         let (commit, unread) = match commit(&mut file) {
             Ok(Some(commit)) => (Some(commit), None),
             Ok(None) => (None, Some("the recording names no commit".to_owned())),
@@ -177,7 +195,12 @@ pub(crate) fn recorded(root: &Path) -> Result<Vec<Recorded>, String> {
         };
         kept.push(Recorded { suite: record.suite, recording: at, commit, unread });
     }
-    Ok(kept)
+    Ok((kept, gone))
+}
+
+/// `why` a recording is not read, after the suite whose it is.
+pub(crate) fn of_suite(suite: Option<&str>, why: &str) -> String {
+    suite.map_or_else(|| why.to_owned(), |suite| format!("suite {suite}: {why}"))
 }
 
 /// Why [`recordings`] found none to read.

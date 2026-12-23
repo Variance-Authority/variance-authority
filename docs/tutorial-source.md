@@ -77,7 +77,9 @@ npm exec -- variance ask uses --name applyDiscount --consumer checkout.mjs
 ```
 
 You found the call on line 2 by asking for `applyDiscount`, even though the
-code calls it `discount`. Neither command ran the shop.
+code calls it `discount`. Neither command ran the shop. Both answers close with
+`No recording was read`, because this project has no recorded tests that could
+show which of these lines ran.
 
 ## Add a caller and refresh
 

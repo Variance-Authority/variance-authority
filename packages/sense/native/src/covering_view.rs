@@ -96,7 +96,7 @@ pub(super) struct View<'a> {
     pub(super) journey: &'a Journey,
     pub(super) regions: &'a [Region],
     pub(super) kinds: &'a [&'a str],
-    pub(super) tests: Vec<Case<'a>>,
+    pub(super) tests: &'a [Case<'a>],
     pub(super) stopped: Option<Vec<u32>>,
     pub(super) loaders: Vec<u32>,
     /// A region's own loaders by its row, `loadedIn` in `reverse.ts`: absent leaves it [`View::loaders`].

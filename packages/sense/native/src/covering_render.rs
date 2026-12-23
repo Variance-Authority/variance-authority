@@ -354,7 +354,7 @@ pub(super) fn files<'a>(body: &Body<'_>, view: &View<'a>) -> Vec<FileRow<'a>> {
         *named.entry(view.tests[row as usize].file).or_default() += 1;
     }
     let mut totals = HashMap::<&str, usize>::new();
-    for case in &view.tests {
+    for case in view.tests {
         if named.contains_key(case.file) {
             *totals.entry(case.file).or_default() += 1;
         }

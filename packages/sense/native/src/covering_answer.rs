@@ -2,20 +2,21 @@
 
 // compass: variance-authority.reach
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use serde::Serialize;
 
 use crate::journey_columns::FileFrame;
-use crate::journey_journal::{FINISHED, STOPPED};
-use crate::journey_read::{Journey, Region};
+use crate::journey_read::Journey;
 use crate::record_layout::LAYOUT;
 
 #[path = "covering_view.rs"]
 mod reading;
 #[path = "covering_render.rs"]
 mod render;
+#[path = "covering_seen.rs"]
+pub(crate) mod seen;
 #[path = "covering_text.rs"]
 mod text;
 
@@ -187,94 +188,17 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     };
     let regions = journey.regions(module).ok()?;
     let kinds = regions.iter().map(|region| journey.text(region.kind)).collect::<Result<Vec<_>, _>>().ok()?;
-    let mut tests = Vec::with_capacity(journey.tests());
-    let mut complete = true;
-    let mut any_stopped = false;
-    let duration = journey.test_times(&LAYOUT.cases.duration).ok()?;
-    let limits = journey.test_times(&LAYOUT.cases.limit).ok()?;
-    for row in 0..journey.tests() {
-        let stopped = match journey.test_settled(row).ok()? {
-            Some(STOPPED) => {
-                complete = false;
-                any_stopped = true;
-                Some(true)
-            }
-            Some(FINISHED) => Some(false),
-            _ => {
-                complete = false;
-                None
-            }
-        };
-        tests.push(Case {
-            id: journey.test_id(row).ok()?,
-            file: journey.test_file(row).ok()?,
-            name: journey.test_name(row).ok()?,
-            stopped,
-            duration: duration[row],
-            limit: limits[row],
-        });
-    }
-    let mut view = View {
-        journey: &journey,
-        regions: &regions,
-        kinds: &kinds,
-        tests,
-        stopped: complete.then(Vec::new),
-        loaders: Vec::new(),
-        region_loaders: std::collections::HashMap::new(),
-        owns_load: true,
-    };
-    let has_loads = view.has_loads(request.target);
-    if has_loads || any_stopped {
+    let cases = seen::Cases::of(&journey).ok()?;
+    let mut view = cases.entered(&journey, &regions, &kinds);
+    if cases.wants_reach(&view, request.target) {
         let tree = crate::cli::runtime_tree(&request.root)?;
-        let walk = tree.importers(&request.file);
-        let mut recorded = match coverage.as_mut() {
-            Some(coverage) if has_loads => recorded_loaders(coverage, &request.file)?,
-            _ => Recorded::default(),
+        let recorded = match coverage.as_mut() {
+            Some(coverage) if view.has_loads(request.target) => {
+                seen::Loaders::of(&crate::coverage_rows::CoverageRows::of_frame(coverage).ok()?, &request.file).ok()?
+            }
+            _ => seen::Loaders::default(),
         };
-        // A file that mocks the module ran the mock, so its load is not the module's, as `loadOwned` disowns it.
-        if let Some(walk) = &walk {
-            recorded.whole.retain(|file| !walk.mocks(file));
-            for files in recorded.regions.values_mut() {
-                files.retain(|file| !walk.mocks(file));
-            }
-        }
-        let mut loaders = Vec::new();
-        if let Some(walk) = &walk {
-            let mut by_file = std::collections::HashMap::new();
-            loaders = (0..view.tests.len() as u32)
-                .filter(|&row| {
-                    let file = view.tests[row as usize].file;
-                    *by_file.entry(file).or_insert_with(|| walk.includes(file))
-                })
-                .collect();
-            // A loader the record names that does not mock the module loaded the real one, `loadOwned` in `shadowed.ts`.
-            view.owns_load = !recorded.whole.is_empty() || walk.owns_load(by_file.keys().copied());
-            // Which cases could have reached the module and stopped is the walk's, as `stoppedIn` reads it.
-            if !complete && !loaders.is_empty() {
-                view.stopped = stopped_reach(&journey, &regions, &loaders, |row| view.tests.get(row as usize).and_then(|case| case.stopped)).ok()?;
-            }
-        }
-        // The loaders are the record's where it names any, `loadersOf` in `reverse.ts`: the walk stands in for it only
-        // where it holds none, and still decides who mocked the module and who could have reached it and stopped.
-        let rows_of = |files: &BTreeSet<String>| -> Vec<u32> {
-            (0..view.tests.len() as u32).filter(|row| files.contains(view.tests[*row as usize].file)).collect()
-        };
-        if !recorded.whole.is_empty() {
-            loaders = rows_of(&recorded.whole);
-        }
-        // A region's own loaded set names its loaders, `loadedIn` in `reverse.ts`; the module's stands in where it holds none.
-        let mut region_loaders = std::collections::HashMap::new();
-        for (at, region) in regions.iter().enumerate().filter(|(_, region)| region.loaded) {
-            if let Some(files) = recorded.regions.get(&(kinds[at].to_owned(), region.start, region.end)) {
-                if !files.is_empty() {
-                    region_loaders.insert(region.at, rows_of(files));
-                }
-            }
-        }
-        loaders.sort_by(|a, b| view.case_order(*a, *b));
-        view.loaders = loaders;
-        view.region_loaders = region_loaders;
+        cases.reached(&mut view, &tree, &request.file, recorded).ok()?;
     }
     let body = view.read(request.target)?;
     let unheld = !request.root.join(&request.file).is_file();
@@ -284,28 +208,6 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
         Format::Text => text::text(&request, unheld, &body, &view)?,
     };
     Some((0, output))
-}
-
-/// The test files the record says loaded a module: the whole module, and each region by `(kind, start, end)`.
-#[derive(Default)]
-struct Recorded {
-    whole: BTreeSet<String>,
-    regions: std::collections::HashMap<(String, u32, u32), BTreeSet<String>>,
-}
-
-/// The test files whose run loaded `file`, as the coverage rows of the record keep them: the reading `distill`
-/// takes of the same rows, [`CoverageRows::loaders_of`](crate::coverage_rows::CoverageRows::loaders_of).
-fn recorded_loaders(record: &mut FileFrame, file: &str) -> Option<Recorded> {
-    let rows = crate::coverage_rows::CoverageRows::of_frame(record).ok()?;
-    let files = |tests: Vec<u32>| -> Option<BTreeSet<String>> {
-        tests.into_iter().map(|test| rows.test_file(test as usize).ok().map(str::to_owned)).collect()
-    };
-    let range = rows.rows_of(file).ok()?;
-    let mut regions = std::collections::HashMap::new();
-    for ((kind, start, end), tests) in rows.region_loaders(range.clone()).ok()? {
-        regions.insert((LAYOUT.coverage.block_kinds.get(kind as usize)?.clone(), start, end), files(tests)?);
-    }
-    Some(Recorded { whole: files(rows.loaders_over(range).ok()?)?, regions })
 }
 
 fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {
@@ -341,76 +243,15 @@ fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {
     }
 }
 
-/// The cases that could have reached a module of `regions` and stopped: of the
-/// `importing` ones and those that ran a region of it. None is known when one's
-/// end, which `stopped` answers, was not recorded.
-pub(crate) fn stopped_reach(journey: &Journey, regions: &[Region], importing: &[u32], stopped: impl Fn(u32) -> Option<bool>) -> Result<Option<Vec<u32>>, String> {
-    let mut reachable: BTreeSet<_> = importing.iter().copied().collect();
-    if reachable.is_empty() {
-        return Ok(None);
-    }
-    for region in regions {
-        reachable.extend(journey.members(region.called)?);
-        reachable.extend(journey.overwritten(region)?);
-    }
-    let mut rows = Vec::new();
-    for row in reachable {
-        match stopped(row) {
-            Some(true) => rows.push(row),
-            Some(false) => {}
-            None => return Ok(None),
-        }
-    }
-    Ok(Some(rows))
-}
-
 fn recorded_frame(record: &mut FileFrame, request: &Request<'_>) -> bool {
-    fn checked(record: &mut FileFrame, request: &Request<'_>) -> Option<bool> {
-        if !LAYOUT.coverage.readable(record.version) {
-            return None;
-        }
-        let mut columns = record
-            .selected(&[
-                "strings.blob",
-                "strings.off",
-                "snapshot.instrumentation",
-                "modules.path",
-                "modules.source",
-                "modules.instrumented",
-            ])
-            .ok()?;
+    if !LAYOUT.coverage.readable(record.version) { return false }
+    let texts = match seen::Texts::read(record) {
+        Err(_) => return false,
         // A case-only record has no probes or source digest to frame against.
-        if columns.is_empty() {
-            return Some(true);
-        }
-        let recipe = columns.take_words("snapshot.instrumentation").ok()?;
-        let paths = columns.take_words("modules.path").ok()?;
-        let sources = columns.take_words("modules.source").ok()?;
-        let instrumented = columns.take_bytes("modules.instrumented").ok()?;
-        let offsets = columns.take_words("strings.off").ok()?;
-        let strings = std::str::from_utf8(columns.held("strings.blob").ok()?).ok()?;
-        let word = |id: u32| strings.get(*offsets.get(id as usize)? as usize..*offsets.get(id as usize + 1)? as usize);
-        let [recipe] = recipe.as_slice() else { return None };
-        let recipe = word(*recipe)?;
-        use variance_sense_instrument::Mode;
-        if recipe != Mode::Presence.instrumentation()
-            && recipe != Mode::Entries.instrumentation()
-            && recipe != "sense:instrument/loads-v1"
-        {
-            return Some(false);
-        }
-        if sources.len() != paths.len() || instrumented.len() != paths.len() {
-            return None;
-        }
-        let Ok(text) = std::fs::read(request.root.join(&request.file)) else { return Some(true) };
-        let text = String::from_utf8_lossy(&text);
-        let hash = crate::digest::of_string(&text);
-        for ((path, source), cut) in paths.into_iter().zip(sources).zip(instrumented) {
-            if cut == 1 && word(path)? == request.file && word(source)? != hash {
-                return Some(false);
-            }
-        }
-        Some(true)
-    }
-    checked(record, request).unwrap_or(false)
+        Ok(None) => return true,
+        Ok(Some(texts)) => texts,
+    };
+    if !texts.follows() { return false }
+    let Ok(text) = std::fs::read(request.root.join(&request.file)) else { return true };
+    texts.holds(&request.file, &crate::digest::of_string(&String::from_utf8_lossy(&text))) != Some(false)
 }
