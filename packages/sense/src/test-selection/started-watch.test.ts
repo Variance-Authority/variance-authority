@@ -68,13 +68,7 @@ describe('the Node programs a command starts', () => {
   });
 
   it.each([
-    ['git', 'node', 'main.js'], ['git', '-k', '5', process.execPath], ['git', '-S', 'node main.js'], ['git', '-e', 'system("node main.js")'],
-  ])('says a program that names Node among its arguments may run it: %s %s %s', (file, ...args) => {
-    expect(programs(file, ...args)).toBeNull();
-  });
-
-  it.each([
-    ['git', 'main.js'], ['absent', 'main.js'], ['script'], ['./bin/script'], ['sh', './bin/script'], ['sh'],
+    ['git', 'main.js'], ['git', 'checkout', 'node'], ['git', 'commit', '-m', 'bump node'], ['absent', 'main.js'], ['script'], ['./bin/script'], ['sh', './bin/script'], ['sh'],
   ])('keeps no start of %s %s', (file, ...args) => {
     expect(programs(file, ...args)).toBeUndefined();
   });
@@ -86,11 +80,13 @@ describe('the Node programs a command starts', () => {
   it.each([
     'node main.js', 'cd tool && ./cli.js', '(cd tool; node cli.js); node main.js', 'linked --flag', 'git log "$(node main.js)"',
     'git `node main.js`', '"$NODE" main.js', 'env MODE=1 node main.js', 'if true; then linked; fi', 'git log|linked>out.txt', process.execPath,
+    'MODE=1 $NODE main.js', 'git log; "${NODE}" main.js', 'if $NODE main.js; then echo; fi', 'cd tool && MODE=1 ./cli.js',
   ])('says the shell line %s may start Node, and never which program', (line) => {
     expect(programs('/bin/sh', '-c', line)).toBeNull();
   });
 
-  it.each(['git status', 'cd tool && git log --format="it\'s" 2>&1 >> out.txt', 'echo done; exit 1', './bin/script', ''])(
+  it.each(['git status', 'cd tool && git log --format="it\'s" 2>&1 >> out.txt', 'echo done; exit 1', './bin/script', '',
+    'git log $BRANCH', 'git log --grep="end$"', 'MODE=$HOME git status', 'cd tool && git add ./gone'])(
     'keeps no start of the shell line %s', (line) => {
       expect(programs('/bin/sh', '-c', line)).toBeUndefined();
     });

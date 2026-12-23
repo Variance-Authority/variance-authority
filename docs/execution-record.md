@@ -562,7 +562,7 @@ opens with every file unphased.
 in the record, so a test that starts one may depend on files its rows never
 name. `tests.started` says which programs those were. While a file runs, the
 recorder watches the `child_process` functions of the process its tests run in,
-and keeps a start whose command is Node, or may run Node: the program, and the
+and keeps a start whose command is Node: the program, and the
 nearest repository module on the stack that asked for it, or the test file
 where the stack holds none. A program is a path from the repository root, or a
 package's file from its last `node_modules/`. A launcher npm puts in
@@ -571,12 +571,12 @@ twice is one row.
 
 A start is kept with no program named where no file holds the code, as with
 `node -e`, and where the command does not say which program it runs. A shell
-line is one: it is kept when a word of it starts Node or holds a variable, and
-the program is not read out of it. So are a directory that holds a
-`package.json`, a Node option the recorder does not know followed by a word that
-may be its value, and a program given `node` among its arguments
-(`timeout 5 node main.js`). A command that names no Node, such as `git status`,
-is not kept, and neither is a shell script, whatever it runs.
+line is one: it is kept when a word of it starts Node or a command in it is
+named by a variable, and the program is not read out of it. So are a directory
+that holds a `package.json`, and a Node option the recorder does not know
+followed by a word that may be its value. A command of another kind is not kept,
+whatever its arguments name (`git checkout node`, `timeout 5 node main.js`), and
+neither is a shell script, whatever it runs.
 
 A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Vitest, Rstest, Jest, `node:test` and Playwright
@@ -591,7 +591,7 @@ The watch sees the process the test file runs in, from when the recorder's setup
 loads there, through the file's last hook. It does not see a program started by
 a global setup or by Playwright's own configuration, from a worker thread, by the
 server a page calls, by a native addon such as `node-pty`, or by a program of
-another kind whose arguments do not name Node. What several files of one worker
+another kind. What several files of one worker
 share is started once and belongs to the file that ran first: a worker-scoped
 Playwright fixture, and a module under Vitest's `isolate: false`.
 

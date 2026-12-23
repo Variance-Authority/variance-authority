@@ -276,7 +276,7 @@ const NODE = /^node(?:js)?(?:\.exe)?$/i;
 /** How much of a file is read to tell what runs it: a package manager's shim says it within its first lines. */
 const HEAD_BYTES = 2048;
 
-/** The Node program `command` starts, `undefined` where it starts none. A command that only names Node may run it. */
+/** The Node program `command` starts, `undefined` where it starts none, whatever its arguments name. */
 function nodeProgram(command: Command): Program | undefined {
   const { file: asked, args } = command;
   const file = found(command);
@@ -287,7 +287,7 @@ function nodeProgram(command: Command): Program | undefined {
   }
   const real = realPath(file);
   if (NODE.test(path.basename(file)) || real === realPath(process.execPath)) return mainOf(command);
-  return scriptProgram(file, real, command) ?? (args.flatMap(wordsOf).some((word) => NODE.test(path.basename(word))) ? null : undefined);
+  return scriptProgram(file, real, command);
 }
 
 /** The program behind a file that is a script: `undefined` for one Node does not run, a shell's own script among them. */
@@ -302,26 +302,22 @@ function scriptProgram(file: string, real: string, command: Command): Program | 
   return nodeProgram({ ...command, file: runner, args: [] }) === undefined ? undefined : real;
 }
 
-/** The words of a text, wherever a shell or a script may end one. */
-function wordsOf(text: string): string[] {
-  return text.split(/[\s;&|()<>"'{}]+/).filter((word) => word !== '');
-}
+/** The first word of each command in a shell line, past the keywords and the variables set before it. */
+const CALLED = /(?:^|[;&|(`\n])\s*(?:(?:if|then|elif|else|while|until|do|exec|!|\{|\w+=\S*)\s+)*["']?([^\s;&|()`"']+)/g;
 
 /**
  * Whether a shell line may start Node: `null`, for it is never said which
  * program, as only the shell can read its own line. It may where a word of it
- * is a command that starts Node, or is one only the shell knows: a variable, or
- * a path from a directory the line moves to.
+ * is a command that starts Node, or where it calls one only the shell knows: a
+ * variable, or a path from a directory the line moves to.
  */
 function lineProgram(line: string, command: Omit<Command, 'file' | 'args'>): null | undefined {
-  if (/[$`]/.test(line)) return null;
-  const words = [...new Set(wordsOf(line))];
-  const moves = words.includes('cd');
-  const may = words.some((file) => {
-    const named = { ...command, file, args: [] };
-    return nodeProgram(named) !== undefined || (moves && /^\.{0,2}[\\/]/.test(file) && found(named) === undefined);
-  });
-  return may ? null : undefined;
+  const starts = (file: string): boolean => nodeProgram({ ...command, file, args: [] }) !== undefined;
+  const called = [...line.matchAll(CALLED)].map((match) => match[1]!);
+  const unknown = (file: string): boolean => file.startsWith('$')
+    || (called.includes('cd') && /^\.{0,2}[\\/]/.test(file) && found({ ...command, file, args: [] }) === undefined);
+  const words = new Set(line.split(/[\s;&|()<>"'`{}]+/).filter((word) => word !== ''));
+  return called.some(unknown) || [...words].some(starts) ? null : undefined;
 }
 
 /** The program among Node's own arguments: the first that is neither an option nor may be an option's value. */
