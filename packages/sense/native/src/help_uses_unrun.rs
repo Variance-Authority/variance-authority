@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use crate::help_symbol_rows::Site;
 use crate::help_usage::kind_of;
 use crate::covering_answer::seen::{no_case_ran, stopped_first, Seen};
+use crate::read_any::{language_of, Language};
 use crate::unrun_lines::{Reading, Recordings};
 
 use super::{list, site_line, Asking};
@@ -88,7 +89,9 @@ fn said(held: &HashMap<(&str, u32), Seen>, at: &str, lines: &[u32]) -> Vec<Strin
 
 fn held<'l>(asking: &Asking<'_>, rows: &[(&'l str, Vec<u32>)]) -> HashMap<(&'l str, u32), Seen> {
     let mut lines: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
-    for (at, used) in rows.iter().filter(|(_, used)| !used.is_empty()) { lines.entry(at).or_default().extend(used); }
+    // A recording counts JavaScript and TypeScript alone, so a line of another language is not one it is missing.
+    let counted = |at: &str| language_of(at) == Some(Language::Module);
+    for (at, used) in rows.iter().filter(|(at, used)| !used.is_empty() && counted(at)) { lines.entry(at).or_default().extend(used); }
     if lines.is_empty() { return HashMap::new() }
     let Ok(recordings) = asking.recordings.get_or_init(|| Recordings::open(asking.root)) else { return HashMap::new() };
     if recordings.is_empty() { return HashMap::new() }

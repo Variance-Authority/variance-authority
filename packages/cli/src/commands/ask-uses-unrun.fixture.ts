@@ -45,7 +45,8 @@ export const SOURCES: Record<string, string> = {
   'src/shape.ts': `${imported.replace('import', 'import type')}\nexport function shape(): unknown {\n  const kept: typeof format | undefined = undefined;\n  return kept;\n}\n`,
   // A member of `Port`, and an export of the addon that `Port` declares: line 3 ran, and lines 6 and 9 did not.
   'Cargo.toml': '[package]\nname = "addon"\nversion = "0.1.0"\n',
-  'src/lib.rs': '#[napi]\npub fn region_guards() {}\n',
+  'src/lib.rs': 'mod walk;\n#[napi]\npub fn region_guards() {}\n',
+  'src/walk.rs': 'use crate::region_guards;\n\npub fn walk() {\n    region_guards();\n}\n',
   'src/port.ts': 'export interface Port {\n  send(): unknown;\n  regionGuards(): unknown;\n}\n',
   'src/member.ts': [
     "import type { Port } from './port';",

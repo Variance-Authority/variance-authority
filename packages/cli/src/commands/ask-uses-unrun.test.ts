@@ -109,6 +109,15 @@ describe('variance ask uses beside a recording', () => {
     expect(rowOf(answered.out, 'src/member.ts')).toBe('src/member.ts:9 — read; no case ran line 9');
   });
 
+  it('closes with nothing of a Rust use line, which no recording counts', async () => {
+    await record(await used());
+
+    const answered = await run(['ask', 'uses', '--name', 'region_guards']);
+
+    expect(answered.out).toContain('src/walk.rs:1');
+    expect(answered.out).not.toContain('Not every use line was looked up');
+  });
+
   it('names the line below the ones --consumer prints', async () => {
     await record(await used());
 
