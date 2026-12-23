@@ -14,10 +14,11 @@ import { listed, many } from './prose-counts.js';
 const NAMED = 5;
 
 /**
- * The changed paths the journal records nothing about, argued at the top of
- * `select.ts`. Counted: each has a `read` line of its own, which names it, and
- * the one an operator acts on, a fixture a test reads without importing it, is
- * recognised there by its name and declared by a `/// <depends>`.
+ * The changed paths the journal, the preconditions and the file graph all say
+ * nothing about. They keep nothing in the run: widening on them would run the
+ * whole suite for every README, and still say nothing of the fixture a test
+ * reads undeclared. Counted, because each has a `read` line of its own; the one
+ * to act on, a fixture read without importing it, is recognised there by name.
  */
 export function unreadNotes(unread: readonly string[]): readonly string[] {
   if (unread.length === 0) return [];
