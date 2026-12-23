@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, w
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import started from './started-command.cjs';
+import started from './started-watch.cjs';
 
 /** Which Node programs a command starts, over a directory holding one of each kind of command. */
 describe('the Node programs a command starts', () => {

@@ -69,6 +69,8 @@ export interface FoldDestination {
    * and it throws.
    */
   readonly derive?: boolean;
+  /** The test process is not Node's, so nothing here can see which Node programs it starts. */
+  readonly unwatchable?: boolean;
   /** What a run that placed no module should check first, when the seam knows better than the default. */
   readonly unreached?: string;
 }
@@ -161,7 +163,7 @@ export function foldRun(
       texts.digests,
       crossings,
       numbered,
-    )), started);
+    )), destination.unwatchable === true ? 'unwatchable' : started);
     const commit = await commitOf(root);
     const current: RunCoverage = {
       version: 3,

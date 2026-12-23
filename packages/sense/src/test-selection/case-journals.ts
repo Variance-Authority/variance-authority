@@ -56,6 +56,6 @@ export function writeJournals(
 export function openRun(root: string, run: { cwd: string; suite?: string | undefined; coverageFile?: string | undefined }, unreached: string) {
   const coverageFile = recordFileFor(root, run.cwd, { suite: run.suite, coverageFile: run.coverageFile });
   const selection = newRun(coverageFile, root, 'presence');
-  const fold = foldRun(selection, { coverageFile, shims: [], derive: true, unreached });
+  const fold = foldRun(selection, { coverageFile, shims: [], derive: true, unwatchable: true, unreached });
   return { selection, fold, coverageFile };
 }

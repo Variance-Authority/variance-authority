@@ -1,6 +1,6 @@
 import type { CoverageTest } from './coverage.js';
 import { projectPath } from './instrumented-modules.js';
-import type { StartedProgram } from './started-programs.js';
+import type { StartedProgram, StartedPrograms } from './started-programs.js';
 import startedWatch from './started-watch.cjs';
 
 /**
@@ -16,10 +16,10 @@ export function startedByPath(runDirectory: string, root: string, pages: readonl
   return byPath;
 }
 
-/** Each test with what it started; one nobody watched stays without. */
-export function withStarted(tests: readonly CoverageTest[], started: ReadonlyMap<string, readonly StartedProgram[]>): CoverageTest[] {
+/** Each test with what it started, or with one answer for all; one nobody watched stays without. */
+export function withStarted(tests: readonly CoverageTest[], started: ReadonlyMap<string, readonly StartedProgram[]> | 'unwatchable'): CoverageTest[] {
   return tests.map((test) => {
-    const startedPrograms = started.get(test.file);
+    const startedPrograms: StartedPrograms | undefined = started === 'unwatchable' ? started : started.get(test.file);
     return startedPrograms === undefined ? test : { ...test, startedPrograms };
   });
 }
