@@ -6,13 +6,14 @@ import { expect, it } from 'vitest';
 import { INSTRUMENTATION_ID, instrument } from './instrument/index.js';
 import { recordedFailures } from './recorded-failures.js';
 import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
-import { withCaseSections } from './test-selection/case-record.js';
+import { recordOfCases, withCaseSections } from './test-selection/case-record.js';
 import { commitRunsFile } from './test-selection/commit-runs-read.js';
 import { landRun } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { coverageBlock } from './test-selection/coverage-rows.js';
 import { writeTestCoverage } from './test-selection/coverage-snapshot.js';
 import { encodeAsSetExecutionIndex } from './test-selection/execution-set-format.js';
+import { RecordWithoutCoverage } from './test-selection/format-validation.js';
 
 const COMMIT = 'f'.repeat(40);
 const ENDS: Readonly<Record<string, readonly string[]>> = {
@@ -100,4 +101,11 @@ it('says the record names no failed case of a file that did not finish', async (
 
 it('reads no case of the earlier record as one a file that crashed ran', async () => {
   expect(await recordedFailures(await recordedOver({}))).toEqual([{ file: 'one.test.ts', cases: [], read: ['one.test.ts', 'one.ts'], beside: [] }]);
+});
+
+it('refuses a record that holds cases and no coverage, as every reader of its coverage does', async () => {
+  const recording = join(mkdtempSync(join(tmpdir(), 'va-failures-')), 'coverage.bin');
+  writeFileSync(recording, recordOfCases({}));
+
+  await expect(recordedFailures(recording)).rejects.toThrow(new RecordWithoutCoverage().message);
 });

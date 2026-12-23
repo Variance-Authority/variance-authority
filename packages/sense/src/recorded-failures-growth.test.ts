@@ -11,6 +11,7 @@ import { encodeAsSetExecutionIndex } from './test-selection/execution-set-format
 import { writeTestCoverage } from './test-selection/coverage-snapshot.js';
 
 const COMMIT = 'f'.repeat(40);
+const PASSED = 'test/passed.test.ts';
 
 /** The lookups that walk an array inside the engine, and `filter`, which walks it whole. */
 const SCANS = ['includes', 'indexOf', 'lastIndexOf', 'find', 'findIndex', 'findLast', 'findLastIndex', 'some', 'every', 'filter'] as const;
@@ -19,14 +20,14 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** A record of `size` test files, each of whose two cases failed and none of which finished. */
+/** A record of `size` test files, each of whose two cases failed and none of which finished, and one that passed. */
 async function recorded(size: number): Promise<string> {
   const at = join(mkdtempSync(join(tmpdir(), 'va-failures-growth-')), 'coverage.bin');
   const files = Array.from({ length: size }, (_, at) => `test/f${String(at)}.test.ts`);
   await writeTestCoverage(at, {
     version: 3, instrumentation: 'fixture-instrumentation', commit: COMMIT,
     modules: [{ file: 'src/limits.ts', sourceDigest: 'v1:0', instrumented: true, blocks: [{ ordinal: 0, kind: 'module', name: '<module>', path: '', digest: 'v1:0', startLine: 1, endLine: 1, source: true, testFiles: files }] }],
-    tests: files.map((file) => ({ file, complete: false, preconditions: [{ name: 'vitest.config.ts', digest: 'v1:0' }] })),
+    tests: [...files, PASSED].map((file) => ({ file, complete: file === PASSED, preconditions: [{ name: 'vitest.config.ts', digest: 'v1:0' }] })),
   });
   const cases = files.flatMap((file) => ['one', 'two'].map((name) => ({ id: `${file} > ${name}`, file, name, stopped: false })));
   writeFileSync(at, withCaseSections(readFileSync(at), {
@@ -37,7 +38,7 @@ async function recorded(size: number): Promise<string> {
     attempts: attemptsSection(cases.map(({ id }) => ({ case: id, attempt: 1, ended: 'failed' })), cases.map(({ id }) => id)),
   }));
   const latest = new Date(0).toISOString();
-  writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest, runs: 1, landings: [{ files, first: latest, latest, runs: 1 }] }));
+  writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest, runs: 1, landings: [{ files: [...files, PASSED], first: latest, latest, runs: 1 }] }));
   return at;
 }
 
@@ -58,10 +59,10 @@ async function stepsOfReading(size: number): Promise<number> {
   } finally {
     vi.restoreAllMocks();
   }
-  // Every file is named once, with both its cases, whatever the size.
-  expect(failures.map(({ file, cases }) => `${file}: ${cases.join(',')}`)).toEqual(
-    Array.from({ length: size }, (_, at) => `test/f${String(at)}.test.ts: one,two`).sort(),
-  );
+  // Every file is named once, with both its cases and what it read, whatever the size.
+  expect(failures).toEqual(Array.from({ length: size }, (_, at) => `test/f${String(at)}.test.ts`).sort().map((file) => (
+    { file, cases: ['one', 'two'], read: ['src/limits.ts', file, 'vitest.config.ts'], beside: [PASSED] }
+  )));
   return steps;
 }
 

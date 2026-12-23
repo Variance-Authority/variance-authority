@@ -14,8 +14,8 @@ use crate::journey_columns::FileFrame;
 use crate::journey_journal::{FINISHED, STOPPED, UNSETTLED};
 use crate::order::code_unit;
 use crate::record_attempts::read_section;
-use crate::record_case_names::readable;
-use crate::record_coverage::{from_file, text_of, Coverage, Text};
+use crate::record_case_names::CaseIndex;
+use crate::record_coverage::{from_file, Coverage, Text};
 use crate::record_layout::LAYOUT;
 
 /// A file the runs at the record's commit landed, and the ids of the cases
@@ -78,7 +78,7 @@ struct Unfinished<'a> {
 
 pub(crate) fn failures(recording: &Path, landed: Option<&[LandedFile]>) -> Result<RecordedFailures, String> {
     let mut record = FileFrame::open(recording)?.ok_or_else(|| format!("no record at {}", recording.display()))?;
-    let coverage = from_file(&mut record)?.ok_or("the record holds no coverage")?;
+    let coverage = from_file(&mut record)?.ok_or("the record holds cases and no coverage: the run that wrote it instrumented no module")?;
     let text = coverage.text()?;
     let landed: Option<HashMap<&str, Option<&Vec<String>>>> =
         landed.map(|files| files.iter().map(|one| (one.file.as_str(), one.cases.as_ref())).collect());
@@ -120,31 +120,24 @@ pub(crate) fn failures(recording: &Path, landed: Option<&[LandedFile]>) -> Resul
 
 /// Lay onto each unfinished file how its own cases ended; whether the record kept attempts.
 fn settle(record: &mut FileFrame, unfinished: &mut HashMap<&str, Unfinished<'_>>) -> Result<bool, String> {
-    let layout = &LAYOUT.coverage;
-    let Some(mut index) = record.frame(layout.part("index"))? else { return Ok(false) };
-    readable(index.version)?;
-    let mut columns = index.selected(&["strings.blob", "strings.off", "tests.id", "tests.file", "tests.name", "tests.stopped"])?;
-    let offsets = columns.take_words("strings.off")?;
-    let [ids, files, names] = [columns.take_words("tests.id")?, columns.take_words("tests.file")?, columns.take_words("tests.name")?];
-    let stopped = if columns.has("tests.stopped") { Some(columns.take_bytes("tests.stopped")?) } else { None };
-    if files.len() != ids.len() || names.len() != ids.len() || stopped.as_ref().is_some_and(|flags| flags.len() != ids.len()) {
+    let Some(mut index) = CaseIndex::open(record, &["tests.id", "tests.stopped"])? else { return Ok(false) };
+    let ids = index.columns.take_words("tests.id")?;
+    let stopped = if index.columns.has("tests.stopped") { Some(index.columns.take_bytes("tests.stopped")?) } else { None };
+    if index.files.len() != ids.len() || stopped.as_ref().is_some_and(|flags| flags.len() != ids.len()) {
         return Err("test columns disagree".to_owned());
     }
-    let text = text_of(columns.held("strings.blob")?, &offsets)?;
-    if ids.iter().chain(&files).chain(&names).any(|id| *id as usize >= text.len()) {
-        return Err("the case index names a string outside its dictionary".to_owned());
-    }
-    let part = layout.part("attempts");
+    let text = index.text(&ids)?;
+    let part = LAYOUT.coverage.part("attempts");
     let mut held = record.selected(&[part])?;
     // A section that does not read against its index is attempts not kept.
     let attempts = if held.has(part) { read_section(&held.take_bytes(part)?, ids.len()).ok() } else { None };
     for row in 0..ids.len() {
-        let Some(file) = unfinished.get_mut(text.at(files[row])) else { continue };
+        let Some(file) = unfinished.get_mut(text.at(index.files[row])) else { continue };
         if matches!(&file.own, Own::Only(laid) if !laid.contains(text.at(ids[row]))) {
             continue;
         }
         file.cases.push(CaseEnd {
-            name: text.at(names[row]).to_owned(),
+            name: text.at(index.names[row]).to_owned(),
             // Attempts come in order, so the last of a case is its outcome.
             ended: attempts.as_ref().and_then(|rows| Some(rows[row].as_ref()?.last()?.ended.clone())),
             stopped: match stopped.as_ref().map(|flags| flags[row]) {
