@@ -155,7 +155,7 @@ describe('a review of a change its record was cut before', () => {
 
     expect(regions(answer)).toEqual([]);
     expect(answer.unplaced?.map(({ file }) => file)).toEqual(['src/total.ts']);
-    const said = '`src/total.ts`: an edit touched `round`, and which lines are its own now is not known';
+    const said = '`src/total.ts`: an edit reached the lines where the record saw `round`, and which lines are its own now is not known';
     for (const text of [formatReview(answer, 'text'), formatReview(answer, 'markdown'), formatHandover([{ review: answer }])]) {
       expect(text).toContain(said);
       expect(text).not.toContain('`applyDiscount`');
@@ -167,8 +167,8 @@ describe('a review of a change its record was cut before', () => {
     const { answer } = await editedSince(`${AFTER.slice(0, AFTER.indexOf('export function round')).replace('0.8', '0.7')}${twice}`);
 
     expect(regions(answer)).toEqual([['applyDiscount', 1, 3, 'modified', 1]]);
-    expect(formatReview(answer, 'text')).toContain('an edit touched `round`');
-    expect(formatHandover([{ review: answer }])).toContain('an edit touched `round`');
+    expect(formatReview(answer, 'text')).toContain('an edit reached the lines where the record saw `round`');
+    expect(formatHandover([{ review: answer }])).toContain('an edit reached the lines where the record saw `round`');
   });
 
   it('says, in every format, which recorded functions are no longer found, and claims no edit of them', async () => {
@@ -187,9 +187,19 @@ describe('a review of a change its record was cut before', () => {
       expect({ change, regions: regions(answer) }).toEqual({ change, regions: [] });
       for (const text of [formatReview(answer, 'text'), formatReview(answer, 'markdown'), formatHandover([{ review: answer }])]) {
         expect(text, change).toContain(`\`src/total.ts\`: the record holds \`${name}\`, which can no longer be found where it saw it`);
-        expect(text, change).not.toContain('an edit touched');
+        expect(text, change).not.toContain('an edit');
       }
       expect(formatHandover([{ review: answer }]), change).not.toMatch(/: no changed function</);
+    }
+  });
+
+  it('claims no edit of an untouched function another was moved above, in a file that does not parse', async () => {
+    const at = AFTER.indexOf('export function round');
+    const { answer } = await editedSince(`${AFTER.slice(at).trimEnd().replace('Math.round(', 'Math.round((')}\n\n${AFTER.slice(0, at).trimEnd()}\n`);
+
+    for (const text of [formatReview(answer, 'text'), formatReview(answer, 'markdown'), formatHandover([{ review: answer }])]) {
+      expect(text).toMatch(/an edit reached the lines where the record saw .*`applyDiscount`/);
+      expect(text).not.toContain('an edit touched');
     }
   });
 
@@ -202,17 +212,17 @@ describe('a review of a change its record was cut before', () => {
     });
     const [unit, web] = [await of('unit'), await of('web')];
 
-    expect(formatHandover([unit])).toContain('an edit touched `round`');
+    expect(formatHandover([unit])).toContain('an edit reached the lines where the record saw `round`');
     const both = formatHandover([unit, web]);
     expect(both).toContain('1 changed function');
-    expect(both).not.toContain('an edit touched `round`');
+    expect(both).not.toContain('an edit reached the lines where the record saw `round`');
   });
 
   it('leaves unsaid a function only the base had edited', async () => {
     const base = AFTER.replace('Math.round', 'Math.floor');
     const { answer } = await editedSince(base.replace('price * 0.8', 'price * (0.8'), AFTER, AFTER_LINES, undefined, base);
 
-    expect(formatReview(answer, 'text')).toContain('an edit touched `applyDiscount`,');
+    expect(formatReview(answer, 'text')).toContain('an edit reached the lines where the record saw `applyDiscount`,');
     expect(formatReview(answer, 'text')).not.toContain('`round`');
   });
 
@@ -220,7 +230,7 @@ describe('a review of a change its record was cut before', () => {
     const { answer } = await editedSince(AFTER.replace('0.8', '0.7'));
 
     expect(answer.unplaced).toBeUndefined();
-    expect(formatReview(answer, 'text')).not.toContain('an edit touched');
+    expect(formatReview(answer, 'text')).not.toContain('an edit');
   });
 
   it('says nothing of a record it cannot place where another suite ran the change and names its regions', async () => {

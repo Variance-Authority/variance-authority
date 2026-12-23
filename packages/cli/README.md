@@ -1194,8 +1194,8 @@ named with `--suite` fails instead. When a suite ran on the change, the runs
 on the change alone answer for every changed file it read: a record from before the
 change stands at the lines its functions have now, but its cases reached the old code.
 A changed file no suite ran on the change, and whose recorded lines have no place in
-the working tree, has no function named, and the block says why. An edited function
-whose own lines cannot be told, as in a Java file, is left out, and the block names it.
+the working tree, has no function named, and the block says why. A function the
+change wrote over, whose own lines cannot be told, as in a Java file, is left out, and the block names it.
 So is a recorded function no longer found where the record saw it: deleted, renamed or moved.
 Elsewhere a record from before the change answers, and a summary with no gap in it
 counts what only it reached; when the block reads both, a line it answers says *in the

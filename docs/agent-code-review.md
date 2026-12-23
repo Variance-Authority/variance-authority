@@ -239,10 +239,11 @@ change rewrote whole shows as *new, not run yet* rather than as uncovered. A
 function the change only took lines out of is not named. One that was deleted,
 renamed, or moved past another can have no place in the file now, since git's
 diff shows it as deleted and written again: the file has a line that says the
-record holds it but it is not found where the record saw it. Where the change
-edited a function and your checkout does not say which lines are its own now,
-as in a Java file or one that does not parse, the file has a line that names
-the function left out. A file none of whose
+record holds it but it is not found where the record saw it. Where your
+checkout does not say which lines are a function's own now, as in a Java file or
+one that does not parse, and the change wrote where the function stood, the file
+has a line that names it as left out. The function itself may be unedited, when
+another was moved past it. A file none of whose
 recorded lines can be placed has a line that gives the reason. A summary with
 no function to name counts both: *no changed function named, 1 changed file
 with recorded lines that could not be placed*. A suite you ran on the change

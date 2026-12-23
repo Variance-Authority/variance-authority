@@ -285,10 +285,11 @@ async function placedIn(texts: ReadonlyMap<string, string>, record: string, read
 
 const NONE_NAMED = 'so none of the regions recorded there is named';
 
+/** What is said of {@link lostFunctions}: that an edit met where each stood, not that it was edited, since another function moved past it does the same. */
 function editedNote(lost: readonly string[]): string | undefined {
   if (lost.length === 0) return undefined;
   const one = lost.length === 1;
-  return `an edit touched ${namedList(lost)}, and which lines are ${one ? 'its' : 'their'} own now is not known, so ${one ? 'it is' : 'they are'} not named`;
+  return `an edit reached the lines where the record saw ${namedList(lost)}, and which lines are ${one ? 'its' : 'their'} own now is not known, so ${one ? 'it is' : 'they are'} not named`;
 }
 
 /**
@@ -302,8 +303,8 @@ function goneNote(module: ExecutionModule, placed: ReturnType<typeof placeRegion
 }
 
 /**
- * The recorded functions the change wrote in whose own lines the tree does not
- * say, by name. Where one stands is still known roughly, so one edited only
+ * The recorded functions the change wrote where they stood, and whose own lines
+ * the tree does not say, by name. Where one stands is still known roughly, so one edited only
  * before the change is not listed; `written` with no range is the whole file.
  */
 function lostFunctions(placed: ReturnType<typeof placeRegions>, placement: Placement, written: readonly LineRange[]): readonly string[] {
