@@ -1,0 +1,136 @@
+{
+  "model": "tools/tla-test-plans/evidence/SelectionOutsideReach.tla",
+  "replays": [
+    "packages/cli/src/commands/select-reach.tla.integration.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE"
+  ],
+  "checks": [
+    {
+      "name": "selection outside reach",
+      "config": [
+        "CONSTANT Policy = \"each-to-its-files\"",
+        "INVARIANTS RunsEnough RunsNoMore LeavesByName NoneLost Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/select-reach.cases.json",
+        "statesWithoutCases": 197
+      }
+    },
+    {
+      "name": "declared-as-code",
+      "config": [
+        "CONSTANT Policy = \"declared-as-code\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "declared-alone",
+      "config": [
+        "CONSTANT Policy = \"declared-alone\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "bump-stops-at-imports",
+      "config": [
+        "CONSTANT Policy = \"bump-stops-at-imports\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "direct-only",
+      "config": [
+        "CONSTANT Policy = \"direct-only\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "recorded-as-code",
+      "config": [
+        "CONSTANT Policy = \"recorded-as-code\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "code-answers-for-all",
+      "config": [
+        "CONSTANT Policy = \"code-answers-for-all\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "untraced-is-nobody",
+      "config": [
+        "CONSTANT Policy = \"untraced-is-nobody\"",
+        "INVARIANT NoneLost"
+      ],
+      "violates": "NoneLost"
+    },
+    {
+      "name": "loose-is-nobody",
+      "config": [
+        "CONSTANT Policy = \"loose-is-nobody\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "any-suites-before",
+      "config": [
+        "CONSTANT Policy = \"any-suites-before\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "types-count",
+      "config": [
+        "CONSTANT Policy = \"types-count\"",
+        "INVARIANT RunsNoMore"
+      ],
+      "violates": "RunsNoMore"
+    },
+    {
+      "name": "any-bump",
+      "config": [
+        "CONSTANT Policy = \"any-bump\"",
+        "INVARIANT RunsNoMore"
+      ],
+      "violates": "RunsNoMore"
+    },
+    {
+      "name": "recorded-for-all",
+      "config": [
+        "CONSTANT Policy = \"recorded-for-all\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "local-doubt-runs-all",
+      "config": [
+        "CONSTANT Policy = \"local-doubt-runs-all\"",
+        "INVARIANT RunsNoMore"
+      ],
+      "violates": "RunsNoMore"
+    },
+    {
+      "name": "open-unnamed",
+      "config": [
+        "CONSTANT Policy = \"open-unnamed\"",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    }
+  ]
+}
