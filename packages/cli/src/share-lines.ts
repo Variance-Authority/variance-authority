@@ -20,8 +20,6 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   httpLineCell,
-  statusMiss,
-  thrownMiss,
   type Descends,
   type LineCell,
   type ShareLine,
@@ -32,7 +30,7 @@ import { countPast } from './clone-cut.js';
 import type { Config } from './config.js';
 import { ConfigError } from './config-values.js';
 import { onGitHub } from './exit.js';
-import { TokenMiss } from './github-actions-token.js';
+import { NoTokenPermission } from './github-actions-token.js';
 import { shareRoot } from './commands/cache-of.js';
 
 /** The environment a CI host describes the run in. `process.env` unless a caller says otherwise. */
@@ -235,7 +233,7 @@ export function keepsByCommit(share: Config['share']): boolean {
  * `http` needs its token only here, so a job that cannot get one gets a miss
  * that says why, and every other command in that job runs. A credential the job
  * was never given is `unconfigured`, which every shard reads alike; a runner
- * that did not issue one this time is the miss that request met.
+ * that did not issue one this time is `unreachable`, since the next shard may get one.
  */
 export async function lineCellOf(
   config: Pick<Config, 'share' | 'cacheRoot'>,
@@ -249,9 +247,10 @@ export async function lineCellOf(
     try {
       token = await share.token?.();
     } catch (error) {
-      if (error instanceof TokenMiss) return tokenMiss(error);
-      if (error instanceof ConfigError) return { kind: 'unconfigured', detail: error.message };
-      throw error;
+      const said = error instanceof Error ? error.message : String(error);
+      return error instanceof ConfigError || error instanceof NoTokenPermission
+        ? { kind: 'unconfigured', detail: said }
+        : { kind: 'unreachable', detail: `no token for ${share.endpoint}: ${said}` };
     }
     return httpLineCell({
       endpoint: share.endpoint,
@@ -266,19 +265,6 @@ export async function lineCellOf(
     ...(share.namespace !== undefined ? { namespace: share.namespace } : {}),
     ...(options.reuseMs !== undefined ? { reuseMs: options.reuseMs } : {}),
   });
-}
-
-/**
- * A token the runner did not give, as the share's miss, by the rules a store's
- * own answers are read with. A 404 is no empty share here: the runner has no
- * token at that address, which is a refusal.
- */
-async function tokenMiss({ met, asked, message }: TokenMiss): Promise<ShareMiss | Unconfigured> {
-  if (met.kind === 'no-permission') return { kind: 'unconfigured', detail: message };
-  if (met.kind === 'unreadable') return { kind: 'unreadable', detail: message };
-  if (met.kind === 'failed') return thrownMiss(asked, met.error);
-  const miss = await statusMiss(asked, met.response);
-  return miss.kind === 'absent' ? { kind: 'refused', detail: `${asked}: HTTP 404` } : miss;
 }
 
 /**

@@ -426,9 +426,7 @@
         "purgeKept": "function",
         "readLine": "function",
         "sameSlot": "function",
-        "sharedPath": "function",
-        "statusMiss": "function",
-        "thrownMiss": "function"
+        "sharedPath": "function"
       },
       "./words": {},
       "./segment": {
