@@ -1,0 +1,1678 @@
+[
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "importer",
+        "idle"
+      ],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "twin",
+        "loader"
+      ],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "importer",
+        "idle"
+      ],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "added"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "wide",
+        "twin",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "twin"
+      ],
+      "named": [],
+      "runs": [
+        "wide",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "importer",
+        "idle"
+      ],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "twin",
+        "loader"
+      ],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "wide",
+        "twin",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "wide",
+        "twin",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "importer",
+        "idle"
+      ],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "beyond"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [
+        "unplaced"
+      ],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "partial",
+        "importer"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [
+        "unplaced"
+      ],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "twin"
+      ],
+      "named": [
+        "unplaced"
+      ],
+      "runs": [
+        "own",
+        "wide",
+        "partial",
+        "importer"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "idle"
+      ],
+      "named": [
+        "unplaced"
+      ],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "twin",
+        "loader"
+      ],
+      "named": [
+        "unplaced"
+      ],
+      "runs": [
+        "own",
+        "wide",
+        "partial",
+        "importer"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [
+        "unrecorded",
+        "unplaced"
+      ],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "importer",
+        "idle"
+      ],
+      "named": [
+        "unrecorded",
+        "unplaced"
+      ],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared",
+        "beyond",
+        "added",
+        "unrecorded",
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [
+        "unrecorded",
+        "unplaced"
+      ],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "wide"
+      ],
+      "named": [],
+      "runs": [
+        "own",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "importer",
+        "idle"
+      ],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "twin",
+        "loader"
+      ],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "importer",
+        "idle"
+      ],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "shared"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [
+        "unplaced"
+      ],
+      "runs": [
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [
+        "unplaced"
+      ],
+      "runs": [
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "partial"
+      ],
+      "named": [
+        "unplaced"
+      ],
+      "runs": []
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ],
+      "named": [
+        "unplaced"
+      ],
+      "runs": []
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "partial"
+      ],
+      "named": [
+        "unplaced"
+      ],
+      "runs": []
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [
+        "unplaced"
+      ],
+      "runs": [
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ],
+      "named": [
+        "unplaced"
+      ],
+      "runs": []
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unplaced"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [
+        "unplaced"
+      ],
+      "runs": [
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "partial",
+        "importer"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "current",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [],
+      "runs": [
+        "partial",
+        "importer"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "partial"
+      ],
+      "named": [],
+      "runs": [
+        "importer"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "idle"
+      ],
+      "named": [],
+      "runs": [
+        "importer"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "current",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "partial"
+      ],
+      "named": [],
+      "runs": [
+        "importer"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "current"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "none"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "old",
+      "place": "gate",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [
+        "unrecorded"
+      ],
+      "runs": [
+        "partial"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "none"
+    },
+    "answers": {
+      "everything": false,
+      "left": [
+        "own",
+        "wide",
+        "twin",
+        "loader",
+        "partial",
+        "importer",
+        "idle"
+      ],
+      "named": [
+        "unrecorded"
+      ],
+      "runs": []
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "unrecorded"
+      ],
+      "index": "old",
+      "place": "local",
+      "record": "stale"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [
+        "unrecorded"
+      ],
+      "runs": [
+        "partial"
+      ]
+    }
+  }
+]

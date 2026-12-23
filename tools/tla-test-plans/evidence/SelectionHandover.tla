@@ -1,0 +1,194 @@
+------------------- MODULE SelectionHandover -------------------
+\* Which tests a change selects when two sources can answer: the record of what each test ran, and
+\* the import graph. Each has holes. This is who answers for each piece of a change, when the
+\* other one takes over, and what happens to a piece neither can answer for. The price of a test
+\* is `BudgetAdmission`'s, and only breaks a tie here between two that enter one region. How one test's imports reach a change is `SourceGraphSelection`'s.
+EXTENDS Sequences, TLC, Json
+
+CONSTANT Policy
+VARIABLE state
+
+\* "shared" and "beyond" are two functions of one module, which the record measured, and "added" is
+\* a function the change adds to it, which nothing calls yet. "unrecorded" is a data file that only an import holds.
+\* "unplaced" is a file neither source holds.
+Pieces == {"shared", "beyond", "added", "unrecorded", "unplaced"}
+Changes == {{piece} : piece \in Pieces} \cup {Pieces}
+\* "own" is the module's own test. "wide" and "twin" are another package's, and "twin" is slower.
+\* "loader" loads the module and calls nothing. "partial" loaded it and ran in part, so its record
+\* is not whole. "importer" imports the data file. "idle" opens "unplaced" by a path it computes.
+Files == {"own", "wide", "twin", "loader", "partial", "importer", "idle"}
+Worlds == [record : {"current", "stale", "none"}, index : {"current", "old"},
+           place : {"gate", "local"}, change : Changes]
+
+Measured == {"shared", "beyond", "added"}
+Regions(file) == CASE file = "own" -> {"top", "shared"}
+                   [] file = "wide" -> {"top", "shared", "beyond"}
+                   [] file = "twin" -> {"top", "beyond"}
+                   [] file \in {"loader", "partial"} -> {"top"}
+                   [] OTHER -> {}
+\* The record of another text of the module cannot say which region a line is in.
+Touched(world, piece) ==
+  IF world.record = "stale" /\ Policy # "stale-by-line" THEN {"top", "shared", "beyond"}
+  ELSE {piece}
+ByRecord(world, piece) == {file \in Files : Regions(file) \cap Touched(world, piece) # {}}
+\* The old index was made before the data file came.
+Held(world, piece) == piece \in Measured \/ (piece = "unrecorded" /\ world.index = "current")
+ByImports(piece) == IF piece = "unrecorded" THEN {"importer"} ELSE {"own", "wide", "twin", "loader", "partial"}
+
+Found(tests) == [found |-> TRUE, tests |-> tests]
+Open == [found |-> FALSE, tests |-> {}]
+Answer(world, piece) ==
+  IF world.record # "none" /\ piece \in Measured
+     \* The record has no region of a new function: it is read as a file that no run measured.
+     /\ ~(Policy = "new-to-imports" /\ piece = "added")
+  THEN Found(ByRecord(world, piece) \cup
+             \* Both sources, always: a test the record cleared runs because it imports the file.
+             (IF Policy = "always-both" THEN ByImports(piece) ELSE {}))
+  \* No row in the record is read as a row that no test entered.
+  ELSE IF world.record # "none" /\ Policy = "no-row-is-nobody" THEN Found({})
+  ELSE IF world.record = "none" /\ world.place = "gate" THEN Open
+  ELSE IF Held(world, piece) THEN Found(ByImports(piece))
+  \* A file the old graph lacks is read as a file nobody imports.
+  ELSE IF world.index = "old" /\ Policy = "old-graph-trusted" THEN Found({})
+  ELSE Open
+
+Opened(world, ends) == {piece \in world.change : ~ends[piece].found}
+Whole(world, ends) ==
+  \/ /\ world.place = "gate"
+     /\ Opened(world, ends) # {}
+     /\ world.record = "none" \/ world.index = "old"
+  \* The gate's answer to a doubt, given in the local loop.
+  \/ Policy = "local-doubt-runs-all" /\ Opened(world, ends) # {}
+
+Chosen(world, ends) == UNION {ends[piece].tests : piece \in world.change}
+Unsure(world) == IF world.record = "none" \/ Policy = "partial-cleared" THEN {} ELSE {"partial"}
+\* Of the tests that enter the same missed region, one runs: the shorter.
+One(files) == IF "wide" \in files THEN {"wide"} ELSE files
+\* The changed files' own tests, then one that enters what they missed, then the test whose record is
+\* not whole where it loaded a changed module: what else it enters is unknown, and it is near.
+Guided(world, ends) ==
+  LET near == Chosen(world, ends) \cap {"own", "importer"}
+      changed == UNION {Touched(world, piece) : piece \in world.change \cap Measured}
+      missed == changed \ UNION {Regions(file) : file \in near}
+      enter == {file \in Chosen(world, ends) : Regions(file) \cap missed # {}}
+      unread == IF world.change \cap Measured = {} \/ Policy = "partial-left" THEN {} ELSE Unsure(world)
+  IN CASE Policy = "own-only" -> near \cup unread
+       [] Policy = "widen-covered" -> Chosen(world, ends) \cup unread
+       [] Policy = "widen-to-each" -> near \cup enter \cup unread
+       [] OTHER -> near \cup One(enter) \cup unread
+
+Runs(world, ends) ==
+  IF Whole(world, ends) THEN Files
+  \* Own and near are read from the graph, so an old one leaves the selection uncut.
+  ELSE IF world.record # "none" /\ world.index = "current"
+          /\ (world.place = "local" \/ Policy = "gate-cut")
+       THEN Guided(world, ends)
+  ELSE Chosen(world, ends) \cup Unsure(world)
+Left(world, ends, runs) ==
+  IF Policy = "left-unnamed" THEN {}
+  ELSE (IF world.record = "none" THEN Files ELSE Chosen(world, ends) \cup Unsure(world)) \ runs
+
+Init == state = [phase |-> "start"]
+
+Ask ==
+  /\ state.phase = "start"
+  /\ \E world \in Worlds:
+       state' = [phase |-> "asked", world |-> world, ends |-> <<>>, whole |-> FALSE,
+                 runs |-> {}, left |-> {}, named |-> {}]
+
+Plan ==
+  /\ state.phase = "asked"
+  /\ LET world == state.world
+         ends == [piece \in world.change |-> Answer(world, piece)]
+         runs == Runs(world, ends)
+     IN state' = [state EXCEPT !.phase = "planned", !.ends = ends, !.whole = Whole(world, ends),
+          !.runs = runs, !.left = Left(world, ends, runs),
+          !.named = IF Whole(world, ends) \/ Policy = "open-unnamed" THEN {} ELSE Opened(world, ends)]
+
+Next == Ask \/ Plan
+
+pending == state.phase = "asked"
+published == state.phase = "planned"
+Change == state.world.change
+Record == state.world.record
+Index == state.world.index
+Gate == state.world.place = "gate"
+
+\* Of every changed piece: which tests does it concern? Of the test whose record is not whole: may
+\* the record clear it?
+Question(subject) == <<subject, state.world, "concerns">>
+Finding(subject, tests) ==
+  [subject |-> subject, scope |-> state.world, question |-> "concerns", outcome |-> tests]
+Doubted == IF Record = "none" THEN {} ELSE {"partial"}
+requested == IF state.phase = "start" THEN {} ELSE {Question(subject) : subject \in Change \cup Doubted}
+
+\* What the evidence supports, written out by world and apart from the operators the plan uses. It
+\* is one answer to a piece: imports say what may reach a test, and the record what did, so where
+\* the record is of this file the imports have nothing to add. With no record the gate has none:
+\* a load the graph cannot see would be missing from both.
+Supports(piece) ==
+  CASE piece = "shared" /\ Record = "current" -> {{"own", "wide"}}
+    [] piece = "beyond" /\ Record = "current" -> {{"wide", "twin"}}
+    [] piece = "added" /\ Record = "current" -> {{}}
+    [] piece \in {"shared", "beyond", "added"} /\ (Record = "stale" \/ (Record = "none" /\ ~Gate)) ->
+         {{"own", "wide", "twin", "loader", "partial"}}
+    [] piece = "unrecorded" /\ Index = "current" /\ (Record # "none" \/ ~Gate) -> {{"importer"}}
+    [] OTHER -> {}
+readings == IF state.phase = "start" THEN {}
+            ELSE UNION {{Finding(piece, tests) : tests \in Supports(piece)} : piece \in Change}
+
+\* A piece ends answered, named, or in a run of everything. A test whose record is not whole ends
+\* run or left by name, and to do neither is to say that no piece concerns it.
+Spoken == state.runs \cup state.left
+claims ==
+  IF ~published THEN {}
+  ELSE {Finding(piece, state.ends[piece].tests) : piece \in {one \in Change : state.ends[one].found}}
+       \cup {Finding(file, {}) : file \in Doubted \ Spoken}
+gaps ==
+  IF ~published THEN {}
+  ELSE {Question(subject) : subject \in state.named \cup (Doubted \cap Spoken)
+         \cup (IF state.whole THEN {piece \in Change : ~state.ends[piece].found} ELSE {})}
+
+\* The contract holds the answers. These hold what is run on them, again by world.
+Concerned == UNION UNION {Supports(piece) : piece \in Change}
+\* At the gate a doubt runs more. The one it only names is a file that a current graph lacks.
+Doubt == Gate /\ (Record = "none" \/ (Index = "old" /\ Change \cap {"unrecorded", "unplaced"} # {}))
+\* In the local loop: the own test where it runs the changed code, one other where it does not, and
+\* the test that loaded the module and whose record is not whole.
+Nearest(piece) ==
+  CASE piece \in {"shared", "beyond", "added"} /\ Record = "stale" -> {"own", "wide", "partial"}
+    [] piece = "shared" -> {"own", "partial"}
+    [] piece = "beyond" -> {"wide", "partial"}
+    [] piece = "added" -> {"partial"}
+    [] piece = "unrecorded" -> {"importer"}
+    [] OTHER -> {}
+Owed == IF Doubt THEN Files
+        ELSE IF ~Gate /\ Record # "none" /\ Index = "current" THEN UNION {Nearest(piece) : piece \in Change}
+        ELSE Concerned \cup Doubted
+RunsEnough == published => Owed \subseteq state.runs
+RunsNoMore == published => state.runs \subseteq Owed
+\* What the local loop does not run is left by name, and nothing is left at the gate. A piece nobody
+\* answers for is named, unless everything runs for it.
+LeavesByName == published =>
+  /\ state.named = IF Doubt THEN {} ELSE {piece \in Change : Supports(piece) = {}}
+  /\ state.left = IF Gate THEN {} ELSE (IF Record = "none" THEN Files ELSE Concerned \cup Doubted) \ Owed
+
+\* What is so, whatever the evidence holds: the tests that can fail by a piece. A test that ran in
+\* part may enter in its other cases any function of the module it loads.
+CanFail(piece) ==
+  CASE piece = "shared" -> {"own", "wide", "partial"}
+    [] piece = "beyond" -> {"wide", "twin", "partial"}
+    [] piece = "added" -> {}
+    [] piece = "unrecorded" -> {"importer"}
+    [] piece = "unplaced" -> {"idle"}
+\* None of them is lost without a word. It runs, or it is left by name, or the piece is named: a file
+\* the evidence holds nowhere is the one limit, and there the tests are not known to be named.
+NoneLost == published => \A piece \in Change : piece \in state.named \/ CanFail(piece) \subseteq Spoken
+
+Export ==
+  IF ~published THEN TRUE
+  ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
+    question |-> state.world,
+    answers |-> [everything |-> state.whole, runs |-> state.runs, left |-> state.left, named |-> state.named]
+  ]))
+================================================================
