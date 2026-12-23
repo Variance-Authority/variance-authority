@@ -38,16 +38,17 @@ impl RegionLayout {
     }
 
     /// What each line of `start..=end` charges, up to the first no region with source holds.
+    /// The lines are `f64`, so one past 32 bits stays past every region: a `u32` argument would wrap.
     /// bound: one module's regions
     #[napi]
-    pub fn charge_range(&self, start: u32, end: u32) -> ChargedRows {
-        let charged = self.layout.charge_range(start, end);
+    pub fn charge_range(&self, start: f64, end: f64) -> ChargedRows {
+        let charged = self.layout.charge_range(start as u32, end as u32);
         ChargedRows { rows: charged.rows.into_iter().map(|row| row as u32).collect(), held: charged.held }
     }
 
     /// Whether a region other than the module's own holds both lines.
     #[napi]
-    pub fn inside(&self, start: u32, end: u32) -> bool {
-        self.layout.inside(start, end)
+    pub fn inside(&self, start: f64, end: f64) -> bool {
+        self.layout.inside(start as u32, end as u32)
     }
 }

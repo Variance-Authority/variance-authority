@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksAround, chargeLine, gapInside, rowsOf } from './blocks-around.js';
+import { blocksAround, blocksChargedAt, chargeLine, gapInside, rowsOf } from './blocks-around.js';
 import { kindId, type BlockKind } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import { NO_LINE } from './written-lines.js';
@@ -108,6 +108,11 @@ describe('blocksAround', () => {
         );
       }
     }
+  });
+
+  it('charges nothing for a line past the last a region can end on', () => {
+    // One more than 32 bits count: cut to them, it would be line 1.
+    expect(blocksChargedAt([{ kind: 'module', startLine: 1, endLine: 9, source: true }], 2 ** 32 + 1)).toEqual([]);
   });
 
   it('answers a range reaching a line no region holds with every region that has a line', () => {

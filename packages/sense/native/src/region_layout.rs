@@ -4,7 +4,7 @@
 //!
 //! The JSDoc of `blocksAround` in `blocks-around.ts` says why the rule is so.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 use crate::record_layout::LAYOUT;
 
@@ -72,73 +72,93 @@ pub(crate) struct Charged {
     pub held: bool,
 }
 
-/// The regions that have a line, by first line, with the furthest last line of
-/// each half: a question reads the regions it answers with, not the module's.
+/// One module's lines cut into stretches that charge the same regions. The
+/// answer changes only where a region starts or ends, so a question reads what
+/// it answers with, however many regions the module has or deep they nest.
 pub(crate) struct RegionLayout {
-    regions: Vec<LaidRegion>,
-    /// Rows by first line, then by row. A region without an origin is not here.
-    order: Vec<usize>,
-    /// The furthest last line below the midpoint at each place, itself included.
-    reach: Vec<u32>,
+    regions: usize,
+    stretches: Vec<Stretch>,
+    /// What each stretch charges, one stretch after another.
+    charged: Vec<usize>,
+    /// Every region but the module's own, by first line: that line, and the
+    /// furthest last line of the regions up to it.
+    inner: Vec<(u32, u32)>,
+}
+
+/// Lines from `from` to the next stretch.
+struct Stretch {
+    from: u32,
+    /// Where its rows end in `charged`. They begin where the last stretch's end.
+    end: usize,
+    /// Whether a region with source holds these lines.
+    held: bool,
 }
 
 impl RegionLayout {
     pub fn of(regions: Vec<LaidRegion>) -> Self {
-        let mut order: Vec<usize> =
+        let mut starting: Vec<usize> =
             (0..regions.len()).filter(|row| regions[*row].start != LAYOUT.coverage.no_line).collect();
-        order.sort_by_key(|row| regions[*row].start);
-        let mut reach = vec![0; order.len()];
-        furthest(&regions, &order, &mut reach);
-        Self { regions, order, reach }
-    }
+        let mut ending = starting.clone();
+        starting.sort_by_key(|row| regions[*row].start);
+        ending.sort_by_key(|row| regions[*row].last());
 
-    /// The rows holding a line of `first..=last`, by first line.
-    fn meeting(&self, first: u32, last: u32) -> Vec<usize> {
-        let upto = self.order.partition_point(|row| self.regions[*row].start <= last);
-        let mut rows = Vec::new();
-        self.gather(0, self.order.len(), upto, first, &mut rows);
-        rows
-    }
+        let mut reach = 0;
+        let inner = starting.iter().map(|row| &regions[*row]).filter(|region| !region.module).map(|region| {
+            reach = reach.max(region.last());
+            (region.start, reach)
+        });
+        let inner = inner.collect();
 
-    fn gather(&self, low: usize, high: usize, upto: usize, first: u32, rows: &mut Vec<usize>) {
-        if low >= high.min(upto) {
-            return;
-        }
-        let middle = low + (high - low) / 2;
-        if self.reach[middle] < first {
-            return;
-        }
-        self.gather(low, middle, upto, first, rows);
-        if middle < upto {
-            let row = self.order[middle];
-            if self.regions[row].last() >= first {
-                rows.push(row);
+        // A first and a last line stand alone: text of the region around may be on them.
+        let mut cuts: Vec<u32> = starting
+            .iter()
+            .flat_map(|row| [regions[*row].start, regions[*row].last()])
+            .flat_map(|line| [Some(line), line.checked_add(1)])
+            .flatten()
+            .collect();
+        cuts.sort_unstable();
+        cuts.dedup();
+
+        let mut open = Open::default();
+        let mut charged = Vec::new();
+        let (mut started, mut ended) = (0, 0);
+        let mut stretches = Vec::with_capacity(cuts.len());
+        for from in cuts {
+            while ended < ending.len() && regions[ending[ended]].last() < from {
+                open.close(ending[ended], &regions);
+                ended += 1;
             }
-            self.gather(middle + 1, high, upto, first, rows);
+            let first = started;
+            while started < starting.len() && regions[starting[started]].start == from {
+                open.enter(starting[started], &regions);
+                started += 1;
+            }
+            let closing = ending[ended..].iter().take_while(|row| regions[**row].last() == from);
+            let edge = starting[first..started].iter().chain(closing).copied();
+            let held = open.charge(from, edge, &regions, &mut charged);
+            stretches.push(Stretch { from, end: charged.len(), held });
         }
+        Self { regions: regions.len(), stretches, charged, inner }
     }
 
     /// What each line of `first..=last` charges, up to the first line no region
-    /// with source holds. One sweep: a region is open from its first line to its
-    /// last, and a line is charged against the open ones, in row order.
+    /// with source holds.
     pub fn charge_range(&self, first: u32, last: u32) -> Charged {
-        let mut entering = self.meeting(first, last).into_iter().peekable();
-        let mut open: Vec<usize> = Vec::new();
-        let mut seen = HashSet::new();
         let mut rows = Vec::new();
-        for line in first..=last {
-            open.retain(|row| self.regions[*row].last() >= line);
-            while let Some(row) = entering.next_if(|row| self.regions[*row].start <= line) {
-                open.insert(open.partition_point(|held| *held < row), row);
-            }
-            if !self.charge_open(&open, line, |row| {
-                if seen.insert(row) {
-                    rows.push(row);
-                }
-            }) {
+        if first > last {
+            return Charged { rows, held: true };
+        }
+        let Some(at) = self.stretches.partition_point(|stretch| stretch.from <= first).checked_sub(1) else {
+            return Charged { rows, held: false };
+        };
+        let mut seen = HashSet::new();
+        for (at, stretch) in self.stretches.iter().enumerate().skip(at).take_while(|(_, stretch)| stretch.from <= last) {
+            let begin = if at == 0 { 0 } else { self.stretches[at - 1].end };
+            rows.extend(self.charged[begin..stretch.end].iter().filter(|row| seen.insert(**row)));
+            if !stretch.held {
                 return Charged { rows, held: false };
             }
-            if rows.len() == self.regions.len() {
+            if rows.len() == self.regions {
                 break;
             }
         }
@@ -147,11 +167,8 @@ impl RegionLayout {
 
     /// What `line` charges, in row order: none when no region with source holds it.
     pub fn charge_line(&self, line: u32) -> Vec<usize> {
-        if line < 1 {
-            return Vec::new();
-        }
         let Charged { mut rows, held } = self.charge_range(line, line);
-        if !held {
+        if line < 1 || !held {
             rows.clear();
         }
         rows.sort_unstable();
@@ -160,47 +177,67 @@ impl RegionLayout {
 
     /// Whether a region other than the module's own holds both `first` and `last`.
     pub fn inside(&self, first: u32, last: u32) -> bool {
-        self.meeting(last, first).into_iter().any(|row| !self.regions[row].module)
-    }
-
-    /// Charges `line` against `open`, the rows that hold it: false when none has source.
-    fn charge_open(&self, open: &[usize], line: u32, mut charge: impl FnMut(usize)) -> bool {
-        // Regions that hold one line mostly nest, so narrowest first is the
-        // chain from the line outwards, except where two of them meet on it.
-        let mut around = Vec::new();
-        for &row in open {
-            if self.regions[row].source {
-                around.push(row);
-            } else {
-                charge(row);
-            }
-        }
-        around.sort_by_key(|row| self.regions[*row].span());
-        let mut outwards = true;
-        // Regions of one span over one line are the same lines: all are charged.
-        for group in around.chunk_by(|left, right| self.regions[*left].span() == self.regions[*right].span()) {
-            let unaccompanied = group.iter().all(|row| self.regions[*row].meets == Meets::Resume);
-            let shares = group.iter().any(|row| self.regions[*row].shares(line, unaccompanied));
-            // Reached from inside, or its own text is on the line: the region a
-            // line closes does not reach the sibling the line opens.
-            if outwards || shares {
-                group.iter().copied().for_each(&mut charge);
-            }
-            outwards = shares;
-        }
-        !around.is_empty()
+        let upto = self.inner.partition_point(|(start, _)| *start <= first);
+        upto > 0 && self.inner[upto - 1].1 >= last
     }
 }
 
-fn furthest(regions: &[LaidRegion], order: &[usize], reach: &mut [u32]) -> u32 {
-    if order.is_empty() {
-        return 0;
+/// The regions that hold the line the layout has come to.
+#[derive(Default)]
+struct Open {
+    /// Those with source, narrowest first. Regions that hold one line mostly
+    /// nest, so this is the chain from the line outwards, except where two meet.
+    around: BTreeSet<(i64, usize)>,
+    /// The resumes of `around`, which may share any line they hold.
+    resumes: BTreeSet<(i64, usize)>,
+    without_source: BTreeSet<usize>,
+}
+
+impl Open {
+    fn enter(&mut self, row: usize, regions: &[LaidRegion]) {
+        let region = &regions[row];
+        if !region.source {
+            self.without_source.insert(row);
+            return;
+        }
+        self.around.insert((region.span(), row));
+        if region.meets == Meets::Resume {
+            self.resumes.insert((region.span(), row));
+        }
     }
-    let middle = order.len() / 2;
-    let below = furthest(regions, &order[..middle], &mut reach[..middle]);
-    let above = furthest(regions, &order[middle + 1..], &mut reach[middle + 1..]);
-    reach[middle] = regions[order[middle]].last().max(below).max(above);
-    reach[middle]
+
+    fn close(&mut self, row: usize, regions: &[LaidRegion]) {
+        let region = &regions[row];
+        self.without_source.remove(&row);
+        self.around.remove(&(region.span(), row));
+        self.resumes.remove(&(region.span(), row));
+    }
+
+    /// Adds what `line` charges to `charged`: false when no region with source
+    /// holds it. `edge`: the regions whose first or last line it is.
+    fn charge(&self, line: u32, edge: impl Iterator<Item = usize>, regions: &[LaidRegion], charged: &mut Vec<usize>) -> bool {
+        charged.extend(&self.without_source);
+        let Some((narrowest, _)) = self.around.first() else { return false };
+        // Regions of one span over one line are the same lines: all are charged.
+        let mut spans = BTreeSet::from([*narrowest]);
+        let edge = edge.filter(|row| regions[*row].source).map(|row| (regions[row].span(), row));
+        for (span, row) in edge.chain(self.resumes.iter().copied()) {
+            let unaccompanied = || self.of_span(span).all(|row| regions[row].meets == Meets::Resume);
+            if !regions[row].shares(line, regions[row].meets == Meets::Resume && unaccompanied()) {
+                continue;
+            }
+            // Its own text is on the line, whether or not the chain reached it: the
+            // region a line closes does not reach the sibling the line opens.
+            spans.insert(span);
+            spans.extend(self.around.range((span + 1, 0)..).next().map(|(wider, _)| *wider));
+        }
+        charged.extend(spans.into_iter().flat_map(|span| self.of_span(span)));
+        true
+    }
+
+    fn of_span(&self, span: i64) -> impl Iterator<Item = usize> + '_ {
+        self.around.range((span, 0)..=(span, usize::MAX)).map(|(_, row)| *row)
+    }
 }
 
 #[cfg(test)]
