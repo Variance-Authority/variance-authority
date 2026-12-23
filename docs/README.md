@@ -72,7 +72,7 @@ For setup, choose a [supported test runner](supported-frameworks.md) or an
 
 ## Reference
 
-Look up [CLI commands and options](../packages/cli/README.md#commands), a
+Look up [CLI commands and options](cli-reference.md#commands), a
 [question and its inputs](agent-questions.md), the
 [workspace commands and their answers](agent-workspace-api.md), or a
 [package API](../packages). To connect a client, see the

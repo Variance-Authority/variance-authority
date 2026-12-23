@@ -267,7 +267,7 @@ nightly job.
 
 A sweep requires second readings to be enabled. With second readings disabled,
 the command reports a configuration error before collecting.
-[Sweep options](../packages/cli/README.md#detect-instability-with-run---flakes)
+[Sweep options](cli-reference.md#detect-instability-with-run---flakes)
 
 On GitHub Actions the sweep is one step of
 [`Variance-Authority/action`](https://github.com/Variance-Authority/action) on a

@@ -587,4 +587,4 @@ and exits 2 instead of guessing.
   something you can reason from. Nothing here says fewer layers build faster.
 
 See [orientation](orientation.md#start-from-the-map) for the layers as they
-appear in the code map, and [the CLI](../packages/cli) for every flag.
+appear in the code map, and [the CLI reference](cli-reference.md) for every flag.

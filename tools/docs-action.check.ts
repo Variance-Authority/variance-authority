@@ -105,7 +105,7 @@ const EXAMPLES = PUBLIC_MARKDOWN.flatMap(fencesIn)
 describe('a printed workflow asks the action for what it declares', () => {
   it('reads the examples the pages print', () => {
     expect(EXAMPLES.map((fence) => fence.file)).toEqual(
-      expect.arrayContaining(['docs/placement.md', 'packages/cli/README.md', '.github/actions/variance/README.md']),
+      expect.arrayContaining(['docs/placement.md', 'docs/cli-reference.md', '.github/actions/variance/README.md']),
     );
   });
 

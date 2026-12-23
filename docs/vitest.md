@@ -70,7 +70,7 @@ did next. [Test stories](test-stories.md) shows how to read one and compare two.
 
 `variance covering --file src/cart.ts --line 40` names the Vitest tests that
 ran line 40, from the same record.
-[Covering](../packages/cli/README.md#covering-which-tests-covered-this-line)
+[Covering](cli-reference.md#covering-which-tests-covered-this-line)
 lists every way to ask.
 
 ### Visual review

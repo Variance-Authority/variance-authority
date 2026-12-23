@@ -67,6 +67,7 @@ it("labels every all-pages entry by its primary purpose without changing its lin
     "investigate-a-run--keep-comparisons-reliable", "investigate-a-run--compose-an-observation",
     "investigate-a-run--decide-and-retain", "investigate-a-run--adopt-visual-review", "agents",
     "comparisons--tool-comparisons", "case-studies--test-selection-case-studies",
+    "reference--commands-and-inputs",
     "reference--source-and-execution-records", "reference--supported-inputs-and-integrations",
     "reference--ui-and-runtime-evidence", "reference--system-and-package-contracts",
   ]);
@@ -97,6 +98,7 @@ it("groups reference lookups by the answer a reader needs", () => {
   ]);
   const links = (label: string) => sections.find((section) => section.label === label)!.items.map(({ href }) => href);
   expect(links("Commands and inputs")).toContain("/agents/live-run");
+  expect(links("Commands and inputs")).toContain("/docs/cli-reference");
   expect(links("Supported inputs and integrations")).toContain("/docs/supported-frameworks");
   expect(links("Supported inputs and integrations")).toContain("/docs/polyglot");
   expect(links("UI and runtime evidence")).toContain("/docs/information");

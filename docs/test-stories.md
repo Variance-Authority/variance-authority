@@ -133,7 +133,7 @@ it('removes the last item', () => {
 Its journey already records that the test never took the `then` on line 14, the
 empty-cart branch. It does not record what the test did instead. Run the test
 once with `VARIANCE_AUTHORITY_STORY=1`, and `variance story` from [the
-CLI](../packages/cli/README.md) prints that, step by step:
+CLI](cli-reference.md) prints that, step by step:
 
 ```bash
 VARIANCE_AUTHORITY_STORY=1 yarn vitest run src/cart.test.ts -t "removes the last item"
