@@ -70,11 +70,11 @@ export function notKnown(ran: boolean): string {
 /** Code this change wrote that no run has reached yet: read before it ran, so no case was expected. */
 export const FRESH_MARK = '🔵';
 
-/** Which changed files the record's lines have no place in, a sentence for each reason; undefined when every file has one. */
+/** Which changed files hold recorded lines with no place in the tree, a sentence for each reason; undefined when none does. */
 export function unplacedNote({ unplaced = [] }: Pick<Review, 'unplaced'>): string | undefined {
   const byReason = new Map<string, string[]>();
   for (const { file, reason } of unplaced) byReason.set(reason, [...(byReason.get(reason) ?? []), file]);
   if (byReason.size === 0) return undefined;
   return [...byReason].map(([reason, [first, ...others]]) => `\`${first}\`${
-    others.length === 0 ? '' : ` and ${others.length} more changed file${others.length === 1 ? '' : 's'}`}: ${reason}, so none of the regions recorded there is named.`).join(' ');
+    others.length === 0 ? '' : ` and ${others.length} more changed file${others.length === 1 ? '' : 's'}`}: ${reason}.`).join(' ');
 }

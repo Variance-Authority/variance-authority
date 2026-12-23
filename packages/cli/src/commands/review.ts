@@ -39,7 +39,7 @@ import { reviewedCommit } from './review-head.js';
 import { baseCases, casesMoved, namesByFile } from './review-base-cases.js';
 import { everySuiteRegions } from './review-suites.js';
 import { rowBlobs } from './record-rows-text.js';
-import { addedLines, ranAsTree, recordedRegions, removedText } from './review-region.js';
+import { ranAsTree, recordedRegions, removedText, writtenLines } from './review-region.js';
 import { packagesReachedIn, type PackageReach } from './review-install.js';
 import { changedPackagesOf } from './review-changed-packages.js';
 import { diffPoint, diffSince } from './since.js';
@@ -241,7 +241,7 @@ export interface Review {
   readonly runsUnread?: string;
   /** Why which text the record ran over is not known, when the source index could not be brought up to the checkout to name the tree's. */
   readonly notUpdated?: string;
-  /** Each changed file with no region named because the record's lines have no place in the tree, and why. */
+  /** Each changed file with a region left unnamed because its recorded lines have no place in the tree, and why. */
   readonly unplaced?: readonly { readonly file: string; readonly reason: string }[];
   /** Where the run's loads drifted from the walk against the mainline's, or why that was not checked (spec 0105). */
   readonly drift?: ReviewDrift;
@@ -293,7 +293,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   }
   const base = await diffPoint(ref, [], root);
   const point = base === undefined ? undefined : askedOnce(base);
-  const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, unified: 0 });
+  const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, unified: 0, apart: true });
   if (point === undefined || forward === undefined) {
     const whose = mainline === undefined ? '' : `, where mainline ${mainline.mainline} published its record of "${mainline.suite}",`;
     throw new OperatorError(
@@ -321,7 +321,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const readings = new Map(reading.readings.map((read) => [read.file, read]));
 
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
-  const now = inTreeLines(changed.keys(), addedLines(forward), root, readings);
+  const now = inTreeLines(changed.keys(), writtenLines(forward), root, readings);
   const removed = removedText(forward);
   const { cases: changedCases, regions: suiteRegions, unplaced: notPlaced } =
     await recordedRegions(from, (await readExecutionFor(from, now)).index, now, relations, root, removed);

@@ -238,10 +238,12 @@ which is the right place to start reading, and a function whose lines the
 change rewrote whole shows as *new, not run yet* rather than as uncovered. A
 function the change only took lines out of is not named, and neither is one it
 both moved past another and edited, where git's diff shows it as deleted and
-written again. A file whose recorded lines cannot be placed in
-your checkout has a line that gives the reason, and a summary with no function
-to name counts it: *no changed function named, 1 changed file with no place for
-its recorded lines*. A suite you ran on the change
+written again. Where the change edited a function and your checkout does not
+say which lines are its own now, as in a Java file or one that does not parse,
+the file has a line that names the function left out. A file none of whose
+recorded lines can be placed has a line that gives the reason. A summary with
+no function to name counts both: *no changed function named, 1 changed file
+with recorded lines that could not be placed*. A suite you ran on the change
 answers alone for every changed file it read, since an older record's cases reached
 the old code; where the block reads both, a summary with no gap counts what
 only an older record reached, and its lines say *in the record*. What CI's run did

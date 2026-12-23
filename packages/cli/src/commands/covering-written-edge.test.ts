@@ -90,7 +90,7 @@ describe('a file edited since its recording, with a function written against an 
     expect(named.flatMap(({ unentered }) => unentered)).toEqual([[13, 15]]);
   });
 
-  it('marks a function moved when the edit only removed a line of it, inside a range or at its edge', async () => {
+  it('marks a recorded range moved when the edit only removed one of its lines, inside it or at its edge', async () => {
     const movedOf = async (tree: string, name: string) => (await askedOver(tree)).filter(({ cases, moved }) => moved && cases.includes(name)).map(({ lines }) => lines);
 
     expect(await movedOf(RECORDED.replace('    sum += price;\n', ''), 'discounts')).toEqual([[2, 5]]);

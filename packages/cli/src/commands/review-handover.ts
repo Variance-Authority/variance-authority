@@ -131,7 +131,7 @@ function unreadLine(files: readonly string[]): string {
 
 function summary(pointers: readonly Pointer[], unread: number, unplaced: number): string {
   if (pointers.length === 0) {
-    if (unplaced > 0) return `no changed function named, ${unplaced} changed file${unplaced === 1 ? '' : 's'} with no place for ${unplaced === 1 ? 'its' : 'their'} recorded lines${unread === 0 ? '' : `, ${unread} not in the record`}`;
+    if (unplaced > 0) return `no changed function named, ${unplaced} changed file${unplaced === 1 ? '' : 's'} with recorded lines that could not be placed${unread === 0 ? '' : `, ${unread} not in the record`}`;
     return unread === 0 ? 'no changed function' : `no changed function in the record, ${unread} changed file${unread === 1 ? '' : 's'} not in it`;
   }
   const tops = pointers.filter(({ name }) => name === TOP_LEVEL).length;

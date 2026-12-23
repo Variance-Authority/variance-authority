@@ -100,8 +100,11 @@ export function spelledFrom(here: string, repository: string): (file: string) =>
   return (file) => relative(from, join(repository, file)).split(sep).join('/');
 }
 
-/** Where git runs, the context around each hunk, and the snapshot's store, when the diff reads its tree. */
-type Reading = { readonly cwd?: string; readonly unified?: number; readonly env?: Readonly<Record<string, string>> };
+/**
+ * Where git runs, the context around each hunk, whether two edits stay two hunks
+ * whatever `diff.interHunkContext` says, and the snapshot's store, when the diff reads its tree.
+ */
+type Reading = { readonly cwd?: string; readonly unified?: number; readonly apart?: true; readonly env?: Readonly<Record<string, string>> };
 
 /**
  * The same diff again, as text — because the second ground reads lines.
@@ -139,7 +142,10 @@ export async function diffSince(
   const here = options.cwd ?? process.cwd();
   const repository = await topLevel(roots[0] === undefined ? here : join(here, roots[0]));
   if (repository === undefined) return undefined;
-  const side = options.unified === undefined ? [] : [`-U${options.unified}`];
+  const side = [
+    ...(options.unified === undefined ? [] : [`-U${options.unified}`]),
+    ...(options.apart === true ? ['--inter-hunk-context=0'] : []),
+  ];
 
   try {
     // FIXME: a changed submodule is one `Subproject commit` hunk under its gitlink

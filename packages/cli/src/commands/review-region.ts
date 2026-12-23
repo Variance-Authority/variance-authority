@@ -21,7 +21,7 @@ import { resolve } from 'node:path';
 import { coveringChange, distancesToSources, type CoveringRegion } from '@variance-authority/sense/covering';
 import { coveringTestsInFile, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
 import { placeCases } from '@variance-authority/sense/cases';
-import { hunksOf, placedModule, type LineRange } from '@variance-authority/sense/change';
+import { hunksByFile, hunksOf, placedModule, placeRegions, type LineRange, type Placement } from '@variance-authority/sense/change';
 import { caseHeard } from '@variance-authority/sense/case-said';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { leftOutOf, type LeftOutLines } from '@variance-authority/sense/grow-area';
@@ -33,6 +33,7 @@ import { carriedLines, leftOutFunctions } from './left-out.js';
 import { rowsCut } from './record-rows-text.js';
 import { caseOrder } from './review-json.js';
 import type { Reach, ReviewRegion } from './review.js';
+import { namedList } from './review-scope.js';
 import type { IndexNames } from './source-graph.js';
 
 /** The test files near a changed module, and those whose distance to it was not measured. */
@@ -64,32 +65,10 @@ export interface Removed {
   readonly holders: ReadonlyMap<string, readonly string[]>;
 }
 
-/**
- * The lines `diff` added to each file it holds hunks of, as the new side
- * numbers them. Read line by line, as a hunk holds unchanged lines too: how
- * many is the operator's git configuration, even in a diff asked for none.
- */
-export function addedLines(diff: string): ReadonlyMap<string, readonly LineRange[]> {
-  const added = new Map<string, readonly LineRange[]>();
-  for (const [file, hunks] of hunksOf(diff)) {
-    const ranges: { start: number; end: number }[] = [];
-    let shift = 0;
-    for (const hunk of hunks) {
-      // `@@ -5,0` inserts after line 5; `@@ -5,2` starts at it.
-      const first = (hunk.count === 0 ? hunk.at + 1 : hunk.at) + shift;
-      let line = first;
-      for (const text of hunk.lines) {
-        if (text.startsWith('-') || text.startsWith('\\')) continue;
-        const last = ranges.at(-1);
-        if (text.startsWith('+') && last?.end === line - 1) last.end = line;
-        else if (text.startsWith('+')) ranges.push({ start: line, end: line });
-        line += 1;
-      }
-      shift += line - first - hunk.count;
-    }
-    added.set(file, ranges);
-  }
-  return added;
+/** The lines `diff` wrote in each file it holds hunks of, as the new side numbers them. */
+export function writtenLines(diff: string): ReadonlyMap<string, readonly LineRange[]> {
+  return new Map([...hunksByFile(diff)].map(([file, hunks]) => [file, hunks.flatMap(({ newStart, newCount }) =>
+    newCount === 0 ? [] : [{ start: newStart, end: newStart + newCount - 1 }])]));
 }
 
 /** The text `diff` removed, read once for every region the review labels. */
@@ -229,7 +208,7 @@ export interface RecordAnswer {
   /** The case index as the record numbers it, with a file whose lines are not the tree's whole. */
   readonly cases: ExecutionIndex;
   readonly regions: ReadonlyMap<string, RecordedRegions>;
-  /** The files none of whose recorded regions has a place in the tree, each with why. */
+  /** The files holding a recorded region with no place in the tree, all of them or an edited function, each with why. */
   readonly unplaced: ReadonlyMap<string, string>;
 }
 
@@ -279,25 +258,46 @@ export async function recordedRegions(
 async function placedIn(texts: ReadonlyMap<string, string>, record: string, read: ExecutionIndex, now: ReadonlyMap<string, readonly LineRange[]>, root: string) {
   const held = new Map(read.modules.flatMap(({ file }) => now.has(file) && texts.has(file) ? [[file, texts.get(file)!] as const] : []));
   const drifted = new Map(held.size === 0 ? [] : [...placeCases(record, root, held, read.modules)]
-    .filter(([, { frame, cutApart }]) => cutApart === true || frame !== 'recorded'));
+    .filter(([, { frame }]) => frame !== 'recorded'));
   const leftOut = new Map<string, LeftOutLines['functions']>();
   const unplaced = new Map<string, string>();
   if (drifted.size === 0) return { cases: read, index: read, leftOut, unplaced };
 
   for (const [file, { frame, at, cutApart, recorded, place }] of drifted) {
     leftOut.set(file, carriedLines(recorded === undefined ? [] : leftOutOf(recorded, file)?.functions ?? [], place));
-    if (cutApart === true) unplaced.set(file, "the record's cases were cut from another text than its rows");
+    if (cutApart === true) unplaced.set(file, `the record's cases were cut from another text than its rows, ${NONE_NAMED}`);
     else if (frame !== 'mapped') {
       const made = at === undefined ? '' : ` (the record was made at \`${at.slice(0, 12)}\`: fetch that commit if this clone lacks it)`;
-      unplaced.set(file, `the text the record's lines are numbered in could not be found${made}`);
+      unplaced.set(file, `the text the record's lines are numbered in could not be found${made}, ${NONE_NAMED}`);
     }
   }
   const { index: cases } = await readExecutionFor(record, new Map([...now].map(([file, ranges]) => [file, drifted.has(file) ? [] : ranges])));
   const modules = cases.modules.map((module) => {
     const placement = drifted.get(module.file);
-    return placement === undefined ? module : placedModule(module, placement);
+    if (placement === undefined) return module;
+    const placed = placeRegions(module, placement);
+    const lost = lostFunctions(placed, placement, now.get(module.file) ?? []);
+    if (lost.length > 0) {
+      unplaced.set(module.file, `an edit touched ${namedList(lost)}, and which lines are ${lost.length === 1 ? 'its' : 'their'} own now is not known, so ${lost.length === 1 ? 'it is' : 'they are'} not named`);
+    }
+    return placedModule(module, placed);
   });
   return { cases, index: { ...cases, modules }, leftOut, unplaced };
+}
+
+const NONE_NAMED = 'so none of the regions recorded there is named';
+
+/**
+ * The recorded functions the change wrote in whose own lines the tree does not
+ * say, by name. Where one stands is still known roughly, so one edited only
+ * before the change is not listed; `written` with no range is the whole file.
+ */
+function lostFunctions(placed: ReturnType<typeof placeRegions>, placement: Placement, written: readonly LineRange[]): readonly string[] {
+  return [...new Set([...placed].flatMap(([block, { lines }]) => {
+    const near = lines === undefined && block.kind === 'function' ? placement.place(block)?.lines : undefined;
+    const met = near !== undefined && (written.length === 0 || written.some(({ start, end }) => start <= near.endLine && end >= near.startLine));
+    return met ? [block.name] : [];
+  }))];
 }
 
 /**

@@ -49,9 +49,8 @@ export function placeRegions(
   return placed;
 }
 
-/** `module` with its regions where {@link placeRegions} has them, in their recorded order. */
-export function placedModule(module: ExecutionModule, placement: Pick<Placement, 'place' | 'edit'>): ExecutionModule {
-  const placed = placeRegions(module, placement);
+/** `module` with its regions where {@link placeRegions} has them in `placed`, in their recorded order. */
+export function placedModule(module: ExecutionModule, placed: ReadonlyMap<ExecutionBlock, PlacedRegion>): ExecutionModule {
   return { ...module, blocks: module.blocks.flatMap((block) => {
     const now = placed.get(block);
     return now?.lines === undefined ? [] : [{ ...block, startLine: now.lines.startLine, endLine: now.lines.endLine }];

@@ -146,8 +146,43 @@ describe('a review of a change its record was cut before', () => {
       expect(formatReview(answer, format)).toContain('could not be found');
     }
     const handed = formatHandover([{ review: answer }]);
-    expect(handed).toContain('<summary>🧭 Coverage of the changed area: no changed function named, 1 changed file with no place for its recorded lines</summary>');
+    expect(handed).toContain('<summary>🧭 Coverage of the changed area: no changed function named, 1 changed file with recorded lines that could not be placed</summary>');
     expect(handed).toContain('could not be found');
+  });
+
+  it('says which edited function it leaves out, in every format, when the tree does not say where it is', async () => {
+    const { answer } = await editedSince(AFTER.replace('Math.round(price)', 'Math.floor(price'));
+
+    expect(regions(answer)).toEqual([]);
+    expect(answer.unplaced?.map(({ file }) => file)).toEqual(['src/total.ts']);
+    const said = '`src/total.ts`: an edit touched `round`, and which lines are its own now is not known';
+    for (const text of [formatReview(answer, 'text'), formatReview(answer, 'markdown'), formatHandover([{ review: answer }])]) {
+      expect(text).toContain(said);
+      expect(text).not.toContain('`applyDiscount`');
+    }
+  });
+
+  it('names the edited function it can place beside the one it leaves out', async () => {
+    const twice = 'export const a = { round(price: number) { return price + 1; } };\nexport const b = { round(price: number) { return price + 2; } };\n';
+    const { answer } = await editedSince(`${AFTER.slice(0, AFTER.indexOf('export function round')).replace('0.8', '0.7')}${twice}`);
+
+    expect(regions(answer)).toEqual([['applyDiscount', 1, 3, 'modified', 1]]);
+    expect(formatReview(answer, 'text')).toContain('an edit touched `round`');
+    expect(formatHandover([{ review: answer }])).toContain('an edit touched `round`');
+  });
+
+  it('leaves unsaid a function only the base had edited', async () => {
+    const base = AFTER.replace('Math.round', 'Math.floor');
+    const { answer } = await editedSince(base.replace('price * 0.8', 'price * (0.8'), AFTER, AFTER_LINES, undefined, base);
+
+    expect(formatReview(answer, 'text')).toContain('an edit touched `applyDiscount`,');
+  });
+
+  it('says nothing more when it names every function the change edited', async () => {
+    const { answer } = await editedSince(AFTER.replace('0.8', '0.7'));
+
+    expect(answer.unplaced).toBeUndefined();
+    expect(formatReview(answer, 'text')).not.toContain('an edit touched');
   });
 
   it('says nothing of a record it cannot place where another suite ran the change and names its regions', async () => {
@@ -166,7 +201,7 @@ describe('a review of a change its record was cut before', () => {
     expect(answer.record).toBe('before');
     expect(formatReview(answer, 'text')).toContain('`src/total.ts`: the record\'s cases were cut from another text than its rows');
     expect(formatReview(answer, 'text')).not.toContain('could not be found');
-    expect(formatHandover([{ review: answer }])).toContain('no changed function named, 1 changed file with no place for its recorded lines');
+    expect(formatHandover([{ review: answer }])).toContain('no changed function named, 1 changed file with recorded lines that could not be placed');
 
     const asked = await coveringOf(root);
     expect(asked.ranges).toBeUndefined();
