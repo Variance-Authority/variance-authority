@@ -18,7 +18,7 @@ import { written } from './select-tested.fixture.js';
 const THING = 'packages/thing/src/thing.ts';
 const RATE = 'packages/app/src/rate.json';
 const NOTICE = 'NOTICE';
-const SOURCE = 'export function shared() {\n  return 1;\n}\nexport function beyond() {\n  return 2;\n}\n';
+const SOURCE = 'export function shared() {\n  return 1;\n}\nexport function far() {\n  return 2;\n}\n';
 
 /** The test files, by the part each plays. */
 export const TESTS = {
@@ -34,8 +34,8 @@ export const TESTS = {
 /** Each piece of a change: the file it is in, and that file's text without and with it. */
 export const PIECES = {
   shared: { file: THING, from: 'return 1', to: 'return 10' },
-  beyond: { file: THING, from: 'return 2;', to: 'return 20;' },
-  added: { file: THING, from: 'export function beyond', to: 'export function added() {\n  return 3;\n}\nexport function beyond' },
+  far: { file: THING, from: 'return 2;', to: 'return 20;' },
+  added: { file: THING, from: 'export function far', to: 'export function added() {\n  return 3;\n}\nexport function far' },
   unrecorded: { file: RATE, from: '1', to: '2' },
   unplaced: { file: NOTICE, from: 'notice', to: 'changed' },
 } as const;
@@ -114,7 +114,7 @@ async function recorded(root: string, commit: string, source: string): Promise<v
       blocks: [{
         ordinal: 0, kind: 'module' as const, digest: digestString('module'), name: '', path: 'module',
         startLine: 1, endLine: 6, source: true, testFiles: [TESTS.loader, TESTS.partial, TESTS.twin, TESTS.wide, TESTS.own],
-      }, region(1, 'shared', 1, [TESTS.wide, TESTS.own]), region(2, 'beyond', 4, [TESTS.twin, TESTS.wide])],
+      }, region(1, 'shared', 1, [TESTS.wide, TESTS.own]), region(2, 'far', 4, [TESTS.twin, TESTS.wide])],
     }],
   });
 }

@@ -8,10 +8,10 @@ EXTENDS Sequences, TLC, Json
 CONSTANT Policy
 VARIABLE state
 
-\* "shared" and "beyond" are two functions of one module, which the record measured, and "added" is
+\* "shared" and "far" are two functions of one module, which the record measured, and "added" is
 \* a function the change adds to it, which nothing calls yet. "unrecorded" is a data file that only an import holds.
 \* "unplaced" is a file neither source holds.
-Pieces == {"shared", "beyond", "added", "unrecorded", "unplaced"}
+Pieces == {"shared", "far", "added", "unrecorded", "unplaced"}
 Changes == {{piece} : piece \in Pieces} \cup {Pieces}
 \* "own" is the module's own test. "wide" and "twin" are another package's, and "twin" is slower.
 \* "loader" loads the module and calls nothing. "partial" loaded it and ran in part, so its record
@@ -20,15 +20,15 @@ Files == {"own", "wide", "twin", "loader", "partial", "importer", "idle"}
 Worlds == [record : {"current", "stale", "none"}, index : {"current", "old"},
            place : {"gate", "local"}, change : Changes]
 
-Measured == {"shared", "beyond", "added"}
+Measured == {"shared", "far", "added"}
 Regions(file) == CASE file = "own" -> {"top", "shared"}
-                   [] file = "wide" -> {"top", "shared", "beyond"}
-                   [] file = "twin" -> {"top", "beyond"}
+                   [] file = "wide" -> {"top", "shared", "far"}
+                   [] file = "twin" -> {"top", "far"}
                    [] file \in {"loader", "partial"} -> {"top"}
                    [] OTHER -> {}
 \* The record of another text of the module cannot say which region a line is in.
 Touched(world, piece) ==
-  IF world.record = "stale" /\ Policy # "stale-by-line" THEN {"top", "shared", "beyond"}
+  IF world.record = "stale" /\ Policy # "stale-by-line" THEN {"top", "shared", "far"}
   ELSE {piece}
 ByRecord(world, piece) == {file \in Files : Regions(file) \cap Touched(world, piece) # {}}
 \* The old index was made before the data file came.
@@ -128,9 +128,9 @@ requested == IF state.phase = "start" THEN {} ELSE {Question(subject) : subject 
 \* a load the graph cannot see would be missing from both.
 Supports(piece) ==
   CASE piece = "shared" /\ Record = "current" -> {{"own", "wide"}}
-    [] piece = "beyond" /\ Record = "current" -> {{"wide", "twin"}}
+    [] piece = "far" /\ Record = "current" -> {{"wide", "twin"}}
     [] piece = "added" /\ Record = "current" -> {{}}
-    [] piece \in {"shared", "beyond", "added"} /\ (Record = "stale" \/ (Record = "none" /\ ~Gate)) ->
+    [] piece \in {"shared", "far", "added"} /\ (Record = "stale" \/ (Record = "none" /\ ~Gate)) ->
          {{"own", "wide", "twin", "loader", "partial"}}
     [] piece = "unrecorded" /\ Index = "current" /\ (Record # "none" \/ ~Gate) -> {{"importer"}}
     [] OTHER -> {}
@@ -156,9 +156,9 @@ Doubt == Gate /\ (Record = "none" \/ (Index = "old" /\ Change \cap {"unrecorded"
 \* In the local loop: the own test where it runs the changed code, one other where it does not, and
 \* the test that loaded the module and whose record is not whole.
 Nearest(piece) ==
-  CASE piece \in {"shared", "beyond", "added"} /\ Record = "stale" -> {"own", "wide", "partial"}
+  CASE piece \in {"shared", "far", "added"} /\ Record = "stale" -> {"own", "wide", "partial"}
     [] piece = "shared" -> {"own", "partial"}
-    [] piece = "beyond" -> {"wide", "partial"}
+    [] piece = "far" -> {"wide", "partial"}
     [] piece = "added" -> {"partial"}
     [] piece = "unrecorded" -> {"importer"}
     [] OTHER -> {}
@@ -177,7 +177,7 @@ LeavesByName == published =>
 \* part may enter in its other cases any function of the module it loads.
 CanFail(piece) ==
   CASE piece = "shared" -> {"own", "wide", "partial"}
-    [] piece = "beyond" -> {"wide", "twin", "partial"}
+    [] piece = "far" -> {"wide", "twin", "partial"}
     [] piece = "added" -> {}
     [] piece = "unrecorded" -> {"importer"}
     [] piece = "unplaced" -> {"idle"}
