@@ -439,7 +439,7 @@ remain two edges.
 
 **Edge kinds.** `imports` (a value import), `reexports` (an import that also
 republishes), `dynamic` (`import()` with a literal specifier, and an
-`import.meta.glob` to each file it could load, unless `eager: true` makes them
+`import.meta.glob` written relative to its module, to each file it could load, unless `eager: true` makes them
 `imports`), `type` (erased before anything runs), `asset` (a stylesheet's
 `@import`, or a `url()` that names a font or an image), `declared-in` (a component to the file that declares it),
 `depends-on` (a package to a package its install resolved beneath it), and

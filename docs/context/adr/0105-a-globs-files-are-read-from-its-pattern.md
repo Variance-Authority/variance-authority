@@ -76,11 +76,11 @@ pattern: 99 from the project root, 48 through an alias spelled with `@`, `~` or
 
 ## Consequences
 
-- A test behind one of those 165 is still skipped when a file is added, and
-  `select` does not say so.
+- A test behind one of those 165 is still skipped when a file is added, or
+  when a lazy part the recording never loaded is edited, and `select` does not
+  say so.
 - A file reached through a linked directory is missed: Vite follows the link,
   and git lists the file only where it really is.
-
 - An added file that a pattern excludes, or that lies deeper than the pattern
   goes, selects the test that loaded the glob.
 - A Vite release that loads more than the index gives fails the comparison in
