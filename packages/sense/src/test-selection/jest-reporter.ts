@@ -31,7 +31,7 @@ import { stageJestJourneys } from './jest-journey-artifact.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord, statusesComplete } from './finished-files.js';
 import { jestPhases, reportedDuration, type JestPerfStats } from './reported-time.js';
-import { configuredProject, journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
+import { configuredProjects, journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
 import { noteABusyIndex, withIndexLock } from './index-lock.js';
 import { heldToLeftOut, laidProbes, landRun } from './commit-runs.js';
 import { configuredWorkers } from './machine.js';
@@ -134,11 +134,15 @@ class JestCoverageReporter {
   /** The workers Jest ran test files in, as its `maxWorkers` resolved. */
   readonly #workers: number | undefined;
 
+  /** Where Jest runs from, so where its own packages are found. */
+  readonly #rootDir: string | undefined;
+
   constructor(
-    globalConfig: { readonly shard?: unknown; readonly testNamePattern?: string; readonly maxWorkers?: unknown } | undefined,
+    globalConfig: { readonly rootDir?: string; readonly shard?: unknown; readonly testNamePattern?: string; readonly maxWorkers?: unknown } | undefined,
     config: JestReporterConfig,
   ) {
     this.#config = config;
+    this.#rootDir = globalConfig?.rootDir;
     this.#workers = configuredWorkers(globalConfig?.maxWorkers);
     this.#named = (globalConfig?.testNamePattern ?? '') !== '';
     const selected = 'selected' in config && config.selected === true;
@@ -275,10 +279,10 @@ class JestCoverageReporter {
           foldCases(caseDirectory, root, modules, { durations: caseDurations(reported, root), tried: caseAttempts(reported, root) }),
           { tests, ...(commit === undefined ? {} : { commit }) },
         );
-    const leftOut = projectsLeftOut(root, (selection.projects ?? []).map(configuredProject), results.testResults.map((result) => ({
+    const leftOut = projectsLeftOut(await configuredProjects(this.#rootDir ?? root, selection.projects ?? []), results.testResults.map((result) => ({
       filepath: result.testFilePath,
       project: projectNamed(result.displayName) ?? '',
-    })));
+    })), (file) => projectPath(root, file));
     const merged = await withIndexLock(coverageFile, async (lock) => {
       // The repository's snapshot becomes this checkout's before the first run
       // lands on it, so a worktree layers onto months of recording rather than

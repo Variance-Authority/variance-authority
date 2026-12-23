@@ -1,10 +1,10 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import journalNames from './jest-journal-name.cjs';
 import journalFormat from './journal-format.cjs';
-import { configuredProject, describedProject, journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
+import { configuredProjects, describedProject, journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
 import type { CoverageTest } from './coverage.js';
 
 const file = 'test/greet.case.ts';
@@ -83,38 +83,51 @@ describe('the journals of a Jest run directory', () => {
 });
 
 describe('a project of the configuration', () => {
-  const takes = (config: object, path: string): boolean => configuredProject(describedProject({ rootDir: '/repo/', ...config })).takes(path);
+  let root: string;
 
-  it('takes the files its patterns match under its own root, and none it ignores', () => {
+  beforeEach(async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), 'variance-jest-projects-')));
+    await Promise.all(['pk/a', 'test'].map((at) => mkdir(join(root, at), { recursive: true })));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  /** Whether the project takes `file`, asked of the Jest found from `from`: this package's own, unless a case says. */
+  const takes = async (config: object, file: string, from = import.meta.dirname): Promise<boolean> => {
+    const [project] = await configuredProjects(from, [describedProject({ rootDir: root, ...config })]);
+    return project!.takes(join(root, file));
+  };
+
+  it('takes the files its patterns match, and none it ignores', async () => {
     const config = { testMatch: ['<rootDir>/test/*.case.ts'], testPathIgnorePatterns: ['<rootDir>/test/slow'] };
-    expect(takes(config, '/repo/test/a.case.ts')).toBe(true);
-    expect(takes(config, '/repo/elsewhere/a.case.ts')).toBe(false);
-    expect(takes(config, '/repo/test/slow.case.ts')).toBe(false);
+    expect(await takes(config, 'test/a.case.ts')).toBe(true);
+    expect(await takes(config, 'elsewhere/a.case.ts')).toBe(false);
+    expect(await takes(config, 'test/slow.case.ts')).toBe(false);
   });
 
-  it('takes a file its pattern reaches above its root', () => {
-    const config = { rootDir: '/repo/pk/a', roots: ['<rootDir>/../..'], testMatch: ['<rootDir>/../../test/*.case.ts'] };
-    expect(takes(config, '/repo/test/a.case.ts')).toBe(true);
-    expect(takes(config, '/repo/pk/test/a.case.ts')).toBe(false);
+  it('takes by the patterns Jest has where it writes none', async () => {
+    expect(await takes({}, 'a.test.ts')).toBe(true);
+    expect(await takes({}, 'a.case.ts')).toBe(false);
   });
 
-  it('takes no file outside its roots, which are its root unless it sets them', () => {
-    expect(takes({ rootDir: '/repo/pk/a' }, '/repo/pk/a/x.test.ts')).toBe(true);
-    expect(takes({ rootDir: '/repo/pk/a' }, '/repo/pk/ab/x.test.ts')).toBe(false);
-    expect(takes({ rootDir: '/repo/pk/a', preset: 'ours' }, '/repo/pk/b/x.test.ts')).toBe(false);
-    expect(takes({ roots: ['<rootDir>/unit'] }, '/repo/unit/x.test.ts')).toBe(true);
-    expect(takes({ roots: ['<rootDir>/unit'] }, '/repo/web/x.test.ts')).toBe(false);
+  it('takes a file outside its root where its roots reach it', async () => {
+    const own = { rootDir: join(root, 'pk/a') };
+    expect(await takes(own, 'x.test.ts')).toBe(false);
+    expect(await takes({ ...own, roots: ['<rootDir>/../..'] }, 'x.test.ts')).toBe(true);
   });
 
-  it.each([
-    [{ testRegex: 'case' }, '/repo/a.case.ts', '/repo/a.test.ts'],
-    [{}, '/repo/a.test.ts', '/repo/a.case.ts'],
-  ])('reads %j as Jest does', (config, taken, left) => {
-    expect(takes(config, taken)).toBe(true);
-    expect(takes(config, left)).toBe(false);
+  it('takes by the roots and patterns its preset holds', async () => {
+    await writeFile(join(root, 'pk/a/ours.cjs'), "module.exports = { roots: ['<rootDir>/../../test'], testMatch: ['**/*.case.ts'] };");
+    const config = { rootDir: join(root, 'pk/a'), preset: './ours.cjs' };
+    expect(await takes(config, 'test/a.case.ts')).toBe(true);
+    expect(await takes(config, 'test/a.test.ts')).toBe(false);
+    expect(await takes(config, 'pk/a/a.case.ts')).toBe(false);
   });
 
-  it('takes every file where a preset may hold its patterns', () => {
-    expect(takes({ preset: 'ours' }, '/repo/a.case.ts')).toBe(true);
+  it('takes every file where Jest does not say', async () => {
+    expect(await takes({ preset: './missing.cjs' }, 'a.case.ts')).toBe(true);
+    expect(await takes({}, 'a.case.ts', root)).toBe(true);
   });
 });

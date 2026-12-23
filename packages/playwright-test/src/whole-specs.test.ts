@@ -1,14 +1,19 @@
 import type { FullProject } from '@playwright/test/reporter';
 import { describe, expect, it } from 'vitest';
-import { leftOut } from './left-out.js';
 import { takes } from './playwright-answers.js';
+import { landedRun } from './whole-specs.js';
 
 const project = (name: string, own: Partial<FullProject> = {}) => ({ name, grep: /.*/, grepInvert: null, ...own }) as FullProject;
 const [desktop, mobile] = [project('desktop'), project('mobile')];
 
 /** Which projects a run of `cart.spec.ts` in `ran` left out, of `configured`, where the run saw its tests or could not. */
 const missing = (configured: readonly FullProject[], ran: readonly FullProject[], titles: readonly (string | undefined)[] = [undefined]) =>
-  leftOut(configured, ran.flatMap((own) => titles.map((title) => ({ owner: 'tests/cart.spec.ts', project: own, title }))), takes).get('tests/cart.spec.ts');
+  landedRun(
+    { subjects: [], declared: {} },
+    ran.flatMap((own) => titles.map((title) => ({ owner: 'tests/cart.spec.ts', name: 'adds', project: own, title, settled: true }))),
+    configured,
+    takes,
+  ).leftOut?.get('tests/cart.spec.ts');
 
 const tagged = (...tags: readonly string[]) => ['cart.spec.ts', 'adds', ...tags].join(' ');
 

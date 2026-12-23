@@ -174,7 +174,7 @@ export function foldRun(
     const cases = folding && await freshCases(folding, { tests, ...(commit === undefined ? {} : { commit }) });
     // A run no filter was given left no project out, whatever the patterns say.
     const filtered = run.filtered();
-    const leftOut = filtered ? projectsLeftOut(root, describedProjects(run.projects), finished) : undefined;
+    const leftOut = filtered ? projectsLeftOut(describedProjects(run.projects), finished, (file) => projectPath(root, file)) : undefined;
     const ranBy = filtered ? projectsThatRan(root, finished) : undefined;
     const merged = await withIndexLock(coverageFile, async (lock) => {
       // The repository's snapshot becomes this checkout's before the first run

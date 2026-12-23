@@ -31,7 +31,7 @@ export interface HeldTests {
 export interface ConfiguredProject {
   /** The name its cases carry; empty for a project without one. */
   readonly name: string;
-  /** Whether its patterns take the file at an absolute path. */
+  /** Whether it has tests in the file, called as the run calls it. */
   readonly takes: (file: string) => boolean;
 }
 
@@ -43,18 +43,22 @@ export interface RanFile {
 
 /**
  * The projects that take each file the run finished and did not run it, by the
- * file's name in the record. Where the runner named no project for a run of
- * a file, every named project that takes the file is one it did not run.
+ * file's name in the record: `recorded` says it, for a run that calls its files
+ * something else. Where the runner named no project for a run of a file, every
+ * named project that takes the file is one it did not run.
+ *
+ * Every runner's answer comes from here; what differs is only who says that a
+ * project takes a file.
  */
 export function projectsLeftOut(
-  root: string,
   configured: readonly ConfiguredProject[],
   ran: readonly RanFile[],
+  recorded: (file: string) => string = (file) => file,
 ): ReadonlyMap<string, readonly string[]> {
   const leftOut = new Map<string, readonly string[]>();
   for (const [file, by] of projectsOf(ran)) {
     const names = new Set(configured.filter(({ name, takes }) => !by.has(name) && takes(file)).map(({ name }) => name));
-    if (names.size > 0) leftOut.set(projectPath(root, file), [...names]);
+    if (names.size > 0) leftOut.set(recorded(file), [...names]);
   }
   return leftOut;
 }

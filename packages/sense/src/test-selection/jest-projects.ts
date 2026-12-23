@@ -5,14 +5,14 @@
  * keys by path.
  */
 
-import { normalize, resolve, sep } from 'node:path';
+import { createRequire } from 'node:module';
 import journalNames from './jest-journal-name.cjs';
 import { readNamed } from './instrumented-modules.js';
 import type { RunJournal } from './run-crossings.js';
 import { summedPhases } from './reported-time.js';
 import type { CoverageTest } from './coverage.js';
 import type { JestConfig } from './jest.js';
-import { isTestFile, type JestTestFiles } from './jest-test-files.js';
+import { jestDependency } from './jest-dependency.js';
 import type { ConfiguredProject } from './left-out.js';
 
 /** A run directory's journals, as `readWritten` orders them, and the project whose sandbox wrote each. */
@@ -43,56 +43,55 @@ export function projectNamed(displayName: unknown): string | undefined {
   return typeof name === 'string' && name !== '' ? name : undefined;
 }
 
-/** A project of the configuration as the reporter is handed it, its patterns as Jest reads them. */
-export interface JestProject extends JestTestFiles {
+/** The options Jest decides a project's test files by, as `SearchSource` reads them once resolved, and the two it resolves them with. */
+const MATCHING = ['rootDir', 'preset', 'roots', 'testMatch', 'testRegex', 'testPathIgnorePatterns'] as const;
+
+/** A project of the configuration as the reporter is handed it: what it wrote, for its own Jest to resolve. */
+export interface JestProject {
   /** Empty for a project without a name. */
   readonly name: string;
-  readonly ignored: readonly string[];
-  /** The directories Jest looks for its files in. */
-  readonly roots: readonly string[];
+  readonly options: Readonly<Record<string, unknown>>;
 }
 
-/** Jest's `testMatch` for a project that sets neither it nor `testRegex`. */
-const TEST_MATCH = ['**/__tests__/**/*.?([mc])[jt]s?(x)', '**/?(*.)+(spec|test).?([mc])[jt]s?(x)'];
-
-/**
- * A project whose `rootDir` is absolute, as {@link JestProject}. One with a
- * preset may take its patterns from there, and is said to take every file under
- * its roots, which are its `rootDir` unless it sets them itself.
- */
+/** The part of a project's configuration that says which test files are its own. Its `rootDir` is absolute. */
 export function describedProject(config: JestConfig): JestProject {
-  const { rootDir = '', testMatch, testRegex, testPathIgnorePatterns = ['/node_modules/'], roots = ['<rootDir>'] } = config as JestConfig & {
-    readonly testMatch?: readonly string[];
-    readonly testRegex?: string | readonly string[];
-    readonly testPathIgnorePatterns?: readonly string[];
-    readonly roots?: readonly string[];
-  };
-  // A trailing slash is Jest's to drop, and no path would match past it.
-  const root = resolve(rootDir);
-  const placed = (patterns: readonly string[], at: string) => patterns.map((pattern) => pattern.replaceAll('<rootDir>', () => at));
-  const regexes = typeof testRegex === 'string' ? [testRegex] : testRegex ?? [];
-  const inPreset = config['preset'] != null && testMatch === undefined && regexes.length === 0;
   return {
     name: projectNamed(config['displayName']) ?? '',
-    testMatch: (testMatch ?? (regexes.length > 0 ? [] : inPreset ? ['**'] : TEST_MATCH)).map((glob) => globAt(root, glob)),
-    testRegex: placed(regexes, root),
-    ignored: placed(testPathIgnorePatterns, root),
-    roots: placed(roots, root).map((path) => resolve(root, path)),
+    options: Object.fromEntries(MATCHING.filter((option) => config[option] !== undefined).map((option) => [option, config[option]])),
   };
 }
 
-/** A `testMatch` glob as Jest places it: only a leading `<rootDir>` is the root, and the `..` after it are resolved. */
-function globAt(root: string, glob: string): string {
-  if (!glob.startsWith('<rootDir>')) return glob;
-  return resolve(root.replace(/[()*?[\]{}!|]/g, '\\$&'), normalize(`./${glob.slice('<rootDir>'.length)}`));
+/** What the Jest installed at a project is asked for: a resolved configuration, and whether it takes a file. */
+interface InstalledJest {
+  readonly normalize: (options: object, argv: object, configPath: null, projectIndex: number, isProjectOptions: true) => Promise<{ readonly options: object }>;
+  readonly SearchSource: new (context: { readonly config: object }) => { readonly isTestFilePath: (path: string) => boolean };
 }
 
-/** The project as the record's rule asks after it: the file is under its roots, one it calls a test, and none it ignores. */
-export function configuredProject(project: JestProject): ConfiguredProject {
-  return {
-    name: project.name,
-    takes: (file) => project.roots.some((path) => file.startsWith(path.endsWith(sep) ? path : `${path}${sep}`)) && isTestFile(file, project) && !project.ignored.some((pattern) => new RegExp(pattern).test(file)),
-  };
+/**
+ * The projects as the record's rule asks after them, each answered by the Jest
+ * that runs from `rootDir`: its defaults, presets and patterns are its own. A
+ * project it does not resolve is said to take every file, which can only leave
+ * a file selected longer.
+ */
+export async function configuredProjects(rootDir: string, projects: readonly JestProject[]): Promise<readonly ConfiguredProject[]> {
+  if (projects.length === 0) return [];
+  let jest: InstalledJest;
+  try {
+    // No import names them: they are the copies the project's Jest resolves.
+    const installed = (name: string): unknown => createRequire(import.meta.url)(jestDependency(rootDir, name));
+    jest = { ...(installed('jest-config') as InstalledJest), SearchSource: (installed('@jest/core') as InstalledJest).SearchSource };
+  } catch {
+    return projects.map(({ name }) => ({ name, takes: () => true }));
+  }
+  return Promise.all(projects.map(async ({ name, options }) => {
+    try {
+      const resolved = await jest.normalize(options, {}, null, Infinity, true);
+      const source = new jest.SearchSource({ config: resolved.options });
+      return { name, takes: (file: string) => source.isTestFilePath(file) };
+    } catch {
+      return { name, takes: () => true };
+    }
+  }));
 }
 
 /** Of `journals`, those the project that ran a result wrote; none when that project wrote none. */
