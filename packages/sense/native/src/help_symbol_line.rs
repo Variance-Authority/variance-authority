@@ -16,10 +16,11 @@
 use std::cmp::Ordering;
 use std::path::{Component, Path, PathBuf};
 
+use crate::edits_since::edits_since;
 use crate::help_symbol_answer::SymbolAnswer;
 use crate::journey_masks::JourneyMasks;
 use crate::journey_resonance::{resonate, Declaration, Resonance, Resonant};
-use crate::journeys_read::lines_then;
+use crate::journeys_read::line_then;
 use crate::order::code_unit;
 use crate::recordings::of_suite;
 
@@ -128,18 +129,10 @@ fn resonance(root: &str, at: &(String, u32), candidates: &[Declaration], recorde
 /// One recording's resonance at `file:line`, and the candidates written since it ran.
 fn suite(root: &str, commit: &str, recording: &str, file: &str, line: u32, candidates: &[Declaration]) -> Result<(Resonance, Vec<(String, u32)>), String> {
     let asking: Vec<(&str, u32)> = std::iter::once((file, line)).chain(candidates.iter().map(|one| (one.file.as_str(), one.line))).collect();
-    let mut lines: Vec<Option<u32>> = asking.iter().map(|(_, line)| Some(*line)).collect();
-    let mut files: Vec<&str> = Vec::new();
-    for (file, _) in &asking {
-        if !files.contains(file) { files.push(file) }
-    }
-    for file in files {
-        let ats: Vec<usize> = (0..asking.len()).filter(|at| asking[*at].0 == file).collect();
-        let placed = lines_then(root.to_owned(), commit.to_owned(), file.to_owned(), ats.iter().map(|at| asking[*at].1).collect());
-        if let Some(unplaced) = placed.unplaced { return Err(unplaced) }
-        for (nth, at) in ats.into_iter().enumerate() {
-            lines[at] = placed.lines.get(nth).copied().flatten();
-        }
+    let files: Vec<&str> = asking.iter().map(|(file, _)| *file).collect();
+    let mut lines: Vec<Option<u32>> = Vec::with_capacity(asking.len());
+    for (edit, (_, line)) in edits_since(root, commit, &files).into_iter().zip(&asking) {
+        lines.push(line_then(&edit?.lines, *line));
     }
     let line = lines[0].ok_or("the line was written since the recording ran")?;
     let then = &lines[1..];

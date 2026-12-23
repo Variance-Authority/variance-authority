@@ -29,7 +29,13 @@ export interface NativeJourneysPrepared {
   readonly line: string;
 }
 
-/** Where lines of a file stood at a commit, or why git could not say. */
+/** Lines of one file, as the checkout has it. */
+export interface NativeLinesAsked {
+  readonly file: string;
+  readonly lines: readonly number[];
+}
+
+/** Where the lines asked of a file stood at a commit, `null` for one written since, or why git could not say. */
 export interface NativeLinesThen {
   readonly unplaced?: string | null;
   /** Whether the file differs from the commit at all. */
@@ -460,8 +466,8 @@ export interface NativeJourneys {
   casesReached?(recording: string, directories: readonly string[]): NativeCasesReached;
   /** Which regions each test declared in `file`, chosen by its name among several or the file's one test for `null`, entered, in every module it entered: one answer to a name, in order, read in one pass. */
   testsRan?(recording: string, file: string, names: (string | null)[]): NativeTestRan[];
-  /** Where each of `lines` of `file` stood at `commit`: `null` for a line written since. */
-  linesThen?(root: string, commit: string, file: string, lines: number[]): NativeLinesThen;
+  /** Where the lines of each file `asked` stood at `commit`, one answer to a file, in order. */
+  linesThen?(root: string, commit: string, asked: readonly NativeLinesAsked[]): NativeLinesThen[];
   /** The lines of the `it` declaring the case `name` in the test file `file`, as the checkout has it, or why that file is not read. */
   caseBody?(root: string, file: string, name: string): { readonly line?: number | null; readonly end?: number | null; readonly unread?: string | null } | null;
 }

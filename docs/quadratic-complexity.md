@@ -236,7 +236,7 @@ with every other has *n* × *n* cells. Only a smaller output makes it cheaper.
   explain each line of the two answers above.
 - [Is the change faster?](test-stories.md#is-the-change-faster) compares the
   code before and after your fix.
-- [Why does a test get slower faster than it grows?](blog/slower-than-it-grows.md)
+- [The second loop is not in your test](blog/slower-than-it-grows.md)
   investigates real projects from start to end, with a test that keeps the fix.
 
 The `variance-authority` skill shipped with the CLI gives a coding agent the full
