@@ -3252,6 +3252,8 @@
         "placeAcross": "function",
         "placeInText": "function",
         "placeInTexts": "function",
+        "placeRegions": "function",
+        "placedModule": "function",
         "ranOver": "function",
         "readBlobsAt": "function",
         "readTextsAt": "function",
