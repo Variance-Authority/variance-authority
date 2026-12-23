@@ -1,6 +1,9 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { INSTRUMENTATION_ID } from '../instrument/index.js';
+import { readTestCoverage } from './coverage-snapshot.js';
+import type { EvaluatingPage } from './drain.js';
 import { preconditionOf } from './journal.js';
 import { collectJourneys } from './journey.js';
 import { narrowByExecution, selectTestFiles } from './file-readers.js';
@@ -47,6 +50,28 @@ describe('a run of subjects whose server reports what each ran', () => {
       expect(await selectTestFiles(coverageFile, diffAt('currency.js', EURO_LINE))).toEqual(['page:euros']);
       expect(await selectTestFiles(coverageFile, diffAt('currency.js', DOLLAR_LINE))).toEqual(['page:dollars']);
       expect(await selectTestFiles(coverageFile, diffAt('euros.md', 1))).toEqual(['page:euros']);
+    });
+  });
+
+  it('says a page that reported started no program, and leaves one only its server reported unwatched', async () => {
+    await inRoot(async (root) => {
+      const coverageFile = resolve(root, 'coverage.bin');
+      const recorder = createSubjectRecorder(surface, { root, coverageFile, heads: ['api'] });
+      const collector = collectJourneys({ head: 'api', enabled: true });
+      const parts = await head(root);
+      const probed = { evaluate: async () => ({ instrumentation: INSTRUMENTATION_ID, modules: [] }) } as unknown as EvaluatingPage;
+
+      await visit(recorder, collector, 'page:euros', () => parts.currency('de'));
+      await recorder.note(probed, 'page:euros', true);
+      await visit(recorder, collector, 'page:dollars', () => parts.currency('en'));
+      await recorder.note(unprobed, 'page:dollars', true);
+      await collector.flush();
+      await recorder.close();
+      await collector.close();
+
+      const { tests } = await readTestCoverage(coverageFile);
+      expect(Object.fromEntries(tests.map(({ file, startedPrograms }) => [file, startedPrograms])))
+        .toEqual({ 'page:euros': [], 'page:dollars': undefined });
     });
   });
 

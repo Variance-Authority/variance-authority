@@ -581,7 +581,9 @@ is not kept, and neither is a shell script, whatever it runs.
 A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Vitest, Rstest, Jest, `node:test` and Playwright
 files are watched. A pytest or Cargo test runs in no Node process, so what it starts
-cannot be seen, and its file says so. A record written before starts were kept
+cannot be seen, and its file says so. A recorded job is not watched either: its trace
+follows every process it starts, so what those read is already among its
+preconditions. A record written before starts were kept
 opens with every file unwatched. When parts of one run are joined, their starts are
 added together.
 

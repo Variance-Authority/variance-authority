@@ -38,8 +38,7 @@ export interface JobStep {
   readonly commit: string;
   /** Whether the command exited clean. A job that failed read an unknown part of what it would have. */
   readonly complete: boolean;
-  /** Undefined for a command that ran unrecorded. */
-  readonly trace: JobTrace | undefined;
+  readonly trace: JobTrace;
   /** Each tracked path and its blob: a change can only move a tracked file, so only those are selected on. */
   readonly tracked: ReadonlyMap<string, string>;
   /** Tracked files that differed from `commit` when the command started: what it read of them is no blob of this commit. */
@@ -107,7 +106,7 @@ async function land(file: string, step: JobStep): Promise<void> {
     if (blob !== undefined) inputs.set(name, blob);
   }
   let whole = complete && (!held.here || (held.row?.complete ?? true));
-  for (const path of trace?.reads ?? []) {
+  for (const path of trace.reads) {
     const name = withinRepository(path, root);
     const blob = name === undefined ? undefined : tracked.get(name);
     if (name === undefined || blob === undefined || made.has(name)) continue;
@@ -120,8 +119,6 @@ async function land(file: string, step: JobStep): Promise<void> {
     file: suite,
     complete: whole,
     preconditions: [...inputs].map(([name, digest]) => ({ name, digest })).sort((one, other) => codeUnitOrder(one.name, other.name)),
-    // A trace follows every process the job starts, so none is left to name. A step without one leaves the job unwatched.
-    ...(trace !== undefined && (!held.here || held.row?.startedPrograms !== undefined) ? { startedPrograms: [] } : {}),
   };
   // Whose probes a row entered, and a job's entered none: naming this build's
   // keeps a reader from calling the record another instrumentation's.
@@ -143,7 +140,7 @@ async function heldAt(file: string, commit: string, suite: string) {
 
 /** The files `step` wrote that are still there. A temporary file a job removed is no output of it. */
 async function writesOf({ root, trace }: JobStep): Promise<readonly string[]> {
-  const written = await Promise.all([...trace?.writes ?? []].map(async (path) => {
+  const written = await Promise.all([...trace.writes].map(async (path) => {
     const name = withinRepository(path, root);
     if (name === undefined) return undefined;
     return access(join(root, name)).then(() => name, () => undefined);
