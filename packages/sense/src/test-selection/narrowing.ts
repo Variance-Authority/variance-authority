@@ -4,7 +4,7 @@ import type { ImporterReason } from './importers.js';
 import type { Precision } from './precision-steps.js';
 import type { Unmeasured } from './route.js';
 import type { FileReading } from './reading.js';
-import type { UnfollowedTest } from './unfollowed.js';
+import type { UnfollowedTest, VouchedTest } from './unfollowed.js';
 
 /**
  * What one snapshot can say about one diff: who it speaks for, and who the diff
@@ -41,6 +41,11 @@ export interface ExecutionNarrowing {
    * (`unfollowed.ts`). Absent when there is none.
    */
   readonly unfollowed?: readonly UnfollowedTest[];
+  /**
+   * The tests in `whole` that started a program the graph reads no closure
+   * for, ruled out on a `/// <depends>` that names what it loads. Absent when none did.
+   */
+  readonly vouched?: readonly VouchedTest[];
   /** How many tests in `whole` ran where the programs they start cannot be watched. Absent when none did. */
   readonly unwatchable?: number;
   /** Recorded tests that entered a region this diff changed. */

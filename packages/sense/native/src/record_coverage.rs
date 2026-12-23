@@ -48,6 +48,8 @@ pub(crate) struct Coverage {
     pub test_lane: Option<Vec<u32>>,
     /// What each test started; `None` for a layout before `tests.watch`.
     pub test_started: Option<StartedColumns>,
+    /// Whether the JVM agent wrote it: only its untimed records name a base, and no watch sits in a JVM.
+    jvm: bool,
     pub precondition_name: Vec<u32>,
     pub precondition_digest: Vec<u32>,
     pub module_path: Vec<u32>,
@@ -121,7 +123,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Record, String> {
         readings: part("readings")?,
         base: part("base")?,
     };
-    let coverage = if layout.sections.iter().any(|name| decoded.has(name)) { Some(coverage(decoded, version)?) } else { None };
+    let coverage = if layout.sections.iter().any(|name| decoded.has(name)) { Some(coverage(decoded, version, parts.base.is_some())?) } else { None };
     Ok(Record { coverage, parts })
 }
 
@@ -134,12 +136,13 @@ pub(crate) fn from_file(file: &mut crate::journey_columns::FileFrame) -> Result<
             return Err(format!("the record holds a section this build does not know: {}", column.name));
         }
     }
+    let based = file.columns.iter().any(|column| column.name == layout.part("base"));
     let names: Vec<_> = layout.sections.iter().map(String::as_str).collect();
     let selected = file.selected(&names)?;
     if selected.is_empty() {
         return Ok(None);
     }
-    coverage(selected, file.version).map(Some)
+    coverage(selected, file.version, based).map(Some)
 }
 
 /// Refuses a record version this build does not read.
@@ -170,7 +173,7 @@ pub(crate) struct Head {
     pub based: bool,
 }
 
-fn coverage(mut decoded: Decoded, version: u8) -> Result<Coverage, String> {
+fn coverage(mut decoded: Decoded, version: u8, based: bool) -> Result<Coverage, String> {
     let decoded = &mut decoded;
     let timed = version != LAYOUT.coverage.untimed;
     let watched = version == LAYOUT.coverage.format;
@@ -201,6 +204,7 @@ fn coverage(mut decoded: Decoded, version: u8) -> Result<Coverage, String> {
         test_start: if started { Some(decoded.take_words(&LAYOUT.coverage.start)?) } else { None },
         test_lane: if laned { Some(decoded.take_words(&LAYOUT.coverage.lane)?) } else { None },
         test_started,
+        jvm: !timed && based,
         precondition_name: decoded.take_words("preconditions.name")?,
         precondition_digest: decoded.take_words("preconditions.digest")?,
         module_path: decoded.take_words("modules.path")?,
@@ -339,7 +343,11 @@ impl Coverage {
 
     /// What test `test` started, by this record's string ids.
     pub fn started(&self, test: usize) -> Started {
-        self.test_started.as_ref().map_or(Started::Unwatched, |started| started.of(test))
+        match &self.test_started {
+            Some(started) => started.of(test),
+            None if self.jvm => Started::Unwatchable,
+            None => Started::Unwatched,
+        }
     }
 
     /// The git blob name id of module `module`'s text, `coverage.no_blob` where none was recorded.

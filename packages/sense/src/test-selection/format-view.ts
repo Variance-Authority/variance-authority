@@ -24,6 +24,7 @@ import {
 import { type CrossingSetsPool } from './crossing-sets.js';
 import { openCrossingSets, type CrossingSetsView } from './crossing-sets-read.js';
 import {
+  BASE,
   BLOB,
   DURATION,
   FORMAT,
@@ -98,8 +99,8 @@ export interface TestCoverageView {
    * before lanes were recorded.
    */
   readonly testLane: WordColumn | undefined;
-  /** What each test file started; absent from a snapshot written before anybody watched. */
-  readonly testStarted: StartedView | undefined;
+  /** What each test file started; absent from a snapshot written before anybody watched, `unwatchable` in the JVM agent's. */
+  readonly testStarted: StartedView | 'unwatchable' | undefined;
   readonly preconditionName: WordColumn;
   readonly preconditionDigest: WordColumn;
   readonly modulePath: WordColumn;
@@ -192,6 +193,8 @@ export function openTestCoverage(input: Uint8Array | Bytes): TestCoverageView {
   const header = JSON.parse(head.toString('utf8', 4, 4 + headerLength).replace(/\0+$/, '')) as Header;
   if (!readableFormat(header.version)) throw new Error(`unsupported test coverage version: ${header.version}`);
   const timed = header.version !== UNTIMED_FORMAT;
+  // Only the JVM agent's untimed records name a base, and no watch sits in a JVM.
+  const jvm = !timed && header.sections.some(({ name }) => name === BASE);
   const watched = header.version === FORMAT;
   const laned = watched || header.version === UNWATCHED_FORMAT;
   const started = laned || header.version === UNLANED_FORMAT;
@@ -371,7 +374,7 @@ export function openTestCoverage(input: Uint8Array | Bytes): TestCoverageView {
       offsets: settled(words(STARTED.offsets), (values) => csr(values, rows[STARTED.caller]!)),
       caller: words(STARTED.caller, (values) => ids(values, strings)),
       program: words(STARTED.program, (values) => ids(values, strings, NO_PROGRAM)),
-    } : undefined,
+    } : jvm ? 'unwatchable' : undefined,
     preconditionName: words('preconditions.name', (values) => ids(values, strings)),
     preconditionDigest: words('preconditions.digest', (values) => ids(values, strings)),
     modulePath: words('modules.path', (values) => ids(values, strings)),

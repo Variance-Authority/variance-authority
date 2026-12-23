@@ -239,7 +239,7 @@ under Vitest, Rstest, Jest, `node:test` or Playwright. Such a test runs on every
 change, and the run says which program keeps it:
 
 ```text
-test/cli.test.ts runs because test/helpers/run.ts starts src/bin.ts, a Node process the record did not follow; `/// <depends path="../../src/bin.ts" />` in test/helpers/run.ts lets selection follow it
+test/cli.test.ts cannot be ruled out, because test/helpers/run.ts starts src/bin.ts, a Node process the record did not follow; `/// <depends path="../../src/bin.ts" />` in test/helpers/run.ts lets selection follow it
 ```
 
 Put that line in the module it names, or in the test. From then on a change to
@@ -250,14 +250,19 @@ select in.
 - **A built program is named by its source.** When the test starts `dist/bin.js`
   and the [source index](source-index.md) finds the source it was built from,
   the note and the declaration name that source.
-- **A program with no file in the source** — inline code, an installed runner,
-  a script the test writes — has no name to check. Declare the files it loads.
-  Any one `/// <depends>` that names something other than the test's other
-  programs is taken as your word for all of them, so name each file: a change to
-  one you left out skips the test.
+- **A program selection does not read** is inline code, an installed runner, a
+  script the test writes, or a file of yours in a form the
+  [source index](source-index.md) does not parse, such as an extensionless
+  `bin/tool`. Name the files it loads instead. One declaration is enough to say
+  that you have done so: list every file, because a change to one you left out
+  skips the test. The run then says which tests are ruled out by your lines
+  alone. A line that only names a program the test starts does not count, and a
+  change to the program itself always runs the test.
 - **A program that reads a file without importing it**, such as an entry it
   hands to a bundler, names that file in its own `/// <depends>`.
-- **A test that starts only `git`**, or any other program that is not Node, is
+- **A command counts as a Node program however it is started**: as `node`, by a
+  script whose first line names Node, or through `npx`, `yarn` and the like.
+- **A test that starts only `git`**, or another program that is not Node, is
   skipped as before; what that program reads is
   [a read the code does not import](#what-no-record-shows).
 

@@ -69,9 +69,11 @@ export interface StartedView {
 }
 
 /** What test `test` started, as a field to spread: absent where nobody watched. */
-export function startedAt(view: StartedView | undefined, string: (id: number) => string, test: number): { readonly startedPrograms?: StartedPrograms } {
-  const state = view === undefined ? 'unwatched' : WATCHES[view.watch.at(test)];
-  if (view === undefined || state === 'unwatched') return {};
+export function startedAt(view: StartedView | 'unwatchable' | undefined, string: (id: number) => string, test: number): { readonly startedPrograms?: StartedPrograms } {
+  if (view === undefined) return {};
+  if (view === 'unwatchable') return { startedPrograms: view };
+  const state = WATCHES[view.watch.at(test)];
+  if (state === 'unwatched') return {};
   if (state === 'unwatchable') return { startedPrograms: state };
   const started: StartedProgram[] = [];
   // Whole, so the bounds are checked: a pair that ran backwards would read as a test that started none.

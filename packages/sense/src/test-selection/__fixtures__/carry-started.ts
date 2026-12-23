@@ -41,7 +41,7 @@ export async function startedThenPartialRun(): Promise<void> {
     await commit(walk, effects({ note: true }), 'a comment');
     await runElsewhere(walk);
     check(walk, 'what A started, carried, and B unwatched', await startedIn(walk), { [A]: [CLI] });
-    check(walk, 'who runs for it', await keptFor(walk), { [A]: [{ ...CLI, program: null }], [B]: 'unwatched' });
+    check(walk, 'who runs for it', await keptFor(walk), { [A]: [{ ...CLI, why: 'unread' }], [B]: 'unwatched' });
 
     await runTests(walk, [A, B], { started: { [A]: [WORKER], [B]: [] }, partial: true });
     await runElsewhere(walk);
@@ -49,6 +49,6 @@ export async function startedThenPartialRun(): Promise<void> {
 
     await runTests(walk, [A, B], { started: { [A]: [], [B]: [CLI] } });
     check(walk, 'each ran whole again', await startedIn(walk), { [A]: [], [B]: [CLI] });
-    check(walk, 'who runs for it then', await keptFor(walk), { [B]: [{ ...CLI, program: null }] });
+    check(walk, 'who runs for it then', await keptFor(walk), { [B]: [{ ...CLI, why: 'unread' }] });
   });
 }

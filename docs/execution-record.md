@@ -593,11 +593,15 @@ A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Starting nothing is an answer only for a
 complete file: in an incomplete one, a case that did not run may have started a
 program. A case the file itself skips, as `test.skip` does, leaves it complete.
-A pytest or Cargo test runs in no Node process, so what it starts cannot be
-seen, and its file says so. Every other file reads as unwatched: a Vitest or
-Rstest file whose tests run in a page, since its runner's server may start a
-program for it, a file that one of its projects ran without the recorder, a
-[JVM](jvm.md) test, and every file of a record written before `tests.watch`.
+A pytest, Cargo or [JVM](jvm.md) test runs in no Node process, so what it starts
+cannot be seen, and its file says so. So does a Vitest or Rstest file whose tests run in a
+page, and a story, since the server behind the page may start a program for it;
+a file that also ran in a worker keeps what it started there. Every other file
+reads as unwatched: a file that one of its projects ran without the recorder, and every file of a
+JavaScript record written before `tests.watch`.
+[Selection](selection-safety.md#a-test-that-starts-a-node-program-runs-until-you-name-it)
+runs an unwatched file, and answers for one that cannot be watched by its other
+evidence.
 
 A Playwright spec runs in Node and drives its page from there. The watch is set
 up where the configuration is wrapped in `withTestSelection`, and each attempt of
@@ -1406,7 +1410,10 @@ of the coverage sections and not the others is refused as broken.
 
 One older layout is read rather than refused: the one written before
 `tests.duration` existed, which the JVM agent still writes. It opens with every
-duration absent, and a merge over it writes the current layout. A duration
+duration absent, and a merge over it writes the current layout. The agent's
+record is known by its `run.base` part, which no JavaScript record of that layout
+holds, so its tests read as ones that cannot be watched and any other's as
+unwatched. A duration
 column that is missing from a current file, or that does not have one row per
 test, is refused at open.
 

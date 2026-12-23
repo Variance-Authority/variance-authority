@@ -10,11 +10,13 @@ VARIABLE state
 \* The test's own process entered nothing the change touches: that row is
 \* `SourceGraphSelection`'s to read.
 \*
-\* `cli` and `worker` are files of the repository. `inline` is a program with
-\* no file to name, such as `node -e` or a package's own command.
+\* `cli` and `worker` are source files, whose imports selection reads. It reads
+\* none of `tool`, a repository file nothing parses, or of `inline`, a program
+\* with no file, such as `node -e` or a package's own command.
 Files == {"cli", "worker"}
-Programs == Files \cup {"inline"}
-Changes == Files \cup {"elsewhere"}
+Closed == {"tool", "inline"}
+Programs == Files \cup Closed
+Changes == Files \cup {"tool", "elsewhere"}
 Nobody == {"nobody watched"}
 Cannot == {"cannot be watched"}
 
@@ -22,7 +24,8 @@ Cannot == {"cannot be watched"}
 \* the record stays unfinished until a whole run. A recorder that does not watch
 \* leaves no word of what was started, and running the test again finds out. A
 \* runner that has no way to watch says so, and running it again finds nothing.
-Runs == [whole: BOOLEAN, watch: {"watched", "not watched", "cannot be watched"}, started: SUBSET Programs]
+Runs == [whole: BOOLEAN, watch: {"watched", "not watched", "cannot be watched"},
+         started: {some \in SUBSET Programs : Cardinality(some) <= 2}]
 
 \* ---- What the record keeps.
 Seen(run) == CASE run.watch = "watched" -> run.started
@@ -35,8 +38,9 @@ Landed(run, declared) ==
    vouched |-> declared]
 
 \* `then` is what the callers declared while the test was recorded, and `now`
-\* what they declare on the tree the question is asked of.
-Init == \E then \in SUBSET Files :
+\* what they declare on the tree the question is asked of. `cli` and `worker`
+\* are alike, so what was declared then is one of them or none.
+Init == \E then \in SUBSET {"cli"} :
   state = [phase |-> "running", history |-> <<>>, record |-> Unrecorded, then |-> then, now |-> then, change |-> "elsewhere"]
 Run(run) ==
   /\ state.phase = "running" /\ Len(state.history) < 2
@@ -59,17 +63,18 @@ Watched == Last.whole /\ Last.watch = "watched"
 Started == UNION {state.history[n].started : n \in
   {n \in 1..Len(state.history) : \A later \in (n + 1)..Len(state.history) : ~state.history[later].whole}}
 
-\* A file is read when a declaration names that file. A program with no file
-\* has no name to check, so a declaration that speaks of no other program the
-\* test started is its author's word for it.
-Unread(started, declared) ==
-  {p \in started : IF p = "inline" THEN declared \ started = {} ELSE p \notin declared}
+\* A source file is read when a declaration names that file. For a closed
+\* program, a declaration that speaks of no other program the test started is
+\* its author's word for what it loads. No word answers for the program itself,
+\* so it stays open when the change touches it.
+Unread(started, declared, change) ==
+  {p \in started : IF p \in Closed THEN p = change \/ declared \ started = {} ELSE p \notin declared}
 
 Scope == <<state.history, state.now, state.change>>
 Question == <<"the test", Scope, "reaches the change">>
 Finding(outcome) == [subject |-> Question[1], scope |-> Scope, question |-> Question[3], outcome |-> outcome]
 Truth == IF state.change \in state.now THEN "reached"
-         ELSE IF Watched /\ Unread(Last.started, state.now) = {} THEN "not reached" ELSE "unknown"
+         ELSE IF Watched /\ Unread(Last.started, state.now, state.change) = {} THEN "not reached" ELSE "unknown"
 requested == IF pending \/ published THEN {Question} ELSE {}
 readings == IF published /\ Truth # "unknown" THEN {Finding(Truth)} ELSE {}
 
@@ -84,7 +89,8 @@ Unfollowed ==
        [] Policy = "follow-nothing-say-nothing" -> {}
        [] Policy = "any-declaration" -> IF declared = {} THEN Starts ELSE {}
        [] Policy = "run-every-starter" -> Starts
-       [] OTHER -> Unread(Starts, declared)
+       [] Policy = "a-word-answers-for-a-change" -> Unread(Starts, declared, "elsewhere")
+       [] OTHER -> Unread(Starts, declared, state.change)
 Decision ==
   CASE state.change \in state.now -> "reached"
     [] ~state.record.whole -> "unfinished"
@@ -96,6 +102,8 @@ Decision ==
 \* answer says that what it starts was not followed. Every other gap admits it.
 Admits == Decision \notin {"not reached", "unwatchable"}
 Named == IF Decision = "unfollowed" /\ Policy # "run-it-unnamed" THEN Unfollowed ELSE {}
+\* The programs a skip rests on somebody's word for, which the answer names.
+Vouched == IF Decision = "not reached" /\ Policy # "a-word-unsaid" THEN Starts \cap Closed ELSE {}
 Open == Decision \in {"unfinished", "unwatched", "unwatchable"} \/ (Decision = "unfollowed" /\ Named # {})
 
 claims == IF published /\ Decision \in {"reached", "not reached"} THEN {Finding(Decision)} ELSE {}
@@ -105,6 +113,8 @@ gaps == IF published /\ Open THEN {Question} ELSE {}
 \* starts cannot be watched and the answer names it.
 NoMissedFailure == published /\ state.change \in Started =>
   Admits \/ (Decision = "unwatchable" /\ Question \in gaps)
+NoUnsaidWord == published /\ Decision = "not reached" =>
+  Last.started \cap Closed \subseteq Vouched
 UnwatchableOnlyWhereItCannotBe == published /\ Decision = "unwatchable" =>
   Last.watch = "cannot be watched"
 
@@ -125,9 +135,12 @@ Journeys ==
   @@ "a declaration removed after the recording" :> Journey(<<Whole({"cli"})>>, {"cli"}, {}, "cli")
   @@ "a program with no file, and a declaration for it" :> Journey(<<Whole({"inline"})>>, {"cli"}, {"cli"}, "elsewhere")
   @@ "a program with no file, and a declaration of another" :> Journey(<<Whole({"cli", "inline"})>>, {"cli"}, {"cli"}, "elsewhere")
+  @@ "a program nothing parses, and no declaration" :> Journey(<<Whole({"tool"})>>, {}, {}, "elsewhere")
+  @@ "a program nothing parses, and a declaration for it" :> Journey(<<Whole({"tool"})>>, {"cli"}, {"cli"}, "elsewhere")
+  @@ "a program nothing parses changed, whatever is declared" :> Journey(<<Whole({"tool"})>>, {"cli"}, {"cli"}, "tool")
   @@ "a recording nobody watched" :> Journey(<<Unwatched({"cli"})>>, {}, {}, "cli")
 Export == published => \A scenario \in DOMAIN Journeys :
   Journeys[scenario] = Journey(state.history, state.then, state.now, state.change) => PrintT("VARIANCE_TEST_PLAN " \o ToJson(
     [question |-> [scenario |-> scenario, history |-> state.history, then |-> state.then, now |-> state.now, change |-> state.change],
-     answers |-> [admits |-> Admits, decision |-> Decision, named |-> Named]]))
+     answers |-> [admits |-> Admits, decision |-> Decision, named |-> Named, vouched |-> Vouched]]))
 =============================================================================

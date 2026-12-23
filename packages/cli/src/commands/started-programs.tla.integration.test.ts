@@ -18,16 +18,18 @@ type Question = (typeof cases)[number]['question'];
 
 const config = readFileSync(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), 'utf8');
 
-/** The module each program loads, and the one no program does. */
+/** The module each program loads, the program nothing parses, and the module no program loads. */
 const changed: Readonly<Record<string, string>> = {
   cli: 'src/cli-work.mjs',
   worker: 'src/worker-work.mjs',
+  tool: 'bin/tool',
   elsewhere: 'src/elsewhere.mjs',
 };
 /** How a caller spells each program, and the file selection names for it. */
 const started: Readonly<Record<string, { readonly args: string; readonly file: string | null }>> = {
   cli: { args: "[path('../src/cli.mjs')]", file: 'src/cli.mjs' },
   worker: { args: "[path('../src/worker.mjs')]", file: 'src/worker.mjs' },
+  tool: { args: "[path('../bin/tool')]", file: 'bin/tool' },
   inline: { args: "['-e', '0']", file: null },
 };
 
@@ -67,6 +69,7 @@ test('starts nothing', () => expect(1).toBe(1));
     'vitest.config.ts': config,
     ...program('cli'),
     ...program('worker'),
+    'bin/tool': 'function status() {\n  return 0;\n}\nprocess.exitCode = status();\n',
     'src/elsewhere.mjs': 'export function elsewhere() {\n  return 0;\n}\n',
     'test/elsewhere.test.js': `import { expect, test } from 'vitest';
 import { elsewhere } from '../src/elsewhere.mjs';
@@ -81,22 +84,34 @@ function run(root: string, args: readonly string[] = []) {
   return promisify(execFile)(process.execPath, [join(repository, 'node_modules/vitest/vitest.mjs'), 'run', ...args], { cwd: root, env });
 }
 
+interface Kept<Started> {
+  readonly test: string;
+  readonly started: Started;
+}
+
 interface Reading {
   readonly skip: readonly string[];
   readonly selected?: readonly { readonly test: string }[];
-  readonly unfollowed?: readonly { readonly test: string; readonly started: 'unwatched' | readonly { readonly program: string | null }[] }[];
+  readonly unfollowed?: readonly Kept<'unwatched' | readonly { readonly program: string | null }[]>[];
+  readonly vouched?: readonly Kept<readonly { readonly program: string | null }[]>[];
 }
 
-/** What the selection says of one test file, and which programs it names for it. */
+/** The programs of `starts`, by the names the cases give them. */
+function namedIn(starts: 'unwatched' | readonly { readonly program: string | null }[] | undefined): readonly string[] {
+  const programs = typeof starts === 'object' ? starts.map(({ program }) => program) : [];
+  return Object.keys(started).filter((name) => programs.includes(started[name]!.file));
+}
+
+/** What the selection says of one test file, which programs it names for it, and which it takes a declaration's word for. */
 function decided(reading: Reading, test: string) {
   const starts = reading.unfollowed?.find((entry) => entry.test === test)?.started;
-  const programs = typeof starts === 'object' ? starts.map(({ program }) => program) : [];
-  const named = Object.keys(started).filter((name) => programs.includes(started[name]!.file));
+  const named = namedIn(starts);
+  const vouched = namedIn(reading.vouched?.find((entry) => entry.test === test)?.started);
   const decision = reading.skip.includes(test) ? 'not reached'
     : reading.selected?.some((entry) => entry.test === test) === true ? 'reached'
       : named.length > 0 ? 'unfollowed'
         : starts === 'unwatched' ? 'unwatched' : 'unfinished';
-  return { admits: !reading.skip.includes(test), decision, named: distinct(named) };
+  return { admits: !reading.skip.includes(test), decision, named: distinct(named), vouched: distinct(vouched) };
 }
 
 replaysTogether('leaves a test out only where every Node program it started is read', cases, async (questions) => {

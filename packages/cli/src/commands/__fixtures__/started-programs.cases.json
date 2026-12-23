@@ -18,7 +18,8 @@
     "answers": {
       "admits": true,
       "decision": "unwatched",
-      "named": []
+      "named": [],
+      "vouched": []
     }
   },
   {
@@ -45,7 +46,8 @@
     "answers": {
       "admits": true,
       "decision": "unfinished",
-      "named": []
+      "named": [],
+      "vouched": []
     }
   },
   {
@@ -71,7 +73,8 @@
     "answers": {
       "admits": true,
       "decision": "reached",
-      "named": []
+      "named": [],
+      "vouched": []
     }
   },
   {
@@ -97,7 +100,8 @@
       "decision": "unfollowed",
       "named": [
         "cli"
-      ]
+      ],
+      "vouched": []
     }
   },
   {
@@ -121,7 +125,8 @@
       "decision": "unfollowed",
       "named": [
         "cli"
-      ]
+      ],
+      "vouched": []
     }
   },
   {
@@ -150,7 +155,8 @@
       "decision": "unfollowed",
       "named": [
         "inline"
-      ]
+      ],
+      "vouched": []
     }
   },
   {
@@ -176,7 +182,8 @@
     "answers": {
       "admits": false,
       "decision": "not reached",
-      "named": []
+      "named": [],
+      "vouched": []
     }
   },
   {
@@ -200,7 +207,8 @@
       "decision": "unfollowed",
       "named": [
         "cli"
-      ]
+      ],
+      "vouched": []
     }
   },
   {
@@ -226,7 +234,64 @@
     "answers": {
       "admits": false,
       "decision": "not reached",
-      "named": []
+      "named": [],
+      "vouched": [
+        "inline"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "tool"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a program nothing parses, and a declaration for it",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": false,
+      "decision": "not reached",
+      "named": [],
+      "vouched": [
+        "tool"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "tool"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "a program nothing parses, and no declaration",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "tool"
+      ],
+      "vouched": []
     }
   },
   {
@@ -246,7 +311,37 @@
     "answers": {
       "admits": false,
       "decision": "not reached",
-      "named": []
+      "named": [],
+      "vouched": []
+    }
+  },
+  {
+    "question": {
+      "change": "tool",
+      "history": [
+        {
+          "started": [
+            "tool"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a program nothing parses changed, whatever is declared",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "tool"
+      ],
+      "vouched": []
     }
   },
   {
@@ -275,7 +370,8 @@
       "decision": "unfollowed",
       "named": [
         "worker"
-      ]
+      ],
+      "vouched": []
     }
   }
 ]
