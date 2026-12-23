@@ -100,10 +100,10 @@ both start without timings. Shards that agree there is no record use file count.
 - **A shard that cannot read the record fails.** A share that does not answer,
   or a record that is there and does not read, stops the shard before any test
   runs, and the error names what failed. Another shard may have read it, and
-  the two would place different files. A queue shard with a handed selection
+  the two would place different files. A shard handed the planner's reading
   also stops if its placement record differs from the planner's, including
-  when the planner read a record the shard cannot find. Retry with the record
-  the planner used.
+  when only one of the two found a record. Retry with the record the planner
+  used.
 - **`variance shards` answers one shard.** [Choose how many shards](#choose-how-many-shards)
   counts by the times, so with none it answers one and says so. Pass
   `--unrecorded <n>` to start `n` shards until there are times.
@@ -268,11 +268,14 @@ the share, as above, and places only the files the change selects.
   file it cannot read stops, naming the file. Give every shard the record the
   plan read as well, with `carry hand` and `carry receive`: a shard that finds
   no record where the plan read one, or one where the plan read none, stops
-  before any test, since it would split the files differently. A shard that runs
-  several passes needs `carry receive` even when nothing is recorded yet:
-  without it, a later pass finds the record the first one wrote, which the plan
-  did not read, and stops. Each shard also starts its files by the distances in
-  that reading, so it builds no index and reads no git to order them. When shards of a pull request run several passes, count with
+  before any test, since it would split the files differently. Under Vitest and
+  Jest, a shard that runs several passes needs `carry receive` even when nothing
+  is recorded yet: without it, a later pass finds the record the first one
+  wrote, which the plan did not read, and stops. Run a handed Playwright shard
+  in one pass: its later pass reads the record its first one wrote, and stops
+  with or without `carry receive`. Each shard also starts its files by the
+  distances in that reading, so it builds no index and reads no git to order
+  them. When shards of a pull request run several passes, count with
   `--at-distance 0-` so the reading carries every hop.
 
 In a [merge queue](selecting.md#a-pull-request-in-the-merge-queue), a shard
