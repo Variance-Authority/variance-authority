@@ -7,6 +7,7 @@ import type {
   VariableDeclarator,
 } from 'oxc-parser';
 import { parseSync } from 'oxc-parser';
+import { append } from '@variance-authority/core/append';
 import { dialectOf } from '@variance-authority/sense/read';
 import { type Writing, headOf, lineAt, readWriting } from './doc.js';
 
@@ -300,11 +301,7 @@ export function everyBindingIn(source: Source): Map<string, readonly Declaration
   for (const placed of placedIn(source)) {
     if (placed.kind === undefined) continue;
     const declaration = declarationAt(source, placed, placed.kind);
-    for (const name of placed.names) {
-      const held = every.get(name);
-      if (held === undefined) every.set(name, [declaration]);
-      else held.push(declaration);
-    }
+    for (const name of placed.names) append(every, name, declaration);
   }
   return every;
 }
