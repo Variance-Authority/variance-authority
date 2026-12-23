@@ -42,11 +42,6 @@ fn charges_and_places_as_a_scan_of_the_regions_does() {
             let mut regions: Vec<_> = spans.iter().zip(kinds).map(|((start, end), (kind, source))| (kind, *start, *end, source)).collect();
             regions.insert(1, ("function", no_line, no_line, true));
             let layout = RegionLayout::of(regions.iter().map(|(kind, start, end, source)| LaidRegion::new(kind, *start, *end, *source)).collect());
-            for line in 1..=LINES {
-                let holds = |(kind, start, end, source): &(&str, u32, u32, bool)| *kind != "module" && *source && *start <= line && line <= *end;
-                let holding: Vec<usize> = (0..regions.len()).filter(|row| holds(&regions[*row])).collect();
-                assert_eq!(layout.holding(line), holding, "{regions:?} at {line}");
-            }
             for (first, last) in &ranges {
                 let (mut rows, mut held) = (Vec::new(), true);
                 for line in *first..=*last {

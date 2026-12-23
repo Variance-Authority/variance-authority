@@ -1,9 +1,12 @@
 //! Which of one module's regions hold a line, asked of a tree over their lines
 //! so that a question reads what it answers with and not the whole module.
 
-/// Regions by first line. The middle one of a slice is its root, the slices to
-/// either side its branches, and `reach` at a root is the furthest last line in
-/// its slice: a branch that ends above the line is not entered.
+use crate::region_layout::LaidRegion;
+
+/// The regions with source but the module's own, by first line. The middle one
+/// of a slice is its root, the slices to either side its branches, and `reach`
+/// at a root is the furthest last line in its slice: a branch that ends above
+/// the line is not entered.
 pub(crate) struct RegionHolders {
     /// First line, last line and row.
     regions: Vec<(u32, u32, usize)>,
@@ -11,7 +14,9 @@ pub(crate) struct RegionHolders {
 }
 
 impl RegionHolders {
-    pub fn of(mut regions: Vec<(u32, u32, usize)>) -> Self {
+    pub fn of(regions: &[LaidRegion]) -> Self {
+        let lines = regions.iter().enumerate().filter_map(|(row, region)| region.lines().map(|(start, end)| (start, end, row)));
+        let mut regions: Vec<(u32, u32, usize)> = lines.collect();
         regions.sort_unstable();
         let mut reach = vec![0; regions.len()];
         lay(&regions, &mut reach);
@@ -54,3 +59,7 @@ fn lay(regions: &[(u32, u32, usize)], reach: &mut [u32]) -> u32 {
     after[0] = sides.max(regions[root].1);
     after[0]
 }
+
+#[cfg(test)]
+#[path = "region_holders_tests.rs"]
+mod tests;
