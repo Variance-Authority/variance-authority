@@ -48,21 +48,22 @@ export interface Row {
 export function joinedRows(readings: readonly GrowReading[], framing: readonly GrowReading[] = []): { readonly all: readonly Row[]; readonly recorded: ReadonlySet<string>; readonly files: readonly string[]; readonly measured: ReadonlySet<string>; readonly frames: ReadonlyMap<string, number>; readonly unsaid: ReadonlyMap<string, ReadonlyMap<number, boolean>> } {
   const rows = new Map<string, Row>();
   const recorded = new Set<string>();
-  const files: string[] = [];
+  const files = new Set<string>();
   const every = [...framing, ...readings];
   const frames = framesOf(every);
+  const regionsIn = every.map((one) => new Map(one.changes.map((change) => [change.file, change.regions])));
   const measured = new Set<string>();
   const unsaid = new Map<string, Map<number, boolean>>();
   for (const [at, { changes, touched, toFrame, cut }] of readings.entries()) {
     const placed = framing.length + at;
     for (const change of changes) {
-      if (!files.includes(change.file)) files.push(change.file);
+      files.add(change.file);
       if (change.recorded || change.cases.length > 0) recorded.add(change.file);
       if (change.regions.length > 0) measured.add(change.file);
       const lines = touched?.get(change.file) ?? [];
       const functions = change.regions.filter((region) => region.kind === 'function');
       const framed = frames.get(change.file);
-      const frame = framed === undefined ? undefined : every[framed]!.changes.find((one) => one.file === change.file)!.regions;
+      const frame = framed === undefined ? undefined : regionsIn[framed]!.get(change.file)!;
       const hunks = framed === undefined || framed === placed ? undefined : toFrame?.get(change.file);
       const { keys: keyOf, candidates } = hunks === undefined ? { keys: undefined, candidates: [] } : framedKeys(change.regions, frame!, hunks, cut ?? `${placed}`);
       for (const { key, ran } of candidates) {
@@ -89,7 +90,7 @@ export function joinedRows(readings: readonly GrowReading[], framing: readonly G
     row.record = record;
     row.callers = nearestCallers(row.records, record.tests.filter((test) => test.loaded !== true));
   }
-  return { all, recorded, files, measured, frames, unsaid };
+  return { all, recorded, files: [...files], measured, frames, unsaid };
 }
 
 /** A region's id: its file and the key {@link regionKey} joins it by, hashed, so it holds between runs on unchanged code. */
