@@ -1065,9 +1065,9 @@ deployment prints the API it serves and that you need to redeploy it, when your
 Share objects are stored under `<project>/share/` in the deployment's bucket,
 where `<project>` is the deployment's own: `VARIANCE_TRIBUNAL_PROJECT` on Node,
 `PROJECT` on Cloudflare, or `project` in `createTribunal`.
-[The HTTP API](../packages/tribunal/README.md#the-http-api) lists every route
+[The HTTP API](tribunal-reference.md#the-http-api) lists every route
 and status, and [the Next.js
-adapter](../packages/tribunal/README.md#mounting-the-review-surface-in-nextjs)
+adapter](tribunal-reference.md#mounting-the-review-surface-in-nextjs)
 says what its route file exports for a share.
 
 ## GitHub Actions
