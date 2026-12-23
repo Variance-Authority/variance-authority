@@ -13,7 +13,16 @@ Use Node 22.15 or newer.
 
 ```bash
 npm install --save-dev @variance-authority/cli
+npm exec -- variance ask
 ```
+
+Bare `ask` lists the questions and what they take. For source questions,
+run `npm exec -- variance index` first. Use `yarn variance` or
+`pnpm exec variance` in a project that uses one of those package managers.
+
+To inspect recorded tests, start with the
+[supported runner setup](supported-frameworks.md#record-which-tests-ran-each-line).
+A running suite or application can report to a [watcher](vantage.md).
 
 ## Integrate the CLI
 

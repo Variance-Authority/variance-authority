@@ -361,7 +361,7 @@ It is a subject of its own rather than a report because the times a reader
 wants are usually the mainline's, which cover the whole suite, and no report
 anybody has open holds them. `variance serve` reads them from the share, and
 `variance ask costs` calls the same tool from a shell; see
-[the CLI](https://variance-authority.dev/reference/packages/cli).
+[the CLI reference](https://variance-authority.dev/docs/cli-reference#ask-the-agent-answers-without-an-agent-protocol).
 
 ```js
 import { COSTS_TOOLS } from '@variance-authority/mcp/tools';
@@ -394,7 +394,7 @@ token, which reads what review settled and never decides, so an agent holding
 this connection cannot approve or reject anything. Keep the token in an
 environment variable that the share declaration names:
 `"token": { "env": "VARIANCE_SHARE_TOKEN" }`. `variance ask decisions` calls the
-same tool from a shell; see [the CLI](https://variance-authority.dev/reference/packages/cli).
+same tool from a shell; see [the CLI reference](https://variance-authority.dev/docs/cli-reference#ask-the-agent-answers-without-an-agent-protocol).
 
 ```js
 import { REVIEW_TOOLS } from '@variance-authority/mcp/tools';

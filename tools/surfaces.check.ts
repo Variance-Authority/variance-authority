@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { packageDocs } from './markdown.js';
 import { NEXT_STEP, PACKAGES, PRODUCT_SIDE, ROOT, SURFACES, type Manifest } from './workspaces.js';
 
 /**
@@ -101,8 +102,8 @@ describe('adopter-facing code knows one package', () => {
   const facing: (readonly [string, string])[] = [
     ...[...SURFACES, ...NEXT_STEP].map((surface) => {
       const workspace = PACKAGES.find((candidate) => candidate.name === surface);
-      const path = workspace === undefined ? '' : join(workspace.dir, 'README.md');
-      return [`${surface} README`, path === '' || !existsSync(path) ? '' : fencedCode(readFileSync(path, 'utf8'))] as const;
+      const docs = workspace === undefined ? '' : packageDocs(relative(ROOT, workspace.dir));
+      return [`${surface} README`, fencedCode(docs)] as const;
     }),
     ...execFileSync('git', ['ls-files', '*/collector/*', 'collector/*'], { cwd: ROOT, encoding: 'utf8' })
       .trim()

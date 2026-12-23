@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { basename, dirname, join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { MARKDOWN, ROOT, lineOf } from './markdown.js';
+import { MARKDOWN, ROOT, lineOf, packageDocs } from './markdown.js';
 
 /**
  * The options a package accepts and the options its README describes.
@@ -94,17 +94,6 @@ const PACKAGE_OPTIONS = execFileSync('git', ['ls-files', 'packages/*/package.jso
   .map((dir) => ({ dir, keys: publicOptionKeys(dir) }))
   .filter(({ keys }) => keys.length > 0);
 
-/**
- * What a package documents: its README, and the `docs/<name>-reference.md` a
- * README that outgrew one page routes to.
- */
-function documentation(dir: string): string {
-  return [`${dir}/README.md`, `docs/${basename(dir)}-reference.md`]
-    .filter((file) => existsSync(join(ROOT, file)))
-    .map((file) => readFileSync(join(ROOT, file), 'utf8'))
-    .join('\n');
-}
-
 const DOCUMENTED_OPTIONS = PACKAGE_OPTIONS.flatMap(({ dir, keys }) =>
   keys.map((key) => [dir, key] as const),
 );
@@ -116,7 +105,7 @@ describe('every option a package publishes is named in its README or its referen
   });
 
   it.each(DOCUMENTED_OPTIONS)('%s names `%s`', (dir, option) => {
-    expect(documentation(dir), `\`${option}\` ships and its documentation is silent`)
+    expect(packageDocs(dir), `\`${option}\` ships and its documentation is silent`)
       .toContain(`\`${option}\``);
   });
 });

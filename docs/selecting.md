@@ -1452,7 +1452,7 @@ lookups, traces and costs of the coverage file · [`distill.md`](distill.md) for
 using that record to make one test smaller ·
 [`packages/sense`](../packages/sense/README.md#correct-what-a-files-text-declares-it-imports)
 for the taint tables themselves · [`packages/sense`](../packages/sense) for what
-the scan reads and where it stops · [`packages/cli`](../packages/cli) for the
+the scan reads and where it stops · [the CLI reference](cli-reference.md) for the
 rest of the command line · [`compare-visual-review.md
 §2`](compare-visual-review.md#chromatic) for what TurboSnap does that this does
 not.
