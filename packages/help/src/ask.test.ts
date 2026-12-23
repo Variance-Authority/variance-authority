@@ -95,6 +95,15 @@ describe('arguments, read off the schema the tool already publishes', () => {
     });
   });
 
+  it('reads an unquoted operator inside a question as part of its word', () => {
+    expect(inputFrom(toolNamed('intersection'), ['discover --path ^src/(a|b)', 'discover --from a/b.ts'])).toEqual({
+      questions: [
+        { question: 'discover', input: { path: '^src/(a|b)' } },
+        { question: 'discover', input: { from: 'a/b.ts' } },
+      ],
+    });
+  });
+
   it('refuses a flag a question inside `intersection` does not take, naming that question', () => {
     expect(() => inputFrom(toolNamed('intersection'), ['symbol --form deep', 'discover --from a/b.ts'])).toThrow(
       /question 1, `symbol --form deep`: `symbol` takes no `--form`/,

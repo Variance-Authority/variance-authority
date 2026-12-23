@@ -141,9 +141,6 @@ const NAMES_NODE = new RegExp([
 /** A line that has its shell read a file, as `. ./steps.sh` does. */
 const SOURCES = /(?:^|[;&|({\n])\s*(?:\.|source)\s/;
 
-/** What ends a word of a shell's line outside quotes: a space, or an operator. */
-const ENDS = /[\s`;&|()<>]/;
-
 /**
  * Whether a shell's line may start Node: `null`, never which program, for only
  * the shell can read its own text. It may where the text names Node, or where a
@@ -155,7 +152,7 @@ function lineProgram(line: string, command: Command, reads: Reads): null | undef
   let words: readonly string[];
   try {
     // A Windows shell parts a path with a backslash, and escapes nothing with it.
-    words = shellWords.wordsOf(WINDOWS_SHELL.test(path.basename(command.file)) ? line.replaceAll('\\', '/') : line, ENDS);
+    words = shellWords.lineWordsOf(WINDOWS_SHELL.test(path.basename(command.file)) ? line.replaceAll('\\', '/') : line);
   } catch {
     return null;
   }

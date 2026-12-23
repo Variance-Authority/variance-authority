@@ -82,6 +82,11 @@ describe('ask intersection over a checkout', () => {
     expect(text).toContain('src/Wallet.ts — 1: lines 1, 2 · 2: the file');
   });
 
+  it('reads an unquoted operator as part of a pattern', async () => {
+    const text = await ask('grep --query import|export --from src/Wallet.ts', 'discover --path ^src/(Wallet|store)');
+    expect(text).toContain('src/Wallet.ts — 1: lines 1, 2 · 2: the file');
+  });
+
   it('reaches along a taint table while another question reads the names', async () => {
     const taintFile = join(root, 'loaders.json');
     writeFileSync(taintFile, JSON.stringify({ 'src/Wallet.ts': { '+': ['./old/selectors'] } }));

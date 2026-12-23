@@ -11,7 +11,7 @@ function continuation(path: string, said: StartPoint): readonly (readonly string
   const words = wordsOf(line ?? '');
   expect(words.slice(0, 3)).toEqual(['variance', 'ask', 'intersection']);
   expect(words).toHaveLength(5);
-  return words.slice(3).map((word) => wordsOf(word));
+  return words.slice(3).map(wordsOf);
 }
 
 describe('classified area continuations', () => {

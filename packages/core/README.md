@@ -162,7 +162,7 @@ specifier exports only the capture artifact.
 | `core/append` | `append` and `include`: items added to their group in a map of lists or of sets, in place, so building the map takes time in proportion to what it holds |
 | `core/nearest` | `didYouMean` and `nearest`: the one name close enough to what was typed, for a refusal that suggests it |
 | `core/span` | `spanOf`: a count and a unit as typed, such as `2h`, `14d`, `2w` or `1m`, read once for every command that takes a window; `spanWindow`: that span in milliseconds, in the units a caller takes |
-| `core/words` | `wordsOf`: text typed at a command line, split into words as a shell splits it |
+| `core/words` | `wordsOf`: one typed command, split into words as a shell splits it. `lineWordsOf`: a shell line, which may hold several |
 | `core/shard` | which shard runs which group of a suite, by recorded time, and how many shards it is worth: `shardCount` weighs each shard's `setup` against the time it saves, within a `budget` or up to a `max`, with `workers` running a shard's groups at once |
 
 Five of those are the order an answer travels through: `format`, `rules`,

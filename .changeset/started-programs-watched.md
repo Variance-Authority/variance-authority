@@ -12,8 +12,8 @@ may run Node without saying on which file, such as `npm test`, is kept with no
 program named. A file that ran in a page still reads as unwatched. No selection reads
 the starts yet.
 
-`wordsOf` moves from `@variance-authority/help` to `@variance-authority/core/words`, and
-takes what else ends a word, such as a shell's operators.
+`wordsOf` moves from `@variance-authority/help` to `@variance-authority/core/words`,
+beside `lineWordsOf`, which reads a shell line that may hold several commands.
 
 The frame a failed attempt names is now found in a checkout reached through a link, and
 at a module's top level after an `await`, and leaves out the query a runner loaded the file by.

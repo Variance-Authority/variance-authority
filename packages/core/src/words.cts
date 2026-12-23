@@ -5,13 +5,10 @@
  * makes the next character literal, or joins the next line on. Nothing is
  * expanded.
  *
- * `ends` is what ends a word outside quotes. A caller that reads a whole shell
- * line, and not one command, adds the shell's operators to it.
- *
  * CommonJS, because a recorder reads commands inside Jest, which cannot
  * `require` an ES module.
  */
-function wordsOf(text: string, ends: RegExp = /\s/): readonly string[] {
+function split(text: string, ends: RegExp): readonly string[] {
   const words: string[] = [];
   let word: string | undefined;
   let quote: "'" | '"' | undefined;
@@ -47,4 +44,14 @@ function wordsOf(text: string, ends: RegExp = /\s/): readonly string[] {
   return words;
 }
 
-export = { wordsOf };
+/** The words of one command. An operator is part of its word: `a|b` is a pattern `variance ask grep` takes unquoted. */
+function wordsOf(command: string): readonly string[] {
+  return split(command, /\s/);
+}
+
+/** The words of a whole shell line, which may hold several commands: an operator outside quotes ends a word too. */
+function lineWordsOf(line: string): readonly string[] {
+  return split(line, /[\s`;&|()<>]/);
+}
+
+export = { lineWordsOf, wordsOf };

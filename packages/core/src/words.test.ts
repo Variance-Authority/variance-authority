@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import words from './words.cjs';
 
-const { wordsOf } = words;
+const { lineWordsOf, wordsOf } = words;
 
 /**
  * A question handed to `intersection` is one argument on the command line and
@@ -47,8 +47,8 @@ describe('a question typed as one argument is split as a shell splits it', () =>
     expect(wordsOf('ask \\\n symbol --na\\\nme x')).toEqual(['ask', 'symbol', '--name', 'x']);
   });
 
-  it('ends a word where the caller says, and not inside quotes', () => {
+  it('keeps an operator in a word of one command, and ends a word at it in a shell line', () => {
     expect(wordsOf(`a;b|'c;d'`)).toEqual(['a;b|c;d']);
-    expect(wordsOf(`a;b|'c;d'`, /[\s;|]/)).toEqual(['a', 'b', 'c;d']);
+    expect(lineWordsOf(`a;b|'c;d'`)).toEqual(['a', 'b', 'c;d']);
   });
 });
