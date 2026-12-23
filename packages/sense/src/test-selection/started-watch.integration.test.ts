@@ -26,7 +26,7 @@ describe('the program among the arguments of node', () => {
 describe('the watch over one test file', () => {
   let root: string;
   const run = (name: string) => join(root, name);
-  const watchRun = (directory: string) => started.install(directory, commands.programOf, root);
+  const watchRun = (directory: string) => started.install(directory, commands.programOf);
   const node = (code = '') => spawnSync(process.execPath, ['-e', code]);
   /** What a run wrote down, as how many starts each test file made. */
   const written = async (name: string) => Object.fromEntries([...await startedByPath(run(name), root)].map(([file, seen]) => [basename(file), seen.length]));

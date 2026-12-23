@@ -7,12 +7,6 @@ import { insideRoot, projectPath, readWritten } from './instrumented-modules.js'
 import type { StartedProgram } from './started-programs.js';
 import startedWatch from './started-watch.cjs';
 
-/** What `handOver` in `started-watch.cts` writes for one run of a test file: each start's stack as text, and its program's absolute path. */
-interface Written {
-  readonly file: string;
-  readonly started: ReadonlyArray<{ readonly stack: string; readonly program: string | null }>;
-}
-
 /**
  * What a run's test files started, by repository path, from what their workers
  * wrote: the starts of every run of a file, by whichever project. A file no
@@ -24,11 +18,11 @@ export async function startedByPath(runDirectory: string, root: string, pages: r
   const from = physical(root);
   const named = (file: string): string | undefined => insideRoot(from, file) ? projectPath(from, file) : undefined;
   for (const bytes of await readWritten(startedWatch.startedDirectory(runDirectory))) {
-    const { file, started } = JSON.parse(bytes.toString('utf8')) as Written;
+    const { file, started } = startedWatch.read(bytes.toString('utf8'));
     const test = projectPath(root, file);
     byPath.set(test, [...byPath.get(test) ?? [], ...started.map(({ stack, program }) => ({
       // The nearest repository module on the stack, or the test file where the stack holds none.
-      caller: repositoryFrame(stack, from)?.file ?? named(physical(file)) ?? file,
+      caller: repositoryFrame(stack, from)?.file ?? test,
       program: program === null ? null : named(physical(program)) ?? null,
     }))]);
   }

@@ -371,7 +371,7 @@ export function observeTestFile(file: string): TestFileObserver | undefined {
     )
     : collectors.flat(globalThis as { __VA__?: unknown });
   observing = testFile;
-  startedWatch.install(recording.runDirectory, startedCommand.programOf, recording.root);
+  startedWatch.install(recording.runDirectory, startedCommand.programOf);
   let loaded: ReadonlyMap<ModuleId, Uint32Array> | undefined;
   let ordinal = 0;
   let finished = false;

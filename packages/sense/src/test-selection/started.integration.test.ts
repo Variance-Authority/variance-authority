@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, relative, resolve } from 'node:path';
+import { delimiter, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -37,6 +37,7 @@ async function record(args: readonly string[], options = ''): Promise<Record<str
     env: {
       ...environment,
       NODE_OPTIONS: options,
+      PATH: `${resolve(fixture, 'programs/bin')}${delimiter}${process.env['PATH']}`,
       VARIANCE_AUTHORITY_COVERAGE: coverageFile,
       VARIANCE_AUTHORITY_CACHE: directory,
       VARIANCE_AUTHORITY_JEST_CACHE: resolve(directory, 'jest'),
@@ -53,6 +54,8 @@ const SHARED = {
   'test/afterwards.case.js': from('test/start.js', at('programs/afterwards.mjs')),
   'test/helped.case.js': from('test/start.js', at('programs/helped.mjs')),
   'test/none.case.js': [],
+  // Not found on the `PATH` the test set, so nothing started.
+  'test/path.case.js': [],
   'test/unnamed.case.js': from('test/unnamed.case.js', null, 'node_modules/typescript/bin/tsc'),
   'test/ways.case.js': from(
     'test/ways.case.js',
@@ -82,7 +85,12 @@ describe('the Node programs a test file started, in the record', () => {
       [module('jest/bin/jest.js'), '--config', resolve(fixture, 'jest.config.mjs'), '--watchman=false', '--runInBand'],
       '--experimental-vm-modules',
     );
-    expect(inOrder(held)).toEqual(inOrder({ ...SHARED, 'test/native.esm.mjs': from('test/native.esm.mjs', at('programs/helped.mjs')) }));
+    expect(inOrder(held)).toEqual(inOrder({
+      ...SHARED,
+      'test/native.esm.mjs': from('test/native.esm.mjs', at('programs/helped.mjs')),
+      // Jest hands a test a copy of `process.env`, so the program is found on the `PATH` the test did not change.
+      'test/path.case.js': from('test/path.case.js', at('programs/bin/on-path')),
+    }));
   });
 
   it('node:test', async () => {

@@ -11,8 +11,7 @@
  *
  * Not seen: a start before the watch (a global setup's, a configuration's), one
  * from another worker thread, and Node started by a program of another kind
- * that was not handed it as an argument, a shell script outside the checkout
- * among them.
+ * that was handed no text naming it.
  * Which program a command starts is `started-command.cts`'s to decide. Whoever
  * installs the watch hands that rule in; the files it asks about are read here,
  * at the start, because a test's `PATH` and its scripts may be gone after it.
@@ -46,8 +45,8 @@ interface Options {
 
 /** What was started by the test file one run loads, by what tells two starts apart. */
 interface Watch {
-  /** The program a command starts, by the rule and the checkout its run gave. */
-  startedBy(command: Command): Program | undefined;
+  /** The rule its run gave. */
+  readonly programOf: ProgramOf;
   readonly starts: Map<string, SeenStart>;
   /** Called after each start once the file was handed over: a hook of the test file may run after the recorder's. */
   late?: () => void;
@@ -72,12 +71,11 @@ const SYNCHRONOUS = ['spawnSync', 'execFileSync', 'execSync'] as const;
 /** Deep enough that a start made well inside a package still shows the repository module that asked for it. */
 const STACK_FRAMES = 200;
 
-/** Watch what this process starts from here, for the run of `runDirectory` in the checkout `root`. Its watch over the file before this one ends. */
-function install(runDirectory: string, programOf: ProgramOf, root: string | undefined): void {
+/** Watch what this process starts from here, for the run of `runDirectory`. Its watch over the file before this one ends. */
+function install(runDirectory: string, programOf: ProgramOf): void {
   end(runDirectory);
   const open = host[OPEN] ??= wrapStarts();
-  const checkout = root === undefined ? undefined : realpathSync(root);
-  open.watches.set(runDirectory, { startedBy: (command) => startedBy({ ...command, root: checkout }, programOf), starts: new Map() });
+  open.watches.set(runDirectory, { programOf, starts: new Map() });
 }
 
 /** The last watch to end takes the wrappers off: Jest tears down the realm they were made in. */
@@ -113,26 +111,32 @@ function wrapStarts(): Open {
   };
 }
 
+/**
+ * The process as `child_process` sees it. Jest hands a test file a copy of
+ * `process`, whose `PATH` a test may change and no command is then looked up in.
+ */
+const actual = (childProcess.ChildProcess.constructor as FunctionConstructor)('return process')() as NodeJS.Process;
+
 /** Write one call down for every open watch, where the command starts Node. */
 function note(from: Starter, read: () => [string, readonly string[], Options]): void {
   let command: Command | undefined;
   try {
-    const [file, args, { cwd, env = process.env, shell }] = read();
+    const [file, args, { cwd, env = actual.env, shell }] = read();
     command = {
       file,
       args,
       shell: Boolean(shell),
       cwd: path.resolve(cwd instanceof URL ? url.fileURLToPath(cwd) : cwd ?? ''),
-      path: env['PATH'] ?? env['Path'] ?? process.env['PATH'] ?? '',
+      path: env['PATH'] ?? env['Path'] ?? actual.env['PATH'] ?? '',
       node: process.execPath,
     };
   } catch {
     // Read below as a command that may start Node.
   }
-  for (const { startedBy, starts, late } of host[OPEN]?.watches.values() ?? []) {
+  for (const { programOf, starts, late } of host[OPEN]?.watches.values() ?? []) {
     let program: Program | undefined = null;
     try {
-      if (command !== undefined) program = startedBy(command);
+      if (command !== undefined) program = startedBy(command, programOf);
     } catch {
       // A command nothing could be read from is Node's to refuse. Until then it may be one that starts Node.
     }
@@ -203,6 +207,11 @@ function stackUnder(from: Starter): string {
 interface Written {
   readonly file: string;
   readonly started: readonly SeenStart[];
+}
+
+/** What {@link handOver} wrote, read back. */
+function read(written: string): Written {
+  return JSON.parse(written) as Written;
 }
 
 /** Where a run's starts are written: beside its run directory, every file of which is read as a journal. */
@@ -287,4 +296,4 @@ function textOf(file: string): string {
   }
 }
 
-export = { install, end, handOver, startedDirectory };
+export = { install, end, handOver, read, startedDirectory };

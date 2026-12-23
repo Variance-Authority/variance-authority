@@ -23,8 +23,6 @@ interface Command {
   readonly path: string;
   /** The Node this process runs in, which a command may name by any link to it. */
   readonly node: string;
-  /** The checkout, by its real path. What a shell script outside it runs is not judged; without one, every script is. */
-  readonly root?: string | undefined;
 }
 
 /** What a file is, of what tells who runs it. */
@@ -34,7 +32,7 @@ interface Kind {
   readonly real: string;
   /** Its first lines, which say what runs it. */
   readonly head: string;
-  /** All of it, once asked for: only the text of a script a shell runs says whether it starts Node. */
+  /** All of it, once asked for: a launcher names its program anywhere in its text. */
   readonly text?: string | undefined;
 }
 
@@ -52,7 +50,7 @@ interface Reads {
   look(file: string): Kind | null;
   /** `undefined` until it was read. */
   text(file: string): string | undefined;
-  /** The shell scripts met so far: one that runs itself is judged once. */
+  /** The scripts met so far: one that names itself as what runs it is judged once. */
   readonly judged: Set<string>;
 }
 
@@ -78,18 +76,14 @@ function programOf(command: Command, files: Files): Answer {
 }
 
 /**
- * One command: the Node program it is, or `null` where it was handed one, as in
- * `env node main.js`. The other program may run it, and which file it then runs
- * is not said. `git checkout node` is kept too, which runs a test and skips none.
+ * One command: the Node program it is, or `null` where it hands other programs
+ * text that names Node, as in `timeout 5 node main.js`. Which file runs is then
+ * theirs to say. `git checkout node` is kept too, which runs a test and skips none.
  */
 function commandProgram(command: Command, reads: Reads): Program | undefined {
   if (command.shell) return lineProgram([command.file, ...command.args].join(' '), command, reads);
   const program = nodeProgram(command, reads);
-  // A shell handed a line runs that line, which was judged whole.
-  if (program !== undefined || (isShell(command.file) && shellLine(command.args) !== undefined)) return program;
-  return command.args.some((word) => /^PATH=/i.test(word) || (!word.startsWith('-') && nodeProgram({ ...command, file: word, args: [] }, reads) !== undefined))
-    ? null
-    : undefined;
+  return program === undefined && command.args.some((arg) => NAMES_NODE.test(arg)) ? null : program;
 }
 
 /** Node's options whose value is the next argument, which is no program. */
@@ -108,7 +102,7 @@ const TAKES_NONE = new Set([
 /** Node's options that run something other than one file: code on the command line, a package's script, a set of tests. */
 const INLINE = /^(?:-e|-p|-pe|--eval|--print|--run|--test)(?:=|$)/;
 
-const NODE = /^node(?:js)?(?:\.exe)?$/i;
+const NODE = /^node(?:js|[\d.]+)?(?:\.exe)?$/i;
 
 /** The commands that are Node programs wherever they come from: a version manager's stand-in for one is a program of its own. */
 const MANAGER = /^(?:npm|npx|yarn|pnpm|pnpx|corepack)(?:\.cmd|\.exe)?$/i;
@@ -117,95 +111,68 @@ const MANAGER = /^(?:npm|npx|yarn|pnpm|pnpx|corepack)(?:\.cmd|\.exe)?$/i;
 function nodeProgram(command: Command, reads: Reads): Program | undefined {
   const file = found(command, reads);
   if (NODE.test(path.basename(file ?? command.file)) || (file !== undefined && realPath(file, reads) === realPath(command.node, reads))) return mainOf(command, reads);
-  const program = file === undefined ? undefined : isShell(file) ? shellProgram(command, reads) : scriptProgram(file, command, reads);
+  const program = isShell(command.file) ? shellProgram(command, reads) : file === undefined ? undefined : scriptProgram(file, command, reads);
   return program === undefined && MANAGER.test(path.basename(command.file)) ? null : program;
 }
 
-/** What a shell runs: a line, or the first of its arguments that is a file. With neither, or told so by `-s`, it reads its input. */
-function shellProgram(command: Command, reads: Reads): Program | undefined {
-  const { args, cwd } = command;
-  const line = shellLine(args);
-  if (line !== undefined) return lineProgram(line, command, reads);
-  const script = args.filter((arg) => !arg.startsWith('-')).map((arg) => path.resolve(cwd, arg)).find(reads.look);
-  return script === undefined || args.some((arg) => /^-[a-z]*s[a-z]*$/.test(arg)) ? null : shellScript(script, command, reads);
+/** What a shell runs: the line after its `-c`, and any script among its arguments. Handed neither, it reads its input. */
+function shellProgram(command: Command, reads: Reads): null | undefined {
+  const { args } = command;
+  if (args.every((arg) => arg.startsWith('-'))) return null;
+  return lineProgram(shellLine(args), command, reads) === null || args.some((arg) => scriptStarts(arg, command, reads)) ? null : undefined;
 }
 
-/** A call of Node in a shell's script: by name, by a path to it, or by a variable named for it. */
-const CALLS_NODE = /(?:^|[\s"'`/\\(;&|${])node(?:js)?(?:\.exe)?["'}]*(?=[\s:;&|)`]|$)/im;
+/** Node or a package manager named in a text: by name, by a path to it, or by a variable named for it. `node:fs` names a module. */
+const NAMES_NODE = /(?:^|:-|[\s"'`/\\(;&|${=!@,[])(?:node(?:js|[\d.]+)?|npm|npx|yarn|pnpm|pnpx|corepack)(?:\.exe|\.cmd)?["'}]*(?=:-|[\s;&|)`<>,\]]|$)/im;
+
+/** The words of a shell's text, without the quotes around one. */
+const WORD = /"([^"]*)"|'([^']*)'|[^\s"'`;&|()<>]+/g;
+
+/**
+ * Whether a shell's line may start Node: `null`, never which program, for only
+ * the shell can read its own text. It may where the text names Node, or where a
+ * word of it is a program Node runs, or a script such a line hands to a shell.
+ */
+function lineProgram(line: string, command: Command, reads: Reads): null | undefined {
+  if (NAMES_NODE.test(line)) return null;
+  const words = [...line.matchAll(WORD)].map(([word, double, single]) => double ?? single ?? word);
+  const scripts = words.some(isShell);
+  return words.some((word) => !isShell(word) && (nodeProgram({ ...command, file: word, args: [] }, reads) !== undefined
+    || (scripts && scriptStarts(word, command, reads)))) ? null : undefined;
+}
+
+/** Whether a file handed to a shell, which need not be executable, may start Node. */
+function scriptStarts(asked: string, command: Command, reads: Reads): boolean {
+  const file = path.resolve(command.cwd, asked);
+  return reads.look(file) !== null && scriptProgram(file, command, reads) !== undefined;
+}
 
 /** What a package manager's launcher hands its own arguments to, from the launcher's directory. */
 const LAUNCHED = /(?:\$basedir|%~?dp0%?)[\\/]([^"\s]+)"\s+(?:"\$@"|%\*)/;
 
-/** The program a shell's script runs: the one a launcher names, else `null` where a line of it may start Node. */
+/** The program a shell's script runs: the one a launcher names, else `null` where its text names Node. */
 function shellScript(file: string, command: Command, reads: Reads): Program | undefined {
-  if (reads.judged.has(file)) return undefined;
-  reads.judged.add(file);
   const script = reads.text(file)?.replace(/^[ \t]*#.*$/gm, '');
   if (script === undefined) return undefined;
   const launched = LAUNCHED.exec(script)?.[1];
-  if (launched !== undefined) {
-    const target = path.resolve(path.dirname(file), launched.replaceAll('\\', '/'));
-    if (CALLS_NODE.test(script)) return realPath(target, reads);
-    return reads.look(target) === null ? null : scriptProgram(target, command, reads);
-  }
-  if (CALLS_NODE.test(script)) return null;
-  return command.root === undefined || isInside(command.root, realPath(file, reads)) ? lineProgram(script, command, reads) : undefined;
+  if (launched === undefined) return NAMES_NODE.test(script) ? null : undefined;
+  const target = path.resolve(path.dirname(file), launched.replaceAll('\\', '/'));
+  if (NAMES_NODE.test(script)) return realPath(target, reads);
+  return reads.look(target) === null ? null : scriptProgram(target, command, reads);
 }
 
 /** The program behind a file that is a script: `undefined` for one that does not run Node. */
 function scriptProgram(file: string, command: Command, reads: Reads): Program | undefined {
+  if (reads.judged.has(file)) return undefined;
+  reads.judged.add(file);
   const { real, head } = reads.look(file)!;
-  const [runner, ...args] = /^#!\s*(?:\S*\/env\s+(?:(?:-\S+|\w+=\S*)\s+)*)?(\S.*)/.exec(head)?.[1]!.trim().split(/\s+/) ?? [];
+  const [runner, ...args] = /^#!\s*(?:\S*\/env\s+(?:-S\s*)?(?:(?:-\S+|\w+=\S*)\s+)*)?(\S.*)/.exec(head)?.[1]!.trim().split(/\s+/) ?? [];
   // A POSIX system hands a text that names no runner to a shell.
   if (runner === undefined ? /\.(?:cmd|bat)$/i.test(file) || (!WINDOWS && head !== '' && !head.includes('\0')) : isShell(runner)) return shellScript(file, command, reads);
   return runner === undefined || commandProgram({ ...command, file: runner, args, shell: false }, reads) === undefined ? undefined : real;
 }
 
 const WINDOWS = path.sep === '\\';
-
-/** A piece of a shell line that is read as it stands: blanks, what ends a command, or a word. Quotes are read where nothing in them expands. */
-const PIECE = WINDOWS
-  ? /[ \t]+|(\r?\n|&&|\|\||[;|&])|((?:[\w@%+=:,.\\/~-]|"[^"]*")+)/y
-  : /[ \t]+|(\r?\n|&&|\|\||[;|&])|((?:[\w@%+=:,./~^-]|'[^']*'|"[^"$`\\]*")+)/y;
-
-/** What a shell does itself and starts nothing for, whatever it is handed. */
-const SILENT = new Set([':', 'echo', 'exit', 'false', 'printf', 'pwd', 'set', 'test', 'true', 'umask', 'wait']);
-
-/** What changes the meaning of the names after it, and may be a file on `PATH` as well. */
-const CHANGES_NAMES = new Set(['alias', 'cd']);
-
-/**
- * Whether a shell's text may start Node: `null`, never which program, for only
- * the shell can read its own text. It may unless every command in it is a file
- * found here that starts none, written with nothing a shell expands, assigns
- * or redirects.
- */
-function lineProgram(line: string, command: Command, reads: Reads): null | undefined {
-  const commands = commandsOf(line);
-  return commands === null || commands.some(([file, ...args]) => {
-    if (file === undefined) return false;
-    if (SILENT.has(file)) return args.some((word) => /^PATH=/i.test(word));
-    const called = { ...command, file, args, shell: false };
-    return CHANGES_NAMES.has(file) || found(called, reads) === undefined || commandProgram(called, reads) !== undefined;
-  }) ? null : undefined;
-}
-
-/** The words of each command in a shell's text, or null where it holds anything a shell does more with than read. */
-function commandsOf(line: string): string[][] | null {
-  if (WINDOWS && /%(?:\w+%|[~*\d])/.test(line)) return null;
-  const commands: string[][] = [[]];
-  for (PIECE.lastIndex = 0; PIECE.lastIndex < line.length;) {
-    const piece = PIECE.exec(line);
-    if (piece === null) return null;
-    const [, end, word] = piece;
-    const words = commands.at(-1)!;
-    if (end !== undefined) commands.push([]);
-    if (word === undefined) continue;
-    if (word.startsWith('~') || (words.length === 0 && /^\w+=/.test(word))) return null;
-    words.push(word.replace(/'([^']*)'|"([^"]*)"/g, '$1$2'));
-  }
-  return commands;
-}
 
 /** The program among Node's own arguments: the first that is neither an option nor may be an option's value. */
 function mainOf({ args, cwd }: Command, reads: Reads): Program {
@@ -242,20 +209,15 @@ function realPath(file: string, reads: Reads): string {
   return reads.look(file)?.real ?? file;
 }
 
-function isInside(directory: string, file: string): boolean {
-  const way = path.relative(directory, file);
-  return way !== '..' && !way.startsWith(`..${path.sep}`) && !path.isAbsolute(way);
-}
-
 function isShell(file: string): boolean {
-  return /^(?:(?:ba|da|z|k|c|tc|fi)?sh|cmd\.exe)$/i.test(path.basename(file));
+  return /^(?:(?:a|ba|da|z|k|c|tc|fi|pw)?sh|powershell|cmd)(?:\.exe)?$/i.test(path.basename(file));
 }
 
 /** The line a shell was handed after `-c`, or `/c` on Windows, where Node wraps it in quotes. */
-function shellLine(args: readonly string[]): string | undefined {
+function shellLine(args: readonly string[]): string {
   const at = args.findIndex((arg) => /^(?:-[a-z]*c|\/c)$/i.test(arg));
-  const line = at === -1 ? undefined : args[at + 1];
-  return line === undefined || args[at] !== '/c' ? line : line.replace(/^"([\s\S]*)"$/, '$1');
+  const line = at === -1 ? '' : args[at + 1] ?? '';
+  return args[at] === '/c' ? line.replace(/^"([\s\S]*)"$/, '$1') : line;
 }
 
 export = { programOf };

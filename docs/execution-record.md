@@ -578,15 +578,15 @@ say on which file of the repository:
 |---|---|
 | `node -e '…'`, a program outside the repository, a directory with a `package.json` | no file of the repository is named |
 | `node --some-option main.js`, with an option the recorder does not know | `main.js` may be the option's value |
-| `timeout 5 node main.js`, `env ./cli.js` | another program was handed Node, or a file that starts it |
-| `npm`, `npx`, `yarn`, `pnpm`, `pnpx` or `corepack`, from outside the repository | what it runs is its own to choose |
-| a shell line or script | only the shell can read its own text |
+| `npm`, `npx`, `yarn`, `pnpm`, `pnpx` or `corepack` | what it runs is its own to choose |
+| a shell line or script that may run Node | only the shell can read its own text |
+| `timeout 5 node main.js`, `perl -e 'system("node main.js")'` | another program was handed text that names Node |
 
-A shell line or script is left out when every command in it is a program that
-starts no Node, and nothing in it is a shell's to expand, assign or redirect:
-`git init -q && git add .` is left out, and `cd tool && git log` is kept. What a
-shell script outside the repository runs is not looked into, unless its text
-names Node.
+A shell line may run Node when its text names Node or one of the package managers
+above, or when a word in it is a program that Node runs. A shell script is judged
+by its text alone. A command that is neither is left out: `git init -q && git add .`
+is not a start. The text is searched and not understood, so `git checkout node` is
+kept as a start that names no program.
 
 A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Starting nothing is an answer only for a complete
@@ -598,12 +598,19 @@ for it, a [JVM](jvm.md) test, and every file of a record written before
 `tests.watch`.
 
 The watch runs from when the recorder's setup loads in the process to the end of
-the file, its last hook included. It does not see a program started by a global
-setup or a configuration file, from a worker thread, by a native addon such as
-`node-pty`, by a module that took `spawnSync`, `execSync` or `execFileSync` out
-of `child_process` before the recorder loaded, or by a program of another kind
-that was not handed Node. Under Vitest's `isolate: false`, what a module shared
-by several files starts as it loads belongs to the file that loaded it first.
+the file, its last hook included. It does not see a program started:
+
+- by a global setup, a configuration file or a custom test environment
+- from a worker thread, or by a native addon such as `node-pty`
+- by a module that took `spawnSync`, `execSync` or `execFileSync` out of
+  `child_process` before the recorder loaded
+- by a program of another kind whose arguments do not name Node, as in
+  `timeout 5 ./cli.js`, or name it only in the environment, as `GIT_SSH_COMMAND` does
+- by a shell script that reaches Node without naming it, or a shell line that
+  names the program from a directory it changed to, as in `cd tool && ./cli.js`
+
+Under Vitest's `isolate: false`, what a module shared by several files starts as
+it loads belongs to the file that loaded it first.
 
 **Start.** `tests.start` is when the runner started the file, in milliseconds
 since the epoch on the runner's own clock, the earliest of its attempts. Only

@@ -223,6 +223,7 @@ class JestCoverageReporter {
         ...(mode === undefined ? {} : { mode }),
         parts: this.#config.parts ?? [],
       });
+      // A journey names cases, and holds nothing of what their files started.
       await removeRunDirectory(runDirectory);
       await rm(concurrentCases.concurrentDirectory(runDirectory), { recursive: true, force: true });
       return;

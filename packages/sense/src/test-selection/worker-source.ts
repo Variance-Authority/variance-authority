@@ -94,7 +94,7 @@ const collector = ${shim.cases === false ? `senseRequire('./collectors.cjs').fla
     ? 'undefined'
     : `senseRequire('../story/format.cjs').storyWriter(${JSON.stringify(shim.story)}, undefined, senseRequire('./story-run.cjs').storyRunOf(${JSON.stringify(runDirectory)}))`}, ${shim.root === undefined ? 'undefined' : JSON.stringify(shim.root)})`};
 const watch = senseRequire('./started-watch.cjs');
-watch.install(${JSON.stringify(runDirectory)}, senseRequire('./started-command.cjs').programOf, ${shim.root === undefined ? 'undefined' : JSON.stringify(shim.root)});
+watch.install(${JSON.stringify(runDirectory)}, senseRequire('./started-command.cjs').programOf);
 const seal = (testFile) => collector.seal(testFile);
 const finish = (testFile) => collector.finish(testFile);
 const runaways = () => collector.runaways();
