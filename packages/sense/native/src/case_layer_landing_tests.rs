@@ -53,6 +53,14 @@ fn carries_nothing_onto_a_region_whose_own_lines_the_edit_rewrote() {
 }
 
 #[test]
+fn moves_a_region_that_ends_above_its_start_and_carries_nothing_onto_it_once_its_first_line_is_rewritten() {
+    let held = module(&[("module", 1, 9), ("function", 5, 4)]);
+    let recorded = module(&[("module", 1, 10), ("function", 6, 5)]);
+    assert_eq!(lands(&held, &recorded, None, &edit(&[hunk(2, 0, 3, 1)], None)), [-1, 1]);
+    assert_eq!(lands(&held, &held, None, &edit(&[hunk(5, 1, 5, 1)], None)), [-1, -1]);
+}
+
+#[test]
 fn leaves_a_region_whole_that_a_line_written_right_after_it_does_not_touch() {
     let held = module(&[("module", 1, 9), ("function", 2, 4), ("function", 6, 8)]);
     let recorded = module(&[("module", 1, 11), ("function", 2, 4), ("function", 8, 10)]);

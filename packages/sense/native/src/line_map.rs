@@ -1,5 +1,5 @@
-//! Where an edit leaves the lines of a text: the one reading of git's `-U0`
-//! hunks as a line map, for the case layer, the journeys reader and, through
+//! Where an edit leaves the lines of a text: git's `-U0` hunks as one line
+//! map, for the case layer, the journeys reader and, through
 //! the class in `line_map_napi.rs`, selection.
 //!
 //! Git lists hunks in order with an unchanged line between any two, so one pass
@@ -57,16 +57,20 @@ impl LineMap {
     /// leaves the range whole. A touched one spans from where its first line
     /// went to where its last went. Git writes a pure insertion after old line
     /// `old_start`, and a pure removal before new line `new_start + 1`.
+    ///
+    /// A range that ends above its start holds its first line, and an edit to
+    /// that line touches it.
     pub fn place(&self, start: i64, end: i64) -> Option<(i64, i64, bool)> {
+        let held = end.max(start);
         let before = self.hunks.partition_point(|(hunk, _)| hunk.old_last() < start);
         let rest = &self.hunks[before..];
-        let reached = rest.partition_point(|(hunk, _)| if hunk.old_count == 0 { hunk.old_start < end } else { hunk.old_start <= end });
+        let reached = rest.partition_point(|(hunk, _)| if hunk.old_count == 0 { hunk.old_start < held } else { hunk.old_start <= held });
         let shift = self.shift(before);
         let (Some((first, _)), Some((last, _))) = (rest[..reached].first(), rest[..reached].last()) else {
             return Some((start + shift, end + shift, false));
         };
         let holds_start = first.old_count > 0 && first.old_start <= start;
-        let holds_end = last.old_count > 0 && last.old_last() >= end;
+        let holds_end = last.old_count > 0 && last.old_last() >= held;
         if reached == 1 && holds_start && holds_end && first.new_count == 0 {
             return None;
         }

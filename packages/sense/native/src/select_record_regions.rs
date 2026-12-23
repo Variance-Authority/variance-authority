@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 
 use crate::crossing_sets::{decode_set, set_slice};
-use crate::journey_read::{charged_line, holds_any, pairs, Region};
+use crate::journey_read::{charged_line, pairs, Lines, Region};
 use crate::record_coverage::{Coverage, Text};
 use crate::record_layout::LAYOUT;
 use crate::source_query::RuntimeTree;
@@ -64,6 +64,7 @@ impl<'a, 'record> Selection<'a, 'record> {
         }
         let coverage = self.coverage;
         let layout = &LAYOUT.coverage;
+        let lines = Lines::of(&ranges);
         for &row in rows {
             let all: Vec<_> = coverage
                 .blocks(row)
@@ -81,7 +82,7 @@ impl<'a, 'record> Selection<'a, 'record> {
                     owner: None,
                 })
                 .collect();
-            let candidates: Vec<_> = all.iter().copied().filter(|region| holds_any(region, &ranges)).collect();
+            let candidates: Vec<_> = all.iter().copied().filter(|region| region.holds_any(&lines)).collect();
             let kind = |region: &Region| layout.block_kinds[region.kind as usize].as_str();
             let kinds: Vec<_> = candidates.iter().map(kind).collect();
             let mut gathered = Vec::new();
@@ -97,7 +98,8 @@ impl<'a, 'record> Selection<'a, 'record> {
                 {
                     continue;
                 }
-                if body && !candidates.iter().any(|region| holds_any(region, &[range])) {
+                let asked = Lines::of(&[range]);
+                if body && !candidates.iter().any(|region| region.holds_any(&asked)) {
                     continue;
                 }
                 for line in start..=end {

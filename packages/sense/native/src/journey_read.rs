@@ -51,6 +51,43 @@ pub(crate) struct Region {
     pub owner: Option<u32>,
 }
 
+impl Region {
+    /// The last line the region holds: its first when it ends above its start.
+    pub fn last(&self) -> u32 {
+        self.start.max(self.end)
+    }
+
+    /// Whether the region, with source or without, holds one of `lines`. One
+    /// written without an origin has `no_line` at both ends, so it holds none.
+    pub fn holds_any(&self, lines: &Lines) -> bool {
+        lines.meet(self.start, self.last())
+    }
+}
+
+/// Inclusive line ranges in ascending order, none touching the next, so each
+/// question about them is a bisection.
+pub(crate) struct Lines(Vec<(u32, u32)>);
+
+impl Lines {
+    pub fn of(ranges: &[(u32, u32)]) -> Self {
+        let mut sorted = ranges.to_vec();
+        sorted.sort_unstable();
+        let mut merged: Vec<(u32, u32)> = Vec::with_capacity(sorted.len());
+        for (start, end) in sorted {
+            match merged.last_mut() {
+                Some((_, last)) if start <= last.saturating_add(1) => *last = end.max(*last),
+                _ => merged.push((start, end)),
+            }
+        }
+        Self(merged)
+    }
+
+    fn meet(&self, first: u32, last: u32) -> bool {
+        let next = self.0.partition_point(|(_, end)| *end < first);
+        self.0.get(next).is_some_and(|(start, _)| *start <= last)
+    }
+}
+
 struct Columns {
     strings: Handle,
     string_offsets: Handle,
@@ -323,19 +360,6 @@ impl Journey {
     }
 }
 
-/// Whether a region is source and overlaps one of the inclusive `ranges`.
-pub(crate) fn overlaps(region: &Region, ranges: &[(u32, u32)]) -> bool {
-    region.source && ranges.iter().any(|(start, end)| region.start <= *end && *start <= region.end)
-}
-
-/// Whether a region, with source or without, holds a line of one of the
-/// inclusive `ranges`: the regions `charge_line` may charge for them. A region
-/// written without an origin holds no line at both ends, so it holds none.
-pub(crate) fn holds_any(region: &Region, ranges: &[(u32, u32)]) -> bool {
-    let to = region.start.max(region.end);
-    ranges.iter().any(|(start, end)| region.start <= *end && *start <= to)
-}
-
 /// Add to `into` the regions among `candidates` an edit to `line` charges, by
 /// the rule `chargeLine` in `blocks-around.ts` states, in their order among
 /// `candidates`: the narrowest regions with source holding the line, the next
@@ -361,7 +385,7 @@ pub(crate) fn charged_line(candidates: &[Region], kinds: &[&str], line: u32, int
     let mut found: Vec<usize> = Vec::new();
     let mut around: Vec<usize> = Vec::new();
     for (at, region) in candidates.iter().enumerate() {
-        if region.start > line || region.start.max(region.end) < line {
+        if region.start > line || region.last() < line {
             continue;
         }
         if region.source {

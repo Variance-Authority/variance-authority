@@ -34,7 +34,7 @@ use crate::record_layout::LAYOUT;
 use crate::case_motion_modules::side_bytes;
 use crate::case_said;
 use crate::journey_journal;
-use crate::journey_read::{overlaps, pairs, Journey};
+use crate::journey_read::{pairs, Journey, Lines, Region};
 
 /// One changed file and the lines that changed, as `[start, end]` pairs.
 #[napi(object)]
@@ -165,13 +165,15 @@ fn project(file: &str, changed: &[JourneyChange], section: Option<&str>) -> Resu
     for change in changed {
         let Some(module) = journey.module_of(&change.file)? else { continue };
         let ranges = pairs(&change.ranges);
+        let lines = Lines::of(&ranges);
         let regions = journey.regions(module)?;
-        // FIXME: a region is read by `overlaps`, which needs its source, so an
-        // unwritten `else` on a changed line projects no cases here while
+        // FIXME: only a region with source is asked, so an unwritten
+        // `else` on a changed line projects no cases here while
         // `select --execution` (`charge_line`) selects them.
-        let every = ranges.is_empty() || regions.iter().any(|region| overlaps(region, &ranges) && region.loaded);
+        let overlaps = |region: &Region| region.source && region.holds_any(&lines);
+        let every = ranges.is_empty() || regions.iter().any(|region| region.loaded && overlaps(region));
         for region in &regions {
-            let asked = every || overlaps(region, &ranges);
+            let asked = every || overlaps(region);
             called.push(if asked { sets.place(region.called, |set| journey.members(set))? } else { NO_SET });
             overwritten.push(match region.overwritten {
                 Some(set) if asked => sets.place(set, |set| journey.members(set))?,

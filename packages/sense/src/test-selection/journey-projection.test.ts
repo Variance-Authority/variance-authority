@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { native } from '../addon.js';
+import { coveringChange } from './covering-change.js';
 import { CrossingSets } from './crossing-sets.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
@@ -66,6 +67,29 @@ describe('projecting a journey file whose regions share their case sets', () => 
   it('carries each case as the whole decode does, its time and its limit included', async () => {
     const projected = await projectJourneyFile(FILE, WHOLE);
     expect(projected?.index.tests).toEqual(decodeExecutionIndex(BYTES).tests);
+  });
+
+  it('names the case that entered a region ending above its start, for a change to its first line', async () => {
+    const sets = new CrossingSets(1);
+    const file = join(mkdtempSync(join(tmpdir(), 'journey-projection-')), 'journeys.bin');
+    writeFileSync(file, encodeSetExecutionIndex({
+      tests: [{ id: 'a > a', file: 'test/a.test.ts', name: 'a' }],
+      modules: [{
+        file: 'src/total.ts',
+        blocks: [region('module', '', 1, 30), region('function', 'total', 5, 4)],
+        called: Uint32Array.of(sets.intern([0]), sets.intern([0])),
+        loaded: Uint8Array.of(0, 0),
+        overwritten: Uint32Array.of(sets.intern([]), sets.intern([])),
+      }],
+      sets: sets.pool(),
+    }));
+    const named = async (line: number): Promise<unknown> => {
+      const changed = new Map([['src/total.ts', [{ start: line, end: line }]]]);
+      const regions = coveringChange((await projectJourneyFile(file, changed))!.index, changed)[0]!.regions;
+      return regions.map(({ name, tests }) => [name, tests.map(({ id }) => id)]);
+    };
+    expect(await named(5)).toEqual([['', ['a > a']], ['total', ['a > a']]]);
+    expect(await named(4)).toEqual([['', ['a > a']]]);
   });
 
   it('hands the regions that hold the same pair of sets one crossings array, across modules too', async () => {

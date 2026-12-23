@@ -29,6 +29,11 @@ describe('the regions a change lands in', () => {
     expect([...touchedRegions(REGIONS, [{ start: 12, end: 13 }])]).toEqual([second, outer]);
   });
 
+  it('names a function that ends above its start for its first line, and not the module around it', () => {
+    const short = region('function', 'short', 5, 4);
+    expect([...touchedRegions([file, short], [{ start: 5, end: 5 }])]).toEqual([short]);
+  });
+
   it('names nothing when no line changed', () => {
     expect(touchedRegions(REGIONS, []).size).toBe(0);
   });

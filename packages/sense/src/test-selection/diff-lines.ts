@@ -50,8 +50,11 @@ export function meets(range: LineRange, runs: readonly LineRange[]): boolean {
   return next !== undefined && next.start <= range.end;
 }
 
-/** The lines a recorded region holds: its first line alone when it ends above its start. */
-export const regionLines = ({ startLine, endLine }: { readonly startLine: number; readonly endLine: number }): LineRange => ({ start: startLine, end: Math.max(startLine, endLine) });
+/** The last line a recorded region holds: its first when it ends above its start. */
+export const lastHeld = (startLine: number, endLine: number): number => Math.max(startLine, endLine);
+
+/** The lines a recorded region holds. */
+export const regionLines = ({ startLine, endLine }: { readonly startLine: number; readonly endLine: number }): LineRange => ({ start: startLine, end: lastHeld(startLine, endLine) });
 
 /** The lines either side of a gap opened after `line`: the first line alone when no line stands above it. */
 export const gapAfter = (line: number): LineRange => ({ start: Math.max(line, 1), end: Math.max(line + 1, 1) });

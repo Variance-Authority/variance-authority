@@ -26,6 +26,13 @@ describe('regions paired through the diff between two texts', () => {
     expect(matchedThrough(module([kept]), module([theirs, ours]), HUNKS).pairs).toEqual([[kept, ours]]);
   });
 
+  it('pairs a row that ends above its start with the region on the lines it moved to', () => {
+    const recorded = block('kept', 5, 4);
+    const now = block('kept', 2, 1);
+
+    expect(matchedThrough(module([recorded]), module([now]), HUNKS).pairs).toEqual([[recorded, now]]);
+  });
+
   it('pairs a row the edit touched with the region between its own first and last lines, whatever else has its name', () => {
     const edited = block('edited', 9, 11);
     const near = block('edited', 6, 8);

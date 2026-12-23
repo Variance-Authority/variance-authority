@@ -1,6 +1,7 @@
 // compass: variance-authority.reach.crossings
 import { RUNTIME_EDGES, affectedBy, type Relations } from '@variance-authority/core/relate';
 import { blocksChargedAt } from './blocks-around.js';
+import { lastHeld } from './diff-lines.js';
 import { blocksOfTarget, type SourceTestTarget } from './source-target.js';
 import { ownedBlocks } from './shadowed.js';
 import { overwrittenIn } from './overwritten.js';
@@ -244,7 +245,7 @@ export function coveringTestsInFile(
   const boundaries = new Set<number>();
   for (const block of blocksOwned) {
     // A first or last line can charge the region around it, so each is a range of its own.
-    const last = Math.max(block.startLine, block.endLine);
+    const last = lastHeld(block.startLine, block.endLine);
     if (block.startLine >= 1) for (const line of [block.startLine, block.startLine + 1, last, last + 1]) boundaries.add(line);
   }
 

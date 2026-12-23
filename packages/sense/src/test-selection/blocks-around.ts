@@ -8,7 +8,7 @@
 
 import { BLOCK_KINDS } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
-import { meets, merged, regionLines, type LineRange } from './diff-lines.js';
+import { lastHeld, meets, merged, regionLines, type LineRange } from './diff-lines.js';
 import { NO_LINE } from './written-lines.js';
 
 /** The `region` reason for one recorded block of the module held under `file`. */
@@ -271,7 +271,7 @@ function chargeRange(rows: RegionRows, first: number, end: number, range: LineRa
  */
 function holds(rows: RegionSpans, block: number, from: number, to: number): boolean {
   const start = rows.start(block);
-  return start <= to && Math.max(start, rows.end(block)) >= from;
+  return start <= to && lastHeld(start, rows.end(block)) >= from;
 }
 
 /** {@link chargeLine}'s rule over `holding`, the rows that hold `line`, in row order. */
