@@ -571,8 +571,8 @@ twice is one row.
 
 A start is kept with no program named where no file holds the code, as with
 `node -e`, where the file is outside the repository, and where the command does not say which program it runs. A shell
-line is one: it is kept when a word of it starts Node or a command in it is
-named by a variable, and the program is not read out of it. So are a directory
+line is one: it is kept unless each command in it is the shell's own or a file
+known not to start Node, and the program is not read out of it. So are a directory
 that holds a `package.json`, and a Node option the recorder does not know
 followed by a word that may be its value. A command of another kind is not kept,
 whatever its arguments name (`git checkout node`, `timeout 5 node main.js`), and
@@ -593,7 +593,9 @@ a global setup or by Playwright's own configuration, from a worker thread, by th
 server a page calls, by a native addon such as `node-pty`, or by a program of
 another kind. What several files of one worker
 share is started once and belongs to the file that ran first: a worker-scoped
-Playwright fixture, and a module under Vitest's `isolate: false`.
+Playwright fixture, and a module under Vitest's `isolate: false`. In a Playwright
+worker, a program still running also belongs to each later spec, which may be
+the one that asks it something.
 
 **Start.** `tests.start` is when the runner started the file, in milliseconds
 since the epoch on the runner's own clock, the earliest of its attempts. Only

@@ -302,22 +302,31 @@ function scriptProgram(file: string, real: string, command: Command): Program | 
   return nodeProgram({ ...command, file: runner, args: [] }) === undefined ? undefined : real;
 }
 
-/** The first word of each command in a shell line, past the keywords and the variables set before it. */
-const CALLED = /(?:^|[;&|(`\n])\s*(?:(?:if|then|elif|else|while|until|do|exec|!|\{|\w+=\S*)\s+)*["']?([^\s;&|()`"']+)/g;
+/**
+ * The first word of each command in a shell line, past what may stand before it: keywords, variables set
+ * for it, redirections, and the commands that run another.
+ */
+const CALLED = /(?:^|[;|(`\n]|(?<![<>])&(?!>))\s*(?:(?:if|then|elif|else|while|until|do|exec|command|env|nohup|time|xargs|!|\{|\w+=\S*|\d*[<>]+&?\s*[^\s;&|]+)\s+)*["']?([^\s;&|()<>`"']+)/g;
+
+/** What a shell does itself that starts nothing. `eval`, `.`, `source` and `trap` run a text of their own, and are not here. */
+const SHELL_ITSELF = /^(?:\w+=.*|:|\[\[?|\]\]?|\}|break|cd|continue|do|done|echo|else|esac|exit|export|false|fi|for|popd|printf|pushd|pwd|read|return|set|shift|test|then|true|ulimit|umask|unset|wait)$/;
 
 /**
  * Whether a shell line may start Node: `null`, for it is never said which
- * program, as only the shell can read its own line. It may where a word of it
- * is a command that starts Node, or where it calls one only the shell knows: a
- * variable, or a path from a directory the line moves to.
+ * program, as only the shell can read its own line. It may unless each command
+ * in it is the shell's own or a file found here that Node does not run, and no
+ * word of it starts Node. A line that sets `PATH` or changes directory finds
+ * its files elsewhere.
  */
 function lineProgram(line: string, command: Omit<Command, 'file' | 'args'>): null | undefined {
-  const starts = (file: string): boolean => nodeProgram({ ...command, file, args: [] }) !== undefined;
+  if (/\bPATH=/i.test(line)) return null;
   const called = [...line.matchAll(CALLED)].map((match) => match[1]!);
-  const unknown = (file: string): boolean => file.startsWith('$')
-    || (called.includes('cd') && /^\.{0,2}[\\/]/.test(file) && found({ ...command, file, args: [] }) === undefined);
+  const moves = called.some((file) => file === 'cd' || file === 'pushd' || file === 'popd');
+  const known = (file: string): boolean => SHELL_ITSELF.test(file)
+    || (!(moves && /[\\/]/.test(file) && !path.isAbsolute(file)) && found({ ...command, file, args: [] }) !== undefined);
+  const starts = (file: string): boolean => nodeProgram({ ...command, file, args: [] }) !== undefined;
   const words = new Set(line.split(/[\s;&|()<>"'`{}]+/).filter((word) => word !== ''));
-  return called.some(unknown) || [...words].some(starts) ? null : undefined;
+  return called.every(known) && ![...words].some(starts) ? undefined : null;
 }
 
 /** The program among Node's own arguments: the first that is neither an option nor may be an option's value. */
