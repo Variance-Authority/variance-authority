@@ -138,7 +138,7 @@ test('works without the dependency', () => expect(peerMode()).toBe('peer'));
     });
     await expect(run(root, [], gateCache)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("expected 'broken' to be 'ok'") });
     expect(stale.widened).toContain('source index');
-    expect(stale.because).toBe('the reach of the install change is unknown, so every test file runs');
+    expect(stale.because).toBe('the reach of the change is unknown, so every test file runs');
 
     git(root, ['add', 'package-lock.json']);
     git(root, ['commit', '--quiet', '-m', 'change the install']);
