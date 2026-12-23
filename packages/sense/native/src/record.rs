@@ -204,6 +204,7 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
             settled.iter().map(|edge| edge.to.as_str()),
             settling.directories,
             reached.candidates.iter().map(String::as_str),
+            reached.listed.iter().map(String::as_str),
         )
     } else {
         Vec::new()

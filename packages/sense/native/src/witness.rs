@@ -15,14 +15,6 @@ pub(crate) fn workspace_key(directory: &str) -> String {
     format!("{directory}\0\0workspace")
 }
 
-/// What ends a candidate that names a directory read whole: no path holds it.
-const WHOLE: char = '\0';
-
-/// The candidate that has a record witness every name `directory` holds.
-pub(crate) fn whole_directory(directory: &str) -> String {
-    format!("{directory}{WHOLE}")
-}
-
 /// A module's requests can resolve through an ancestor member list, including
 /// when a package's imports map rewrites the original request.
 pub(crate) fn remember_workspaces(file: &str, witnesses: &mut Vec<String>) {
@@ -45,10 +37,10 @@ pub(crate) fn remember_workspaces(file: &str, witnesses: &mut Vec<String>) {
 /// every spelling [`style_requests`] tries, its Sass partial too. A request
 /// naming a directory asks it for the resolver's description file and main
 /// file, and witnesses those stems; where a manifest there sends the lookup
-/// further, the resolver's own tries arrive as `candidates`, and a glob's
-/// directories as [`whole_directory`] ones. Other languages read a directory whole — a
-/// Java package, a Swift target — and keep the directory, as a request naming
-/// the repository root does.
+/// further, the resolver's own tries arrive as `candidates`. A directory in
+/// `listed` was asked for every name it holds, and is kept itself. Other
+/// languages read a directory whole — a Java package, a Swift target — and keep
+/// the directory, as a request naming the repository root does.
 pub fn witnesses_of<'a>(
     file: &str,
     language: Language,
@@ -56,19 +48,15 @@ pub fn witnesses_of<'a>(
     edges: impl IntoIterator<Item = &'a str>,
     directories: &HashSet<String>,
     candidates: impl IntoIterator<Item = &'a str>,
+    listed: impl IntoIterator<Item = &'a str>,
 ) -> Vec<String> {
     let directory = parent(file);
     let stems = matches!(language, Language::Module | Language::Style);
     let named = |at: &str| -> String {
         if stems && !at.is_empty() { stem_key(&parent(at), basename(at)) } else { parent(at) }
     };
-    let mut found = BTreeSet::new();
+    let mut found: BTreeSet<Ordered> = listed.into_iter().map(|directory| Ordered(directory.to_owned())).collect();
     let mut candidate = |path: &str| {
-        // A glob's directory is asked for every name it holds, not for one.
-        if let Some(whole) = path.strip_suffix(WHOLE) {
-            found.insert(Ordered(whole.to_owned()));
-            return;
-        }
         let Some(at) = within(path) else { return };
         let at = at.as_str();
         // An explicit path into a workspace's installation consults that

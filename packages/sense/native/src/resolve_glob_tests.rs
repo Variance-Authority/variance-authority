@@ -7,9 +7,9 @@ use crate::world::World;
 /// What `patterns` written in `file` could load of `paths`, and the directories they witness.
 fn over(paths: &[&str], file: &str, patterns: &[&str]) -> (Vec<String>, Vec<String>) {
     let known: HashMap<String, u32> = paths.iter().map(|path| (*path).to_owned()).zip(0..).collect();
-    let mut candidates = Vec::new();
-    let found = bounded(&World::new(Some(&known), None), file, &format!("{GLOB}{}", patterns.join("\n")), &mut candidates);
-    (found, candidates.iter().map(|directory| directory.trim_end_matches('\0').to_owned()).collect())
+    let mut listed = Vec::new();
+    let found = bounded(&World::new(Some(&known), None), file, &format!("{GLOB}{}", patterns.join("\n")), &mut listed);
+    (found, listed)
 }
 
 const PATHS: [&str; 8] = [

@@ -59,6 +59,8 @@ pub(crate) struct Reached {
     pub more: Vec<(u32, String)>,
     /// Alias paths and missing package implementations that could change the file's answers.
     pub candidates: Vec<String>,
+    /// Directories a glob searched: any name appearing in one could change the file's answers.
+    pub listed: Vec<String>,
 }
 
 impl Reached {
@@ -438,7 +440,7 @@ pub(super) fn resolve_all(
                             resolvers.resolve_style(root, &from, &request.value, known, &mut reached.candidates).into_iter().collect()
                         },
                         Language::Module if crate::resolve_glob::is_glob(&request.value) => {
-                            crate::resolve_glob::bounded(world, file, &request.value, &mut reached.candidates)
+                            crate::resolve_glob::bounded(world, file, &request.value, &mut reached.listed)
                         },
                         Language::Module => {
                             let requests = if request.kind == crate::read::Kind::Type { &compiler } else { &runtime };
@@ -452,6 +454,8 @@ pub(super) fn resolve_all(
                 }
                 reached.candidates.sort_unstable();
                 reached.candidates.dedup();
+                reached.listed.sort_unstable();
+                reached.listed.dedup();
                 reached
             }))
             .collect()

@@ -60,7 +60,7 @@ fn a_read_file_settles_edges_packages_and_holes() {
     };
     let targets: Vec<String> =
         ["src/b.ts", "src/b.ts", "src/style.css", "", "", "", ""].iter().map(|value| (*value).to_owned()).collect();
-    let held = built("src/a.ts", "git:x", &read, Outcome::Parsed, &Reached { first: targets, more: Vec::new(), candidates: Vec::new() }, &settling);
+    let held = built("src/a.ts", "git:x", &read, Outcome::Parsed, &Reached { first: targets, ..Reached::default() }, &settling);
     let record = &held.record;
     assert_eq!(record.digest.as_deref(), Some("git:x"));
     let edges = record.edges.as_ref().unwrap();
@@ -95,7 +95,7 @@ fn a_python_guess_that_misses_is_silent_and_a_dot_that_misses_is_a_hole() {
         ..Read::default()
     };
     let first = ["src/pkg/__init__.py", "", "", ""].iter().map(|value| (*value).to_owned()).collect();
-    let held = built("tests/a.py", "git:x", &read, Outcome::Parsed, &Reached { first, more: Vec::new(), candidates: Vec::new() }, &settling);
+    let held = built("tests/a.py", "git:x", &read, Outcome::Parsed, &Reached { first, ..Reached::default() }, &settling);
     let record = &held.record;
     assert_eq!(record.edges.as_ref().unwrap(), &[Edge { to: "src/pkg/__init__.py".into(), kind: "imports".into() }]);
     assert_eq!(record.unresolved.as_ref().unwrap(), &["./also", ".gone"]);
@@ -110,7 +110,7 @@ fn every_file_a_request_reaches_is_an_edge_and_the_first_is_its_target() {
     let read = Read { requests: vec![request("Kit", Kind::Imports), request("Other", Kind::Imports)], ..Read::default() };
     let first = vec!["Sources/Kit/A.swift".to_owned(), "Sources/Other/C.swift".to_owned()];
     let more = vec![(0, "Sources/Kit/B.swift".to_owned())];
-    let held = built("Sources/App/main.swift", "git:x", &read, Outcome::Parsed, &Reached { first, more, candidates: Vec::new() }, &settling);
+    let held = built("Sources/App/main.swift", "git:x", &read, Outcome::Parsed, &Reached { first, more, ..Reached::default() }, &settling);
     let to: Vec<&str> = held.record.edges.as_ref().unwrap().iter().map(|edge| edge.to.as_str()).collect();
     assert_eq!(to, ["Sources/Kit/A.swift", "Sources/Kit/B.swift", "Sources/Other/C.swift"]);
     assert_eq!(held.targets.as_ref().unwrap().len(), 2);

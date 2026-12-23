@@ -48,7 +48,10 @@ next, so the design can be read apart from what the diff made of it:
    rule of their own, and you ask them too: does the new code sit in the
    container its `// compass:` header names, and does the change add a flag
    between two behaviours, an option no task asked for or an abstraction with
-   one caller. Whether the change should happen at all is the `occam`
+   one caller. A mark inside a value is such a flag: ask of every string, number
+   or list the diff passes on whether its reader tests how it is spelled to
+   choose between two behaviours, where a field or an input of its own would say
+   which it is. Whether the change should happen at all is the `occam`
    reviewer's question, not yours. What `tools/owners.check.ts` and `yarn restrictions`
    already fail is not a finding; say only when the diff gets past them.
    A change that adds a check — a ratchet, a fence, a reviewer — is judged the

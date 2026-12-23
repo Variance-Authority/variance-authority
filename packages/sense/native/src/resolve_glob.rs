@@ -16,7 +16,7 @@
 use std::collections::BTreeSet;
 
 use crate::loads::GLOB;
-use crate::witness::{dirname, join, whole_directory};
+use crate::witness::{dirname, join};
 use crate::world::World;
 
 /// What a glob gives a meaning, a `\` that takes it away among them.
@@ -28,8 +28,8 @@ pub(crate) fn is_glob(value: &str) -> bool {
 
 /// The files `file` could load through the call `value` carries, sorted and
 /// never itself, and every directory whose names decided it, added to
-/// `candidates`.
-pub(crate) fn bounded(world: &World, file: &str, value: &str, candidates: &mut Vec<String>) -> Vec<String> {
+/// `listed`.
+pub(crate) fn bounded(world: &World, file: &str, value: &str, listed: &mut Vec<String>) -> Vec<String> {
     let mut found = BTreeSet::new();
     for pattern in value.strip_prefix(GLOB).unwrap_or_default().split('\n') {
         let Some(Bound { directory, ending }) = Bound::of(file, pattern) else { continue };
@@ -41,7 +41,7 @@ pub(crate) fn bounded(world: &World, file: &str, value: &str, candidates: &mut V
                 found.insert(path.to_owned());
             }
         }
-        candidates.extend(directories.into_iter().map(whole_directory));
+        listed.extend(directories.into_iter().map(str::to_owned));
     }
     found.into_iter().collect()
 }
