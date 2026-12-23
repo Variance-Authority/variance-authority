@@ -93,7 +93,7 @@ describe('the times a sharded run places its files by', () => {
     ['refuses', async () => new Response('nope', { status: 403 }), /answered 403/],
     ['fails', async () => new Response('down', { status: 503 }), /answered 503/],
     ['cannot be reached', async () => { throw new TypeError('fetch failed'); }, /fetch failed/],
-    ['answers with no token', async () => Response.json({}), /no token for https:\/\/share\.invalid/],
+    ['answers with no token', async () => Response.json({}), /no token for https:\/\/share\.invalid.*answered with no token/s],
   ])('throws when the runner %s for the share token, since the next shard may be given one', async (_when, runner, why) => {
     const clone = await withHttpShare();
     vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', 'https://runner.invalid/token');

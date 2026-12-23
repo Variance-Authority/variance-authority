@@ -1,10 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConfigError, declaredSecret } from './config-values.js';
+import { describe, expect, it, vi } from 'vitest';
 import { githubActionsToken } from './github-actions-token.js';
 
-const RUNNER = { address: 'https://actions.example/token?api-version=2.0', bearer: 'runner-held' };
-
-afterEach(() => vi.unstubAllEnvs());
+const ENV = { ACTIONS_ID_TOKEN_REQUEST_URL: 'https://actions.example/token?api-version=2.0', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'runner-held' };
 
 function jwt(exp: number): string {
   const part = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -25,7 +22,7 @@ describe('the token the runner issues', () => {
   it('asks the runner for this audience, with the runner’s own credential', async () => {
     const { asked, fetch } = issuing(2_000);
 
-    await githubActionsToken('https://t.example', 'review.token', { fetch, now: () => 1_000_000 })(RUNNER);
+    await githubActionsToken('https://t.example', 'variance.config.json', 'review.token', { env: ENV, fetch, now: () => 1_000_000 })();
 
     expect(new URL(asked[0]?.url ?? '').searchParams.get('audience')).toBe('https://t.example');
     expect(new URL(asked[0]?.url ?? '').searchParams.get('api-version')).toBe('2.0');
@@ -35,29 +32,26 @@ describe('the token the runner issues', () => {
   it('keeps a token until it is near its expiry, then asks again', async () => {
     const { asked, fetch } = issuing(1_300, 2_000);
     let now = 1_000_000;
-    const token = githubActionsToken('aud', 'review.token', { fetch, now: () => now });
+    const token = githubActionsToken('aud', 'variance.config.json', 'review.token', { env: ENV, fetch, now: () => now });
 
-    const first = await token(RUNNER);
-    expect(await token(RUNNER)).toBe(first);
+    const first = await token();
+    expect(await token()).toBe(first);
     expect(asked).toHaveLength(1);
 
     now = 1_280_000;
-    expect(await token(RUNNER)).not.toBe(first);
+    expect(await token()).not.toBe(first);
     expect(asked).toHaveLength(2);
   });
 
   it('names the permission when the job was not given one', async () => {
-    vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', undefined);
-    vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_TOKEN', undefined);
-    const token = declaredSecret({ token: { 'github-actions': { audience: 'aud' } } }, 'token', { source: 'variance.config.json' }, 'review.token');
+    const token = githubActionsToken('aud', 'variance.config.json', 'review.token', { env: {}, fetch: issuing().fetch });
 
-    await expect(async () => token()).rejects.toBeInstanceOf(ConfigError);
     await expect(async () => token()).rejects.toThrow(/review\.token.*`id-token: write`/s);
   });
 
   it('says what the runner answered when it refuses', async () => {
     const fetch = (async () => new Response('nope', { status: 403 })) as unknown as typeof globalThis.fetch;
 
-    await expect(githubActionsToken('aud', 'review.token', { fetch })(RUNNER)).rejects.toThrow(/403/);
+    await expect(githubActionsToken('aud', 'variance.config.json', 'review.token', { env: ENV, fetch })()).rejects.toThrow(/403/);
   });
 });

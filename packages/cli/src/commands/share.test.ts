@@ -297,7 +297,7 @@ describe('what a run and `variance share` say', () => {
     ['the job lacks the permission', undefined, 'unconfigured', /`id-token: write`/],
     ['the runner refuses', async () => new Response('nope', { status: 403 }), 'unreachable', /answered 403/],
     ['the runner cannot be reached', async () => { throw new TypeError('fetch failed'); }, 'unreachable', /fetch failed/],
-    ['the runner answers with no token', async () => Response.json({}), 'unreachable', /no token for https:\/\/share\.invalid/],
+    ['the runner answers with no token', async () => Response.json({}), 'unreachable', /no token for https:\/\/share\.invalid.*answered with no token/s],
   ])('says a GitHub Actions share token is missing when %s', async (_when, runner, kind, why) => {
     vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', runner && 'https://runner.invalid/token');
     vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_TOKEN', runner && 'runner-held');

@@ -8,7 +8,8 @@
  * ([`docs/selecting.md`](https://variance-authority.dev/docs/selecting)).
  */
 
-import { ConfigError, object, type ParseOptions } from './config-values.js';
+import { ConfigError } from './config-error.js';
+import { object, type ParseOptions } from './config-values.js';
 
 export interface SourceConfig {
   /** Directories your components are declared in. */

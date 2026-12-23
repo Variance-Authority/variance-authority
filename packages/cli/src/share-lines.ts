@@ -28,7 +28,7 @@ import {
 import { createDirectoryLineCell, createGitLineCell, gitDescends } from '@variance-authority/store/share';
 import { countPast } from './clone-cut.js';
 import type { Config } from './config.js';
-import { ConfigError } from './config-values.js';
+import { ConfigError } from './config-error.js';
 import { onGitHub } from './exit.js';
 import { shareRoot } from './commands/cache-of.js';
 
