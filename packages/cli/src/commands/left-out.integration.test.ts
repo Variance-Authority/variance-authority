@@ -264,8 +264,8 @@ describe('code a comment leaves out, over a recorded run', () => {
       const grown = await said('grow', '--since', 'HEAD');
       expect(grown).not.toContain('Left out:');
       expect(grown).toContain('src/table.ts were left out of the recording by a comment');
-      // The module around the comment loaded, so the edit is that region's, and it is offered a test as any other edited region is.
-      expect(grown).toMatch(/src\/table\.ts:2-3 loaded-only module, .*touched, red/);
+      // The file's one region stands on disabled lines alone, so there is nothing of it to test.
+      expect(grown).not.toMatch(/src\/table\.ts:2-3/);
       expect(grown).not.toMatch(/no case runs|A run recorded over/);
       expect(await said('covering', '--since', 'HEAD')).not.toMatch(/no case covered|only witness/);
     });

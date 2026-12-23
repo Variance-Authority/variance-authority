@@ -52,7 +52,6 @@ import { relationsFor } from './source-graph.js';
 import type { Covering, CoveringTarget } from './covering.js';
 import type { AskedLines } from './covering-lines.js';
 import { placedRecord, type PlacedRecord } from './covering-placed.js';
-import { whyUnplaced, within } from './covering-unplaced.js';
 import type { Graph } from './gap-selection.js';
 
 /** What the command already read before the question narrowed past the file. */
@@ -94,7 +93,7 @@ export async function coveringAt(
     const lines = recordedLines(held, module, placement, placed);
     asked = request.lines === undefined ? { line: held.startLine } : { lines: held };
     unsure = lines.unsure;
-    const unknown = unsureLines(file, unsure);
+    const unknown = unsureLines(placed, unsure);
     if (lines.lines.length === 0) {
       // No asked line is in a recorded region: each is new, or has none to be covered, and saying which is the answer.
       // No line is placed, so the case index is asked of none of them.
@@ -126,7 +125,7 @@ export async function coveringAt(
     onRecord = functionLines(module, named, placement, placed);
     if (placement?.frame === 'mapped' && placed !== undefined) {
       const asks = functionsUnder(module.blocks, named);
-      unsure = placed.unsure((block) => asks.some((one) => within(block, one)));
+      unsure = placed.unsure((block) => asks.some((one) => one.startLine <= block.startLine && block.endLine <= one.endLine));
     }
   } else {
     return undefined;
@@ -150,7 +149,7 @@ export async function coveringAt(
       flagged: () => overwrittenOn(inPlace, line(held), inHeld) !== undefined,
     })),
     unplaced,
-    ...unsureLines(file, unsure),
+    ...unsureLines(placed, unsure),
   };
   const found = coveringTests(asking, target, graph);
   const kept = near.whole ? found : found.filter(near.keep);
@@ -260,8 +259,8 @@ interface ReadLines {
 }
 
 /** The lines whose run is not known, as {@link AskedLines} holds them; nothing when there are none. */
-function unsureLines(file: string, lines: readonly number[]): Pick<AskedLines, 'unsure'> {
-  return lines.length === 0 ? {} : { unsure: { lines: runsOfLines(lines), why: whyUnplaced(file) } };
+function unsureLines(placed: PlacedRecord | undefined, lines: readonly number[]): Pick<AskedLines, 'unsure'> {
+  return lines.length === 0 ? {} : { unsure: { lines: runsOfLines(lines), why: placed!.why! } };
 }
 
 /**
@@ -410,4 +409,9 @@ function recordedLoaders(from: string, module: ExecutionModule): Pick<CoveringOp
 /** The file graph of the checkout, which names who imports what and who mocked it. */
 export function fileGraph(root: string): Promise<Relations> {
   return relationsFor(root, ['.'], [], []);
+}
+
+/** Each line of a run, ascending. */
+export function linesIn({ startLine, endLine }: HeldLines): number[] {
+  return Array.from({ length: Math.max(endLine - startLine + 1, 0) }, (_, at) => startLine + at);
 }

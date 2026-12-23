@@ -103,3 +103,9 @@ which then says which question would have seen the test.
    chose between them. The work was split by command; the split had to follow
    the shared function. The `alignment` reviewer asks it of every diff that
    deletes a state. #3075.
+22. **When a rule can answer "not known", does its owner hand over the reason
+   with the answer?** The placement of recorded regions returned the lines it was
+   unsure of and nothing else, so `covering` in TypeScript and `ask uses` in Rust
+   each wrote the sentence that says why. The rule had been moved to one place
+   and its answer had not. The `alignment` reviewer asks it of every diff that
+   gives an answer a second reader. #3075.

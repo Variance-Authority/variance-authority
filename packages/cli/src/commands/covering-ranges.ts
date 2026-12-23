@@ -8,10 +8,9 @@
 
 import { stateOf, coveringTestsInFile, type CoveringOptions, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
 import type { Placement } from '@variance-authority/sense/change';
-import { runsOfLines } from './covering-at.js';
+import { linesIn, runsOfLines } from './covering-at.js';
 import type { CoveringRange } from './covering-frame.js';
 import { placedRecord } from './covering-placed.js';
-import { linesIn, whyUnplaced } from './covering-unplaced.js';
 import type { Covering } from './covering.js';
 
 /** The ranges of a file, and the lines of a region the held text does not place, which are in none of them. */
@@ -38,7 +37,7 @@ export function placedRanges(
     return { ranges: recorded.map(stated) };
   }
 
-  const { regions, unsure, within, reading } = placedRecord(module, placement);
+  const { regions, unsure, why, within, reading } = placedRecord(module, placement);
   const folded = coveringTestsInFile(within(index), file, reading(options));
 
   const edited = new Set(placement.unplacedLines?.());
@@ -67,7 +66,7 @@ export function placedRanges(
     ranges,
     unknown: {
       lines: runsOfLines(unknown),
-      why: whyUnplaced(file),
+      why: why!,
     },
   };
 }

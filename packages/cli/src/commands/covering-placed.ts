@@ -15,6 +15,8 @@ export interface PlacedRecord {
   readonly regions: PlacedRegions['regions'];
   /** The held lines not known to be any region's now, ascending: of every region, or of those `asked`. */
   readonly unsure: (asked?: (block: ExecutionBlock) => boolean) => readonly number[];
+  /** Why the run of an unsure line is not known, as the placement says it. */
+  readonly why: PlacedRegions['why'];
   /** The recorded file with its regions there; one with no known lines is not in it. */
   readonly module: ExecutionModule;
   /** `index` with the file read as {@link PlacedRecord.module}. */
@@ -30,7 +32,7 @@ interface PlacedBlock extends ExecutionBlock {
 
 /** `recorded` placed by `placement`. */
 export function placedRecord(recorded: ExecutionModule, placement: Placement): PlacedRecord {
-  const { regions, unsure } = placeRegions(recorded, placement);
+  const { regions, unsure, why } = placeRegions(recorded, placement);
   // The index before `--where` holds the same regions in the same order, with more cases in each, so a region is found by
   // its place there: two callbacks on one line share a kind, a name and lines.
   const stood = (block: ExecutionBlock, at: number): readonly PlacedBlock[] => {
@@ -41,6 +43,7 @@ export function placedRecord(recorded: ExecutionModule, placement: Placement): P
   return {
     regions,
     unsure: (asked = () => true) => [...new Set([...unsure].flatMap(([block, held]) => (asked(block) ? held : [])))].sort((left, right) => left - right),
+    why,
     module: placed(recorded),
     within: (index) => ({ ...index, modules: index.modules.map((each) => (each.file === recorded.file ? placed(each) : each)) }),
     reading: (options) => {

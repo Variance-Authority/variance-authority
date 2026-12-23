@@ -16,6 +16,8 @@ export interface PlacedRegions {
   readonly regions: ReadonlyMap<ExecutionBlock, PlacedRegion>;
   /** By region, the held lines where it stood that are not known to be any region's now. */
   readonly unsure: ReadonlyMap<ExecutionBlock, readonly number[]>;
+  /** Why the run of a line of `unsure`, or of a region without lines, is not known. Absent when no edit was read, so there is neither. */
+  readonly why?: string;
 }
 
 /**
@@ -41,5 +43,6 @@ export function placeRegions(
   return {
     regions: new Map(found.regions.map(({ at, lines, moved }) => [module.blocks[at]!, { ...(lines === undefined ? {} : { lines }), moved }])),
     unsure: new Map(found.unsure.map(({ at, lines }) => [module.blocks[at]!, lines])),
+    why: found.why,
   };
 }

@@ -20,7 +20,6 @@ import {
 import { placeRegions, ranOver, readsTheSnapshot, type Placement } from '@variance-authority/sense/change';
 import type { RunsRead } from './record-runs.js';
 import { evidenceOf, kindsAt, type Evidence, type HeldRegion, type Region } from './covering-ran-evidence.js';
-import { whyUnplaced } from './covering-unplaced.js';
 import { standsOf, unitsOf, verdictOf, type Bases, type Judged, type Unit } from './covering-ran-stands.js';
 import { listedIn } from './covering-where.js';
 import type { CoveringTarget } from './covering.js';
@@ -397,13 +396,13 @@ function regionOf(answer: RanNamed, question: RanQuestion): Region {
   if (placement.frame === 'stale') return { unknown: `the record's lines of ${answer.file!} are not placed in its text as it is now` };
   // `covering` answers a function only of a module the record holds a block of it in.
   const module = question.index!.modules.find((candidate) => candidate.file === answer.file)!;
-  const placed = placeRegions(module, placement).regions;
+  const { regions, why } = placeRegions(module, placement);
   const held: HeldRegion[] = [];
   for (const block of functionsUnder(module.blocks, target.function)) {
-    const now = placed.get(block);
+    const now = regions.get(block);
     if (now === undefined) continue;
     // One function of the name with no known lines leaves the name unknown: those placed do not answer for it.
-    if (now.lines === undefined) return { unknown: whyUnplaced(answer.file!, target.function) };
+    if (now.lines === undefined) return { unknown: why! };
     held.push({ ...now.lines, kind: block.kind });
   }
   return { held };

@@ -22,6 +22,8 @@ pub(crate) struct PlacedRegions {
     pub(crate) regions: Vec<Option<Stands>>,
     /// By region, the held lines where it stood that are not known to be any region's now.
     pub(crate) unsure: Vec<(usize, Vec<i64>)>,
+    /// Why the run of a line of `unsure`, or of a region without lines, is not known, as every answer says it.
+    pub(crate) why: String,
 }
 
 /// Where each of `rows`, recorded from the text `edit` starts at, stands in
@@ -35,12 +37,13 @@ pub(crate) struct PlacedRegions {
 /// that has no lines has none either: a loop's text does not say whose it is, and
 /// a new function can hold the same.
 pub(crate) fn placed_regions(file: &str, rows: &[Row], held: &str, edit: &LineMap) -> PlacedRegions {
+    let why = format!("the record does not say which code of {file} as it is now is the recorded one");
     let mut regions: Vec<Option<Stands>> = rows
         .iter()
         .map(|row| edit.place(row.start, row.end).map(|(start, end, moved)| Stands { lines: Some((start, end)), moved }))
         .collect();
     if edit.is_unchanged() {
-        return PlacedRegions { regions, unsure: Vec::new() };
+        return PlacedRegions { regions, unsure: Vec::new(), why };
     }
     let cut = crate::instrument::cut_of(held, file, false);
     let found = cut.as_ref().map(|cut| {
@@ -82,7 +85,7 @@ pub(crate) fn placed_regions(file: &str, rows: &[Row], held: &str, edit: &LineMa
     }
     within_placed(rows, &mut regions);
     let unsure = unsure_in(rows, &regions, edit);
-    PlacedRegions { regions, unsure }
+    PlacedRegions { regions, unsure, why }
 }
 
 /// The regions of a cut on the lines of `text`, as `coverageBlock` in `coverage-rows.ts` has them.

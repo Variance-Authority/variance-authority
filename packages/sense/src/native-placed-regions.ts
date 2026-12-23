@@ -17,6 +17,7 @@ export interface NativePairedRows {
 export interface NativeStandingRegions {
   readonly regions: readonly { readonly at: number; readonly lines?: HeldLines; readonly moved: boolean }[];
   readonly unsure: readonly { readonly at: number; readonly lines: readonly number[] }[];
+  readonly why: string;
 }
 
 /** The addon's placement of recorded regions. */

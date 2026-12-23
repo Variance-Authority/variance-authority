@@ -88,6 +88,8 @@ export interface GrowAsk {
    * it. A function row whose address the text read holds no entry for was not read either, and is named so.
    */
   readonly effects?: ReadonlyMap<string, readonly RegionEffects[] | { readonly unread: string }>;
+  /** What a comment leaves out of the asked files (`leftOutIn`), in the lines of the text {@link GrowAsk.effects} reads: a region on such lines alone is no row. */
+  readonly leftOut?: readonly { readonly file: string; readonly lines: readonly (readonly [number, number])[] }[];
 }
 
 /** What one function does that no test sees from outside it, by the address the case index carries it by. */
@@ -256,7 +258,10 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
   // read with its own name, which its branches and loops carry and a nested function does not, so nothing folds
   // across a function. A module is the file's top level, never around a function.
   const into = new Map<Row, Row[]>();
-  const kept = [...groupBy(all.filter((row) => row.unplaced !== true), (row) => row.file).values()].flatMap((inFile) => [
+  // A file disabled whole still has its module's region, which selection reads; one disabled since the run has its functions' too.
+  const disabled = ({ file, region }: Row): boolean => (ask.leftOut ?? []).some((left) =>
+    left.file === file && left.lines.some(([first, last]) => first <= region.startLine && region.endLine <= last));
+  const kept = [...groupBy(all.filter((row) => row.unplaced !== true && !disabled(row)), (row) => row.file).values()].flatMap((inFile) => [
     ...inFile.filter((row) => row.region.kind === 'module'),
     ...outermostOf(
       inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: [row.kind!, row.reach!, row.region.name, ...(row.kind === 'to-read' ? [] : unsettledOf(row))].join('\0') })),

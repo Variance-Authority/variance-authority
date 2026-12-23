@@ -94,7 +94,7 @@ describe('a covering answer says when the test files it names last ran, and over
     await writeFile(join(at, 'src/pay.ts'), 'export const a = {\n  pay() {\n    return 1;\n  },\n};\nexport const b = {\n  pay() {\n    return 2;\n  },\n};\n');
     const { text, json } = await ask(at, '--file', 'src/pay.ts', '--function', 'pay');
 
-    const why = 'the record does not say which pay of src/pay.ts as it is now is the recorded one';
+    const why = 'the record does not say which code of src/pay.ts as it is now is the recorded one';
 
     expect(json).toMatchObject({ frame: 'mapped', ran: { stands: [{ text: 'other', region: { unknown: why } }] } });
     expect(text).toContain(`; whether \`pay\` differs is not known: ${why}`);
@@ -115,7 +115,7 @@ describe('a covering answer says when the test files it names last ran, and over
     const { text, json } = await ask(at, '--file', 'src/pay.ts', '--function', 'pay');
 
     expect(text).not.toContain('`pay` is the same in both');
-    expect(json).toMatchObject({ frame: 'mapped', ran: { stands: [{ text: 'other', region: { unknown: 'the record does not say which pay of src/pay.ts as it is now is the recorded one' } }] } });
+    expect(json).toMatchObject({ frame: 'mapped', ran: { stands: [{ text: 'other', region: { unknown: 'the record does not say which code of src/pay.ts as it is now is the recorded one' } }] } });
   });
 
   it('says whether the asked function differs is not known when the record does not say which text its lines are numbered in', async () => {

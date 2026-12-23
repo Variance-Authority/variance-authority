@@ -77,6 +77,8 @@ pub struct UnsureRegion {
 pub struct StandingRegions {
     pub regions: Vec<StandingRegion>,
     pub unsure: Vec<UnsureRegion>,
+    /// Why the run of a line of `unsure`, or of a region without lines, is not known.
+    pub why: String,
 }
 
 /// Where each of `regions`, recorded of `file`, stands in `held`, the text the edit `hunks` ends at.
@@ -92,5 +94,6 @@ pub fn place_recorded_regions(file: String, regions: Vec<RegionRow>, held: Strin
             })
             .collect(),
         unsure: found.unsure.into_iter().map(|(at, lines)| UnsureRegion { at: at as u32, lines }).collect(),
+        why: found.why,
     }
 }

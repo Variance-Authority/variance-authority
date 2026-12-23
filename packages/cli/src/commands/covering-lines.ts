@@ -14,9 +14,8 @@
  * in two, and never beside a case the answer names as having run it.
  */
 
-import { runsOfLines } from './covering-at.js';
+import { linesIn, runsOfLines } from './covering-at.js';
 import type { HoldsLine } from './covering-ran.js';
-import { linesIn } from './covering-unplaced.js';
 import type { Covering } from './covering.js';
 
 /** The lines a question asks, as the case index reads them, before the texts the cases ran over are read. */
