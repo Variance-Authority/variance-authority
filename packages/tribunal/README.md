@@ -5,7 +5,7 @@
 **Tribunal is a review app for visual changes that you host yourself.** After a
 test run, a person on your team approves or rejects each screen that changed. The
 approved images are kept as baselines, and with
-[one setting](https://variance-authority.dev/docs/tribunal-reference#run-it-on-your-own-machine)
+[one setting](https://variance-authority.dev/docs/tribunal-reference#compare-with-the-approved-images)
 the next run compares with them.
 
 <p align="center">
@@ -19,20 +19,24 @@ does that and sends the result here, so set it up first. It takes screens from
 
 ## Get started
 
-Try it on your own machine, with Node 22.15 or newer and no account:
+1. Have a suite that [`variance run`](https://variance-authority.dev/start)
+   already works in. Tribunal shows what it finds.
+2. Start Tribunal on your own machine, with Node 22.15 or newer and no account:
 
-```bash
-npm install @variance-authority/tribunal
-export VARIANCE_TRIBUNAL_INGEST_TOKEN="$(openssl rand -hex 32)"
-echo "$VARIANCE_TRIBUNAL_INGEST_TOKEN"
-VARIANCE_TRIBUNAL_PROJECT=shop npx variance-authority-tribunal
-```
+   ```bash
+   npm install @variance-authority/tribunal
+   export VARIANCE_TRIBUNAL_INGEST_TOKEN="$(openssl rand -hex 32)"
+   echo "$VARIANCE_TRIBUNAL_INGEST_TOKEN"
+   VARIANCE_TRIBUNAL_PROJECT=shop npx variance-authority-tribunal
+   ```
 
-`shop` is a name you choose for the project. The token is a secret your test
-runs use to send results: keep the printed value. Open `http://127.0.0.1:7789`.
-It is empty until a run arrives, so leave it running and, in a second terminal,
-[connect your suite](https://variance-authority.dev/docs/tribunal-reference#run-it-on-your-own-machine)
-with the same name and token.
+   `shop` is a name you choose for the project. The token is a secret your test
+   runs use to send results: keep the printed value.
+3. Leave it running. In a second terminal,
+   [connect your suite](https://variance-authority.dev/docs/tribunal-reference#connect-your-suite) with the same name and token, run
+   it and push the result.
+4. Open `http://127.0.0.1:7789`. The run is there, with each changed screen
+   waiting for your decision.
 
 ## Review a change
 
@@ -42,16 +46,6 @@ with the same name and token.
 | See it on the screen | Changed regions are outlined on the image. Compare with wipe, blend, blink, side by side or difference |
 | Ask whether it is new | See how often this screen flickers, how often the component behind the change has changed before, and whether an earlier build rejected the same image |
 | [Raise a concern](https://variance-authority.dev/docs/tribunal-reference#notes) | Mark a screen that looks suspicious without deciding yet. The concern stays with it until somebody resolves it |
-
-## Look things up
-
-| Page | What it shows |
-| --- | --- |
-| [Catalog](https://variance-authority.dev/docs/tribunal-reference#the-catalog) | Every screen in the project with its latest kept picture, changed or not |
-| [Compare](https://variance-authority.dev/docs/tribunal-reference#comparing-two-pictures) | Any two kept pictures of a screen, from different builds or screen widths |
-| [Changelog](https://variance-authority.dev/docs/tribunal-reference#the-changelog) | What was approved, by whom, with approvals that look the same grouped as one entry |
-| [Notes](https://variance-authority.dev/docs/tribunal-reference#notes) | Every note and concern, searchable |
-| [Map](https://variance-authority.dev/docs/tribunal-reference#the-map) | Which of your packages depend on which, once CI publishes them |
 
 ## Choose where it runs
 
@@ -65,6 +59,16 @@ with the same name and token.
 One deployment serves one project. GitHub Actions can send runs
 [without a stored secret](https://variance-authority.dev/docs/tribunal-reference#deploy-it-on-cloudflare);
 any other CI uses a token.
+
+## Look things up
+
+| Page | What it shows |
+| --- | --- |
+| [Catalog](https://variance-authority.dev/docs/tribunal-reference#the-catalog) | Every screen in the project with its latest kept picture, changed or not |
+| [Compare](https://variance-authority.dev/docs/tribunal-reference#comparing-two-pictures) | Any two kept pictures of a screen, from different builds or screen widths |
+| [Changelog](https://variance-authority.dev/docs/tribunal-reference#the-changelog) | What was approved, by whom, with approvals that look the same grouped as one entry |
+| [Notes](https://variance-authority.dev/docs/tribunal-reference#notes) | Every note and concern, searchable |
+| [Map](https://variance-authority.dev/docs/tribunal-reference#the-map) | Which of your packages depend on which, once CI publishes them |
 
 ## What you can rely on
 

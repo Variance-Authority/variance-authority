@@ -160,7 +160,7 @@ can never lead the next `accept` to overwrite the only approved copy. Run
 [`@variance-authority/remote/store`](https://variance-authority.dev/reference/packages/remote)
 behind infrastructure you operate, or point the endpoint at the compatible
 baseline API of
-[`@variance-authority/tribunal`](https://variance-authority.dev/reference/packages/tribunal).
+[`@variance-authority/tribunal`](tribunal-reference.md#the-http-api).
 
 ## Level 4 — tribunal: review outside the CI log
 
@@ -181,7 +181,7 @@ other:
   builds, with every step somebody took on it. A remark that asks for nothing is
   the same record, saved as *noted*.
 
-A retention sweep, run when you call it, removes builds older than 30 days by
+A retention sweep, nightly on Cloudflare and on request elsewhere, removes builds older than 30 days by
 default and keeps baselines, decisions and concerns. A deployment uses a
 database and object storage, and declares who it recognizes:
 

@@ -10,8 +10,8 @@ what each page shows and how long records are kept.
 Start with an existing [CLI project](start-cli.md)
 on a named Git branch. This example uses `shop`, a writable directory and
 Node 22.15 or later. Open two terminals on the same computer. In both,
-use your secret manager to set `VARIANCE_TRIBUNAL_INGEST_TOKEN` to the
-same random value of at least 16 characters.
+set `VARIANCE_TRIBUNAL_INGEST_TOKEN` to the same random value of at least 16
+characters: one `openssl rand -hex 32` prints, or one from your secret manager.
 
 In the first terminal, start the service and leave it running.
 
@@ -23,11 +23,13 @@ VARIANCE_TRIBUNAL_PROJECT=shop npm exec -- variance-authority-tribunal
 ```
 variance-authority tribunal listening on http://127.0.0.1:7789
   project:  shop
-  database: /home/you/variance-tribunal.db (schema version 22)
+  database: /home/you/variance-tribunal.db (schema version 25)
   objects:  /home/you/variance-tribunal-objects
   review:   served at http://127.0.0.1:7789 to loopback
   ingest:   token
 ```
+
+### Connect your suite
 
 Open `http://127.0.0.1:7789` and check the project printed at startup.
 In the second terminal, add `review` to the suite's `variance.config.json`.
@@ -60,6 +62,8 @@ npm exec -- variance push --branch "$(git branch --show-current)"
 Reload the review page and check the branch, build and subject ids.
 [Approval](#review-invariants) promotes the uploaded candidate in the
 service. It leaves a directory of local baselines unchanged.
+
+### Compare with the approved images
 
 To compare against the service's approved images on the next run, keep
 `review` and use this baseline configuration in the same project.
@@ -393,7 +397,7 @@ write across origins on purpose. Only `GET /auth/me` and the sign-in answer a ca
 |---|---|---|
 | `GET /auth/me` | none needed | `{"capability":"review","name":"…","signIn":"…"}`: who this request is, and where a person signs in. Each key is absent when it has no value |
 | `GET /auth/github/login[?return]`, `GET /auth/github/callback` | none needed | the sign-in, with `github` declared. `return` is a path on this deployment to come back to |
-| `GET /version` | any | `{"service":"variance-authority-tribunal","api":11,"schema":23}` |
+| `GET /version` | any | `{"service":"variance-authority-tribunal","api":11,"schema":25}` |
 | `POST /baseline/find` | ingest | the approved image for a key, bytes and all |
 | `POST /baseline/describe` | ingest | the same lookup without moving the image |
 | `POST /baseline/put` | ingest, from `GITHUB_ACTIONS_BASELINE_REF` under `github-actions` | store an approved image |
@@ -1110,6 +1114,10 @@ token values, decisions and concerns all have `UPDATE` and `DELETE` triggers, so
 rows, their coverage rows, and every image they kept. A subject no kept build and
 no baseline has leaves the catalog. The call **reports counts** for
 everything it removed — `builds`, `subjects`, `objects`.
+
+A build that still has a changed or new subject nobody decided is kept past the
+window and counted as `held`. A build with `ephemeral` retention is not held: both
+its images came from one run, so there is nothing to approve.
 
 What it does not remove: **promoted baselines** (what the next run compares
 against), **decisions**, **concerns**, and the **changelog**. The fourth count,
