@@ -1,4 +1,4 @@
-import { SHARE_TIMEOUT_MS, statusMiss, thrownMiss, type ShareMiss } from '@variance-authority/core/share';
+import type { ShareMiss } from '@variance-authority/core/share';
 import { OperatorError } from './exit.js';
 
 /**
@@ -58,6 +58,8 @@ export function githubActionsToken(
       );
     }
 
+    // Loaded here because every command reads the config rules, and those import this file.
+    const { SHARE_TIMEOUT_MS, statusMiss, thrownMiss } = await import('@variance-authority/core/share');
     const url = new URL(address);
     url.searchParams.set('audience', audience);
     const asked = `\`${field}\`: asking the runner for a token`;
