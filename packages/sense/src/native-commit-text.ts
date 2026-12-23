@@ -37,6 +37,8 @@ export interface NativeCommitTexts {
   commitAbsent?(root: string, commit: string): string | null;
   /** The text the recording at `snapshot` was cut from for each of `files`, and the hunks from it to `held[at]`; throws git's reason when it refused the commit and no landing kept the text. */
   recordedDiffs?(root: string, snapshot: string, files: string[], held: string[]): NativeRecordedDiffs;
+  /** Which text a file's rows, naming `digests`, were cut from, `committed` the digest of the recorded commit's: `committed`, `kept` for the one a landing kept under the digest they share, or `unknown` when they name several. */
+  recordedTextFrom?(digests: string[], committed?: string): string;
   /** The text `digest` names, as a landing kept it in the first of `layers` that holds it; `null` when none does. */
   keptText?(layers: string[], digest: string): string | null;
   /** Every digest `layers` keep a text for, no text read. */

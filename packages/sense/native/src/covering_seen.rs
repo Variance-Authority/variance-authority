@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use super::reading::{Body, Case, View};
 use super::Target;
 use crate::coverage_rows::CoverageRows;
-use crate::journey_columns::FileFrame;
 use crate::journey_journal::{FINISHED, STOPPED};
 use crate::journey_read::{Journey, Region};
 use crate::record_layout::LAYOUT;
@@ -151,68 +150,6 @@ impl Loaders {
             regions.insert((kind.clone(), start, end), files(tests)?);
         }
         Ok(Self { whole: files(rows.loaders_over(range)?)?, regions })
-    }
-}
-
-/// The texts a record instrumented, by digest, and the recipe that cut them.
-pub(crate) struct Texts {
-    recipe: String,
-    of: HashMap<String, BTreeSet<String>>,
-}
-
-impl Texts {
-    /// Whether the text was cut by a recipe this reading follows.
-    pub(crate) fn follows(&self) -> bool {
-        use variance_sense_instrument::Mode;
-        [Mode::Presence.instrumentation(), Mode::Entries.instrumentation(), "sense:instrument/loads-v1"].contains(&self.recipe.as_str())
-    }
-
-    /// None for a record that keeps its cases alone, which has no digest to compare.
-    pub(crate) fn read(record: &mut FileFrame) -> Result<Option<Self>, String> {
-        let mut columns = record.selected(&[
-            "strings.blob",
-            "strings.off",
-            "snapshot.instrumentation",
-            "modules.path",
-            "modules.source",
-            "modules.instrumented",
-        ])?;
-        if columns.is_empty() {
-            return Ok(None);
-        }
-        let recipe = columns.take_words("snapshot.instrumentation")?;
-        let paths = columns.take_words("modules.path")?;
-        let sources = columns.take_words("modules.source")?;
-        let instrumented = columns.take_bytes("modules.instrumented")?;
-        let offsets = columns.take_words("strings.off")?;
-        let strings = std::str::from_utf8(columns.held("strings.blob")?).map_err(|why| why.to_string())?;
-        let word = |id: u32| {
-            let bound = |at: usize| offsets.get(at).map(|&at| at as usize);
-            let held = bound(id as usize).zip(bound(id as usize + 1)).and_then(|(start, end)| strings.get(start..end));
-            held.ok_or_else(|| format!("coverage string id {id} is out of bounds"))
-        };
-        let [recipe] = recipe.as_slice() else { return Err("the record names no one instrumentation".to_owned()) };
-        if sources.len() != paths.len() || instrumented.len() != paths.len() {
-            return Err("coverage module columns disagree".to_owned());
-        }
-        let mut of: HashMap<String, BTreeSet<String>> = HashMap::new();
-        for ((path, source), cut) in paths.into_iter().zip(sources).zip(instrumented) {
-            if cut == 1 {
-                of.entry(word(path)?.to_owned()).or_default().insert(word(source)?.to_owned());
-            }
-        }
-        Ok(Some(Self { recipe: word(*recipe)?.to_owned(), of }))
-    }
-
-    /// The digest of the one text `file` was cut from. None when it was not instrumented, or was cut from several.
-    pub(crate) fn only(&self, file: &str) -> Option<&str> {
-        let mut held = self.of.get(file)?.iter();
-        held.next().filter(|_| held.next().is_none()).map(String::as_str)
-    }
-
-    /// Whether `file` was cut from the text `digest` names, and from no other. None when it was not instrumented.
-    pub(crate) fn holds(&self, file: &str, digest: &str) -> Option<bool> {
-        self.of.get(file).map(|held| held.iter().all(|held| held == digest))
     }
 }
 

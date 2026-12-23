@@ -8,13 +8,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
 use crate::coverage_rows::CoverageRows;
-use crate::covering_answer::seen::{seen, Cases, Loaders, Seen, Texts};
+use crate::covering_answer::seen::{seen, Cases, Loaders, Seen};
 use crate::journey_columns::FileFrame;
 use crate::journey_read::Journey;
 use crate::journeys_graph::short;
 use crate::journeys_read::{diff_since, line_then};
 use crate::line_map::LineMap;
-use crate::recorded_text::{Recorded, RecordedTexts};
+use crate::recorded_text::{Recorded, RecordedTexts, Texts};
 use crate::source_query::RuntimeTree;
 
 /// What the recordings hold of one line, weakest claim first: a later one wins across suites.
@@ -95,11 +95,18 @@ impl Recordings {
                     continue;
                 }
             };
-            for (&file, asked) in lines.iter().filter(|(file, _)| holds.contains(*file)) {
-                let text = texts.entry(file).or_insert_with(|| {
+            for &file in &holds {
+                texts.entry(file).or_insert_with(|| {
                     crate::parse_origin::checked_source(&root, file, digest(file)).map_err(|_| format!("{file} is not the text the source index read; run `variance index`"))
                 });
-                let placed = match text { Ok(text) => suite.placed(&root, file, text, asked), Err(why) => Err(why.clone()) };
+            }
+            let read: Vec<_> = holds.iter().filter_map(|&file| Some((file, texts[file].as_deref().ok()?))).collect();
+            let mut placed = suite.placed(&root, &read, lines);
+            for (&file, asked) in lines.iter().filter(|(file, _)| holds.contains(*file)) {
+                let placed = match &texts[file] {
+                    Err(why) => Err(why.clone()),
+                    Ok(_) => placed.remove(file).unwrap_or_else(|| Err(format!("{file} was not placed"))),
+                };
                 let found = placed.and_then(|then| self.found(suite, &cases, file, &then));
                 for &line in asked {
                     let found = match &found {
@@ -157,21 +164,31 @@ impl Suite {
         Loaders::of(self.rows.get_or_init(|| CoverageRows::of_frame(&mut self.frame()?)).as_ref().map_err(Clone::clone)?, file)
     }
 
-    /// Each of `lines` of `file`, whose text is now `text`, beside its number in the text that was recorded.
-    /// A line written since has none.
-    fn placed(&self, root: &str, file: &str, text: &str, lines: &[u32]) -> Result<BTreeMap<u32, u32>, String> {
+    /// Each line `lines` asks of a file of `held`, a file beside its text now, beside its number in the
+    /// text that was recorded. A line written since has none.
+    fn placed<'f>(&self, root: &str, held: &[(&'f str, &str)], lines: &BTreeMap<&str, Vec<u32>>) -> HashMap<&'f str, Result<BTreeMap<u32, u32>, String>> {
+        let every = |why: String| held.iter().map(|&(file, _)| (file, Err(why.clone()))).collect();
         let commit = short(&self.commit);
-        let texts = self.texts()?;
-        if texts.is_some_and(|texts| !texts.follows()) { return Err(format!("the recording at commit {commit} was instrumented in a way this reading does not know")) }
-        let recorded = texts.map(|texts| texts.of(root, file, text)).transpose()?.flatten();
-        let diff = match recorded {
-            // The recording names no text for the file, so the commit it ran at stands for it.
-            None => diff_since(root, &self.commit, file)?,
-            Some(Recorded::Held) => String::new(),
-            Some(Recorded::Found(recorded)) => crate::text_diff::diff_pairs(&[(&recorded, text)])?.concat(),
-            Some(Recorded::Lost) => return Err(format!("the text of {file} that was recorded is not on disk, in commit {commit} or among the texts kept beside the recording")),
+        let framed = match self.texts() {
+            Ok(Some(texts)) if !texts.follows() => return every(format!("the recording at commit {commit} was instrumented in a way this reading does not know")),
+            Ok(Some(texts)) => texts.framed(root, held),
+            // A recording that keeps its cases alone names no text.
+            Ok(None) => Ok(held.iter().map(|_| Ok(None)).collect()),
+            Err(why) => Err(why),
         };
-        let edit = LineMap::from(diff.as_str());
-        Ok(lines.iter().filter_map(|&line| Some((line, line_then(&edit, line)?))).collect())
+        let framed = match framed { Ok(framed) => framed, Err(why) => return every(why) };
+        held.iter().zip(framed).map(|(&(file, _), framed)| {
+            let diff = framed.and_then(|framed| match framed {
+                // The recording names no text for the file, so the commit it ran at stands for it.
+                None => diff_since(root, &self.commit, file),
+                Some((Recorded::Lost, _)) => Err(format!("the text of {file} that was recorded is not on disk, in commit {commit} or among the texts kept beside the recording")),
+                Some((_, diff)) => Ok(diff),
+            });
+            let place = |diff: String| {
+                let edit = LineMap::from(diff.as_str());
+                lines[file].iter().filter_map(|&line| Some((line, line_then(&edit, line)?))).collect()
+            };
+            (file, diff.map(place))
+        }).collect()
     }
 }
