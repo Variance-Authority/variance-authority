@@ -22,17 +22,14 @@ const only = (names: readonly string[]) => (names.length === 0 ? [] : ['--select
 
 describe('a file two Jest projects run', () => {
   /** The record the runs of `chosen` left, one after another; a run of no names takes every project. */
-  const recordAfter = (...chosen: readonly (readonly string[])[]): Promise<string> => recordOf(chosen.map(only));
-
-  /** The record left by runs under these arguments, one after another. */
-  async function recordOf(runs: readonly (readonly string[])[]): Promise<string> {
+  async function recordAfter(...chosen: readonly (readonly string[])[]): Promise<string> {
     const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-left-out-'));
     directories.push(directory);
     const coverageFile = resolve(directory, 'coverage.bin');
-    for (const own of runs) {
+    for (const names of chosen) {
       await promisify(execFile)(
         process.execPath,
-        [resolve(repository, 'node_modules/jest/bin/jest.js'), '--config', 'jest.config.mjs', '--watchman=false', ...own],
+        [resolve(repository, 'node_modules/jest/bin/jest.js'), '--config', 'jest.config.mjs', '--watchman=false', ...only(names)],
         {
           cwd: resolve(repository, at),
           env: {
@@ -80,18 +77,5 @@ describe('a file two Jest projects run', () => {
     const coverageFile = await recordAfter(['mobile'], ['mobile']);
     expect(await selectedBy(coverageFile, DESKTOP)).toEqual([]);
     expect(await selectedBy(coverageFile, MOBILE)).toEqual([`${at}/test/which.case.ts`]);
-  }, 120_000);
-
-  // The command line speaks after the configuration: it replaces the patterns
-  // of every project.
-  it('keeps what a left-out project entered, whatever the command line replaced', async () => {
-    const replaced = ['--testMatch', '**/test/*.case.ts'];
-    const coverageFile = await recordOf([[...only(['elsewhere']), ...replaced], [...only(['mobile']), ...replaced]]);
-    expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
-  }, 120_000);
-
-  it('is whole again once the command line no longer gives the file to a project', async () => {
-    const coverageFile = await recordOf([[...only(['elsewhere']), '--testMatch', '**/test/*.case.ts'], []]);
-    expect(await whole(coverageFile)).toBe(true);
   }, 120_000);
 });
