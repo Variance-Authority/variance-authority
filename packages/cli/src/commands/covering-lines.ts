@@ -16,6 +16,7 @@
 
 import { runsOfLines } from './covering-at.js';
 import type { HoldsLine } from './covering-ran.js';
+import { linesIn } from './covering-unplaced.js';
 import type { Covering } from './covering.js';
 
 /** The lines a question asks, as the case index reads them, before the texts the cases ran over are read. */
@@ -24,6 +25,8 @@ export interface AskedLines {
   readonly placed: readonly PlacedLine[];
   /** In the held text: the asked lines the record has no place for. */
   readonly unplaced: readonly number[];
+  /** In the held text: the lines of a region the record holds and the text does not place, with why. */
+  readonly unsure?: NonNullable<Covering['unknown']>;
   /** Why the file-level evidence for the unplaced lines could not be read. */
   readonly unread?: string;
 }
@@ -48,12 +51,15 @@ export function lineStatus(asked: AskedLines, ranOver?: (held: number) => HoldsL
   const written: number[] = [];
   const unknown: number[] = [];
   const why = new Set<string>();
-  for (const line of asked.placed) if (line.flagged() && !line.called()) overwritten.push(line.held);
+  const unsure = new Set((asked.unsure?.lines ?? []).flatMap(linesIn));
+  for (const line of asked.placed) if (!unsure.has(line.held) && line.flagged() && !line.called()) overwritten.push(line.held);
   for (const held of asked.unplaced) {
     const holds = asked.unread === undefined ? (ranOver?.(held) ?? false) : { unknown: asked.unread };
     if (typeof holds === 'object') why.add(holds.unknown);
     (holds === true ? overwritten : holds === false ? written : unknown).push(held);
   }
+  unknown.push(...unsure);
+  if (asked.unsure !== undefined) why.add(asked.unsure.why);
   const ascending = (lines: number[]) => runsOfLines([...new Set(lines)].sort((left, right) => left - right));
   return {
     ...(written.length === 0 ? {} : { written: ascending(written) }),

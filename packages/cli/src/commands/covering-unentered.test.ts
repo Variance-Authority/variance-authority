@@ -18,7 +18,9 @@ import { formatCovering } from './covering-text.js';
  */
 const MAPPED: Placement = {
   frame: 'mapped',
-  place: (range) => ({ lines: range, moved: false }),
+  place: ({ startLine, endLine }) => ({
+    lines: { startLine: startLine < 3 ? startLine : startLine + 1, endLine: endLine < 3 ? endLine : endLine + 1 }, moved: startLine < 3 && endLine >= 3,
+  }),
   recordedLine: (line) => (line === 3 ? undefined : line < 3 ? line : line - 1),
 };
 
@@ -62,7 +64,7 @@ describe('a run of lines no recorded region holds', () => {
         + 'Whether a case has run line 3 is not known: the record names no commit.\n'
         + 'The recorded lines of src/cart.ts are placed in its text as it is now.\n'
         + 'Where and when the test file that entered it last ran is not known: the record names no commit.\n'
-        + 'Gap (stale) on lines 2-3 of src/cart.ts: which tests run it now. Known: line 3 is of a text the record cannot say a case ran over.\n'
+        + 'Gap (stale) on lines 2-3 of src/cart.ts: which tests run it now. Known: line 3 is of code the record cannot say a case ran.\n'
         + 'Next, Record, 1 test in 1 test file:\n'
         + "  Run with the suite's own runner: a.test.ts\n",
     );

@@ -125,8 +125,9 @@ export interface Covering {
   /**
    * In the asked file or lines: the lines the record has no place for
    * where whether a case ran them is not known, since the record cannot say
-   * which text a case that crossed the file ran over, with why. In the text as
-   * it is now; never a line of `written` or `overwritten`.
+   * which text a case that crossed the file ran over, and the lines of a recorded
+   * region whose place in the text is not known, with why. In the text as it is
+   * now; never a line of `written` or `overwritten`.
    */
   readonly unknown?: { readonly lines: readonly HeldLines[]; readonly why: string };
   /**
@@ -353,7 +354,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   const placement = framed === undefined || 'unheld' in framed ? undefined : framed;
   // Whole-file ranges account for the record. The edit can also hold lines outside it.
   const unplaced = answer.ranges === undefined || request.format === 'refs' ? undefined : placement?.unplacedLines?.();
-  const readLines = lines ?? (unplaced === undefined || unplaced.length === 0 ? undefined : { placed: [], unplaced });
+  const readLines = lines ?? (unplaced === undefined || unplaced.length === 0 ? undefined : { placed: [], unplaced, ...(answer.unknown === undefined ? {} : { unsure: answer.unknown }) });
   // Refs say no freshness, but whether a case ran over the text of a line the record has no place for is read off the same runs.
   const read = request.format === 'refs' && (readLines?.unplaced ?? []).length === 0
     ? {}

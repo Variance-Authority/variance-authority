@@ -1,9 +1,9 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { encodeAsSetExecutionIndex, encodeExecutionIndex } from '@variance-authority/sense/execution';
-import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import { updateSourceIndex } from '@variance-authority/sense/published';
@@ -11,7 +11,7 @@ import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { digestString } from '@variance-authority/core/format';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
-import { hashObject } from './review-fixture.js';
+import { hashObject, keepText } from './review-fixture.js';
 import { scopedCheckouts } from './scoped-checkouts.fixture.js';
 
 /**
@@ -45,13 +45,15 @@ export const UNREAD = (file: string): RegExp => new RegExp(`^git could not give 
  * `src/pay.test.ts` holds a second case, `r`, which enters `pay` or not. With
  * `flagged`, it holds a case `o` that ran `pay` or its branch over a text a run
  * over another text has landed on since, flagged there. With `unentered`, no
- * case but `o` crossed `src/pay.ts`.
+ * case but `o` crossed `src/pay.ts`. With `twin`, a second function named `pay`
+ * stands at those lines, entered by the same cases.
  */
 export function indexOf(
   fee = false,
   refunds?: 'enters' | 'idle',
   flagged?: 'pay' | 'branch',
   unentered = false,
+  twin?: Lines,
 ): { readonly tests: readonly object[]; readonly modules: readonly object[] } {
   const tests = [
     { id: 'p', file: 'src/pay.test.ts', name: 'charges once' },
@@ -67,10 +69,13 @@ export function indexOf(
       blocks: [
         { kind: 'function', name: 'pay', path: 'entry', startLine: 1, endLine: 6, source: true, crossings: [...crossings, ...flag('pay')] },
         { kind: 'branch', name: 'pay', path: 'if#0/then', startLine: 2, endLine: 4, source: true, crossings: flag('branch') },
+        ...(twin === undefined ? [] : [{ kind: 'function', name: 'pay', path: 'entry', ...twin, source: true, crossings }]),
       ],
     }],
   };
 }
+
+interface Lines { readonly startLine: number; readonly endLine: number }
 
 export interface Fixture {
   /** When the record's commit was committed, in ms; three days and an hour ago unless given. */
@@ -95,6 +100,8 @@ export interface Fixture {
   readonly flagged?: 'pay' | 'branch';
   /** No case but the flagged one crossed `src/pay.ts`: it is held there as having run it over a text written over since, and nowhere else. */
   readonly unentered?: true;
+  /** The lines of a second function named `pay` the record holds in `src/pay.ts`. */
+  readonly twin?: Lines;
   /**
    * A second commit, at `committed` ms, that the record names: it writes `pay`
    * to `src/pay.ts` when given, and `src/other.ts` otherwise.
@@ -161,7 +168,10 @@ export function recordFixture(): RecordFixture {
         // The case index's function, at the lines it cut it at: both cuts were made at one text.
         ordinal: 1, kind: 'function' as const, digest: digestString('function src/pay.ts pay'), name: 'pay', path: 'entry',
         startLine: 1, endLine: 6, source: true, testFiles,
-      }],
+      }, ...(options.twin === undefined ? [] : [{
+        ordinal: 2, kind: 'function' as const, digest: digestString('function src/pay.ts pay twin'), name: 'pay', path: 'entry',
+        ...options.twin, source: true, testFiles,
+      }])],
     };
     await writeTestCoverage(file, {
       version: 3,
@@ -180,15 +190,10 @@ export function recordFixture(): RecordFixture {
     }, {
       // The row spelling cannot hold a flagged case; the set spelling can.
       index: (options.flagged === undefined ? encodeExecutionIndex : encodeAsSetExecutionIndex)(
-        indexOf(options.fee === true, options.refunds, options.flagged, options.unentered === true) as Parameters<typeof encodeExecutionIndex>[0],
+        indexOf(options.fee === true, options.refunds, options.flagged, options.unentered === true, options.twin) as Parameters<typeof encodeExecutionIndex>[0],
       ),
     });
-    if (options.kept === true && options.ranOver !== undefined) {
-      // A landing names a kept text by its digest's hex, in the layer's `.texts`.
-      const kept = join(repositoryLayers(at).top, '.texts', digestString(options.ranOver).replace(/^[^:]+:/u, ''));
-      await mkdir(dirname(kept), { recursive: true });
-      await writeFile(kept, options.ranOver);
-    }
+    if (options.kept === true && options.ranOver !== undefined) await keepText(at, options.ranOver);
     const runs = options.runs?.(first, commit);
     if (runs !== undefined) await writeFile(commitRunsFile(file), typeof runs === 'string' ? runs : JSON.stringify(runs));
     return { at, commit, first };

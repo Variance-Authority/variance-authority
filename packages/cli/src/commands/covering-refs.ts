@@ -87,11 +87,12 @@ function bodyOf(answer: Covering, table: Table): readonly string[] {
       : every ? `every test file (${answer.among})` : answer.preconditionOf.join(', ');
     return [`${answer.file} ${answer.held === 'declared' ? 'declared ' : ''}precondition of: ${of}; no recorded line`];
   }
+  const notKnown = answer.unknown === undefined ? '' : `; whether a case ran it not known at ${runsText(answer.unknown.lines)}`;
   if (answer.ranges !== undefined) {
     return [
       `${answer.file} — ${answer.ranges.length} recorded range${answer.ranges.length === 1 ? '' : 's'}${
         answer.frame === 'mapped' ? ', placed in the text as it is now' : ''
-      }`,
+      }${notKnown}`,
       ...answer.ranges.map((range) => rangeLine(range, table)),
     ];
   }
@@ -102,9 +103,7 @@ function bodyOf(answer: Covering, table: Table): readonly string[] {
     answer.fileGrain === undefined ? '' : `; file grain at ${runsText(answer.fileGrain)}`
   }${answer.outside === undefined ? '' : `; outside every region at ${runsText(answer.outside)}`}${
     answer.written === undefined ? '' : `; written since ${runsText(answer.written)}`
-  }${answer.overwritten === undefined ? '' : `; which case ran it not known at ${runsText(answer.overwritten)}`}${
-    answer.unknown === undefined ? '' : `; whether a case ran it not known at ${runsText(answer.unknown.lines)}`
-  }${answer.unrun === undefined ? '' : `; no case ran ${answer.unrun.map((part) => `${runsText([part])} ${part.name === undefined ? part.kind : `${part.kind} ${part.name}`}${part.state === undefined ? '' : ` ${part.state}`}${part.moved === true ? ' edited' : ''}`).join(', ')}`}`];
+  }${answer.overwritten === undefined ? '' : `; which case ran it not known at ${runsText(answer.overwritten)}`}${notKnown}${answer.unrun === undefined ? '' : `; no case ran ${answer.unrun.map((part) => `${runsText([part])} ${part.name === undefined ? part.kind : `${part.kind} ${part.name}`}${part.state === undefined ? '' : ` ${part.state}`}${part.moved === true ? ' edited' : ''}`).join(', ')}`}`];
 }
 
 function rangeLine(range: CoveringRange, table: Table): string {

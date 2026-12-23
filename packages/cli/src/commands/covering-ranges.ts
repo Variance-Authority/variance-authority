@@ -1,0 +1,91 @@
+// compass: variance-authority.reach
+/**
+ * The ranges a `covering` answer about a whole file lists. Each recorded region
+ * is placed in the held text first, by the rule `covering --function` and
+ * `review` place it with (`placeRegions`), and the ranges are folded from the
+ * placed regions, so two forms of one question never name different lines for
+ * one region.
+ */
+
+import { stateOf, coveringTestsInFile, type CoveringOptions, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
+import type { HeldLines, Placement } from '@variance-authority/sense/change';
+import { meetsLeftOut, type LeftOutLines } from '@variance-authority/sense/grow-area';
+import { runsOfLines } from './covering-at.js';
+import type { CoveringRange } from './covering-frame.js';
+import { placedRecord } from './covering-placed.js';
+import { linesIn, unplacedIn, whyUnplaced } from './covering-unplaced.js';
+import type { Covering } from './covering.js';
+
+/** The ranges of a file, and the lines of a region the held text does not place, which are in none of them. */
+export interface PlacedRanges {
+  readonly ranges: readonly CoveringRange[];
+  readonly unknown?: NonNullable<Covering['unknown']>;
+}
+
+/**
+ * Every range of `file` in the held text, with its state; `recorded` is the same
+ * fold at the record's own lines. A line left of a region that is gone, or whose
+ * own lines are not known, is in no range: read as the region around it, it
+ * would take that region's cases for its own.
+ */
+export function placedRanges(
+  index: ExecutionIndex,
+  file: string,
+  options: CoveringOptions,
+  recorded: readonly SourceTestRange[],
+  placement: Placement | undefined,
+  leftOut: LeftOutLines['functions'] = [],
+): PlacedRanges {
+  const unseen = meetsLeftOut(leftOut, recorded);
+  const module = index.modules.find((candidate) => candidate.file === file);
+  if (module === undefined || placement?.frame !== 'mapped') {
+    return { ranges: recorded.map((range, at) => stated(range, unseen[at] === true)) };
+  }
+
+  const { regions, within, reading } = placedRecord(module, placement);
+  const folded = coveringTestsInFile(within(index), file, reading(options));
+
+  const edited = new Set(placement.unplacedLines?.());
+  const hidden = new Set(unplacedIn(module, regions, placement));
+  // A line the edit wrote is said to be written, or run over another text, beside the ranges.
+  const unknown = [...hidden].filter((line) => !edited.has(line));
+  const source = module.blocks.filter((block) => block.source);
+  const [stood, stand] = [holders(source), holders(source.map((block) => regions.get(block)?.lines))];
+  // One written in no region but the module's is none the module is known to have run.
+  const own = holders(source.map((block) => (block.kind === 'module' ? undefined : regions.get(block)?.lines)));
+  for (const line of edited) if (own(line) === '') hidden.add(line);
+  const silent = new Set<number>();
+  for (const [at, range] of recorded.entries()) {
+    const where = placement.place(range);
+    if (where === undefined) continue;
+    if (where.moved) for (const line of linesIn(where.lines)) edited.add(line);
+    if (unseen[at] !== true) continue;
+    // One edit can join this range to code beside it, which the comment does not reach.
+    const same = new Set(linesIn(range).map(stood));
+    for (const line of linesIn(where.lines)) if (same.has(stand(line))) silent.add(line);
+  }
+  const ranges = folded.flatMap((range) => runsOfLines(linesIn(range).filter((line) => !hidden.has(line))).map((lines): CoveringRange => {
+    const held = linesIn(lines);
+    return {
+      ...stated({ ...range, ...lines }, held.some((line) => silent.has(line))),
+      ...(held.some((line) => edited.has(line)) ? { moved: true as const } : {}),
+    };
+  }));
+  return unknown.length === 0 ? { ranges } : {
+    ranges,
+    unknown: {
+      lines: runsOfLines(unknown),
+      why: whyUnplaced(file),
+    },
+  };
+}
+
+/** The source regions of `blocks` holding each line, by position: two lines with one answer stand in the same code. */
+function holders(blocks: readonly (HeldLines | undefined)[]): (line: number) => string {
+  return (line) => blocks.flatMap((block, at) => (block !== undefined && block.startLine <= line && line <= block.endLine ? [at] : [])).join();
+}
+
+function stated(range: SourceTestRange, leftOut: boolean): CoveringRange {
+  const state = stateOf(leftOut ? { ...range, leftOut: true } : range);
+  return state === undefined ? range : { ...range, state };
+}

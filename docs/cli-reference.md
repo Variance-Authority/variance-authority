@@ -471,7 +471,10 @@ variance covering --file src/checkout/total.ts --function applyDiscount --format
 ```
 
 Each test file is named once, with its cases under it. Over a whole file, a
-range walked by the same cases as the one before is folded into one line.
+range walked by the same cases as the one before is folded into one line. In a
+file edited since the run, the ranges stand where `--function` puts each
+function: at its own lines, without those of one written against it. The lines
+of a function the edit renamed are in no range. They are listed as not known, with `--line` too.
 
 `--line 40-60` asks a run of lines, and `--function Cart` a class: every case
 that entered one of its recorded methods. A line whose edit charges the
@@ -798,7 +801,10 @@ line or a function checks your text against the record first, and names the
 
 - `recorded`: your text is the one the record's lines are numbered in.
 - `mapped`: the text changed, and every range was carried to where its lines
-  stand now. A range an edit touched is marked `moved`.
+  stand now. A range an edit touched is marked `moved`. With `--function`, the parts
+  no case ran are named at the function's own lines, never at those of one
+  written against it. Where your text does not say which lines are a part's
+  own, they are listed as not known.
 - `stale`: the text changed, and the text the lines are numbered in could not
   be found. No ranges are printed, because ranges at the wrong numbers would be
   read as real. The answer names the cases that ran code in the file, and says

@@ -152,7 +152,7 @@ function renumberedIn(edit: EditLines, base: ExecutionModule): (row: ExecutionBl
  * ({@link leafOf}). A function with no name is numbered by its turn in the text
  * (`anon#0`), and one written above it takes the number, so that is left out.
  */
-function alike({ kind, name, path }: ExecutionBlock): string {
+export function alike({ kind, name, path }: ExecutionBlock): string {
   return `${kind}\0${name.replace(/#\d+/g, '')}\0${leafOf(path)}`;
 }
 

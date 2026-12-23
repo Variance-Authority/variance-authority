@@ -249,7 +249,7 @@ describe('a recorded file whose only test merely imports it', () => {
 
     expect(gap).toMatchObject({
       question: 'which tests run it now',
-      known: 'line 1 is of a text the record cannot say a case ran over',
+      known: 'line 1 is of code the record cannot say a case ran',
       run: { files: ['test/beta.test.ts'] },
       cost: { files: 1, tests: 1 },
     });
@@ -278,7 +278,7 @@ describe('a recorded file whose only test merely imports it', () => {
     const { gap } = await gapOf(root, '--file', 'src/pad.ts', '--line', '1');
 
     expect(gap).toMatchObject({
-      known: 'line 1 is of a text the record cannot say a case ran over, and which test files selection runs for it could not be read: the file graph does not read here',
+      known: 'line 1 is of code the record cannot say a case ran, and which test files selection runs for it could not be read: the file graph does not read here',
       reason: 'stale',
       remedy: 'record',
       next: [],
