@@ -7,7 +7,7 @@ import { landRun } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexOutput } from './index-command.js';
 import { selectOutput } from './select-command.js';
-import { coverageOf } from './select-evidence.fixture.js';
+import { recordOfRun } from './select-evidence.fixture.js';
 import { diffSince, diffToTree } from './since.js';
 
 // Spied, not replaced: one case edits the tree after select's first diff of it, and every diff stays git's.
@@ -210,7 +210,7 @@ it.todo('a test that passed over an edit before its commit is judged by that tex
  * `loads` names the module a test loads instead of `src/shared.ts`.
  */
 function run(root: string, commit: string, names: readonly string[], loads: Readonly<Record<string, string>> = {}) {
-  return coverageOf(root, commit, names.map((name) => ({
+  return recordOfRun(root, commit, names.map((name) => ({
     test: { file: `test/${name}.test.ts`, complete: true, preconditions: [] },
     entered: { [loads[name] ?? 'src/shared.ts']: [`for${name[0]!.toUpperCase()}${name.slice(1)}`] },
   })));

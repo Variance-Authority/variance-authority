@@ -65,7 +65,7 @@ export interface Ran {
  * What a run at `commit` leaves to land: its tests, and each module they loaded, cut into regions
  * from the text on disk as a runner's seam cuts it. A test that loaded a module entered its root.
  */
-export function coverageOf(root: string, commit: string, ran: readonly Ran[]): Coverage {
+export function recordOfRun(root: string, commit: string, ran: readonly Ran[]): Coverage {
   const files = [...new Set(ran.flatMap(({ entered }) => Object.keys(entered)))].sort(codeUnitOrder);
   return {
     version: 3,

@@ -6,7 +6,7 @@ import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { kept } from '@variance-authority/sense/suites';
 import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
-import { coverageOf } from './select-evidence.fixture.js';
+import { recordOfRun } from './select-evidence.fixture.js';
 import { DEV, kindsOf, written } from './select-tested.fixture.js';
 
 /** The two files a developer edits: one the record measures, and one it cannot. */
@@ -25,7 +25,7 @@ type Piece = keyof typeof FILE;
 /** The test files, by the part each plays, with what each one enters and can fail by. */
 const TESTS = { coder: 'test/coder.test.ts', spare: 'test/spare.test.ts', feeder: 'test/feeder.test.ts', both: 'test/both.test.ts' } as const;
 export type Test = keyof typeof TESTS;
-export const NAMES = Object.keys(TESTS) as Test[];
+const NAMES = Object.keys(TESTS) as Test[];
 const ENTERS: Readonly<Record<Test, Readonly<Record<string, readonly string[]>>>> = {
   coder: { [CODE]: ['price'] },
   spare: { [CODE]: ['spare'] },
@@ -59,7 +59,7 @@ export async function begun(root: string): Promise<void> {
   await written(root, { [DATA]: TEXT.data('second') });
   await git(root, ...DEV, 'commit', '--quiet', '-am', 'theirs');
   await git(root, 'checkout', '--quiet', 'mine');
-  await landed(root, NAMES, NAMES);
+  await finished(root, NAMES);
 }
 
 /** What each step of a developer does to the checkout. */
@@ -83,19 +83,26 @@ export async function selected(root: string): Promise<ReadonlySet<Test>> {
 
 /**
  * Lands a run of `ran` as a runner's seam does. A test is recorded whole where it finished and
- * passed: it fails on a broken text that it rests on, and one outside `finished` was cut short,
+ * passed: it fails on a broken text that it rests on, and one outside `whole` was cut short,
  * or was never started and Vitest names it. One in neither list was never started and is not
  * named, as Jest leaves it, so the record keeps what it held of it.
  */
-export async function landed(root: string, ran: readonly Test[], finished: readonly Test[]): Promise<void> {
+async function landed(root: string, ran: readonly Test[], whole: readonly Test[]): Promise<void> {
   const read = (file: string): string => readFileSync(join(root, file), 'utf8');
   const passed = (test: Test): boolean => !RESTS[test].some((piece) => read(FILE[piece]) === TEXT[piece]('broken'));
-  await landRun(testCoverageFile(root, { suite: 'unit' }), coverageOf(root, await git(root, 'rev-parse', 'HEAD'), ran.map((test) => ({
+  await landRun(testCoverageFile(root, { suite: 'unit' }), recordOfRun(root, await git(root, 'rev-parse', 'HEAD'), ran.map((test) => ({
     test: {
       file: TESTS[test],
-      complete: finished.includes(test) && passed(test),
+      complete: whole.includes(test) && passed(test),
       preconditions: [{ name: TESTS[test], digest: digestString(read(TESTS[test])) }],
     },
     entered: ENTERS[test],
   }))), root);
 }
+
+/** Lands a run that started and finished every test it selected. */
+export const finished = (root: string, ran: Iterable<Test>): Promise<void> => landed(root, [...ran], NAMES);
+
+/** Lands a run stopped part way: it finishes `coder`, leaves `both` unfinished, and does not name `feeder`. */
+export const stopped = (root: string, ran: Iterable<Test>): Promise<void> =>
+  landed(root, [...ran].filter((test) => test !== 'feeder'), ['coder']);

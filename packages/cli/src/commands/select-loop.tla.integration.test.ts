@@ -1,9 +1,9 @@
-import { cp, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { cp, mkdir, realpath, rm } from 'node:fs/promises';
 import { join } from 'node:path';
-import { afterEach, vi } from 'vitest';
+import { vi } from 'vitest';
 import { replaysTogether } from '../../../../tools/tla-replay.js';
-import { begun, did, landed, NAMES, selected, type Step, type Test } from './select-loop.fixture.js';
+import { begun, did, finished, selected, stopped, type Step, type Test } from './select-loop.fixture.js';
+import { scratch } from './select-tested.fixture.js';
 import cases from './__fixtures__/select-loop.cases.json' with { type: 'json' };
 
 // The checkout is a developer's, whose index `select` builds. On a CI machine it refuses to.
@@ -11,13 +11,7 @@ vi.mock('ci-info', () => ({ isCI: false }));
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/SelectionLoop.tla */
 
-const cwd = process.cwd();
-let home = '';
-afterEach(async () => {
-  process.chdir(cwd);
-  vi.unstubAllEnvs();
-  await rm(home, { recursive: true, force: true });
-});
+const scratched = scratch();
 
 /** Every history, by its next step, so that what two of them share is lived once. */
 interface Moment {
@@ -37,9 +31,10 @@ replaysTogether(`selects what the model does after each of ${cases.length} histo
     moment.asked = at;
   }
 
-  home = await realpath(await mkdtemp(join(tmpdir(), 'selection-loop-')));
+  const home = await realpath(scratched());
   const now = join(home, 'now');
   const root = join(now, 'checkout');
+  // The record is part of the checkout's state, so it is saved and put back with it.
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(now, 'cache'));
   await mkdir(root, { recursive: true });
   process.chdir(root);
@@ -61,9 +56,8 @@ replaysTogether(`selects what the model does after each of ${cases.length} histo
         process.chdir(root);
       }
       const step = JSON.parse(key) as Step;
-      if (step[0] === 'run') await landed(root, [...ran], NAMES);
-      // A stopped run finishes `coder`, leaves `both` unfinished, and does not name `feeder`.
-      else if (step[0] === 'stop') await landed(root, [...ran].filter((test) => test !== 'feeder'), ['coder']);
+      if (step[0] === 'run') await finished(root, ran);
+      else if (step[0] === 'stop') await stopped(root, ran);
       else await did(root, step);
       await live(next, depth + 1);
     }
