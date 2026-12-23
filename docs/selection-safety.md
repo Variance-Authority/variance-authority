@@ -229,6 +229,45 @@ Two settings narrow on purpose, and print a line when they do:
 
 In the JSON answer these files are under `unread`, `declined` and `ignored`.
 
+## A test that starts a Node program runs until you name it
+
+A test can run your code in a process of its own: it starts a command line with
+`spawnSync(process.execPath, [script])`, or a runner over a fixture. The record
+holds what the test's own process ran, so it names nothing the program loaded.
+It does name the program, and the module that started it, when the test ran
+under Vitest, Rstest, Jest, `node:test` or Playwright. Such a test runs on every
+change, and the run says which program keeps it:
+
+```text
+test/cli.test.ts runs because test/helpers/run.ts starts src/bin.ts, a Node process the record did not follow; `/// <depends path="../../src/bin.ts" />` in test/helpers/run.ts lets selection follow it
+```
+
+Put that line in the module it names, or in the test. From then on a change to
+`src/bin.ts`, or to any module it loads, runs the test, and a change outside
+them skips it. No new recording is needed: the line is read from the tree you
+select in.
+
+- **A built program is named by its source.** When the test starts `dist/bin.js`
+  and the [source index](source-index.md) finds the source it was built from,
+  the note and the declaration name that source.
+- **A program with no file in the source** — inline code, an installed runner,
+  a script the test writes — has no name to check. Declare the files it loads.
+  Any one `/// <depends>` that names something other than the test's other
+  programs is taken as your word for all of them, so name each file: a change to
+  one you left out skips the test.
+- **A program that reads a file without importing it**, such as an entry it
+  hands to a bundler, names that file in its own `/// <depends>`.
+- **A test that starts only `git`**, or any other program that is not Node, is
+  skipped as before; what that program reads is
+  [a read the code does not import](#what-no-record-shows).
+
+A test file recorded before its recorder could watch for programs runs once, and
+that run records the answer. pytest, Cargo, the JVM and a journey file cannot
+say what a test started, so a change to such a program selects their tests only
+by the other evidence; one line of the output says so. A suite with
+`"relations": false` reads no declaration, so its tests that start a program run
+on every change.
+
 ## What no record shows
 
 A record shows what ran. A few ways a test can depend on a change leave no
@@ -253,6 +292,11 @@ trace a record or a file graph can read:
 - **A read the code does not import.** A fixture, an environment variable, a
   network response, a file a tool writes and a test reads. Declared, it selects;
   undeclared, it is an unread file and keeps no test.
+- **A Node program started where no test is watched.** A program started by a
+  global setup, by Playwright's `webServer` or a setup project is charged to no
+  test and gets no [note](#a-test-that-starts-a-node-program-runs-until-you-name-it):
+  name what it loads in `before`. A program that another program starts gets
+  none either: name it in the program that starts it.
 - **A change inside a git submodule.** The diff shows a submodule as one
   `Subproject commit` line, so no test that entered a file inside it is
   charged.

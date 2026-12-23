@@ -202,6 +202,12 @@ variance reach --since origin/main              # files a diff reaches over impo
   no time for; a changed file nothing reaches is
   named, with where to declare it: `/// <depends>` or `before`. It is no
   runner's input.
+- **A test that starts a Node program runs on every change** until a
+  `/// <depends path="…" />` names the program, in the module that starts it or
+  in the test. The note `<test> runs because <module> starts <program>` prints
+  the line to add. For a program with no file in the source, name every file it
+  loads: [one you leave out skips the
+  test](https://variance-authority.dev/docs/selection-safety#a-test-that-starts-a-node-program-runs-until-you-name-it).
 - **`reach` needs no recording**, and reads JavaScript, TypeScript, Python,
   Rust, Java, Kotlin and Swift. It does not yet read framework file formats or
   bundler-only aliases: not a Vue or Svelte single-file component, not the files
