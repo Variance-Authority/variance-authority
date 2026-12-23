@@ -115,13 +115,10 @@ fn named(one: &ChangeAsked, mainline: &str, within: Option<&[String]>) -> Change
     }
 }
 
-/// As many bytes of names as go on git's command line; Windows refuses one past 32,767 characters.
-const WITHIN_NAMED: usize = 16_000;
-
 /// The worktree's tracked files that differ from `base`, and its untracked ones, among `within` when given.
 fn on_disk(at: &str, base: &str, within: Option<&[String]>) -> Option<(Vec<String>, Vec<String>)> {
     let mut listing = vec!["--literal-pathspecs", "ls-files", "--others", "--exclude-standard", "--full-name", "-z"];
-    let named = within.filter(|within| within.iter().map(|file| file.len() + 1).sum::<usize>() <= WITHIN_NAMED);
+    let named = within.filter(|within| within.iter().map(|file| file.len() + 1).sum::<usize>() <= crate::git::NAMED_BYTES);
     if let Some(within) = named {
         listing.push("--");
         listing.extend(within.iter().map(String::as_str));

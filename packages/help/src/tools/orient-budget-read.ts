@@ -137,30 +137,29 @@ function neighboursOf(root: string, focused: readonly Focused[], read: Read): re
       if (was === undefined || was.call.cases < call.cases) found.set(key, { call, side, commit });
     }
   }
-  const changed = new Map<string, string | undefined>();
-  const changedSince = (commit: string | undefined, file: string): string | undefined => {
-    const key = `${commit ?? ''} ${file}`;
-    if (!changed.has(key)) changed.set(key, whyMoved(root, commit, file));
-    return changed.get(key);
-  };
+  const files = new Map<string | undefined, Set<string>>();
+  for (const { call, commit } of found.values()) files.set(commit, (files.get(commit) ?? new Set()).add(call.file!));
+  const moved = new Map([...files].map(([commit, asked]) => [commit, whyMoved(root, commit, [...asked])]));
   return [...found.values()]
     .sort((a, b) => b.call.cases - a.call.cases)
     .flatMap(({ call, side, commit }) => {
       const file = call.file!;
       const line = call.line!;
       const end = call.end!;
-      const moved = changedSince(commit, file);
+      const why = moved.get(commit)!.get(file);
       const role = `${side} ${call.name ?? ''}, ${side === 'caller' ? 'calling it' : 'called'} in ${call.cases} ${call.cases === 1 ? 'case' : 'cases'}`;
-      return [moved === undefined ? read(file, line, end, role) : { file, line, end, role, unread: moved }];
+      return [why === undefined ? read(file, line, end, role) : { file, line, end, role, unread: why }];
     });
 }
 
-/** Why a file's recorded lines are not its lines in the checkout, or nothing when they are. */
-function whyMoved(root: string, commit: string | undefined, file: string): string | undefined {
-  if (commit === undefined) return 'the recording names no commit, so its lines may not be the checkout\'s';
-  const then = linesThen(root, commit, file, []);
-  if (then.unplaced != null) return `its recorded lines are not placed in the checkout: ${then.unplaced}`;
-  return then.changed ? `changed since the recording at ${commit.slice(0, 9)}, so its recorded lines may have moved` : undefined;
+/** Why each file's recorded lines are not its lines in the checkout, or nothing for one whose lines are. */
+function whyMoved(root: string, commit: string | undefined, files: readonly string[]): ReadonlyMap<string, string | undefined> {
+  if (commit === undefined) return new Map(files.map((file) => [file, 'the recording names no commit, so its lines may not be the checkout\'s']));
+  const said = linesThen(root, commit, files.map((file) => ({ file, lines: [] }))).map((then) => {
+    if (then.unplaced != null) return `its recorded lines are not placed in the checkout: ${then.unplaced}`;
+    return then.changed ? `changed since the recording at ${commit.slice(0, 9)}, so its recorded lines may have moved` : undefined;
+  });
+  return new Map(files.map((file, at) => [file, said[at]]));
 }
 
 /** The case with the smallest recorded journey through the line's function, among those that entered the block holding it. */
@@ -175,7 +174,7 @@ function caseOf(root: string, ask: AskedLine, focused: readonly Focused[], read:
     }
   }
   if (best === undefined) return { note: 'no recorded case entered the block holding the line' };
-  const moved = whyMoved(root, best.commit, best.file);
+  const moved = whyMoved(root, best.commit, [best.file]).get(best.file);
   if (moved !== undefined) return { note: `case \`${best.name}\` in ${best.file} ran the line, and its body is not packed, as the one in the checkout may not be the one that ran: ${moved}` };
   const body = caseBody(root, best.file, best.name);
   const role = `case \`${best.name}\`, which ran the line`;

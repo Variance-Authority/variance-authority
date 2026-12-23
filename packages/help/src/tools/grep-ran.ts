@@ -58,17 +58,22 @@ export function grepRan(root: string, query: string, file: string, name: string 
   if (holding.length === 0) throw new Error(refused.join('\n'));
   const answered = holding.map(({ suite, ran, commit }) => {
     const modules = new Map(ran.modules.map((module) => [module.file, module]));
-    const files = [...modules.keys()].sort(codeUnitOrder);
-    const { hits, errors } = ripgrep(root, query, files);
+    const { hits, errors } = ripgrep(root, query, [...modules.keys()].sort(codeUnitOrder));
+    const byName = new Map<string, Hit[]>();
+    for (const hit of hits) {
+      const held = byName.get(hit.file);
+      if (held === undefined) byName.set(hit.file, [hit]);
+      else held.push(hit);
+    }
+    const matched = [...byName].sort(([a], [b]) => codeUnitOrder(a, b));
+    const stood = commit === undefined ? [] : linesThen(root, commit, matched.map(([file, inFile]) => ({ file, lines: inFile.map((hit) => hit.line) })));
     const taken: Hit[] = [];
     const passed: { hit: Hit; by: RanRegion; partly: boolean }[] = [];
     const unknown: { hit: Hit; unowned: RanRegion; beside: RanRegion }[] = [];
     const written: Hit[] = [];
     const notes: string[] = [];
-    for (const file of files) {
-      const inFile = hits.filter((hit) => hit.file === file);
-      if (inFile.length === 0) continue;
-      const then = commit === undefined ? undefined : linesThen(root, commit, file, inFile.map((hit) => hit.line));
+    for (const [nth, [file, inFile]] of matched.entries()) {
+      const then = stood[nth];
       if (then?.unplaced != null) notes.push(`${file}: ${then.unplaced}, so each line is read where it stands now.`);
       else if (then?.changed === true) {
         notes.push(`${file} changed since the recorded commit: each line is read where it stood then, and a region is named by its lines then.`);

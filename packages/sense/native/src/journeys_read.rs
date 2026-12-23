@@ -17,6 +17,7 @@ use napi_derive::napi;
 
 use crate::journey_columns::{decode, Decoded};
 use crate::case_shard::strings;
+use crate::edits_since::{edits_since, Edit};
 use crate::journeys::{same, Meta, FORMAT, NO_PACKAGE, TEST, WALK};
 use crate::journeys_answer::*;
 use crate::journeys_steps::{Known, Tag};
@@ -230,9 +231,16 @@ pub(crate) fn line_then(edit: &LineMap, line: u32) -> Option<u32> {
     edit.back(i64::from(line)).and_then(|then| u32::try_from(then).ok())
 }
 
-/// Where each of `lines` of `file` stood at `commit`, read off one `git diff
-/// -U0`, `None` for a line written since; or why git could not say. `changed`
-/// is whether the file differs from the commit at all.
+/// Lines of one file, as the checkout has it.
+#[napi(object)]
+pub struct LinesAsked {
+    pub file: String,
+    pub lines: Vec<u32>,
+}
+
+/// Where each line asked of a file stood at a commit, `None` for a line
+/// written since; or why git could not say. `changed` is whether the file
+/// differs from the commit at all.
 #[napi(object)]
 pub struct LinesThen {
     pub unplaced: Option<String>,
@@ -240,30 +248,17 @@ pub struct LinesThen {
     pub lines: Vec<Option<u32>>,
 }
 
-/// `file`'s `git diff -U0` against `commit`, empty when it has not changed; or
-/// why git could not say. The path is passed as a literal pathspec, so a file
-/// named `[id].ts` is not read as a pattern matching `i.ts`.
-fn diff_since(root: &str, commit: &str, file: &str) -> Result<String, String> {
-    let literal = format!(":(literal){file}");
-    let args = ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", commit, "--", &literal];
-    crate::git::git(root, &args, None)
-        .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
-        .ok_or_else(|| format!("git could not diff it against commit {}", crate::journeys_graph::short(commit)))
-}
-
+/// Each of `asked` at `commit`, in its order, from as few `git diff`s as their names fit on.
+/// bound: the files the caller names
 #[napi(catch_unwind)]
-pub fn lines_then(root: String, commit: String, file: String, lines: Vec<u32>) -> LinesThen {
-    let diff = match diff_since(&root, &commit, &file) {
-        Ok(diff) => diff,
-        Err(unplaced) => return LinesThen { unplaced: Some(unplaced), changed: false, lines: Vec::new() },
-    };
-    let edit = LineMap::from(diff.as_str());
-    let lines = lines.into_iter().map(|line| line_then(&edit, line)).collect();
-    LinesThen { unplaced: None, changed: !diff.is_empty(), lines }
+pub fn lines_then(root: String, commit: String, asked: Vec<LinesAsked>) -> Vec<LinesThen> {
+    let files: Vec<&str> = asked.iter().map(|one| one.file.as_str()).collect();
+    edits_since(&root, &commit, &files).into_iter().zip(&asked).map(|(edit, one)| match edit {
+        Ok(edit) => LinesThen { unplaced: None, changed: edit.changed, lines: one.lines.iter().map(|line| line_then(&edit.lines, *line)).collect() },
+        Err(unplaced) => LinesThen { unplaced: Some(unplaced), changed: false, lines: Vec::new() },
+    }).collect()
 }
 
-/// Answers each ask from the journeys prepared at `out` for the recording at
-/// `recording` and the index at `index`.
 /// The journeys prepared at `out`, while they are still the recording's and
 /// the index's; else why they cannot answer.
 pub(crate) fn opened(index: &str, recording: &str, out: &str) -> Result<(Meta, Decoded), &'static str> {
@@ -293,25 +288,30 @@ pub fn journeys_for(root: String, index: String, recording: String, out: String,
         Ok(prepared) => prepared,
         Err(error) => return refused(&format!("they did not read ({error})")),
     };
-    let files = asks.into_iter().map(|ask| answer(&root, &meta, &prepared, ask)).collect();
+    // Only a line needs git: it is a coordinate in the recorded tree. A whole
+    // file is answered by name, and git is not asked what moved in it.
+    let lined: Vec<&str> = asks.iter().filter(|ask| ask.line.is_some()).map(|ask| ask.file.as_str()).collect();
+    let mut edits = match meta.commit.as_deref() {
+        Some(commit) => edits_since(&root, commit, &lined),
+        None => lined.iter().map(|_| Err("the recording names no commit".to_owned())).collect(),
+    }.into_iter();
+    let files = asks.into_iter().map(|ask| {
+        let edit = ask.line.and_then(|_| edits.next());
+        answer(&prepared, ask, edit)
+    }).collect();
     JourneysAnswer { not_prepared: None, cases: meta.cases, commit: meta.commit.clone(), files }
 }
 
-fn answer(root: &str, meta: &Meta, prepared: &Prepared, ask: JourneysAsk) -> JourneysFile {
-    // Only a line needs git: it is a coordinate in the recorded tree. A whole
-    // file is answered by name, and git is not asked what moved in it.
-    let mut unplaced = None;
-    let diff = match (ask.line, meta.commit.as_deref()) {
-        (None, _) => None,
-        (Some(_), None) => {
-            unplaced = Some("the recording names no commit".to_owned());
-            None
-        }
-        (Some(_), Some(commit)) => diff_since(root, commit, &ask.file).map_err(|why| unplaced = Some(why)).ok(),
+/// `edit` is what changed in the file since the recording, where a line is asked.
+fn answer(prepared: &Prepared, ask: JourneysAsk, edit: Option<Result<Edit, String>>) -> JourneysFile {
+    let (edit, unplaced) = match edit {
+        Some(Ok(edit)) => (Some(edit), None),
+        Some(Err(why)) => (None, Some(why)),
+        None => (None, None),
     };
-    let changed = diff.as_ref().map(|diff| !diff.is_empty());
-    let (written_since, line) = match (ask.line, diff.as_deref().filter(|diff| !diff.is_empty())) {
-        (Some(line), Some(diff)) => line_then(&LineMap::from(diff), line).map_or((true, None), |then| (false, Some(then))),
+    let changed = edit.as_ref().map(|edit| edit.changed);
+    let (written_since, line) = match (ask.line, edit) {
+        (Some(line), Some(edit)) => line_then(&edit.lines, line).map_or((true, None), |then| (false, Some(then))),
         (line, _) => (false, line),
     };
     let at_commit = line.filter(|_| changed == Some(true));
@@ -398,7 +398,9 @@ mod tests {
         let then = git(&root, &["rev-parse", "HEAD"]);
         write(&root, "src/i.ts", b"added\na\n");
         commit(&root);
-        let answer = lines_then(root.to_string_lossy().into_owned(), then, "src/[id].ts".to_owned(), vec![1, 2]);
-        assert_eq!((answer.unplaced, answer.changed, answer.lines), (None, false, vec![Some(1), Some(2)]));
+        let asked = vec![LinesAsked { file: "src/[id].ts".to_owned(), lines: vec![1, 2] }];
+        let answer = lines_then(root.to_string_lossy().into_owned(), then, asked);
+        assert_eq!(answer.len(), 1);
+        assert_eq!((&answer[0].unplaced, answer[0].changed, &answer[0].lines), (&None, false, &vec![Some(1), Some(2)]));
     }
 }
