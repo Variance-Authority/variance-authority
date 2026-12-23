@@ -70,7 +70,16 @@ matcher Vite uses:
 The worst call is `./content/**/app.{tsx,jsx}` over a tree of examples. Without
 it, all calls together match 24,723 files and are given 25,716, 4% more.
 
+The same search returned 165 more calls, of 734 in all, that write no relative
+pattern: 99 from the project root, 48 through an alias spelled with `@`, `~` or
+`#`, and 18 others.
+
 ## Consequences
+
+- A test behind one of those 165 is still skipped when a file is added, and
+  `select` does not say so.
+- A file reached through a linked directory is missed: Vite follows the link,
+  and git lists the file only where it really is.
 
 - An added file that a pattern excludes, or that lies deeper than the pattern
   goes, selects the test that loaded the glob.

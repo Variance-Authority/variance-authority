@@ -4,7 +4,8 @@
 //! Which of them it does load is Vite's to say, and no glob is matched here. A
 //! pattern is read only where it writes a path out: the names before its first
 //! wildcard and the text after its last one. A file it loads has both, so none
-//! is missed, and a file it does not load runs a test that need not run. An
+//! is missed but one Vite reaches through a linked directory, which git lists
+//! elsewhere. A file it does not load runs a test that need not run. An
 //! exclusion only takes files out, so none is read. ADR-0105 holds the choice
 //! and what it costs, and `glob-vite.integration.test.ts` asks Vite whether a
 //! file is missed.
