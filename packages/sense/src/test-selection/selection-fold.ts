@@ -175,9 +175,10 @@ export function foldRun(
     // A run no filter was given left no project out, whatever the patterns say.
     const filtered = run.filtered();
     const leftOut = filtered ? projectsLeftOut(describedProjects(run.projects), finished, (file) => projectPath(root, file)) : undefined;
-    // Only where the runner keeps some left-out projects to itself, as Vitest 4
-    // does: elsewhere the configuration names them all, and a case held in a
-    // project it no longer names is one to retire.
+    // Vitest 4 drops some left-out projects before it names them, so a file held
+    // with cases is judged by the projects that ran it. The patterns above decide
+    // for a file held without one. The other runners name every project, so a case
+    // in a project they no longer name is one to retire, and they pass no `ranBy`.
     const ranBy = filtered ? projectsThatRan(root, finished) : undefined;
     const merged = await withIndexLock(coverageFile, async (lock) => {
       // The repository's snapshot becomes this checkout's before the first run
