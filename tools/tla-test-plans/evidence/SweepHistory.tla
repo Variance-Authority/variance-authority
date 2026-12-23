@@ -1,6 +1,25 @@
 --------------------------- MODULE SweepHistory ---------------------------
+\* Part: the history of visual checks, `GET /v1/flakiness` of the history server. StabilitySweep
+\*   makes one entry, and SweepHistoryRead reads them while others are written.
+\* Question: over all the runs logged, how many really captured this story twice, how many of
+\*   them disagreed, and has it held since?
+\* If wrong: a flaky story looks fixed because runs that never examined it count as good ones,
+\*   or a fixed one stays on the list of flaky stories.
+\* Leaves out: how one run decides that a story disagreed (StabilitySweep), and a run that is
+\*   written while the page is read (SweepHistoryRead).
+\* Held by: `packages/server/src/http.ts` over `backend-sqlite.ts`, through
+\*   `sweep-history.tla.test.ts` beside them. One history of nine entries is replayed, in one
+\*   order. Every other order and subset is the model's alone.
 EXTENDS Naturals, Sequences, FiniteSets, TLC, Json
 
+\* `measured` is the right one. The wrong ones, but for those explained where they act:
+\*   `count-requests`: a run that asked for a sweep counts, whether it examined the story or not.
+\*   `trust-legacy`: an old entry, which does not list what it examined, counts.
+\*   `assume-clean`: a run that sent no word on disagreements counts as one that held.
+\*   `clean-reappend`: a run that disagreed counts as held, once another of its jobs held.
+\*   `cap-rows`: a page cut to one run shows one job of it, and may hide the one that disagreed.
+\*   `since-first-disagreement`: "held since" is counted from the first disagreement.
+\*   `any-clean-sweep`: a sweep that held before the disagreement counts as held since.
 CONSTANT Policy
 VARIABLES logged, phase
 
@@ -9,6 +28,9 @@ VARIABLES logged, phase
 \* Workflow 3 examined another subject before workflow 2 disagreed.
 \* Workflow 8 held between the two disagreements, so it has not held since the last one. It is
 \* explored and left out of the replay.
+\* `scope` is what the run says of itself: "examined" this story, or an "other" one; "legacy",
+\* with no list of what it examined; "failed", with an empty list; "ordinary", no sweep at all;
+\* "unreported", which examined the story and says nothing of the outcome.
 Runs == << [id |-> 1, scope |-> "examined", unstable |-> TRUE],
            [id |-> 3, scope |-> "other", unstable |-> FALSE],
            [id |-> 8, scope |-> "examined", unstable |-> FALSE],

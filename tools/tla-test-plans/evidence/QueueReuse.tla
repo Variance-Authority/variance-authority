@@ -1,15 +1,35 @@
 -------------------- MODULE QueueReuse --------------------
+\* Part: the merge queue, before anything runs. The pull request was tested already;
+\*   `variance select --ran-at` asks which of its results still hold for the commit the queue
+\*   is about to land. QueueHandoff then gives the other files to shards.
+\* Question: which test files need no second run on the merged commit?
+\* If wrong: a file is skipped on the strength of a run that saw other code, and a failure
+\*   lands on `main`; or the queue runs everything again and merges are slow.
+\* Leaves out: how the files left are split and run (QueueHandoff, QueueCarry), and how the
+\*   ordinary selection skips a file, which is an input here (SelectionHandover).
+\* Held by: `selectSuite` in `packages/cli/src/commands/select-command.ts` and `shardsOutput`
+\*   in `shards-command.ts`, through `select-tested-contract.tla.test.ts` beside them. Each
+\*   scenario is replayed with one ordinary selection; the others are checked here only.
 EXTENDS FiniteSets, Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `trust-matching-tree`: the same files on disk mean the same result, though the run may
+\*     have been judged against another mainline or with uncommitted edits.
+\*   `endpoint-only`: compares mainline then with mainline now, and misses what came and went.
+\*   `trust-recorded-inventory`: a test file the record has never seen is left out unnamed.
 CONSTANT Policy
 VARIABLE state
 
 Files == {"other", "total"}
+\* What happened between the tested run and the queue. "disjoint" is a mainline that moved
+\* on in other code than the pull request's.
 Scenarios == {"checked-tree", "disjoint", "historical-revert", "wrong-mainline",
               "superseded-head", "dirty-tree", "two-prs", "unrecorded-file"}
 
+\* The merged commit has the same files as the one that was tested.
 EqualTree(scenario) ==
   scenario \in {"checked-tree", "wrong-mainline", "dirty-tree", "unrecorded-file"}
+\* The mainline the pull request was tested on is part of the one it lands on.
 PassedBaseIncluded(scenario) == scenario \in {"checked-tree", "dirty-tree", "unrecorded-file"}
 WholeTreeProof(scenario) ==
   EqualTree(scenario) /\ PassedBaseIncluded(scenario) /\ scenario # "dirty-tree"
@@ -25,6 +45,8 @@ MainAtSomePoint(scenario) ==
     [] OTHER -> {"total"}
 
 \* The pull request reaches "other" alone.
+\* A file reached by the pull request or by mainline alone behaves as it did when last run. One
+\* reached by both has never run on the two together.
 OnlyOneSide(main) == {file \in Files : (file = "other") # (file \in main)}
 
 Reuse(scenario) ==

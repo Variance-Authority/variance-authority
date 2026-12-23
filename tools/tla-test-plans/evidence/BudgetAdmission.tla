@@ -1,14 +1,27 @@
 -------------------- MODULE BudgetAdmission --------------------
-\* What a finite budget admits to the runner (`select-budget.ts`). The budget
-\* bounds the verification run beside the change, never the change's own
-\* tests: an edited test runs whatever its price, its recorded time is spent
-\* first, and a file the change did not touch runs only if the budget took it.
+\* Part: the local loop. `VARIANCE_AUTHORITY_BUDGET` caps the test time of one run, so a
+\*   developer gets an answer in seconds. It comes after selection has ranked the tests
+\*   that concern a change, and before the runner starts; CI runs what is left.
+\* Question: which test files run now, and which are left for CI by name? The budget
+\*   bounds what runs beside the change, never the change's own tests: an edited test runs
+\*   whatever its price, its recorded time is spent first, and a file the change did not
+\*   touch runs only if the budget took it.
+\* If wrong: a developer edits a test and it does not run, the loop takes far longer than
+\*   asked, or tests are dropped and nobody is told.
+\* Leaves out: how the tests were selected and ranked (SelectionHandover), runs that ask
+\*   for a distance, and what CI does with the rest.
+\* Held by: `withinBudget` in `packages/cli/src/commands/select-budget.ts`, through
+\*   `select-budget-contract.tla.test.ts` beside it.
 EXTENDS Integers, FiniteSets, Sequences, TLC, Json
 
+\* `edits-outside` is the right one. `cut-unnamed` plans the same run, but does not say
+\* which files it left out. The other wrong ones are explained in `Admitted`.
 CONSTANT Policy
 VARIABLE state
 
 Budget == 2
+\* "near" and "far" are tests the change reaches, "edited" is a test the change edits,
+\* and "stranger" is a test on disk that the record knows nothing about.
 Files == {"edited", "near", "far", "stranger"}
 \* "new": absent from the record. "fast" and "slow": recorded at 1 and 3.
 Edits == {"none", "new", "fast", "slow"}
@@ -22,11 +35,13 @@ Cost(file) == IF file = "near" THEN 1 ELSE 2
 Price(edit) == IF edit = "new" THEN Budget + 1 ELSE Recorded(edit)
 Left(edit) == IF Budget > Recorded(edit) THEN Budget - Recorded(edit) ELSE 0
 
+\* The queue is taken in order until a file does not fit.
 Prefix(ceiling) ==
   IF Cost("near") > ceiling THEN {}
   ELSE IF Cost("near") + Cost("far") > ceiling THEN {"near"}
   ELSE {"near", "far"}
 
+\* The files the plan sends to the runner.
 Admitted(edit, collection) ==
   CASE Policy \in {"edits-outside", "cut-unnamed"} -> Edited(edit) \cup Prefix(Left(edit))
     \* #2839: an edit joins the queue only when the record or collection names it, and must fit.
@@ -49,6 +64,8 @@ Named(edit, collection, runs) ==
 
 Init == state = [phase |-> "start"]
 
+\* The developer runs the loop after an edit. `collection` is whether the runner's own list
+\* of files reached the planner.
 Ask ==
   /\ state.phase = "start"
   /\ \E edit \in Edits, collection \in BOOLEAN:

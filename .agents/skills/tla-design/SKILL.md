@@ -71,6 +71,11 @@ row 6 is another policy, and TLC has to refute it, by `Grounded` or `Accounted`
 where the contract can say what is wrong. Asking and answering are separate steps, so that what happens in
 between has somewhere to happen.
 
+Open the model with a header of at most 15 lines for a reader who knows delivery
+and not TLA+: `Part`, `Question`, `If wrong`, `Leaves out` and `Held by`, as in
+[RetainedApproval](../../../tools/tla-test-plans/evidence/RetainedApproval.tla).
+Beside `Policy`, say what mistake each wrong one is.
+
 **Tell the truth from the world, never from the answer.** `readings`,
 `requested` and the scope of a question come from the scenario and the history
 of what happened. A model that computes any of them from what the policy just

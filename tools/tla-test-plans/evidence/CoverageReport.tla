@@ -1,11 +1,24 @@
 -------------------------- MODULE CoverageReport --------------------------
+\* Part: reading the record. `variance covering --file` tells a developer or an agent which
+\*   tests entered each line of a file, before they change it or write a test for it.
+\* Question: after an edit and a run of only some tests, what may the report say of a line?
+\* If wrong: a line reads as untested when nobody has measured it since the edit, so a test
+\*   is written twice; or the report is silent about it, and the hole is not seen.
+\* Leaves out: which tests stopped entering a region (RunInPart), and whether a test that
+\*   enters a line would notice it break (ProvesServedText). It is one fixed story, with
+\*   three lines and one edit, not every order of edits and runs.
+\* Held by: `variance covering` in `packages/cli/src/commands/covering.ts`, through
+\*   `coverage-report.tla.integration.test.ts` beside it.
 EXTENDS Sequences, TLC, Json
 
+\* `contract` is the right one. `unknown-is-empty` reports a line nobody measured since the
+\* edit as one no test enters. `hide-gap` says nothing about that line.
 CONSTANT Policy
 VARIABLE state
 
 \* The whole run saw the old branch. A partial run over the edited text
 \* reaches the zero path. No case entered the untouched negative function.
+\* The three lines asked about.
 Branch == 3
 Zero == 5
 Negative == 9
@@ -17,15 +30,18 @@ Finding(line, scope, outcome) ==
 
 Init == state = [stage |-> "new", readings |-> {}, answer |-> <<>>]
 
+\* A full run on the base records which test entered which line, before the edit.
 RecordBase == /\ state.stage = "new"
               /\ state' = [state EXCEPT !.stage = "base",
                             !.readings = {Finding(Branch, "previous text", HistoricalCase),
                                            Finding(Negative, "current text", "unwalked")}]
 
+\* After the edit only one test runs, and it enters only the zero line.
 RecordPart == /\ state.stage = "base"
               /\ state' = [state EXCEPT !.stage = "partial",
                             !.readings = @ \cup {Finding(Zero, "current text", CurrentCase)}]
 
+\* The developer asks. What a test showed of the previous text is history, not an answer.
 Publish == /\ state.stage = "partial"
            /\ LET branch == [line |-> Branch,
                               current |-> IF Policy = "unknown-is-empty" THEN "unwalked"

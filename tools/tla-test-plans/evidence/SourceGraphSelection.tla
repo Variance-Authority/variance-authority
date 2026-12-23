@@ -1,11 +1,28 @@
 ------------------------ MODULE SourceGraphSelection ------------------------
+\* Part: choosing tests for a change that updates an npm package, in `variance select`, before
+\*   anything runs.
+\* Question: the record says what a test ran, and only the import graph can say that it uses the
+\*   updated package. May this one test be skipped?
+\* If wrong: a package update that breaks a test passes CI, because the graph was read before
+\*   the test began to import that package.
+\* Leaves out: ordinary code (SelectionHandover), and packages reached through a setup file or
+\*   through other packages (SelectionOutsideReach).
+\* Held by: `selectOutput` in `packages/cli/src/commands/select-command.ts`, through
+\*   `select-install-graph.tla.integration.test.ts` beside it, in a real project recorded with
+\*   Vitest. The graph is kept old by holding its lock.
 EXTENDS Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `trust-old-graph`: a graph made of an older checkout is believed about the package.
+\*   `trust-missing-record`: a test with no whole record is skipped as if it were clear.
+\*   `drop-gap`: a test nobody can answer for is skipped instead of run.
 CONSTANT Policy
 VARIABLE state
 
 \* The discovery and outcome come from the scenario, independent of the
 \* selector's policy. "gap" means the input cannot support a skip decision.
+\* `bump` is that a package was updated, `importer` that this test imports it, `evidence` what
+\* can be known, and `fails` whether the test would fail.
 Input(name, record, graph, bump, importer, evidence, fails) ==
   [name |-> name, record |-> record, graph |-> graph, bump |-> bump,
    importer |-> importer, evidence |-> evidence, fails |-> fails]
@@ -25,9 +42,11 @@ Init == \E input \in Inputs :
 Ask == /\ state.phase = "new"
        /\ state' = [state EXCEPT !.phase = "asked"]
 
+\* The record and the graph are read.
 Observe == /\ state.phase = "asked"
            /\ state' = [state EXCEPT !.phase = "observed"]
 
+\* The decision on trial: keep the test, skip it, or say that the evidence cannot tell.
 Admission(input) ==
   CASE input.record # "whole" -> IF Policy = "trust-missing-record" THEN "skip" ELSE "gap"
     [] input.bump /\ input.graph # "current" /\ Policy # "trust-old-graph" -> "gap"
@@ -53,6 +72,7 @@ readings == IF state.phase \in {"observed", "answered"} /\ state.input.evidence 
 claims == IF published /\ state.decision # "gap" THEN {Finding(state.decision)} ELSE {}
 gaps == IF published /\ state.decision = "gap" THEN {Question} ELSE {}
 
+\* A test runs when nobody can say that it is clear.
 AdmitsWhileUnresolved == published /\ gaps # {} => state.admits
 NoMissedFailure == published /\ state.input.fails => state.admits
 

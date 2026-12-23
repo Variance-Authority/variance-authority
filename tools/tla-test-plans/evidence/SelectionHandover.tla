@@ -1,10 +1,31 @@
 ------------------- MODULE SelectionHandover -------------------
-\* Which tests a change selects when two sources can answer: the record of what each test ran, and
-\* the import graph. Each has holes. This is who answers for each piece of a change, when the
-\* other one takes over, and what happens to a piece neither can answer for. The price of a test
-\* is `BudgetAdmission`'s, and only breaks a tie here between two that enter one region. How one test's imports reach a change is `SourceGraphSelection`'s.
+\* Part: choosing tests for a change, which is `variance select` in CI and `yarn test:loop`
+\*   here, before anything runs.
+\* Question: the record of what each test ran and the import graph can both say which tests a
+\*   change concerns, and each has holes. Which answers for each piece of the change, when does
+\*   the other take over, and what becomes of a piece that neither can answer for?
+\* If wrong: a test that would have failed is skipped and nobody is told, or a small edit runs
+\*   far more than it needs.
+\* Leaves out: a change that no import leads from (SelectionOutsideReach), package updates
+\*   (SourceGraphSelection), a series of edits (SelectionLoop), and the time a test costs
+\*   (BudgetAdmission), which only breaks a tie here between two that enter one region.
+\* Held by: `selectSuite` in `packages/cli/src/commands/select-command.ts` and `budgetedSuite`
+\*   in `select-budget.ts`, through `select-handover.tla.integration.test.ts` beside them. An
+\*   old index is made by replacing the update that would have refreshed it.
 EXTENDS Sequences, TLC, Json
 
+\* `each-in-turn` is the right one: the record where it has the file, else the imports, else the
+\* piece is named. "gate" is CI, where a doubt runs everything; "local" is the edit loop, where it
+\* does not. Some wrong ones are explained where they act. The others:
+\*   `stale-by-line`: lines are looked up in a record made of an older text of the file.
+\*   `partial-cleared`: a test that ran in part is cleared by what the part did not enter.
+\*   `open-unnamed`: a piece nobody can answer for is not mentioned.
+\*   `own-only`: locally only the file's own test runs, though it misses the changed code.
+\*   `partial-left`: locally a test whose record is not whole is left to CI.
+\*   `gate-cut`: CI cuts its selection down as the local loop does.
+\*   `widen-covered`: locally everything selected runs, though the own test covers the change.
+\*   `widen-to-each`: locally every test of a missed region runs, where one is enough.
+\*   `left-unnamed`: the tests left to CI are not listed.
 CONSTANT Policy
 VARIABLE state
 
