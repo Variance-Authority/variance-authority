@@ -13,6 +13,9 @@ import { listed, many } from './prose-counts.js';
 /** Programs named in the notes; the rest are counted, and `--format json` holds every one. */
 const NAMED = 5;
 
+/** What the notes call a program that is inline code or a path outside the tree. */
+const NO_FILE = 'a program with no file in the source';
+
 /**
  * The changed paths the journal, the preconditions and the file graph all say
  * nothing about. They keep nothing in the run: widening on them would run the
@@ -89,18 +92,19 @@ export function startedNotes({ unfollowed, vouched, unwatchable = 0, entered }: 
     notes.push(`${many(unwatchable, 'test file')} ran where a started Node program cannot be seen, ` +
       `so a change to what such a program loads selects ${unwatchable === 1 ? 'it' : 'them'} only by its other evidence`);
   }
-  const trusted = (vouched ?? []).map(({ test }) => test).filter((test) => !reached.has(test));
+  const trusted = (vouched ?? []).filter(({ test }) => !reached.has(test));
   if (trusted.length > 0) {
-    notes.push(`${listed(trusted)} ${trusted.length === 1 ? 'is' : 'are'} ruled out by the files a \`/// <depends>\` names, ` +
-      `because selection does not read a Node program ${trusted.length === 1 ? 'it starts' : 'they start'}; ` +
-      'a file missing from those lines selects no test');
+    const unread = [...new Set(trusted.flatMap(({ started }) => started.map(({ program }) => program ?? NO_FILE)))];
+    notes.push(`${listed(trusted.map(({ test }) => test))} ${trusted.length === 1 ? 'is' : 'are'} ruled out by the files a \`/// <depends>\` names, ` +
+      `because selection does not read what ${trusted.length === 1 ? 'it starts' : 'they start'}: ${listed(unread)}; ` +
+      `a file missing from those lines selects no test${unread.length > 3 ? ', and `--format json` names each program' : ''}`);
   }
   return notes;
 }
 
 /** Why one program keeps its tests from being ruled out, and the line that would answer for it. */
 function programNote({ caller, program, why, tests }: HeldBy): string {
-  const open = `${listed(tests)} cannot be ruled out, because ${caller} starts ${program ?? 'a program with no file in the source'}`;
+  const open = `${listed(tests)} cannot be ruled out, because ${caller} starts ${program ?? NO_FILE}`;
   if (why === 'changed') return `${open}, which the change touches and selection does not read`;
   const follows = why === 'undeclared' && program !== null;
   return `${open}, a Node process the record did not follow; ` +

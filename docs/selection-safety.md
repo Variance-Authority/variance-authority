@@ -256,7 +256,7 @@ select in.
   `bin/tool`. Name the files it loads instead. One declaration is enough to say
   that you have done so: list every file, because a change to one you left out
   skips the test. The run then says which tests are ruled out by your lines
-  alone. A line that only names a program the test starts does not count, and a
+  alone, and names the programs it did not read. A line that only names a program the test starts does not count, and a
   change to the program itself always runs the test.
 - **A program that reads a file without importing it**, such as an entry it
   hands to a bundler, names that file in its own `/// <depends>`.
@@ -271,7 +271,8 @@ that run records the answer. pytest, Cargo, the JVM and a journey file cannot
 say what a test started, so a change to such a program selects their tests only
 by the other evidence; one line of the output says so. A suite with
 `"relations": false` reads no declaration, so its tests that start a program run
-on every change.
+on every change. A suite of kind `job` is not affected: its recorder follows
+every process the command starts.
 
 ## What no record shows
 

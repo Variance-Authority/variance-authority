@@ -64,10 +64,11 @@ describe('the notes about started programs', () => {
   });
 
   it('says which tests are ruled out on a declaration selection cannot check', () => {
-    const vouched = [{ test: 'test/a.test.ts', started: [CLI] }, { test: 'test/b.test.ts', started: [CLI] }];
+    const inline = { caller: 'test/b.test.ts', program: null };
+    const vouched = [{ test: 'test/a.test.ts', started: [CLI] }, { test: 'test/b.test.ts', started: [CLI, inline] }];
     expect(startedNotes(read({ whole: ['test/a.test.ts', 'test/b.test.ts'], vouched }))).toEqual([
-      'test/a.test.ts and test/b.test.ts are ruled out by the files a `/// <depends>` names, because selection does not read a Node program they start; ' +
-        'a file missing from those lines selects no test',
+      'test/a.test.ts and test/b.test.ts are ruled out by the files a `/// <depends>` names, because selection does not read what they start: ' +
+        `${CLI.program} and a program with no file in the source; a file missing from those lines selects no test`,
     ]);
   });
 });

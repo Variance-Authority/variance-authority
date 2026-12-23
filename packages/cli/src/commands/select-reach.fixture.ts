@@ -108,7 +108,7 @@ async function recorded(root: string, commit: string): Promise<void> {
     ...(kind === 'module' ? {} : { owner: 0 }),
   });
   const tests = Object.values(TESTS).map((file) => ({
-    file, complete: true, duration: 1_000, preconditions: file === TESTS.governed ? [{ name: 'setup/given.ts', digest: digestString(TEXTS['setup/given.ts']) }] : [],
+    file, complete: true, startedPrograms: [], duration: 1_000, preconditions: file === TESTS.governed ? [{ name: 'setup/given.ts', digest: digestString(TEXTS['setup/given.ts']) }] : [],
   }));
   await recordedAt(root, commit, tests, [
     { file: 'src/pad.ts', sourceDigest: digestString(PAD), instrumented: true, blocks: [

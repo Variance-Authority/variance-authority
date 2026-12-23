@@ -8,6 +8,7 @@
 /// <depends path="../shop/pricing/policy.ts" />
 /// <depends path="../shop/receipt/receipt.test.ts" />
 /// <depends path="../shop/receipt/receipt.ts" />
+/// <depends path="../../../packages/sense/src/test-selection/vitest.ts" />
 // Runs the checkout case and returns each landing-page terminal: it builds a
 // throwaway git repository under .work/ from shop/, gives it a short mainline
 // history, records one Vitest run through the selection seam, and asks the
