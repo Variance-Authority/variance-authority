@@ -2,6 +2,7 @@
 
 use napi_derive::napi;
 
+use crate::journey::case_layer_landing::runs_on;
 use crate::line_map::{Hunk, LineMap};
 
 /// A hunk as `hunksOf` in `placed.ts` reads one.
@@ -32,6 +33,13 @@ pub struct PlacedRange {
     pub moved: bool,
 }
 
+/// The lines a region stands at.
+#[napi(object)]
+pub struct RegionLines {
+    pub start_line: i64,
+    pub end_line: i64,
+}
+
 /// A [`LineMap`] held for the questions asked of one edit.
 #[napi]
 pub struct EditLines {
@@ -50,6 +58,12 @@ impl EditLines {
     #[napi]
     pub fn place(&self, start_line: i64, end_line: i64) -> Option<PlacedRange> {
         self.map.place(start_line, end_line).map(|(start_line, end_line, moved)| PlacedRange { start_line, end_line, moved })
+    }
+
+    /// Where a region of `kind` stands after the edit, read as `reading`, when it runs as it did; `null` where the edit reached it.
+    #[napi]
+    pub fn runs_on(&self, kind: String, start_line: i64, end_line: i64, reading: Option<String>) -> Option<RegionLines> {
+        runs_on(&self.map, reading.as_deref(), &kind, start_line, end_line).map(|(start_line, end_line)| RegionLines { start_line, end_line })
     }
 
     /// The old line a new one was; `null` where the edit wrote it.

@@ -6,6 +6,7 @@
 
 import { native, nativeRefusal } from '../addon.js';
 import type { NativeEditLinesHeld } from '../native-edit-lines.js';
+import type { EditReading } from './edit-readings.js';
 import type { HeldLines, Hunk } from './placed.js';
 
 /** Where an edit left a range: `moved` when it touched it, with the lines it spans now. */
@@ -18,6 +19,8 @@ export interface PlacedLines {
 export interface EditLines {
   /** Where the edit left an old range, or absent when it removed every line of it. */
   place(range: HeldLines): PlacedLines | undefined;
+  /** Where a region of `kind` stands after the edit, read as `reading`, when it runs as it did, or absent when the edit reached it. */
+  runsOn(kind: string, range: HeldLines, reading: EditReading | undefined): HeldLines | undefined;
   /** The old line a new one was, or absent when the edit wrote it. */
   back(line: number): number | undefined;
   /** Whether one hunk wrote every line of a new range. */
@@ -51,6 +54,7 @@ function over(map: NativeEditLinesHeld): EditLines {
       const placed = map.place(startLine, endLine);
       return placed === null ? undefined : { lines: { startLine: placed.startLine, endLine: placed.endLine }, moved: placed.moved };
     },
+    runsOn: (kind, { startLine, endLine }, reading) => map.runsOn(kind, startLine, endLine, reading) ?? undefined,
     back: (line) => map.back(line) ?? undefined,
     wrote: ({ startLine, endLine }) => map.wrote(startLine, endLine),
     gaps: ({ startLine, endLine }) => map.gaps(startLine, endLine),

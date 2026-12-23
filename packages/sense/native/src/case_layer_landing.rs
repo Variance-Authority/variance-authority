@@ -28,25 +28,35 @@ pub(crate) struct Edit {
     pub reading: Option<String>,
 }
 
-// FIXME: `regionTouched` in `region-edit.ts` decides this and `stays` again in
-// JavaScript for selection over an edit; selection should ask the addon instead.
-/// Whether `edit` reaches a region of `kind` it did not leave whole; a text
-/// the edit left whole runs as it did.
-fn edit_reaches(edit: &Edit, kind: &str) -> bool {
-    !spares(if edit.lines.is_unchanged() { Some("none") } else { edit.reading.as_deref() }, kind)
+/// Whether an edit of `lines` read as `reading` reaches a region of `kind` it
+/// did not leave whole; a text the edit left whole runs as it did.
+fn edit_reaches(lines: &LineMap, reading: Option<&str>, kind: &str) -> bool {
+    !spares(if lines.is_unchanged() { Some("none") } else { reading }, kind)
 }
 
-/// The lines `edit` leaves a region at when it stays whole there, or `None`
+/// The lines an edit leaves a region at when it stays whole there, or `None`
 /// when the edit touched it.
-fn stays(edit: &Edit, block: &Block) -> Option<(i64, i64)> {
-    let (start, end) = (i64::from(block.start_line), i64::from(block.end_line));
-    if block.start_line == NO_LINE {
+fn stays(lines: &LineMap, start: i64, end: i64) -> Option<(i64, i64)> {
+    if start == i64::from(NO_LINE) {
         return Some((start, end));
     }
-    match edit.lines.place(start, end) {
+    match lines.place(start, end) {
         Some((start, end, false)) => Some((start, end)),
         _ => None,
     }
+}
+
+/// The lines a region of `kind` stands at after an edit that left it running
+/// as it did: whole, or touched where the reading spares its kind. `None` when
+/// the edit reached it. A spared region whose every line is gone keeps its own.
+pub(crate) fn runs_on(lines: &LineMap, reading: Option<&str>, kind: &str, start: i64, end: i64) -> Option<(i64, i64)> {
+    if let Some(whole) = stays(lines, start, end) {
+        return Some(whole);
+    }
+    if edit_reaches(lines, reading, kind) {
+        return None;
+    }
+    Some(lines.place(start, end).map_or((start, end), |(start, end, _)| (start, end)))
 }
 
 /// Where the cases a held cut held land in a recorded cut of it.
@@ -96,7 +106,7 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
     let Some(change) = change else { return Pairing { lands, inherits, overwrote, displaced: Vec::new(), unread: true } };
     let mut seats: FxHashMap<(&str, i64, i64), Vec<i32>> = FxHashMap::default();
     for (at, block) in held.iter().enumerate() {
-        if let Some((start, end)) = stays(change, block) {
+        if let Some((start, end)) = stays(&change.lines, i64::from(block.start_line), i64::from(block.end_line)) {
             seats.entry((block.kind.as_str(), start, end)).or_default().push(at as i32);
         }
     }
@@ -151,7 +161,7 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
                 decided.get(owner as usize).copied().unwrap_or(-1)
             }
         };
-        if edit_reaches(change, &block.kind) {
+        if edit_reaches(&change.lines, change.reading.as_deref(), &block.kind) {
             overwrote[at] = decided[at];
         } else {
             lands[at] = decided[at];

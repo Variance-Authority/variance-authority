@@ -262,3 +262,15 @@ fn places_every_displaced_region_on_the_smallest_one_around_it_whatever_the_over
         assert_eq!(around_each(&held, &placed), expected, "round {round}");
     }
 }
+
+#[test]
+fn a_region_runs_on_where_the_edit_left_it_whole_or_its_reading_spares_the_kind() {
+    let rewritten = edit(&[hunk(1, 0, 2, 1), hunk(6, 1, 7, 1)], None).lines;
+    assert_eq!(runs_on(&rewritten, None, "function", 2, 4), Some((3, 5)));
+    assert_eq!(runs_on(&rewritten, None, "function", 5, 7), None);
+    assert_eq!(runs_on(&rewritten, Some("load"), "module", 1, 9), None);
+    assert_eq!(runs_on(&rewritten, Some("bodies"), "module", 1, 9), Some((1, 10)));
+    assert_eq!(runs_on(&rewritten, None, "function", 0, 0), Some((0, 0)));
+    let removed = edit(&[hunk(1, 9, 0, 0)], None).lines;
+    assert_eq!(runs_on(&removed, Some("bodies"), "module", 1, 9), Some((1, 9)));
+}

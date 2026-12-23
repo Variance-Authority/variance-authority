@@ -32,7 +32,13 @@ export function matchedThrough(
 ): Paired {
   const edit = editLines(hunks);
   const taken = new Set<ExecutionBlock>();
-  const standing = standingAt(now, taken);
+  const standing = regionsAt(now);
+  // The first region under a key no row has taken. A taken one is dropped once, off the end.
+  const free = (key: string): ExecutionBlock | undefined => {
+    const list = standing.get(key);
+    while (list !== undefined && list.length > 0 && taken.has(list.at(-1)!)) list.pop();
+    return list?.at(-1);
+  };
   const renumbered = renumberedIn(edit, base);
   const pairs: (readonly [ExecutionBlock, ExecutionBlock])[] = [];
   const mismatched: (readonly [ExecutionBlock, ExecutionBlock])[] = [];
@@ -44,11 +50,11 @@ export function matchedThrough(
       if (row.source) left.set(row, placed);
       continue;
     }
-    const there = standing(row, placed.lines);
+    const at = seat(row, placed.lines);
     // On a region of another path that no edit explains, it is mismatched.
-    const block = there.samePath() ?? (renumbered(row) ? there.sameBranch() : undefined);
+    const block = free(`${at}\0path\0${row.path}`) ?? (renumbered(row) ? free(`${at}\0branch\0${leafOf(row.path)}`) : undefined);
     if (block === undefined) {
-      const other = there.any();
+      const other = free(at);
       if (other !== undefined) mismatched.push([row, other]);
       else if (row.source) left.set(row, placed);
       continue;
@@ -99,27 +105,21 @@ function listed(lists: Map<string, ExecutionBlock[]>, key: string, block: Execut
   else list.push(block);
 }
 
-/** The regions of `now` no row has `taken` that stand on `lines` under a row's kind and name: each answer is the first in the module's order. */
-function standingAt(now: ExecutionModule, taken: ReadonlySet<ExecutionBlock>): (row: ExecutionBlock, lines: HeldLines) => { any(): ExecutionBlock | undefined; samePath(): ExecutionBlock | undefined; sameBranch(): ExecutionBlock | undefined } {
+/** The regions of `now` by kind, name and lines, by those and their path, and by those and their branch: each list last first. */
+function regionsAt(now: ExecutionModule): Map<string, ExecutionBlock[]> {
   const lists = new Map<string, ExecutionBlock[]>();
-  const place = ({ kind, name }: ExecutionBlock, { startLine, endLine }: HeldLines) => `${kind}\0${name}\0${startLine}\0${endLine}`;
-  // Last first, so the first is read off the end and a taken one is dropped once.
   for (const block of [...now.blocks].reverse()) {
     if (!block.source) continue;
-    const at = place(block, block);
+    const at = seat(block, block);
     listed(lists, at, block);
     listed(lists, `${at}\0path\0${block.path}`, block);
     listed(lists, `${at}\0branch\0${leafOf(block.path)}`, block);
   }
-  const first = (key: string): ExecutionBlock | undefined => {
-    const list = lists.get(key);
-    while (list !== undefined && list.length > 0 && taken.has(list.at(-1)!)) list.pop();
-    return list?.at(-1);
-  };
-  return (row, lines) => {
-    const at = place(row, lines);
-    return { any: () => first(at), samePath: () => first(`${at}\0path\0${row.path}`), sameBranch: () => first(`${at}\0branch\0${leafOf(row.path)}`) };
-  };
+  return lists;
+}
+
+function seat({ kind, name }: ExecutionBlock, { startLine, endLine }: HeldLines): string {
+  return `${kind}\0${name}\0${startLine}\0${endLine}`;
 }
 
 /**

@@ -7,7 +7,7 @@
 // compass: variance-authority.reach
 
 import { merged, type LineRange } from './test-selection/diff-lines.js';
-import { rowsOver } from './test-selection/first-at.js';
+import { firstAt } from './test-selection/first-at.js';
 
 /** A remote branch a fetch moved within the window, as git names it short: `origin/topic`. */
 export interface BranchPlace {
@@ -37,13 +37,19 @@ export interface Sharing {
  * on changes to adjacent lines as on the same ones.
  */
 export function meeting(mine: readonly LineRange[], theirs: readonly LineRange[]): readonly LineRange[] {
-  const over = rowsOver(theirs, ({ start }) => start, ({ end }) => end);
-  const met = mine.flatMap((one) => over(one.start - 1, one.end + 1).flatMap((other) => {
-    const start = Math.max(one.start, other.start);
-    const end = Math.min(one.end, other.end);
-    if (start <= end) return [{ start, end }];
-    return start === end + 1 ? [{ start: end, end: start }] : [];
-  }));
+  const held = [...theirs].sort((one, other) => one.start - other.start);
+  // How far any range up to each reaches, so the search starts at the first that can meet the one asked for.
+  let furthest = -Infinity;
+  const reach = held.map(({ end }) => (furthest = Math.max(furthest, end)));
+  const met: LineRange[] = [];
+  for (const one of mine) {
+    for (let at = firstAt(held.length, (row) => reach[row]! >= one.start - 1); at < held.length && held[at]!.start <= one.end + 1; at += 1) {
+      const start = Math.max(one.start, held[at]!.start);
+      const end = Math.min(one.end, held[at]!.end);
+      if (start <= end) met.push({ start, end });
+      else if (start === end + 1) met.push({ start: end, end: start });
+    }
+  }
   return merged(met);
 }
 
