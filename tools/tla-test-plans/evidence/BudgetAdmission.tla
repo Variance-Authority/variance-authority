@@ -1,13 +1,14 @@
 -------------------- MODULE BudgetAdmission --------------------
-\* Part: the local loop. `VARIANCE_AUTHORITY_BUDGET` caps the test time of one run, so a
-\*   developer gets an answer in seconds. It comes after selection has ranked the tests
+\* Part: the local loop. `VARIANCE_AUTHORITY_BUDGET` limits how many tests one run takes
+\*   beside the ones the change edits, by the time each took when it was last recorded. It is
+\*   not a deadline: a test may take longer than its record says. It comes after selection has ranked the tests
 \*   that concern a change, and before the runner starts; CI runs what is left.
 \* Question: which test files run now, and which are left for CI by name? The budget
 \*   bounds what runs beside the change, never the change's own tests: an edited test runs
 \*   whatever its price, its recorded time is spent first, and a file the change did not
 \*   touch runs only if the budget took it.
-\* If wrong: a developer edits a test and it does not run, the loop takes far longer than
-\*   asked, or tests are dropped and nobody is told.
+\* If wrong: a developer edits a test and it does not run, the loop takes in more than
+\*   the budget pays for, or tests are dropped and nobody is told.
 \* Leaves out: how the tests were selected and ranked (SelectionHandover), runs that ask
 \*   for a distance, and what CI does with the rest.
 \* Held by: `withinBudget` in `packages/cli/src/commands/select-budget.ts`, through
