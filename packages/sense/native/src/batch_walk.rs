@@ -50,15 +50,17 @@ pub(crate) struct Walked {
 
 /// Where one file's requests land: the target of each, in request order and
 /// empty where it lands nowhere, and every further file a request reaches,
-/// by the request's index. A Swift import is a whole target's directory, and
-/// a Java wildcard its package's: the first is the request's target and the
-/// rest are edges too.
+/// by the request's index. A Swift import is a whole target's directory, a
+/// Java wildcard its package's, and an `import.meta.glob` every file it could load:
+/// the first is the request's target and the rest are edges too.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Reached {
     pub first: Vec<String>,
     pub more: Vec<(u32, String)>,
     /// Alias paths and missing package implementations that could change the file's answers.
     pub candidates: Vec<String>,
+    /// Directories a glob searched: any name appearing in one could change the file's answers.
+    pub listed: Vec<String>,
 }
 
 impl Reached {
@@ -437,6 +439,9 @@ pub(super) fn resolve_all(
                         Language::Style => {
                             resolvers.resolve_style(root, &from, &request.value, known, &mut reached.candidates).into_iter().collect()
                         },
+                        Language::Module if request.glob => {
+                            crate::resolve_glob::bounded(world, file, &request.value, &mut reached.listed)
+                        },
                         Language::Module => {
                             let requests = if request.kind == crate::read::Kind::Type { &compiler } else { &runtime };
                             resolvers.resolve_from(root, &from, &request.value, known, requests, &mut reached.candidates).into_iter().collect()
@@ -449,6 +454,8 @@ pub(super) fn resolve_all(
                 }
                 reached.candidates.sort_unstable();
                 reached.candidates.dedup();
+                reached.listed.sort_unstable();
+                reached.listed.dedup();
                 reached
             }))
             .collect()

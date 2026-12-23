@@ -178,6 +178,13 @@ export interface Request {
   readonly binds?: boolean;
 
   /**
+   * Whether `value` is a pattern an `import.meta.glob` wrote rather than a
+   * specifier: each file it matches is an edge, and matching none is no hole.
+   * A call with several patterns makes a request for each.
+   */
+  readonly glob?: boolean;
+
+  /**
    * Set on an `export … from`: what it binds it passes on, and takes for no
    * use of its own. Every `reexports` request carries it, and a `type` one
    * does when an export passes on types, including inline type names.

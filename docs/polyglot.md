@@ -130,7 +130,7 @@ The walk is whole wherever an import names no export:
 
 - a namespace import, `import * as cart`
 - a `require`, and an `import './cart'` that binds nothing
-- a dynamic `import()`
+- a dynamic `import()`, and an `import.meta.glob`
 
 It is also whole one import further out. A file that imports a changed export
 is walked from as a whole file, because which of its own exports use that name

@@ -21,6 +21,7 @@ import {
   SourceIndexUnpublished,
   sourcesWithin,
   updateSourceIndex,
+  withChangedMatches,
 } from '@variance-authority/sense/published';
 import { runGraphOf, taintFile } from '@variance-authority/sense/taint';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
@@ -77,14 +78,8 @@ export function sourceFiles(root: string, dirs: readonly string[]): readonly str
  * reaches our code by the same backwards walk an edited file does
  * ([`installed.ts`](./installed.ts)).
  */
-export async function relationsFor(
-  root: string,
-  dirs: readonly string[],
-  taints: readonly string[] = [],
-  before: readonly string[] = [],
-  noGit = false,
-): Promise<Relations> {
-  return (await sourceGraphFor(root, dirs, taints, before, noGit)).relations;
+export async function relationsFor(...asked: Parameters<typeof sourceGraphFor>): Promise<Relations> {
+  return (await sourceGraphFor(...asked)).relations;
 }
 
 /** The graph {@link relationsFor} reads, and the files the index read source in to build it: a node the graph holds is not one, since an import of a file nothing reads is a node too. */
@@ -158,15 +153,21 @@ export async function checkoutNames(root: string, files: readonly string[], ci =
   }
 }
 
-/** {@link relationsFor}, with the files the source index read, from the one read of it. */
+/**
+ * {@link relationsFor}, with the files the source index read, from the one read
+ * of it. A `changed` file the index no longer lists keeps the edges the
+ * `import.meta.glob` patterns that could load it gave it.
+ */
 export async function sourceGraphFor(
   root: string,
   dirs: readonly string[],
   taints: readonly string[] = [],
   before: readonly string[] = [],
   noGit = false,
+  changed: readonly string[] = [],
 ): Promise<SourceGraph> {
   const read = await publishedWithin(root, dirs, before, noGit);
+  const records = await withChangedMatches(read.path, read.records, changed);
 
   // The mocks are read unasked, as every reader of the checkout's graph reads
   // them; a table named in the config is answered here too, and what it adds
@@ -181,7 +182,7 @@ export async function sourceGraphFor(
   const depends = await installedDepends(root);
 
   return {
-    relations: await runGraphOf(read.records, { root, cache: read.cache, taints: tables, depends, uses: read.uses }),
+    relations: await runGraphOf(records, { root, cache: read.cache, taints: tables, depends, uses: read.uses }),
     sources: new Set(read.records.map((record) => record.file)),
     names: indexNames(read.all),
   };
@@ -218,6 +219,7 @@ async function publishedWithin(
     throw error;
   }
   return {
+    path: published.path,
     records: sourcesWithin(published.records, root, dirs, before),
     all: published.records,
     cache: published.cache,

@@ -97,6 +97,20 @@ describe('`variance run --since` over a source index of an older commit', () => 
     expect(updated).toEqual(observed(await runSince()));
   });
 
+  it('observes the subject whose glob matched a file the change deletes', async () => {
+    const dir = await changed();
+    await written(dir, {
+      'src/rate.ts': 'export const rate = 1;\n',
+      'src/parts/one.ts': 'export const one = 1;\n',
+      'src/label.tsx': "const parts = import.meta.glob('./parts/*.ts');\nexport function Label() {\n  return <b>{Object.keys(parts)}</b>;\n}\n",
+    });
+    await git(dir, 'add', '-A');
+    await git(dir, 'commit', '--quiet', '-m', 'glob the parts');
+    await rm(join(dir, 'src/parts/one.ts'));
+
+    expect(observed(await runSince())).toEqual(['fixture:label']);
+  });
+
   it('observes every subject when the index cannot be updated, and says why', async () => {
     const dir = await changed();
     await refusing(dir);

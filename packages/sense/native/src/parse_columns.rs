@@ -350,11 +350,15 @@ impl ParseColumns {
 }
 
 /// A guessed request sets the low bit, an item asked for by its whole path the
-/// next, and an item whose binding the file's scope holds the third, as
-/// `guessed`, `item` and `binds` on `Request` in `read.ts` say them.
-pub fn request_flags(guessed: bool, item: bool, binds: bool) -> u8 {
-    u8::from(guessed) | (u8::from(item) << 1) | (u8::from(binds) << 2)
+/// next, an item whose binding the file's scope holds the third, and a glob's
+/// pattern the fourth ([`GLOB_FLAG`]), as `guessed`, `item`, `binds` and `glob`
+/// on `Request` in `read.ts` say them.
+pub fn request_flags(guessed: bool, item: bool, binds: bool, glob: bool) -> u8 {
+    u8::from(guessed) | (u8::from(item) << 1) | (u8::from(binds) << 2) | if glob { GLOB_FLAG } else { 0 }
 }
+
+/// The bit [`request_flags`] sets for a glob's pattern.
+pub const GLOB_FLAG: u8 = 8;
 
 #[path = "parse_columns_heap.rs"]
 mod heap;

@@ -155,7 +155,7 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
     }
     imports.sort_by_key(|group| group.at);
     let static_request = |value, kind, bindings, line, republishes| Request {
-        value, kind, bindings, line, republishes, guessed: false, item: false, binds: false,
+        value, kind, bindings, line, republishes, guessed: false, item: false, binds: false, glob: false,
     };
     for mut group in imports {
         let line = lines.at(group.at);
@@ -320,6 +320,11 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
     let unread = loads.unread_typed + parsed.program.body.iter().filter(|statement| unread_statement(statement)).count();
     if unread > 0 {
         reasons.push(format!("{unread} import(s) or export(s) with a specifier this cannot read"));
+    }
+    // Past every request a member read is indexed by.
+    requests.extend(loads.globs);
+    if loads.unread_globs > 0 {
+        reasons.push(format!("{} `import.meta.glob()` call(s) with a pattern or an option this cannot read", loads.unread_globs));
     }
     let depends = crate::depends::depends_in(source, &parsed.program.comments, &lines);
     requests.extend(depends.requests);

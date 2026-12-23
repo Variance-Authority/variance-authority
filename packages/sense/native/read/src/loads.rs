@@ -19,6 +19,10 @@
 //! import's, and erases it, so each is a `type` request, an edge every walk but a
 //! runtime one follows. Its specifier is always a string.
 //!
+//! Vite's `import.meta.glob('./parts/*.ts')` imports every file its patterns
+//! match, eagerly or behind an `import()` each. Which files those could be is the
+//! tree's to say, so each pattern is a request of its own, marked `glob`.
+//!
 //! This holds what one walk finds and walks nothing itself: the walk in
 //! [`members`](crate::members) drives it, because a name read through an
 //! `import()` or a `require` needs that call's request, and one walk answers
@@ -46,6 +50,10 @@ pub struct Loads<'l> {
     pub typed: Vec<Request>,
     /// The `import()` types whose specifier no text holds.
     pub unread_typed: usize,
+    /// The patterns of the `import.meta.glob` calls, in the order the walk met them.
+    pub globs: Vec<Request>,
+    /// The `import.meta.glob` calls with a pattern or an option that is not read.
+    pub unread_globs: usize,
     /// Each `import()` met so far, by its start offset, and its index in `dynamic`.
     met: HashMap<u32, Option<u32>>,
     /// Each `require` call met so far, by its start offset, and its index in `required`.
@@ -55,7 +63,7 @@ pub struct Loads<'l> {
 
 impl<'l> Loads<'l> {
     pub fn new(lines: &'l Lines, requires: Requires) -> Self {
-        Self { lines, dynamic: Vec::new(), unread_dynamic: 0, required: Vec::new(), unread_required: 0, typed: Vec::new(), unread_typed: 0, met: HashMap::new(), called: HashMap::new(), requires }
+        Self { lines, dynamic: Vec::new(), unread_dynamic: 0, required: Vec::new(), unread_required: 0, typed: Vec::new(), unread_typed: 0, globs: Vec::new(), unread_globs: 0, met: HashMap::new(), called: HashMap::new(), requires }
     }
 
     /// The index in `dynamic` of the request this call makes, read once however
@@ -130,9 +138,65 @@ impl<'l> Loads<'l> {
         Some(self.typed.len() as u32 - 1)
     }
 
-    fn request(&self, value: &str, kind: Kind, at: u32) -> Request {
-        Request { value: value.to_owned(), kind, bindings: Vec::new(), line: self.lines.at(at), republishes: false, guessed: false, item: false, binds: false }
+    /// The requests an `import.meta.glob` call makes, one a pattern. A pattern is read when it is
+    /// a constant relative to this module: a project root, an alias or an option
+    /// that moves what a pattern matches is the bundler's configuration, and the
+    /// call is counted unread. An exclusion only takes files out, so it is not
+    /// carried.
+    pub fn glob(&mut self, it: &CallExpression) {
+        if !globs(&it.callee) {
+            return;
+        }
+        let written: Vec<Option<&str>> = match it.arguments.first().and_then(Argument::as_expression).map(Expression::get_inner_expression) {
+            Some(Expression::ArrayExpression(array)) => array.elements.iter().map(|element| element.as_expression().and_then(constant)).collect(),
+            other => vec![other.and_then(constant)],
+        };
+        let written: Vec<Option<&str>> = written.into_iter().filter(|pattern| !pattern.is_some_and(|pattern| pattern.starts_with('!'))).collect();
+        let patterns: Vec<&str> = written.iter().flatten().copied().filter(|pattern| relative_glob(pattern)).collect();
+        let eager = it.arguments.get(1).map_or(Some(false), eager);
+        if eager.is_none() || patterns.len() < written.len() {
+            self.unread_globs += 1;
+        }
+        let Some(eager) = eager else { return };
+        let kind = if eager { Kind::Imports } else { Kind::Dynamic };
+        for pattern in patterns {
+            let request = self.request(pattern, kind, it.span.start);
+            self.globs.push(Request { glob: true, ..request });
+        }
     }
+
+    fn request(&self, value: &str, kind: Kind, at: u32) -> Request {
+        Request { value: value.to_owned(), kind, bindings: Vec::new(), line: self.lines.at(at), republishes: false, guessed: false, item: false, binds: false, glob: false }
+    }
+}
+
+/// Whether a call's callee is `import.meta.glob`.
+pub fn globs(callee: &Expression) -> bool {
+    matches!(callee.get_inner_expression(), Expression::StaticMemberExpression(member)
+        if member.property.name == "glob" && matches!(member.object, Expression::ImportMeta(_)))
+}
+
+fn relative_glob(pattern: &str) -> bool {
+    pattern.starts_with("./") || pattern.starts_with("../")
+}
+
+/// Whether a glob's options load what it matches at once, and none when they
+/// are not a literal object or hold one that changes what it matches.
+fn eager(options: &Argument) -> Option<bool> {
+    let Expression::ObjectExpression(options) = options.as_expression()?.get_inner_expression() else { return None };
+    let mut eager = false;
+    for property in &options.properties {
+        let ObjectPropertyKind::ObjectProperty(property) = property else { return None };
+        match property.key.static_name()?.as_str()? {
+            "eager" => match property.value.get_inner_expression() {
+                Expression::BooleanLiteral(it) => eager = it.value,
+                _ => return None,
+            },
+            "base" | "exhaustive" | "caseSensitive" => return None,
+            _ => {}
+        }
+    }
+    Some(eager)
 }
 
 /// Whether a call's callee is spelled as a load: `require` itself, or

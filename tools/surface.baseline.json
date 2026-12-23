@@ -3804,7 +3804,8 @@
         "readPublishedSources": "function",
         "sourcesWithin": "function",
         "stepped": "function",
-        "updateSourceIndex": "function"
+        "updateSourceIndex": "function",
+        "withChangedMatches": "function"
       },
       "./packages": {
         "CapViolation": "interface",

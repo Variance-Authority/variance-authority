@@ -74,6 +74,11 @@ describe('restrictedChains', () => {
     ]);
   });
 
+  it('follows no edge a pattern only could load', () => {
+    const globbed = [{ file: 'packages/ui/a.ts', edges: [{ to: 'tools/x.ts', kind: 'imports' as const, possible: true as const }] }, record('tools/x.ts')];
+    expect(restrictedChains(globbed, offering, ['packages/ui/a.ts'])).toEqual([]);
+  });
+
   it('reports a chain arriving in a shipped file the rule restricts, and still walks from that file', () => {
     const sealed: RuleFile[] = [
       {

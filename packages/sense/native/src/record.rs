@@ -28,6 +28,9 @@ use crate::witness::witnesses_of;
 pub struct Edge {
     pub to: String,
     pub kind: String,
+    /// The file could be loaded by a pattern, and whether it is was not decided.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub possible: bool,
 }
 
 /// `FileRecord` in `core/relate`, with its fields in the order JavaScript
@@ -165,27 +168,29 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
     let mut more = reached.more.iter().peekable();
     let first = reached.first.iter().map(String::as_str).chain(std::iter::repeat(""));
     for ((index, request), target) in read.requests.iter().enumerate().zip(first) {
-        held.push((!target.is_empty()).then(|| target.to_owned()));
+        // A pattern names no one file, so none of those it could load is its target.
+        held.push((!target.is_empty() && !request.glob).then(|| target.to_owned()));
         let Some(bare) = request_of(&request.value) else { continue };
         let kind = request.kind.as_str();
         if target.is_empty() {
-            // A guess that lands is an edge; one that does not is silence (`Request.guessed` in `read.ts`).
-            if request.guessed {
+            // A guess that lands is an edge, and one that does not is silence (`Request.guessed` in
+            // `read.ts`). A glob that matches no file is no hole either: it loads an empty map.
+            if request.guessed || request.glob {
                 continue;
             }
             unresolved.push(request.value.as_str());
             if let Some(named) = package_of(bare, settling.builtins) {
-                packages.push(Edge { to: named.to_owned(), kind: kind.to_owned() });
+                packages.push(Edge { to: named.to_owned(), kind: kind.to_owned(), possible: false });
             }
             if is_relative_in(language, bare) {
                 holes.push(request.value.as_str());
             }
             continue;
         }
-        edges.push(Edge { to: target.to_owned(), kind: kind_for(kind, target, settling.code).to_owned() });
+        edges.push(Edge { to: target.to_owned(), kind: kind_for(kind, target, settling.code).to_owned(), possible: request.glob });
         // Every further file the request reaches is an edge too: a Swift target's, a Java package's.
         while let Some((_, to)) = more.next_if(|(at, _)| *at as usize <= index) {
-            edges.push(Edge { to: to.clone(), kind: kind_for(kind, to, settling.code).to_owned() });
+            edges.push(Edge { to: to.clone(), kind: kind_for(kind, to, settling.code).to_owned(), possible: request.glob });
         }
     }
 
@@ -200,10 +205,11 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
         witnesses_of(
             file,
             language,
-            read.requests.iter().map(|request| request.value.as_str()),
+            read.requests.iter().filter(|request| !request.glob).map(|request| request.value.as_str()),
             settled.iter().map(|edge| edge.to.as_str()),
             settling.directories,
             reached.candidates.iter().map(String::as_str),
+            reached.listed.iter().map(String::as_str),
         )
     } else {
         Vec::new()
@@ -229,16 +235,14 @@ pub fn built(file: &str, identity: &str, read: &Read, outcome: Outcome, reached:
     }
 }
 
-/// The first of each `kind to` pair, sorted by target and then kind, both by
-/// code unit — `dedupe` in `native.ts`.
-fn dedupe(edges: Vec<Edge>) -> Vec<Edge> {
-    let mut seen = HashSet::new();
-    let mut kept: Vec<Edge> = edges
-        .into_iter()
-        .filter(|edge| seen.insert((edge.kind.clone(), edge.to.clone())))
-        .collect();
-    kept.sort_by(|left, right| code_unit(&left.to, &right.to).then_with(|| code_unit(&left.kind, &right.kind)));
-    kept
+/// One of each `kind to` pair, sorted by target and then kind, both by code
+/// unit. A file that is also imported by name is not merely `possible`.
+fn dedupe(mut edges: Vec<Edge>) -> Vec<Edge> {
+    edges.sort_by(|left, right| {
+        code_unit(&left.to, &right.to).then_with(|| code_unit(&left.kind, &right.kind)).then(left.possible.cmp(&right.possible))
+    });
+    edges.dedup_by(|next, kept| next.to == kept.to && next.kind == kept.kind);
+    edges
 }
 
 #[cfg(all(test, unix))]

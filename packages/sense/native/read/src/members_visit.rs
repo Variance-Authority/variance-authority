@@ -186,6 +186,7 @@ impl<'a> Visit<'a> for Walker<'_, '_> {
         if let Some(index) = self.loads.call(it, self.mock_factory.as_deref()).filter(|_| !self.followed.contains(&it.span.start)) {
             self.add(Held::whole(Via::Required(index)), WHOLE, it.span.start);
         }
+        self.loads.glob(it);
         if let Some(target) = crate::mocks::factory_target(it) {
             self.visit_expression(&it.callee);
             for (index, argument) in it.arguments.iter().enumerate() {

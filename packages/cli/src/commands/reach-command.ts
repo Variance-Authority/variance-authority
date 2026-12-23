@@ -154,7 +154,7 @@ export async function reachOutput(request: ReachRequest): Promise<ReachOutput> {
       ? []
       : [
           `${deleted.length} deleted since \`${request.since}\`, and so in no graph; a file that imported one is reached ` +
-            `through its own edit, or through the file its import resolves to now: ${listed(deleted)}`,
+            `through its own edit, or through the file its import resolves to now, and one that only matched it by a glob is not reached: ${listed(deleted)}`,
         ]),
   ];
 
@@ -195,7 +195,8 @@ export async function reachOutput(request: ReachRequest): Promise<ReachOutput> {
  * walk reaches from the diff.
  */
 // TODO: an unchanged importer whose relative request resolved to a deleted file
-// and now resolves to nothing is not reached; that needs the base's edges.
+// and now resolves to nothing is not reached; that needs the base's edges. Nor is
+// one whose `import.meta.glob` matched it, which `select` does reach.
 export async function deletedAt(point: DiffPoint): Promise<readonly string[]> {
   let stdout: string;
   try {
