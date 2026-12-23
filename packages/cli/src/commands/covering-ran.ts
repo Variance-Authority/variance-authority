@@ -396,7 +396,7 @@ function regionOf(answer: RanNamed, question: RanQuestion): Region {
   if (placement.frame === 'stale') return { unknown: `the record's lines of ${answer.file!} are not placed in its text as it is now` };
   // `covering` answers a function only of a module the record holds a block of it in.
   const module = question.index!.modules.find((candidate) => candidate.file === answer.file)!;
-  const placed = placeRegions(module, placement);
+  const placed = placeRegions(module, placement).regions;
   const held: HeldRegion[] = [];
   for (const block of functionsUnder(module.blocks, target.function)) {
     const now = placed.get(block);

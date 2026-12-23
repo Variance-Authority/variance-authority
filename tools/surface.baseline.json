@@ -3235,6 +3235,7 @@
         "Hunk": "interface",
         "LineRange": "interface",
         "NotHeld": "type",
+        "PlacedRegions": "interface",
         "Placement": "interface",
         "RanOver": "type",
         "RanOverEvidence": "interface",

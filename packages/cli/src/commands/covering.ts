@@ -350,7 +350,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   const framed = placed === undefined ? undefined : await placed;
   const placement = framed === undefined || 'unheld' in framed ? undefined : framed;
   // Whole-file ranges account for the record. The edit can also hold lines outside it.
-  const unplaced = answer.ranges === undefined || request.format === 'refs' ? undefined : placement?.unplacedLines?.();
+  const unplaced = answer.ranges === undefined ? undefined : placement?.unplacedLines?.();
   const readLines = lines ?? (unplaced === undefined || unplaced.length === 0 ? undefined : { placed: [], unplaced, ...(answer.unknown === undefined ? {} : { unsure: answer.unknown }) });
   // Refs say no freshness, but whether a case ran over the text of a line the record has no place for is read off the same runs.
   const read = request.format === 'refs' && (readLines?.unplaced ?? []).length === 0

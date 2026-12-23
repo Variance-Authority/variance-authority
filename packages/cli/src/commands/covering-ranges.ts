@@ -1,9 +1,8 @@
 // compass: variance-authority.reach
 /**
  * The ranges a `covering` answer about a whole file lists. Each recorded region
- * is placed in the held text first, by the rule `covering --function` and
- * `review` place it with (`placeRegions`), and the ranges are folded from the
- * placed regions, so two forms of one question never name different lines for
+ * is placed in the held text first, by the rule `covering --function`
+ * places it with (`placeRegions`), and the ranges are folded from the placed regions, so two forms of one question never name different lines for
  * one region.
  */
 
@@ -12,7 +11,7 @@ import type { Placement } from '@variance-authority/sense/change';
 import { runsOfLines } from './covering-at.js';
 import type { CoveringRange } from './covering-frame.js';
 import { placedRecord } from './covering-placed.js';
-import { linesIn, unplacedIn, whyUnplaced } from './covering-unplaced.js';
+import { linesIn, whyUnplaced } from './covering-unplaced.js';
 import type { Covering } from './covering.js';
 
 /** The ranges of a file, and the lines of a region the held text does not place, which are in none of them. */
@@ -39,11 +38,11 @@ export function placedRanges(
     return { ranges: recorded.map(stated) };
   }
 
-  const { regions, within, reading } = placedRecord(module, placement);
+  const { regions, unsure, within, reading } = placedRecord(module, placement);
   const folded = coveringTestsInFile(within(index), file, reading(options));
 
   const edited = new Set(placement.unplacedLines?.());
-  const hidden = new Set(unplacedIn(module, regions, placement));
+  const hidden = new Set(unsure());
   // A line the edit wrote is said to be written, or run over another text, beside the ranges.
   const unknown = [...hidden].filter((line) => !edited.has(line));
   // One written in no region but the module's is none the module is known to have run.

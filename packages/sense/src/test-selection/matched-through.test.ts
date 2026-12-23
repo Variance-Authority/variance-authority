@@ -96,6 +96,18 @@ describe('regions paired through the diff between two texts', () => {
     });
   });
 
+  it('pairs a row the edit left alone with the region it wrote a line into, against its last', () => {
+    const recorded = block('pay', 5, 5, 'if#0/after');
+    const grown = block('pay', 5, 6, 'if#0/after');
+    const hunks = [{ oldStart: 5, oldCount: 0, newStart: 6, newCount: 1 }];
+
+    expect(matchedThrough(module([recorded]), module([grown]), hunks)).toEqual({ pairs: [[recorded, grown]], mismatched: [], unplaced: [] });
+    const second = block('pay', 5, 7, 'if#1/after');
+    expect(matchedThrough(module([recorded]), module([second, grown]), hunks)).toEqual({
+      pairs: [], mismatched: [], unplaced: [{ rows: [recorded], candidates: [second, grown] }],
+    });
+  });
+
   it('pairs nothing with a row the edit removed, nor with one whose name stands only on other lines', () => {
     const gone = block('gone', 1, 3);
     const stray = block('stray', 5, 5);

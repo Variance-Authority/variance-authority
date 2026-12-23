@@ -16,7 +16,7 @@ export interface Paired {
   readonly pairs: readonly (readonly [ExecutionBlock, ExecutionBlock])[];
   /** Each row with the region it landed on, which it is not paired with. */
   readonly mismatched: readonly (readonly [ExecutionBlock, ExecutionBlock])[];
-  /** Rows an edit touched and left without a certain region now, with the regions that may be one of them: neither gone nor written. */
+  /** Rows an edit touched, or wrote against, and left without a certain region now, with the regions that may be one of them: neither gone nor written. */
   readonly unplaced: readonly Unplaced[];
 }
 
@@ -75,8 +75,9 @@ export function matchedThrough(
   for (const [row, { lines, moved }] of left) {
     const kept = [row.startLine, row.endLine].every((line) => edit.place({ startLine: line, endLine: line })?.moved === false);
     const block = kept ? between.get(place(row, lines))?.pop() : undefined;
-    // An untouched row is paired above or not at all: here it only keeps the region on its lines from an edited one.
-    if (!moved) continue;
+    // An untouched row that a region stands on exactly is paired above or not at all: here it only keeps that region from an edited one.
+    // Where none does, the edit wrote against its first or last line, and it is read with the edited ones.
+    if (!moved && block !== undefined) continue;
     if (block === undefined) edited.push({ of: alike(row), lines, row });
     else pairs.push([row, block]);
   }
@@ -152,7 +153,7 @@ function renumberedIn(edit: EditLines, base: ExecutionModule): (row: ExecutionBl
  * ({@link leafOf}). A function with no name is numbered by its turn in the text
  * (`anon#0`), and one written above it takes the number, so that is left out.
  */
-export function alike({ kind, name, path }: ExecutionBlock): string {
+function alike({ kind, name, path }: ExecutionBlock): string {
   return `${kind}\0${name.replace(/#\d+/g, '')}\0${leafOf(path)}`;
 }
 

@@ -53,7 +53,7 @@ export type HeldRegion = HeldLines & { readonly kind: string };
  */
 export function kindsAt(file: string, held: HeldLines, index: ExecutionIndex | undefined, placement: Placement | undefined): readonly string[] {
   const module = index?.modules.find((candidate) => candidate.file === file);
-  const placed = module === undefined || placement === undefined ? module : placedModule(module, placeRegions(module, placement));
+  const placed = module === undefined || placement === undefined ? module : placedModule(module, placeRegions(module, placement).regions);
   const blocks = placed?.blocks.filter((block) => block.source) ?? [];
   const lines = Array.from({ length: held.endLine - held.startLine + 1 }, (_, at) => held.startLine + at);
   const kinds = new Set(blocksOfTarget(blocks, { file, lines }).map((block) => block.kind));

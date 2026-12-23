@@ -52,7 +52,7 @@ import { relationsFor } from './source-graph.js';
 import type { Covering, CoveringTarget } from './covering.js';
 import type { AskedLines } from './covering-lines.js';
 import { blockKey, placedRecord, type PlacedRecord } from './covering-placed.js';
-import { unplacedIn, whyUnplaced, within } from './covering-unplaced.js';
+import { whyUnplaced, within } from './covering-unplaced.js';
 import type { Graph } from './gap-selection.js';
 
 /** What the command already read before the question narrowed past the file. */
@@ -126,7 +126,7 @@ export async function coveringAt(
     onRecord = functionLines(module, named, placement, placed);
     if (placement?.frame === 'mapped' && placed !== undefined) {
       const asks = functionsUnder(module.blocks, named);
-      unsure = unplacedIn(module, placed.regions, placement, (block) => asks.some((one) => within(block, one)));
+      unsure = placed.unsure((block) => asks.some((one) => within(block, one)));
     }
   } else {
     return undefined;
@@ -281,7 +281,7 @@ function recordedLines(held: HeldLines, module: ExecutionModule, placement: Plac
   const outside: number[] = [];
   const unplaced: number[] = [];
   const unsure: number[] = [];
-  const lost = new Set(placement?.frame === 'mapped' && placed !== undefined ? unplacedIn(module, placed.regions, placement) : []);
+  const lost = new Set(placement?.frame === 'mapped' ? placed?.unsure() : []);
   for (let at = held.startLine; at <= held.endLine; at += 1) {
     const line = placement === undefined ? at : placement.recordedLine(at);
     if (line === undefined) {
