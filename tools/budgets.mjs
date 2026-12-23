@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { parseSync } from 'oxc-parser';
 import { MODULES, ROOT, tracked } from './modules.mjs';
@@ -250,12 +251,8 @@ export function overBudget(modules, pages, read = (file) => readFileSync(join(RO
   const debt = new Map();
   const where = new Map();
   const add = (key, lines, at) => {
-    if (!debt.has(key)) {
-      debt.set(key, []);
-      where.set(key, []);
-    }
-    debt.get(key).push(lines);
-    where.get(key).push(at);
+    append(debt, key, lines);
+    append(where, key, at);
   };
   let surfaces = 0;
 
