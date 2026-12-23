@@ -9,6 +9,7 @@ import type { Intervention, PageGlobals } from './intervention.js';
  * CSS or a screenshot option.
  */
 
+/** Waits for the page's web fonts, and refuses naming the sources of each that never answered. */
 export const waitForFonts: Intervention = {
   id: 'wait-for-fonts',
   trick: 'wait',
