@@ -1,5 +1,5 @@
 import { vi } from 'vitest';
-import { replays } from '../../../../tools/tla-replay.js';
+import { distinct, replays } from '../../../../tools/tla-replay.js';
 import { selectSuite } from './select-command.js';
 import { changed, fileOf, PIECES, resting, TESTS } from './select-reach.fixture.js';
 import { answered, checkouts } from './select-replay.fixture.js';
@@ -29,5 +29,5 @@ replays('$place, record $record, index $index: $change', cases, async ({ record,
   const spoken = Object.entries(PIECES).filter(([name]) => change.includes(name) && !UNSPOKEN.includes(name));
   // The local loop's budget cuts what this selects, and that cut is another plan's.
   const reading = await selectSuite({ root, suite: 'unit', ...(place === 'local' ? { local: true } : {}) });
-  return answered(reading, TESTS, Object.fromEntries(spoken.map(([name, piece]) => [name, fileOf(piece)])));
+  return answered(reading, TESTS, Object.fromEntries(spoken.map(([name, piece]) => [name, fileOf(piece)])), distinct);
 }, 60_000);

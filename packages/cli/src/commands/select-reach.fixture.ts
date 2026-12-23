@@ -8,8 +8,9 @@ import { written } from './select-tested.fixture.js';
  * `unit` declares its setup, which imports a harness; the repository declares `.nvmrc`; the suite
  * `browser` declares a setup of its own. One test's run recorded a setup as its precondition, and
  * another setup is imported by nothing and declared by nobody. The lockfile installs a package the
- * code imports, one beneath it, one for each setup that a run rests on, one beneath the declared setup's, one imported as a type, one
- * that nothing imports, and one that only the runner config names, as a string.
+ * code imports, one beneath it, one for each setup that a run rests on, one beneath the declared
+ * setup's, one imported as a type, one that nothing imports, and one that only the runner config
+ * names, as a string.
  */
 const PAD = "import lib from 'code-lib';\nexport function pad(text: string): string {\n  return lib(text);\n}\n";
 const SHAPE = "import type { Shape } from 'type-lib';\nexport const shape: Shape = {};\n";

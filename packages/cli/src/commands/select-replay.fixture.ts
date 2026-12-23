@@ -3,7 +3,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, vi } from 'vitest';
 import { kept } from '@variance-authority/sense/suites';
-import { distinct } from '../../../../tools/tla-replay.js';
 import type { Evidence } from './select-evidence.fixture.js';
 import type { selectSuite } from './select-command.js';
 
@@ -34,11 +33,12 @@ export function checkouts(build: (root: string, evidence: Evidence) => Promise<v
   };
 }
 
-/** What a selection answered, in a model's words: tests by the part they play in `tests`, and `pieces` by name. */
+/** What a selection answered, in a model's words: tests by the part they play in `tests`, and `pieces` by name. The replay gives `distinct`. */
 export function answered(
   reading: Awaited<ReturnType<typeof selectSuite>>,
   tests: Readonly<Record<string, string>>,
   pieces: Readonly<Record<string, string>>,
+  distinct: (members: Iterable<string>) => ReadonlySet<string>,
 ) {
   const role = (file: string): string => Object.entries(tests).find(([, path]) => path === file)?.[0] ?? file;
   // Where the local loop fell to the imports, the files they do not hold are named in its notes alone.
