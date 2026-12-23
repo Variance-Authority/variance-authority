@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::journey_columns::FileFrame;
 use crate::journey_journal::{FINISHED, STOPPED};
-use crate::journey_read::Journey;
+use crate::journey_read::{laid, Journey};
 use crate::record_layout::LAYOUT;
 
 #[path = "covering_view.rs"]
@@ -218,6 +218,7 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
         journey: &journey,
         regions: &regions,
         kinds: &kinds,
+        layout: laid(&regions, &kinds),
         tests,
         stopped: complete.then(Vec::new),
         loaders: Vec::new(),

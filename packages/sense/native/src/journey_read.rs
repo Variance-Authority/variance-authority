@@ -25,6 +25,7 @@ use crate::journey_format::{OVERWRITTEN, OWNER};
 use crate::journey_record::NO_OWNER;
 use crate::order;
 use crate::line_runs::{in_order, LineRuns};
+use crate::region_layout::{LaidRegion, RegionLayout};
 use crate::record_layout::LAYOUT;
 
 
@@ -334,72 +335,10 @@ impl Journey {
     }
 }
 
-/// Add to `into` the regions among `candidates` an edit to `line` charges, by
-/// the rule `chargeLine` in `blocks-around.ts` states, in their order among
-/// `candidates`: the narrowest regions with source holding the line, the next
-/// ones out while a charged region's text on the line sits beside theirs, any
-/// region whose own text is on the line, and every region without source on
-/// it. `kinds[at]` is the kind of `candidates[at]`. Nothing, as
-/// `blocksChargedAt` answers, when no region with source holds the line.
-pub(crate) fn charge_line(candidates: &[Region], kinds: &[&str], line: u32, into: &mut Vec<Region>) {
-    let holds = charged_line(candidates, kinds, line, into);
-    if !holds {
-        into.clear();
-    }
-    into.sort_unstable_by_key(|region| region.at);
-}
-
-/// The same walk in charge order, retaining synthetic crossings on a line the
-/// snapshot has no source for. The snapshot selector uses that order for reasons.
-pub(crate) fn charged_line(candidates: &[Region], kinds: &[&str], line: u32, into: &mut Vec<Region>) -> bool {
-    into.clear();
-    if line < 1 {
-        return false;
-    }
-    let mut found: Vec<usize> = Vec::new();
-    let mut around: Vec<usize> = Vec::new();
-    for (at, region) in candidates.iter().enumerate() {
-        if region.start > line || region.end < line {
-            continue;
-        }
-        if region.source {
-            around.push(at);
-        } else {
-            found.push(at);
-        }
-    }
-    let held = !around.is_empty();
-    let span = |at: usize| i64::from(candidates[at].end) - i64::from(candidates[at].start);
-    around.sort_by_key(|at| span(*at));
-    let mut index = 0;
-    let mut outwards = true;
-    while index < around.len() {
-        let width = span(around[index]);
-        let mut next = index;
-        while next < around.len() && span(around[next]) == width {
-            next += 1;
-        }
-        let group = &around[index..next];
-        let beside_resume = group.iter().all(|at| kinds[*at] == "resume");
-        let shares = group.iter().any(|at| shares_line(&candidates[*at], kinds[*at], line, beside_resume));
-        if outwards || shares {
-            found.extend_from_slice(group);
-        }
-        outwards = shares;
-        index = next;
-    }
-    into.extend(found.into_iter().map(|at| candidates[at]));
-    held
-}
-
-/// Whether the region's text on `line` sits beside a wider region's, by the
-/// rule `sharesLine` in `blocks-around.ts` states.
-fn shares_line(region: &Region, kind: &str, line: u32, unaccompanied: bool) -> bool {
-    match kind {
-        "module" | "continuation" => false,
-        "resume" => unaccompanied,
-        _ => region.start == line || (kind == "function" && region.end == line),
-    }
+/// A module's regions laid by line, `kinds[at]` the kind of `regions[at]`.
+pub(crate) fn laid(regions: &[Region], kinds: &[&str]) -> RegionLayout {
+    let laid = regions.iter().zip(kinds).map(|(region, kind)| LaidRegion::new(kind, region.start, region.end, region.source));
+    RegionLayout::of(laid.collect())
 }
 
 /// `[start, end]` pairs out of the flat list the boundary carries.

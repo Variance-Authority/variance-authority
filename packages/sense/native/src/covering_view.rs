@@ -7,9 +7,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::Serialize;
 
 use super::Target;
-use crate::journey_read::{charge_line, Journey, Region};
+use crate::journey_read::{Journey, Region};
 use crate::line_runs::LineRuns;
 use crate::order::code_unit;
+use crate::region_layout::RegionLayout;
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,6 +98,7 @@ pub(super) struct View<'a> {
     pub(super) journey: &'a Journey,
     pub(super) regions: &'a [Region],
     pub(super) kinds: &'a [&'a str],
+    pub(super) layout: RegionLayout,
     pub(super) tests: Vec<Case<'a>>,
     pub(super) stopped: Option<Vec<u32>>,
     pub(super) loaders: Vec<u32>,
@@ -123,16 +125,16 @@ impl<'a> View<'a> {
             Some(Target::Line { line }) => Span::new(line, line),
             Some(Target::Lines { lines }) => lines,
         };
-        let mut charge = Vec::new();
-        self.slices(Some(span)).iter().any(|&(line, _)| {
-            charge_line(self.regions, self.kinds, line, &mut charge);
-            charge.iter().any(|region| region.loaded)
-        })
+        self.slices(Some(span)).iter().any(|&(line, _)| self.charged(line).iter().any(|region| region.loaded))
+    }
+
+    /// The regions an edit to `line` charges.
+    fn charged(&self, line: u32) -> Vec<&'a Region> {
+        self.layout.charge_line(line).into_iter().map(|row| &self.regions[row]).collect()
     }
 
     pub(super) fn read(&self, target: Option<Target<'a>>) -> Option<Body<'a>> {
         let Some(target) = target else { return Some(Body::File(self.ranges()?)) };
-        let mut charge = Vec::new();
         let mut selected = BTreeSet::new();
         let mut outside = Vec::new();
         let mut file_grain = Vec::new();
@@ -160,7 +162,7 @@ impl<'a> View<'a> {
                 _ => unreachable!(),
             };
             for (start, end) in self.slices(Some(span)) {
-                charge_line(self.regions, self.kinds, start, &mut charge);
+                let charge = self.charged(start);
                 if charge.is_empty() {
                     include(&mut outside, start, end);
                 } else {
@@ -199,21 +201,20 @@ impl<'a> View<'a> {
 
     pub(super) fn ranges(&self) -> Option<Vec<Range>> {
         let mut output: Vec<Range> = Vec::new();
-        let mut charge = Vec::new();
         let mut cache = BTreeMap::new();
         for (start, end) in self.slices(None) {
-            charge_line(self.regions, self.kinds, start, &mut charge);
+            let charge = self.charged(start);
             if charge.is_empty() {
                 continue;
             }
-            let named = self.witnesses(charge.iter())?;
+            let named = self.witnesses(charge.iter().copied())?;
             let mut unentered = Vec::new();
             if !named.tests.is_empty() || !named.loaders.is_empty() {
                 for region in charge.iter().filter(|region| region.source) {
                     let empty = if let Some(&empty) = cache.get(&region.at) {
                         empty
                     } else {
-                        let reaching = self.witnesses([region])?;
+                        let reaching = self.witnesses([*region])?;
                         let empty = reaching.tests.is_empty() && reaching.overwritten.is_empty() && !reaching.loaded;
                         cache.insert(region.at, empty);
                         empty
