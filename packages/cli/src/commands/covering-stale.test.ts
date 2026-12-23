@@ -74,7 +74,7 @@ async function ask(argv: readonly string[]) {
   await writeTestCoverage(execution, {
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
-    tests: [{ file: 'a.test.ts', complete: true, preconditions: [] }],
+    tests: [{ file: 'a.test.ts', complete: true, startedPrograms: [], preconditions: [] }],
     modules: [cart],
   }, {
     index: encodeAsSetExecutionIndex(INDEX),

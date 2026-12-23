@@ -43,7 +43,8 @@
  *   this cannot read it. Any package may have moved, and a bump shows in no
  *   line a test covered, so every test that imports one would be skipped.
  * - **Nothing recorded whole.** A journal exists and holds no complete
- *   observation of any test, so no absence in it is evidence.
+ *   observation of any test, or every one started a Node program nothing
+ *   follows, so no absence in it is evidence.
  *
  * Each of the four is a reading that could not be made. A reading that was
  * made and found nothing is an answer, and it is given.
@@ -55,10 +56,10 @@
  * are closed where they arise rather than here: a module the recorder loaded
  * and could not instrument is declared a precondition of every test that loaded
  * it, and a module with no row is answered by the nearest measured files that
- * import it. What is left is a file the suite does not import — prose, a
- * workflow, a fixture read with `fs`, a script it spawns — and for the last two
- * a `/// <depends>` in the module that reads them is the fix, because only that
- * module knows it reads them.
+ * import it. What is left is a file the suite does not import: prose, a
+ * workflow, or a fixture read with `fs`, whose fix is a `/// <depends>` in the
+ * module that reads it. A test that started a Node program is kept whatever the
+ * path, until a declaration names the program (`startedNotes`).
  *
  * Widening on it would put the cost on the wrong commit. Every change that
  * touches a README would run the whole suite, which empties the skip list on
@@ -82,7 +83,7 @@ import { readingLines, type FileReading } from '@variance-authority/sense/change
 import type { ExecutionNarrowing, SelectionCause, TestDistance } from '@variance-authority/sense/narrowing';
 import { jsonOf } from './select-json.js';
 import { many } from './prose-counts.js';
-import { declinedNotes, ignoredNotes, recordingNotes, unreadNotes } from './select-notes.js';
+import { declinedNotes, ignoredNotes, recordingNotes, startedNotes, unreadNotes } from './select-notes.js';
 import type { LocalAnswer } from './select-local.js';
 import type { SelectInstall } from './select-beyond.js';
 import type { LeftToMainline } from './select-markdown.js';
@@ -213,6 +214,9 @@ export interface TestSelection {
   /** Recorded tests whose observation was not whole, so absence is no evidence and they run. */
   readonly incomplete?: readonly string[];
 
+  /** Of `incomplete`, the tests kept for a Node program they started that no declaration names, or that nobody watched for. */
+  readonly unfollowed?: ExecutionNarrowing['unfollowed'];
+
   /** Facts about the recording itself that survive the answer. */
   readonly notes: readonly string[];
 
@@ -336,7 +340,7 @@ export function skippableTests(input: SelectInput): TestSelection {
     };
   }
 
-  const { whole, entered, unread, declined, ignored, stale, readings, because, incomplete } = input.ground.narrowing;
+  const { whole, entered, unread, declined, ignored, stale, readings, because, incomplete, unfollowed } = input.ground.narrowing;
   const { mainline } = input.ground;
   const notes = [
     ...base.notes,
@@ -344,6 +348,7 @@ export function skippableTests(input: SelectInput): TestSelection {
     ...unreadNotes(unread),
     ...declinedNotes(declined ?? []),
     ...ignoredNotes(ignored ?? []),
+    ...startedNotes(input.ground.narrowing),
     ...recordingNotes(stale, input.commit, input.given === true),
   ];
   const measured = {
@@ -355,14 +360,22 @@ export function skippableTests(input: SelectInput): TestSelection {
     stale,
     ...(readings === undefined ? {} : { readings }),
     ...(incomplete === undefined ? {} : { incomplete }),
+    ...(unfollowed === undefined ? {} : { unfollowed }),
     recorded: { whole: whole.length, entered: entered.length },
   };
 
   if (whole.length === 0) {
     return {
       ...measured,
-      widened: 'the journal holds no whole observation of any test file',
-      because: 'nothing recorded whole, so every test file runs',
+      ...(unfollowed === undefined
+        ? {
+            widened: 'the journal holds no whole observation of any test file',
+            because: 'nothing recorded whole, so every test file runs',
+          }
+        : {
+            widened: 'every test file recorded whole may have started a Node program the record did not follow',
+            because: 'what the started programs load is unknown, so every test file runs',
+          }),
     };
   }
 

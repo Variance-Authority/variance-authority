@@ -161,8 +161,8 @@ function snapshot(commit: string): TestCoverage {
     instrumentation: 'fixture',
     commit,
     tests: [
-      { file: 'test/alpha.test.ts', complete: true, preconditions: [] },
-      { file: 'test/beta.test.ts', complete: true, preconditions: [] },
+      { file: 'test/alpha.test.ts', complete: true, startedPrograms: [], preconditions: [] },
+      { file: 'test/beta.test.ts', complete: true, startedPrograms: [], preconditions: [] },
     ],
     modules: [row('src/button.ts', BUTTON, 'test/alpha.test.ts', 'button.ts'), row('src/pad.ts', PAD, 'test/beta.test.ts', 'pad.ts')],
   };

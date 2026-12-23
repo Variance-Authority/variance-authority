@@ -101,6 +101,7 @@ function recording(
     tests: tests.map((file) => ({
       file,
       complete: true,
+      startedPrograms: [],
       preconditions: [{ name: file, digest: `source:${file}` }],
     })),
     modules: [{
@@ -137,7 +138,7 @@ function unrelated(): TestCoverage {
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit: CURRENT,
-    tests: [{ file: OTHER, complete: true, preconditions: [{ name: OTHER, digest: `source:${OTHER}` }] }],
+    tests: [{ file: OTHER, complete: true, startedPrograms: [], preconditions: [{ name: OTHER, digest: `source:${OTHER}` }] }],
     modules: [],
   };
 }

@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
+import { readTestCoverage, writeTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { distinct, replaysTogether } from '../../../../tools/tla-replay.js';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
 import { indexOutput } from './index-command.js';
@@ -22,11 +24,11 @@ const changed: Readonly<Record<string, string>> = {
   worker: 'src/worker-work.mjs',
   elsewhere: 'src/elsewhere.mjs',
 };
-/** How a caller spells each program, and how the note names it. */
-const started: Readonly<Record<string, { readonly args: string; readonly note: string }>> = {
-  cli: { args: "[path('../src/cli.mjs')]", note: 'src/cli.mjs' },
-  worker: { args: "[path('../src/worker.mjs')]", note: 'src/worker.mjs' },
-  inline: { args: "['-e', '0']", note: 'a program with no file' },
+/** How a caller spells each program, and the file selection names for it. */
+const started: Readonly<Record<string, { readonly args: string; readonly file: string | null }>> = {
+  cli: { args: "[path('../src/cli.mjs')]", file: 'src/cli.mjs' },
+  worker: { args: "[path('../src/worker.mjs')]", file: 'src/worker.mjs' },
+  inline: { args: "['-e', '0']", file: null },
 };
 
 const testOf = (at: number): string => `test/scenario-${at}.test.js`;
@@ -82,17 +84,18 @@ function run(root: string, args: readonly string[] = []) {
 interface Reading {
   readonly skip: readonly string[];
   readonly selected?: readonly { readonly test: string }[];
-  readonly notes: readonly string[];
+  readonly unfollowed?: readonly { readonly test: string; readonly started: 'unwatched' | readonly { readonly program: string | null }[] }[];
 }
 
-/** What the selection says of one test file, and which programs its note names. */
+/** What the selection says of one test file, and which programs it names for it. */
 function decided(reading: Reading, test: string) {
-  const notes = reading.notes.filter((note) => note.includes(test));
-  const named = Object.keys(started).filter((name) => notes.some((note) => note.includes(started[name]!.note)));
+  const starts = reading.unfollowed?.find((entry) => entry.test === test)?.started;
+  const programs = typeof starts === 'object' ? starts.map(({ program }) => program) : [];
+  const named = Object.keys(started).filter((name) => programs.includes(started[name]!.file));
   const decision = reading.skip.includes(test) ? 'not reached'
     : reading.selected?.some((entry) => entry.test === test) === true ? 'reached'
       : named.length > 0 ? 'unfollowed'
-        : notes.some((note) => note.includes('not watched')) ? 'unwatched' : 'unfinished';
+        : starts === 'unwatched' ? 'unwatched' : 'unfinished';
   return { admits: !reading.skip.includes(test), decision, named: distinct(named) };
 }
 
@@ -106,6 +109,14 @@ replaysTogether('leaves a test out only where every Node program it started is r
     for (const [at, { history }] of questions.entries()) {
       if (history.length > 1) await run(root, [testOf(at), '-t', 'starts nothing']);
     }
+    // A recording from before anything watched holds the same rows without the starts.
+    const unwatched = new Set(questions.flatMap(({ history }, at) => history.at(-1)!.watch === 'not watched' ? [testOf(at)] : []));
+    const coverageFile = testCoverageFile(root);
+    const held = await readTestCoverage(coverageFile);
+    await writeTestCoverage(coverageFile, { ...held, tests: held.tests.map((test) => {
+      const { startedPrograms: _starts, ...row } = test;
+      return unwatched.has(test.file) ? row : test;
+    }) });
     for (const [at, { history, now }] of questions.entries()) {
       await writeFile(join(root, callerOf(at)), caller(history[0]!.started, now));
     }

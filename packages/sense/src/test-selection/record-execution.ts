@@ -36,7 +36,7 @@ import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
 import { withStarted } from './started-run.js';
-import type { StartedProgram } from './started-programs.js';
+import type { StartedPrograms } from './started-programs.js';
 import type { RunCoverage } from './format.js';
 import type { CoveragePrecondition, CoverageTest } from './coverage.js';
 
@@ -109,7 +109,7 @@ export interface RecordExecutionOptions {
    */
   readonly workers?: number;
   /** What the process of each file started, by the file's path (`startedByPath`). A file with no entry is one nobody watched. */
-  readonly started?: ReadonlyMap<string, readonly StartedProgram[]>;
+  readonly started?: ReadonlyMap<string, StartedPrograms>;
 }
 
 /** What a run learned, or why it learned nothing. */

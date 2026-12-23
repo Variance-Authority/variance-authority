@@ -250,6 +250,8 @@ export function createSubjectRecorder(
         ...(options.mode === undefined ? {} : { mode: options.mode }),
         ...(options.preconditions === undefined ? {} : { preconditions: options.preconditions }),
         ...(options.commit === undefined ? {} : { commit: options.commit }),
+        // A subject is rendered in a page; the server behind it starts what it starts out of sight.
+        started: new Map(subjects.map((subject) => [subject.owner, 'unwatchable' as const])),
         ...(cases.length === 0
           ? {}
           : {

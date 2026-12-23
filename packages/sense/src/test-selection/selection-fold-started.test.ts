@@ -24,7 +24,7 @@ afterEach(() => {
 });
 
 // A page can ask its runner's server to start a program, through a Vitest browser command, and nothing watches that.
-it('says nobody watched a file unless every project that ran it handed over what it saw', async () => {
+it('answers a file from every worker that ran it, and says a page cannot be watched', async () => {
   const coverageFile = join(root, 'coverage.bin');
   const run = newRun(coverageFile, root, 'presence');
   const modules = [{ id: moduleId('src/one.js', MODULE), hits: [0], shared: [], loaded: [] }];
@@ -40,5 +40,5 @@ it('says nobody watched a file unless every project that ran it handed over what
   ];
   await foldRun(run, { coverageFile, shims: [], derive: true })(finished);
   expect(decodeTestCoverage(readFileSync(coverageFile)).tests.map(({ file, startedPrograms }) => [file, startedPrograms]))
-    .toEqual([['both.test.js', undefined], ['half.test.js', undefined], ['page.test.js', undefined], ['whole.test.js', []]]);
+    .toEqual([['both.test.js', 'unwatchable'], ['half.test.js', undefined], ['page.test.js', 'unwatchable'], ['whole.test.js', []]]);
 });

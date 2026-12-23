@@ -18,8 +18,9 @@ Changes == Files \cup {"elsewhere"}
 Nobody == {"nobody watched"}
 Cannot == {"cannot be watched"}
 
-\* A run in part leaves cases out, so what it did not start says nothing. A
-\* recorder that does not watch leaves no word of what was started, and running the test again finds out. A
+\* A run in part leaves cases out, so what it did not start says nothing, and
+\* the record stays unfinished until a whole run. A recorder that does not watch
+\* leaves no word of what was started, and running the test again finds out. A
 \* runner that has no way to watch says so, and running it again finds nothing.
 Runs == [whole: BOOLEAN, watch: {"watched", "not watched", "cannot be watched"}, started: SUBSET Programs]
 
@@ -27,14 +28,10 @@ Runs == [whole: BOOLEAN, watch: {"watched", "not watched", "cannot be watched"},
 Seen(run) == CASE run.watch = "watched" -> run.started
                [] run.watch = "not watched" -> Nobody
                [] OTHER -> Cannot
-Joined(held, seen) ==
-  CASE Nobody \in {held, seen} -> Nobody
-    [] Cannot \in {held, seen} -> Cannot
-    [] OTHER -> held \cup seen
 Unrecorded == [whole |-> FALSE, starts |-> {}, vouched |-> {}]
-Landed(record, run, declared) ==
-  [whole |-> record.whole \/ run.whole,
-   starts |-> IF run.whole \/ Policy = "last-run-wins" THEN Seen(run) ELSE Joined(record.starts, Seen(run)),
+Landed(run, declared) ==
+  [whole |-> run.whole \/ Policy = "a-part-is-whole",
+   starts |-> Seen(run),
    vouched |-> declared]
 
 \* `then` is what the callers declared while the test was recorded, and `now`
@@ -43,7 +40,7 @@ Init == \E then \in SUBSET Files :
   state = [phase |-> "running", history |-> <<>>, record |-> Unrecorded, then |-> then, now |-> then, change |-> "elsewhere"]
 Run(run) ==
   /\ state.phase = "running" /\ Len(state.history) < 2
-  /\ state' = [state EXCEPT !.history = Append(@, run), !.record = Landed(@, run, state.then)]
+  /\ state' = [state EXCEPT !.history = Append(@, run), !.record = Landed(run, state.then)]
 Ask(now, change) ==
   /\ state.phase = "running" /\ state.history # <<>>
   /\ state' = [state EXCEPT !.phase = "asked", !.now = now, !.change = change]
@@ -54,13 +51,13 @@ Next == (\E run \in Runs : Run(run)) \/ (\E now \in SUBSET Files, change \in Cha
 published == state.phase = "answered"
 pending == state.phase = "asked"
 
-\* ---- What can be known, told from the history alone. The last whole run and
-\* every run in part since say what the test starts.
-N == Len(state.history)
-Wholes == {n \in 1..N : state.history[n].whole}
-Since == {n \in 1..N : \A whole \in Wholes : n >= whole}
-Watched == Wholes # {} /\ \A n \in Since : state.history[n].watch = "watched"
-Started == UNION {state.history[n].started : n \in Since}
+\* ---- What can be known, told from the history alone. Only a whole run says
+\* what the test does not start.
+Last == state.history[Len(state.history)]
+Watched == Last.whole /\ Last.watch = "watched"
+\* What it does start: the last whole run and every run in part since.
+Started == UNION {state.history[n].started : n \in
+  {n \in 1..Len(state.history) : \A later \in (n + 1)..Len(state.history) : ~state.history[later].whole}}
 
 \* A file is read when a declaration names that file. A program with no file
 \* has no name to check, so a declaration that speaks of no other program the
@@ -72,7 +69,7 @@ Scope == <<state.history, state.now, state.change>>
 Question == <<"the test", Scope, "reaches the change">>
 Finding(outcome) == [subject |-> Question[1], scope |-> Scope, question |-> Question[3], outcome |-> outcome]
 Truth == IF state.change \in state.now THEN "reached"
-         ELSE IF Watched /\ Unread(Started, state.now) = {} THEN "not reached" ELSE "unknown"
+         ELSE IF Watched /\ Unread(Last.started, state.now) = {} THEN "not reached" ELSE "unknown"
 requested == IF pending \/ published THEN {Question} ELSE {}
 readings == IF published /\ Truth # "unknown" THEN {Finding(Truth)} ELSE {}
 
@@ -106,10 +103,10 @@ gaps == IF published /\ Open THEN {Question} ELSE {}
 
 \* A program the test starts broke, and a full run fails. The test runs, or its
 \* starts cannot be watched and the answer names it.
-NoMissedFailure == published /\ Wholes # {} /\ state.change \in Started =>
+NoMissedFailure == published /\ state.change \in Started =>
   Admits \/ (Decision = "unwatchable" /\ Question \in gaps)
 UnwatchableOnlyWhereItCannotBe == published /\ Decision = "unwatchable" =>
-  \E n \in Since : state.history[n].watch = "cannot be watched"
+  Last.watch = "cannot be watched"
 
 \* The selections the tests replay. No journey holds a run that cannot be
 \* watched: the replay records with Vitest, which can.

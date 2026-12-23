@@ -44,10 +44,8 @@
     },
     "answers": {
       "admits": true,
-      "decision": "unfollowed",
-      "named": [
-        "cli"
-      ]
+      "decision": "unfinished",
+      "named": []
     }
   },
   {

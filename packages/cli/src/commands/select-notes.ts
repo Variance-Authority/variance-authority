@@ -1,11 +1,17 @@
 /**
  * What `variance select` says beside its skip list about the files it read no
- * further: unread, declined, ignored, and recorded from a text nobody kept.
+ * further: unread, declined, ignored, and recorded from a text nobody kept; and
+ * about the tests it runs because they started a Node program.
  */
 
 // compass: variance-authority.reach
 
-import { many } from './prose-counts.js';
+import { posix } from 'node:path';
+import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
+import { listed, many } from './prose-counts.js';
+
+/** Programs named in the notes; the rest are counted, and `--format json` holds every one. */
+const NAMED = 5;
 
 /**
  * The changed paths the journal records nothing about, argued at the top of
@@ -42,6 +48,51 @@ export function ignoredNotes(ignored: readonly string[]): readonly string[] {
     `the suite ignores ${many(ignored.length, 'changed file')} by its \`ignore\`, ` +
       `so only a \`/// <depends>\` on ${ignored.length === 1 ? 'it' : 'one'} runs a test for ${ignored.length === 1 ? 'it' : 'them'}, or a \`preconditions\` entry, which runs every test of its run`,
   ];
+}
+
+/**
+ * The tests that run although the change entered nothing they are known to run,
+ * because each started a Node program. One note a program, with the line that
+ * would let selection follow it.
+ */
+export function startedNotes({ unfollowed, unwatchable = 0, entered }: ExecutionNarrowing): readonly string[] {
+  const reached = new Set(entered);
+  const unwatched: string[] = [];
+  const programs = new Map<string, { readonly caller: string; readonly program: string | null; readonly tests: string[] }>();
+  for (const { test, started } of unfollowed ?? []) {
+    if (reached.has(test)) continue;
+    if (started === 'unwatched') unwatched.push(test);
+    else for (const { caller, program } of started) {
+      const key = `${caller}\0${program ?? ''}`;
+      const held = programs.get(key) ?? { caller, program, tests: [] };
+      programs.set(key, held);
+      held.tests.push(test);
+    }
+  }
+
+  const notes = [...programs.values()].slice(0, NAMED).map(({ caller, program, tests }) =>
+    `${listed(tests)} ${tests.length === 1 ? 'runs' : 'run'} because ${caller} starts ` +
+    `${program ?? 'a program with no file in the source'}, a Node process the record did not follow; ` +
+    `\`/// <depends path="${program === null ? '…' : fromCaller(caller, program)}" />\` in ${caller} ` +
+    `${program === null ? 'names what the program loads' : 'lets selection follow it'}`);
+  if (programs.size > NAMED) {
+    notes.push(`${programs.size - NAMED} more started programs keep their tests in the run; \`--format json\` names each`);
+  }
+  if (unwatched.length > 0) {
+    notes.push(`${listed(unwatched)} ${unwatched.length === 1 ? 'was' : 'were'} not watched for the Node programs a test starts, ` +
+      `so ${unwatched.length === 1 ? 'it runs' : 'each runs'} until a recording watches it`);
+  }
+  if (unwatchable > 0) {
+    notes.push(`${many(unwatchable, 'test file')} ran where a started Node program cannot be seen, ` +
+      `so a change to what such a program loads selects ${unwatchable === 1 ? 'it' : 'them'} only by its other evidence`);
+  }
+  return notes;
+}
+
+/** `program` as a `/// <depends>` in `caller` spells it. */
+function fromCaller(caller: string, program: string): string {
+  const path = posix.relative(posix.dirname(caller), program);
+  return path.startsWith('.') ? path : `./${path}`;
 }
 
 /**
