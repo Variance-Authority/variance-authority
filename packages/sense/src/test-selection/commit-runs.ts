@@ -200,9 +200,14 @@ export function laidProbes(current: Pick<TestCoverage, 'instrumentation' | 'modu
  */
 async function heldTests(coverageFile: string, asked: ReadonlyMap<string, unknown>): Promise<HeldTests> {
   if (!existsSync(coverageFile)) return { files: [], cases: [] };
-  const { index } = casesRecordedOver(coverageFile, ['index']);
   const files = (await recordedSnapshot(coverageFile, asked))?.tests ?? [];
-  return { files, cases: index === undefined ? [] : decodeExecutionTests(index) };
+  return { files, cases: heldCases(coverageFile) };
+}
+
+/** The cases the record at `coverageFile` holds, none where there is no record; the caller holds its lock. */
+export function heldCases(coverageFile: string): HeldTests['cases'] {
+  const { index } = casesRecordedOver(coverageFile, ['index']);
+  return index === undefined ? [] : decodeExecutionTests(index);
 }
 
 /**

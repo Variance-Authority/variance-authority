@@ -226,7 +226,7 @@ impl Strings {
     }
 }
 
-fn text_of<'a>(blob: &'a [u8], offsets: &'a [u32]) -> Result<Text<'a>, String> {
+pub(crate) fn text_of<'a>(blob: &'a [u8], offsets: &'a [u32]) -> Result<Text<'a>, String> {
     let text = std::str::from_utf8(blob).map_err(|_| "a record string is not UTF-8".to_owned())?;
     if !offsets.iter().all(|at| text.is_char_boundary(*at as usize)) {
         return Err("a record string is not UTF-8".to_owned());
@@ -427,7 +427,7 @@ fn rows(name: &str, held: usize, expected: usize) -> Result<(), String> {
 }
 
 /// Offsets that start at zero, never run backwards and end at `end`.
-fn bounds(name: &str, offsets: &[u32], end: usize) -> Result<(), String> {
+pub(crate) fn bounds(name: &str, offsets: &[u32], end: usize) -> Result<(), String> {
     let ordered = offsets.first() == Some(&0) && offsets.windows(2).all(|pair| pair[0] <= pair[1]);
     if ordered && offsets.last().is_some_and(|last| *last as usize == end) {
         Ok(())

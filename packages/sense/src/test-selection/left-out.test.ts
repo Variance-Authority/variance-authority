@@ -5,7 +5,7 @@ import { PLAIN_LINE, PREMIUM_LINE, diffAt, forgetThePage, inRoot, twoCases } fro
 import { readTestCoverage } from './coverage-snapshot.js';
 import { selectTestFiles } from './file-readers.js';
 import { recordExecution } from './journal.js';
-import { projectsLeftOut } from './left-out.js';
+import { projectsLeftOut, withHeldProjects } from './left-out.js';
 
 // A runner's projects run one file as separate cases, and a run of one of them
 // sees nothing of the others. `desktop` enters the plain branch of the module
@@ -121,5 +121,29 @@ describe('the projects a run left out', () => {
   it('are none for a file the run did not finish, or every project ran', () => {
     expect(projectsLeftOut([project('desktop', file), project('', file, '/repo/b.test.ts')], [{ filepath: file, project: 'desktop' }, { filepath: file, project: '' }]))
       .toEqual(new Map());
+  });
+});
+
+describe('the projects known where the runner dropped some', () => {
+  const cases = [
+    { id: '|mobile| test/a.test.ts > pays', file: 'test/a.test.ts' },
+    { id: '|desktop| test/b.test.ts > pays', file: 'test/b.test.ts' },
+  ];
+
+  it('are also those the record names, each taking the files it has a case in', () => {
+    const [mobile, ...rest] = withHeldProjects([], cases.slice(0, 1));
+
+    expect(rest).toEqual([]);
+    expect(mobile?.name).toBe('mobile');
+    expect(mobile?.takes('test/a.test.ts')).toBe(true);
+    expect(mobile?.takes('test/b.test.ts')).toBe(false);
+  });
+
+  it('take what the runner says they take where it kept them, whatever the record holds', () => {
+    const desktop = { name: 'desktop', takes: () => false };
+    const known = withHeldProjects([desktop], cases);
+
+    expect(known.map(({ name }) => name)).toEqual(['desktop', 'mobile']);
+    expect(known[0]).toBe(desktop);
   });
 });

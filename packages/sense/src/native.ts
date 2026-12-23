@@ -48,6 +48,7 @@ import type { NativeSaid } from './native-said.js';
 import type { NativeRunCrossingsFold } from './native-run-crossings.js';
 import type { NativeJourneys, NativeJourneysListing } from './native-journeys.js';
 import type { NativeScopeAsk, NativeScopeRead } from './native-scope.js';
+import type { NativeRecordedFailures } from './native-recorded-failures.js';
 import type { NativeRecords } from './native-record.js';
 import type { NativeCheckouts } from './native-checkout.js';
 import type { NativeModuleReaders, NativeModuleReferences, NativeModuleVerdict } from './native-module-reads.js';
@@ -156,7 +157,7 @@ export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
   readonly records?: string;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitChanges, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCargo, NativeCaseMotion, NativeProductSources, NativeCaseAttempts, NativeChangeNames, NativeEditLines, NativeLineRuns {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitChanges, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCargo, NativeCaseMotion, NativeProductSources, NativeCaseAttempts, NativeChangeNames, NativeEditLines, NativeLineRuns, NativeRecordedFailures {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**

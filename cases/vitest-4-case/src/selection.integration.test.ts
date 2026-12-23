@@ -127,3 +127,18 @@ describe('a Vitest 4 run whose configuration describes it', () => {
     expect(code).toBe(1);
   });
 });
+
+describe('a Vitest 4 run of one project over a record both fed', () => {
+  it('leaves the file to be selected where the projects are named after their directories, until both ran', async () => {
+    const whole = async (...args: string[]) => {
+      const { code } = await launch('unnamed', {}, ['--config', 'unnamed.config.ts', ...args]);
+      expect(code).toBe(0);
+      return decodeTestCoverage(await readFile(resolve(directory, 'unnamed.bin'))).tests.map(({ file, complete }) => [file, complete]);
+    };
+
+    expect(await whole('--project', 'three')).toEqual([[at('two.case.ts'), true]]);
+    expect(await whole()).toEqual([[at('two.case.ts'), true]]);
+    expect(await whole('--project', 'three')).toEqual([[at('two.case.ts'), false]]);
+    expect(await whole()).toEqual([[at('two.case.ts'), true]]);
+  });
+});

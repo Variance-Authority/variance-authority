@@ -220,6 +220,7 @@ mod record_attempts;
 mod record_attempts_napi;
 mod record_parts;
 mod record_start;
+mod recorded_failures;
 mod resolve;
 mod resolve_export;
 mod resolve_jvm;
