@@ -125,8 +125,8 @@ line is marked as unrun.` means that a row with no mark carries nothing about
 which cases ran it. `Not every use line was looked up:` gives the reason, such as
 a file edited since `variance index`. `Not every recording was read:` names the
 suite whose recording is missing or does not read: a case there may have run a
-marked line. Lines in tests and stories, and lines that use the name only as a
-type, are never marked.
+marked line. Lines in tests and stories, and lines of a file that imports the name
+with `import type`, are never marked.
 
 In a Rust file these lines are found by scope. The name a `use` binds, its
 alias or the last segment of its path, is listed in a function body, a
