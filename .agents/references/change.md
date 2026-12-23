@@ -61,7 +61,9 @@ this file cannot import the shared one" is a claim about the file: check it
 against the file's own imports and its package's dependencies, or against the
 test that fails when it does import it, and quote which. A dependency the
 package lacks is a reason only when adding it costs something, and one it
-already installs through another package costs nothing.
+already installs through another package costs nothing. A reason about where
+the file runs, such as a page or a runner's sandbox, is shown only by running it
+there with the import, and quoting what broke.
 
 **Does it change how a record is carried or read?** Carrying, the case index,
 and the selection and comparison read off them, keep one contract: an

@@ -145,7 +145,8 @@ function recorder(
   let phase: Where | undefined;
   const where: { ask?: () => Where | undefined } = {};
 
-  // Its own, not `core/append`: Jest's sandbox cannot `require` an ES module on every Node supported.
+  // Its own, not `core/append`: this runs inside the case it records, and a module it
+  // loads there is one the case is taken to have loaded.
   const onto = <Key, Held>(into: Map<Key, Held[]>, key: Key, said: readonly Held[]): void => {
     const held = into.get(key);
     if (held === undefined) into.set(key, [...said]);

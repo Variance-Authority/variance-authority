@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { append } from '@variance-authority/core/append';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -35,9 +36,8 @@ function handed(reports: readonly JourneyReport[]): Map<string, string[]> {
     const story = decodeStory(Buffer.from(report.story, 'base64'));
     const said = [...story.beforeNotes, ...story.notes].map(([, text]) => text).filter((text) => !text.startsWith('returned '));
     // A journey that said nothing is still there, with nothing.
-    const held = byJourney.get(report.journey) ?? [];
-    held.push(...said);
-    byJourney.set(report.journey, held);
+    if (!byJourney.has(report.journey)) byJourney.set(report.journey, []);
+    for (const text of said) append(byJourney, report.journey, text);
   }
   return byJourney;
 }
