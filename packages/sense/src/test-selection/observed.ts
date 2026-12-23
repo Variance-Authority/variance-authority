@@ -16,6 +16,7 @@ import type { ObservedAttempt } from './attempts-record.js';
 import type { ObservedEyes } from './eyes-record.js';
 import type { CoveragePrecondition } from './coverage.js';
 import type { ExecutedModule, ExecutionJournal } from './probes.js';
+import { startedTogether, type StartedPrograms } from './started-programs.js';
 import { summedPhases, type FilePhases } from './reported-time.js';
 
 /** One subject's window in the page, as the driver observed it. */
@@ -67,6 +68,11 @@ export interface ObservedSubject {
    * start, and the first lane given where none carries a start.
    */
   readonly lane?: number;
+  /**
+   * The Node programs this owner's tests started, as `CoverageTest` holds them:
+   * absent from a source that saw no test process, a head. A join adds them up.
+   */
+  readonly startedPrograms?: StartedPrograms;
 }
 
 /**
@@ -221,6 +227,7 @@ export function joinObservations(
     phases?: FilePhases;
     start?: number;
     lane?: number;
+    startedPrograms?: StartedPrograms;
   }
   const byOwner = new Map<string, Held>();
 
@@ -243,6 +250,7 @@ export function joinObservations(
         // The lane travels with the start it was read beside.
         if (subject.lane !== undefined) held.lane = subject.lane;
       } else if (subject.lane !== undefined && held.lane === undefined) held.lane = subject.lane;
+      if (subject.startedPrograms !== undefined) held.startedPrograms = startedTogether(held.startedPrograms ?? [], subject.startedPrograms);
       // Summed like the duration where two sources timed the owner; a source
       // that timed nothing — a head — leaves the other's phases standing.
       if (subject.phases !== undefined) {
@@ -268,6 +276,7 @@ export function joinObservations(
       ...(held.phases === undefined ? {} : { phases: held.phases }),
       ...(held.start === undefined ? {} : { start: held.start }),
       ...(held.lane === undefined ? {} : { lane: held.lane }),
+      ...(held.startedPrograms === undefined ? {} : { startedPrograms: held.startedPrograms }),
       journal: {
         instrumentation: held.instrumentation,
         modules: modulesEntered(held.modules),

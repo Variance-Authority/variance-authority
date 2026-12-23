@@ -115,6 +115,7 @@ export {
   type ObservedSubject,
 } from './observed.js';
 export { projectsLeftOut } from './left-out.js';
+export { default as startedWatch } from './started-watch.cjs';
 export type { ObservedEyes } from './eyes-record.js';
 export type { ObservedAttempt } from './attempts-record.js';
 export type { CheckedAttempt, ChecksScope } from './checks-record.js';
@@ -394,6 +395,7 @@ export async function recordExecution(
         ...(subject.phases === undefined ? {} : { phases: subject.phases }),
         ...(subject.start === undefined ? {} : { start: subject.start }),
         ...(subject.lane === undefined ? {} : { lane: subject.lane }),
+        ...(subject.startedPrograms === undefined ? {} : { startedPrograms: subject.startedPrograms }),
       };
     })
     .sort((left, right) => codeUnitOrder(left.file, right.file));

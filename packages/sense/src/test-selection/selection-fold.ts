@@ -41,6 +41,8 @@ import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
+import { startedByPath, withStarted } from './started-run.js';
+import startedWatch from './started-watch.cjs';
 
 /** Where a fold writes, and which of this seam's own files it clears up after. */
 export interface FoldDestination {
@@ -95,11 +97,14 @@ export function foldRun(
     const landing = landedTree(root);
     landing.catch(() => {});
     const written = await readWritten(runDirectory);
+    const pageFiles = finished.flatMap((file) => (file.journal === undefined ? [] : [projectPath(root, file.filepath)]));
+    const started = startedByPath(runDirectory, root, pageFiles);
     // Each remaining scratch tree stays until its last reader is done. The
     // journals and finished files are in memory, and the case fold reads its
     // own tree. The fold resolves after they are gone.
     const cleared: Array<Promise<void>> = [
       rm(runDirectory, { recursive: true, force: true }),
+      rm(startedWatch.startedDirectory(runDirectory), { recursive: true, force: true }),
       rm(run.finishedDirectory, { recursive: true, force: true }),
       rm(run.cutFile, { force: true }),
     ];
@@ -149,14 +154,14 @@ export function foldRun(
     // by path.
     const perFile = oneRowPerFile(files, root).map((file) => ({ file, governing: governingPreconditions(run, file.configs) }));
     const texts = runTexts(perFile.map(({ file, governing }) => ({ test: file.filepath, governing })), run.startedAt);
-    const tests = perFile.map(({ file, governing }) => coverageTest(
+    const tests = withStarted(perFile.map(({ file, governing }) => coverageTest(
       texts.moved(file.filepath, governing) ? { ...file, complete: false } : file,
       root,
       governing,
       texts.digests,
       crossings,
       numbered,
-    ));
+    )), started);
     const commit = await commitOf(root);
     const current: RunCoverage = {
       version: 3,

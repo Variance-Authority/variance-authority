@@ -43,6 +43,7 @@
 import collectors = require('./collectors.cjs');
 import stories = require('../story/format.cjs');
 import storyRuns = require('./story-run.cjs');
+import startedWatch = require('./started-watch.cjs');
 
 type Collector = ReturnType<typeof collectors.flat>;
 
@@ -96,6 +97,7 @@ function install(): Collector {
       process.env[ROOT],
     );
   holder[COLLECTOR] = collector;
+  startedWatch.install('file');
   return collector;
 }
 
