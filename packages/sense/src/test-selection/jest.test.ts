@@ -195,7 +195,7 @@ describe('withTestSelection for Jest', () => {
         coverageFile: '/repo/coverage.bin',
         preconditions: ['/repo/packages/node/setup.js'],
         // Named here because a run of one project never tells the reporter of another.
-        projects: [expect.objectContaining({ name: 'node' }), expect.objectContaining({ name: 'dom' })],
+        projects: [expect.objectContaining({ displayName: 'node' }), expect.objectContaining({ displayName: 'dom' })],
       }],
     ]);
   });
