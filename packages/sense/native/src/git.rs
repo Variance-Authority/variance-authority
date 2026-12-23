@@ -17,7 +17,7 @@
 
 use std::collections::HashMap;
 use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::{Command, Output, Stdio};
 
 use crate::git::git_porcelain::{configured, porcelain, settings_of, untracked_question};
 use crate::stages::{part, summed, Sum};
@@ -339,7 +339,7 @@ fn reason(args: &[&str], refused: Refused) -> String {
         Refused::Input => "git took no input".to_owned(),
         Refused::Finish(error) => format!("git did not finish: {error}"),
         Refused::Said(said) => said,
-        Refused::Ended(status, _) => format!("git {} ended with {status}", args.join(" ")),
+        Refused::Ended(status) => format!("git {} ended with {status}", args.join(" ")),
     }
 }
 
@@ -362,7 +362,7 @@ pub(crate) fn answer_or_refusal(root: &str, args: &[&str]) -> Result<Vec<u8>, St
         Refused::Input => format!("{ran} took no input"),
         Refused::Finish(error) => format!("{ran} did not finish: {error}"),
         Refused::Said(said) => format!("{ran} said: {said}"),
-        Refused::Ended(status, _) => format!("{ran} ended with {status}"),
+        Refused::Ended(status) => format!("{ran} ended with {status}"),
     })
 }
 
@@ -404,23 +404,26 @@ enum Refused {
     Finish(std::io::Error),
     /// What it wrote to stderr, trimmed.
     Said(String),
-    /// How it ended having written nothing to stderr, and what it printed.
-    Ended(std::process::ExitStatus, Vec<u8>),
+    /// How it ended, having written nothing.
+    Ended(std::process::ExitStatus),
 }
 
-/// How the text at `now` differs from the one at `then`, as `git diff -U0` prints
-/// it, for two files no commit need hold; or why git could not say. Such a diff
-/// ends with 1 where the two differ.
-pub(crate) fn diff_files(root: &str, then: &str, now: &str) -> Result<String, String> {
-    let args = ["diff", "--no-index", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--", then, now];
-    let printed = match run(root, &args, None) {
-        Err(Refused::Ended(status, printed)) if status.code() == Some(1) => printed,
-        ended => ended.map_err(|refused| reason(&args, refused))?,
-    };
-    Ok(String::from_utf8_lossy(&printed).into_owned())
+/// What `git diff -U0` prints for the directories `before` and `after` of
+/// `directory`, which no repository need hold; or why git could not say. Such a
+/// diff ends with 1 where the two differ, whatever it warned of. The texts are
+/// compared as they are written: no line ending is converted.
+pub(crate) fn unindexed_diff(directory: &str, before: &str, after: &str) -> Result<Vec<u8>, String> {
+    let options = ["-c", "core.autocrlf=false", "diff", "--no-index", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "--text"];
+    let args: Vec<&str> = PLAIN.iter().chain(&options).copied().chain(["--", before, after]).collect();
+    let ended = output(directory, &args, None).and_then(|output| if output.status.code() == Some(1) { Ok(output.stdout) } else { printed(output) });
+    ended.map_err(|refused| reason(&args, refused))
 }
 
 fn run(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, Refused> {
+    output(root, args, stdin).and_then(printed)
+}
+
+fn output(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Output, Refused> {
     let mut command = Command::new("git");
     command
         .args(args)
@@ -445,11 +448,14 @@ fn run(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, Ref
         });
     }
 
-    let output = child.wait_with_output().map_err(Refused::Finish)?;
+    child.wait_with_output().map_err(Refused::Finish)
+}
+
+fn printed(output: Output) -> Result<Vec<u8>, Refused> {
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
         let said = said.trim();
-        return Err(if said.is_empty() { Refused::Ended(output.status, output.stdout) } else { Refused::Said(said.to_owned()) });
+        return Err(if said.is_empty() { Refused::Ended(output.status) } else { Refused::Said(said.to_owned()) });
     }
 
     Ok(output.stdout)

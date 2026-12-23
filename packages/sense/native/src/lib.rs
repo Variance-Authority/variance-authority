@@ -194,6 +194,7 @@ mod read_any;
 mod read_napi;
 mod ready_index;
 mod record;
+mod recorded_text;
 mod recordings;
 mod record_case_names;
 mod record_combine;
@@ -285,6 +286,7 @@ mod rust_cut;
 mod rust_coverage;
 #[cfg(feature = "grammars")]
 mod rust_story;
+mod text_diff;
 mod text_digests;
 mod tree;
 mod unrun_lines;

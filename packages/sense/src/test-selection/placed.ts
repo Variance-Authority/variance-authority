@@ -1,9 +1,5 @@
-import { askCoverageFile } from './coverage-file.js';
+import { native, nativeRefusal } from '../addon.js';
 import { changedLines, diffPath, gapAfter, type LineRange } from './diff-lines.js';
-import { frameOf } from './frame.js';
-import { keptTexts } from './kept-texts.js';
-import { findModules } from './lookup.js';
-import { textAtRecording } from './recorded-text.js';
 import { diffTexts } from './text-diff.js';
 
 /** Lines of the text an editor holds, inclusive. */
@@ -17,8 +13,8 @@ export interface HeldLines {
  *
  * - `recorded`: the text is the one the suite ran over, so every line number
  *   is already a place in it.
- * - `mapped`: the text differs, and the text the suite ran over was found at
- *   the recorded commit. {@link Placement.place} carries each range through the
+ * - `mapped`: the text differs, and the text the suite ran over was found, at
+ *   the recorded commit or as its landing kept it. {@link Placement.place} carries each range through the
  *   lines the edit left alone.
  * - `stale`: the text differs and the recorded text cannot be found, so no
  *   recorded line number is a place in anything held.
@@ -41,48 +37,31 @@ export interface Placement {
 }
 
 /**
- * Frame each held text against the snapshot that recorded its file, by the
- * digest the recorder wrote beside its rows (`frameOf`), and map its lines from
- * the recorded text, the one at the recorded commit or the one its landing
- * kept, by git's `diff --no-index`. A file with no instrumented row is absent.
+ * Frame each held text against the snapshot that recorded its file, and map its
+ * lines from the recorded text. The addon finds that text and diffs it
+ * (`recorded_text.rs`), as it does for the lines `ask uses` marks as unrun. A
+ * file with no instrumented row is absent.
  */
 export function placeInTexts(snapshot: string, root: string, texts: ReadonlyMap<string, string>): ReadonlyMap<string, Placement> {
-  // The snapshot is opened once, and the recorded texts are read together.
-  const asked = askCoverageFile(snapshot, (coverage) => {
-    const sourceAt = textAtRecording(root, texts.keys());
-    const kept = keptTexts(root);
-    const frames = new Map<string, { readonly frame: 'recorded' } | { readonly frame: 'stale' } | { readonly frame: 'mapped'; readonly text: string }>();
-    for (const [file, text] of texts) {
-      const rows = findModules(coverage, file).filter((module) => coverage.moduleInstrumented.at(module) === 1);
-      // No digest to hold the text against, which is not a frame, and not `stale`.
-      if (rows.length === 0) continue;
-      const rowsOf = new Map([[file, rows]]);
-      if (frameOf(coverage, [file], rowsOf, () => text) !== 'stale') {
-        frames.set(file, { frame: 'recorded' });
-        continue;
-      }
-      const recorded = frameOf(coverage, [file], rowsOf, sourceAt, kept);
-      frames.set(file, typeof recorded === 'string' ? { frame: 'stale' } : { frame: 'mapped', text: recorded.text });
-    }
-    return { commit: coverage.commit, frames };
-  });
-  const at = asked.commit === undefined ? {} : { at: asked.commit };
-  const placements = new Map<string, Placement>();
-  for (const [file, framed] of asked.frames) {
-    const text = texts.get(file)!;
-    if (framed.frame === 'stale') {
-      placements.set(file, { frame: 'stale', ...at, place: () => undefined, recordedLine: () => undefined });
-    } else if (framed.frame === 'recorded') {
-      placements.set(file, { frame: 'recorded', ...at, recorded: text, place: (lines) => ({ lines, moved: false }), recordedLine: (line) => line });
-    } else {
-      const hunks = hunksBetween(framed.text, text);
-      placements.set(file, {
-        frame: 'mapped', ...at, recorded: framed.text, place: (lines) => placeThrough(hunks, lines), recordedLine: (line) => backThrough(hunks, line),
-        unplacedLines: () => unplacedLines(hunks),
-      });
-    }
+  const addon = native();
+  if (addon?.recordedDiffs === undefined) {
+    throw new Error(`the text at a recording is read by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
   }
-  return placements;
+  const files = [...texts.keys()];
+  const asked = addon.recordedDiffs(root, snapshot, files, [...texts.values()]);
+  const at = asked.commit === undefined ? {} : { at: asked.commit };
+  return new Map(asked.file.map((index, row): [string, Placement] => {
+    const file = files[index]!;
+    if (asked.frame[row] === 'stale') return [file, { frame: 'stale', ...at, place: () => undefined, recordedLine: () => undefined }];
+    if (asked.frame[row] === 'recorded') {
+      return [file, { frame: 'recorded', ...at, recorded: texts.get(file)!, place: (lines) => ({ lines, moved: false }), recordedLine: (line) => line }];
+    }
+    const hunks = hunksOf(asked.diff[row]!);
+    return [file, {
+      frame: 'mapped', ...at, recorded: asked.text[row]!, place: (lines) => placeThrough(hunks, lines), recordedLine: (line) => backThrough(hunks, line),
+      unplacedLines: () => unplacedLines(hunks),
+    }];
+  }));
 }
 
 /** {@link placeInTexts} for one file. */

@@ -1,6 +1,8 @@
 /**
  * Files at commits, as the addon's `commit_text.rs` answers them: many together
- * as columns, or one at a time from the `git cat-file --batch` left open.
+ * as columns, or one at a time from the `git cat-file --batch` left open; and
+ * the texts a recording was cut from, as `recorded_text.rs` finds them, and how
+ * two texts differ, as `text_diff.rs` asks git.
  */
 
 /** `asked[commit[at]]` holds `file[at]` as `text[at]`; beside them what git could not read, and why. */
@@ -11,6 +13,15 @@ export interface NativeTextColumns {
   refusedCommit: number[];
   refusedFile: string[];
   refused: string[];
+}
+
+/** How a recording holds `files[file[at]]`, a file it did not instrument left out: `recorded`, `mapped` from `text[at]` by the `-U0` hunks `diff[at]`, or `stale`. */
+export interface NativeRecordedDiffs {
+  commit?: string;
+  file: number[];
+  frame: string[];
+  text: string[];
+  diff: string[];
 }
 
 export interface NativeCommitTexts {
@@ -24,4 +35,8 @@ export interface NativeCommitTexts {
   blobsAt?(root: string, commits: string[], paths: string[][]): NativeTextColumns;
   /** Why `commit` cannot be read here when this checkout's object store does not hold it, with the fetch that brings it. */
   commitAbsent?(root: string, commit: string): string | null;
+  /** The text the recording at `snapshot` was cut from for each of `files`, and the hunks from it to `held[at]`; throws git's reason when it refused the commit and no landing kept the text. */
+  recordedDiffs?(root: string, snapshot: string, files: string[], held: string[]): NativeRecordedDiffs;
+  /** The `-U0` hunks from `before[at]` to `after[at]`, empty where they are equal, from one git process. */
+  diffTextPairs?(before: string[], after: string[]): string[];
 }
