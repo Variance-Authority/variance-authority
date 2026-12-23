@@ -231,7 +231,7 @@ export function readFlags(
     if (inline === undefined) index += 1;
     if (twice) throw new OperatorError(givenTwice(name, patterns.has(name) ? [values.get(name) ?? '', value] : []));
     values.set(name, value);
-    // Not core's `append`: every command loads this file, and `--version` loads no more of core than it calls.
+    // Not core's `append`: every command loads this file, and `bin-load.integration.test.ts` holds what `--version` loads.
     if (repeatable && repeated.get(name)?.push(value) === undefined) repeated.set(name, [value]);
   }
 

@@ -277,11 +277,7 @@ export async function recordRun(input: RecordRunInput): Promise<RecordedRun> {
   }
 
   const bySubject = new Map<string, Observation[]>();
-  for (const row of previous.observations) {
-    const held = bySubject.get(row.subject);
-    if (held === undefined) bySubject.set(row.subject, [row]);
-    else held.push(row);
-  }
+  for (const row of previous.observations) append(bySubject, row.subject, row);
 
   const observations: Observation[] = [];
   const instabilities: Instability[] = [];

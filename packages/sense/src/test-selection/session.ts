@@ -200,15 +200,15 @@ export function sessionsAgainst(
       const testFiles = entered.length > 0 ? entered : unprobed || elsewhere ? undefined : entered;
       return { row, name: row.name, sessions: sessionsSay, ...(testFiles === undefined ? {} : { testFiles }) };
     });
-    const gone = new Map<string, { name: string; sessions: string[] }>();
+    const gone = new Map<string, { name: string; sessions: Set<string> }>();
     perSession.forEach((ran, index) => {
       for (const { row } of ran.flatMap((source) => source.functions).filter((each) => each.state === 'ran' && !held.has(regionKey(each.row)))) {
-        const each = gone.get(`${row.name}\0${row.path}`) ?? { name: row.name, sessions: [] };
-        if (!each.sessions.includes(sessions[index]!.name)) each.sessions.push(sessions[index]!.name);
+        const each = gone.get(`${row.name}\0${row.path}`) ?? { name: row.name, sessions: new Set() };
+        each.sessions.add(sessions[index]!.name);
         gone.set(`${row.name}\0${row.path}`, each);
       }
     });
-    files.push({ file, functions, gone: [...gone.values()] });
+    files.push({ file, functions, gone: [...gone.values()].map(({ name, sessions: of }) => ({ name, sessions: [...of] })) });
   }
   const notLoaded = [...recorded.keys()].filter((file) => !loaded.has(file)).sort();
   return { files, notLoaded, uncut };

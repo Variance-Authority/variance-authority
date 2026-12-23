@@ -202,16 +202,12 @@ export function answerByImporters(
     const reason: ImporterReason = { kind: 'importer', trail };
     const entry: Reached = whole === undefined ? { reason, seed, from } : { reason, seed, from, whole };
     for (const test of answer.tests) reached.push({ test, ...entry });
-    for (const name of answer.governs) {
-      const entries = governing.get(name);
-      if (entries === undefined) governing.set(name, [entry]);
-      else entries.push(entry);
-    }
+    for (const name of answer.governs) append(governing, name, entry);
     return answer.answered;
   };
 
   const unread: string[] = [];
-  const readers: string[] = [];
+  const readers = new Set<string>();
   // One mark and one parent per node for every module walk, cleared behind each.
   const walk = {
     mask: new Uint8Array(relations.names.length),
@@ -232,8 +228,8 @@ export function answerByImporters(
       if (read(other, trail, seed, undefined) || !unheld || answers.get(other)?.governs.length !== 0) continue;
       const name = relations.names[other]!;
       for (const known of knownAs(name)) append(governing, known, { reason: { kind: 'importer', trail }, seed, from: undefined });
-      if (declines && !readers.includes(name)) readers.push(name);
-      else if (!declines) importersUntil(relations, other, walk, (next, rest) => read(next, [...trail, ...rest.slice(1).map((step) => relations.names[step]!)], seed, name));
+      if (declines) readers.add(name);
+      else importersUntil(relations, other, walk, (next, rest) => read(next, [...trail, ...rest.slice(1).map((step) => relations.names[step]!)], seed, name));
     }
   };
   for (const file of changed) {
@@ -304,7 +300,7 @@ export function answerByImporters(
     }
   }
 
-  const unheld = readers.filter((name) => knownAs(name).every((known) => held.unread.includes(known)));
+  const unheld = [...readers].filter((name) => knownAs(name).every((known) => held.unread.includes(known)));
   return { selected, unread: unread.sort(codeUnitOrder), governed: asked(held, also), wholes: whole, unheld: unheld.sort(codeUnitOrder) };
 }
 
