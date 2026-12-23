@@ -1,3 +1,4 @@
+/// <depends path="../src/page-agent.ts" />
 /**
  * Builds todomvc's page agent, in memory.
  *

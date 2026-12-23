@@ -54,6 +54,7 @@ describe('a file that moved on since the build', () => {
           { owner: 'story:price--premium', journal: premium },
           { owner: 'story:price--elsewhere', journal: elsewhere },
         ],
+        started: new Map([['story:price--elsewhere', 'unwatchable']]),
       });
       expect(recorded).toMatchObject({ recorded: true, subjects: 2 });
 
@@ -180,6 +181,7 @@ describe('a file that moved on since the build', () => {
         root,
         coverageFile,
         subjects: [{ owner: 'story:price--plain', journal: realm.collector.drain() }],
+        started: new Map([['story:price--plain', 'unwatchable']]),
       });
 
       const narrowing = await narrowByExecution(coverageFile, diffAt('price.js', PREMIUM_LINE));

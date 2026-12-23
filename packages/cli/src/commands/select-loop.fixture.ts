@@ -92,7 +92,7 @@ async function landed(root: string, ran: readonly Test[], whole: readonly Test[]
   await landRun(testCoverageFile(root, { suite: 'unit' }), recordOfRun(root, await git(root, 'rev-parse', 'HEAD'), ran.map((test) => ({
     test: {
       file: TESTS[test],
-      complete: whole.includes(test) && passed(test),
+      complete: whole.includes(test) && passed(test), startedPrograms: [],
       preconditions: [{ name: TESTS[test], digest: digestString(read(TESTS[test])) }],
     },
     entered: ENTERS[test],

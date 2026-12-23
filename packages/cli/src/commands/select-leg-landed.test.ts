@@ -177,7 +177,7 @@ function recorded(commit: string, widget: string): TestCoverage {
     version: 3,
     instrumentation: 'fixture',
     commit,
-    tests: WHOLE.map((file) => ({ file, complete: true, preconditions: [] })),
+    tests: WHOLE.map((file) => ({ file, complete: true, startedPrograms: [], preconditions: [] })),
     modules: [
       {
         file: 'src/widget.ts',

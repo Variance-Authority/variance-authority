@@ -1,3 +1,4 @@
+/// <depends path="../../../packages/cli/src/bin.ts" />
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

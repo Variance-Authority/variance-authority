@@ -178,7 +178,7 @@ function snapshot(commit: string): TestCoverage {
     version: 3,
     instrumentation: 'fixture',
     commit,
-    tests: ['alpha', 'beta', 'gamma'].map((name) => ({ file: `test/${name}.test.ts`, complete: true, preconditions: [] })),
+    tests: ['alpha', 'beta', 'gamma'].map((name) => ({ file: `test/${name}.test.ts`, complete: true, startedPrograms: [], preconditions: [] })),
     modules: [
       {
         file: 'src/widget.ts',

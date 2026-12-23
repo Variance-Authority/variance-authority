@@ -17,8 +17,8 @@ export async function recordedCheckout(home: string, complete: boolean, { ranEdi
         instrumentation: 'fixture',
         commit: await git(dir, 'rev-parse', 'HEAD'),
         tests: [
-          ...(holdsOther ? [{ file: 'test/other.test.ts', complete: true, preconditions: [], duration: 1_000 }] : []),
-          { file: 'test/total.test.ts', complete, duration: 1_000, preconditions: ranEdit ? [{ name: 'test/total.test.ts', digest: digestString(`${await readFile(join(dir, 'test/total.test.ts'), 'utf8')}${EDIT}`) }] : [] },
+          ...(holdsOther ? [{ file: 'test/other.test.ts', complete: true, startedPrograms: [], preconditions: [], duration: 1_000 }] : []),
+          { file: 'test/total.test.ts', complete, startedPrograms: [], duration: 1_000, preconditions: ranEdit ? [{ name: 'test/total.test.ts', digest: digestString(`${await readFile(join(dir, 'test/total.test.ts'), 'utf8')}${EDIT}`) }] : [] },
         ],
         modules: [{ file: 'src/total.ts', sourceDigest: digestString(BEFORE), instrumented: true, blocks: [totalModule(['test/total.test.ts'])] }],
       });

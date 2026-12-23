@@ -1,3 +1,4 @@
+/// <depends path="../../../../cli/src/bin.ts" />
 // compass: variance-authority.reach.crossings
 /** The cases a walk's record names as its last run, read in-process and by the CLI. */
 

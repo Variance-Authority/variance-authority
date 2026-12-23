@@ -46,7 +46,7 @@ pub(crate) struct Coverage {
     pub test_start: Option<Vec<u32>>,
     /// One word a test; `None` for a layout before `tests.lane`.
     pub test_lane: Option<Vec<u32>>,
-    /// What each test started; `None` for a layout before `tests.watch`.
+    /// What each test started; `None` for a record without `tests.watch`.
     pub test_started: Option<StartedColumns>,
     pub precondition_name: Vec<u32>,
     pub precondition_digest: Vec<u32>,
@@ -187,7 +187,7 @@ fn coverage(mut decoded: Decoded, version: u8) -> Result<Coverage, String> {
     };
     let offsets = decoded.take_words("strings.off")?;
     let test_path = decoded.take_words("tests.path")?;
-    let test_started = if watched { Some(StartedColumns::read(decoded, test_path.len(), offsets.len().saturating_sub(1))?) } else { None };
+    let test_started = if watched || decoded.has(&LAYOUT.coverage.started.watch) { Some(StartedColumns::read(decoded, test_path.len(), offsets.len().saturating_sub(1))?) } else { None };
     let coverage = Coverage {
         blob: decoded.take_bytes("strings.blob")?,
         offsets,
