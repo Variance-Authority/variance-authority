@@ -5,6 +5,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { PlacedModules, ViewMap } from '@variance-authority/report/map';
 import { gzipSync } from 'node:zlib';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { machinesBeside } from '@variance-authority/sense/recorded';
 import { attemptsKept, caseSectionsOf, rawRecord } from '@variance-authority/sense/cases';
 import { declaredSuites } from '@variance-authority/sense/suites';
@@ -54,7 +55,7 @@ export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, 
   const now = here.now ?? Date.now();
   const landed = readLanded(cwd, line, now - since, whole);
   const concurrent = parsed.concurrent === true ? { concurrent: await readConcurrent(cwd, line, now, whole) } : {};
-  const project = manifestName(cwd);
+  const project = manifestName(repositoryRoot(cwd));
   const prepared = (carried: Omit<Carried, 'project' | 'map' | 'change' | 'landed' | 'concurrent' | 'code' | 'under' | 'live'>, err: string, place: (map: ViewMap) => MapSelection['under'] = () => undefined) => {
     const script = code();
     const select = (map: ViewMap): MapSelection => {

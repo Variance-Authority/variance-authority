@@ -107,6 +107,18 @@ describe('variance view', () => {
     expect([/<title>(.*?)<\/title>/u.exec(html)![1], /<h1>(.*?)<\/h1>/u.exec(html)![1]]).toEqual([title, heading]);
   });
 
+  it('names the project of the checkout, not of the package it is run from', async () => {
+    const inside = join(root, 'packages', 'kit');
+    mkdirSync(inside, { recursive: true });
+    writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'whole' }));
+    writeFileSync(join(inside, 'package.json'), JSON.stringify({ name: '@whole/kit' }));
+    record();
+
+    const html = readFileSync((await viewOutput({ command: 'view' }, inside)).out.trim(), 'utf8');
+
+    expect(/<title>(.*?)<\/title>/u.exec(html)![1]).toBe('whole · variance view');
+  });
+
   it('refuses a suite absent from the root configuration', async () => {
     const indexed = await mappedWorkspace({ 'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' } } }) });
     await expect(viewOutput({ command: 'view', suite: 'other' }, indexed)).rejects.toThrow('no suite is declared as other');
