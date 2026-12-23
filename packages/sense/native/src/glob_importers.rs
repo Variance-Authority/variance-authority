@@ -12,11 +12,9 @@ use std::collections::HashMap;
 
 use napi::bindgen_prelude::AsyncTask;
 use napi_derive::napi;
-use rayon::prelude::*;
 
 use crate::chain_lookup::live_records;
-use crate::compact::Layer;
-use crate::index_chain::read_chain;
+use crate::index_chain::OpenedChain;
 use crate::off_thread::{off_thread, OffThread};
 use crate::package_graph::{join_parses, Crossing};
 use crate::package_owners::NO_OWNER;
@@ -43,20 +41,16 @@ pub fn glob_importers(index: String, files: Vec<String>) -> AsyncTask<OffThread<
 }
 
 fn importing(index: &str, files: &[String]) -> napi::Result<Option<Vec<GlobImport>>> {
-    let fail = |error: String| napi::Error::from_reason(format!("the source index at {index} did not read: {error}"));
-    let Some(chain) = read_chain(index).map_err(fail)? else { return Ok(None) };
-    let layers = chain.segments.par_iter().enumerate()
-        .map(|(at, bytes)| Layer::open(bytes).map_err(|error| format!("segment {at}: {error}")))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(fail)?;
+    let Some(chain) = OpenedChain::read(index).map_err(napi::Error::from_reason)? else { return Ok(None) };
+    let layers = chain.layers();
     let known: HashMap<String, u32> = files.iter().cloned().zip(0..).collect();
     let world = World::new(Some(&known), None);
-    let mut crossings: Vec<Crossing> = live_records(&layers)
+    let mut crossings: Vec<Crossing> = live_records(layers)
         .into_iter()
         .map(|(file, at)| Crossing { file, owner: NO_OWNER, others: Vec::new(), at, parse: None })
         .collect();
     crossings.sort_unstable_by(|a, b| crate::order::code_unit(a.file, b.file));
-    join_parses(&layers, &mut crossings);
+    join_parses(layers, &mut crossings);
     let mut found = Vec::new();
     for crossing in &crossings {
         let Some((layer, row)) = crossing.parse else { continue };
