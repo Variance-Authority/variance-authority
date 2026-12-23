@@ -157,6 +157,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     changedLines,
     withWholeFiles,
     changeOfDiff,
+    changeOfFiles,
     withEveryReading,
   } = await import('@variance-authority/sense/change');
   const { keptTexts } = await import('@variance-authority/sense/covering');
@@ -368,6 +369,14 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const whole = rests[index]!.whole;
     if (whole !== undefined) hits.set(group, { kind: 'before', says: whole.says, rests: whole.rests });
   });
+  const unmeasured = unmeasuredOf(declared);
+  const ignore = declared?.ignore;
+  if (stale !== undefined && request.local !== true) {
+    // An older graph cannot show that no test reaches a file, so one the record alone does not place runs its group.
+    const own = await recordAgainst(here, changeOfFiles(groups.flatMap((group) => group.changed)), { at, checkout: request.root, unmeasured, ignore, undone: false });
+    const unplaced = withoutManifests(own?.narrowing.unread ?? [], manifests);
+    for (const [group, hit] of unreadHits(groups, installs, stale, unplaced)) if (!hits.has(group)) hits.set(group, hit);
+  }
   const resting = [...new Set(rests.flatMap((one) => one.resting ?? []))];
   const moved = [...new Set(groups.flatMap((group) => [...group.changed, ...beyondFiles(group)]))];
   // What the install changed whole is named whichever way the answer goes: a test it entered was entered by no line.
@@ -384,10 +393,13 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   if (whole?.kind === 'before' && markdown === undefined) {
     return said(withEdits({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, moved));
   }
+  if (whole?.kind === 'install' && markdown === undefined) {
+    return said(withEdits({ ...rested, ground: { kind: 'no-install', whole: whole.whole } }, moved));
+  }
   // Each group is charged the install that moved since it ran. A placed test is
   // charged one change, from its stand to the tree, in the journal's lines
   // (`standChange`); the files a whole stand reads leave the hunk diff.
-  const options = { relations, at, checkout: request.root, unmeasured: unmeasuredOf(declared), ignore: declared?.ignore, precision: declared?.precision, distances: request.atDistance !== undefined };
+  const options = { relations, at, checkout: request.root, unmeasured, ignore, precision: declared?.precision, distances: request.atDistance !== undefined };
   // The tree's diff is `-U0`, so it is also the line map from the journal's commit that a stand's change is read in.
   // What the install moved is charged whole and leaves the hunks (`withWholeFiles`), so no export reading narrows it.
   const standDiff = (group: Group, installed: readonly string[]) =>
