@@ -223,6 +223,7 @@ export const NAVIGATION = [
     label: "Reference",
     purpose: "Reference",
     items: [
+      { href: "/docs/cli-reference", label: "CLI reference", cluster: "Commands and inputs" },
       { href: "/docs/source-index", label: "Source index format", cluster: "Source and execution records" },
       { href: "/docs/source-structures", label: "Source structures", cluster: "Source and execution records" },
       { href: "/docs/source", label: "Source scan", cluster: "Supported inputs and integrations" },

@@ -13,7 +13,7 @@ generated API site or `variance.config.json` is involved.
 You need a git repository and Node 22.15 or newer on a [supported scanner platform](native-code.md#platforms-and-architectures), or a local scanner-addon build. You do not need a
 `variance.config.json` or a run.
 
-Install the [CLI](../packages/cli/README.md#install), publish the
+Install the [CLI](cli-reference.md#install), publish the
 [source index](source-index.md#publishing-it), then ask about a name your
 code exports. Replace `price` with that name.
 

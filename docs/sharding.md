@@ -397,7 +397,7 @@ all selects. The record comes from the share, so the suite needs
 shard its one read, as in [a shard run again](#run-a-failed-shard-again).
 The planner builds the [source index](source-index.md) and hands every pull
 request shard the reading with the distances it measured.
-[`shards`: how many CI jobs a suite is worth](../packages/cli/README.md#shards-how-many-ci-jobs-a-suite-is-worth)
+[`shards`: how many CI jobs a suite is worth](cli-reference.md#shards-how-many-ci-jobs-a-suite-is-worth)
 lists every flag and the JSON.
 
 ## Every shard computes the same split
@@ -524,7 +524,7 @@ the week's first green run of that shard:
 
 Each shard keeps its own cache, keyed by the ISO week, so a new week starts from
 an empty one. The path and the keys come from `variance carry restore --transform
-jest --shard <k>/<n>`, as [what the next job reads](../packages/cli/README.md#what-the-next-job-reads)
+jest --shard <k>/<n>`, as [what the next job reads](cli-reference.md#what-the-next-job-reads)
 shows, for a workflow that writes its own cache step.
 
 ## When one shard still finishes last
@@ -603,5 +603,5 @@ shard found a change and failed its own job. The publish needs
 `contents: write`, and the merge job's install runs a pull request's own code
 with it; a pull request from a fork gets a read-only token.
 [A sharded build](sharing.md#a-sharded-build) covers what the publish writes, and
-[Sharding: `report` takes more than one file](../packages/cli/README.md#sharding-report-takes-more-than-one-file)
+[Sharding: `report` takes more than one file](cli-reference.md#sharding-report-takes-more-than-one-file)
 covers the merge itself.

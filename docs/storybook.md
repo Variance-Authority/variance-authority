@@ -90,7 +90,7 @@ one and compare two.
 
 Every recorded run also writes one row per story per region, so `variance
 covering --file src/cart.tsx --line 40` names the stories that ran line 40.
-[Covering](../packages/cli/README.md#covering-which-tests-covered-this-line)
+[Covering](cli-reference.md#covering-which-tests-covered-this-line)
 lists every way to ask.
 
 ### Visual review

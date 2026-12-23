@@ -107,7 +107,7 @@ captures, keep the report and its images together and go straight to the
 HTML step below. A new run can replace them.
 
 To produce your first report, run these commands from the project where you
-[installed the CLI](../packages/cli/README.md#install) and configured the
+[installed the CLI](cli-reference.md#install) and configured the
 collector. These examples use `variance.config.json` in the current directory
 and `.variance/report.json` as the report path.
 

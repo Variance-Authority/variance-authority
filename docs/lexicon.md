@@ -365,7 +365,7 @@ too. Equal facts encode to equal bytes, which is what lets a cache store it and
 a second machine recognise it.
 
 A suite that never compares pixels still gets one. [`variance
-collect`](../packages/cli/README.md#collect-the-suite-index-without-a-visual-run)
+collect`](cli-reference.md#collect-the-suite-index-without-a-visual-run)
 reads the same subjects the same way with no baseline and no image, one part per
 CI job, and `variance collect merge` folds the parts into the index after
 checking they read one build with the same settings.

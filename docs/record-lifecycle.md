@@ -92,7 +92,7 @@ selection on one machine, or when CI time is not what you are paying for.
 The mainline's push saves the cache directory, and each pull request restores
 that save; a pull request never saves over it. [In CI](cache.md#in-ci) has the
 GitHub Actions workflow; on another CI host, the same save on a mainline push
-and restore on a pull request use that host's cache. [`variance carry`](../packages/cli/README.md#what-the-next-job-reads)
+and restore on a pull request use that host's cache. [`variance carry`](cli-reference.md#what-the-next-job-reads)
 prints the paths and keys for a suite with `"carry": "actions-cache"`, and
 [review coverage on every pull request](review-coverage.md) uses this
 transport with no steps of your own. Laptops and agents never read it.

@@ -6,7 +6,7 @@ to find a declaration and its importers. To see which tests ran the code, you
 need a recording.
 
 [Connect an agent](agent-workflows.md) for the first time, look up
-[commands and flags](../packages/cli/README.md#commands), or check
+[commands and flags](cli-reference.md#commands), or check
 [which tool supplies a missing reading](#supply-a-missing-reading).
 The [CLI skills](agent-cli.md#point-an-agent-at-it) help an agent choose a
 question and check a proposed test change.
