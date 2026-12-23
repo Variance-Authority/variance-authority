@@ -74,9 +74,11 @@ describe('the starts of one process that runs several test files in turn', () =>
       .toEqual([['a.spec.ts', callers], ['b.spec.ts', callers]]);
   });
 
-  it('writes a start down once, however many files answer after it', () => {
-    start('first');
-    for (let file = 0; file < 20; file++) answerStarted(stage, join(root, `${file}.spec.ts`));
+  it('writes a start down once, however many files answer after it and however often the line that made it runs', () => {
+    for (let file = 0; file < 20; file++) {
+      start('first');
+      answerStarted(stage, join(root, `${file}.spec.ts`));
+    }
     const [written, ...others] = readdirSync(started.startedDirectory(stage));
     expect(others).toEqual([]);
     expect(readFileSync(join(started.startedDirectory(stage), written!), 'utf8').match(/first\.mjs/g)).toHaveLength(1);
