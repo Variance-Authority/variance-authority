@@ -21,7 +21,7 @@ import { changedPackagesMarkdown } from './review-changed-packages.js';
 import { installLines } from './review-install.js';
 import { caseTree, countAfter, countOf, functionsMarkdown, leftOutOfCount, namedList, outermost, overwritten, ranThisChange, regionKind, uncoveredFunctions, uncoveredMarkdown, unrecordedFiles } from './review-scope.js';
 import { REACHES, type Reach, type Review, type ReviewFile, type ReviewRegion } from './review.js';
-import { LEGEND, MARK, notKnown, REACH_TEXT } from './review-words.js';
+import { LEGEND, MARK, notKnown, REACH_TEXT, unplacedNote } from './review-words.js';
 import { describeDistance } from './share.js';
 import { jsonPieces } from '../json-pieces.js';
 import { reviewJson } from './review-json.js';
@@ -60,7 +60,7 @@ export function* reviewPieces(review: Review, format: ReviewFormat): Generator<s
 
 /** What the record leaves open beside the answer, said before it. */
 function notes(review: Review): readonly string[] {
-  return [review.probes, review.notUpdated, review.runsUnread].filter((note) => note !== undefined);
+  return [review.probes, review.notUpdated, unplacedNote(review), review.runsUnread].filter((note) => note !== undefined);
 }
 
 function text(review: Review): string {

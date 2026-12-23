@@ -282,7 +282,10 @@ The answer's `frame` names the coordinates its numbers are in:
 
 - `recorded` — the recording's, and the text matches it.
 - `mapped` — every range was carried into your text; ranges an edit touched are
-  marked `moved`.
+  marked `moved`. A range can take in a function written directly against the
+  edited one: ask `--function`, which names the parts no case ran at the
+  function's own lines, or names none when the edit renamed or deleted it or
+  your text does not parse.
 - `stale` — the recorded text could not be found, so no ranges are given. The
   answer names the cases that ran code in the file and says that which of them
   ran your line cannot be said.

@@ -10,13 +10,11 @@
  * preconditions. What an install moved is the lockfile's. Nothing is measured
  * here that one of those already knows.
  *
- * It runs after the suite, so the record it reads already describes the change.
- * That fixes two coordinates. The change starts where the recording stood
- * before the first run at this commit, when git says it is an ancestor: the
- * runs record keeps that commit, since the snapshot names this one. And the line
- * numbers the record holds are the working tree's, so coverage reads the diff
- * reversed, while the reading of each edit reads it forward, against the text
- * it replaced.
+ * The change starts where the recording stood before the first run at this
+ * commit, when git says it is an ancestor: the runs record keeps that commit,
+ * since the snapshot names this one. What the change wrote is told in the
+ * working tree's lines, the diff's new side, while the reading of each edit is
+ * against the text it replaced, its old side.
  */
 
 import { existsSync, realpathSync } from 'node:fs';
@@ -41,7 +39,7 @@ import { reviewedCommit } from './review-head.js';
 import { baseCases, casesMoved, namesByFile } from './review-base-cases.js';
 import { everySuiteRegions } from './review-suites.js';
 import { rowBlobs } from './record-rows-text.js';
-import { ranAsTree, recordedRegions, removedText } from './review-region.js';
+import { ranAsTree, recordedRegions, removedText, writtenLines } from './review-region.js';
 import { packagesReachedIn, type PackageReach } from './review-install.js';
 import { changedPackagesOf } from './review-changed-packages.js';
 import { diffPoint, diffSince } from './since.js';
@@ -243,6 +241,8 @@ export interface Review {
   readonly runsUnread?: string;
   /** Why which text the record ran over is not known, when the source index could not be brought up to the checkout to name the tree's. */
   readonly notUpdated?: string;
+  /** Each changed file with a region left unnamed because its recorded lines have no place in the tree, and why. */
+  readonly unplaced?: readonly { readonly file: string; readonly reason: string }[];
   /** Where the run's loads drifted from the walk against the mainline's, or why that was not checked (spec 0105). */
   readonly drift?: ReviewDrift;
 }
@@ -293,9 +293,8 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   }
   const base = await diffPoint(ref, [], root);
   const point = base === undefined ? undefined : askedOnce(base);
-  const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root });
-  const backward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, reverse: true });
-  if (point === undefined || forward === undefined || backward === undefined) {
+  const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, unified: 0 });
+  if (point === undefined || forward === undefined) {
     const whose = mainline === undefined ? '' : `, where mainline ${mainline.mainline} published its record of "${mainline.suite}",`;
     throw new OperatorError(
       `\`${ref}\`${whose} could not be read as a diff. Check the commit is in this checkout's history: ` +
@@ -322,10 +321,10 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const readings = new Map(reading.readings.map((read) => [read.file, read]));
 
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
-  const now = inTreeLines(changedLines(backward), root, readings);
+  const now = inTreeLines(changed.keys(), writtenLines(forward), root, readings);
   const removed = removedText(forward);
-  const { index: changedCases } = await readExecutionFor(from, now);
-  const suiteRegions = await recordedRegions(from, changedCases, now, relations, root, removed);
+  const { cases: changedCases, regions: suiteRegions, unplaced: notPlaced } =
+    await recordedRegions(from, (await readExecutionFor(from, now)).index, now, relations, root, removed, based);
   const covered = request.coverage === true
     ? await everySuiteRegions(root, { ...(recorded.declared === undefined ? {} : { suite: recorded.declared.name }), record: from, index: changedCases }, suiteRegions, now, relations, removed, names)
     : suiteRegions;
@@ -375,6 +374,8 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   // A change with no recorded module ran nothing yet.
   const record = measured.length > 0 && fresh.size === measured.length ? 'ran' : 'before';
   const head = await reviewedCommit(point.repository, root);
+  // A suite that ran the file as the tree has it answers for it.
+  const unplaced = [...notPlaced].flatMap(([file, reason]) => covered.get(file)?.ran === true ? [] : [{ file, reason }]);
   const gap = await probesGap(from, root, request.suite);
   // The baseline is the mainline's record whatever base the cases were read from, fetched here when nothing asked for it yet.
   const drift: ReviewDrift = runs === undefined ? { unchecked: 'no runs record stands beside this record, so which test files this change observed whole is not known' } : await readReviewDrift({
@@ -401,6 +402,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
     ...(gap === undefined ? {} : { probes: probesNote(gap) }),
     ...(unread === undefined ? {} : { runsUnread: runsUnreadNote(unread, against !== undefined) }),
     ...(notUpdated === undefined ? {} : { notUpdated: notUpdatedNote(notUpdated) }),
+    ...(unplaced.length === 0 ? {} : { unplaced }),
     drift,
   };
 }
@@ -444,23 +446,26 @@ const NO_LINE: readonly LineRange[] = [{ start: 0, end: 0 }];
 /**
  * The lines of the working tree the change wrote, in the record's names.
  *
- * A reversed diff charges the gap where the base had text the tree no longer
- * does; that text is gone, and nothing is left to cover, so the gap is not
- * asked about. A file with only such gaps is asked about at {@link NO_LINE}:
- * whether the record ran it as the tree holds it still decides. A file the edit
- * reading proved changes nothing that runs is not asked about, and neither is
- * a file no longer in the tree.
+ * They are the new side of the diff from the base, taken as a record's lines
+ * are placed, forward and with no context: git can settle a moved function the
+ * other way round otherwise, and the one left alone would read as written.
+ *
+ * Text only removed left nothing to cover, so it is not asked about. A file
+ * with only that is asked about at {@link NO_LINE}, and one the diff shows no
+ * hunk of, whole. A file the edit reading proved changes nothing that runs is
+ * not asked about, and neither is a file no longer in the tree.
  */
 function inTreeLines(
-  lines: ReadonlyMap<string, readonly LineRange[]>,
+  files: Iterable<string>,
+  added: ReadonlyMap<string, readonly LineRange[]>,
   root: string,
   readings: ReadonlyMap<string, FileReading>,
 ): ReadonlyMap<string, readonly LineRange[]> {
   const kept = new Map<string, readonly LineRange[]>();
-  for (const [file, ranges] of lines) {
+  for (const file of files) {
     if (readings.get(file)?.verdict === 'none' || !existsSync(resolve(root, file))) continue;
-    const written = ranges.filter((range) => range.added === undefined);
-    kept.set(file, ranges.length > 0 && written.length === 0 ? NO_LINE : written);
+    const written = added.get(file);
+    kept.set(file, written?.length === 0 ? NO_LINE : written ?? []);
   }
   return kept;
 }
