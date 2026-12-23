@@ -93,9 +93,17 @@ describe('a project of the configuration', () => {
   });
 
   it('takes a file its pattern reaches above its root', () => {
-    const config = { rootDir: '/repo/pk/a', testMatch: ['<rootDir>/../../test/*.case.ts'] };
+    const config = { rootDir: '/repo/pk/a', roots: ['<rootDir>/../..'], testMatch: ['<rootDir>/../../test/*.case.ts'] };
     expect(takes(config, '/repo/test/a.case.ts')).toBe(true);
     expect(takes(config, '/repo/pk/test/a.case.ts')).toBe(false);
+  });
+
+  it('takes no file outside its roots, which are its root unless it sets them', () => {
+    expect(takes({ rootDir: '/repo/pk/a' }, '/repo/pk/a/x.test.ts')).toBe(true);
+    expect(takes({ rootDir: '/repo/pk/a' }, '/repo/pk/ab/x.test.ts')).toBe(false);
+    expect(takes({ rootDir: '/repo/pk/a', preset: 'ours' }, '/repo/pk/b/x.test.ts')).toBe(false);
+    expect(takes({ roots: ['<rootDir>/unit'] }, '/repo/unit/x.test.ts')).toBe(true);
+    expect(takes({ roots: ['<rootDir>/unit'] }, '/repo/web/x.test.ts')).toBe(false);
   });
 
   it.each([

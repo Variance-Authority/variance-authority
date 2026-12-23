@@ -111,12 +111,12 @@ export interface RunnerContext extends RunnerProject {
   readonly projects?: readonly RunnerProject[];
   /**
    * The resolved configuration, command line merged in: `watch` says whether it
-   * runs again, `testNamePattern` is the `-t` it started with, and `shard` is
-   * set under `--shard`.
+   * runs again, `testNamePattern` is the `-t` it started with, `shard` is
+   * set under `--shard`, and `project` holds what `--project` named.
    */
-  readonly config?: { readonly watch?: boolean; readonly testNamePattern?: unknown; readonly shard?: unknown; readonly maxWorkers?: unknown };
-  /** What the run changed since it started: watch mode's `t` sets the pattern here. */
-  readonly configOverride?: { readonly testNamePattern?: unknown };
+  readonly config?: { readonly watch?: boolean; readonly testNamePattern?: unknown; readonly shard?: unknown; readonly maxWorkers?: unknown; readonly project?: string | readonly string[] };
+  /** What the run changed since it started: watch mode's `t` sets the pattern here, and its `w` the project. */
+  readonly configOverride?: { readonly testNamePattern?: unknown; readonly project?: string | readonly string[] | undefined };
   /** Vitest 2: a cancel — `--bail`, an interrupted watch run — is under way or ended the run. */
   readonly isCancelling?: boolean;
 }
@@ -134,6 +134,7 @@ export function projectConfig(project: RunnerProject | undefined): string | unde
  */
 export function noteRunner(run: SelectionRun, context: RunnerContext): Map<string, string> {
   run.runConfig = projectConfig(context);
+  run.filtered = () => [context.config?.project, context.configOverride?.project].some((project) => project !== undefined && project.length > 0);
   const byName = new Map<string, string>();
   for (const project of context.projects ?? []) {
     const name = project.name ?? project.getName?.();

@@ -114,6 +114,11 @@ describe('the projects a run left out', () => {
       .toEqual(new Map([['a.test.ts', ['mobile']]]));
   });
 
+  it('are named where any project of that name takes the file', () => {
+    expect(projectsLeftOut(root, [project('mobile', file), project('mobile')], [{ filepath: file, project: 'desktop' }]))
+      .toEqual(new Map([['a.test.ts', ['mobile']]]));
+  });
+
   it('are none for a file the run did not finish, or every project ran', () => {
     expect(projectsLeftOut(root, [project('desktop', file), project('', file, '/repo/b.test.ts')], [{ filepath: file, project: 'desktop' }, { filepath: file, project: '' }]))
       .toEqual(new Map());

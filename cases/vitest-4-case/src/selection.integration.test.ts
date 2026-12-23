@@ -138,4 +138,17 @@ describe('a Vitest 4 run of one project over a record both fed', () => {
     const { tests } = decodeTestCoverage(await readFile(resolve(directory, 'one-project.bin')));
     expect(tests.map(({ file, complete }) => [file, complete])).toEqual([[at('one.case.ts'), true], [at('two.case.ts'), false]]);
   });
+
+  it('does so where the projects are named after their directories, and is whole once both ran', async () => {
+    const whole = async (...args: string[]) => {
+      const { code } = await launch('unnamed', {}, ['--config', 'unnamed.config.ts', ...args]);
+      expect(code).toBe(0);
+      return decodeTestCoverage(await readFile(resolve(directory, 'unnamed.bin'))).tests.map(({ file, complete }) => [file, complete]);
+    };
+
+    expect(await whole('--project', 'three')).toEqual([[at('two.case.ts'), true]]);
+    expect(await whole()).toEqual([[at('two.case.ts'), true]]);
+    expect(await whole('--project', 'three')).toEqual([[at('two.case.ts'), false]]);
+    expect(await whole()).toEqual([[at('two.case.ts'), true]]);
+  });
 });

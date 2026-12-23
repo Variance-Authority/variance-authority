@@ -51,22 +51,31 @@ export function projectsLeftOut(
   configured: readonly ConfiguredProject[],
   ran: readonly RanFile[],
 ): ReadonlyMap<string, readonly string[]> {
-  // The last to describe a project decides what it takes.
-  const projects = new Map(configured.map((project) => [project.name, project]));
-  const ranBy = new Map<string, Set<string | undefined>>();
-  for (const { filepath, project } of ran) ranBy.set(filepath, (ranBy.get(filepath) ?? new Set()).add(project));
   const leftOut = new Map<string, readonly string[]>();
-  for (const [file, by] of ranBy) {
-    const names = [...projects.values()].filter(({ name, takes }) => !by.has(name) && takes(file)).map(({ name }) => name);
-    if (names.length > 0) leftOut.set(projectPath(root, file), names);
+  for (const [file, by] of projectsOf(ran)) {
+    const names = new Set(configured.filter(({ name, takes }) => !by.has(name) && takes(file)).map(({ name }) => name));
+    if (names.size > 0) leftOut.set(projectPath(root, file), [...names]);
   }
   return leftOut;
+}
+
+/** The projects that ran each file, by the file's name in the record: `''` for one without a name, or not said. */
+export function projectsThatRan(root: string, ran: readonly RanFile[]): ReadonlyMap<string, readonly string[]> {
+  return new Map([...projectsOf(ran)].map(([file, by]) => [projectPath(root, file), [...by].map((project) => project ?? '')]));
+}
+
+function projectsOf(ran: readonly RanFile[]): ReadonlyMap<string, ReadonlySet<string | undefined>> {
+  const ranBy = new Map<string, Set<string | undefined>>();
+  for (const { filepath, project } of ran) ranBy.set(filepath, (ranBy.get(filepath) ?? new Set()).add(project));
+  return ranBy;
 }
 
 /**
  * The run's rows, each incomplete where the record it lands on holds its file
  * and may hold it in a project that `leftOut` names for that file: `cases` has
- * one there, or `files` has the file and `cases` has none of it.
+ * one there, or `files` has the file and `cases` has none of it. `ranBy` is for
+ * a run that left out projects it cannot all name: a case held in a project that
+ * is not among those that ran its file is in one the run left out.
  *
  * Such a row also keeps the held preconditions the run did not name: a setup
  * file only the left-out project has. Without them the row would stand on other
@@ -76,16 +85,19 @@ export function unlessLeftOut(
   tests: readonly CoverageTest[],
   leftOut: ReadonlyMap<string, readonly string[]>,
   held: HeldTests,
+  ranBy?: ReadonlyMap<string, readonly string[]>,
 ): readonly CoverageTest[] {
   const named = new Set(held.cases.map(({ file }) => file));
+  // A case's id starts with its project, the only place the index names one.
+  const inOneOf = (id: string, file: string, projects: readonly string[] | undefined) =>
+    projects?.some((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project)));
   const kept = new Set([
-    ...held.files.filter(({ file }) => !named.has(file)),
-    // A case's id starts with its project, the only place the index names one.
-    ...held.cases.filter(({ id, file }) => leftOut.get(file)?.some((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project)))),
+    ...held.files.filter(({ file }) => leftOut.has(file) && !named.has(file)),
+    ...held.cases.filter(({ id, file }) => inOneOf(id, file, leftOut.get(file)) === true || inOneOf(id, file, ranBy?.get(file)) === false),
   ].map(({ file }) => file));
   const inputs = new Map(held.files.map(({ file, preconditions }) => [file, preconditions]));
   return tests.map((test) => {
-    if (!leftOut.has(test.file) || !kept.has(test.file)) return test;
+    if (!kept.has(test.file)) return test;
     const ran = new Set(test.preconditions.map(({ name }) => name));
     return {
       ...test,

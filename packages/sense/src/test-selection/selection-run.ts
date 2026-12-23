@@ -61,6 +61,8 @@ export interface SelectionRun {
    * included, each asked when the run ends: a runner names a project late.
    */
   readonly projects: Array<() => readonly ConfiguredProject[]>;
+  /** Whether a project filter is on, `--project` or watch mode's `w`: asked at each run's end, since watch mode changes it. */
+  filtered: () => boolean;
   /** The configuration that describes the run, once the runner has said which. */
   runConfig: string | undefined;
   readonly mode: InstrumentMode;
@@ -169,6 +171,7 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
     preconditions: new Set<string>(),
     configs: new Map<string, Set<string>>(),
     projects: [],
+    filtered: () => false,
     runConfig: undefined,
     mode,
     include: defaultInclude,

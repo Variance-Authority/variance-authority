@@ -10,7 +10,8 @@
 // TODO: Vitest 3 and 4 drop a left-out project before its configuration is
 // resolved, so one they would have named after its directory or its
 // `package.json` is not known here, nor a browser instance without a `name` of
-// its own, and its file still lands whole.
+// its own. The record's cases still name it; a file held without any case does
+// not, and lands whole.
 
 import type { ConfiguredProject } from './left-out.js';
 import { testFilesAt } from './test-files.js';
@@ -33,6 +34,11 @@ export interface ProjectConfig {
       readonly instances?: readonly { readonly name?: string | undefined; readonly include?: readonly string[] | undefined }[] | undefined;
     } | undefined;
   } | undefined;
+}
+
+/** The projects of a run, the last to describe one deciding what it takes: Vitest's resolved configuration, after the one written. */
+export function describedProjects(described: readonly (() => readonly ConfiguredProject[])[]): readonly ConfiguredProject[] {
+  return [...new Map(described.flatMap((projects) => projects()).map((project) => [project.name, project])).values()];
 }
 
 /**

@@ -5,7 +5,7 @@
  * keys by path.
  */
 
-import { normalize, resolve } from 'node:path';
+import { normalize, resolve, sep } from 'node:path';
 import journalNames from './jest-journal-name.cjs';
 import { readNamed } from './instrumented-modules.js';
 import type { RunJournal } from './run-crossings.js';
@@ -48,6 +48,8 @@ export interface JestProject extends JestTestFiles {
   /** Empty for a project without a name. */
   readonly name: string;
   readonly ignored: readonly string[];
+  /** The directories Jest looks for its files in. */
+  readonly roots: readonly string[];
 }
 
 /** Jest's `testMatch` for a project that sets neither it nor `testRegex`. */
@@ -55,13 +57,15 @@ const TEST_MATCH = ['**/__tests__/**/*.?([mc])[jt]s?(x)', '**/?(*.)+(spec|test).
 
 /**
  * A project whose `rootDir` is absolute, as {@link JestProject}. One with a
- * preset may take its patterns from there, and is said to take every file.
+ * preset may take its patterns from there, and is said to take every file under
+ * its roots, which are its `rootDir` unless it sets them itself.
  */
 export function describedProject(config: JestConfig): JestProject {
-  const { rootDir = '', testMatch, testRegex, testPathIgnorePatterns = ['/node_modules/'] } = config as JestConfig & {
+  const { rootDir = '', testMatch, testRegex, testPathIgnorePatterns = ['/node_modules/'], roots = ['<rootDir>'] } = config as JestConfig & {
     readonly testMatch?: readonly string[];
     readonly testRegex?: string | readonly string[];
     readonly testPathIgnorePatterns?: readonly string[];
+    readonly roots?: readonly string[];
   };
   // A trailing slash is Jest's to drop, and no path would match past it.
   const root = resolve(rootDir);
@@ -73,6 +77,7 @@ export function describedProject(config: JestConfig): JestProject {
     testMatch: (testMatch ?? (regexes.length > 0 ? [] : inPreset ? ['**'] : TEST_MATCH)).map((glob) => globAt(root, glob)),
     testRegex: placed(regexes, root),
     ignored: placed(testPathIgnorePatterns, root),
+    roots: placed(roots, root).map((path) => resolve(root, path)),
   };
 }
 
@@ -82,11 +87,11 @@ function globAt(root: string, glob: string): string {
   return resolve(root.replace(/[()*?[\]{}!|]/g, '\\$&'), normalize(`./${glob.slice('<rootDir>'.length)}`));
 }
 
-/** The project as the record's rule asks after it: the file is one it calls a test, and none it ignores. */
+/** The project as the record's rule asks after it: the file is under its roots, one it calls a test, and none it ignores. */
 export function configuredProject(project: JestProject): ConfiguredProject {
   return {
     name: project.name,
-    takes: (file) => isTestFile(file, project) && !project.ignored.some((pattern) => new RegExp(pattern).test(file)),
+    takes: (file) => project.roots.some((path) => file.startsWith(path.endsWith(sep) ? path : `${path}${sep}`)) && isTestFile(file, project) && !project.ignored.some((pattern) => new RegExp(pattern).test(file)),
   };
 }
 

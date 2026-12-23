@@ -2664,10 +2664,11 @@ is recorded as incomplete: it is selected on every change, including one only
 the other project enters, until one run has every project that takes it. If you
 work in one project after a run of all of them, each file you run there that
 another project also runs is selected every time until then. A file only one
-project takes, and a record only one project ever fed, narrow as usual. Vitest 3
-and 4 do not report the name they give a left-out project or browser instance
-that sets none, so set `test.name` on each project there, and `name` on each of
-its browser `instances`. An Rstest run of one project (`--project`)
+project takes, and a record only one project ever fed, narrow as usual. A CI that gives
+each project a job of its own never has such a run, so there a file two projects
+share is selected every time. On Vitest 3 and 4, a file recorded without cases
+(`mode: 'loads'`) is kept only when the left-out project sets its `test.name`, or
+its browser `instances` their `name`. An Rstest run of one project (`--project`)
 replaces the whole file's record, so run all of a file's projects together.
 
 A case owns a crossing when the probe fired while that case was the one
