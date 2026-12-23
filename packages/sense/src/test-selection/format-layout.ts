@@ -98,9 +98,6 @@ const PACK_ABOVE = LAYOUT.packAbove;
 export const STARTED = LAYOUT.coverage.started;
 export const STARTED_SECTIONS: readonly string[] = Object.values(STARTED);
 
-/** The section naming the record a run started from. */
-export const BASE = LAYOUT.coverage.parts.find(([part]) => part === 'base')![1];
-
 /** The word a start holds for a program no file names. */
 export const NO_PROGRAM = LAYOUT.coverage.noProgram;
 

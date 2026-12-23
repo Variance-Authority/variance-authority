@@ -93,7 +93,6 @@ interface Reading {
   readonly skip: readonly string[];
   readonly selected?: readonly { readonly test: string }[];
   readonly unfollowed?: readonly Kept<'unwatched' | readonly { readonly program: string | null }[]>[];
-  readonly vouched?: readonly Kept<readonly { readonly program: string | null }[]>[];
 }
 
 /** The programs of `starts`, by the names the cases give them. */
@@ -102,16 +101,15 @@ function namedIn(starts: 'unwatched' | readonly { readonly program: string | nul
   return Object.keys(started).filter((name) => programs.includes(started[name]!.file));
 }
 
-/** What the selection says of one test file, which programs it names for it, and which it takes a declaration's word for. */
+/** What the selection says of one test file, and which programs it names for it. */
 function decided(reading: Reading, test: string) {
   const starts = reading.unfollowed?.find((entry) => entry.test === test)?.started;
   const named = namedIn(starts);
-  const vouched = namedIn(reading.vouched?.find((entry) => entry.test === test)?.started);
   const decision = reading.skip.includes(test) ? 'not reached'
     : reading.selected?.some((entry) => entry.test === test) === true ? 'reached'
       : named.length > 0 ? 'unfollowed'
         : starts === 'unwatched' ? 'unwatched' : 'unfinished';
-  return { admits: !reading.skip.includes(test), decision, named: distinct(named), vouched: distinct(vouched) };
+  return { admits: !reading.skip.includes(test), decision, named: distinct(named) };
 }
 
 replaysTogether('leaves a test out only where every Node program it started is read', cases, async (questions) => {

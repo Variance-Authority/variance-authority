@@ -68,6 +68,7 @@
     "start": "tests.start",
     "lane": "tests.lane",
     "blob": "modules.blob",
+    "jvm": "run.base",
     "started": {
       "watch": "tests.watch",
       "offsets": "tests.started",

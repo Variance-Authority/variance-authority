@@ -61,11 +61,11 @@ interface HeldBy extends UnfollowedProgram {
 
 /**
  * What the Node programs the tests started leave open, for the tests the change
- * entered nothing of: one note a program, with the line that answers for it,
- * and one for the tests ruled out on a line nothing can check. Each says what
- * the record can tell, which holds whichever leg the test runs in.
+ * entered nothing of: one note a program, with the line that answers for it
+ * where one can. Each says what the record can tell, which holds whichever leg
+ * the test runs in.
  */
-export function startedNotes({ unfollowed, vouched, unwatchable = 0, entered }: ExecutionNarrowing): readonly string[] {
+export function startedNotes({ unfollowed, unwatchable = 0, entered }: ExecutionNarrowing): readonly string[] {
   const reached = new Set(entered);
   const unwatched: string[] = [];
   const programs = new Map<string, HeldBy>();
@@ -92,24 +92,15 @@ export function startedNotes({ unfollowed, vouched, unwatchable = 0, entered }: 
     notes.push(`${many(unwatchable, 'test file')} ran where a started Node program cannot be seen, ` +
       `so a change to what such a program loads selects ${unwatchable === 1 ? 'it' : 'them'} only by its other evidence`);
   }
-  const trusted = (vouched ?? []).filter(({ test }) => !reached.has(test));
-  if (trusted.length > 0) {
-    const unread = [...new Set(trusted.flatMap(({ started }) => started.map(({ program }) => program ?? NO_FILE)))];
-    notes.push(`${listed(trusted.map(({ test }) => test))} ${trusted.length === 1 ? 'is' : 'are'} ruled out by the files a \`/// <depends>\` names, ` +
-      `because selection does not read what ${trusted.length === 1 ? 'it starts' : 'they start'}: ${listed(unread)}; ` +
-      `a file missing from those lines selects no test${unread.length > 3 ? ', and `--format json` names each program' : ''}`);
-  }
   return notes;
 }
 
-/** Why one program keeps its tests from being ruled out, and the line that would answer for it. */
+/** Why one program keeps its tests from being ruled out, and the line that would answer for it where one can. */
 function programNote({ caller, program, why, tests }: HeldBy): string {
   const open = `${listed(tests)} cannot be ruled out, because ${caller} starts ${program ?? NO_FILE}`;
-  if (why === 'changed') return `${open}, which the change touches and selection does not read`;
-  const follows = why === 'undeclared' && program !== null;
+  if (why === 'unread' || program === null) return `${open}, whose imports selection cannot read`;
   return `${open}, a Node process the record did not follow; ` +
-    `\`/// <depends path="${follows ? fromCaller(caller, program) : '…'}" />\` in ${caller} ` +
-    `${follows ? 'lets selection follow it' : 'names what the program loads'}`;
+    `\`/// <depends path="${fromCaller(caller, program)}" />\` in ${caller} lets selection follow it`;
 }
 
 /** `program` as a `/// <depends>` in `caller` spells it. */

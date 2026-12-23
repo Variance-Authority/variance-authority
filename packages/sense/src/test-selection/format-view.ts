@@ -24,7 +24,6 @@ import {
 import { type CrossingSetsPool } from './crossing-sets.js';
 import { openCrossingSets, type CrossingSetsView } from './crossing-sets-read.js';
 import {
-  BASE,
   BLOB,
   DURATION,
   FORMAT,
@@ -48,6 +47,7 @@ import {
   STARTED,
   STARTED_SECTIONS,
 } from './format-layout.js';
+import { LAYOUT } from './record-layout.js';
 import { WATCHES, type StartedView } from './started-programs.js';
 
 /**
@@ -193,8 +193,7 @@ export function openTestCoverage(input: Uint8Array | Bytes): TestCoverageView {
   const header = JSON.parse(head.toString('utf8', 4, 4 + headerLength).replace(/\0+$/, '')) as Header;
   if (!readableFormat(header.version)) throw new Error(`unsupported test coverage version: ${header.version}`);
   const timed = header.version !== UNTIMED_FORMAT;
-  // Only the JVM agent's untimed records name a base, and no watch sits in a JVM.
-  const jvm = !timed && header.sections.some(({ name }) => name === BASE);
+  const jvm = !timed && header.sections.some(({ name }) => name === LAYOUT.coverage.jvm);
   const watched = header.version === FORMAT;
   const laned = watched || header.version === UNWATCHED_FORMAT;
   const started = laned || header.version === UNLANED_FORMAT;

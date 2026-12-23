@@ -18,8 +18,7 @@
     "answers": {
       "admits": true,
       "decision": "unwatched",
-      "named": [],
-      "vouched": []
+      "named": []
     }
   },
   {
@@ -46,8 +45,7 @@
     "answers": {
       "admits": true,
       "decision": "unfinished",
-      "named": [],
-      "vouched": []
+      "named": []
     }
   },
   {
@@ -73,8 +71,7 @@
     "answers": {
       "admits": true,
       "decision": "reached",
-      "named": [],
-      "vouched": []
+      "named": []
     }
   },
   {
@@ -100,8 +97,7 @@
       "decision": "unfollowed",
       "named": [
         "cli"
-      ],
-      "vouched": []
+      ]
     }
   },
   {
@@ -125,8 +121,7 @@
       "decision": "unfollowed",
       "named": [
         "cli"
-      ],
-      "vouched": []
+      ]
     }
   },
   {
@@ -155,8 +150,7 @@
       "decision": "unfollowed",
       "named": [
         "inline"
-      ],
-      "vouched": []
+      ]
     }
   },
   {
@@ -182,8 +176,7 @@
     "answers": {
       "admits": false,
       "decision": "not reached",
-      "named": [],
-      "vouched": []
+      "named": []
     }
   },
   {
@@ -207,8 +200,7 @@
       "decision": "unfollowed",
       "named": [
         "cli"
-      ],
-      "vouched": []
+      ]
     }
   },
   {
@@ -232,10 +224,9 @@
       ]
     },
     "answers": {
-      "admits": false,
-      "decision": "not reached",
-      "named": [],
-      "vouched": [
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
         "inline"
       ]
     }
@@ -261,10 +252,9 @@
       ]
     },
     "answers": {
-      "admits": false,
-      "decision": "not reached",
-      "named": [],
-      "vouched": [
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
         "tool"
       ]
     }
@@ -290,8 +280,7 @@
       "decision": "unfollowed",
       "named": [
         "tool"
-      ],
-      "vouched": []
+      ]
     }
   },
   {
@@ -311,8 +300,7 @@
     "answers": {
       "admits": false,
       "decision": "not reached",
-      "named": [],
-      "vouched": []
+      "named": []
     }
   },
   {
@@ -330,7 +318,7 @@
       "now": [
         "cli"
       ],
-      "scenario": "a program nothing parses changed, whatever is declared",
+      "scenario": "a program nothing parses changed",
       "then": [
         "cli"
       ]
@@ -340,8 +328,7 @@
       "decision": "unfollowed",
       "named": [
         "tool"
-      ],
-      "vouched": []
+      ]
     }
   },
   {
@@ -370,8 +357,7 @@
       "decision": "unfollowed",
       "named": [
         "worker"
-      ],
-      "vouched": []
+      ]
     }
   }
 ]

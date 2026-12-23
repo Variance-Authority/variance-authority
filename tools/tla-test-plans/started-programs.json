@@ -11,7 +11,7 @@
   "checks": [
     {
       "name": "a skip needs every started program read",
-      "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS NoMissedFailure UnwatchableOnlyWhereItCannotBe NoUnsaidWord Export"],
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS NoMissedFailure UnwatchableOnlyWhereItCannotBe Export"],
       "cases": { "file": "packages/cli/src/commands/__fixtures__/started-programs.cases.json", "count": 14 }
     },
     { "name": "follow-nothing-say-nothing", "config": ["CONSTANT Policy = \"follow-nothing-say-nothing\""], "violates": "Grounded" },
@@ -22,7 +22,6 @@
     { "name": "stored-discharge", "config": ["CONSTANT Policy = \"stored-discharge\""], "violates": "Grounded" },
     { "name": "run-every-starter", "config": ["CONSTANT Policy = \"run-every-starter\""], "violates": "Accounted" },
     { "name": "run-it-unnamed", "config": ["CONSTANT Policy = \"run-it-unnamed\""], "violates": "Accounted" },
-    { "name": "a-word-answers-for-a-change", "config": ["CONSTANT Policy = \"a-word-answers-for-a-change\""], "violates": "Grounded" },
-    { "name": "a-word-unsaid", "config": ["CONSTANT Policy = \"a-word-unsaid\"", "INVARIANT NoUnsaidWord"], "violates": "NoUnsaidWord" }
+    { "name": "a-word-for-a-closed-program", "config": ["CONSTANT Policy = \"a-word-for-a-closed-program\""], "violates": "Grounded" }
   ]
 }

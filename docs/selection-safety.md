@@ -250,25 +250,27 @@ select in.
 - **A built program is named by its source.** When the test starts `dist/bin.js`
   and the [source index](source-index.md) finds the source it was built from,
   the note and the declaration name that source.
-- **A program selection does not read** is inline code, an installed runner, a
-  script the test writes, or a file of yours in a form the
+- **A program selection does not read keeps its test on every change**, and no
+  declaration ends it: selection cannot tell what the program loads, so it could
+  not check a list of files against it. Such a program is inline code, an
+  installed runner, a script the test writes, or a file of yours in a form the
   [source index](source-index.md) does not parse, such as an extensionless
-  `bin/tool`. Name the files it loads instead. One declaration is enough to say
-  that you have done so: list every file, because a change to one you left out
-  skips the test. The run then says which tests are ruled out by your lines
-  alone, and names the programs it did not read. A line that only names a program the test starts does not count, and a
-  change to the program itself always runs the test.
+  `bin/tool`. The note names it. To let selection follow your own code, move
+  inline code to a file, or put a tool's code in a file with a source extension
+  and start that, then declare the file.
 - **A program that reads a file without importing it**, such as an entry it
   hands to a bundler, names that file in its own `/// <depends>`.
-- **A command counts as a Node program however it is started**: as `node`, by a
-  script whose first line names Node, or through `npx`, `yarn` and the like.
+- **A command counts as a Node program** when it is `node`, a script whose first
+  line names Node, or reached through `npx`, `yarn` and the like.
+  [What the watch does not see](execution-record.md#the-coverage-file) lists the
+  rest, and gets no note.
 - **A test that starts only `git`**, or another program that is not Node, is
   skipped as before; what that program reads is
   [a read the code does not import](#what-no-record-shows).
 
 A test file recorded before its recorder could watch for programs runs once, and
-that run records the answer. pytest, Cargo, the JVM and a journey file cannot
-say what a test started, so a change to such a program selects their tests only
+that run records the answer. pytest, Cargo, the JVM, a journey file, a
+test that runs in a page and a story cannot say what they started, so a change to such a program selects their tests only
 by the other evidence; one line of the output says so. A suite with
 `"relations": false` reads no declaration, so its tests that start a program run
 on every change. A suite of kind `job` is not affected: its recorder follows

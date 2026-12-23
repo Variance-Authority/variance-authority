@@ -48,7 +48,7 @@ pub(crate) struct Coverage {
     pub test_lane: Option<Vec<u32>>,
     /// What each test started; `None` for a layout before `tests.watch`.
     pub test_started: Option<StartedColumns>,
-    /// Whether the JVM agent wrote it: only its untimed records name a base, and no watch sits in a JVM.
+    /// Whether the JVM agent wrote it, where no watch sits.
     jvm: bool,
     pub precondition_name: Vec<u32>,
     pub precondition_digest: Vec<u32>,
@@ -107,6 +107,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Record, String> {
     if let Some(unknown) = names.iter().find(|name| !layout.sections.contains(name) && !layout.parts.iter().any(|(_, part)| part == **name)) {
         return Err(format!("the record holds a section this build does not know: {unknown}"));
     }
+    let jvm = layout.of_jvm(version, |name| decoded.has(name));
     let mut part = |part: &str| -> Result<Option<Vec<u8>>, String> {
         let name = layout.part(part);
         if !decoded.has(name) {
@@ -123,7 +124,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Record, String> {
         readings: part("readings")?,
         base: part("base")?,
     };
-    let coverage = if layout.sections.iter().any(|name| decoded.has(name)) { Some(coverage(decoded, version, parts.base.is_some())?) } else { None };
+    let coverage = if layout.sections.iter().any(|name| decoded.has(name)) { Some(coverage(decoded, version, jvm)?) } else { None };
     Ok(Record { coverage, parts })
 }
 
@@ -136,13 +137,13 @@ pub(crate) fn from_file(file: &mut crate::journey_columns::FileFrame) -> Result<
             return Err(format!("the record holds a section this build does not know: {}", column.name));
         }
     }
-    let based = file.columns.iter().any(|column| column.name == layout.part("base"));
+    let jvm = layout.of_jvm(file.version, |name| file.columns.iter().any(|column| column.name == name));
     let names: Vec<_> = layout.sections.iter().map(String::as_str).collect();
     let selected = file.selected(&names)?;
     if selected.is_empty() {
         return Ok(None);
     }
-    coverage(selected, file.version, based).map(Some)
+    coverage(selected, file.version, jvm).map(Some)
 }
 
 /// Refuses a record version this build does not read.
@@ -173,7 +174,7 @@ pub(crate) struct Head {
     pub based: bool,
 }
 
-fn coverage(mut decoded: Decoded, version: u8, based: bool) -> Result<Coverage, String> {
+fn coverage(mut decoded: Decoded, version: u8, jvm: bool) -> Result<Coverage, String> {
     let decoded = &mut decoded;
     let timed = version != LAYOUT.coverage.untimed;
     let watched = version == LAYOUT.coverage.format;
@@ -204,7 +205,7 @@ fn coverage(mut decoded: Decoded, version: u8, based: bool) -> Result<Coverage, 
         test_start: if started { Some(decoded.take_words(&LAYOUT.coverage.start)?) } else { None },
         test_lane: if laned { Some(decoded.take_words(&LAYOUT.coverage.lane)?) } else { None },
         test_started,
-        jvm: !timed && based,
+        jvm,
         precondition_name: decoded.take_words("preconditions.name")?,
         precondition_digest: decoded.take_words("preconditions.digest")?,
         module_path: decoded.take_words("modules.path")?,

@@ -29,17 +29,9 @@ describe('the notes about started programs', () => {
   it.each([
     [null, 'a program with no file in the source'],
     ['bin/tool', 'bin/tool'],
-  ])('asks for what the program loads when selection cannot read it: %s', (program, spelled) => {
+  ])('offers no line for a program selection cannot read: %s', (program, spelled) => {
     expect(startedNotes(read({ unfollowed: [{ test: 'test/a.test.ts', started: [{ ...INLINE, program }] }] }))).toEqual([
-      `test/a.test.ts cannot be ruled out, because test/a.test.ts starts ${spelled}, a Node process the record did not follow; ` +
-        '`/// <depends path="…" />` in test/a.test.ts names what the program loads',
-    ]);
-  });
-
-  it('offers no line for a program the change touches and selection cannot read', () => {
-    const started = [{ ...CLI, program: 'bin/tool', why: 'changed' as const }];
-    expect(startedNotes(read({ unfollowed: [{ test: 'test/a.test.ts', started }] }))).toEqual([
-      'test/a.test.ts cannot be ruled out, because test/helper.ts starts bin/tool, which the change touches and selection does not read',
+      `test/a.test.ts cannot be ruled out, because test/a.test.ts starts ${spelled}, whose imports selection cannot read`,
     ]);
   });
 
@@ -53,22 +45,12 @@ describe('the notes about started programs', () => {
   it('says nothing of a test the change entered, which is selected for that', () => {
     const entered = ['test/a.test.ts'];
     expect(startedNotes(read({ entered, unfollowed: [{ test: 'test/a.test.ts', started: 'unwatched' }] }))).toEqual([]);
-    expect(startedNotes(read({ entered, vouched: [{ test: 'test/a.test.ts', started: [CLI] }] }))).toEqual([]);
   });
 
   it('says which tests nobody watched, and how many ran where nobody can', () => {
     expect(startedNotes(read({ unfollowed: [{ test: 'test/a.test.ts', started: 'unwatched' }], unwatchable: 2 }))).toEqual([
       'test/a.test.ts was not watched for the Node programs a test starts, so it cannot be ruled out until a recording watches it',
       '2 test files ran where a started Node program cannot be seen, so a change to what such a program loads selects them only by its other evidence',
-    ]);
-  });
-
-  it('says which tests are ruled out on a declaration selection cannot check', () => {
-    const inline = { caller: 'test/b.test.ts', program: null };
-    const vouched = [{ test: 'test/a.test.ts', started: [CLI] }, { test: 'test/b.test.ts', started: [CLI, inline] }];
-    expect(startedNotes(read({ whole: ['test/a.test.ts', 'test/b.test.ts'], vouched }))).toEqual([
-      'test/a.test.ts and test/b.test.ts are ruled out by the files a `/// <depends>` names, because selection does not read what they start: ' +
-        `${CLI.program} and a program with no file in the source; a file missing from those lines selects no test`,
     ]);
   });
 });

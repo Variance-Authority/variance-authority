@@ -76,15 +76,6 @@ describe('why `--format json` selected each test', () => {
     expect(said['incomplete']).toEqual([]);
   });
 
-  it('names the skipped tests a declaration answers for, with the programs selection does not read', () => {
-    const started = [{ caller: 'test/run.ts', program: 'bin/tool' }];
-    const said = json(
-      read({ entered: ['test/beta.test.ts'], vouched: ['test/alpha.test.ts', 'test/beta.test.ts'].map((test) => ({ test, started })) }),
-    );
-
-    expect(said['vouched']).toEqual([{ test: 'test/alpha.test.ts', started }]);
-  });
-
   it('names the stage that kept the whole suite, and the files that moved what it rests on', () => {
     const said = json({ kind: 'before', whole: 'the suite unit rests on test/setup.ts', rests: ['test/setup.ts'] });
 

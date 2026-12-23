@@ -31,11 +31,11 @@ Runs == [whole: BOOLEAN, watch: {"watched", "not watched", "cannot be watched"},
 Seen(run) == CASE run.watch = "watched" -> run.started
                [] run.watch = "not watched" -> Nobody
                [] OTHER -> Cannot
-Unrecorded == [whole |-> FALSE, starts |-> {}, vouched |-> {}]
+Unrecorded == [whole |-> FALSE, starts |-> {}, declared |-> {}]
 Landed(run, declared) ==
   [whole |-> run.whole \/ Policy = "a-part-is-whole",
    starts |-> Seen(run),
-   vouched |-> declared]
+   declared |-> declared]
 
 \* `then` is what the callers declared while the test was recorded, and `now`
 \* what they declare on the tree the question is asked of. `cli` and `worker`
@@ -63,18 +63,16 @@ Watched == Last.whole /\ Last.watch = "watched"
 Started == UNION {state.history[n].started : n \in
   {n \in 1..Len(state.history) : \A later \in (n + 1)..Len(state.history) : ~state.history[later].whole}}
 
-\* A source file is read when a declaration names that file. For a closed
-\* program, a declaration that speaks of no other program the test started is
-\* its author's word for what it loads. No word answers for the program itself,
-\* so it stays open when the change touches it.
-Unread(started, declared, change) ==
-  {p \in started : IF p \in Closed THEN p = change \/ declared \ started = {} ELSE p \notin declared}
+\* A source file is read when a declaration names that file. Nothing reads a
+\* closed program: a declaration of another file does not say that the file is
+\* all the program loads.
+Unread(started, declared) == {p \in started : p \in Closed \/ p \notin declared}
 
 Scope == <<state.history, state.now, state.change>>
 Question == <<"the test", Scope, "reaches the change">>
 Finding(outcome) == [subject |-> Question[1], scope |-> Scope, question |-> Question[3], outcome |-> outcome]
 Truth == IF state.change \in state.now THEN "reached"
-         ELSE IF Watched /\ Unread(Last.started, state.now, state.change) = {} THEN "not reached" ELSE "unknown"
+         ELSE IF Watched /\ Unread(Last.started, state.now) = {} THEN "not reached" ELSE "unknown"
 requested == IF pending \/ published THEN {Question} ELSE {}
 readings == IF published /\ Truth # "unknown" THEN {Finding(Truth)} ELSE {}
 
@@ -84,13 +82,14 @@ Starts == CASE state.record.starts = Nobody /\ Policy = "absent-is-empty" -> {}
             [] state.record.starts = Cannot /\ Policy = "cannot-is-empty" -> {}
             [] OTHER -> state.record.starts
 Unfollowed ==
-  LET declared == IF Policy = "stored-discharge" THEN state.record.vouched \cup state.now ELSE state.now
+  LET declared == IF Policy = "stored-discharge" THEN state.record.declared \cup state.now ELSE state.now
   IN CASE Starts \in {Nobody, Cannot} -> {}
        [] Policy = "follow-nothing-say-nothing" -> {}
        [] Policy = "any-declaration" -> IF declared = {} THEN Starts ELSE {}
        [] Policy = "run-every-starter" -> Starts
-       [] Policy = "a-word-answers-for-a-change" -> Unread(Starts, declared, "elsewhere")
-       [] OTHER -> Unread(Starts, declared, state.change)
+       [] Policy = "a-word-for-a-closed-program" ->
+            {p \in Starts : IF p \in Closed THEN declared \ Starts = {} ELSE p \notin declared}
+       [] OTHER -> Unread(Starts, declared)
 Decision ==
   CASE state.change \in state.now -> "reached"
     [] ~state.record.whole -> "unfinished"
@@ -102,8 +101,6 @@ Decision ==
 \* answer says that what it starts was not followed. Every other gap admits it.
 Admits == Decision \notin {"not reached", "unwatchable"}
 Named == IF Decision = "unfollowed" /\ Policy # "run-it-unnamed" THEN Unfollowed ELSE {}
-\* The programs a skip rests on somebody's word for, which the answer names.
-Vouched == IF Decision = "not reached" /\ Policy # "a-word-unsaid" THEN Starts \cap Closed ELSE {}
 Open == Decision \in {"unfinished", "unwatched", "unwatchable"} \/ (Decision = "unfollowed" /\ Named # {})
 
 claims == IF published /\ Decision \in {"reached", "not reached"} THEN {Finding(Decision)} ELSE {}
@@ -113,8 +110,6 @@ gaps == IF published /\ Open THEN {Question} ELSE {}
 \* starts cannot be watched and the answer names it.
 NoMissedFailure == published /\ state.change \in Started =>
   Admits \/ (Decision = "unwatchable" /\ Question \in gaps)
-NoUnsaidWord == published /\ Decision = "not reached" =>
-  Last.started \cap Closed \subseteq Vouched
 UnwatchableOnlyWhereItCannotBe == published /\ Decision = "unwatchable" =>
   Last.watch = "cannot be watched"
 
@@ -137,10 +132,10 @@ Journeys ==
   @@ "a program with no file, and a declaration of another" :> Journey(<<Whole({"cli", "inline"})>>, {"cli"}, {"cli"}, "elsewhere")
   @@ "a program nothing parses, and no declaration" :> Journey(<<Whole({"tool"})>>, {}, {}, "elsewhere")
   @@ "a program nothing parses, and a declaration for it" :> Journey(<<Whole({"tool"})>>, {"cli"}, {"cli"}, "elsewhere")
-  @@ "a program nothing parses changed, whatever is declared" :> Journey(<<Whole({"tool"})>>, {"cli"}, {"cli"}, "tool")
+  @@ "a program nothing parses changed" :> Journey(<<Whole({"tool"})>>, {"cli"}, {"cli"}, "tool")
   @@ "a recording nobody watched" :> Journey(<<Unwatched({"cli"})>>, {}, {}, "cli")
 Export == published => \A scenario \in DOMAIN Journeys :
   Journeys[scenario] = Journey(state.history, state.then, state.now, state.change) => PrintT("VARIANCE_TEST_PLAN " \o ToJson(
     [question |-> [scenario |-> scenario, history |-> state.history, then |-> state.then, now |-> state.now, change |-> state.change],
-     answers |-> [admits |-> Admits, decision |-> Decision, named |-> Named, vouched |-> Vouched]]))
+     answers |-> [admits |-> Admits, decision |-> Decision, named |-> Named]]))
 =============================================================================

@@ -152,9 +152,6 @@ export interface TestSelection {
   /** Of `incomplete`, the tests kept for a Node program they started that no declaration names, or that nobody watched for. */
   readonly unfollowed?: ExecutionNarrowing['unfollowed'];
 
-  /** Recorded tests ruled out on a declaration, for a started Node program selection does not read. */
-  readonly vouched?: ExecutionNarrowing['vouched'];
-
   /** Facts about the recording itself that survive the answer. */
   readonly notes: readonly string[];
 
@@ -278,7 +275,7 @@ export function skippableTests(input: SelectInput): TestSelection {
     };
   }
 
-  const { whole, entered, unread, declined, ignored, stale, readings, because, incomplete, unfollowed, vouched } = input.ground.narrowing;
+  const { whole, entered, unread, declined, ignored, stale, readings, because, incomplete, unfollowed } = input.ground.narrowing;
   const { mainline } = input.ground;
   const notes = [
     ...base.notes,
@@ -299,7 +296,6 @@ export function skippableTests(input: SelectInput): TestSelection {
     ...(readings === undefined ? {} : { readings }),
     ...(incomplete === undefined ? {} : { incomplete }),
     ...(unfollowed === undefined ? {} : { unfollowed }),
-    ...(vouched === undefined ? {} : { vouched }),
     recorded: { whole: whole.length, entered: entered.length },
   };
 
