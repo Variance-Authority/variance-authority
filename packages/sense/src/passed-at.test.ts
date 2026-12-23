@@ -65,3 +65,13 @@ it('refuses what ran on a line of regions that do not say whether they were ente
 
   expect(() => layout.ranOn(2)).toThrow('what ran on a line is asked of regions that say whether each was entered');
 });
+
+it('says a line ran beside a region it cannot place, only where the record names no owners', () => {
+  const region = (kind: string, name: string | undefined, entered: boolean): NativeRanRegion =>
+    ({ kind, line: 2, end: 2, entered, source: true, structure: false, function: name });
+  const [ran, beside] = [region('function', 'f', true), region('branch', undefined, false)];
+  const module = (ownersNamed: boolean): NativeRanModule => ({ file: 'a.ts', ownersNamed, regions: [ran, beside] });
+
+  expect(passedAt(module(false), 2)).toEqual({ unowned: beside, beside: ran });
+  expect(passedAt(module(true), 2)).toBeUndefined();
+});
