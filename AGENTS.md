@@ -50,6 +50,17 @@ line before cutting it: a runtime observation never overwrites a pre-run
 derivation, because selection needs the answer before anything runs, and a
 published API is not judged by its internal callers.
 
+## Record the ask, not the wording
+
+What the owner says in a session is a request, not material to cite. Write down
+what was asked for, as a plain statement of what should be true, and never how
+it was said: no quotation and no remark on the wording. This holds for
+everything that outlives the session, a memory and a subagent's prompt included.
+The repository is public, and an edited issue keeps its old text in its history,
+so the first draft is already the statement. Where the ask is evidence,
+`asked by the owner, <date>: <what should be true>` is enough. A ruling is
+recorded as the rule and its reason.
+
 ## Setup
 
 Node 22.22.2 or newer (24.15 on the 24 line), and Yarn 4 through Corepack — `packageManager` in the root
