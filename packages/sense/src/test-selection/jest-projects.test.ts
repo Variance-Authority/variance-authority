@@ -92,6 +92,12 @@ describe('a project of the configuration', () => {
     expect(takes(config, '/repo/test/slow.case.ts')).toBe(false);
   });
 
+  it('takes a file its pattern reaches above its root', () => {
+    const config = { rootDir: '/repo/pk/a', testMatch: ['<rootDir>/../../test/*.case.ts'] };
+    expect(takes(config, '/repo/test/a.case.ts')).toBe(true);
+    expect(takes(config, '/repo/pk/test/a.case.ts')).toBe(false);
+  });
+
   it.each([
     [{ testRegex: 'case' }, '/repo/a.case.ts', '/repo/a.test.ts'],
     [{}, '/repo/a.test.ts', '/repo/a.case.ts'],

@@ -9,7 +9,8 @@
 
 // TODO: Vitest 3 and 4 drop a left-out project before its configuration is
 // resolved, so one they would have named after its directory or its
-// `package.json` is not known here, and its file still lands whole.
+// `package.json` is not known here, nor a browser instance without a `name` of
+// its own, and its file still lands whole.
 
 import type { ConfiguredProject } from './left-out.js';
 import { testFilesAt } from './test-files.js';

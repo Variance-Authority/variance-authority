@@ -22,4 +22,9 @@ describe('the projects a Vitest configuration runs as', () => {
     const [project] = vitestProjects({ root: '/repo', test: { name: 'mobile', include: ['test/*.ts'], includeSource: ['src/*.ts'], exclude: ['**/slow.ts'] } }, '/', true);
     expect(['test/a.ts', 'src/a.ts', 'test/slow.ts', 'other/a.ts'].map((file) => project?.takes(`/repo/${file}`))).toEqual([true, true, false, false]);
   });
+
+  it.each(['../../test/*.ts', './../../test/*.ts', '/repo/test/*.ts'])('take a file above their root that %s reaches', (include) => {
+    const [project] = vitestProjects({ root: '/repo/pk/a', test: { name: 'a', include: [include, '**/*.case.ts'] } }, '/', true);
+    expect(['/repo/test/a.ts', '/repo/pk/a/b.case.ts', '/repo/pk/b/b.case.ts', '/repo/pk/test/a.ts'].map((file) => project?.takes(file))).toEqual([true, true, false, false]);
+  });
 });

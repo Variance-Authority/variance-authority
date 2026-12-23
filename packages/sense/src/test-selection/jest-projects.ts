@@ -5,7 +5,7 @@
  * keys by path.
  */
 
-import { resolve } from 'node:path';
+import { normalize, resolve } from 'node:path';
 import journalNames from './jest-journal-name.cjs';
 import { readNamed } from './instrumented-modules.js';
 import type { RunJournal } from './run-crossings.js';
@@ -70,10 +70,16 @@ export function describedProject(config: JestConfig): JestProject {
   const inPreset = config['preset'] != null && testMatch === undefined && regexes.length === 0;
   return {
     name: projectNamed(config['displayName']) ?? '',
-    testMatch: placed(testMatch ?? (regexes.length > 0 ? [] : inPreset ? ['**'] : TEST_MATCH), root.replace(/[()*?[\]{}!|]/g, '\\$&')),
+    testMatch: (testMatch ?? (regexes.length > 0 ? [] : inPreset ? ['**'] : TEST_MATCH)).map((glob) => globAt(root, glob)),
     testRegex: placed(regexes, root),
     ignored: placed(testPathIgnorePatterns, root),
   };
+}
+
+/** A `testMatch` glob as Jest places it: only a leading `<rootDir>` is the root, and the `..` after it are resolved. */
+function globAt(root: string, glob: string): string {
+  if (!glob.startsWith('<rootDir>')) return glob;
+  return resolve(root.replace(/[()*?[\]{}!|]/g, '\\$&'), normalize(`./${glob.slice('<rootDir>'.length)}`));
 }
 
 /** The project as the record's rule asks after it: the file is one it calls a test, and none it ignores. */
