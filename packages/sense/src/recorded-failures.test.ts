@@ -6,13 +6,14 @@ import { expect, it } from 'vitest';
 import { INSTRUMENTATION_ID, instrument } from './instrument/index.js';
 import { recordedFailures } from './recorded-failures.js';
 import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
-import { withCaseSections } from './test-selection/case-record.js';
+import { recordOfCases, withCaseSections } from './test-selection/case-record.js';
 import { commitRunsFile } from './test-selection/commit-runs-read.js';
 import { landRun } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { coverageBlock } from './test-selection/coverage-rows.js';
 import { writeTestCoverage } from './test-selection/coverage-snapshot.js';
 import { encodeAsSetExecutionIndex } from './test-selection/execution-set-format.js';
+import { RecordWithoutCoverage } from './test-selection/format-validation.js';
 
 const COMMIT = 'f'.repeat(40);
 const ENDS: Readonly<Record<string, readonly string[]>> = {
@@ -22,7 +23,7 @@ const ENDS: Readonly<Record<string, readonly string[]>> = {
   'test/carried.test.ts': ['failed'],
 };
 
-async function recorded(landed: readonly string[]): Promise<string> {
+async function recorded(landed: readonly string[], partly?: readonly string[]): Promise<string> {
   const at = join(mkdtempSync(join(tmpdir(), 'va-failures-')), 'coverage.bin');
   const files = Object.keys(ENDS);
   const sound = (file: string) => ENDS[file]?.at(-1) === 'passed';
@@ -40,7 +41,7 @@ async function recorded(landed: readonly string[]): Promise<string> {
     attempts: attemptsSection(rows, files),
   }));
   const latest = new Date(0).toISOString();
-  writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest, runs: 1, landings: [{ files: landed, first: latest, latest, runs: 1 }] }));
+  writeFileSync(commitRunsFile(at), commitRunsText({ commit: COMMIT, latest, runs: 1, landings: [{ files: landed, ...(partly === undefined ? {} : { partly }), first: latest, latest, runs: 1 }] }));
   return at;
 }
 
@@ -51,6 +52,14 @@ it('names the files the run failed and what each loaded, a file that crashed inc
   expect(await recordedFailures(at)).toEqual([
     { file: 'test/broken.test.ts', cases: ['holds'], read: ['src/limits.ts', 'test/broken.test.ts', 'vitest.config.ts'], beside },
     { file: 'test/crashed.test.ts', cases: [], beside },
+  ]);
+});
+
+it('takes every case the record holds of a file run in part, when the run does not name which it ran', async () => {
+  const at = await recorded(['test/broken.test.ts', 'test/sound.test.ts'], ['test/broken.test.ts']);
+
+  expect(await recordedFailures(at)).toEqual([
+    { file: 'test/broken.test.ts', cases: ['holds'], read: ['src/limits.ts', 'test/broken.test.ts', 'vitest.config.ts'], beside: ['test/sound.test.ts'] },
   ]);
 });
 
@@ -90,10 +99,21 @@ it('names a file that failed in a run recorded over an earlier record', async ()
   expect(await recordedFailures(await recordedOver({ a: 'failed', b: 'passed' }))).toEqual([{ file: 'one.test.ts', cases: ['a'], read: ['one.test.ts', 'one.ts'], beside: [] }]);
 });
 
+it('names a case that ran out of time, and not one the run stopped before its end', async () => {
+  expect(await recordedFailures(await recordedOver({ a: 'timedOut', b: 'interrupted' }))).toEqual([{ file: 'one.test.ts', cases: ['a'], read: ['one.test.ts', 'one.ts'], beside: [] }]);
+});
+
 it('says the record names no failed case of a file that did not finish', async () => {
   expect(await recordedFailures(await recordedOver({ a: 'passed', b: 'passed' }))).toEqual([{ file: 'one.test.ts', cases: [], unsure: true, read: ['one.test.ts', 'one.ts'], beside: [] }]);
 });
 
 it('reads no case of the earlier record as one a file that crashed ran', async () => {
   expect(await recordedFailures(await recordedOver({}))).toEqual([{ file: 'one.test.ts', cases: [], read: ['one.test.ts', 'one.ts'], beside: [] }]);
+});
+
+it('refuses a record that holds cases and no coverage, as every reader of its coverage does', async () => {
+  const recording = join(mkdtempSync(join(tmpdir(), 'va-failures-')), 'coverage.bin');
+  writeFileSync(recording, recordOfCases({}));
+
+  await expect(recordedFailures(recording)).rejects.toThrow(new RecordWithoutCoverage().message);
 });
