@@ -206,7 +206,6 @@ async function heldTests(coverageFile: string, asked: ReadonlyMap<string, unknow
 
 /** The cases the record at `coverageFile` holds, none where there is no record; the caller holds its lock. */
 export function heldCases(coverageFile: string): HeldTests['cases'] {
-  if (!existsSync(coverageFile)) return [];
   const { index } = casesRecordedOver(coverageFile, ['index']);
   return index === undefined ? [] : decodeExecutionTests(index);
 }
