@@ -7,6 +7,11 @@ export const NO_BASE = 'none';
 
 const READS = Symbol.for('variance-authority.test-selection.reads');
 
+/** What to do about a stop, for a shard the planner handed its reading. */
+const HANDED_REMEDY =
+  " The plan's reading names the record to split the files by, and this shard found another. Lay the plan's record with `variance carry receive` " +
+  "before the shard's first pass. If a later pass still stops here, it reads the record an earlier pass wrote: run the shard in one pass.";
+
 interface RunRead {
   readonly digest: string | undefined;
   readonly handed: boolean;
@@ -39,7 +44,9 @@ export function notingRead<T extends object, Args extends unknown[]>(
     const noted = previous?.digest ?? digest;
     const observed = handed && missingPlacement && noted !== NO_BASE ? NO_BASE : digest;
     if (noted !== undefined && observed !== undefined && noted !== observed) {
-      throw new Error(`A shard's selection and placement must read the same record. The run landing in ${landing} started from ${noted} and ${observed}.`);
+      throw new Error(
+        `A shard's selection and placement must read the same record. The run landing in ${landing} started from ${noted} and ${observed}.${handed ? HANDED_REMEDY : ''}`,
+      );
     }
     reads.set(landing, { digest: noted, handed, missingPlacement });
     return got;

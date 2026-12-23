@@ -439,7 +439,9 @@ describe('shards of one run handed the reading `plan` made', () => {
       const hand = await planned(root, head);
       await record(root, head);
 
-      await expect(start(root, hand, 1)).rejects.toThrow('started from none and sha256:');
+      await expect(start(root, hand, 1)).rejects.toThrow(
+        /started from none and sha256:.*Lay the plan's record with `variance carry receive` before the shard's first pass\. If a later pass still stops here, it reads the record an earlier pass wrote: run the shard in one pass\./u,
+      );
     });
 
     it('places every file once by count when neither the plan nor a shard has a record', async () => {
