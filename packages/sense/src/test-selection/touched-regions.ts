@@ -32,7 +32,7 @@ export function touchedRegions(regions: readonly CoveringRegion[], changed: read
  * not at every branch that carries its outer function's name.
  */
 function nest(seats: readonly Seat[]): void {
-  const down = seats.toSorted((a, b) => a.region.startLine - b.region.startLine || b.region.endLine - a.region.endLine);
+  const down = [...seats].sort((a, b) => a.region.startLine - b.region.startLine || b.region.endLine - a.region.endLine);
   const modules: Seat[] = [];
   const named = new Map<string, Seat[]>();
   for (let first = 0, next = 0; first < down.length; first = next) {
