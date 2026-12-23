@@ -67,7 +67,8 @@ impl<'a> Cases<'a> {
     }
 
     /// Who loaded `file`, whether that load was the module's own, and which cases could have reached it and stopped.
-    pub(super) fn reached(&self, view: &mut View<'a>, tree: &RuntimeTree, file: &str, mut recorded: Loaders) -> Result<(), String> {
+    /// `regions` are the view's on the lines they were recorded at, which `recorded` names them by.
+    pub(super) fn reached(&self, view: &mut View<'a>, tree: &RuntimeTree, file: &str, regions: &[Region], mut recorded: Loaders) -> Result<(), String> {
         let walk = tree.importers(file);
         // A file that mocks the module ran the mock, so its load is not the module's, as `loadOwned` disowns it.
         if let Some(walk) = &walk {
@@ -93,7 +94,7 @@ impl<'a> Cases<'a> {
             loaders = self.rows_where(|file| recorded.whole.contains(file));
         }
         // A region's own loaded set names its loaders, `loadedIn` in `reverse.ts`; the module's stands in where it holds none.
-        for (at, region) in view.regions.iter().enumerate().filter(|(_, region)| region.loaded) {
+        for (at, region) in regions.iter().enumerate().filter(|(_, region)| region.loaded) {
             if let Some(files) = recorded.regions.get(&(view.kinds[at].to_owned(), region.start, region.end)) {
                 if !files.is_empty() {
                     view.region_loaders.insert(region.at, self.rows_where(|file| files.contains(file)));
@@ -179,18 +180,25 @@ pub(crate) fn no_case_ran(what: &str) -> String { format!("no case ran {what}") 
 /// Why `it` is a hole: `who` could have reached it.
 pub(crate) fn stopped_first(who: &str, it: &str) -> String { format!("{who} that could have reached {it} stopped first") }
 
-/// What is held of each of `lines` of `file`, numbered as they were recorded: the state `covering --line` gives each.
+/// What is held of each of `lines` of `file`: the state `covering --line` gives each. `placed` is where each
+/// recorded region stands in the text the lines are numbered in, `None` where that is the recorded text.
 /// `tree` and `loaders` are read only where no case entered a line and its state rests on them.
 pub(crate) fn seen<'t>(
     journey: &Journey,
     cases: &Cases<'_>,
     file: &str,
     lines: &BTreeSet<u32>,
+    placed: Option<&[Option<(u32, u32)>]>,
     tree: impl FnOnce() -> Result<&'t RuntimeTree, String>,
     loaders: impl FnOnce() -> Result<Loaders, String>,
 ) -> Result<BTreeMap<u32, Seen>, String> {
     let Some(module) = journey.module_of(file)? else { return Ok(BTreeMap::new()) };
-    let regions = journey.regions(module)?;
+    let recorded_at = journey.regions(module)?;
+    let mut regions = recorded_at.clone();
+    for (region, lines) in regions.iter_mut().zip(placed.unwrap_or_default()) {
+        // A region with no known lines stays, holding none: the others name their owner by its place.
+        (region.start, region.end) = lines.unwrap_or((LAYOUT.coverage.no_line, LAYOUT.coverage.no_line));
+    }
     let kinds = regions.iter().map(|region| journey.text(region.kind)).collect::<Result<Vec<_>, _>>()?;
     let mut view = cases.entered(journey, &regions, &kinds);
     let mut held = BTreeMap::new();
@@ -203,7 +211,7 @@ pub(crate) fn seen<'t>(
     if !open.is_empty() {
         let loads = open.iter().any(|&line| view.has_loads(Some(Target::Line { line })));
         let recorded = if loads { loaders()? } else { Loaders::default() };
-        cases.reached(&mut view, tree()?, file, recorded)?;
+        cases.reached(&mut view, tree()?, file, &recorded_at, recorded)?;
         for line in open { held.insert(line, line_seen(&view, line)?.0); }
     }
     Ok(held)

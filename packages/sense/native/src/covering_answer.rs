@@ -178,7 +178,7 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
             }
             _ => Loaders::default(),
         };
-        cases.reached(&mut view, &tree, &request.file, recorded).ok()?;
+        cases.reached(&mut view, &tree, &request.file, &regions, recorded).ok()?;
     }
     let body = view.read(request.target).ok()??;
     let unheld = !request.root.join(&request.file).is_file();

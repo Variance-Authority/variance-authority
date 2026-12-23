@@ -86,7 +86,7 @@ export async function coveringAt(
   let target: SourceTestTarget;
   let asked: CoveringTarget;
   let grain: Pick<Covering, 'grain' | 'fileGrain' | 'outside'> = {};
-  let onRecord: readonly RecordedLine[];
+  let onRecord: readonly number[];
   let unplaced: readonly number[] = [];
   let unsure: readonly number[] = [];
   if (request.line !== undefined || request.lines !== undefined) {
@@ -109,7 +109,7 @@ export async function coveringAt(
       };
       return { answer, lines: { placed: [], unplaced: lines.unplaced, ...unknown } };
     }
-    target = request.lines === undefined ? { file, line: lines.lines[0]!.held } : { file, lines: lines.lines.map((line) => line.held) };
+    target = request.lines === undefined ? { file, line: lines.lines[0]! } : { file, lines: lines.lines };
     onRecord = lines.lines;
     unplaced = lines.unplaced;
     const whole = lines.fileGrain.length === lines.lines.length;
@@ -144,7 +144,7 @@ export async function coveringAt(
   // Each placed line is read on its own: a call into one of its regions outranks a flag there, whatever the rest of the target holds.
   const line = (held: number): SourceTestTarget => ({ file, line: held });
   const lines: AskedLines = {
-    placed: onRecord.map(({ held }) => ({
+    placed: onRecord.map((held) => ({
       held,
       called: () => coveringTests(inPlace, line(held), inHeld).length > 0,
       flagged: () => overwrittenOn(inPlace, line(held), inHeld) !== undefined,
@@ -245,16 +245,10 @@ export function runsText(runs: readonly HeldLines[]): string {
   return runs.map((run) => (run.startLine === run.endLine ? `${run.startLine}` : `${run.startLine}-${run.endLine}`)).join(', ');
 }
 
-/** An asked line a recorded region holds: where it stands in the held text, and the recorded line it is placed at. */
-interface RecordedLine {
-  readonly held: number;
-  readonly recorded: number;
-}
-
 /** The asked lines, sorted by what the record holds them at. */
 interface ReadLines {
-  /** Every asked line a placed region holds. */
-  readonly lines: readonly RecordedLine[];
+  /** In the held text: every asked line a placed region holds. */
+  readonly lines: readonly number[];
   /** In the held text: the lines of {@link ReadLines.lines} whose edit charges the module's own region. */
   readonly fileGrain: readonly number[];
   /** In the held text: the recorded lines no region holds. */
@@ -276,15 +270,14 @@ function unsureLines(file: string, lines: readonly number[]): Pick<AskedLines, '
  * a line no region holds — a blank, an import, a type — has nothing to answer.
  */
 function recordedLines(held: HeldLines, module: ExecutionModule, placement: Placement | undefined, placed: PlacedRecord | undefined): ReadLines {
-  const lines: RecordedLine[] = [];
+  const lines: number[] = [];
   const fileGrain: number[] = [];
   const outside: number[] = [];
   const unplaced: number[] = [];
   const unsure: number[] = [];
   const lost = new Set(placement?.frame === 'mapped' ? placed?.unsure() : []);
   for (let at = held.startLine; at <= held.endLine; at += 1) {
-    const line = placement === undefined ? at : placement.recordedLine(at);
-    if (line === undefined) {
+    if (placement !== undefined && placement.recordedLine(at) === undefined) {
       unplaced.push(at);
       continue;
     }
@@ -297,7 +290,7 @@ function recordedLines(held: HeldLines, module: ExecutionModule, placement: Plac
       outside.push(at);
       continue;
     }
-    lines.push({ held: at, recorded: line });
+    lines.push(at);
     if (grain === 'file') fileGrain.push(at);
   }
   return { lines, fileGrain, outside, unplaced, unsure };
@@ -308,16 +301,14 @@ function recordedLines(held: HeldLines, module: ExecutionModule, placement: Plac
  * that the record places in a recorded region, ascending. A function is named,
  * not numbered, so a line written inside it is not asked: `moved` says it.
  */
-function functionLines(module: ExecutionModule, named: string, placement: Placement | undefined, placed: PlacedRecord | undefined): readonly RecordedLine[] {
+function functionLines(module: ExecutionModule, named: string, placement: Placement | undefined, placed: PlacedRecord | undefined): readonly number[] {
   const held = new Set<number>();
   for (const block of functionsUnder(module.blocks, named)) {
     const where = placed === undefined ? block : placed.regions.get(block)?.lines;
     for (let line = where?.startLine ?? 1; where !== undefined && line <= where.endLine; line += 1) held.add(line);
   }
-  return [...held].sort((left, right) => left - right).flatMap((line) => {
-    const recorded = placement === undefined ? line : placement.recordedLine(line);
-    return recorded === undefined || lineGrain((placed?.module ?? module).blocks, line) === undefined ? [] : [{ held: line, recorded }];
-  });
+  return [...held].sort((left, right) => left - right).filter((line) =>
+    (placement === undefined || placement.recordedLine(line) !== undefined) && lineGrain((placed?.module ?? module).blocks, line) !== undefined);
 }
 
 /** A name no recorded function has, and no recorded function is under. The ones it ends are first: a method asked for by its bare name. */

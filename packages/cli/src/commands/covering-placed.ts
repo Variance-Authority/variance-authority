@@ -7,7 +7,7 @@
  */
 
 import type { CoveringOptions, ExecutionBlock, ExecutionIndex, ExecutionModule } from '@variance-authority/sense/execution';
-import { placedModule, placeRegions, type PlacedRegions, type Placement } from '@variance-authority/sense/change';
+import { placeRegions, type PlacedRegions, type Placement } from '@variance-authority/sense/change';
 
 /** A file's record in the held text's lines. */
 export interface PlacedRecord {
@@ -31,18 +31,18 @@ interface PlacedBlock extends ExecutionBlock {
 /** `recorded` placed by `placement`. */
 export function placedRecord(recorded: ExecutionModule, placement: Placement): PlacedRecord {
   const { regions, unsure } = placeRegions(recorded, placement);
-  const module = placedModule(recorded, regions);
   // The index before `--where` holds the same regions in the same order, with more cases in each, so a region is found by
   // its place there: two callbacks on one line share a kind, a name and lines.
   const stood = (block: ExecutionBlock, at: number): readonly PlacedBlock[] => {
     const own = regions.get(recorded.blocks[at]!)?.lines;
     return own === undefined ? [] : [{ ...block, startLine: own.startLine, endLine: own.endLine, was: block }];
   };
+  const placed = (module: ExecutionModule): ExecutionModule => ({ ...module, blocks: module.blocks.flatMap(stood) });
   return {
     regions,
     unsure: (asked = () => true) => [...new Set([...unsure].flatMap(([block, held]) => (asked(block) ? held : [])))].sort((left, right) => left - right),
-    module,
-    within: (index) => ({ ...index, modules: index.modules.map((each) => (each.file === module.file ? { ...each, blocks: each.blocks.flatMap(stood) } : each)) }),
+    module: placed(recorded),
+    within: (index) => ({ ...index, modules: index.modules.map((each) => (each.file === recorded.file ? placed(each) : each)) }),
     reading: (options) => {
       const { loadedIn } = options;
       return loadedIn === undefined ? options : { ...options, loadedIn: (block: ExecutionBlock) => loadedIn((block as PlacedBlock).was) };

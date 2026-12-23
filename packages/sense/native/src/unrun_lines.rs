@@ -15,6 +15,8 @@ use crate::journey_read::Journey;
 use crate::journeys_graph::short;
 use crate::journeys_read::line_then;
 use crate::line_map::LineMap;
+use crate::paired_regions::Row;
+use crate::placed_regions::placed_regions;
 use crate::recorded_text::{Recorded, RecordedTexts, Texts};
 use crate::source_query::RuntimeTree;
 
@@ -44,8 +46,14 @@ pub(crate) struct Reading<'r> {
     cases: Vec<OnceCell<Result<Cases<'r>, String>>>,
 }
 
-/// The asked lines of one file, each beside the line it was recorded as.
-type Placed = BTreeMap<u32, u32>;
+/// The asked lines of one file that were in the text it was recorded from, numbered as its text now has them.
+struct Placed {
+    lines: BTreeSet<u32>,
+    /// Those not known to be any recorded region's now.
+    unsure: BTreeSet<u32>,
+    /// Where each recorded region stands now, `None` where the text is the recorded one.
+    regions: Option<Vec<Option<(u32, u32)>>>,
+}
 
 impl Recordings {
     pub(crate) fn open(root: &str) -> Result<Self, String> {
@@ -71,15 +79,17 @@ impl Recordings {
     /// Whether no recording reads.
     pub(crate) fn is_empty(&self) -> bool { self.suites.is_empty() }
 
-    /// What `suite` holds of each line `then` places.
-    fn found(&self, suite: &Suite, cases: &Cases<'_>, file: &str, then: &Placed) -> Result<BTreeMap<u32, Seen>, String> {
-        let lines: BTreeSet<_> = then.values().copied().collect();
+    /// What `suite` holds of each line of `placed`.
+    fn found(&self, suite: &Suite, cases: &Cases<'_>, file: &str, placed: &Placed) -> Result<BTreeMap<u32, Seen>, String> {
+        let known = placed.lines.difference(&placed.unsure).copied().collect();
         let tree = || {
             let tree = self.tree.get_or_init(|| crate::published_index::runtime_tree(&self.root));
             tree.as_ref().ok_or_else(|| "the import tree of this checkout does not read".to_owned())
         };
-        let seen = seen(&suite.journey, cases, file, &lines, tree, || suite.loaders(file))?;
-        Ok(then.iter().map(|(&line, then)| (line, seen.get(then).cloned().unwrap_or(Seen::Unrecorded))).collect())
+        let mut seen = seen(&suite.journey, cases, file, &known, placed.regions.as_deref(), tree, || suite.loaders(file))?;
+        let why = format!("the record does not say which code of {file} as it is now is the recorded one");
+        seen.extend(placed.unsure.iter().map(|&line| (line, Seen::Unknown(why.clone()))));
+        Ok(seen)
     }
 }
 
@@ -119,7 +129,7 @@ impl<'r> Reading<'r> {
                     Err(why) => Err(why.clone()),
                     Ok(_) => placed.remove(file).unwrap_or_else(|| Err(format!("{file} was not placed"))),
                 };
-                let found = placed.and_then(|then| recordings.found(suite, cases, file, &then));
+                let found = placed.and_then(|placed| recordings.found(suite, cases, file, &placed));
                 for &line in asked {
                     let found = match &found {
                         Ok(found) => found.get(&line).cloned().unwrap_or(Seen::Since),
@@ -157,8 +167,7 @@ impl Suite {
         Loaders::of(self.rows.get_or_init(|| CoverageRows::of_frame(&mut self.frame()?)).as_ref().map_err(Clone::clone)?, file)
     }
 
-    /// Each line `lines` asks of a file of `held`, a file beside its text now, beside its number in the
-    /// text that was recorded. A line written since has none.
+    /// The lines `lines` asks of each file of `held`, a file beside its text now, in the regions the record has there.
     fn placed<'f>(&self, root: &str, held: &[(&'f str, &str)], lines: &BTreeMap<&str, Vec<u32>>) -> HashMap<&'f str, Result<Placed, String>> {
         let every = |why: String| held.iter().map(|&(file, _)| (file, Err(why.clone()))).collect();
         let commit = short(&self.commit);
@@ -170,17 +179,36 @@ impl Suite {
             Err(why) => Err(why),
         };
         let framed = match framed { Ok(framed) => framed, Err(why) => return every(why) };
-        held.iter().zip(framed).map(|(&(file, _), framed)| {
+        held.iter().zip(framed).map(|(&(file, text), framed)| {
             let diff = framed.and_then(|framed| match framed {
                 None => Err(format!("the recording at commit {commit} names no text for {file}")),
                 Some((Recorded::Lost, _)) => Err(format!("the text of {file} that was recorded is not on disk, in commit {commit} or among the texts kept beside the recording")),
                 Some((Recorded::Held | Recorded::Found(_), diff)) => Ok(diff),
             });
-            let place = |diff: String| {
-                let edit = LineMap::from(diff.as_str());
-                lines[file].iter().filter_map(|&line| Some((line, line_then(&edit, line)?))).collect()
-            };
-            (file, diff.map(place))
+            (file, diff.and_then(|diff| self.through(file, text, &LineMap::from(diff.as_str()), &lines[file])))
         }).collect()
+    }
+
+    /// `lines` of `file` in the regions the record has in `text`, the text `edit` ends at: where
+    /// `covering` reads the same lines (`placeRegions` in `placed-regions.ts`).
+    fn through(&self, file: &str, text: &str, edit: &LineMap, lines: &[u32]) -> Result<Placed, String> {
+        let lines: BTreeSet<u32> = lines.iter().copied().filter(|&line| line_then(edit, line).is_some()).collect();
+        if edit.is_unchanged() { return Ok(Placed { lines, unsure: BTreeSet::new(), regions: None }) }
+        let recorded = self.journey.module_of(file)?.map_or_else(|| Ok(Vec::new()), |module| self.journey.regions(module))?;
+        let rows = recorded.iter().map(|region| Ok(Row {
+            kind: self.journey.text(region.kind)?,
+            name: self.journey.text(region.name)?,
+            path: self.journey.text(region.path)?,
+            start: i64::from(region.start),
+            end: i64::from(region.end),
+            source: region.source,
+        })).collect::<Result<Vec<_>, String>>()?;
+        let found = placed_regions(file, &rows, text, edit);
+        let numbered = |line: i64| u32::try_from(line).map_err(|_| format!("line {line} of {file} is out of bounds"));
+        let unsure = found.unsure.into_iter().flat_map(|(_, held)| held).map(numbered).collect::<Result<BTreeSet<_>, _>>()?;
+        let regions = found.regions.into_iter().map(|region| {
+            region.and_then(|region| region.lines).map(|(start, end)| Ok((numbered(start)?, numbered(end)?))).transpose()
+        }).collect::<Result<_, String>>()?;
+        Ok(Placed { unsure: lines.intersection(&unsure).copied().collect(), lines, regions: Some(regions) })
     }
 }

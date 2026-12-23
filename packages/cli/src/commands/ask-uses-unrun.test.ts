@@ -250,6 +250,37 @@ describe('variance ask uses beside a recording', () => {
     expect(rowOf((await run(['ask', 'uses', '--name', 'format'])).out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10; no case ran line 10');
   });
 
+  it.each([
+    { was: 'one no case ran', file: 'src/menu.ts', from: 'function menu(', to: 'function dish(' },
+    { was: 'one a case ran', file: 'src/page.ts', from: 'function page(', to: 'function sheet(' },
+  ])('says it does not know whether a case ran a line whose function was renamed, $was, as covering does', async ({ file, from, to }) => {
+    const root = await used();
+    await record(root);
+    writeFileSync(join(root, file), readFileSync(join(root, file), 'utf8').replace(from, to));
+    await reindexed();
+
+    const answered = await run(['ask', 'uses', '--name', 'format']);
+
+    const why = `the record does not say which code of ${file} as it is now is the recorded one`;
+    expect(rowOf(answered.out, file)).not.toMatch(/line 3 is a hole|no case ran line 3/);
+    expect(answered.out).toContain(why);
+    const covering = await run(['covering', '--file', file, '--line', '3']);
+    expect(covering.out).toContain(why);
+  });
+
+  it('marks a line of an edited function no case ran, below lines written in it, as covering does', async () => {
+    const root = await used();
+    await record(root, { blocks: { 'src/menu.ts': [{ ...region('function', 'menu', 2, 4, []), path: 'entry' }] } });
+    writeFileSync(join(root, 'src/menu.ts'), SOURCES['src/menu.ts']!.replace("  return format('menu');", "  void 0;\n  return format('menu');"));
+    await reindexed();
+
+    const answered = await run(['ask', 'uses', '--name', 'format']);
+
+    expect(rowOf(answered.out, 'src/menu.ts')).toBe('src/menu.ts:1; used on line 4; line 4 is a hole: a case that could have reached it stopped first');
+    const covering = await run(['covering', '--file', 'src/menu.ts', '--line', '4']);
+    expect(covering.out).toContain('a hole');
+  });
+
   it('names a use line written since its file was recorded, and marks the lines the recording holds', async () => {
     const root = await used();
     await record(root);
