@@ -39,10 +39,10 @@ describe('the regions a change lands in', () => {
   });
 
   // Reads of a region's lines, counted and not timed, so a busy machine cannot turn it red.
-  const reads = (count: number, linesOf: (at: number) => readonly [number, number], nameOf: (at: number) => string): number => {
+  const reads = (count: number, linesOf: (at: number) => readonly [number, number], nameOf: (at: number) => string, kindOf: (at: number) => CoveringRegion['kind'] = () => 'function'): number => {
     let read = 0;
     const counted = Array.from({ length: count }, (_, at): CoveringRegion => ({
-      ...region('function', nameOf(at), 0, 0), address: `src/total.ts\0${at}`, get startLine() { read += 1; return linesOf(at)[0]; }, get endLine() { read += 1; return linesOf(at)[1]; },
+      ...region(kindOf(at), nameOf(at), 0, 0), address: `src/total.ts\0${at}`, get startLine() { read += 1; return linesOf(at)[0]; }, get endLine() { read += 1; return linesOf(at)[1]; },
     }));
     touchedRegions([region('module', 'src/total.ts', 1, count * 2), ...counted], [{ start: 1, end: count * 2 }]);
     return read;
@@ -56,5 +56,10 @@ describe('the regions a change lands in', () => {
   ] as const)('reads each region about as often in a file eight times the size, when its functions %s', (_, linesOf, nameOf) => {
     // Sorting alone reads up to twice as often a region at this size; a scan of every region for each reads eight times.
     expect(reads(1600, linesOf, nameOf) / reads(200, linesOf, nameOf)).toBeLessThan(16);
+  });
+
+  it('reads each region about as often in a file eight times the size, when one function holds branches between its nested functions', () => {
+    const holding = (count: number): number => reads(count, (at) => at === 0 ? [1, 10_000] : [at + 1, at + 1], (at) => at % 2 === 1 ? `outer/f${at}` : 'outer', (at) => at === 0 || at % 2 === 1 ? 'function' : 'branch');
+    expect(holding(1600) / holding(200)).toBeLessThan(16);
   });
 });

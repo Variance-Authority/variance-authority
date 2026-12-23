@@ -28,6 +28,8 @@ pub(crate) struct Edit {
     pub reading: Option<String>,
 }
 
+// FIXME: `regionTouched` in `region-edit.ts` decides this and `stays` again in
+// JavaScript for selection over an edit; selection should ask the addon instead.
 /// Whether `edit` reaches a region of `kind` it did not leave whole; a text
 /// the edit left whole runs as it did.
 fn edit_reaches(edit: &Edit, kind: &str) -> bool {

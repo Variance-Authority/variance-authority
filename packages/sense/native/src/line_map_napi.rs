@@ -65,6 +65,7 @@ impl EditLines {
     }
 
     /// The new line each hunk that only removed, among the old lines `start_line..=end_line`, left its gap after.
+    /// bound: the hunks one edit made in one file
     #[napi]
     pub fn gaps(&self, start_line: i64, end_line: i64) -> Vec<i64> {
         self.map.gaps(start_line, end_line)

@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 import type { CoveringRegion } from './covering-change.js';
 import { merged, type LineRange } from './diff-lines.js';
-import { firstAt, rowsOver } from './first-at.js';
+import { firstAt } from './first-at.js';
 
 /** Regions of one kind and name on the same lines, which a change lands in together, and the lines of the functions nested in them. */
 interface Seat {
@@ -25,27 +25,43 @@ export function touchedRegions(regions: readonly CoveringRegion[], changed: read
   return new Set(regions.filter((region) => touched.get(seatOf(region))));
 }
 
-/** Gives each function's lines to the module and to every region around it: a nested one carries its outer function's name. */
+/**
+ * Gives each function's lines to the module and to every region around it: a
+ * nested one carries its outer function's name. The seats are walked down the
+ * file, so a function looks only at the regions still open where it starts, and
+ * not at every branch that carries its outer function's name.
+ */
 function nest(seats: readonly Seat[]): void {
-  const modules = seats.filter(({ region }) => region.kind === 'module');
+  const down = seats.toSorted((a, b) => a.region.startLine - b.region.startLine || b.region.endLine - a.region.endLine);
+  const modules: Seat[] = [];
   const named = new Map<string, Seat[]>();
-  for (const seat of seats) {
-    if (seat.region.kind === 'module') continue;
-    const alike = named.get(seat.region.name);
-    if (alike === undefined) named.set(seat.region.name, [seat]);
-    else alike.push(seat);
-  }
-  const over = new Map([...named].map(([name, alike]) => [name, rowsOver(alike, ({ region }) => region.startLine, ({ region }) => region.endLine)]));
-  for (const { region: inner } of seats) {
-    if (inner.kind !== 'function') continue;
-    const { startLine, endLine, name } = inner;
-    const around = (one: Seat): boolean => one.region.startLine <= startLine && one.region.endLine >= endLine;
-    const holding = modules.filter(around);
-    for (let cut = name.indexOf('/'); cut >= 0; cut = name.indexOf('/', cut + 1)) {
-      holding.push(...over.get(name.slice(0, cut))?.(startLine, endLine).filter(around) ?? []);
+  for (let first = 0, next = 0; first < down.length; first = next) {
+    const { startLine, endLine } = down[first]!.region;
+    // Regions on the very same lines are around each other, so all of them open before any looks.
+    for (; next < down.length && down[next]!.region.startLine === startLine && down[next]!.region.endLine === endLine; next += 1) {
+      const { kind, name } = down[next]!.region;
+      let open = kind === 'module' ? modules : named.get(name);
+      if (open === undefined) named.set(name, (open = []));
+      closed(open, startLine);
+      open.push(down[next]!);
     }
-    for (const seat of holding) seat.nested.push({ start: startLine, end: endLine });
+    for (const { region } of down.slice(first, next)) {
+      if (region.kind !== 'function') continue;
+      const holds = (open: Seat[]): void => {
+        closed(open, startLine);
+        for (const seat of open) if (seat.region.endLine >= endLine) seat.nested.push({ start: startLine, end: endLine });
+      };
+      holds(modules);
+      for (let cut = region.name.indexOf('/'); cut >= 0; cut = region.name.indexOf('/', cut + 1)) {
+        holds(named.get(region.name.slice(0, cut)) ?? []);
+      }
+    }
   }
+}
+
+/** Drops the innermost regions that ended before `line`. */
+function closed(open: Seat[], line: number): void {
+  while (open.length > 0 && open.at(-1)!.region.endLine < line) open.pop();
 }
 
 /** Whether a changed run of `lines` holds a line of the seat's region outside every function in it. */
