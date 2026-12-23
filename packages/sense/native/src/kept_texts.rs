@@ -1,8 +1,10 @@
 //! The texts a landing kept because no commit holds them: `.texts` in a cache
-//! layer, each named by its digest. `kept-texts.ts` writes them where [`kept_text_path`] says.
+//! layer, each named by its digest. Kept, read and listed here alone, so no caller holds a path into it.
 
 // compass: variance-authority.reach
 
+use std::collections::{BTreeSet, HashSet};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use napi_derive::napi;
@@ -16,7 +18,7 @@ fn directory(layer: &Path) -> PathBuf { layer.join(".texts") }
 fn name(digest: &str) -> &str { digest.split_once(':').map_or(digest, |(_, name)| name) }
 
 /// Where each layer keeps its texts, this checkout's before its primary's.
-pub(crate) fn directories(layers: &Layers) -> impl Iterator<Item = PathBuf> + '_ {
+fn directories(layers: &Layers) -> impl Iterator<Item = PathBuf> + '_ {
     std::iter::once(&layers.top).chain((layers.base != layers.top).then_some(&layers.base)).map(|layer| directory(layer))
 }
 
@@ -26,6 +28,23 @@ fn read(mut directories: impl Iterator<Item = PathBuf>, digest: &str) -> Option<
     directories.find_map(|directory| {
         std::fs::read_to_string(directory.join(name(digest))).ok().filter(|text| crate::digest::of_string(text) == digest)
     })
+}
+
+/// The digests of the texts in `directory`, none where it does not exist. A name that is
+/// not a digest's, a write in flight among them, is no kept text.
+fn listed(directory: &Path) -> io::Result<Vec<String>> {
+    let names = match std::fs::read_dir(directory) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        names => names?,
+    };
+    names.filter_map(|entry| entry.map(|entry| entry.file_name().to_str().and_then(crate::digest::of_hex)).transpose()).collect()
+}
+
+/// Every digest `layers` keep a text for. An error where a layer that exists does not read.
+pub(crate) fn digests(layers: &Layers) -> io::Result<HashSet<String>> {
+    let mut found = HashSet::new();
+    for directory in directories(layers) { found.extend(listed(&directory)?); }
+    Ok(found)
 }
 
 /// The text `digest` names, as a landing kept it for the checkout at `root`.
@@ -43,9 +62,39 @@ pub fn kept_text(layers: Vec<String>, digest: String) -> Option<String> {
     read(layers.iter().map(|layer| directory(Path::new(layer))), &digest)
 }
 
-/// Where the layer at `layer` keeps the text `digest` names, or every text it keeps with no digest.
+/// Every digest `layers` keep a text for, no text read. A layer
+/// that does not read adds none.
+/// bound: the texts landings kept over uncommitted edits, not the checkout's files
 #[napi(catch_unwind)]
-pub fn kept_text_path(layer: String, digest: Option<String>) -> String {
-    let directory = directory(Path::new(&layer));
-    digest.map_or(directory.clone(), |digest| directory.join(name(&digest))).to_string_lossy().into_owned()
+pub fn kept_digests(layers: Vec<String>) -> Vec<String> {
+    let found: BTreeSet<String> = layers.iter().filter_map(|layer| listed(&directory(Path::new(layer))).ok()).flatten().collect();
+    found.into_iter().collect()
+}
+
+/// Keep `text` in the layer at `layer` under `digest`, its own digest, and answer whether
+/// it is there. One already there is not written again: the name is the content.
+#[napi(catch_unwind)]
+pub fn keep_text(layer: String, digest: String, text: String) -> bool {
+    let at = directory(Path::new(&layer)).join(name(&digest));
+    at.exists() || at.to_str().is_some_and(|at| crate::journey_output::replace(at, text.as_bytes()).is_ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_text_kept_is_listed_and_read_back_and_a_write_in_flight_is_neither() {
+        let top = std::env::temp_dir().join(format!("variance-kept-texts-{}", std::process::id()));
+        let layer = top.to_str().unwrap().to_owned();
+        let digest = crate::digest::of_string("text");
+        assert_eq!(listed(&directory(&top)).unwrap(), Vec::<String>::new());
+
+        assert!(keep_text(layer.clone(), digest.clone(), "text".to_owned()));
+        std::fs::write(directory(&top).join(format!("{}.tmp-1-2", name(&digest))), "te").unwrap();
+
+        assert_eq!(kept_digests(vec![layer.clone()]), [digest.clone()]);
+        assert_eq!(kept_text(vec![layer], digest), Some("text".to_owned()));
+        std::fs::remove_dir_all(top).unwrap();
+    }
 }

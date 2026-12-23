@@ -39,8 +39,10 @@ export interface NativeCommitTexts {
   recordedDiffs?(root: string, snapshot: string, files: string[], held: string[]): NativeRecordedDiffs;
   /** The text `digest` names, as a landing kept it in the first of `layers` that holds it; `null` when none does. */
   keptText?(layers: string[], digest: string): string | null;
-  /** Where `layer` keeps the text `digest` names, or every text it keeps with no digest. */
-  keptTextPath?(layer: string, digest?: string): string;
+  /** Every digest `layers` keep a text for, no text read. */
+  keptDigests?(layers: string[]): string[];
+  /** Keeps `text` in `layer` under its own `digest` unless it is there already; `false` when it could not be written. */
+  keepText?(layer: string, digest: string, text: string): boolean;
   /** The `-U0` hunks from `before[at]` to `after[at]`, empty where they are equal, from one git process. */
   diffTextPairs?(before: string[], after: string[]): string[];
 }

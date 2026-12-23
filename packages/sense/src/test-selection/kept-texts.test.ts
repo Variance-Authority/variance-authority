@@ -213,12 +213,12 @@ describe('a run recorded over an edit keeps the text it ran over', () => {
     try {
       const digest = digestString(NOTED);
       const stored = resolve(top, '.texts', digest.replace(/^[^:]+:/u, ''));
-      expect(await keepText(top, digest, NOTED)).toBe(true);
+      expect(keepText(top, digest, NOTED)).toBe(true);
       // Dated a whole second in the past, so a second write would show as a newer date.
       const past = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
       await utimes(stored, past, past);
 
-      expect(await keepText(top, digest, NOTED)).toBe(true);
+      expect(keepText(top, digest, NOTED)).toBe(true);
 
       expect((await stat(stored)).mtimeMs).toBe(past.getTime());
       expect(await readFile(stored, 'utf8')).toBe(NOTED);

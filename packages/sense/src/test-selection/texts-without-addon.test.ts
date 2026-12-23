@@ -10,10 +10,10 @@ import { diffTextPairs } from './text-diff.js';
 vi.mock('../addon.js', () => ({ native: () => undefined, nativeRefusal: () => 'scan.node: not found' }));
 
 describe('recorded texts with no addon', () => {
-  it('keeps no text, and reports that it kept none', async () => {
+  it('keeps no text, and reports that it kept none', () => {
     const top = mkdtempSync(join(tmpdir(), 'texts-without-addon-'));
 
-    expect(await keepText(top, 'digest', 'text')).toBe(false);
+    expect(keepText(top, 'digest', 'text')).toBe(false);
     expect(readdirSync(top)).toEqual([]);
   });
 

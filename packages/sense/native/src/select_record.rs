@@ -177,7 +177,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     let mut rows = HashMap::<&str, Vec<usize>>::new();
     let emitted = Emitted::default();
-    let kept = Kept::read(&layers)?;
+    let kept = crate::kept_texts::digests(&layers).ok()?;
     for (row, &id) in coverage.module_path.iter().enumerate() {
         if coverage.module_instrumented[row] != 1 {
             continue;
@@ -192,7 +192,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             return None;
         }
         let digest = dictionary.at(coverage.module_source[row]);
-        if kept.has(digest) && (!handed || paths.contains(name)) {
+        if kept.contains(digest) && (!handed || paths.contains(name)) {
             return None;
         }
     }
@@ -395,29 +395,6 @@ fn no_retained(value: &Value, field: &str) -> bool {
 
 fn parse_files(value: &Value) -> Option<HashSet<&str>> {
     value.as_array()?.iter().map(Value::as_str).collect()
-}
-
-struct Kept(HashSet<String>);
-
-impl Kept {
-    fn read(layers: &Layers) -> Option<Self> {
-        let mut found = HashSet::new();
-        for directory in crate::kept_texts::directories(layers) {
-            let names = match fs::read_dir(directory) {
-                Ok(names) => names,
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                Err(_) => return None,
-            };
-            for entry in names {
-                found.insert(entry.ok()?.file_name().into_string().ok()?);
-            }
-        }
-        Some(Self(found))
-    }
-
-    fn has(&self, digest: &str) -> bool {
-        digest.strip_prefix("v1:").is_some_and(|hex| self.0.contains(hex))
-    }
 }
 
 #[cfg(test)]
