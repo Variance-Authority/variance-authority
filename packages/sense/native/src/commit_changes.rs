@@ -12,7 +12,8 @@ use napi_derive::napi;
 
 use crate::git::plainly;
 
-/// Around a commit's fields: a name holds no control character git would print.
+/// Around a commit's token. Lines part its fields: an author and a subject may
+/// hold any other character, and neither holds a newline.
 const FIELD: char = '\u{1}';
 
 /// One commit, and the paths it touched, spelled from the root asked at.
@@ -39,7 +40,7 @@ pub struct TouchingCommit {
 /// A commit's token read whole, or `None` for a path: a path may hold the
 /// character around the fields, and only a NUL ends one.
 fn header(token: &str) -> Option<CommitChange> {
-    let mut fields = token.strip_prefix(FIELD)?.strip_suffix(FIELD)?.splitn(4, FIELD);
+    let mut fields = token.strip_prefix(FIELD)?.strip_suffix(FIELD)?.splitn(4, '\n');
     let (commit, author, parents, subject) = (fields.next()?, fields.next()?, fields.next()?, fields.next()?);
     let named = |id: &str| (40..=64).contains(&id.len()) && id.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
     let read = named(commit) && parents.split_whitespace().all(named);
@@ -62,7 +63,7 @@ fn commits_in(log: &str) -> Vec<CommitChange> {
 
 /// The commits `revisions` name, each compared with its first parent, or git's reason.
 fn commits(root: &str, revisions: &[&str], paths: &[&str]) -> Result<Vec<CommitChange>, String> {
-    let format = format!("--format={FIELD}%H{FIELD}%an{FIELD}%P{FIELD}%s{FIELD}");
+    let format = format!("--format={FIELD}%H%n%an%n%P%n%s{FIELD}");
     let asked = ["--literal-pathspecs", "log", "-z", "--no-show-signature", "--diff-merges=first-parent", "--no-renames", "--name-only", "--relative", &format];
     let args: Vec<&str> = asked.iter().chain(revisions).chain(&["--"]).chain(paths).copied().collect();
     Ok(commits_in(&String::from_utf8_lossy(&plainly(root, &args, None)?)))
@@ -110,6 +111,19 @@ mod tests {
 
     fn changed(root: &std::path::Path, revisions: &[&str]) -> Vec<(String, bool, Vec<String>)> {
         commits(root.to_str().unwrap(), revisions, &[]).unwrap().into_iter().map(|one| (one.subject, one.compared, one.files)).collect()
+    }
+
+    #[test]
+    fn an_author_is_read_whole_whatever_characters_the_name_holds() {
+        let root = repository("commit-changes-author", &[("a.ts", b"a")]);
+        write(&root, "b.ts", b"b");
+        git(&root, &["add", "-A"]);
+        git(&root, &["commit", "--quiet", "--author", "A\u{1}B <a@example.invalid>", "-m", "s\u{1}t"]);
+
+        let read = commits(root.to_str().unwrap(), &["HEAD"], &[]).unwrap();
+        assert_eq!((read.len(), read[0].author.as_str(), read[0].subject.as_str()), (2, "A\u{1}B", "s\u{1}t"));
+        assert_eq!(read[0].files, ["b.ts"]);
+        std::fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]
