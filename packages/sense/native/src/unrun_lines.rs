@@ -18,8 +18,10 @@ use crate::source_query::RuntimeTree;
 /// What the recordings hold of one line, weakest claim first: a later one wins across suites.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Held {
-    /// No recording holds the line: its file was not recorded, or the line was written since.
+    /// No recording holds the line's file.
     Unrecorded,
+    /// The line was written since its file was recorded.
+    Since,
     /// The file was recorded, and no region the recorder counts is on the line.
     Uncounted,
     /// No case ran the line.
@@ -91,7 +93,7 @@ impl Recordings {
                 };
                 for &line in asked {
                     let found = match &found {
-                        Ok(found) => found.get(&line).cloned().unwrap_or(Held::Unrecorded),
+                        Ok(found) => found.get(&line).cloned().unwrap_or(Held::Since),
                         Err(why) => Held::Unknown(why.clone()),
                     };
                     if let Some(known) = held.get_mut(&(file, line)) { if found > *known { *known = found; } }

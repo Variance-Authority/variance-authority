@@ -246,7 +246,7 @@ pub(crate) fn seen<'t>(
     let mut held = BTreeMap::new();
     let mut open = Vec::new();
     for &line in lines {
-        let (seen, settled) = line_seen(&view, line);
+        let (seen, settled) = line_seen(&view, line)?;
         if !settled && cases.wants_reach(&view, Some(Target::Line { line })) { open.push(line); }
         held.insert(line, seen);
     }
@@ -254,14 +254,14 @@ pub(crate) fn seen<'t>(
         let loads = open.iter().any(|&line| view.has_loads(Some(Target::Line { line })));
         let recorded = if loads { loaders()? } else { Loaders::default() };
         cases.reached(&mut view, tree()?, file, recorded)?;
-        for line in open { held.insert(line, line_seen(&view, line).0); }
+        for line in open { held.insert(line, line_seen(&view, line)?.0); }
     }
     Ok(held)
 }
 
 /// What `view` holds of `line`, and whether that is so without the module's loads and the cases that stopped.
-fn line_seen(view: &View<'_>, line: u32) -> (Seen, bool) {
-    match view.read(Some(Target::Line { line })) {
+fn line_seen(view: &View<'_>, line: u32) -> Result<(Seen, bool), String> {
+    Ok(match view.read(Some(Target::Line { line }))? {
         // A crossing whose case was overwritten: some case ran the line.
         None => (Seen::Ran, true),
         Some(Body::At { placed: false, .. }) => (Seen::Uncounted, true),
@@ -269,5 +269,26 @@ fn line_seen(view: &View<'_>, line: u32) -> (Seen, bool) {
         Some(Body::At { named, .. }) if named.loaded => (Seen::Ran, false),
         Some(Body::At { named, .. }) if named.state() == Some("hole") => (Seen::Hole, false),
         Some(_) => (Seen::Unrun, false),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::journey_compose::tests::{block, masks_of, module};
+
+    #[test]
+    fn a_line_whose_cases_do_not_decode_is_an_error_and_not_a_line_that_ran() {
+        let modules = [module("src/a.ts", vec![block("function", "a", 1, 3)])];
+        let masks = masks_of(&["runs"], |_| "a.test.ts".to_owned(), &modules, &[&[&[0]]]);
+        let journey = &masks.journey;
+        let mut regions = journey.regions(0).unwrap();
+        let kinds = ["function"];
+        let cases = Cases::of(journey).unwrap();
+        assert!(matches!(line_seen(&cases.entered(journey, &regions, &kinds), 2), Ok((Seen::Ran, true))));
+
+        regions[0].called = u32::MAX;
+        let refused = line_seen(&cases.entered(journey, &regions, &kinds), 2);
+        assert!(refused.as_ref().is_err_and(|why| why.contains("out of bounds")));
     }
 }

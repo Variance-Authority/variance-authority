@@ -5,7 +5,6 @@
 
 use std::path::{Path, PathBuf};
 
-use rayon::prelude::*;
 use serde_json::Value;
 
 use crate::checkout_layers::{config_read, Layers};
@@ -49,9 +48,8 @@ pub(crate) fn recordings(layers: &Layers, config: Option<&Value>) -> Option<Vec<
     }
     let mut names: Vec<_> = suites.keys().collect();
     names.sort_unstable();
-    // Each suite kept from a mainline asks git which commit is nearest, so the suites are asked side by side.
     names
-        .into_par_iter()
+        .into_iter()
         .map(|name| {
             let suite = suites.get(name)?.as_object()?;
             if !name.bytes().next()?.is_ascii_alphanumeric()
@@ -116,9 +114,7 @@ fn fetched(layers: &Layers, suite: &str, handed_at: Option<Option<String>>) -> O
         roots.push(layers.primary_cache.join("share/read").join(suite));
     }
     let roots: Vec<String> = roots.iter().filter_map(|root| root.to_str().map(str::to_owned)).collect();
-    let kept = |first: Option<u32>| kept_mainlines(&layers.top, &roots, None, first).into_iter().map(|one| Path::new(&one.read_root).join(one.commit).join("coverage.bin"));
-    // The nearest alone is one step of git's walk. Every kept commit is ranked only where the nearest does not open.
-    kept(Some(1)).next().filter(opens).or_else(|| kept(None).find(opens))
+    kept_mainlines(&layers.top, &roots, None).into_iter().map(|one| Path::new(&one.read_root).join(one.commit).join("coverage.bin")).find(opens)
 }
 
 pub(crate) fn commit(file: &mut FileFrame) -> Result<Option<String>, String> {

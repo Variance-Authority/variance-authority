@@ -89,12 +89,19 @@ fn held<'l>(asking: &Asking<'_>, rows: &[(&'l str, Vec<u32>)]) -> HashMap<(&'l s
     let unknown = |why: &String| { asking.unrun.unknown.borrow_mut().insert(why.clone()); };
     match recordings.held(&lines, |file| crate::chain_lookup::digest(asking.layers, file)) {
         Ok(held) => {
-            for state in held.values() {
+            let mut since: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
+            for (&(at, line), state) in &held {
                 match state {
+                    Held::Since => { since.entry(at).or_default().insert(line); }
                     Held::Unknown(why) => unknown(why),
                     Held::Unrun | Held::Hole => asking.unrun.marked.set(true),
                     _ => {}
                 }
+            }
+            for (at, lines) in since {
+                let were = if lines.len() == 1 { "was" } else { "were" };
+                let lines = lines.iter().map(u32::to_string).collect::<Vec<_>>().join(", ");
+                unknown(&format!("{at}:{lines} {were} written since the file was recorded"));
             }
             held
         }

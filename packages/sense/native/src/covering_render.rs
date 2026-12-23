@@ -379,7 +379,7 @@ pub(super) fn ran<'a>(body: &Body<'_>, view: &View<'a>) -> Option<Option<Ran<'a>
         }
     }
     if cases.is_empty() {
-        cases = view.ranges()?.iter().flat_map(|range| range.named.tests.iter().copied()).collect();
+        cases = view.ranges().ok()?.iter().flat_map(|range| range.named.tests.iter().copied()).collect();
         named = Some(if cases.is_empty() { "read" } else { "entered" });
         if cases.is_empty() {
             cases = (0..view.tests.len() as u32).collect();

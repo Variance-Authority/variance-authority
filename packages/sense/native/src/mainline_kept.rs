@@ -129,9 +129,8 @@ pub struct KeptMainline {
 /// latest first, newest fetch first: it runs ahead of every merge base. Then
 /// the kept commits `HEAD` contains, nearest first, a whole record before a
 /// partial one at the same commit. Then the rest, newest fetch first. A
-/// handed read is no other checkout's, and is passed over. `first` stops at
-/// that many commits `HEAD` contains, and orders those after them as the rest.
-pub(crate) fn kept_mainlines(checkout: &Path, read_roots: &[String], selected: Option<&str>, first: Option<u32>) -> Vec<KeptMainline> {
+/// handed read is no other checkout's, and is passed over.
+pub(crate) fn kept_mainlines(checkout: &Path, read_roots: &[String], selected: Option<&str>) -> Vec<KeptMainline> {
     let mut kept: Vec<(String, Pointer)> = Vec::new();
     for read_root in read_roots {
         let Ok(entries) = std::fs::read_dir(read_root) else { continue };
@@ -147,7 +146,7 @@ pub(crate) fn kept_mainlines(checkout: &Path, read_roots: &[String], selected: O
         }
     }
     let behind: Vec<String> = kept.iter().filter(|(_, one)| !one.latest).map(|(_, one)| one.commit.clone()).collect();
-    let behind: HashMap<String, usize> = kept_behind(checkout, "HEAD", &behind, false, None, first).into_iter().zip(1..).collect();
+    let behind: HashMap<String, usize> = kept_behind(checkout, "HEAD", &behind, false, None, None).into_iter().zip(1..).collect();
     let rank = |one: &Pointer| if one.latest { Some(0) } else { behind.get(&one.commit).copied() };
     kept.sort_by(|(_, a), (_, b)| {
         let (at, bt) = (rank(a), rank(b));
@@ -166,7 +165,7 @@ pub(crate) fn kept_mainlines(checkout: &Path, read_roots: &[String], selected: O
 /// bound: the commit directories the read roots keep
 #[napi(js_name = "keptMainlines", catch_unwind)]
 pub fn kept_mainlines_napi(checkout: String, read_roots: Vec<String>, selected: Option<String>) -> Vec<KeptMainline> {
-    kept_mainlines(Path::new(&checkout), &read_roots, selected.as_deref(), None)
+    kept_mainlines(Path::new(&checkout), &read_roots, selected.as_deref())
 }
 
 /// The commits of `kept` that `from` contains, nearest first.

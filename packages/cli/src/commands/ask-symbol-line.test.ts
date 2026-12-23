@@ -176,30 +176,6 @@ describe('variance ask symbol --line', () => {
     ]);
   });
 
-  it('reads the next nearest mainline record a fetch kept, when the nearest does not open', async () => {
-    const root = await recorded();
-    const cache = process.env['VARIANCE_AUTHORITY_CACHE']!;
-    const head = (): string => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-    const keep = async (commit: string, write: (coverage: string) => void): Promise<void> => {
-      const kept = join(mainlineReadRoot(cache, 'unit'), commit);
-      mkdirSync(kept, { recursive: true });
-      write(join(kept, 'coverage.bin'));
-      await writeFetchedMainline(cache, 'unit', { mainline: 'main', commit, fetched: new Date().toISOString() });
-    };
-    await keep(head(), (coverage) => { copyFileSync(testCoverageFile(root), coverage); });
-    rmSync(testCoverageFile(root));
-    writeFileSync(join(root, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share' } } }));
-    execFileSync('git', ['add', '.'], { cwd: root });
-    execFileSync('git', ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.com', 'commit', '--quiet', '-m', 'shared'], { cwd: root });
-    await keep(head(), (coverage) => { writeFileSync(coverage, 'not a recording'); });
-    expect(await main(['index'], { out: () => {}, err: () => {} })).toBe(EXIT_CLEAN);
-
-    const answered = await run(['ask', 'symbol', '--name', 'useSessionId', '--line', 'src/page.ts:3']);
-
-    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
-    expect(answered.out.split('\n')[0]).toBe('suite unit: `useSessionId` at src/page.ts:3, by the 1 recorded test that ran the line:');
-  });
-
   it('reads no kept mainline record for a suite whose run handed on a miss, as the other readers do', async () => {
     const root = await recorded();
     const head = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();

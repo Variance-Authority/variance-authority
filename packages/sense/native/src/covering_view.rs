@@ -129,8 +129,9 @@ impl<'a> View<'a> {
         })
     }
 
-    pub(super) fn read(&self, target: Option<Target<'a>>) -> Option<Body<'a>> {
-        let Some(target) = target else { return Some(Body::File(self.ranges()?)) };
+    /// None for a function no region is of, and where an overwritten case crossed the target; an error where the recording does not decode.
+    pub(super) fn read(&self, target: Option<Target<'a>>) -> Result<Option<Body<'a>>, String> {
+        let Some(target) = target else { return Ok(Some(Body::File(self.ranges()?))) };
         let mut charge = Vec::new();
         let mut selected = BTreeSet::new();
         let mut outside = Vec::new();
@@ -150,7 +151,7 @@ impl<'a> View<'a> {
                     .map(|(region, _)| region.at),
             );
             if selected.is_empty() {
-                return None;
+                return Ok(None);
             }
         } else {
             let span = match target {
@@ -182,7 +183,7 @@ impl<'a> View<'a> {
         // checkout reader. Until that projection is wired, do not collapse
         // an overwritten crossing into a measured absence.
         if !named.overwritten.is_empty() {
-            return None;
+            return Ok(None);
         }
         let unrun = match target {
             Target::Function { function } if !named.tests.is_empty() || !named.loaders.is_empty() => {
@@ -193,10 +194,10 @@ impl<'a> View<'a> {
         if !placed {
             named.stopped = None;
         }
-        Some(Body::At { target, named, unrun, outside, file_grain, grain, placed })
+        Ok(Some(Body::At { target, named, unrun, outside, file_grain, grain, placed }))
     }
 
-    pub(super) fn ranges(&self) -> Option<Vec<Range>> {
+    pub(super) fn ranges(&self) -> Result<Vec<Range>, String> {
         let mut output: Vec<Range> = Vec::new();
         let mut charge = Vec::new();
         let mut cache = BTreeMap::new();
@@ -233,7 +234,7 @@ impl<'a> View<'a> {
             }
             output.push(Range { span: Span::new(start, end), named, unentered });
         }
-        Some(output)
+        Ok(output)
     }
 
     /// At a boundary a surrounding region can be charged alongside the
@@ -262,7 +263,7 @@ impl<'a> View<'a> {
         self.kinds[index - self.regions[0].at]
     }
 
-    fn witnesses<'r>(&self, blocks: impl IntoIterator<Item = &'r Region>) -> Option<Witnesses> {
+    fn witnesses<'r>(&self, blocks: impl IntoIterator<Item = &'r Region>) -> Result<Witnesses, String> {
         let mut tests = BTreeSet::new();
         let mut overwritten = BTreeSet::new();
         let mut loaded = false;
@@ -272,11 +273,11 @@ impl<'a> View<'a> {
                 loaded = true;
                 loaders.extend(self.region_loaders.get(&block.at).unwrap_or(&self.loaders));
             }
-            tests.extend(self.journey.members(block.called).ok()?);
-            overwritten.extend(self.journey.overwritten(block).ok()?);
+            tests.extend(self.journey.members(block.called)?);
+            overwritten.extend(self.journey.overwritten(block)?);
         }
-        if tests.iter().chain(&overwritten).any(|test| *test as usize >= self.tests.len()) {
-            return None;
+        if let Some(test) = tests.iter().chain(&overwritten).find(|test| **test as usize >= self.tests.len()) {
+            return Err(format!("the recording names case {test} of {}", self.tests.len()));
         }
         let mut loaders: Vec<_> = loaders.into_iter().filter(|row| !tests.contains(row)).collect();
         loaders.sort_by(|a, b| self.case_order(*a, *b));
@@ -286,7 +287,7 @@ impl<'a> View<'a> {
         let mut tests: Vec<_> = tests.into_iter().collect();
         tests.sort_by(|a, b| self.case_order(*a, *b));
         overwritten.retain(|test| !tests.contains(test));
-        Some(Witnesses { tests, loaders, loaded, stopped, overwritten: overwritten.into_iter().collect() })
+        Ok(Witnesses { tests, loaders, loaded, stopped, overwritten: overwritten.into_iter().collect() })
     }
 
     pub(super) fn case_order(&self, a: u32, b: u32) -> std::cmp::Ordering {
@@ -294,12 +295,12 @@ impl<'a> View<'a> {
         code_unit(a.file, b.file).then_with(|| code_unit(a.name, b.name)).then_with(|| code_unit(a.id, b.id))
     }
 
-    fn unrun(&self, function: &str, selected: &BTreeSet<usize>) -> Option<Vec<usize>> {
+    fn unrun(&self, function: &str, selected: &BTreeSet<usize>) -> Result<Vec<usize>, String> {
         let mut regions = Vec::new();
         for region in self.regions {
             if !region.source
                 || self.kind(region.at) == "module"
-                || !under(self.journey.text(region.name).ok()?, function)
+                || !under(self.journey.text(region.name)?, function)
             {
                 continue;
             }
@@ -341,7 +342,7 @@ impl<'a> View<'a> {
             }
             open.push((region, reach));
         }
-        Some(kept)
+        Ok(kept)
     }
 }
 

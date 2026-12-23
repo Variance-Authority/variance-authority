@@ -200,7 +200,7 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
         };
         cases.reached(&mut view, &tree, &request.file, recorded).ok()?;
     }
-    let body = view.read(request.target)?;
+    let body = view.read(request.target).ok()??;
     let unheld = !request.root.join(&request.file).is_file();
     let output = match request.format {
         Format::Refs => render::refs(&request.file, &body, &view),

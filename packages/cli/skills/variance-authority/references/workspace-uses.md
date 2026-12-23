@@ -111,8 +111,8 @@ apps/app/src/hello.ts:1 — @acme/app; used on lines 3, 7; no case ran line 7
 ```
 
 A line with no mark ran, in a case or as its file loaded; or it holds nothing the
-recorder counts, such as a constant; or no recording holds it, because its file
-was not recorded or the line was written since. The mark is what
+recorder counts, such as a constant; or no recording holds its file; or the line
+was written since its file was recorded, which the answer closes with. The mark is what
 `variance covering --file apps/app/src/hello.ts --line 7` answers for that line,
 over every suite `variance.config.json` declares. It does not prove the use is
 dead: a case may be missing. Where a case that could have reached the line stopped
@@ -125,7 +125,7 @@ of the JavaScript uses of a Rust export end with the same mark.
 An answer closes with what it could not look up. `No recording was read, so no
 line is marked as unrun.` means that a row with no mark carries nothing about
 which cases ran it. `Not every use line was looked up:` gives the reason, such as
-a file edited since `variance index`. `Not every recording was read:` names the
+a line written since its file was recorded, or a file edited since `variance index`. `Not every recording was read:` names the
 suite whose recording is missing or does not read: a case there may have run a
 marked line. Lines in tests and stories, and lines of a file that imports the name
 with `import type`, are never marked. A type imported without the word `type` is

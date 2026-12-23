@@ -93,9 +93,9 @@ const SHOWN = 12;
 export const uses: Tool<Help> = {
   name: 'docs_uses',
   description:
-    'Where a name is imported and on which lines the binding is used, including aliases, re-exports, import() and namespace reads. ' +
-    'Give consumer for the numbered uses in one importing file. Also lists uses in the declaring file and reads and writes of ' +
-    'Container.member through an explicitly typed value. Where a recording holds a use line that no case ran, the answer names the line. For inferred references ask the language service at the declaration. ' +
+    'Where a name is imported, through aliases, re-exports, import() and namespaces, on which lines it is used, and which no case ran. ' +
+    'Give consumer for the numbered uses in one importing file. Also lists uses in the declaring file, reads and writes of ' +
+    'Container.member by an explicitly typed value. For inferred references ask the language service at the declaration. ' +
     'Use docs_symbol for the declaration.',
   inputSchema: {
     type: 'object',

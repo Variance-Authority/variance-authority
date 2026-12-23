@@ -227,6 +227,18 @@ describe('variance ask uses beside a recording', () => {
     expect(rowOf((await run(['ask', 'uses', '--name', 'format'])).out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10; no case ran line 10');
   });
 
+  it('names a use line written since its file was recorded, and marks the lines the recording holds', async () => {
+    const root = await used();
+    await record(root);
+    writeFileSync(join(root, 'src/page.ts'), `${SOURCES['src/page.ts']}\nexport const added = format('added');\n`);
+    await reindexed();
+
+    const answered = await run(['ask', 'uses', '--name', 'format']);
+
+    expect(rowOf(answered.out, 'src/page.ts')).toMatch(/^src\/page\.ts:1; used on lines 3, 7, \d+; no case ran line 7$/u);
+    expect(answered.out).toMatch(/\nNot every use line was looked up: src\/page\.ts:\d+ was written since the file was recorded\./u);
+  });
+
   it('marks no line of a file edited since the index was built', async () => {
     const root = await used();
     await record(root);

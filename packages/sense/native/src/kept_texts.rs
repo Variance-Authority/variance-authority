@@ -1,7 +1,7 @@
 //! The texts a landing kept because no commit holds them: `.texts` in a cache
 //! layer, each named by its digest. `kept-texts.ts` writes them.
 
-// compass: variance-authority.reach.coverage
+// compass: variance-authority.reach
 
 use std::path::{Path, PathBuf};
 
