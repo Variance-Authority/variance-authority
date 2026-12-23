@@ -4170,8 +4170,7 @@
         "testSelectionProbes": "function",
         "testSelectionRule": "function",
         "unwatchStarted": "function",
-        "watchStarted": "function",
-        "watchesStarted": "function"
+        "watchStarted": "function"
       },
       "./journey": {
         "JOURNEY_COOKIE": "const",

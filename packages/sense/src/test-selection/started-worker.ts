@@ -17,11 +17,6 @@ export function unwatchStarted(): void {
   startedWatch.end(WORKER);
 }
 
-/** Whether this process is watched now. */
-export function watchesStarted(): boolean {
-  return startedWatch.watches(WORKER);
-}
-
 /**
  * The Node programs this process started since the last call, and those still
  * running, as the test file it is asked for made them: that file is the caller

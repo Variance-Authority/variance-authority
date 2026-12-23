@@ -64,9 +64,9 @@ describe('the watch over one test file', () => {
 
   it('has no answer once it does not watch, and not that nothing was started', () => {
     watchRun(run('ended'));
-    expect([started.watches(run('ended')), started.drain(run('ended'))]).toEqual([true, []]);
+    expect(started.drain(run('ended'))).toEqual([]);
     started.end(run('ended'));
-    expect([started.watches(run('ended')), started.drain(run('ended'))]).toEqual([false, undefined]);
+    expect(started.drain(run('ended'))).toBeUndefined();
   });
 
   it('joins every run of a file, and nothing one run saw is the whole of it where another could not be watched', () => {

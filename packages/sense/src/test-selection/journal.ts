@@ -117,7 +117,7 @@ export {
 } from './observed.js';
 export { projectsLeftOut } from './left-out.js';
 export { joinedStarts, type SaidStarts } from './started-programs.js';
-export { startedSince, unwatchStarted, watchesStarted, watchStarted } from './started-worker.js';
+export { startedSince, unwatchStarted, watchStarted } from './started-worker.js';
 export type { ObservedEyes } from './eyes-record.js';
 export type { ObservedAttempt } from './attempts-record.js';
 export type { CheckedAttempt, ChecksScope } from './checks-record.js';

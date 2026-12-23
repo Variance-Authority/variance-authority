@@ -12,7 +12,7 @@
  */
 
 import { resolve } from 'node:path';
-import { joinedStarts, startedSince, unwatchStarted, watchesStarted, watchStarted, type ObservedSubject, type SaidStarts } from '@variance-authority/sense/journal';
+import { joinedStarts, startedSince, unwatchStarted, watchStarted, type ObservedSubject, type SaidStarts } from '@variance-authority/sense/journal';
 
 // A spec imports this package before its own first line runs. The runner's main
 // process, which loads every spec and runs none, has no worker index.
@@ -23,12 +23,15 @@ export function recordsNothing(): void {
   unwatchStarted();
 }
 
+/** Whether this worker's fixture took on the answer: a worker that never runs it has only `createVariance`. */
+let fixtureAnswers = false;
+
 /**
  * What a recorder other than the worker's fixture says of its subjects: that
- * nobody watched, where the worker is not watched. Where it is, the fixture answers.
+ * nobody watched, unless the fixture runs in this worker and answers for them.
  */
 export function besideTheFixture(subjects: readonly ObservedSubject[]): readonly ObservedSubject[] {
-  return watchesStarted() ? subjects : subjects.map((subject) => ({ ...subject, startedPrograms: 'unwatched' }));
+  return fixtureAnswers ? subjects : subjects.map((subject) => ({ ...subject, startedPrograms: 'unwatched' }));
 }
 
 export interface StartedBySpec {
@@ -39,6 +42,7 @@ export interface StartedBySpec {
 }
 
 export function startedBySpec(root: string): StartedBySpec {
+  fixtureAnswers = true;
   const byOwner = new Map<string, SaidStarts>();
   let last: string | undefined;
   const reach = (owner: string): void => {

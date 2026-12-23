@@ -95,11 +95,6 @@ function end(watcher: Watcher): void {
   if (open?.watches.size === 0) open.close();
 }
 
-/** Whether `watcher` watches this process now. */
-function watches(watcher: Watcher): boolean {
-  return host[OPEN]?.watches.has(watcher) ?? false;
-}
-
 function wrapStarts(programOf: ProgramOf): Open {
   const watches: Open['watches'] = new Map();
   const restores = [
@@ -304,4 +299,4 @@ function headOf(file: string): string {
   }
 }
 
-export = { install, end, watches, drain, handOver, startedDirectory };
+export = { install, end, drain, handOver, startedDirectory };
