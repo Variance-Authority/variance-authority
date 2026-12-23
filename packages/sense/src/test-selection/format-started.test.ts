@@ -4,7 +4,6 @@ import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { layCoverage } from './format-layer.js';
 import { DURATION, FORMAT, LANE, PHASES, START, STARTED, STARTED_SECTIONS, UNTIMED_FORMAT, UNWATCHED_FORMAT, sections, type Header, type Stored } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
-import { LAYOUT } from './record-layout.js';
 import type { StartedPrograms } from './started-programs.js';
 
 const CLI: StartedPrograms = [{ caller: 'test/run.ts', program: 'dist/cli.js' }];
@@ -32,17 +31,20 @@ function headerOf(bytes: Buffer): { header: Header; base: number } {
   return { header: JSON.parse(bytes.toString('utf8', 4, 4 + length).replace(/\0+$/, '')) as Header, base: 4 + length };
 }
 
-/** The same snapshot in the layout before anybody watched: its sections as stored, less what it did not hold. */
-function unwatched(bytes: Buffer, version = UNWATCHED_FORMAT, without: readonly string[] = [], extra: Readonly<Record<string, Stored>> = {}): Buffer {
+/** The same snapshot in the layout `version`: its sections as stored, less `without`. */
+function relaid(bytes: Buffer, version: number, without: readonly string[]): Buffer {
   const { header, base } = headerOf(bytes);
-  const kept: Record<string, Stored> = { ...extra };
+  const kept: Record<string, Stored> = {};
   for (const section of header.sections) {
-    if (STARTED_SECTIONS.includes(section.name) || without.includes(section.name)) continue;
+    if (without.includes(section.name)) continue;
     const plain = bytes.subarray(base + section.offset, base + section.offset + section.length);
     kept[section.name] = { plain, rows: section.length / section.width, width: section.width };
   }
   return sections(kept, version);
 }
+
+/** The same snapshot in the layout before anybody watched. */
+const unwatched = (bytes: Buffer): Buffer => relaid(bytes, UNWATCHED_FORMAT, STARTED_SECTIONS);
 
 describe('which programs a test file started', () => {
   it('reads back every state: nobody watched, watched and none, some, and a process no watch can sit in', () => {
@@ -63,12 +65,11 @@ describe('which programs a test file started', () => {
   });
 
   it('reads the layout the JVM agent writes as tests whose starts nobody can watch, and the same layout from a JavaScript run as unwatched', () => {
-    const bytes = encodeTestCoverage(coverage(['test/a.test.ts', undefined]));
-    const base = Buffer.from('none');
-    const untimed = (extra: Readonly<Record<string, Stored>>): Buffer => unwatched(bytes, UNTIMED_FORMAT, [DURATION, PHASES, START, LANE], extra);
+    const bytes = encodeTestCoverage(coverage(['test/a.test.ts', 'unwatchable']));
+    const untimed = (without: readonly string[]): Buffer => relaid(bytes, UNTIMED_FORMAT, [DURATION, PHASES, START, LANE, ...without]);
 
-    expect(started(untimed({ [LAYOUT.coverage.jvm]: { plain: base, rows: base.length, width: 1 } }))).toEqual(['unwatchable']);
-    expect(started(untimed({}))).toEqual([undefined]);
+    expect(started(untimed([]))).toEqual(['unwatchable']);
+    expect(started(untimed(STARTED_SECTIONS))).toEqual([undefined]);
   });
 
   it('refuses starts whose bounds run backwards, rather than read a test as one that started none', () => {

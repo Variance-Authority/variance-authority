@@ -46,10 +46,8 @@ pub(crate) struct Coverage {
     pub test_start: Option<Vec<u32>>,
     /// One word a test; `None` for a layout before `tests.lane`.
     pub test_lane: Option<Vec<u32>>,
-    /// What each test started; `None` for a layout before `tests.watch`.
+    /// What each test started; `None` for a record without `tests.watch`.
     pub test_started: Option<StartedColumns>,
-    /// Whether the JVM agent wrote it, where no watch sits.
-    jvm: bool,
     pub precondition_name: Vec<u32>,
     pub precondition_digest: Vec<u32>,
     pub module_path: Vec<u32>,
@@ -107,7 +105,6 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Record, String> {
     if let Some(unknown) = names.iter().find(|name| !layout.sections.contains(name) && !layout.parts.iter().any(|(_, part)| part == **name)) {
         return Err(format!("the record holds a section this build does not know: {unknown}"));
     }
-    let jvm = layout.of_jvm(version, |name| decoded.has(name));
     let mut part = |part: &str| -> Result<Option<Vec<u8>>, String> {
         let name = layout.part(part);
         if !decoded.has(name) {
@@ -124,7 +121,7 @@ pub(crate) fn read(bytes: &[u8]) -> Result<Record, String> {
         readings: part("readings")?,
         base: part("base")?,
     };
-    let coverage = if layout.sections.iter().any(|name| decoded.has(name)) { Some(coverage(decoded, version, jvm)?) } else { None };
+    let coverage = if layout.sections.iter().any(|name| decoded.has(name)) { Some(coverage(decoded, version)?) } else { None };
     Ok(Record { coverage, parts })
 }
 
@@ -137,13 +134,12 @@ pub(crate) fn from_file(file: &mut crate::journey_columns::FileFrame) -> Result<
             return Err(format!("the record holds a section this build does not know: {}", column.name));
         }
     }
-    let jvm = layout.of_jvm(file.version, |name| file.columns.iter().any(|column| column.name == name));
     let names: Vec<_> = layout.sections.iter().map(String::as_str).collect();
     let selected = file.selected(&names)?;
     if selected.is_empty() {
         return Ok(None);
     }
-    coverage(selected, file.version, jvm).map(Some)
+    coverage(selected, file.version).map(Some)
 }
 
 /// Refuses a record version this build does not read.
@@ -174,7 +170,7 @@ pub(crate) struct Head {
     pub based: bool,
 }
 
-fn coverage(mut decoded: Decoded, version: u8, jvm: bool) -> Result<Coverage, String> {
+fn coverage(mut decoded: Decoded, version: u8) -> Result<Coverage, String> {
     let decoded = &mut decoded;
     let timed = version != LAYOUT.coverage.untimed;
     let watched = version == LAYOUT.coverage.format;
@@ -191,7 +187,7 @@ fn coverage(mut decoded: Decoded, version: u8, jvm: bool) -> Result<Coverage, St
     };
     let offsets = decoded.take_words("strings.off")?;
     let test_path = decoded.take_words("tests.path")?;
-    let test_started = if watched { Some(StartedColumns::read(decoded, test_path.len(), offsets.len().saturating_sub(1))?) } else { None };
+    let test_started = if watched || decoded.has(&LAYOUT.coverage.started.watch) { Some(StartedColumns::read(decoded, test_path.len(), offsets.len().saturating_sub(1))?) } else { None };
     let coverage = Coverage {
         blob: decoded.take_bytes("strings.blob")?,
         offsets,
@@ -205,7 +201,6 @@ fn coverage(mut decoded: Decoded, version: u8, jvm: bool) -> Result<Coverage, St
         test_start: if started { Some(decoded.take_words(&LAYOUT.coverage.start)?) } else { None },
         test_lane: if laned { Some(decoded.take_words(&LAYOUT.coverage.lane)?) } else { None },
         test_started,
-        jvm,
         precondition_name: decoded.take_words("preconditions.name")?,
         precondition_digest: decoded.take_words("preconditions.digest")?,
         module_path: decoded.take_words("modules.path")?,
@@ -344,11 +339,7 @@ impl Coverage {
 
     /// What test `test` started, by this record's string ids.
     pub fn started(&self, test: usize) -> Started {
-        match &self.test_started {
-            Some(started) => started.of(test),
-            None if self.jvm => Started::Unwatchable,
-            None => Started::Unwatched,
-        }
+        self.test_started.as_ref().map_or(Started::Unwatched, |started| started.of(test))
     }
 
     /// The git blob name id of module `module`'s text, `coverage.no_blob` where none was recorded.

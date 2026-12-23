@@ -1410,10 +1410,9 @@ of the coverage sections and not the others is refused as broken.
 
 One older layout is read rather than refused: the one written before
 `tests.duration` existed, which the JVM agent still writes. It opens with every
-duration absent, and a merge over it writes the current layout. The agent's
-record is known by its `run.base` part, which no JavaScript record of that layout
-holds, so its tests read as ones that cannot be watched and any other's as
-unwatched. A duration
+duration absent, and a merge over it writes the current layout. The agent
+writes `tests.watch` in it, with every test marked as one that cannot be watched;
+without that column every test reads as unwatched. A duration
 column that is missing from a current file, or that does not have one row per
 test, is refused at open.
 

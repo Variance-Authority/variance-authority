@@ -13,5 +13,6 @@ A test that starts a program selection does not read, such as inline code or an 
 runner, runs on every change, and the output names that program.
 
 The first selection from a record made before this release runs every test file once,
-because that record does not say what a test started. pytest, Cargo, the JVM, journey files,
+because that record does not say what a test started. For a JUnit suite, build the JVM
+agent's jars again first: until then every selection runs all of its test files. pytest, Cargo, the JVM, journey files,
 stories and tests that run in a page cannot say it, and one line of the output says so.

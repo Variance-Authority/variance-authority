@@ -47,7 +47,6 @@ import {
   STARTED,
   STARTED_SECTIONS,
 } from './format-layout.js';
-import { LAYOUT } from './record-layout.js';
 import { WATCHES, type StartedView } from './started-programs.js';
 
 /**
@@ -99,8 +98,8 @@ export interface TestCoverageView {
    * before lanes were recorded.
    */
   readonly testLane: WordColumn | undefined;
-  /** What each test file started; absent from a snapshot written before anybody watched, `unwatchable` in the JVM agent's. */
-  readonly testStarted: StartedView | 'unwatchable' | undefined;
+  /** What each test file started; absent from a snapshot written before anybody watched. */
+  readonly testStarted: StartedView | undefined;
   readonly preconditionName: WordColumn;
   readonly preconditionDigest: WordColumn;
   readonly modulePath: WordColumn;
@@ -193,7 +192,6 @@ export function openTestCoverage(input: Uint8Array | Bytes): TestCoverageView {
   const header = JSON.parse(head.toString('utf8', 4, 4 + headerLength).replace(/\0+$/, '')) as Header;
   if (!readableFormat(header.version)) throw new Error(`unsupported test coverage version: ${header.version}`);
   const timed = header.version !== UNTIMED_FORMAT;
-  const jvm = !timed && header.sections.some(({ name }) => name === LAYOUT.coverage.jvm);
   const watched = header.version === FORMAT;
   const laned = watched || header.version === UNWATCHED_FORMAT;
   const started = laned || header.version === UNLANED_FORMAT;
@@ -368,12 +366,12 @@ export function openTestCoverage(input: Uint8Array | Bytes): TestCoverageView {
     testPhases: phased ? words(PHASES) : undefined,
     testStart: started ? words(START) : undefined,
     testLane: laned ? words(LANE) : undefined,
-    testStarted: watched ? {
+    testStarted: watched || header.sections.some(({ name }) => name === STARTED.watch) ? {
       watch: flags(STARTED.watch, (values) => kinds(values, WATCHES.length)),
       offsets: settled(words(STARTED.offsets), (values) => csr(values, rows[STARTED.caller]!)),
       caller: words(STARTED.caller, (values) => ids(values, strings)),
       program: words(STARTED.program, (values) => ids(values, strings, NO_PROGRAM)),
-    } : jvm ? 'unwatchable' : undefined,
+    } : undefined,
     preconditionName: words('preconditions.name', (values) => ids(values, strings)),
     preconditionDigest: words('preconditions.digest', (values) => ids(values, strings)),
     modulePath: words('modules.path', (values) => ids(values, strings)),

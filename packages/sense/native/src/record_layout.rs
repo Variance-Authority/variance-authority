@@ -70,8 +70,6 @@ pub struct Coverage {
     pub start: String,
     /// The section the layouts before the current one lack: one word a test, the worker lane its file ran on.
     pub lane: String,
-    /// The section only the JVM agent's records hold in the untimed layout: no watch sits in a JVM.
-    pub jvm: String,
     /// The section every layout before the current one lacks: the git blob name of each module's text.
     pub blob: String,
     /// The sections the layouts before the current one lack: what each test file started.
@@ -110,11 +108,6 @@ impl Coverage {
             Some((_, section)) => section,
             None => panic!("record-layout.json names no case part {part}"),
         }
-    }
-
-    /// Whether the JVM agent wrote a record of layout `version` whose sections `has` answers for.
-    pub fn of_jvm(&self, version: u8, has: impl Fn(&str) -> bool) -> bool {
-        version == self.untimed && has(&self.jvm)
     }
 
     /// The layouts a reader opens: the current one, the one before started

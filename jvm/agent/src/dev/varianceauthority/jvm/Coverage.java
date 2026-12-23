@@ -62,11 +62,14 @@ import java.util.TreeSet;
  *
  * The bytes are sense's snapshot format 8 with every column and set stored
  * uncompressed, which its reader accepts: a run is compressed only when that pays,
- * and not compressing is always a valid choice.
+ * and not compressing is always a valid choice. It adds the later `tests.watch` and
+ * its columns, which that reader takes from any record that holds them.
  */
 public final class Coverage {
   private static final int FORMAT = 8;
   private static final int MODEL = 3;
+  /** The place of `unwatchable` in sense's `watches`: a test in a JVM starts programs no recorder of sense sees. */
+  private static final byte UNWATCHABLE = 2;
   private static final String INSTRUMENTATION = "sense:instrument/entries-v3";
   /**
    * The record this run started from, which combining shards compares: it read
@@ -639,6 +642,8 @@ public final class Coverage {
     Map<String, Integer> testId = new HashMap<>();
     int[] testPath = new int[tests];
     byte[] testComplete = new byte[tests];
+    byte[] testWatch = new byte[tests];
+    Arrays.fill(testWatch, UNWATCHABLE);
     int[] testPreconditions = new int[tests + 1];
     List<Integer> preconditionName = new ArrayList<>();
     List<Integer> preconditionDigest = new ArrayList<>();
@@ -713,6 +718,10 @@ public final class Coverage {
     out.words("tests.path", testPath);
     out.add("tests.complete", testComplete, 1);
     out.words("tests.preconditions", testPreconditions);
+    out.add("tests.watch", testWatch, 1);
+    out.words("tests.started", new int[tests + 1]);
+    out.words("started.caller", new int[0]);
+    out.words("started.program", new int[0]);
     out.words("preconditions.name", ints(preconditionName));
     out.words("preconditions.digest", ints(preconditionDigest));
     out.words("modules.path", modulePath);

@@ -272,7 +272,8 @@ select in.
   [a read the code does not import](#what-no-record-shows).
 
 A test file recorded before its recorder could watch for programs runs once, and
-that run records the answer. pytest, Cargo, the JVM, a journey file, a
+that run records the answer. For a JUnit suite, build [the agent's jars](jvm.md) again before
+that run: an older agent does not say that its tests cannot be watched. pytest, Cargo, the JVM, a journey file, a
 test that runs in a page and a story cannot say what they started, so a change to such a program selects their tests only
 by the other evidence; one line of the output says so. A suite with
 `"relations": false` reads no declaration, so its tests that start a program run
