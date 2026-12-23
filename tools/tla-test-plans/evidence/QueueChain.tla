@@ -75,7 +75,8 @@ RunSecond ==
   /\ UNCHANGED <<reuse, handoff, first, fold, queue>>
 
 \* Carry to fold: a shard hands on a part for what it ran, under the reading its carry accepted.
-\* One that ran nothing, or whose carry accepted no reading, hands on nothing, and with no part at all there is no fold. No world here gives a shard two files.
+\* One that ran nothing, or whose carry accepted no reading, hands on nothing, and with no part
+\* at all there is no fold. No world here gives a shard two files.
 PartOf(runClaims, shard) ==
   LET files == IF Policy = "record-assigned-files" THEN AssignedTo(shard) ELSE RanIn(runClaims)
   IN IF files = {} \/ FoldedUnder(runClaims) = {} THEN <<>>
