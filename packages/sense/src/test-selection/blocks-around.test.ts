@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksAround, chargeLine, rowsOf } from './blocks-around.js';
+import { blocksAround, chargeLine, gapInside, rowsOf } from './blocks-around.js';
 import { kindId, type BlockKind } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import { NO_LINE } from './written-lines.js';
@@ -67,6 +67,22 @@ describe('blocksAround', () => {
     const small = readsFor(250);
     const large = readsFor(1000);
     expect(large / small).toBeLessThan(6);
+  });
+
+  it.each([
+    ['a changed line', (coverage: TestCoverageView, end: number, line: number) => blocksAround(coverage, 0, end, { start: line, end: line })],
+    ['a gap', (coverage: TestCoverageView, end: number, line: number) => gapInside(coverage, 0, end, { start: line, end: line + 1 })],
+  ])('reads each region a bounded number of times however many ranges ask of %s', (_, ask) => {
+    // One range per region read every region for every range, so eight times
+    // the regions read the columns sixty-four times as often.
+    const readsFor = (count: number): number => {
+      const regions = moduleOf(count);
+      const { coverage, reads } = viewOf(regions);
+      for (let index = 1; index <= count; index += 1) ask(coverage, regions.length, index * 3);
+      return reads();
+    };
+
+    expect(readsFor(1600) / readsFor(200)).toBeLessThan(16);
   });
 
   it('charges a range as the union of its lines, line by line', () => {

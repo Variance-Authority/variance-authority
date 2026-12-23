@@ -9,7 +9,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { blocksAround, regionOf } from './blocks-around.js';
+import { addBlocksAround, regionOf } from './blocks-around.js';
 import type { LineRange } from './diff-lines.js';
 import type { TestCoverageView } from './format-view.js';
 import { bindsOnly } from './inert.js';
@@ -92,7 +92,8 @@ export function chargeLines(
         // every test that ever imported the file, for a function nobody calls
         // yet.
         if (range.added !== undefined && bindsOnly(range.added)) continue;
-        for (const block of blocksAround(coverage, first, end, range)) blocks.add(block);
+        // Past the first line in no region, every region with a line is charged.
+        if (!addBlocksAround(coverage, first, end, range, blocks)) break;
       }
       for (const block of blocks) charge(file, block, regionOf(coverage, name, block));
     }

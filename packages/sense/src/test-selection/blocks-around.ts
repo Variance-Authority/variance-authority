@@ -10,7 +10,9 @@ import { BLOCK_KINDS } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import { regionLines, type LineRange } from './diff-lines.js';
 import { lineRuns, type LineRuns } from './line-runs.js';
+import { regionLayout, type RegionLines } from './region-layout.js';
 import { NO_LINE } from './written-lines.js';
+import type { NativeRegionLayoutHeld } from '../native-region-layout.js';
 
 /** The `region` reason for one recorded block of the module held under `file`. */
 export function regionOf(coverage: TestCoverageView, file: string, block: number) {
@@ -40,12 +42,7 @@ export function moduleRegion(coverage: TestCoverageView, block: number): boolean
  */
 export function gapInside(coverage: TestCoverageView, first: number, end: number, range: LineRange): boolean {
   if (range.end !== range.start + 1) return true;
-  for (let block = first; block < end; block += 1) {
-    const from = coverage.blockStart.at(block);
-    if (from === NO_LINE || moduleRegion(coverage, block)) continue;
-    if (from <= range.start && coverage.blockEnd.at(block) >= range.end) return true;
-  }
-  return false;
+  return layoutOf(rowsOf(coverage), first, end).inside(range.start, range.end);
 }
 
 /** The lines the rows from `first` to `end` hold. A region without an origin holds none. */
@@ -148,15 +145,24 @@ export function blocksAround(
   range: LineRange,
 ): readonly number[] {
   const found = new Set<number>();
-  if (!chargeRange(rowsOf(coverage), first, end, range, found)) {
-    // Nothing recorded covers a line of it, so nothing about the module can be
-    // ruled out from it. The module root, which every loader crossed, stands
-    // for the regions with no line.
-    for (let block = first; block < end; block += 1) {
-      if (coverage.blockStart.at(block) !== NO_LINE) found.add(block);
-    }
-  }
+  addBlocksAround(coverage, first, end, range, found);
   return [...found];
+}
+
+/**
+ * Add {@link blocksAround}'s answer to `found`. False when a line of the range
+ * is in no region: every region with a line is then in `found`, so no other
+ * range of the module adds one.
+ */
+export function addBlocksAround(coverage: TestCoverageView, first: number, end: number, range: LineRange, found: Set<number>): boolean {
+  if (chargeRange(rowsOf(coverage), first, end, range, found)) return true;
+  // Nothing recorded covers a line of it, so nothing about the module can be
+  // ruled out from it. The module root, which every loader crossed, stands
+  // for the regions with no line.
+  for (let block = first; block < end; block += 1) {
+    if (coverage.blockStart.at(block) !== NO_LINE) found.add(block);
+  }
+  return false;
 }
 
 /**
@@ -169,24 +175,14 @@ export function blocksAround(
  */
 export function blocksChargedAt<Block extends RegionLines>(blocks: readonly Block[], line: number): readonly Block[] {
   if (!Number.isInteger(line) || line < 1) return [];
-  const found = new Set<number>();
-  const rows: RegionRows = {
-    start: (row) => blocks[row]!.startLine,
-    end: (row) => blocks[row]!.endLine,
-    source: (row) => blocks[row]!.source,
-    kind: (row) => blocks[row]!.kind,
-  };
-  if (!chargeLine(rows, 0, blocks.length, line, found)) return [];
-  return [...found].sort((left, right) => left - right).map((row) => blocks[row]!);
+  let layout = layoutPerBlocks.get(blocks);
+  if (layout === undefined) layoutPerBlocks.set(blocks, layout = regionLayout(blocks));
+  const { rows, held } = layout.chargeRange(line, line);
+  return held ? [...rows].sort((left, right) => left - right).map((row) => blocks[row]!) : [];
 }
 
-/** The lines and kind of one recorded region, as a journey file's block spells them. */
-export interface RegionLines {
-  readonly kind: string;
-  readonly startLine: number;
-  readonly endLine: number;
-  readonly source: boolean;
-}
+/** One layout per list of blocks, so a caller asking line by line lays them once. */
+const layoutPerBlocks = new WeakMap<readonly RegionLines[], NativeRegionLayoutHeld>();
 
 /** The lines of one module's regions, by row. */
 export interface RegionSpans {
@@ -230,104 +226,27 @@ export function chargeLine(rows: RegionRows, first: number, end: number, line: n
   return chargeRange(rows, first, end, { start: line, end: line }, found);
 }
 
-/**
- * Add to `found` what each line of `range` charges, by {@link chargeLine}'s
- * rule, stopping at the first line no region with source holds, and false then.
- *
- * One sweep: the regions that hold a line of the range enter the open set at
- * their first line and leave it past their last, so a line is charged against
- * the regions that hold it, not against every region of the module. The open
- * set stays in row order, the order a scan of the rows would meet them in.
- */
+/** Add to `found` what each line of `range` charges, up to the first line no region with source holds, and false then. */
 function chargeRange(rows: RegionRows, first: number, end: number, range: LineRange, found: Set<number>): boolean {
-  const entering: number[] = [];
-  for (let block = first; block < end; block += 1) {
-    if (holds(rows, block, range.start, range.end)) entering.push(block);
-  }
-  const starts = entering.map((block) => rows.start(block));
-  const order = entering.map((_, index) => index).sort((left, right) => starts[left]! - starts[right]!);
-  const open: number[] = [];
-  let next = 0;
-  for (let line = range.start; line <= range.end; line += 1) {
-    let kept = 0;
-    for (const block of open) if (holds(rows, block, line, line)) open[kept++] = block;
-    open.length = kept;
-    for (; next < order.length && starts[order[next]!]! <= line; next += 1) {
-      const block = entering[order[next]!]!;
-      let at = open.length;
-      while (at > 0 && open[at - 1]! > block) at -= 1;
-      open.splice(at, 0, block);
-    }
-    if (!chargeHolding(rows, open, line, found)) return false;
-    if (found.size === end - first) break;
-  }
-  return true;
+  const charged = layoutOf(rows, first, end).chargeRange(range.start, range.end);
+  for (const row of charged.rows) found.add(first + row);
+  return charged.held;
 }
 
-/**
- * Whether the region holds a line from `from` to `to`. One whose end is before
- * its start holds its first line. One the transform wrote without an origin
- * holds `NO_LINE` at both ends, so no line of a file is in it and it never
- * stands for one.
- */
-function holds(rows: RegionSpans, block: number, from: number, to: number): boolean {
-  const start = rows.start(block);
-  return start <= to && Math.max(start, rows.end(block)) >= from;
+/** The regions from `first` to `end`, laid once per reader and module. */
+function layoutOf(rows: RegionRows, first: number, end: number): NativeRegionLayoutHeld {
+  let modules = layoutPerModule.get(rows);
+  if (modules === undefined) layoutPerModule.set(rows, modules = new Map());
+  let layout = modules.get(first);
+  if (layout !== undefined) return layout;
+  const regions: RegionLines[] = [];
+  for (let row = first; row < end; row += 1) {
+    regions.push({ kind: rows.kind(row), startLine: rows.start(row), endLine: rows.end(row), source: rows.source(row) });
+  }
+  layout = regionLayout(regions);
+  modules.set(first, layout);
+  return layout;
 }
 
-/** {@link chargeLine}'s rule over `holding`, the rows that hold `line`, in row order. */
-function chargeHolding(rows: RegionRows, holding: readonly number[], line: number, found: Set<number>): boolean {
-  // Every region with source the line is in, narrowest first. Regions that
-  // hold one line mostly nest, so this is the chain from the line outwards —
-  // except where two of them meet on it, and then the wider one begins where
-  // the narrower ends and neither is inside the other.
-  const around: number[] = [];
-  for (const block of holding) {
-    if (rows.source(block)) around.push(block);
-    else found.add(block);
-  }
-  if (around.length === 0) return false;
-  const span = (block: number): number => rows.end(block) - rows.start(block);
-  around.sort((left, right) => span(left) - span(right));
-  let index = 0;
-  let outwards = true;
-  while (index < around.length) {
-    // Regions of one span over one line are the same lines: all are charged,
-    // and any of them whose text here sits beside the next region's reaches
-    // that region.
-    const width = span(around[index]!);
-    let next = index;
-    while (next < around.length && span(around[next]!) === width) next += 1;
-    const group = around.slice(index, next);
-    const besideResume = group.every((block) => rows.kind(block) === 'resume');
-    const shares = group.some((block) => sharesLine(rows, block, line, besideResume));
-    // Charged when the walk reached it, and charged when its own text is on
-    // this line whether or not the walk reached it. The second is the sibling
-    // meeting: the region the line closes does not reach the one it opens,
-    // and the one it opens holds the line all the same.
-    if (outwards || shares) for (const block of group) found.add(block);
-    outwards = shares;
-    index = next;
-  }
-  return true;
-}
-
-/**
- * Whether the region's text on this line sits beside text of a wider region
- * around it. `unaccompanied` says no region of the same lines but another kind
- * is charged beside this one, which for a resume is whether the text before its
- * `await` is the wider region's rather than a sibling's already charged.
- *
- * A resume spans the awaited expression, and all of it — an argument on a line
- * of its own, an element of `Promise.all([…])`, a `.then` chained on — is
- * evaluated before the await settles, by whoever reached the `await`. So every
- * line of it is the wider region's too, not only the first: a test whose await
- * rejected ran that text and never resumed.
- */
-function sharesLine(rows: RegionRows, block: number, line: number, unaccompanied: boolean): boolean {
-  const kind = rows.kind(block);
-  if (kind === 'module' || kind === 'continuation') return false;
-  if (kind === 'resume') return unaccompanied;
-  if (rows.start(block) === line) return true;
-  return kind === 'function' && rows.end(block) === line;
-}
+/** By the module's first row: a row belongs to one module. */
+const layoutPerModule = new WeakMap<RegionRows, Map<number, NativeRegionLayoutHeld>>();
