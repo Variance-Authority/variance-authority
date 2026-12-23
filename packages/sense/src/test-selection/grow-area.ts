@@ -259,7 +259,11 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
     ...inFile.filter((row) => row.region.kind === 'module'),
     ...outermostOf(
       inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: [row.kind!, row.reach!, row.region.name, ...(row.kind === 'to-read' ? [] : unsettledOf(row))].join('\0') })),
-      (part, scope) => into.set(scope.row, [...(into.get(scope.row) ?? []), part.row]),
+      (part, scope) => {
+        const parts = into.get(scope.row);
+        if (parts === undefined) into.set(scope.row, [part.row]);
+        else parts.push(part.row);
+      },
     ).map(({ row }) => row),
   ]);
   const touchedRow = (row: Row) => row.touched || (into.get(row) ?? []).some((part) => part.touched);
@@ -476,7 +480,9 @@ function groupBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): M
   const groups = new Map<string, Item[]>();
   for (const item of items) {
     const key = keyOf(item);
-    groups.set(key, [...(groups.get(key) ?? []), item]);
+    const group = groups.get(key);
+    if (group === undefined) groups.set(key, [item]);
+    else group.push(item);
   }
   return groups;
 }

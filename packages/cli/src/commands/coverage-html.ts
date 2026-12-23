@@ -163,7 +163,11 @@ function flatFiles(answer: Coverage): string {
   const drawn: string[] = [];
   if (answer.entries !== undefined) {
     const byOwner = new Map<string, OwnedFile[]>();
-    for (const file of owned) byOwner.set(file.owner, [...(byOwner.get(file.owner) ?? []), file]);
+    for (const file of owned) {
+      const files = byOwner.get(file.owner);
+      if (files === undefined) byOwner.set(file.owner, [file]);
+      else files.push(file);
+    }
     // Without `--packages` no file has an owner, so a package is its figure alone.
     const listOf = (from: string): readonly OwnedFile[] | undefined => (answer.ownership === undefined ? undefined : byOwner.get(from) ?? []);
     const blocks = [...answer.entries].sort((a, b) => unrun(b) - unrun(a)).map((entry) => {

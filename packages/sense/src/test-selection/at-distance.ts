@@ -75,8 +75,9 @@ export function groupByDistance(distances: readonly TestDistance[]): readonly Di
   const byHops = new Map<number, string[]>();
   const unplaced: string[] = [];
   for (const distance of distances) {
-    if (distance.hops === undefined) unplaced.push(distance.test);
-    else byHops.set(distance.hops, [...(byHops.get(distance.hops) ?? []), distance.test]);
+    const group = distance.hops === undefined ? unplaced : byHops.get(distance.hops);
+    if (group === undefined) byHops.set(distance.hops!, [distance.test]);
+    else group.push(distance.test);
   }
 
   const groups: DistanceGroup[] = [...byHops.keys()]

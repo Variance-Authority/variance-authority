@@ -81,7 +81,12 @@ export function removedText(diff: string): Removed {
     }
     if (!held.some((text) => text !== '\0')) continue;
     texts.set(file, `\n${held.join('\n')}\n`);
-    for (const text of new Set(held)) if (text !== '\0') holders.set(text, [...(holders.get(text) ?? []), file]);
+    for (const text of new Set(held)) {
+      if (text === '\0') continue;
+      const files = holders.get(text);
+      if (files === undefined) holders.set(text, [file]);
+      else files.push(file);
+    }
   }
   for (const files of holders.values()) files.sort(order);
   return { texts, holders };

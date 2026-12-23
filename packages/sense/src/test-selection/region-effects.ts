@@ -109,7 +109,12 @@ function readEach<T>(
   // A file no digest framed is read where its record was cut, or in the checkout.
   const unframed = modules.filter(([file]) => !texts.has(file)).map(([file, record]) => [file, record?.cut] as const);
   const atCut = new Map<string, string[]>();
-  for (const [file, cut] of unframed) if (cut !== undefined) atCut.set(cut, [...(atCut.get(cut) ?? []), file]);
+  for (const [file, cut] of unframed) {
+    if (cut === undefined) continue;
+    const files = atCut.get(cut);
+    if (files === undefined) atCut.set(cut, [file]);
+    else files.push(file);
+  }
   const recorded = readTextsAt(root, atCut);
   for (const [cut, files] of atCut) {
     for (const file of files) {
@@ -139,7 +144,12 @@ function readEach<T>(
  */
 function framed(root: string, modules: readonly (readonly [string, RecordOfRows | undefined])[]): Map<string, string | { readonly unread: string }> {
   const bySnapshot = new Map<string, string[]>();
-  for (const [file, record] of modules) if (record?.snapshot !== undefined) bySnapshot.set(record.snapshot, [...(bySnapshot.get(record.snapshot) ?? []), file]);
+  for (const [file, record] of modules) {
+    if (record?.snapshot === undefined) continue;
+    const files = bySnapshot.get(record.snapshot);
+    if (files === undefined) bySnapshot.set(record.snapshot, [file]);
+    else files.push(file);
+  }
   const texts = new Map<string, string | { readonly unread: string }>();
   for (const [snapshot, files] of bySnapshot) {
     const held = new Map<string, string>();

@@ -430,7 +430,9 @@ class Failures {
   add(error: string, question: 'flakiness' | 'drift' | 'churn', name: string): void {
     const questions = this.byError.get(error) ?? new Map<'flakiness' | 'drift' | 'churn', string[]>();
     this.byError.set(error, questions);
-    questions.set(question, [...(questions.get(question) ?? []), name]);
+    const names = questions.get(question);
+    if (names === undefined) questions.set(question, [name]);
+    else names.push(name);
   }
 
   lines(): readonly string[] {

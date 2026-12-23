@@ -174,7 +174,12 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
   }
   const cases = new Map<string, number[]>();
   breaks.forEach(({ tests }, id) => {
-    if (made[id]) for (const name of tests) cases.set(name, [...(cases.get(name) ?? []), id]);
+    if (!made[id]) return;
+    for (const name of tests) {
+      const ids = cases.get(name);
+      if (ids === undefined) cases.set(name, [id]);
+      else ids.push(id);
+    }
   });
   const real = physical(resolve(root, file));
   const split = Object.keys(served).length === 0 ? [] : shardsOf(cases, width);

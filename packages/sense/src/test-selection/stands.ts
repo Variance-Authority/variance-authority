@@ -228,7 +228,10 @@ export function readingFrom({
   ];
   const grouped = new Map<string, string[]>();
   for (const [test, stand] of stands) {
-    if (stand !== commit) grouped.set(stand, [...(grouped.get(stand) ?? []), test]);
+    if (stand === commit) continue;
+    const tests = grouped.get(stand);
+    if (tests === undefined) grouped.set(stand, [test]);
+    else tests.push(test);
   }
   const landed = [...grouped.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const said = assumed === undefined ? '' : `; ${assumed}`;

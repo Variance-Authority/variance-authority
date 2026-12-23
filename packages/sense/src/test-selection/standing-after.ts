@@ -69,7 +69,9 @@ export function standingAfter(
   for (const test of unobserved) {
     const at = listed.get(test) ?? start;
     if (at === undefined) return undefined;
-    grouped.set(at, [...(grouped.get(at) ?? []), test]);
+    const tests = grouped.get(at);
+    if (tests === undefined) grouped.set(at, [test]);
+    else tests.push(test);
   }
   // A stand that ran a file in part is kept while the file stands elsewhere
   // unfinished, so a reader can name both.
