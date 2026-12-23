@@ -306,6 +306,19 @@ describe('a review of a change its record was cut before', () => {
     expect(formatHandover([{ review: beside }])).toContain('Every one reached by a case');
   });
 
+  it.each([['before', 'log(price);\n  return Math.round(price);'], ['after', 'return Math.round(price);\n  log(price);']])(
+    'credits no case with a line written %s the only one of a part no case ran', async (_side, written) => {
+      const text = AFTER.replace('  return Math.round', '  if (price < 0) {\n    return 0;\n  }\n  return Math.round');
+      const rest = { ...block('round', 9, 9, []), kind: 'continuation' as const, path: 'if#0/after' };
+      const { answer } = await editedSince(text.replace('return Math.round(price);', written), text, { ...AFTER_LINES, round: [5, 10] }, undefined, text, {
+        blocks: [BLOCKS[0]!, block('round', 5, 10, [1]), rest], kept: true,
+      });
+
+      expect(answer.files[0]!.regions.map(({ kind, startLine, endLine, cases, changedLineCases }) => [kind, startLine, endLine, cases, changedLineCases]))
+        .toEqual([['function', 5, 11, 1, 0], ['continuation', 9, 10, 0, 0]]);
+      expect(formatHandover([{ review: answer }])).not.toContain('Every one reached by a case');
+    });
+
   it('sums a function up by the older record whose cases ran the part it cannot place, whichever suite is read first', async () => {
     const guard = '  if (price < 0) {\n    return 0;\n  }\n';
     const text = AFTER.replace('  return Math.round', `${guard}  return Math.round`);

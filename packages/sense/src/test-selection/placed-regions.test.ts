@@ -9,11 +9,11 @@ import { diffTexts } from './text-diff.js';
 const FILE = 'src/subject.tsx';
 
 /** The regions `recorded` is cut into, and the lines each named one has in `held`, by its name and path. */
-function placedIn(recorded: string, held: string) {
-  const blocks: ExecutionBlock[] = sourceCut(recorded, FILE, 'presence')!.rows.flatMap(({ kind, name, path, source, startLine, endLine }) =>
+function placedIn(recorded: string, held: string, file = FILE) {
+  const blocks: ExecutionBlock[] = sourceCut(recorded, file, 'presence')!.rows.flatMap(({ kind, name, path, source, startLine, endLine }) =>
     startLine === undefined || endLine === undefined ? [] : [{ kind, name, path, source, startLine, endLine, crossings: [] }]);
   const hunks = hunksOf(diffTexts(recorded, held));
-  const placed = placeRegions({ file: FILE, blocks }, { edit: { held, hunks }, place: editLines(hunks).place });
+  const placed = placeRegions({ file, blocks }, { edit: { held, hunks }, place: editLines(hunks).place });
   return (name: string, path = 'entry') => {
     const region = blocks.find((block) => block.name === name && block.path === path);
     if (region === undefined) throw new Error(`no region ${name} ${path} among ${blocks.map((block) => `${block.name} ${block.path}`).join(', ')}`);
@@ -93,6 +93,52 @@ describe('where a region an edit touched stands', () => {
 
     expect(at('f')).toEqual([1, 3]);
     expect(at('f', 'if#0/then')).toBeUndefined();
+  });
+
+  it.each([['before its first', 'save(q);\n  log(q);', 5, 6], ['after its last', 'log(q);\n  save(q);', 5, 6], ['on both sides', 'save(q);\n  log(q);\n\n  save(q);', 5, 8]])(
+    'holds a line the edit wrote %s, though no line of its own was edited', (_side, written, startLine, endLine) => {
+      const recorded = 'function pay(q) {\n  if (q < 0) {\n    return;\n  }\n  log(q);\n}\n';
+      const at = placedIn(recorded, recorded.replace('log(q);', written));
+
+      expect(placedIn(recorded, `${recorded}// more\n`)('pay', 'if#0/after')).toEqual([5, 5]);
+      expect(at('pay', 'if#0/after')).toEqual([startLine, endLine]);
+    });
+
+  it('holds what was appended to it in a language that closes no function with a line of its own', () => {
+    const recorded = 'def a(x):\n    y = x\n    save(y)\n\ndef b():\n    return 1\n';
+
+    const at = placedIn(recorded, recorded.replace('save(y)\n', 'save(y)\n    log(y)\n'), 'src/subject.py');
+    expect(at('a')).toEqual([1, 4]);
+    expect(at('b')).toEqual([6, 7]);
+    // The last function ends the file, so no region's own lines were edited.
+    expect(placedIn(recorded, `${recorded}    return 2\n`, 'src/subject.py')('b')).toEqual([5, 7]);
+  });
+
+  it('has no place when it took in lines of a function whose first line the edit removed', () => {
+    const recorded = 'def a(x):\n    save(x)\n\ndef b():\n    return 1\n';
+
+    expect(placedIn(recorded, recorded.replace('def b():\n', ''), 'src/subject.py')('a')).toBeUndefined();
+  });
+
+  it('has no place when the edit put lines that were there before it, or a second part like it, on its side', () => {
+    const early = (more: string) => `  if (${more}) {\n    return;\n  }\n`;
+    const pay = (body: string) => `function pay(q) {\n${body}}\n`;
+
+    // The guard moved above the lines that had run before it.
+    const ran = '  one(q);\n  two(q);\n  three(q);\n  four(q);\n';
+    const moved = placedIn(pay(`${ran}${early('q < 0')}  log(q);\n`), pay(`${early('q < 0')}${ran}  log(q);\n`));
+    expect(moved('pay', 'if#0/after')).toBeUndefined();
+
+    const recorded = pay(`${early('q < 0')}  log(q);\n`);
+    const guarded = pay(`${early('q < 0')}${early('q > 9')}  log(q);\n`);
+    expect(placedIn(recorded, guarded)('pay', 'if#0/after')).toEqual([8, 8]);
+    expect(placedIn(recorded, guarded.replace('log(q);', 'log(q);\n  save(q);'))('pay', 'if#0/after')).toBeUndefined();
+  });
+
+  it('holds what was appended to it under a blank line that was there before', () => {
+    const recorded = 'def a(x):\n    save(x)\n\ndef b():\n    return 1\n';
+
+    expect(placedIn(recorded, recorded.replace('def b', '    log(x)\n\ndef b'), 'src/subject.py')('a')).toEqual([1, 4]);
   });
 
   it('has no place in a language whose functions the cut does not read, where one written under it would be counted as its own', () => {
