@@ -228,6 +228,32 @@
         ],
         [
           "commit"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "broken"
+        ],
+        [
+          "run"
+        ],
+        [
+          "commit"
         ]
       ]
     },
@@ -253,12 +279,68 @@
           "edit",
           "code",
           "second"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "broken"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "code",
+          "second"
         ]
       ]
     },
     "answers": {
       "runs": [
         "coder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "broken"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "broken"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "feeder",
         "both"
       ]
     }
@@ -304,6 +386,9 @@
           "edit",
           "data",
           "second"
+        ],
+        [
+          "stop"
         ]
       ]
     },
@@ -311,6 +396,58 @@
       "runs": [
         "coder",
         "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "broken"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "second"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "broken"
+        ],
+        [
+          "run"
+        ],
+        [
+          "undo",
+          "code"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
         "both"
       ]
     }
@@ -670,6 +807,34 @@
         ],
         [
           "run"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
         ]
       ]
     },
@@ -763,12 +928,96 @@
           "edit",
           "code",
           "broken"
+        ],
+        [
+          "stop"
         ]
       ]
     },
     "answers": {
       "runs": [
         "coder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "code",
+          "broken"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "broken"
+        ],
+        [
+          "run"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "broken"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
         "both"
       ]
     }
@@ -813,12 +1062,125 @@
           "edit",
           "data",
           "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "stop"
         ]
       ]
     },
     "answers": {
       "runs": [
         "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "second"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "undo",
+          "code"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
         "both"
       ]
     }
@@ -1100,11 +1462,66 @@
         ],
         [
           "commit"
+        ],
+        [
+          "stop"
         ]
       ]
     },
     "answers": {
       "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "broken"
+        ],
+        [
+          "run"
+        ],
+        [
+          "commit"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "broken"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "code",
+          "broken"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
         "feeder",
         "both"
       ]
@@ -1131,6 +1548,34 @@
     "answers": {
       "runs": [
         "coder",
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "broken"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
         "feeder",
         "both"
       ]
@@ -1243,6 +1688,29 @@
           "stop"
         ],
         [
+          "commit"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "broken"
+        ],
+        [
+          "stop"
+        ],
+        [
           "edit",
           "code",
           "broken"
@@ -1396,11 +1864,66 @@
         ],
         [
           "commit"
+        ],
+        [
+          "stop"
         ]
       ]
     },
     "answers": {
       "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "commit"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "code",
+          "broken"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
         "feeder",
         "both"
       ]
@@ -1447,12 +1970,68 @@
           "edit",
           "code",
           "second"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "code",
+          "second"
         ]
       ]
     },
     "answers": {
       "runs": [
         "coder",
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "broken"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
         "feeder",
         "both"
       ]
@@ -1493,6 +2072,136 @@
         ],
         [
           "run"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "commit"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "edit",
+          "code",
+          "broken"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "edit",
+          "code",
+          "second"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "commit"
         ]
       ]
     },
@@ -1574,7 +2283,6 @@
     },
     "answers": {
       "runs": [
-        "feeder",
         "both"
       ]
     }
@@ -1844,12 +2552,112 @@
           "edit",
           "code",
           "broken"
+        ],
+        [
+          "run"
         ]
       ]
     },
     "answers": {
       "runs": [
         "coder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "pull"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "code",
+          "broken"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "pull"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "code",
+          "broken"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "pull"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "run"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": []
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "pull"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
         "both"
       ]
     }
@@ -1890,6 +2698,113 @@
           "edit",
           "data",
           "broken"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "pull"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "broken"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "pull"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "first"
+        ],
+        [
+          "run"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "pull"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "first"
+        ],
+        [
+          "run"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "pull"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "data",
+          "first"
+        ],
+        [
+          "stop"
         ]
       ]
     },
@@ -1999,12 +2914,64 @@
           "edit",
           "data",
           "first"
+        ],
+        [
+          "run"
+        ],
+        [
+          "stop"
         ]
       ]
     },
     "answers": {
       "runs": [
-        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "pull"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "edit",
+          "data",
+          "first"
+        ],
+        [
+          "run"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "pull"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "edit",
+          "data",
+          "first"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
         "both"
       ]
     }
@@ -2110,6 +3077,30 @@
         ],
         [
           "switch"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "switch"
+        ],
+        [
+          "run"
+        ],
+        [
+          "switch"
         ]
       ]
     },
@@ -2133,6 +3124,26 @@
     },
     "answers": {
       "runs": []
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "switch"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "switch"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "both"
+      ]
     }
   },
   {

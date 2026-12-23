@@ -13,12 +13,12 @@
     {
       "name": "selection loop",
       "config": [
-        "CONSTANTS Policy = \"each-over-its-texts\" Depth = 7",
+        "CONSTANTS Policy = \"each-over-its-texts\" Depth = 12",
         "INVARIANTS GreenIsGreen RedStaysRed AgainByName Export"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-loop.cases.json",
-        "count": 98
+        "count": 136
       }
     },
     {

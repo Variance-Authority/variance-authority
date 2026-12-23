@@ -8,7 +8,7 @@ import { landRun } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { kept } from '@variance-authority/sense/suites';
 import { selectSuite } from './select-command.js';
-import { written } from './select-tested.fixture.js';
+import { DEV, kindsOf, written } from './select-tested.fixture.js';
 
 /** The two files a developer edits: one the record measures, and one it cannot. */
 const CODE = 'src/code.ts';
@@ -24,7 +24,7 @@ const FILE = { code: CODE, data: DATA } as const;
 type Piece = keyof typeof FILE;
 
 /** The test files, by the part each plays, with what each one enters and can fail by. */
-export const TESTS = { coder: 'test/coder.test.ts', spare: 'test/spare.test.ts', feeder: 'test/feeder.test.ts', both: 'test/both.test.ts' } as const;
+const TESTS = { coder: 'test/coder.test.ts', spare: 'test/spare.test.ts', feeder: 'test/feeder.test.ts', both: 'test/both.test.ts' } as const;
 export type Test = keyof typeof TESTS;
 export const NAMES = Object.keys(TESTS) as Test[];
 const ENTERS: Readonly<Record<Test, Readonly<Record<string, readonly string[]>>>> = {
@@ -51,7 +51,7 @@ const FILES = {
 export type Step = readonly string[];
 
 const git = (root: string, ...args: string[]): string =>
-  execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', ...args], { cwd: root, encoding: 'utf8' }).trim();
+  execFileSync('git', [...DEV, ...args], { cwd: root, encoding: 'utf8' }).trim();
 
 /** A checkout at `root` whose first run of every test is over. The mainline has one commit that the branch lacks. */
 export async function begun(root: string): Promise<void> {
@@ -77,14 +77,15 @@ export async function did(root: string, [step, piece, text]: Step): Promise<void
 }
 
 /** The tests the next run selects. */
-export async function selected(root: string): Promise<readonly Test[]> {
-  const files = kept(await selectSuite({ root, suite: 'unit' }), Object.values(TESTS));
-  return NAMES.filter((test) => files.includes(TESTS[test]));
+export async function selected(root: string): Promise<ReadonlySet<Test>> {
+  return kindsOf(TESTS, kept(await selectSuite({ root, suite: 'unit' }), Object.values(TESTS)));
 }
 
 /**
  * Lands a run of `ran` as a runner's seam does. A test is recorded whole where it finished and
- * passed: it fails on a broken text that it rests on, and one outside `finished` was stopped.
+ * passed: it fails on a broken text that it rests on, and one outside `finished` was cut short.
+ * A test the run never started is not in `ran`: a runner names no file it did not start, so the
+ * record keeps what it held of it.
  */
 export async function landed(root: string, ran: readonly Test[], finished: readonly Test[]): Promise<void> {
   const read = (file: string): string => readFileSync(join(root, file), 'utf8');
@@ -93,7 +94,7 @@ export async function landed(root: string, ran: readonly Test[], finished: reado
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit: git(root, 'rev-parse', 'HEAD'),
-    tests: ran.map((test) => ({ file: TESTS[test], complete: finished.includes(test) && passed(test), preconditions: [] })),
+    tests: ran.map((test) => ({ file: TESTS[test], complete: finished.includes(test) && passed(test), preconditions: [{ name: TESTS[test], digest: digestString(read(TESTS[test])) }] })),
     modules: [CODE, FEED].filter((file) => ran.some((test) => file in ENTERS[test])).map((file) => {
       const text = read(file);
       return {
