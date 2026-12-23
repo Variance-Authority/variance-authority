@@ -137,3 +137,11 @@ export async function record(root: string, { suite, commit = git(root, ['rev-par
     })),
   }, { index: encodeAsSetExecutionIndex({ tests: TESTS, modules }) });
 }
+
+/** Keeps the text `file` holds now beside the recording, as a landing over an uncommitted edit does. */
+export function kept(root: string, file: string): void {
+  const text = readFileSync(join(root, file), 'utf8');
+  const at = join(dirname(recordingOf(root)), '.texts', digestString(text).replace(/^[^:]+:/u, ''));
+  mkdirSync(dirname(at), { recursive: true });
+  writeFileSync(at, text);
+}

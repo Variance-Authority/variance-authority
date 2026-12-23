@@ -134,6 +134,12 @@ impl Suite {
         Loaders::of(self.rows.get_or_init(|| CoverageRows::of_frame(&mut self.frame()?)).as_ref().map_err(Clone::clone)?, file)
     }
 
+    /// The text of `file` at the commit that was recorded. None when the commit does not hold it.
+    fn committed(&self, root: &str, file: &str) -> Result<Option<String>, String> {
+        if let Some(why) = crate::commit_text::absent(root, &self.commit) { return Err(why) }
+        crate::commit_text::text_at(root.to_owned(), self.commit.clone(), file.to_owned()).map_err(|why| why.reason.to_string())
+    }
+
     /// Each of `lines` of `file`, whose text is now `text`, beside its number in the text that was recorded.
     /// A line written since has none.
     fn placed(&self, root: &str, file: &str, text: &str, lines: &[u32]) -> Result<BTreeMap<u32, u32>, String> {
@@ -141,19 +147,19 @@ impl Suite {
         let texts = self.texts()?;
         if texts.is_some_and(|texts| !texts.follows()) { return Err(format!("the recording at commit {commit} was instrumented in a way this reading does not know")) }
         let holds = |text: &str| texts.and_then(|texts| texts.holds(file, &crate::digest::of_string(text)));
-        match holds(text) {
+        let diff = match holds(text) {
             Some(true) => return Ok(lines.iter().map(|&line| (line, line)).collect()),
             // The recording names no text for the file, so the commit it ran at stands for it.
-            None => {}
-            Some(false) => {
-                if let Some(why) = crate::commit_text::absent(root, &self.commit) { return Err(why) }
-                let committed = crate::commit_text::text_at(root.to_owned(), self.commit.clone(), file.to_owned()).map_err(|why| why.reason.to_string())?;
-                if committed.and_then(|text| holds(&text)) != Some(true) {
-                    return Err(format!("the text of {file} that was recorded is neither on disk nor in commit {commit}"));
-                }
-            }
-        }
-        let diff = diff_since(root, &self.commit, file)?;
+            None => diff_since(root, &self.commit, file)?,
+            Some(false) => match self.committed(root, file) {
+                Ok(Some(text)) if holds(&text) == Some(true) => diff_since(root, &self.commit, file)?,
+                // No commit holds a text that was recorded over an uncommitted edit; a landing kept it by its digest.
+                other => match texts.and_then(|texts| texts.only(file)).and_then(|digest| crate::kept_texts::kept(Path::new(root), digest)) {
+                    Some(kept) => crate::git::diff_files(root, &kept.to_string_lossy(), file)?,
+                    None => return Err(other.err().unwrap_or_else(|| format!("the text of {file} that was recorded is not on disk, in commit {commit} or among the texts kept beside the recording"))),
+                },
+            },
+        };
         Ok(lines.iter().filter_map(|&line| Some((line, if diff.is_empty() { line } else { line_then(&diff, line)? }))).collect())
     }
 }

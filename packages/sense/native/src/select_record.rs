@@ -402,8 +402,8 @@ struct Kept(HashSet<String>);
 impl Kept {
     fn read(layers: &Layers) -> Option<Self> {
         let mut found = HashSet::new();
-        for layer in std::iter::once(&layers.top).chain((layers.base != layers.top).then_some(&layers.base)) {
-            let names = match fs::read_dir(layer.join(".texts")) {
+        for directory in crate::kept_texts::directories(layers) {
+            let names = match fs::read_dir(directory) {
                 Ok(names) => names,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
                 Err(_) => return None,

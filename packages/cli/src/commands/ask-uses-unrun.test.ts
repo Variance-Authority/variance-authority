@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
-import { record, recordingOf, reindexed, SOURCES, used } from './ask-uses-unrun.fixture.js';
+import { kept, record, recordingOf, reindexed, SOURCES, used } from './ask-uses-unrun.fixture.js';
 
 /**
  * `variance ask uses`, beside the recording: a line that uses the name and that
@@ -69,6 +69,7 @@ describe('variance ask uses beside a recording', () => {
     const consumer = await run(['ask', 'uses', '--name', 'format', '--consumer', 'src/shape.ts']);
 
     expect(rowOf(answered.out, 'src/shape.ts')).toMatch(/used on line 3$/u);
+    expect(rowOf(answered.out, 'src/page.ts')).toContain('no case ran line 7');
     expect(consumer.out).toContain('3: const kept: typeof format');
     expect(consumer.out).not.toContain('no case ran');
     const covering = await run(['covering', '--file', 'src/shape.ts', '--line', '3']);
@@ -81,6 +82,7 @@ describe('variance ask uses beside a recording', () => {
     const answered = await run(['ask', 'uses', '--name', 'format']);
 
     expect(rowOf(answered.out, 'src/checks.ts')).toBe('src/checks.ts:1; used on line 2');
+    expect(rowOf(answered.out, 'src/page.ts')).toContain('no case ran line 7');
   });
 
   it('marks a line whose only load was a mock in its place, as covering does', async () => {
@@ -99,6 +101,7 @@ describe('variance ask uses beside a recording', () => {
     const answered = await run(['ask', 'uses', '--name', 'format']);
 
     expect(rowOf(answered.out, 'src/idle.ts')).toBe('src/idle.ts:1; used on line 3');
+    expect(rowOf(answered.out, 'src/page.ts')).toContain('no case ran line 7');
     expect(answered.out).not.toContain('src/idle.ts:3');
     expect(answered.out).not.toContain('ecording');
   });
@@ -131,6 +134,22 @@ describe('variance ask uses beside a recording', () => {
     expect(rowOf(stale.out, 'src/page.ts')).toBe('src/page.ts:1; used on lines 3, 7');
     expect(stale.out).toContain('src/page.ts');
     expect(stale.out).toMatch(/\nNot every use line was looked up: .*the text of src\/page\.ts/u);
+  });
+
+  it('places a line by the text a landing kept, where the file changed again and no commit holds what the cases ran over', async () => {
+    const above = (lines: number): string => `${'// One line above every use.\n'.repeat(lines)}${SOURCES['src/page.ts']}`;
+    const root = await used({ edited: { 'src/page.ts': above(1) } });
+    await record(root);
+    kept(root, 'src/page.ts');
+    writeFileSync(join(root, 'src/page.ts'), above(3));
+    await reindexed();
+
+    const answered = await run(['ask', 'uses', '--name', 'format']);
+
+    expect(rowOf(answered.out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10; no case ran line 10');
+    expect(answered.out).not.toContain('Not every use line was looked up');
+    const covering = await run(['covering', '--file', 'src/page.ts', '--line', '10']);
+    expect(covering.out).toContain('No named test covered line 10');
   });
 
   it('marks no line of a file edited since the index was built', async () => {

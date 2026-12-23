@@ -128,6 +128,7 @@ mod journeys_fold;
 mod journeys_graph;
 mod journeys_parse;
 mod journeys_read;
+mod kept_texts;
 mod journeys_record;
 mod journeys_roots;
 mod journeys_steps;

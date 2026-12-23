@@ -10,8 +10,8 @@ import { FoundNothing } from './find.js';
 /**
  * `symbol`'s or `uses`'s answer as the addon reads it, the one reading the
  * standalone executable answers with too. Refused when the host named no
- * checkout or holds no snapshot, and when no source index is published. `run`
- * is said by the tool that prints the answer, and by no look at its files.
+ * checkout or holds no snapshot, and when no source index is published. A tool
+ * that prints the answer asks as a `run`, and one that reads its files as a `look`.
  */
 export function nativeAnswer(
   question: 'symbol' | 'uses',
@@ -19,7 +19,7 @@ export function nativeAnswer(
   invocation: ToolInvocation<Help> | undefined,
   input: Readonly<Record<string, unknown>>,
   limit: number | undefined,
-  run = false,
+  asking: 'run' | 'look' = 'look',
 ): NameAnswer {
   const tool = `\`docs_${question}\``;
   const root = invocation?.root;
@@ -39,7 +39,7 @@ export function nativeAnswer(
   };
   // A line and a use read the recording, which changes without a new generation. Neither belongs in a per-generation cache.
   const answer =
-    question === 'uses' ? usesPerRun(run, help, root, JSON.stringify(asked))
+    question === 'uses' ? usesPerRun(asking === 'run', help, root, JSON.stringify(asked))
     : line === undefined ? symbolOnce(help, root, JSON.stringify(asked))
     : answeredNow(question, root, store, asked);
   if (answer === undefined) throw new Error(`${tool} reads the source index, and no source index is published; run \`variance index\``);

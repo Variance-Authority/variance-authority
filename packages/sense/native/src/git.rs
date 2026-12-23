@@ -329,13 +329,18 @@ pub(crate) fn git(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Option<V
 /// ended when it wrote nothing. For a caller whose answer is wrong without
 /// git's, which then fails with git's own reason rather than a softer answer.
 pub(crate) fn answer(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
-    run(root, args, stdin).map_err(|refused| match refused {
+    run(root, args, stdin).map_err(|refused| reason(args, refused))
+}
+
+/// Why git did not answer `args`, as [`answer`] words it.
+fn reason(args: &[&str], refused: Refused) -> String {
+    match refused {
         Refused::Start(error) => format!("git did not start: {error}"),
         Refused::Input => "git took no input".to_owned(),
         Refused::Finish(error) => format!("git did not finish: {error}"),
         Refused::Said(said) => said,
-        Refused::Ended(status) => format!("git {} ended with {status}", args.join(" ")),
-    })
+        Refused::Ended(status, _) => format!("git {} ended with {status}", args.join(" ")),
+    }
 }
 
 /// [`answer`] for a refusal a person reads: it names what the addon ran beside
@@ -348,7 +353,7 @@ pub(crate) fn answer_or_refusal(root: &str, args: &[&str]) -> Result<Vec<u8>, St
         Refused::Input => format!("{ran} took no input"),
         Refused::Finish(error) => format!("{ran} did not finish: {error}"),
         Refused::Said(said) => format!("{ran} said: {said}"),
-        Refused::Ended(status) => format!("{ran} ended with {status}"),
+        Refused::Ended(status, _) => format!("{ran} ended with {status}"),
     })
 }
 
@@ -390,8 +395,20 @@ enum Refused {
     Finish(std::io::Error),
     /// What it wrote to stderr, trimmed.
     Said(String),
-    /// How it ended, having written nothing.
-    Ended(std::process::ExitStatus),
+    /// How it ended having written nothing to stderr, and what it printed.
+    Ended(std::process::ExitStatus, Vec<u8>),
+}
+
+/// How the text at `now` differs from the one at `then`, as `git diff -U0` prints
+/// it, for two files no commit need hold; or why git could not say. Such a diff
+/// ends with 1 where the two differ.
+pub(crate) fn diff_files(root: &str, then: &str, now: &str) -> Result<String, String> {
+    let args = ["diff", "--no-index", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--", then, now];
+    let printed = match run(root, &args, None) {
+        Err(Refused::Ended(status, printed)) if status.code() == Some(1) => printed,
+        ended => ended.map_err(|refused| reason(&args, refused))?,
+    };
+    Ok(String::from_utf8_lossy(&printed).into_owned())
 }
 
 fn run(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, Refused> {
@@ -423,7 +440,7 @@ fn run(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, Ref
     if !output.status.success() {
         let said = String::from_utf8_lossy(&output.stderr);
         let said = said.trim();
-        return Err(if said.is_empty() { Refused::Ended(output.status) } else { Refused::Said(said.to_owned()) });
+        return Err(if said.is_empty() { Refused::Ended(output.status, output.stdout) } else { Refused::Said(said.to_owned()) });
     }
 
     Ok(output.stdout)

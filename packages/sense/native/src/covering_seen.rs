@@ -204,6 +204,12 @@ impl Texts {
         Ok(Some(Self { recipe: word(*recipe)?.to_owned(), of }))
     }
 
+    /// The digest of the one text `file` was cut from. None when it was not instrumented, or was cut from several.
+    pub(crate) fn only(&self, file: &str) -> Option<&str> {
+        let mut held = self.of.get(file)?.iter();
+        held.next().filter(|_| held.next().is_none()).map(String::as_str)
+    }
+
     /// Whether `file` was cut from the text `digest` names, and from no other. None when it was not instrumented.
     pub(crate) fn holds(&self, file: &str, digest: &str) -> Option<bool> {
         self.of.get(file).map(|held| held.iter().all(|held| held == digest))
