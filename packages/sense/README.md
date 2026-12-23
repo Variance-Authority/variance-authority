@@ -2657,6 +2657,28 @@ producer of an
 `ExecutionIndex` — and anything joining against one, such as an Eyes journal
 read by `variance distill` — has to key the same test by the same string.
 
+A Jest run that takes a file in one of its projects (`--selectProjects`,
+`--findRelatedTests`) replaces what that project recorded of the file and keeps
+what the other projects did. When the run left out a project whose patterns take
+the file, and the record holds cases of the file in that project or holds the file
+without any case, the file is recorded as incomplete: it is selected on every
+change, including one only the other project enters, until one run has every
+project that takes it. The patterns are the ones in the configuration: where
+`--testMatch` on the command line gives a project files its configuration does
+not, a run that leaves that project out replaces the whole record of them. If you work in one
+project after a run of all of them, each file you run there that another project
+also runs is selected every time until then. A file only one project takes
+narrows as usual, and so does one whose recorded cases are all of the project you
+run. `mode: 'loads'` records no cases, so there a file two projects share is
+selected every time from the second run of one project on. A CI that gives each project
+a job of its own never has such a run, so there a file two projects share is
+selected every time.
+
+Give each Jest project a `displayName`: projects without one are recorded as one
+project, so a run of one of them replaces what the others recorded. A Vitest or
+Rstest run of one project (`--project`) replaces the file's record too, so run
+all of a file's projects together there.
+
 A case owns a crossing when the probe fired while that case was the one
 running, not inside a start-and-stop bracket around it. A suite runs its cases
 one at a time, so by default *the case running now* is a variable: the case

@@ -338,6 +338,15 @@ pub(crate) fn answer(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Resul
     })
 }
 
+/// Configuration a path is read under, whatever the operator's own says: `GIT_PLAIN` in `git-plain.ts`, and no optional lock.
+const PLAIN: [&str; 7] = ["--no-optional-locks", "-c", "core.quotePath=false", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false"];
+
+/// [`answer`] under [`PLAIN`]: `gitRead` in `git-plain.ts`.
+pub(crate) fn plainly(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
+    let all: Vec<&str> = PLAIN.iter().chain(args).copied().collect();
+    answer(root, &all, stdin)
+}
+
 /// [`answer`] for a refusal a person reads: it names what the addon ran beside
 /// what git said, `` `git ls-tree HEAD` said: fatal: not a git repository ``,
 /// or how it ended when git wrote nothing, or that it did not start.

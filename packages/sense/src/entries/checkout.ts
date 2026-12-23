@@ -9,7 +9,7 @@ export {
   openWorkspace, readTexts, type CheckoutText, type WorkspaceCheckout, type WorkspaceMember,
 } from '../checkout-texts.js';
 export {
-  firstParentChanges, firstParentChangesBetween, recentFixes, type CommitChange, type CommitChanges,
+  commitsTouching, firstParentChanges, firstParentChangesBetween, recentFixes, type CommitChange, type CommitChanges,
 } from '../commit-changes.js';
 export {
   DIFF_UNDECORATED, GIT_PLAIN, changedAndNew, changedFiles, gitRead, gitReading, untrackedFiles,

@@ -195,6 +195,23 @@ export function laneAt(words: Uint32Array | undefined, test: number): { readonly
   return lane === NO_DURATION ? {} : { lane };
 }
 
+/** A column asked by row: a snapshot's own, or one read whole. */
+type Rows = { at(row: number): number | undefined };
+
+/** What test `test` ran over, from a snapshot's precondition columns. */
+export function preconditionsAt(
+  columns: { readonly testPreconditions: Rows; readonly preconditionName: Rows; readonly preconditionDigest: Rows },
+  string: (id: number) => string,
+  test: number,
+): CoveragePrecondition[] {
+  const { testPreconditions, preconditionName, preconditionDigest } = columns;
+  const preconditions: CoveragePrecondition[] = [];
+  for (let input = testPreconditions.at(test)!; input < testPreconditions.at(test + 1)!; input += 1) {
+    preconditions.push({ name: string(preconditionName.at(input)!), digest: string(preconditionDigest.at(input)!) });
+  }
+  return preconditions;
+}
+
 /** Decode the snapshot for callers that explicitly ask for the logical model. */
 export function decodeTestCoverage(bytes: Uint8Array): TestCoverage {
   const view = openTestCoverage(bytes);
@@ -229,18 +246,11 @@ export function decodeTestCoverage(bytes: Uint8Array): TestCoverage {
   const preconditionDigest = view.preconditionDigest.all();
   const tests: CoverageTest[] = [];
   for (let test = 0; test < testPath.length; test += 1) {
-    const preconditions: CoveragePrecondition[] = [];
-    for (let input = testPreconditions[test]!; input < testPreconditions[test + 1]!; input += 1) {
-      preconditions.push({
-        name: string(preconditionName[input]!),
-        digest: string(preconditionDigest[input]!),
-      });
-    }
     const duration = testDuration?.[test] ?? NO_DURATION;
     tests.push({
       file: string(testPath[test]!),
       complete: testComplete[test] === 1,
-      preconditions,
+      preconditions: preconditionsAt({ testPreconditions, preconditionName, preconditionDigest }, string, test),
       ...(duration === NO_DURATION ? {} : { duration }),
       ...phasesAt(testPhases, test),
       ...startAt(testStart, test),

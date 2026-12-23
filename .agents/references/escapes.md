@@ -62,8 +62,9 @@ which then says which question would have seen the test.
 15. **Does a later stage answer again what an earlier one settled, or guess
    past its verdict?** The index resolves every import; a question that reads
    configuration again, or guesses which unresolved specifier might be an
-   importer, is a second resolver. The `alignment` reviewer asks it of every
-   diff. #1387.
+   importer, is a second resolver. So is retyping a test runner's defaults,
+   roots and presets to say which files it takes, where the installed runner
+   can be asked. The `alignment` reviewer asks it of every diff. #1387, #3012.
 16. **Which completion criterion of the linked issue does the diff advance?** A
    documentation clarification does not implement automatic behavior when the
    issue explicitly leaves instruction-only solutions out. The fidelity
