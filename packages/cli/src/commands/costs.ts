@@ -16,6 +16,9 @@ import type { Costs } from './shard.js';
  *
  * Nothing here can fail a run. A cost that is not found places by count:
  * every file weighs the same, under the same rule.
+ *
+ * FIXME: a share that answers one shard and not the next leaves the two placing
+ * by different rules, so they overlap, and the merge blames the globs.
  */
 
 export interface MainlineCosts {

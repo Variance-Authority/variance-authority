@@ -1,3 +1,4 @@
+import { SHARE_TIMEOUT_MS, statusMiss, thrownMiss, type ShareMiss } from '@variance-authority/core/share';
 import { OperatorError } from './exit.js';
 
 /**
@@ -14,16 +15,14 @@ import { OperatorError } from './exit.js';
 /** A token this close to its expiry could lapse on the wire, so it is replaced first. */
 const EXPIRY_MARGIN_MS = 60_000;
 
-/** How long the runner is waited for: as long as the share itself is. */
-const ANSWER_MS = 60_000;
-
 /**
  * No token, and which way it was missed. `unconfigured` is the job's own
  * permissions, so every job of the workflow reads it alike; the others are one
- * request's outcome, and the next job may be given a token.
+ * request's outcome, named as the share names its own, and the next job may be
+ * given a token.
  */
 export class TokenMiss extends OperatorError {
-  readonly miss: 'unconfigured' | 'refused' | 'unreachable' | 'unreadable';
+  readonly miss: 'unconfigured' | Exclude<ShareMiss['kind'], 'absent' | 'newer'>;
 
   constructor(miss: TokenMiss['miss'], said: string, options?: ErrorOptions) {
     super(said, options);
@@ -61,19 +60,16 @@ export function githubActionsToken(
 
     const url = new URL(address);
     url.searchParams.set('audience', audience);
+    const asked = `\`${field}\`: asking the runner for a token`;
     let response: Response;
     let body: string;
     try {
-      response = await fetch(url, { headers: { authorization: `Bearer ${bearer}` }, signal: AbortSignal.timeout(ANSWER_MS) });
+      response = await fetch(url, { headers: { authorization: `Bearer ${bearer}` }, signal: AbortSignal.timeout(SHARE_TIMEOUT_MS) });
+      if (!response.ok) throw missed(asked, await statusMiss(asked, response));
       body = await response.text();
     } catch (error) {
-      throw new TokenMiss('unreachable', `\`${field}\`: the runner did not answer when asked for a token: ${(error as Error).message}`, { cause: error });
-    }
-    if (!response.ok) {
-      throw new TokenMiss(
-        response.status >= 500 || response.status === 408 || response.status === 429 ? 'unreachable' : 'refused',
-        `\`${field}\`: the runner answered ${response.status} when asked for a token`,
-      );
+      if (error instanceof TokenMiss) throw error;
+      throw missed(asked, thrownMiss(asked, error, SHARE_TIMEOUT_MS), { cause: error });
     }
 
     try {
@@ -84,6 +80,12 @@ export function githubActionsToken(
     }
     return held.value;
   };
+}
+
+/** The share's miss as the token's. A 404 is no empty share here: the runner has no token at that address, which is a refusal. */
+function missed(asked: string, miss: ShareMiss, options?: ErrorOptions): TokenMiss {
+  if (miss.kind === 'absent' || miss.kind === 'newer') return new TokenMiss('refused', `${asked}: HTTP 404`, options);
+  return new TokenMiss(miss.kind, miss.detail, options);
 }
 
 function expiryOf(token: string): number {

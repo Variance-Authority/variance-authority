@@ -295,9 +295,10 @@ describe('what a run and `variance share` say', () => {
 
   it.each([
     ['the job lacks the permission', undefined, 'unconfigured', /`id-token: write`/],
-    ['the runner refuses', async () => new Response('nope', { status: 403 }), 'refused', /answered 403/],
-    ['the runner is busy', async () => new Response('nope', { status: 429 }), 'unreachable', /answered 429/],
-    ['the runner cannot be reached', async () => { throw new TypeError('fetch failed'); }, 'unreachable', /fetch failed/],
+    ['the runner refuses', async () => new Response('nope', { status: 403 }), 'refused', /HTTP 403: nope/],
+    ['the runner has no such address', async () => new Response('nope', { status: 404 }), 'refused', /HTTP 404/],
+    ['the runner is busy', async () => new Response('nope', { status: 429 }), 'unreachable', /HTTP 429: nope/],
+    ['the runner cannot be reached', async () => { throw new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED') }); }, 'unreachable', /fetch failed: connect ECONNREFUSED/],
   ])('says a GitHub Actions share token is missing when %s', async (_when, runner, kind, why) => {
     vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', runner && 'https://runner.invalid/token');
     vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_TOKEN', runner && 'runner-held');

@@ -80,8 +80,8 @@ describe('the times a sharded run places its files by', () => {
   });
 
   it.each([
-    ['refuses', async () => new Response('nope', { status: 403 }), /answered 403/],
-    ['fails', async () => new Response('down', { status: 503 }), /answered 503/],
+    ['refuses', async () => new Response('nope', { status: 403 }), /HTTP 403: nope/],
+    ['fails', async () => new Response('down', { status: 503 }), /HTTP 503: down/],
     ['cannot be reached', async () => { throw new TypeError('fetch failed'); }, /fetch failed/],
     ['answers with no token', async () => Response.json({}), /no token that reads/],
   ])('throws when the runner %s for the share token, since the next shard may be given one', async (_when, runner, why) => {

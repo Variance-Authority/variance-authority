@@ -280,8 +280,8 @@ pipelines.
 2  the run did not happen as configured
 ```
 
-A verdict and a crash never share a code, which is why none of these files greps
-the CLI's output and why `|| true` appears in none of them — it would swallow `2`
+A verdict and a crash never share a code, which is why no step greps the CLI's
+output for a verdict and why `|| true` appears in none of them — it would swallow `2`
 and post a green tick over a run whose browser never launched. `run` and `report`
 take `--exit-zero-on-changes` for a job that reports rather than blocks; it
 turns a change's `1` into `0` and says so on stderr, and leaves a subject it
