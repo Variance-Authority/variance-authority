@@ -7,7 +7,9 @@ import { indexOutput } from './index-command.js';
 import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
 import { shardsOutput } from './shards-command.js';
-import { DEV, OTHER, TOTAL, kindsOf, queued, scratch, written, type Files, type Queue } from './select-tested.fixture.js';
+import {
+  DEV, OTHER, TOTAL, UNRECORDED_TEST, kindsOf, queued, revertedQueue, scratch, written, type Files, type Queue,
+} from './select-tested.fixture.js';
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/QueueReuse.tla */
 
@@ -21,9 +23,8 @@ const changedOther = { 'src/other.ts': OTHER.replace('+ 1', '+ 2') };
 const changedTotal = { 'src/total.ts': TOTAL.replace('0.9', '0.8') };
 const defaultQueue: Queue = { base: changedTotal, prs: [changedOther], recordAt: 'fork' };
 const rate = 'export const rate = 1;\n';
-const ratedOther = "import { rate } from './rate';\nexport function other(price: number): number {\n  return price + rate;\n}\n";
 
-const unrecordedTest = 'test/unrecorded.test.ts';
+const unrecorded = { [UNRECORDED_TEST]: "it('runs the newly collected file', () => {});\n" };
 const fixtures: Record<string, { queue: Queue; onCurrentBase?: true; uncommitted?: Files }> = {
   'checked-tree': { queue: defaultQueue, onCurrentBase: true },
   'dirty-tree': { queue: defaultQueue, onCurrentBase: true, uncommitted: { 'src/other.ts': OTHER.replace('+ 1', '+ 3') } },
@@ -31,18 +32,10 @@ const fixtures: Record<string, { queue: Queue; onCurrentBase?: true; uncommitted
   'superseded-head': { queue: { ...defaultQueue, past: { 'src/other.ts': OTHER.replace('+ 1', '+ 3') } } },
   'two-prs': { queue: { ...defaultQueue, prs: [{ 'src/another.ts': rate }, changedOther] } },
   'unrecorded-file': {
-    queue: { ...defaultQueue, start: { [unrecordedTest]: "it('runs the newly collected file', () => {});\n" } },
+    queue: { ...defaultQueue, start: unrecorded },
     onCurrentBase: true,
   },
-  'historical-revert': {
-    queue: {
-      ...defaultQueue,
-      start: { 'src/rate.ts': rate, 'src/other.ts': ratedOther },
-      entered: { 'src/rate.ts': testFiles.other },
-      reverted: { 'src/rate.ts': 'export const rate = 2;\n' },
-      prs: [{ 'src/other.ts': ratedOther.replace('price + rate', 'price + rate + 1') }],
-    },
-  },
+  'historical-revert': { queue: revertedQueue(unrecorded) },
   'wrong-mainline': { queue: { ...defaultQueue, base: changedOther } },
 };
 
@@ -74,12 +67,13 @@ replays('reuses what the merge queue may for $scenario', cases, async ({ scenari
 
   const collected = join(home(), 'collected.txt');
   const collectedFiles: string[] = Object.values(testFiles);
-  if (scenario === 'unrecorded-file') collectedFiles.push(unrecordedTest);
+  const hasUnrecorded = fixture.queue.start?.[UNRECORDED_TEST] !== undefined;
+  if (hasUnrecorded) collectedFiles.push(UNRECORDED_TEST);
   await writeFile(collected, collectedFiles.join('\n') + '\n');
   const shards = JSON.parse(await shardsOutput({ cwd: checkout.dir, since: checkout.base, ranAt, collected, format: 'json' }));
   expect(shards.skipped).toBe(collectedFiles.length - shards.files);
   expect(shards.shards === 0).toBe(shards.files === 0);
-  if (scenario === 'unrecorded-file') expect(shards.untimed).toBe(1);
+  if (hasUnrecorded) expect(shards.untimed).toBe(1);
   return {
     ordinary: kindsOf(testFiles, ordinary.skip),
     skip: kindsOf(testFiles, asked.skip),

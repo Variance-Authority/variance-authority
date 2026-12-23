@@ -1,0 +1,65 @@
+[
+  {
+    "question": {
+      "second": "refuses"
+    },
+    "answers": {
+      "first": [
+        "other"
+      ],
+      "open": [
+        "extra"
+      ],
+      "recorded": [
+        "other"
+      ],
+      "reused": [
+        "total"
+      ],
+      "second": []
+    }
+  },
+  {
+    "question": {
+      "second": "runs"
+    },
+    "answers": {
+      "first": [
+        "other"
+      ],
+      "open": [],
+      "recorded": [
+        "other",
+        "extra"
+      ],
+      "reused": [
+        "total"
+      ],
+      "second": [
+        "extra"
+      ]
+    }
+  },
+  {
+    "question": {
+      "second": "stops"
+    },
+    "answers": {
+      "first": [
+        "other"
+      ],
+      "open": [
+        "extra"
+      ],
+      "recorded": [
+        "other"
+      ],
+      "reused": [
+        "total"
+      ],
+      "second": [
+        "extra"
+      ]
+    }
+  }
+]

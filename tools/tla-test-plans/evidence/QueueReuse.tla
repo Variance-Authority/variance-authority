@@ -32,8 +32,9 @@ Reuse(scenario) ==
   ELSE IF ExactlyOneCurrentPR(scenario) THEN OnlyOneSide(MainAtSomePoint(scenario))
   ELSE {}
 
+\* "extra" is on the merged tree and has no row in the recording.
 Collected(scenario) ==
-  IF scenario = "unrecorded-file" THEN Files \cup {"unrecorded"} ELSE Files
+  IF scenario \in {"unrecorded-file", "historical-revert"} THEN Files \cup {"extra"} ELSE Files
 
 Init == state = [phase |-> "new"]
 
@@ -70,8 +71,9 @@ Pass(file) == [subject |-> file, scope |-> "merged tree", question |-> "passes",
 pending == state.phase = "asked"
 published == state.phase = "planned"
 \* The test files the merged tree holds, stated apart from what the plan collects.
-OnDisk == IF state.scenario = "unrecorded-file" THEN {"other", "total", "unrecorded"}
-          ELSE {"other", "total"}
+OnDisk == CASE state.scenario = "unrecorded-file" -> {"other", "total", "extra"}
+            [] state.scenario = "historical-revert" -> {"other", "total", "extra"}
+            [] OTHER -> {"other", "total"}
 requested == IF state.phase = "new" THEN {}
              ELSE {Question(file) : file \in OnDisk}
 readings == IF state.phase = "new" THEN {}
