@@ -14,7 +14,9 @@ const BROWSER_AVAILABLE = ((): boolean => {
 })();
 
 if (!BROWSER_AVAILABLE) {
-  console.warn('\npackages/playwright (font wait): skipped.\n  no browser — npx playwright install chromium\n');
+  console.warn(
+    '\npackages/playwright (font wait): skipped.\n  no browser — npx playwright install chromium\n',
+  );
 }
 
 /** Two sources of one family, neither of which ever answers. */
