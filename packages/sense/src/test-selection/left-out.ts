@@ -59,6 +59,11 @@ export function projectsLeftOut(
   return leftOut;
 }
 
+/** The projects of a run, the last to describe one deciding what it takes: a runner's resolved configuration comes after the one written. */
+export function describedProjects(described: readonly (() => readonly ConfiguredProject[])[]): readonly ConfiguredProject[] {
+  return [...new Map(described.flatMap((projects) => projects()).map((project) => [project.name, project])).values()];
+}
+
 /** The projects that ran each file, by the file's name in the record: `''` for one without a name, or not said. */
 export function projectsThatRan(root: string, ran: readonly RanFile[]): ReadonlyMap<string, readonly string[]> {
   return new Map([...projectsOf(ran)].map(([file, by]) => [projectPath(root, file), [...by].map((project) => project ?? '')]));

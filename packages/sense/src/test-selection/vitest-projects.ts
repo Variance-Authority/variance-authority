@@ -36,11 +36,6 @@ export interface ProjectConfig {
   } | undefined;
 }
 
-/** The projects of a run, the last to describe one deciding what it takes: Vitest's resolved configuration, after the one written. */
-export function describedProjects(described: readonly (() => readonly ConfiguredProject[])[]): readonly ConfiguredProject[] {
-  return [...new Map(described.flatMap((projects) => projects()).map((project) => [project.name, project])).values()];
-}
-
 /**
  * The projects `config` runs as: one, or one for each browser. `named` says
  * Vitest has named it, so no name is a project without one; before that, none
