@@ -1,4 +1,3 @@
-import { append } from '@variance-authority/core/append';
 import {
   createCallSiteResolver,
   type FetchModule,
@@ -95,7 +94,7 @@ export function createDeclarationReader(
   const stats = { asked: 0, located: 0 };
 
   /** Name → what the engine said. Refs deduped by file and line. */
-  const index = new Map<string, SourceRef[]>();
+  const index = new Map<string, Map<string, SourceRef>>();
   /** `scriptId` → the URL it was served at, from `Debugger.scriptParsed`. */
   const scripts = new Map<string, string>();
   /** `undefined` until the first ask; `null` once the engine has declined. */
@@ -119,14 +118,15 @@ export function createDeclarationReader(
 
   function snapshot(): SourceIndex {
     const out: Record<string, readonly SourceRef[]> = {};
-    for (const [name, refs] of index) out[name] = [...refs];
+    for (const [name, refs] of index) out[name] = [...refs.values()];
     return out;
   }
 
   function add(name: string, ref: SourceRef): void {
-    const held = index.get(name) ?? [];
-    if (held.some((it) => it.file === ref.file && it.line === ref.line)) return;
-    append(index, name, ref);
+    const held = index.get(name) ?? new Map<string, SourceRef>();
+    const place = `${ref.file}\0${ref.line}`;
+    if (!held.has(place)) held.set(place, ref);
+    index.set(name, held);
   }
 
   async function locateNew(cdp: CDPSession, names: readonly string[]): Promise<void> {

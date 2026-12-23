@@ -14,7 +14,7 @@
  * says where each cited case is declared once this answers.
  */
 
-import { append } from '@variance-authority/core/append';
+import { append, include } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { declaredCaseKey, outermostOf, reachOf, type Reach, type ReachRecord } from './range-state.js';
 import { functionsUnder, regionsUnder } from './source-target.js';
@@ -343,9 +343,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
   for (const { changes } of readings) {
     for (const change of changes) {
       for (const test of change.cases) {
-        let named = cased.get(change.file);
-        if (named === undefined) cased.set(change.file, (named = new Set()));
-        named.add(`${test.file}\0${test.name}`);
+        include(cased, change.file, `${test.file}\0${test.name}`);
       }
     }
   }
