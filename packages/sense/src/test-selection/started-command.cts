@@ -9,6 +9,7 @@
  */
 
 import path = require('node:path');
+import shellWords = require('@variance-authority/core/words');
 
 /** A command as `child_process` was handed it. */
 interface Command {
@@ -140,17 +141,24 @@ const NAMES_NODE = new RegExp([
 /** A line that has its shell read a file, as `. ./steps.sh` does. */
 const SOURCES = /(?:^|[;&|({\n])\s*(?:\.|source)\s/;
 
-/** The words of a shell's text, without the quotes around one. */
-const WORD = /"([^"]*)"|'([^']*)'|[^\s"'`;&|()<>]+/g;
+/** What ends a word of a shell's line outside quotes: a space, or an operator. */
+const ENDS = /[\s`;&|()<>]/;
 
 /**
  * Whether a shell's line may start Node: `null`, never which program, for only
  * the shell can read its own text. It may where the text names Node, or where a
- * word of it is a program Node runs, or a script or a line it hands to a shell.
+ * word of it is a program Node runs, or a script or a line it hands to a shell,
+ * or where a quote is left open, as in a comment, and its words cannot be told.
  */
 function lineProgram(line: string, command: Command, reads: Reads): null | undefined {
   if (NAMES_NODE.test(line)) return null;
-  const words = [...line.matchAll(WORD)].map(([word, double, single]) => double ?? single ?? word);
+  let words: readonly string[];
+  try {
+    // A Windows shell parts a path with a backslash, and escapes nothing with it.
+    words = shellWords.wordsOf(WINDOWS_SHELL.test(path.basename(command.file)) ? line.replaceAll('\\', '/') : line, ENDS);
+  } catch {
+    return null;
+  }
   const scripts = SOURCES.test(line) || words.some(isShell);
   return words.some((word) => !isShell(word) && (nodeProgram({ ...command, file: word, args: [] }, reads) !== undefined
     || (scripts && (scriptStarts(word, command, reads) || (/\s/.test(word) && lineProgram(word, command, reads) === null))))) ? null : undefined;
@@ -226,6 +234,8 @@ function found({ file, cwd, path: searched }: Command, reads: Reads): string | u
 function realPath(file: string, reads: Reads): string {
   return reads.look(file)?.real ?? file;
 }
+
+const WINDOWS_SHELL = /^(?:cmd|powershell|pwsh)(?:\.exe)?$/i;
 
 function isShell(file: string): boolean {
   return /^(?:(?:a|ba|da|z|k|c|tc|fi|pw)?sh|powershell|cmd)(?:\.exe)?$/i.test(path.basename(file));

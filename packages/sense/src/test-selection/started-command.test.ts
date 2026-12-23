@@ -43,6 +43,7 @@ const FILES: Record<string, { head?: string; real?: string; executable?: false }
   '/repo/bin/set': { head: '#!/usr/bin/env -S MODE=1 node\n' },
   '/repo/packed/package.json': { executable: false },
   '/repo/main.js': { executable: false },
+  '/repo/my cli.js': { head: '#!/usr/bin/env node\n' },
 };
 
 /** What the command starts, once every file it asks about was answered from {@link FILES}. */
@@ -96,6 +97,16 @@ describe('the Node programs a command starts', () => {
 
   it('names the script behind a launcher Windows runs', () => {
     expect(programs('batch.cmd')).toBe('/repo/tool/cli.js');
+  });
+
+  it.each([
+    String.raw`./my\ cli.js`, `./tool/'cli.js'`, `./"my cli".js`, 'git status;./tool/cli.js|cat', './tool/cli.js\\\n --flag', `git status # don't stop`,
+  ])('reads the words of %j as a shell does', (line) => {
+    expect(programs('/bin/sh', '-c', line)).toBeNull();
+  });
+
+  it('keeps the backslashes of a line for a Windows shell, where they part a path', () => {
+    expect(programs('cmd.exe', '/d', '/s', '/c', String.raw`".\tool\cli.js --flag"`)).toBeNull();
   });
 
   it.each(['quoted', 'wrapped', 'variable', 'renamed', 'assigned', 'defaulted', 'packaged', 'prepares'])('says a shell script that calls Node may start it, where %s does not say on what', (file) => {

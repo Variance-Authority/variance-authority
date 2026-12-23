@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { wordsOf } from '../words.js';
+import { wordsOf } from '@variance-authority/core/words';
 import { formatClassified, type StartPoint } from './classify-words.js';
 
 const places = { current: true, packages: new Map() };
@@ -11,7 +11,7 @@ function continuation(path: string, said: StartPoint): readonly (readonly string
   const words = wordsOf(line ?? '');
   expect(words.slice(0, 3)).toEqual(['variance', 'ask', 'intersection']);
   expect(words).toHaveLength(5);
-  return words.slice(3).map(wordsOf);
+  return words.slice(3).map((word) => wordsOf(word));
 }
 
 describe('classified area continuations', () => {

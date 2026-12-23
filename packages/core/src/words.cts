@@ -1,14 +1,17 @@
 /**
- * One argument, split into words the way a POSIX shell splits a command line.
+ * Text typed at a command line, split into words the way a POSIX shell does:
+ * whitespace separates words, single quotes keep everything as written, double
+ * quotes take a backslash before `"` or `\`, and a backslash outside quotes
+ * makes the next character literal, or joins the next line on. Nothing is
+ * expanded.
  *
- * `intersection` takes whole questions, and a question is typed as one quoted
- * argument so it can be pasted from where it was asked alone. Splitting it is
- * the shell's grammar, not ours: whitespace separates words, single quotes keep
- * everything as written, double quotes take a backslash before `"` or `\`, and
- * a backslash outside quotes makes the next character literal. No expansion —
- * there is nothing here to expand against.
+ * `ends` is what ends a word outside quotes. A caller that reads a whole shell
+ * line, and not one command, adds the shell's operators to it.
+ *
+ * CommonJS, because a recorder reads commands inside Jest, which cannot
+ * `require` an ES module.
  */
-export function wordsOf(text: string): readonly string[] {
+function wordsOf(text: string, ends: RegExp = /\s/): readonly string[] {
   const words: string[] = [];
   let word: string | undefined;
   let quote: "'" | '"' | undefined;
@@ -25,14 +28,14 @@ export function wordsOf(text: string): readonly string[] {
         word += next;
         at += 1;
       } else word += char;
-    } else if (/\s/.test(char)) {
+    } else if (ends.test(char)) {
       if (word !== undefined) words.push(word);
       word = undefined;
     } else if (char === "'" || char === '"') {
       quote = char;
       word ??= '';
     } else if (char === '\\' && at + 1 < text.length) {
-      word = (word ?? '') + text[at + 1];
+      if (text[at + 1] !== '\n') word = (word ?? '') + text[at + 1];
       at += 1;
     } else {
       word = (word ?? '') + char;
@@ -43,3 +46,5 @@ export function wordsOf(text: string): readonly string[] {
   if (word !== undefined) words.push(word);
   return words;
 }
+
+export = { wordsOf };

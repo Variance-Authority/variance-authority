@@ -610,9 +610,9 @@ the file, its last hook included. It does not see a program started:
   `timeout 5 ./cli.js`, or name it only in the environment, as `GIT_SSH_COMMAND` does
 - by a shell script that reaches Node without naming it
 - by a shell line whose text names neither Node nor the program's path as it
-  stands, because the shell works it out: a variable, a pattern, an escape, a
-  `~` or a quoted part in the path, as in `$PWD/cli.js`, a `PATH` set in the
-  line, or a directory it changed to, as in `cd tool && ./cli.js`
+  stands, because the shell works it out: a variable, a pattern or a `~` in the
+  path, as in `$PWD/cli.js`, a `PATH` set in the line, or a directory it changed
+  to, as in `cd tool && ./cli.js`
 - by a shell that reads its commands from its input and has an argument that is
   no option, as in `sh -s fast`
 - by a copy of Node under another name
