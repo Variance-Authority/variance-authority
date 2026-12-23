@@ -69,7 +69,9 @@ the selection is their union; a line no region covers widens to the whole module
 Evidence is retired rather than overwritten. A test file's observations are tied
 to one fixed set of preconditions, and changing a precondition starts a new
 generation for that file: what it inherited is retired, and a partial new
-generation cannot on its own justify excluding the file. The record carries the
+generation cannot on its own justify excluding the file. A precondition the held
+observations never named is no change to them: another project of the file brings
+its own. The record carries the
 commit it was made at and, for each test file, the commit and the landing of the
 run that last finished it: its time, its install and the texts it ran over that
 the commit does not hold. That is the whole of its position; nothing walks

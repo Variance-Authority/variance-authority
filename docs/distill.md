@@ -361,9 +361,40 @@ sum, which is why the head says how many of the files were timed.
 
 A test file whose loading took longer than its cases spends most of its time
 before it tests anything, and usually in what it imports. Each one is named, the longest loading first, the line
-before the names sums them, and the next reading says which imports those are.
+before the names sums them, and [the folder's reading of its
+imports](#imports-a-folder-a-suite-or-the-repository-loads-for-nothing) says
+which imports those are.
 Files that load side by side wait on one another's imports, so in a parallel
 run their `collect` times come out close together, as they do above.
+
+### When the cases take the time
+
+Read the shares before the list of files. This is a larger package of this
+repository, `variance distill --from packages/cli`:
+
+```text
+Where the time went, as the runner timed 527 of the 527 test file(s): 1902.2 s.
+  prepare, the worker readying the file: 14.7 s, 1%
+  environment: 2707 ms, 0%
+  setup files: 12.5 s, 1%
+  collect, importing the test file and everything it loads: 351.0 s, 18%
+  cases: 1521.2 s, 80%
+Loading took longer than the cases in 243 test file(s): 154.2 s against 52.6 s.
+  ...
+```
+
+243 files spend longer loading than testing, yet loading is only 20% of the time
+summed over all the files. Removing imports can save at most that 20% of the
+sum. The files run side by side, so the wait for the whole run can change by a
+different share: time the run before and after. Cutting an import can still help
+when you run one of those 243 files on its own. A module a case loads itself,
+with an `import()` inside the test, counts as `cases`.
+
+What is left is the work the cases do.
+[A test's explanation](test-stories.md#explain-a-test-without-recording-a-story)
+shows which of its lines took the time. Where the cases need all the work they
+do, running fewer of them after an edit is what saves time, and that is
+[test selection](selecting.md).
 
 ## Imports a folder, a suite or the repository loads for nothing
 

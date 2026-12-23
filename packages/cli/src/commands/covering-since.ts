@@ -129,8 +129,8 @@ function unplaced(file: StatedChange, ranges: readonly LineRange[]): number {
   return loaders + unheldLines(file.regions, ranges).filter((lines) => lines.length > 0).length;
 }
 
-/** The first-parent line since the change's base, read once per invocation however many suites ask. */
-const lines = new WeakMap<ListedChange, Promise<readonly { readonly commit: string; readonly subject: string; readonly files: readonly string[] }[]>>();
+/** Each changed file's commits, read once per invocation however many suites ask. */
+const commitsOf = new WeakMap<ListedChange, Promise<ReadonlyMap<string, readonly ChangingCommit[]>>>();
 
 /**
  * Each listed file with the commits on `HEAD`'s first-parent line since the
@@ -139,11 +139,8 @@ const lines = new WeakMap<ListedChange, Promise<readonly { readonly commit: stri
  */
 export async function withCommits(listed: ListedChange, root: string, changed: readonly StatedChange[]): Promise<readonly StatedChange[]> {
   if (changed.length === 0) return changed;
-  const line = lines.get(listed) ?? import('@variance-authority/sense/checkout').then(({ firstParentChangesBetween }) => firstParentChangesBetween(root, listed.base, 'HEAD'));
-  lines.set(listed, line);
-  const commits = await line;
-  return changed.map((file) => ({
-    ...file,
-    commits: commits.filter((commit) => commit.files.includes(file.file)).map(({ commit, subject }): ChangingCommit => ({ commit, subject })),
-  }));
+  const read = commitsOf.get(listed) ?? import('@variance-authority/sense/checkout').then(({ commitsTouching }) => commitsTouching(root, listed.base, 'HEAD', [...listed.lines.keys()]));
+  commitsOf.set(listed, read);
+  const commits = await read;
+  return changed.map((file) => ({ ...file, commits: commits.get(file.file)! }));
 }

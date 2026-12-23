@@ -471,6 +471,11 @@
   },
   {
     "idiom": "commonjs-load",
+    "at": "packages/sense/src/test-selection/jest-projects.ts",
+    "count": 1
+  },
+  {
+    "idiom": "commonjs-load",
     "at": "packages/sense/src/test-selection/jest-runtime.cts",
     "count": 2
   },
