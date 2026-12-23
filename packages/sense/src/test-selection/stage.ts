@@ -21,7 +21,6 @@ import { packCase, settledAcross, unpackCase } from './cases.js';
 import { limitAcross } from './execution-set-columns.js';
 import { linesAcross } from './reached-lines.js';
 import { isMissing } from './instrumented-modules.js';
-import type { ObservedEyes } from './eyes-record.js';
 import { joinObservations, type ObservedCase, type ObservedSubject, type ObservedTry } from './observed.js';
 
 /**
@@ -154,7 +153,7 @@ function inWrittenOrder<T>(written: readonly T[], owner: (one: T) => string): re
 function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase[] {
   const settled = new Map<
     string,
-    { stopped?: boolean; duration?: number; limit?: number; said?: ObservedCase['said']; eyes?: readonly ObservedEyes[]; attempts?: NonNullable<ObservedCase['attempts']>; lines?: ObservedCase['lines'] }
+    { stopped?: boolean; duration?: number; limit?: number; said?: ObservedCase['said']; lines?: ObservedCase['lines'] }
   >();
   const tried = new Map<string, { readonly first: number; readonly attempt: ObservedTry; readonly observed: ObservedCase }[]>();
   const staging = observations.map((observed) => {
@@ -164,25 +163,26 @@ function foldCases(observations: readonly ObservedCase[]): readonly ObservedCase
     const attempt: ObservedTry = { ...(observed.stopped === undefined ? {} : { stopped: observed.stopped }), journal: observed.journal, ...(observed.lines === undefined ? {} : { lines: observed.lines }) };
     append(tried, owner, { first, attempt, observed });
     const held = settled.get(owner) ?? {};
-    const eyes = [...(held.eyes ?? []), ...(observed.eyes ?? [])];
-    const attempts = [...(held.attempts ?? []), ...(observed.attempts ?? [])];
     settled.set(owner, {
       ...settledAcross(held.stopped, observed.stopped),
       ...timedAcross(held.duration, observed.duration),
       ...limitAcross(held.limit, observed.limit),
       ...saidAcross(held.said, observed.said),
       ...linesAcross(held.lines, observed.lines),
-      ...(held.eyes === undefined && observed.eyes === undefined ? {} : { eyes }),
-      ...(held.attempts === undefined && observed.attempts === undefined ? {} : { attempts }),
     });
     return { owner, journal: observed.journal };
   });
   return joinObservations([staging]).map((subject): ObservedCase => {
-    const sources = (tried.get(subject.owner) ?? []).sort((left, right) => left.first - right.first || 0);
+    const arrived = tried.get(subject.owner) ?? [];
+    const eyes = arrived.flatMap(({ observed }) => observed.eyes ?? []);
+    const attempts = arrived.flatMap(({ observed }) => observed.attempts ?? []);
+    const sources = [...arrived].sort((left, right) => left.first - right.first || 0);
     const tries = sources.filter(({ attempt }) => attempt.stopped !== undefined);
     return {
       ...unpackCase(subject.owner),
       ...settled.get(subject.owner),
+      ...(arrived.some(({ observed }) => observed.eyes !== undefined) ? { eyes } : {}),
+      ...(arrived.some(({ observed }) => observed.attempts !== undefined) ? { attempts } : {}),
       // In the order the attempts ran: the last one's are kept.
       ...sources.reduce<Pick<ObservedCase, 'visits' | 'endpoints'>>((held, { observed }) => pagesAcross(held, observed), {}),
       journal: subject.journal,

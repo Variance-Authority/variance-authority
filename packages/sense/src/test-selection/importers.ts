@@ -1,4 +1,4 @@
-import { append } from '@variance-authority/core/append';
+import { append, include } from '@variance-authority/core/append';
 import {
   EDGE_KINDS, NOTHING, RUNTIME_EDGES, WHOLE, carried, dependentsOf, idOf, nodeAt, trailOf, type EdgeKind, type NodeId, type Relations,
 } from '@variance-authority/core/relate';
@@ -288,10 +288,10 @@ export function answerByImporters(
     // never ran it.
     if (from !== undefined && disowned?.(from, test) === true) return;
     if (file !== undefined) {
-      whole.set(test, (whole.get(test) ?? new Set()).add(file));
+      include(whole, test, file);
       return;
     }
-    selected.set(test, (selected.get(test) ?? new Set()).add(reason));
+    include(selected, test, reason);
   };
   for (const entry of reached) keep(entry.test, entry);
   for (const [test, names] of held.tests) {

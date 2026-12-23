@@ -18,8 +18,10 @@ function entered(reports: readonly JourneyReport[]): Map<string, number[]> {
   const byJourney = new Map<string, number[]>();
   for (const report of reports) {
     if (report.journey === UNATTRIBUTED) continue;
-    const hits = report.modules.flatMap((module) => module.hits);
-    byJourney.set(report.journey, [...(byJourney.get(report.journey) ?? []), ...hits]);
+    // A journey that entered nothing is still there, with nothing.
+    const hits = byJourney.get(report.journey) ?? [];
+    hits.push(...report.modules.flatMap((module) => module.hits));
+    byJourney.set(report.journey, hits);
   }
   return byJourney;
 }

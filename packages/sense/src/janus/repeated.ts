@@ -13,7 +13,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { append } from '@variance-authority/core/append';
+import { append, include } from '@variance-authority/core/append';
 import { place } from '@variance-authority/core/shard';
 import caseBreaks from '../test-selection/case-breaks.cjs';
 import { physical } from '../physical.js';
@@ -105,7 +105,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   let unsaidIn: readonly (readonly string[])[] = [];
   const hits = new Map<string, Set<number>>();
   const gather = async (): Promise<void> => {
-    for (const [name, hit] of await current.hits()) for (const id of hit ?? []) hits.set(name, (hits.get(name) ?? new Set()).add(id));
+    for (const [name, hit] of await current.hits()) for (const id of hit ?? []) include(hits, name, id);
   };
   return {
     idle: (milliseconds) => {

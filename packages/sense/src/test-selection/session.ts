@@ -7,7 +7,7 @@
  * a case: nothing here writes a record, and `select` reads none of it.
  */
 
-import { append } from '@variance-authority/core/append';
+import { append, include } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import type { WalkMode } from '../instrument/spliced.js';
@@ -248,7 +248,7 @@ function textsByRegion(blocks: readonly CoverageBlock[]): ReadonlyMap<string, Re
   const texts = new Map<string, Set<string>>();
   for (const block of blocks) {
     const region = regionKey(block);
-    texts.set(region, (texts.get(region) ?? new Set()).add(block.digest));
+    include(texts, region, block.digest);
   }
   return texts;
 }

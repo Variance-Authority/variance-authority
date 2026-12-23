@@ -1,3 +1,4 @@
+import { append } from '@variance-authority/core/append';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -82,11 +83,11 @@ export async function fake(name: keyof typeof FLOWS, behaviour: Behaviour, serve
   const check = (sha: string, check: string, conclusion: string, said: string[] = []) => {
     const id = next++;
     annotations.set(id, said.map((message) => ({ message })));
-    runs.set(sha, [...(runs.get(sha) ?? []), { id, name: check, status: 'completed', conclusion, head_sha: sha }]);
+    append(runs, sha, { id, name: check, status: 'completed', conclusion, head_sha: sha });
     return id;
   };
   const comment = (pull: number, body: string) =>
-    comments.set(pull, [...(comments.get(pull) ?? []), { id: next++, body }]);
+    append(comments, pull, { id: next++, body });
   const box = (sha: string, job: number) =>
     behaviour.boxless ? '' : `\n**To accept** check the report, then tick the box below\n\n${tickBox(sha, job)}\n`;
 

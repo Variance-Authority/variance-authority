@@ -116,7 +116,7 @@
  * ({@link ExecutionBlock.loaded}).
  */
 
-import { append } from '@variance-authority/core/append';
+import { append, include } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { ModuleId } from '../instrument/index.js';
 import caseOwner from './case-owner.cjs';
@@ -387,14 +387,14 @@ export function ownedExecutionIndexFrom(
   const loaded = new Map<ModuleId, Set<number>>();
   const record = (module: ModuleId, ordinal: number, test: number): void => {
     const byOrdinal = crossings.get(module) ?? new Map<number, Set<number>>();
-    byOrdinal.set(ordinal, (byOrdinal.get(ordinal) ?? new Set<number>()).add(test));
+    include(byOrdinal, ordinal, test);
     crossings.set(module, byOrdinal);
   };
   const visit = (module: CaseJournal['modules'][number], test: number): void => {
     const evaluating = new Set(module.shared);
     for (const ordinal of module.hits) {
       if (!evaluating.has(ordinal)) record(module.id, ordinal, test);
-      else loaded.set(module.id, (loaded.get(module.id) ?? new Set<number>()).add(ordinal));
+      else include(loaded, module.id, ordinal);
     }
   };
 

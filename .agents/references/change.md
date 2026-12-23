@@ -59,11 +59,9 @@ second path written inside a function that already existed.
 **Is the reason for a second copy true of that file?** Keeping a copy "because
 this file cannot import the shared one" is a claim about the file: check it
 against the file's own imports and its package's dependencies, or against the
-test that fails when it does import it, and quote which. #3017 left the size
-budgets their own copy of a grouping helper because they "do not depend on
-`core`", five lines above an import of `core`. A dependency the package lacks
-is a reason only when adding it costs something: `package` kept a copy to spare
-itself `core`, which it already installs through `sense`.
+test that fails when it does import it, and quote which. A dependency the
+package lacks is a reason only when adding it costs something, and one it
+already installs through another package costs nothing.
 
 **Does it change how a record is carried or read?** Carrying, the case index,
 and the selection and comparison read off them, keep one contract: an

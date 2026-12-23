@@ -43,6 +43,7 @@ export const waitForFonts: Intervention = {
               const source = rule.style?.getPropertyValue('src') ?? '';
               if (source === '') continue;
               const family = unquoted(rule.style!.getPropertyValue('font-family'));
+              // By hand: this runs in the page, where an import is a `ReferenceError`.
               const held = sources.get(family);
               if (held === undefined) sources.set(family, [source]);
               else held.push(source);

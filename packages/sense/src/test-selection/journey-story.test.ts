@@ -34,7 +34,10 @@ function handed(reports: readonly JourneyReport[]): Map<string, string[]> {
     if (report.journey === UNATTRIBUTED || report.story === undefined) continue;
     const story = decodeStory(Buffer.from(report.story, 'base64'));
     const said = [...story.beforeNotes, ...story.notes].map(([, text]) => text).filter((text) => !text.startsWith('returned '));
-    byJourney.set(report.journey, [...(byJourney.get(report.journey) ?? []), ...said]);
+    // A journey that said nothing is still there, with nothing.
+    const held = byJourney.get(report.journey) ?? [];
+    held.push(...said);
+    byJourney.set(report.journey, held);
   }
   return byJourney;
 }

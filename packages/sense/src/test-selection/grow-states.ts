@@ -13,6 +13,7 @@
  * plain calls, moved between is `movesOf`'s. Nothing here reads a file.
  */
 
+import { include } from '@variance-authority/core/append';
 import { renderedOf, type Rendered } from '../story/rendered.js';
 import { movesOf, type StateCall, type StateCalls, type StateMoves } from './grow-moves.js';
 import { BINDING, handedOf } from './grow-values-notes.js';
@@ -118,7 +119,7 @@ export function statesOf(
         if (rendered !== undefined) calls.push({ rendered, outcomes: ordered.map(() => null) });
         continue;
       }
-      for (const [name, value] of call) (shown.get(name) ?? shown.set(name, new Set()).get(name)!).add(value);
+      for (const [name, value] of call) include(shown, name, value);
       const outcomes = ordered.map((guard) => {
         const value = call.get(guard.name);
         return value === undefined ? null : read(guard, { class: classOf(value), ...valueOf(value) });
@@ -227,7 +228,7 @@ function waysOf(own: readonly ParameterGuard[], values: readonly string[]): read
     if (outcomes.includes(null)) continue;
     const key = JSON.stringify(outcomes);
     (found.get(key) ?? found.set(key, { outcomes, sending: [] }).get(key)!).sending.push(candidate);
-    (classes.get(candidate.class) ?? classes.set(candidate.class, new Set()).get(candidate.class)!).add(key);
+    include(classes, candidate.class, key);
   }
   if (found.size === 0) return [{ value: '', outcomes: own.map(() => null) }];
   return [...found.values()].map(({ outcomes, sending }) => {

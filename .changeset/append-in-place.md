@@ -11,4 +11,4 @@
 "@variance-authority/playwright-test": patch
 ---
 
-`covering`, `select`, `review`, `history`, `grow`, `story`, the coverage page, the import-rule check and the repeated-break run, among others, group what they read in time that grows with the group and not with its square. Each group was copied whole for every item added to it. `append` in `@variance-authority/core/append` adds to a group in place.
+`covering`, `select`, `review`, `history`, `grow`, `story`, the coverage page, the import-rule check and the repeated-break run, among others, group what they read in time that grows with the group and not with its square. Each group was copied whole for every item added to it. `append` in `@variance-authority/core/append` adds to a list in place, and `include` to a set.

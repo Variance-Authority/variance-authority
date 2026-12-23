@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { append } from './append.js';
+import { append, include } from './append.js';
 
 describe('append', () => {
   it('adds to the list a key already holds, not to a copy of it', () => {
@@ -21,5 +21,19 @@ describe('append', () => {
     append(groups, run, 2);
 
     expect(groups.get(run)).toEqual([1, 2]);
+  });
+});
+
+describe('include', () => {
+  it('adds to the set a key already holds, once however often the item comes', () => {
+    const groups = new Map<string, Set<number>>();
+    include(groups, 'a', 2);
+    const held = groups.get('a');
+    include(groups, 'b', 9);
+    include(groups, 'a', 1);
+    include(groups, 'a', 2);
+
+    expect([...groups].map(([key, items]) => [key, [...items]])).toEqual([['a', [2, 1]], ['b', [9]]]);
+    expect(groups.get('a')).toBe(held);
   });
 });

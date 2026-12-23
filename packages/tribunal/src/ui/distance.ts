@@ -28,6 +28,7 @@
  * a page full of alarms.
  */
 
+import { include } from '@variance-authority/core/append';
 import type { BuildDetail } from '../review-types.js';
 
 export type Distance =
@@ -215,9 +216,7 @@ export function spreadOf(build: BuildDetail): Spread | null {
   // the subjects are what a walk up the composition has to be held to.
   const moved = new Map<string, Set<string>>();
   const note = (component: string, subject: string): void => {
-    const where = moved.get(component);
-    if (where === undefined) moved.set(component, new Set([subject]));
-    else where.add(subject);
+    include(moved, component, subject);
   };
 
   for (const subject of build.subjects) {
