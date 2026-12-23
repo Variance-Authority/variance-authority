@@ -8,6 +8,7 @@
  */
 
 import { native, nativeRefusal } from '../addon.js';
+import { gitPath } from './diff-files.js';
 import { changedLines, type LineRange } from './diff-lines.js';
 import { applied, hunksOf, type Hunk } from './patch.js';
 
@@ -49,7 +50,7 @@ export function textChanges(pairs: readonly TextPair[]): readonly (string | unde
   } catch {
     // None was written, so every pair that differs is absent below.
   }
-  const written = new Map(moved.map((pair, at) => [pair, hunks[at] ? `--- a/${pair.file}\n+++ b/${pair.file}\n${hunks[at]}` : undefined]));
+  const written = new Map(moved.map((pair, at) => [pair, hunks[at] ? `--- ${gitPath('a', pair.file)}\n+++ ${gitPath('b', pair.file)}\n${hunks[at]}` : undefined]));
   return pairs.map((pair) => (written.has(pair) ? written.get(pair) : ''));
 }
 

@@ -54,4 +54,15 @@ export function cutFiles(diff: string, files: ReadonlySet<string>): { readonly r
 }
 
 /** A file named with no hunk, which the selector charges every region of. */
-export const wholeEntry = (file: string): string => `diff --git a/${file} b/${file}`;
+export const wholeEntry = (file: string): string => `diff --git ${gitPath('a', file)} ${gitPath('b', file)}`;
+
+/**
+ * A path as git writes it on one side of a header: quoted when it holds a
+ * control character, a quote or a backslash, because a reader ends a plain
+ * path at its first tab or line break and would charge another file.
+ */
+export function gitPath(side: 'a' | 'b', file: string): string {
+  const special = /["\\\p{Cc}]/gu;
+  const escaped = file.replace(special, (one) => [...Buffer.from(one)].map((byte) => `\\${byte.toString(8).padStart(3, '0')}`).join(''));
+  return escaped === file ? `${side}/${file}` : `"${side}/${escaped}"`;
+}
