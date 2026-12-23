@@ -9,13 +9,14 @@ use napi::bindgen_prelude::{AsyncTask, Buffer, Function};
 use napi_derive::napi;
 use rustc_hash::{FxHashMap, FxHashSet};
 
+use crate::case_last_lay;
 use crate::case_readings_lay::{self, Announced, Run};
 use crate::off_thread::{off_thread_on_libuv, OffThread};
 
 use crate::journey_record::Block;
 use crate::line_map_napi::{line_map_of, EditHunk};
 
-use super::case_layer::{follow_cuts, layer, layer_before, Edits, Files, Present, RowCut};
+use super::case_layer::{follow_cuts, layer, Edits, Files, Present, RowCut};
 use super::case_layer_landing::{cut_apart, Edit};
 
 #[napi(object)]
@@ -52,8 +53,6 @@ pub struct CaseLayers {
     pub last: Vec<String>,
     pub announced: Vec<String>,
     pub before: Option<Buffer>,
-    /// The file of every module `before` holds, in its order; empty without one.
-    pub before_modules: Vec<String>,
     pub unlined: Vec<String>,
 }
 
@@ -91,7 +90,6 @@ fn layers_of(layers: super::case_layer::Layers) -> CaseLayers {
         last: layers.last,
         announced: layers.announced,
         before: layers.before.map(Buffer::from),
-        before_modules: layers.before_modules,
         unlined: layers.unlined,
     }
 }
@@ -125,28 +123,67 @@ pub struct CaseGivenEdit {
     pub error: Option<String>,
 }
 
-/// What a run's case lay writes: the layered index and the readings section laid with it.
+/// The run a lay names in the record's last-run section, and what the record held of the runs before it.
+#[napi(object)]
+pub struct CaseRunGiven {
+    /// The last-run section the record held.
+    pub prior: Option<Buffer>,
+    /// The before layer the record held.
+    pub before: Option<Buffer>,
+    /// The commit the run was made at.
+    pub commit: Option<String>,
+    /// The commit the record's snapshot stands at.
+    pub stands: Option<String>,
+    /// When the run is laid.
+    pub at: String,
+    /// The text the snapshot names each module of the record's index at, as `[file, digest]`.
+    pub texts: Option<Vec<Vec<String>>>,
+}
+
+/// What a run's case lay writes: the layered index and the sections laid with it.
 #[napi(object)]
 pub struct CaseRunLaid {
-    pub layers: CaseLayers,
+    pub merged: Buffer,
+    /// The id of every case `merged` holds, in its order.
+    pub cases: Vec<String>,
+    /// The cases the run recorded whose files it announced.
+    pub announced: Vec<String>,
+    /// The last-run section, naming its cases by row of `merged`.
+    pub last: Buffer,
+    /// The before layer; absent when the record has none.
+    pub before: Option<Buffer>,
     pub readings: Option<Buffer>,
 }
 
-/// One run's case index laid over the one it replaces, and its readings over
-/// the record's, off the JavaScript thread, so the caller lays the coverage
-/// meanwhile. `edits` holds every module the run recorded from another text
+/// Each file's digest, given as `[file, digest]`.
+fn digests(pairs: Option<Vec<Vec<String>>>) -> napi::Result<Option<HashMap<String, String>>> {
+    pairs
+        .map(|pairs| pairs.into_iter().map(|pair| match <[String; 2]>::try_from(pair) {
+            Ok([file, digest]) => Ok((file, digest)),
+            Err(_) => Err(napi::Error::from_reason("a digest is given as a file and its digest")),
+        }).collect())
+        .transpose()
+}
+
+/// One run's case index laid over the one it replaces, with its last-run
+/// section, its before layer and its readings over the record's, off the
+/// JavaScript thread, so the caller lays the coverage meanwhile.
+/// `edits` holds every module the run recorded from another text
 /// than `same_text` names, read before; `kept` is the record's readings
 /// section, `inputs` each test file's inputs as `[file, digest]`, and
 /// `attempts` the readings of each attempt of the cases the run retried.
 /// bound: the modules one run recorded and its test files
 #[napi(ts_return_type = "Promise<CaseRunLaid>")]
-pub fn lay_case_run(previous: Option<Buffer>, fresh: Buffer, files: CaseRunFiles, edits: Vec<CaseGivenEdit>, kept: Option<Buffer>, inputs: Option<Vec<Vec<String>>>, attempts: Option<Buffer>) -> napi::Result<AsyncTask<OffThread<CaseRunLaid>>> {
-    let inputs = inputs
-        .map(|pairs| pairs.into_iter().map(|pair| match <[String; 2]>::try_from(pair) {
-            Ok([file, digest]) => Ok((file, digest)),
-            Err(_) => Err(napi::Error::from_reason("an input is a file and its digest")),
-        }).collect::<napi::Result<HashMap<_, _>>>())
-        .transpose()?;
+pub fn lay_case_run(previous: Option<Buffer>, fresh: Buffer, files: CaseRunFiles, given: CaseRunGiven, edits: Vec<CaseGivenEdit>, kept: Option<Buffer>, inputs: Option<Vec<Vec<String>>>, attempts: Option<Buffer>) -> napi::Result<AsyncTask<OffThread<CaseRunLaid>>> {
+    let inputs = digests(inputs)?;
+    let given = case_last_lay::Given {
+        prior: given.prior.map(|bytes| bytes.to_vec()),
+        before: given.before.map(|bytes| bytes.to_vec()),
+        commit: given.commit,
+        stands: given.stands,
+        at: given.at,
+        texts: digests(given.texts)?,
+    };
     let edits: FxHashMap<String, Result<Option<Edit>, String>> = edits.into_iter().map(|given| (given.file, match given.error { Some(error) => Err(error), None => Ok(given.edit.map(edit_of)) })).collect();
     let (previous, fresh, base, kept) = (previous.map(|bytes| bytes.to_vec()), fresh.to_vec(), files.base.map(|bytes| bytes.to_vec()), kept.map(|bytes| bytes.to_vec()));
     let attempts = attempts.map(|bytes| bytes.to_vec());
@@ -165,7 +202,7 @@ pub fn lay_case_run(previous: Option<Buffer>, fresh: Buffer, files: CaseRunFiles
         };
         // The readings read the record's and the run's indexes while the run is laid, and the landed one once it is.
         let run = Run { fresh: &fresh, announced: Announced::OfFiles(laid.ran.iter().cloned().collect()), same: same.into_iter().collect(), inputs, attempts: attempts.as_deref() };
-        let ((layers, _), readings) = case_readings_lay::lay_while(
+        let ((mut layers, _), readings) = case_readings_lay::lay_while(
             kept.as_deref(),
             previous.as_deref(),
             Some(&run),
@@ -177,15 +214,16 @@ pub fn lay_case_run(previous: Option<Buffer>, fresh: Buffer, files: CaseRunFiles
             |(layers, cases)| (Some(layers.merged.as_slice()), cases),
         )
         .map_err(napi::Error::from_reason)?;
-        Ok(CaseRunLaid { layers: layers_of(layers), readings: readings.map(Buffer::from) })
+        let named = case_last_lay::lay(given, previous.as_deref(), &mut layers, &laid.ran, laid.cases.as_ref()).map_err(napi::Error::from_reason)?;
+        Ok(CaseRunLaid {
+            merged: layers.merged.into(),
+            cases: layers.cases,
+            announced: layers.announced,
+            last: named.last.into(),
+            before: named.before.map(Buffer::from),
+            readings: readings.map(Buffer::from),
+        })
     }))
-}
-
-/// What the runs at one commit retired, as one before: `retired` laid over `kept`.
-#[napi(catch_unwind)]
-pub fn layer_case_before(kept: Option<Buffer>, retired: Option<Buffer>, ran: Vec<String>) -> napi::Result<Option<Buffer>> {
-    let laid = layer_before(kept.as_deref(), retired.as_deref(), ran.into_iter().collect()).map_err(napi::Error::from_reason)?;
-    Ok(laid.map(Buffer::from))
 }
 
 /// The index with each module `cuts` names laid onto that cut, or absent when

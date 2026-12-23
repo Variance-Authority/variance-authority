@@ -230,9 +230,32 @@ export interface NativeCaseLayers {
   readonly last: string[];
   readonly announced: string[];
   readonly before?: Buffer | null;
-  /** The file of every module `before` holds, in its order; empty without one. */
-  readonly beforeModules: string[];
   readonly unlined: string[];
+}
+
+/** The run a lay names in the last-run section, and what the record held of the runs before it. */
+export interface NativeCaseRunGiven {
+  /** The last-run section the record held. */
+  readonly prior?: Uint8Array | undefined;
+  /** The before layer the record held. */
+  readonly before?: Uint8Array | undefined;
+  /** The commit the run was made at. */
+  readonly commit?: string | undefined;
+  /** The commit the record's snapshot stands at. */
+  readonly stands?: string | undefined;
+  /** When the run is laid. */
+  readonly at: string;
+  /** The text the snapshot names each module of the record's index at, as `[file, digest]`. */
+  readonly texts?: string[][];
+}
+
+export interface NativeCaseRunLaid {
+  readonly merged: Buffer;
+  readonly cases: string[];
+  readonly announced: string[];
+  readonly last: Buffer;
+  readonly before?: Buffer | null;
+  readonly readings?: Buffer | null;
 }
 
 /** One region of a cut, as the addon compares two cuts. */
