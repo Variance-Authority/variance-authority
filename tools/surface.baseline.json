@@ -3421,6 +3421,7 @@
         "recordedCases": "function",
         "recordedEyesAt": "function",
         "recordedEyesOf": "function",
+        "regionAddresses": "function",
         "sharedRecord": "function",
         "standingAt": "function",
         "withCaseSections": "function",
