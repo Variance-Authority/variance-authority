@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 use napi_derive::napi;
 use serde_json::Value;
 
+use crate::resolve::Tsconfig;
+
 /// A checkout's own cache layer over its primary checkout's.
 pub(crate) struct Layers {
     pub(crate) top: PathBuf,
@@ -199,6 +201,25 @@ pub(crate) fn config_read(checkout: &Path) -> Result<Option<Value>, String> {
 
 pub(crate) fn root_config(checkout: &Path) -> Option<Option<Value>> {
     config_read(checkout).ok()
+}
+
+/// Which tsconfig the root config asks for, `None` for a value it cannot ask for.
+pub(crate) fn tsconfig(root: &Path, config: Option<&Value>) -> Option<Tsconfig> {
+    let Some(raw) = config.and_then(|value| value.get("typescript")) else { return Some(Tsconfig::Auto) };
+    let object = raw.as_object()?;
+    if object.keys().any(|key| key != "tsconfig") {
+        return None;
+    }
+    match object.get("tsconfig") {
+        None => Some(Tsconfig::Auto),
+        Some(Value::Bool(false)) => Some(Tsconfig::Off),
+        Some(Value::String(value)) if value == "auto" => Some(Tsconfig::Auto),
+        Some(Value::String(value)) if !value.is_empty() && !Path::new(value).is_absolute() => {
+            let path = crate::conditions::normalize(&root.join(value));
+            (path.starts_with(root) && path.is_file()).then_some(Tsconfig::Named(path))
+        }
+        _ => None,
+    }
 }
 
 fn cache_found(checkout: &Path) -> Result<PathBuf, String> {

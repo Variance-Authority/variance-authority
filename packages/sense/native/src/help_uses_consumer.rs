@@ -35,17 +35,21 @@ pub(super) fn answer<'s>(
     let mut sections = Vec::new();
     for (declaration, sites, own) in declarations {
         let mut uses: BTreeSet<u32> = own.into_iter().collect();
+        // A type is gone before a case runs, so a line that uses the name as one is not looked up.
+        let mut run = uses.clone();
         let mut notes = Vec::new();
         for site in sites.iter().filter(|site| site.at == consumer) {
             if site.whole || site.off {
                 notes.push(format!("  Line {} may read the name through the module.", site.line));
             } else if let Some(lines) = site.lines {
                 uses.extend(lines.iter().copied());
+                if !site.type_only { run.extend(lines.iter().copied()); }
                 if lines.is_empty() {
                     notes.push(format!("  Import on line {} has no indexed local use.", site.line));
                 }
             } else if site.through.is_some() {
                 uses.insert(site.line);
+                if !site.type_only { run.insert(site.line); }
             } else {
                 notes.push(format!("  Import on line {} has no local use lines in the index.", site.line));
             }
@@ -66,6 +70,7 @@ pub(super) fn answer<'s>(
         let count = uses.len() + notes.len();
         lines.extend(notes.into_iter().take(shown.saturating_sub(uses.len())));
         if count > shown { lines.push(super::more_line(asking, count - shown)); }
+        lines.extend(super::unrun::sentences(asking, consumer, &uses.iter().take(shown).filter(|line| run.contains(line)).copied().collect::<Vec<_>>()));
         sections.push(lines.join("\n"));
     }
     if sections.is_empty() {

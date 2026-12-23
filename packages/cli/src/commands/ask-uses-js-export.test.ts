@@ -93,7 +93,7 @@ const CALLED = {
 /** The places the answer lists under the JavaScript uses of `name`. */
 const javaScriptUses = (out: string, name: string): string[] => {
   const after = out.split(`matched by the name \`${name}\``)[1]?.split('\n\n')[1] ?? '';
-  return after.split('\n').filter((line) => line !== '' && !line.startsWith('Snapshot '));
+  return after.split('\n').filter((line) => line !== '' && !/^(Snapshot |No recording was read)/.test(line));
 };
 
 const ask = async (question: 'uses' | 'symbol', name: string): Promise<string> => {

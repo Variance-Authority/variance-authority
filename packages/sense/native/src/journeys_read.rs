@@ -226,7 +226,7 @@ impl Prepared {
 
 /// Where `line` stood at the commit the edit starts from: `None` when the edit
 /// wrote it.
-fn line_then(edit: &LineMap, line: u32) -> Option<u32> {
+pub(crate) fn line_then(edit: &LineMap, line: u32) -> Option<u32> {
     edit.back(i64::from(line)).and_then(|then| u32::try_from(then).ok())
 }
 

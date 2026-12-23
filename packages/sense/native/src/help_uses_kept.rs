@@ -23,7 +23,7 @@ use crate::read_any::{language_of, Language};
 use super::javascript::javascript_uses;
 use super::own::list_own;
 use crate::help_in_file::spelled_in_file;
-use super::{list_kinds, more_line, narrow, nearest, order_line, places, Asking, Counts};
+use super::{list, list_kinds, narrow, nearest, order_line, places, unrun, Asking, Counts};
 
 /// The lines a kept name opens with, its declaring files' block first, and the rest: the binding files, the imports and each file's own uses.
 pub(super) struct Keeping {
@@ -122,7 +122,7 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[Member]) -> Vec<St
         std::iter::once((site.at.clone(), site.line)).chain(uses)
     }));
     let ordered = ordered(members, from);
-    member_list(&mut lines, asking, "Member declarations:", ordered.len(), ordered.iter().map(|site| format!("{}:{} — {}", site.at, site.line, site.on)));
+    list(&mut lines, asking, "Member declarations:", ordered.iter().map(|site| format!("{}:{} — {}", site.at, site.line, site.on)));
     let mut unused = Vec::new();
     let mut unread = Vec::new();
     for site in members {
@@ -145,10 +145,10 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[Member]) -> Vec<St
         let heading = format!("`{}.{member}`, declared at {}:{}, is used in {}:", site.on, site.at, site.line, places(uses.len()));
         let mut uses: Vec<_> = uses.iter().collect();
         uses.sort_by(|a, b| nearest(from, &a.at, a.line, &b.at, b.line));
-        member_list(&mut lines, asking, &heading, uses.len(), uses.iter().map(|site| {
+        unrun::list_uses(&mut lines, asking, &heading, &uses.iter().map(|site| {
             let by = if site.by.is_empty() { String::new() } else { format!("{}, ", site.by) };
-            format!("{}:{} — {by}{}", site.at, site.line, site.how)
-        }));
+            (site.at.as_str(), site.line, format!("{}:{} — {by}{}", site.at, site.line, site.how))
+        }).collect::<Vec<_>>());
     }
     if !unused.is_empty() {
         lines.extend([String::new(), format!("No line uses `{member}` through a value whose type is written as {}.", unused.join(", "))]);
@@ -183,13 +183,6 @@ fn member_lines(asking: &Asking<'_>, member: &str, members: &[Member]) -> Vec<St
     }
     lines.extend(member_stop(layers, member, "there too"));
     lines
-}
-
-fn member_list(lines: &mut Vec<String>, asking: &Asking<'_>, heading: &str, count: usize, rows: impl Iterator<Item = String>) {
-    let limit = asking.shown();
-    lines.extend([String::new(), heading.to_owned(), String::new()]);
-    lines.extend(rows.take(limit));
-    if count > limit { lines.push(more_line(asking, count - limit)); }
 }
 
 /// `uses` for a name its files keep to themselves or only bind, and nothing exports.

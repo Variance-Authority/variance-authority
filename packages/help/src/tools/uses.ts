@@ -1,6 +1,6 @@
 import type { FileSet, Tool, ToolInvocation } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
-import { fileSetOf, foundAnswer, nativeAnswer, saidLimit } from './native-answer.js';
+import { fileSetOf, foundAnswer, saidLimit, usesRestsOn } from './native-answer.js';
 
 /**
  * `docs_uses` — how this repository actually writes a name.
@@ -93,9 +93,9 @@ const SHOWN = 12;
 export const uses: Tool<Help> = {
   name: 'docs_uses',
   description:
-    'Where a name is imported and on which lines the binding is used, including aliases, re-exports, import() and namespace reads. ' +
-    'Give consumer for the numbered uses in one importing file. Also lists uses in the declaring file and reads and writes of ' +
-    'Container.member through an explicitly typed value. For inferred references ask the language service at the declaration. ' +
+    'Where a name is imported, through aliases, re-exports, import() and namespaces, on which lines it is used, and which no case ran. ' +
+    'Give consumer for the numbered uses in one importing file. Also lists uses in the declaring file, reads and writes of ' +
+    'Container.member by an explicitly typed value. For inferred references ask the language service at the declaration. ' +
     'Use docs_symbol for the declaration.',
   inputSchema: {
     type: 'object',
@@ -143,5 +143,5 @@ function usesFiles(help: Help, input: Readonly<Record<string, unknown>>, invocat
  * reveals is the one thing a look at them cannot see.
  */
 export function usesPrinted(help: Help, input: Readonly<Record<string, unknown>>, invocation?: ToolInvocation<Help>): Iterable<string> {
-  return nativeAnswer('uses', help, invocation, input, saidLimit(input, invocation)).restsOn ?? [];
+  return usesRestsOn(help, invocation, input, saidLimit(input, invocation));
 }

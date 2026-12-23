@@ -6,7 +6,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::Serialize;
 
-use super::Target;
 use crate::journey_read::{Journey, Region};
 use crate::line_runs::LineRuns;
 use crate::order::code_unit;
@@ -33,6 +32,24 @@ impl Span {
     }
 }
 
+#[derive(Clone, Copy, Serialize)]
+#[serde(untagged)]
+pub(super) enum Target<'a> {
+    Line { line: u32 },
+    Lines { lines: Span },
+    Function { function: &'a str },
+}
+
+impl Target<'_> {
+    pub(super) fn written(self) -> String {
+        match self {
+            Self::Line { line } => format!("line {line}"),
+            Self::Lines { lines } => format!("lines {}-{}", lines.start_line, lines.end_line),
+            Self::Function { function } => format!("function {function}"),
+        }
+    }
+}
+
 #[derive(PartialEq, Eq)]
 pub(super) struct Witnesses {
     pub(super) tests: Vec<u32>,
@@ -43,21 +60,21 @@ pub(super) struct Witnesses {
 }
 
 impl Witnesses {
-    fn crossed(&self) -> Crossed {
+    /// How the cases crossed these regions; `left_out` when a comment leaves the asked line out of the recording.
+    pub(super) fn crossed(&self, left_out: bool) -> Crossed {
         Crossed {
             called: self.tests.len() as u32,
             overwritten: !self.overwritten.is_empty(),
-            // No column of the recording holds that a comment left code out.
-            // FIXME: a range in such a function reads `unwalked` or `hole` here, where the CLI's `covering-frame.ts` reads the comment and paints nothing.
-            left_out: false,
+            left_out,
             loaded: self.loaded,
             stopped: self.stopped.as_ref().map(|stopped| !stopped.is_empty()),
         }
     }
-    fn reach(&self) -> Reach { self.crossed().reach() }
+    /// The reach in a file no comment leaves code out of, the only ones `covering` answers here.
+    fn reach(&self) -> Reach { self.crossed(false).reach() }
     /// The state of a region nobody was in.
     fn nobody(&self) -> Option<Unseen> { self.reach().nobody().then(|| self.state()) }
-    pub(super) fn state(&self) -> Option<&'static str> { self.crossed().state() }
+    pub(super) fn state(&self) -> Option<&'static str> { self.crossed(false).state() }
 }
 
 /// The word a region nobody was in is painted with. None when whether a case stopped first was not recorded.
@@ -106,7 +123,7 @@ pub(super) struct View<'a> {
     pub(super) regions: &'a [Region],
     pub(super) kinds: &'a [&'a str],
     pub(super) layout: RegionLayout,
-    pub(super) tests: Vec<Case<'a>>,
+    pub(super) tests: &'a [Case<'a>],
     pub(super) stopped: Option<Vec<u32>>,
     pub(super) loaders: Vec<u32>,
     /// A region's own loaders by its row, `loadedIn` in `reverse.ts`: absent leaves it [`View::loaders`].
@@ -140,8 +157,8 @@ impl<'a> View<'a> {
         self.layout.charge_line(line).into_iter().map(|row| &self.regions[row]).collect()
     }
 
-    pub(super) fn read(&self, target: Option<Target<'a>>) -> Option<Body<'a>> {
-        let Some(target) = target else { return Some(Body::File(self.ranges()?)) };
+    pub(super) fn read(&self, target: Option<Target<'a>>) -> Result<Option<Body<'a>>, String> {
+        let Some(target) = target else { return Ok(Some(Body::File(self.ranges()?))) };
         let mut selected = BTreeSet::new();
         let mut outside = Vec::new();
         let mut file_grain = Vec::new();
@@ -160,7 +177,7 @@ impl<'a> View<'a> {
                     .map(|(region, _)| region.at),
             );
             if selected.is_empty() {
-                return None;
+                return Ok(None);
             }
         } else {
             let span = match target {
@@ -192,7 +209,7 @@ impl<'a> View<'a> {
         // checkout reader. Until that projection is wired, do not collapse
         // an overwritten crossing into a measured absence.
         if !named.overwritten.is_empty() {
-            return None;
+            return Ok(None);
         }
         let unrun = match target {
             Target::Function { function } if !named.tests.is_empty() || !named.loaders.is_empty() => {
@@ -203,10 +220,10 @@ impl<'a> View<'a> {
         if !placed {
             named.stopped = None;
         }
-        Some(Body::At { target, named, unrun, outside, file_grain, grain, placed })
+        Ok(Some(Body::At { target, named, unrun, outside, file_grain, grain, placed }))
     }
 
-    pub(super) fn ranges(&self) -> Option<Vec<Range>> {
+    pub(super) fn ranges(&self) -> Result<Vec<Range>, String> {
         let mut output: Vec<Range> = Vec::new();
         let mut cache = BTreeMap::new();
         for (start, end) in self.slices(None) {
@@ -239,7 +256,7 @@ impl<'a> View<'a> {
             }
             output.push(Range { span: Span::new(start, end), named, unentered });
         }
-        Some(output)
+        Ok(output)
     }
 
     /// At a boundary a surrounding region can be charged alongside the
@@ -268,7 +285,7 @@ impl<'a> View<'a> {
         self.kinds[index - self.regions[0].at]
     }
 
-    fn witnesses<'r>(&self, blocks: impl IntoIterator<Item = &'r Region>) -> Option<Witnesses> {
+    fn witnesses<'r>(&self, blocks: impl IntoIterator<Item = &'r Region>) -> Result<Witnesses, String> {
         let mut tests = BTreeSet::new();
         let mut overwritten = BTreeSet::new();
         let mut loaded = false;
@@ -278,11 +295,11 @@ impl<'a> View<'a> {
                 loaded = true;
                 loaders.extend(self.region_loaders.get(&block.at).unwrap_or(&self.loaders));
             }
-            tests.extend(self.journey.members(block.called).ok()?);
-            overwritten.extend(self.journey.overwritten(block).ok()?);
+            tests.extend(self.journey.members(block.called)?);
+            overwritten.extend(self.journey.overwritten(block)?);
         }
-        if tests.iter().chain(&overwritten).any(|test| *test as usize >= self.tests.len()) {
-            return None;
+        if let Some(test) = tests.iter().chain(&overwritten).find(|test| **test as usize >= self.tests.len()) {
+            return Err(format!("the recording names case {test} of {}", self.tests.len()));
         }
         let mut loaders: Vec<_> = loaders.into_iter().filter(|row| !tests.contains(row)).collect();
         loaders.sort_by(|a, b| self.case_order(*a, *b));
@@ -292,7 +309,7 @@ impl<'a> View<'a> {
         let mut tests: Vec<_> = tests.into_iter().collect();
         tests.sort_by(|a, b| self.case_order(*a, *b));
         overwritten.retain(|test| !tests.contains(test));
-        Some(Witnesses { tests, loaders, loaded, stopped, overwritten: overwritten.into_iter().collect() })
+        Ok(Witnesses { tests, loaders, loaded, stopped, overwritten: overwritten.into_iter().collect() })
     }
 
     pub(super) fn case_order(&self, a: u32, b: u32) -> std::cmp::Ordering {
@@ -300,14 +317,14 @@ impl<'a> View<'a> {
         code_unit(a.file, b.file).then_with(|| code_unit(a.name, b.name)).then_with(|| code_unit(a.id, b.id))
     }
 
-    fn unrun(&self, function: &str, selected: &BTreeSet<usize>) -> Option<Vec<(usize, Unseen)>> {
+    fn unrun(&self, function: &str, selected: &BTreeSet<usize>) -> Result<Vec<(usize, Unseen)>, String> {
         let mut regions = Vec::new();
         let spans: Vec<_> = selected.iter().map(|row| self.region(*row)).map(|held| (held.start, held.end)).collect();
         let held = LineRuns::of(&spans);
         for region in self.regions {
             if !region.source
                 || self.kind(region.at) == "module"
-                || !under(self.journey.text(region.name).ok()?, function)
+                || !under(self.journey.text(region.name)?, function)
             {
                 continue;
             }
@@ -336,7 +353,7 @@ impl<'a> View<'a> {
             }
             open.push((region, unseen));
         }
-        Some(kept)
+        Ok(kept)
     }
 }
 

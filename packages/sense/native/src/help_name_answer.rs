@@ -157,7 +157,7 @@ pub fn answer_uses(root: String, index: &OpenedIndex, store: Uint8Array, asked: 
             consumer: asked.consumer.as_deref(),
             limit: asked.limit.map(|limit| limit as usize),
             surface,
-            listed: RefCell::default(),
+            listed: RefCell::default(), recordings: &Default::default(), unrun: Default::default(),
         };
         let answer = uses(&asking, &mut Lent::new(&store, layer.as_deref())).map_err(|why| uses_not_answered(&asking, &why))?;
         Ok::<_, String>(NameAnswer::uses(answer, asking.listed.into_inner()))

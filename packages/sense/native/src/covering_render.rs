@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::Serialize;
 
 use super::text::noun;
-use super::{Body, Case, Span, Target, View, Witnesses};
+use super::{Body, Span, Target, View, Witnesses};
+use crate::covering_view::Case;
 use crate::order::code_unit;
 
 pub(super) fn span_list(lines: &[Span]) -> String {
@@ -154,7 +155,7 @@ pub(super) fn refs(file: &str, body: &Body<'_>, view: &View<'_>) -> String {
                     let reach = unseen.map_or_else(String::new, |state| format!(" {state}"));
                     parts.push(format!("{lines} {label}{reach}"));
                 }
-                line.push_str(&format!("; no case ran {}", parts.join(", ")));
+                line.push_str(&format!("; {}", crate::covering_seen::no_case_ran(&parts.join(", "))));
             }
             lines.push(line);
         }
@@ -349,7 +350,7 @@ pub(super) fn files<'a>(body: &Body<'_>, view: &View<'a>) -> Vec<FileRow<'a>> {
         *named.entry(view.tests[row as usize].file).or_default() += 1;
     }
     let mut totals = HashMap::<&str, usize>::new();
-    for case in &view.tests {
+    for case in view.tests {
         if named.contains_key(case.file) {
             *totals.entry(case.file).or_default() += 1;
         }
@@ -374,7 +375,7 @@ pub(super) fn ran<'a>(body: &Body<'_>, view: &View<'a>) -> Option<Option<Ran<'a>
         }
     }
     if cases.is_empty() {
-        cases = view.ranges()?.iter().flat_map(|range| range.named.tests.iter().copied()).collect();
+        cases = view.ranges().ok()?.iter().flat_map(|range| range.named.tests.iter().copied()).collect();
         named = Some(if cases.is_empty() { "read" } else { "entered" });
         if cases.is_empty() {
             cases = (0..view.tests.len() as u32).collect();

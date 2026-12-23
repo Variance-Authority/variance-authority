@@ -2,24 +2,19 @@
 
 // compass: variance-authority.reach
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
-use serde::Serialize;
-
+use crate::covering_seen::{Cases, Loaders};
+use crate::covering_view::{Body, Range, Span, Target, View, Witnesses};
 use crate::journey_columns::FileFrame;
-use crate::journey_journal::{FINISHED, STOPPED};
-use crate::journey_read::{laid, Journey};
+use crate::journey_read::Journey;
 use crate::record_layout::LAYOUT;
 
-#[path = "covering_view.rs"]
-mod reading;
 #[path = "covering_render.rs"]
 mod render;
 #[path = "covering_text.rs"]
 mod text;
-
-use reading::{Body, Case, Range, Span, View, Witnesses};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Format {
@@ -37,24 +32,6 @@ pub(crate) struct Request<'a> {
     offset: usize,
     limit: usize,
     asked: Vec<&'a str>,
-}
-
-#[derive(Clone, Copy, Serialize)]
-#[serde(untagged)]
-enum Target<'a> {
-    Line { line: u32 },
-    Lines { lines: Span },
-    Function { function: &'a str },
-}
-
-impl Target<'_> {
-    fn written(self) -> String {
-        match self {
-            Self::Line { line } => format!("line {line}"),
-            Self::Lines { lines } => format!("lines {}-{}", lines.start_line, lines.end_line),
-            Self::Function { function } => format!("function {function}"),
-        }
-    }
 }
 
 impl<'a> Request<'a> {
@@ -165,6 +142,15 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
         (record, None)
     };
     let nested = coverage.is_some();
+    // A comment that leaves code out of the recording is evidence no renderer here speaks yet. A nested record may
+    // still find the text of a file that is not on disk, so the caller reads that one.
+    let leaves_out = match std::fs::read(request.root.join(&request.file)) {
+        Ok(text) => crate::left_out::asks(&String::from_utf8_lossy(&text)),
+        Err(_) => nested,
+    };
+    if leaves_out {
+        return None;
+    }
     if cases.version != LAYOUT.cases.format || !cases.columns.iter().any(|column| column.name == "blocks.calledSet") {
         return None;
     }
@@ -187,114 +173,19 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     };
     let regions = journey.regions(module).ok()?;
     let kinds = regions.iter().map(|region| journey.text(region.kind)).collect::<Result<Vec<_>, _>>().ok()?;
-    let mut tests = Vec::with_capacity(journey.tests());
-    let mut complete = true;
-    let mut any_stopped = false;
-    let duration = journey.test_times(&LAYOUT.cases.duration).ok()?;
-    let limits = journey.test_times(&LAYOUT.cases.limit).ok()?;
-    for row in 0..journey.tests() {
-        let stopped = match journey.test_settled(row).ok()? {
-            Some(STOPPED) => {
-                complete = false;
-                any_stopped = true;
-                Some(true)
+    let cases = Cases::of(&journey).ok()?;
+    let mut view = cases.entered(&journey, &regions, &kinds);
+    if cases.wants_reach(&view, request.target) {
+        let tree = crate::published_index::runtime_tree(&request.root)?;
+        let recorded = match coverage.as_mut() {
+            Some(coverage) if view.has_loads(request.target) => {
+                Loaders::of(&crate::coverage_rows::CoverageRows::of_frame(coverage).ok()?, &request.file).ok()?
             }
-            Some(FINISHED) => Some(false),
-            _ => {
-                complete = false;
-                None
-            }
+            _ => Loaders::default(),
         };
-        tests.push(Case {
-            id: journey.test_id(row).ok()?,
-            file: journey.test_file(row).ok()?,
-            name: journey.test_name(row).ok()?,
-            stopped,
-            duration: duration[row],
-            limit: limits[row],
-        });
+        cases.reached(&mut view, &tree, &request.file, recorded).ok()?;
     }
-    let mut view = View {
-        journey: &journey,
-        regions: &regions,
-        kinds: &kinds,
-        layout: laid(&regions, &kinds),
-        tests,
-        stopped: complete.then(Vec::new),
-        loaders: Vec::new(),
-        region_loaders: std::collections::HashMap::new(),
-        owns_load: true,
-    };
-    let has_loads = view.has_loads(request.target);
-    if has_loads || any_stopped {
-        let tree = crate::cli::runtime_tree(&request.root)?;
-        let walk = tree.importers(&request.file);
-        let mut recorded = match coverage.as_mut() {
-            Some(coverage) if has_loads => recorded_loaders(coverage, &request.file)?,
-            _ => Recorded::default(),
-        };
-        // A file that mocks the module ran the mock, so its load is not the module's, as `loadOwned` disowns it.
-        if let Some(walk) = &walk {
-            recorded.whole.retain(|file| !walk.mocks(file));
-            for files in recorded.regions.values_mut() {
-                files.retain(|file| !walk.mocks(file));
-            }
-        }
-        let mut loaders = Vec::new();
-        if let Some(walk) = &walk {
-            let mut by_file = std::collections::HashMap::new();
-            loaders = (0..view.tests.len() as u32)
-                .filter(|&row| {
-                    let file = view.tests[row as usize].file;
-                    *by_file.entry(file).or_insert_with(|| walk.includes(file))
-                })
-                .collect();
-            // A loader the record names that does not mock the module loaded the real one, `loadOwned` in `shadowed.ts`.
-            view.owns_load = !recorded.whole.is_empty() || walk.owns_load(by_file.keys().copied());
-            // Which cases could have reached the module and stopped is the walk's, as `stoppedIn` reads it.
-            if !complete && !loaders.is_empty() {
-                let mut reachable: BTreeSet<_> = loaders.iter().copied().collect();
-                for region in &regions {
-                    reachable.extend(journey.members(region.called).ok()?);
-                    reachable.extend(journey.overwritten(region).ok()?);
-                }
-                let mut stopped = Vec::new();
-                let mut known = true;
-                for row in reachable {
-                    match view.tests.get(row as usize)?.stopped {
-                        Some(true) => stopped.push(row),
-                        Some(false) => {}
-                        None => {
-                            known = false;
-                            break;
-                        }
-                    }
-                }
-                view.stopped = known.then_some(stopped);
-            }
-        }
-        // The loaders are the record's where it names any, `loadersOf` in `reverse.ts`: the walk stands in for it only
-        // where it holds none, and still decides who mocked the module and who could have reached it and stopped.
-        let rows_of = |files: &BTreeSet<String>| -> Vec<u32> {
-            (0..view.tests.len() as u32).filter(|row| files.contains(view.tests[*row as usize].file)).collect()
-        };
-        if !recorded.whole.is_empty() {
-            loaders = rows_of(&recorded.whole);
-        }
-        // A region's own loaded set names its loaders, `loadedIn` in `reverse.ts`; the module's stands in where it holds none.
-        let mut region_loaders = std::collections::HashMap::new();
-        for (at, region) in regions.iter().enumerate().filter(|(_, region)| region.loaded) {
-            if let Some(files) = recorded.regions.get(&(kinds[at].to_owned(), region.start, region.end)) {
-                if !files.is_empty() {
-                    region_loaders.insert(region.at, rows_of(files));
-                }
-            }
-        }
-        loaders.sort_by(|a, b| view.case_order(*a, *b));
-        view.loaders = loaders;
-        view.region_loaders = region_loaders;
-    }
-    let body = view.read(request.target)?;
+    let body = view.read(request.target).ok()??;
     let unheld = !request.root.join(&request.file).is_file();
     let output = match request.format {
         Format::Refs => render::refs(&request.file, &body, &view),
@@ -304,30 +195,8 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     Some((0, output))
 }
 
-/// The test files the record says loaded a module: the whole module, and each region by `(kind, start, end)`.
-#[derive(Default)]
-struct Recorded {
-    whole: BTreeSet<String>,
-    regions: std::collections::HashMap<(String, u32, u32), BTreeSet<String>>,
-}
-
-/// The test files whose run loaded `file`, as the coverage rows of the record keep them: the reading `distill`
-/// takes of the same rows, [`CoverageRows::loaders_of`](crate::coverage_rows::CoverageRows::loaders_of).
-fn recorded_loaders(record: &mut FileFrame, file: &str) -> Option<Recorded> {
-    let rows = crate::coverage_rows::CoverageRows::of_frame(record).ok()?;
-    let files = |tests: Vec<u32>| -> Option<BTreeSet<String>> {
-        tests.into_iter().map(|test| rows.test_file(test as usize).ok().map(str::to_owned)).collect()
-    };
-    let range = rows.rows_of(file).ok()?;
-    let mut regions = std::collections::HashMap::new();
-    for ((kind, start, end), tests) in rows.region_loaders(range.clone()).ok()? {
-        regions.insert((LAYOUT.coverage.block_kinds.get(kind as usize)?.clone(), start, end), files(tests)?);
-    }
-    Some(Recorded { whole: files(rows.loaders_over(range).ok()?)?, regions })
-}
-
 fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {
-    let index = crate::cli::source_index(root)?;
+    let index = crate::published_index::source_index(root)?;
     let layer = index.parent()?;
     let value = match std::fs::read(root.join("variance.config.json")) {
         Ok(bytes) => Some(serde_json::from_slice::<serde_json::Value>(&bytes).ok()?),
@@ -361,7 +230,7 @@ fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {
 
 fn recorded_frame(record: &mut FileFrame, request: &Request<'_>) -> bool {
     if !LAYOUT.coverage.readable(record.version) { return false }
-    let texts = match crate::recorded_text::Texts::read(record, &[request.file.as_str()]) {
+    let texts = match crate::recorded_text::Texts::read(record, Some(&[request.file.as_str()])) {
         Err(_) => return false,
         // A case-only record has no probes or source digest to frame against.
         Ok(None) => return true,

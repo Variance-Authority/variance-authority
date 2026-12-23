@@ -104,6 +104,34 @@ the source index:
 apps/app/src/hello.ts:1 — @acme/app; used on line 2
 ```
 
+A use line in source that no recorded case ran is named after them:
+
+```
+apps/app/src/hello.ts:1 — @acme/app; used on lines 3, 7; no case ran line 7
+```
+
+A line with no mark ran, in a case or as its file loaded; or it holds nothing the
+recorder counts, such as a constant or any line that is not JavaScript or TypeScript; or a comment leaves its function out of the
+recording; or no recording holds its file, or the line
+was written since its file was recorded, and the answer closes with either. The mark is what
+`variance covering --file apps/app/src/hello.ts --line 7` answers for that line,
+over every suite `variance.config.json` declares. It does not prove the use is
+dead: a case may be missing. Where a case that could have reached the line stopped
+first, the row says instead that the line is a hole, and finishing that case
+settles it. Where the recording keeps no end for such a case, the row says only
+that no case ran the line. Under `--consumer`, and under the file that declares
+the name, the mark is a sentence below the lines. The rows of a member's uses and
+of the JavaScript uses of a Rust export end with the same mark.
+
+An answer closes with what it could not look up. `No recording was read, so no
+line is marked as unrun.` means that a row with no mark carries nothing about
+which cases ran it. `Not every use line was looked up:` gives the reason, such as
+a line written since its file was recorded, or a file edited since `variance index`. `Not every recording was read:` names the
+suite whose recording is missing or does not read: a case there may have run a
+marked line. Lines in tests and stories, and lines of a file that imports the name
+with `import type`, are never marked. A type imported without the word `type` is
+looked up like a value, so a line that only names it as a type can be marked.
+
 In a Rust file these lines are found by scope. The name a `use` binds, its
 alias or the last segment of its path, is listed in a function body, a
 closure, a macro argument and a type, and in an inline module that imports it

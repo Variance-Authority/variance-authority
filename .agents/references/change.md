@@ -208,6 +208,11 @@ these.
   one is a defect, however it is spelled: a new flag beside an old one, a fast
   path beside the general path, a fallback beside the reader that refused. The
   change extends, calls or replaces the first; it never sits next to it.
+  Another language is not a reason for a second one: before Rust computes what
+  TypeScript already answers, or the reverse, ask which side will own the answer,
+  and have the other call it in the same change. What is shared is the rule, not
+  only the data it reads: two readings of one record that each turn it into the
+  same words are two implementations.
 - **Four roles, and complexity goes down.** Each file plays one of them. A
   shell imports decisions and mechanisms, a mechanism imports engines, and a
   decision imports only decisions and types; nothing imports a shell. A role is
@@ -262,6 +267,10 @@ these.
   is a signal — an event, a promise, `aria-busy`, the harness hook — and a timer
   is only a deadline that names what never answered. A deadline lands the way
   any recorded site does: its reason at the site, then `yarn owners --write`.
+- **A kept answer rests only on what its key names.** Before an answer that is
+  already kept gains an input, ask whether that input can change while the key
+  stays the same. If it can, the answer is no
+  longer kept, or the input is looked at again before the answer is used.
 - **No magic, and not alone.** Nothing performs an operation the user did not
   ask for, in a place they would not look for it. We never keep the user blind,
   and we never fix an edge case behind their back. Across a boundary we ride what

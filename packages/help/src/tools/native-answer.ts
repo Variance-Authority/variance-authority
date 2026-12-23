@@ -19,6 +19,41 @@ export function nativeAnswer(
   input: Readonly<Record<string, unknown>>,
   limit: number | undefined,
 ): NameAnswer {
+  const { tool, root, store, asked } = questionOf(question, help, invocation, input, limit);
+  // A line and a use read the recording, which changes without a new generation. Neither belongs in a per-generation cache.
+  const answer =
+    question === 'symbol' && asked.line === undefined ? symbolOnce(help, root, JSON.stringify(asked)) : answeredNow(question, root, store, asked);
+  if (answer === undefined) throw new Error(`${tool} reads the source index, and no source index is published; run \`variance index\``);
+  if (question === 'uses') usesRested(help, root, JSON.stringify(asked)).on = answer.restsOn ?? [];
+  return answer;
+}
+
+/**
+ * The files `uses`'s answer rests on. They come from the index alone, so the
+ * list one answer gave stands for its generation, and the look at them opens
+ * no recording again.
+ */
+export function usesRestsOn(
+  help: Help,
+  invocation: ToolInvocation<Help> | undefined,
+  input: Readonly<Record<string, unknown>>,
+  limit: number | undefined,
+): readonly string[] {
+  const { root, asked } = questionOf('uses', help, invocation, input, limit);
+  return usesRested(help, root, JSON.stringify(asked)).on ?? nativeAnswer('uses', help, invocation, input, limit).restsOn ?? [];
+}
+
+/** Where the files a `uses` answer rested on are kept, one place per question and generation. */
+const usesRested = askedOnce((_help: Help, _root: string, _asked: string): { on?: readonly string[] } => ({}));
+
+/** What the addon is asked, and what it reads. */
+function questionOf(
+  question: 'symbol' | 'uses',
+  help: Help,
+  invocation: ToolInvocation<Help> | undefined,
+  input: Readonly<Record<string, unknown>>,
+  limit: number | undefined,
+): { readonly tool: string; readonly root: string; readonly store: StoreRows; readonly asked: NameAsked } {
   const tool = `\`docs_${question}\``;
   const root = invocation?.root;
   if (root === undefined) throw new Error(`${tool} reads the source index of a checkout, and this host named none`);
@@ -35,10 +70,7 @@ export function nativeAnswer(
     ...(invocation?.shell === undefined ? {} : { shell: invocation.shell }),
     ...(line === undefined ? {} : { line }),
   };
-  // A line reads the recording and a consumer reads current text. Neither belongs in a per-generation cache.
-  const answer = line === undefined && asked.consumer === undefined ? answeredOnce(help, question, root, JSON.stringify(asked)) : answeredNow(question, root, store, asked);
-  if (answer === undefined) throw new Error(`${tool} reads the source index, and no source index is published; run \`variance index\``);
-  return answer;
+  return { tool, root, store, asked };
 }
 
 /** The addon's answer to `asked`, read now, the layer over the rows looked up first. */
@@ -46,12 +78,8 @@ function answeredNow(question: 'symbol' | 'uses', root: string, store: StoreRows
   return (question === 'symbol' ? answerSymbol : answerUses)(root, store.rows, asked, store.layer);
 }
 
-/**
- * The addon's answer to a question, once per generation: a tool's `run`, its
- * `files` and the look at what it rests on ask it the same, in any order.
- */
-const answeredOnce = askedOnce((help: Help, question: string, root: string, asked: string) =>
-  answeredNow(question as 'symbol' | 'uses', root, storeRowsOf(help)!, JSON.parse(asked) as NameAsked));
+/** The addon's answer to `symbol`, once per generation: a tool's `run`, its `files` and the look at what it rests on ask it the same, in any order. */
+const symbolOnce = askedOnce((help: Help, root: string, asked: string) => answeredNow('symbol', root, storeRowsOf(help)!, JSON.parse(asked) as NameAsked));
 
 /**
  * The `limit` the question says, refused before any name is read, so a bad one

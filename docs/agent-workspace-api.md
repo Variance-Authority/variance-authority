@@ -548,7 +548,10 @@ listed apart from the ones from other packages: every import
 that resolved to the file declaring it, or to a file that passes it on with
 `export … from`. Each import that binds a name ends with the lines its file uses it on. That file is followed under the name it exports and is not
 listed itself, in another package as well, so an import through a barrel is
-counted once. A site that knows the name by another one is marked with it,
+counted once. Where a recorded suite exists, a use line in source that no case
+ran is named at the end of its row, `no case ran line 7`, or `line 7 is a hole`
+where a case that could have reached it stopped first. The answer closes with why
+a line was not looked up, or a recording was not read. A site that knows the name by another one is marked with it,
 `(as salute)`: an import that renames it with `as`, or an import of a re-export
 that renamed it.
 

@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { INSTRUMENTATION_ID, instrument } from '../instrument/index.js';
 import { caseSectionsAt } from './case-record.js';
 import { landRun } from './commit-runs.js';
@@ -236,6 +236,21 @@ describe('the cases of a mainline run, carried onto a local leg through the edit
     expect(cases['second();']).toEqual([]);
     // They ran another text there, so an edit to it runs them, and no reader names them.
     expect(overwritten).toEqual({ 'first();': [], 'second();': [caseOf(TWO)] });
+  });
+
+  it('carries no case onto an edited effect where the git configuration names its own diff prefix', async () => {
+    vi.stubEnv('GIT_CONFIG_COUNT', '1');
+    vi.stubEnv('GIT_CONFIG_KEY_0', 'diff.srcPrefix');
+    vi.stubEnv('GIT_CONFIG_VALUE_0', 'was/');
+    try {
+      const { cases, overwritten } = await landBoth(TWO_EFFECTS, EDITED);
+
+      // An edit whose hunks go unread is an edit that moved nothing, and leaves TWO on a body it never ran.
+      expect(cases['second();']).toEqual([]);
+      expect(overwritten['second();']).toEqual([caseOf(TWO)]);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('finds the text the first run recorded over in the kept texts when the commit holds another', async () => {

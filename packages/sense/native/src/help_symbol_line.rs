@@ -21,6 +21,7 @@ use crate::journey_masks::JourneyMasks;
 use crate::journey_resonance::{resonate, Declaration, Resonance, Resonant};
 use crate::journeys_read::lines_then;
 use crate::order::code_unit;
+use crate::recordings::of_suite;
 
 /// One declared suite's recording that keeps its cases, and the commit it ran
 /// at: absent when it names none, `unread` when it does not read, as
@@ -159,10 +160,6 @@ fn suite(root: &str, commit: &str, recording: &str, file: &str, line: u32, candi
     Ok((answer, since))
 }
 
-fn of_suite(suite: &Option<String>) -> String {
-    suite.as_ref().map_or_else(String::new, |suite| format!("suite {suite}: "))
-}
-
 fn tests(count: u32) -> String {
     format!("{count} {}", if count == 1 { "test" } else { "tests" })
 }
@@ -177,12 +174,12 @@ fn untold_line(one: &Suite, at: &(String, u32), name: &str, end: &str) -> String
         None => format!("No recorded test ran {}:{}", at.0, at.1),
         Some(why) => format!("The recording cannot place {}:{}: {}", at.0, at.1, why.strip_suffix('.').unwrap_or(why)),
     };
-    format!("{}{why}, so nothing tells the declarations of `{name}` apart{end}", of_suite(&one.suite))
+    of_suite(one.suite.as_deref(), &format!("{why}, so nothing tells the declarations of `{name}` apart{end}"))
 }
 
 fn suite_block(one: &Suite, at: &(String, u32), name: &str) -> String {
     let cases = one.resonance.cases;
-    let mut lines = vec![format!("{}`{name}` at {}:{}, by the {cases} recorded {} that ran the line:", of_suite(&one.suite), at.0, at.1, if cases == 1 { "test" } else { "tests" })];
+    let mut lines = vec![of_suite(one.suite.as_deref(), &format!("`{name}` at {}:{}, by the {cases} recorded {} that ran the line:", at.0, at.1, if cases == 1 { "test" } else { "tests" }))];
     let rows = &one.resonance.resonant;
     let scored: Vec<&Resonant> = rows.iter().filter(|row| row.shared > 0).collect();
     let sorted = |keep: &dyn Fn(&Resonant) -> bool| {

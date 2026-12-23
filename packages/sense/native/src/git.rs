@@ -410,9 +410,10 @@ enum Refused {
 
 /// What `git diff -U0` prints for the directories `before` and `after` of
 /// `directory`, which no repository need hold; or why git could not say. Such a
-/// diff ends with 1 where the two differ, whatever it warned of.
+/// diff ends with 1 where the two differ, whatever it warned of. The prefixes are
+/// stated because the operator's own would rename the files its headers open with.
 pub(crate) fn unindexed_diff(directory: &str, before: &str, after: &str) -> Result<Vec<u8>, String> {
-    let args = ["diff", "--no-index", "--no-color", "--no-ext-diff", "--no-renames", "-U0", before, after];
+    let args = ["diff", "--no-index", "--no-color", "--no-ext-diff", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-U0", before, after];
     let ended = output(directory, &args, None).and_then(|output| if output.status.code() == Some(1) { Ok(output.stdout) } else { printed(output) });
     ended.map_err(|refused| reason(&args, refused))
 }
