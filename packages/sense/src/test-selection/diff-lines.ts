@@ -202,7 +202,7 @@ export function changedLines(diff: string): ReadonlyMap<string, readonly LineRan
  * ambiguous; the split that names one file twice is the ordinary case and is
  * preferred, and the first split otherwise.
  */
-function gitPaths(rest: string): readonly string[] {
+export function gitPaths(rest: string): readonly string[] {
   if (rest.startsWith('"')) {
     const [left, remainder] = quoted(rest);
     const right = remainder.startsWith(' "') ? quoted(remainder.slice(1))[0] : remainder.slice(1);
@@ -260,10 +260,10 @@ function quoted(value: string): readonly [string, string] {
   const encoder = new TextEncoder();
   let at = 1;
   while (at < value.length && value[at] !== '"') {
-    const char = value[at]!;
+    const char = String.fromCodePoint(value.codePointAt(at)!);
     if (char !== '\\') {
       bytes.push(...encoder.encode(char));
-      at += 1;
+      at += char.length;
       continue;
     }
     const escaped = value[at + 1] ?? '';

@@ -156,7 +156,8 @@ export interface StandingEntry {
    * module they instrumented, by the digest of its text (`kept-texts.ts`).
    * Empty when they ran over the commit's own. Absent when that is not known:
    * a record written before texts were named, a run outside a checkout, or a
-   * landing of shards that did not all name one set. A module it does not
+   * landing of a shard that did not name its own. A file named `null` is one
+   * whose text is not known (`shardsTexts`). A module it does not
    * name ran over the commit's text only while the stand says it knows.
    */
   readonly texts?: KeptTexts;
@@ -406,8 +407,7 @@ function coveredRecord(coverageFile: string, bytes: Buffer | undefined): Buffer 
  *
  * `installed` is the install `current` ran on, which {@link landRun} keeps,
  * and `texts` the texts it ran over (`ranOverTexts`); a landing of shards
- * passes the ones their own landings named, when they agree (`shardsInstall`,
- * `shardsTexts`).
+ * passes what their own landings say together (`shardsInstall`, `shardsTexts`).
  */
 export function commitRunsAfter(
   before: RecordedTests | undefined,

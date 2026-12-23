@@ -155,9 +155,11 @@ export async function landedNames(
  * The text of each module a run ran over where it differs from its commit's:
  * the module's path, by the digest of that text. A runs record carries it with
  * the tests the run observed (`commit-runs.ts`), so a reader knows which text
- * each test ran over long after the tree has moved on.
+ * each test ran over long after the tree has moved on. `null` is a text that
+ * differed or may have and is not known, which a landing of shards writes
+ * (`shardsTexts`); a reader charges that file whole.
  */
-export type KeptTexts = Readonly<Record<string, string>>;
+export type KeptTexts = Readonly<Record<string, string | null>>;
 
 /**
  * The texts `current` ran over where its commit does not hold them: every
@@ -191,13 +193,13 @@ export function ranOverTexts(
 }
 
 /**
- * `value` as texts, read off a runs record: an object naming each path with a
- * digest. Anything else is `undefined`, which a reader takes for texts it does
- * not know.
+ * `value` as texts or an install (`kept-install.ts`), read off a runs record:
+ * an object naming each path with a digest or `null`. Anything else is
+ * `undefined`, which a reader takes for texts, or an install, it does not know.
  */
 export function keptTextsOf(value: unknown): KeptTexts | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
-  return Object.values(value).every((digest) => typeof digest === 'string') ? (value as KeptTexts) : undefined;
+  return Object.values(value).every((digest) => digest === null || typeof digest === 'string') ? (value as KeptTexts) : undefined;
 }
 
 /**

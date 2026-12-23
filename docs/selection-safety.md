@@ -111,6 +111,9 @@ against that text before it is compared with your diff.
 | A changed module was recorded from a text nobody kept | every test that ran any region of it | `N changed modules were recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of them was charged rather than read` |
 | The record names no commit, and `--since` names the base | every test that ran a changed module | `the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole` |
 | Some test files last ran at an earlier commit | those files are charged what changed from their commit to the tree | `N test files last ran at <commit>, before the journal's commit <commit>, so they are charged what changed from <commit> to the tree, read in the journal's lines` |
+| Some test files last ran at an earlier commit, over edits that were not committed | those files are charged what changed from the text they ran over to the tree | `N test files last ran at <commit> over uncommitted edits, before the journal's commit <commit>, so they are charged what changed from the text they ran over to the tree, read in the journal's lines` |
+| The run of those test files did not record which edits were not committed | those files are charged what changed from their commit to the tree | the first note above, then `The runs record does not say which uncommitted edits they ran over, so one taken back since is not seen:` and up to three of those files, with a count of the rest |
+| The text one of those edits held is not in this cache, or folded shards ran over different texts of the file | every test of that run that ran any region of the file | `N test files last ran at <commit> over N uncommitted texts not known here, so the files are read as changed whole: <files>` |
 | git cannot write the diff from an earlier commit to the tree | the test files that last ran at that commit | `git could not write the diff from <commit>, where N test files last ran, to the tree, so they run` |
 
 When the lockfile comparison finds a package version changed, the current
@@ -317,7 +320,14 @@ trace a record or a file graph can read:
   charged.
 - **An edit you undid.** The record knows a test ran over an edit that is now
   gone only when it kept that edit's text. An undone edit to a test file or a
-  setup file, whose text the record does not keep, selects nothing.
+  setup file, whose text the record does not keep, selects nothing while the
+  test last ran at the commit the record names. Once another run lands at a
+  later commit, the test that ran over the edit is selected. An undone edit to
+  a file the record holds no text of, such as a JSON file the code imports,
+  selects nothing in either case. Nor does one made over a run that did not
+  record which edits it ran over: a run outside a git checkout, or one recorded
+  before the record kept them. `variance select` names those test files in a
+  note, so you can run them yourself.
 - **A branch no run has taken.** A changed line no test executed charges no
   test. That is correct for selection — no test exercised it — and it is a
   coverage gap, which [the record also shows](selecting.md#a-branch-no-run-has-taken).
@@ -394,8 +404,11 @@ selection at a gate, the models cover these decisions:
 - **Whether the evidence is good enough.** A test with no recording, with an
   incomplete one, or with a dependency graph older than a package update must
   run.
-- **Which commit a test is compared from.** When a pull request gets another push,
-  or the main branch moves, a test whose code changed since it last ran must run.
+- **Which text a test is compared from.** A test is compared from the files as
+  they were when it last ran, edits you had not committed included. Committing
+  those edits runs nothing again, and taking them back afterwards runs the tests
+  that ran over them, for every file whose text the record keeps. When a pull request gets another push, or the main branch
+  moves, a test whose code changed since it last ran must run.
 
 On every pull request to Variance Authority, CI does three things:
 

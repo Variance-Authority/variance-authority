@@ -414,6 +414,7 @@ mod tests {
         assert!(no_retained(&json!({"files": []}), "texts"));
         assert!(no_retained(&json!({"texts": {}}), "texts"));
         assert!(!no_retained(&json!({"texts": {"a.ts": "abc"}}), "texts"));
+        assert!(!no_retained(&json!({"texts": {"a.ts": null}}), "texts"));
         assert!(!no_retained(&json!({"installed": {"lock": "x"}}), "installed"));
     }
 }
