@@ -1,5 +1,6 @@
-import { spawnSync } from 'node:child_process';
+import childProcess, { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -7,6 +8,25 @@ import { closeStage } from './stage.js';
 import { answerStarted, watchStarted } from './started-attempts.js';
 import { startedByPath } from './started-run.js';
 import started from './started-watch.cjs';
+
+/**
+ * Take off the watch this repository's own recorder holds over this file, which is
+ * the built copy's: every start would go through its wrappers and not the source's.
+ */
+function withoutTheRecorders(): () => void {
+  const open = Symbol.for('variance-authority.test-selection.started');
+  const host = childProcess as typeof childProcess & { [open]?: { close(): void } };
+  const recorders = host[open];
+  if (recorders === undefined) return () => undefined;
+  const { spawnSync, execFileSync, execSync } = childProcess;
+  const { spawn } = childProcess.ChildProcess.prototype as unknown as { spawn: unknown };
+  recorders.close();
+  return () => {
+    Object.assign(childProcess, { spawnSync, execFileSync, execSync, [open]: recorders });
+    Object.assign(childProcess.ChildProcess.prototype, { spawn });
+    syncBuiltinESMExports();
+  };
+}
 
 describe('the starts of one process that runs several test files in turn', () => {
   let root: string;
@@ -17,6 +37,7 @@ describe('the starts of one process that runs several test files in turn', () =>
   const programs = async (...ran: readonly string[]) => Object.fromEntries(
     [...await startedByPath(stage, root, ran.map((file) => join(root, file)))].map(([file, held]) => [file, held.map(({ program }) => program)]));
 
+  beforeAll(() => withoutTheRecorders());
   beforeAll(() => {
     root = realpathSync(mkdtempSync(join(tmpdir(), 'started-attempts-')));
   });
