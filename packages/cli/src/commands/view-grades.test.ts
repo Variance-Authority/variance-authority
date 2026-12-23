@@ -11,7 +11,7 @@ import { GRADES } from '../grades.js';
 import { growFixture, INDEX } from './grow.fixture.js';
 import { viewOutput } from './view-command.js';
 import { readGrades } from './view-grades-read.js';
-import { viewMap } from './view-map-read.js';
+import { placedPaths, viewMap } from './view-map-read.js';
 import { mappedWorkspace } from './view-map.fixture.js';
 import { unevenWorkspace } from './view-tests.fixture.js';
 
@@ -98,5 +98,11 @@ describe('the functions at each grade under each directory the Map lists', () =>
   it('are none where no suite recorded, and it says why', async () => {
     const root = await mappedWorkspace();
     expect(await readGrades(root, [{ recording: testCoverageFile(root) }], viewMap(root))).toEqual({ unread: 'no suite recorded its cases' });
+  });
+
+  it('are none where the Map could not be read, and the files of a record are placed nowhere on it', async () => {
+    const unread = { unread: 'the source index is not built' };
+    expect(await readGrades('/nowhere', [], unread)).toEqual(unread);
+    expect(placedPaths(unread, ['src/a.ts'], unread)).toBeUndefined();
   });
 });

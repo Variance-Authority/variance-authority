@@ -68,8 +68,8 @@ stylesheets. [What each one supports](https://variance-authority.dev/docs/polygl
 | What did this test do, step by step? | [`variance story`](https://variance-authority.dev/docs/test-stories) |
 | Which code slows down faster than its input grows? | [`variance story --growth`](https://variance-authority.dev/docs/quadratic-complexity) |
 
-[`variance view`](https://variance-authority.dev/docs/view) puts the whole record
-on one HTML page.
+[`variance view`](https://variance-authority.dev/docs/view) reports every
+recorded suite on one HTML page.
 
 ## Your screens
 
