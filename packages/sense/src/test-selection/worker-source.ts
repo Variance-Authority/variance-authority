@@ -120,7 +120,7 @@ afterAll(async () => {
     ${JSON.stringify(`${runDirectory}/`)} + stamp + '.va',
     journalFormat.encodeJournal(testFile, modules, loaded),
   );
-  watch.handOver(${JSON.stringify(runDirectory)}, stamp, ${JSON.stringify(shim.root ?? process.cwd())}, testFile);
+  watch.handOver(${JSON.stringify(runDirectory)}, stamp, testFile);
   const outlived = runaways();
   if (outlived.length > 0) {
     console.warn(

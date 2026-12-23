@@ -422,7 +422,7 @@ function writeJournal(
   const { modules, frames } = collector.finish(testFile);
   mkdirSync(recording.runDirectory, { recursive: true });
   writeFileSync(`${recording.runDirectory}/${stamp}.va`, journalFormat.encodeJournal(testFile, modules, loaded));
-  startedWatch.handOver(recording.runDirectory, stamp, recording.root, testFile);
+  startedWatch.handOver(recording.runDirectory, stamp, testFile);
   const outlived = collector.runaways();
   if (outlived.length > 0) {
     console.warn(

@@ -29,8 +29,6 @@ export interface JobRun {
   readonly completeOn?: number | undefined;
 }
 
-const NOTHING: JobTrace = { reads: new Set(), writes: new Set() };
-
 /**
  * Run `job` under the recorder and answer its exit, undefined when there is no
  * such command. `unrecorded` is told why, when nothing could be.
@@ -49,13 +47,13 @@ export async function recordJob(job: JobRun, unrecorded: (why: string) => void):
     const exit = await started('strace', traced(file, run), cwd);
     // Nothing here can record, as on a laptop: what CI recorded stands, unless a step of this job landed at this commit.
     if (exit === undefined) {
-      await holdJob(stepOf(root, suite, false, NOTHING, edited));
+      await holdJob(stepOf(root, suite, false, undefined, edited));
       return await plainly('strace is not installed');
     }
     if (!traceWritten(file)) {
       // The recorder could not start the command, which then never ran. Held first:
       // a step that left no trace must not leave the steps before it standing for the whole job.
-      await landJob(stepOf(root, suite, false, NOTHING, edited));
+      await landJob(stepOf(root, suite, false, undefined, edited));
       return await plainly('strace could not trace it');
     }
     await landJob(stepOf(root, suite, exit === 0 || exit === completeOn, readJobTrace(linesOf(file)), edited));
@@ -83,7 +81,7 @@ function editedFiles(root: string): ReadonlySet<string> {
   return new Set(gitIn(root, 'diff', '--name-only', '-z', 'HEAD').split('\0').filter(Boolean));
 }
 
-function stepOf(root: string, suite: string, complete: boolean, trace: JobTrace, edited: ReadonlySet<string>): JobStep {
+function stepOf(root: string, suite: string, complete: boolean, trace: JobTrace | undefined, edited: ReadonlySet<string>): JobStep {
   const git = (...args: string[]): string => gitIn(root, ...args);
   return { root, suite, commit: git('rev-parse', 'HEAD').trim(), complete, trace, tracked: trackedBlobs(git('ls-files', '-s', '-z')), edited };
 }

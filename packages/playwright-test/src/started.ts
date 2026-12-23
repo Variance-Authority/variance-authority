@@ -11,7 +11,7 @@
 import { resolve } from 'node:path';
 import { startedSince, watchStarted, type ObservedSubject } from '@variance-authority/sense/journal';
 
-type Started = Exclude<NonNullable<ObservedSubject['startedPrograms']>, 'unwatchable'>;
+type Started = NonNullable<ObservedSubject['startedPrograms']>;
 
 // A spec imports this package before its own first line runs. The runner's main
 // process, which loads every spec and runs none, has no worker index.

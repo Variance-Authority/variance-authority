@@ -16,7 +16,7 @@ import type { ObservedAttempt } from './attempts-record.js';
 import type { ObservedEyes } from './eyes-record.js';
 import type { CoveragePrecondition } from './coverage.js';
 import type { ExecutedModule, ExecutionJournal } from './probes.js';
-import { startedTogether, type StartedPrograms } from './started-programs.js';
+import { startedTogether, type StartedProgram } from './started-programs.js';
 import { summedPhases, type FilePhases } from './reported-time.js';
 
 /** One subject's window in the page, as the driver observed it. */
@@ -72,7 +72,7 @@ export interface ObservedSubject {
    * The Node programs this owner's tests started, as `CoverageTest` holds them:
    * absent from a source that saw no test process, a head. A join adds them up.
    */
-  readonly startedPrograms?: StartedPrograms;
+  readonly startedPrograms?: readonly StartedProgram[];
 }
 
 /**
@@ -227,7 +227,7 @@ export function joinObservations(
     phases?: FilePhases;
     start?: number;
     lane?: number;
-    startedPrograms?: StartedPrograms;
+    startedPrograms?: readonly StartedProgram[];
   }
   const byOwner = new Map<string, Held>();
 

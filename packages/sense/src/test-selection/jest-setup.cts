@@ -114,7 +114,7 @@ afterAll(() => {
   fs.mkdirSync(runDirectory, { recursive: true });
   fs.writeFileSync(`${runDirectory}/${journalNames.journalName(stamp, project)}`, journals.encodeJournal(testFile, modules, loaded, collected.at));
   concurrentCases.writeConcurrent(runDirectory, stamp, testFile, concurrent);
-  startedWatch.handOver(runDirectory, stamp, process.env['VARIANCE_AUTHORITY_TEST_SELECTION_ROOT'] ?? process.cwd(), testFile);
+  startedWatch.handOver(runDirectory, stamp, testFile);
 
   const outlived = collector.runaways();
   if (outlived.length > 0) {

@@ -20,12 +20,14 @@ import fs = require('node:fs');
 import nodeModule = require('node:module');
 import path = require('node:path');
 import url = require('node:url');
-import type { StartedProgram } from './started-programs.js';
 
-/** One start: the files on its stack, nearest first, and the program, all absolute. */
-interface Start {
-  readonly stack: readonly string[];
-  readonly program: string | null;
+/** One start as the watch hands it over: the stack it was made from, as text, and the absolute path of the program. */
+interface SeenStart {
+  readonly stack: string;
+  readonly program: Program;
+}
+
+interface Start extends SeenStart {
   /** The processes it made that may still be running. */
   readonly children: Set<childProcess.ChildProcess>;
 }
@@ -95,7 +97,7 @@ function wrapStarts(): Open {
     ...SYNCHRONOUS.map((name) => wrapped(childProcess as unknown as Record<string, Starter>, name, (command, ...rest) => {
       const args = Array.isArray(rest[0]) ? rest[0] as readonly string[] : [];
       const options = (rest.find((one) => typeof one === 'object' && one !== null && !Array.isArray(one)) ?? {}) as Options;
-      return [String(command), args, name === 'execSync' ? { ...options, shell: options.shell ?? true } : options];
+      return [String(command), args, name === 'execSync' ? { ...options, shell: options.shell || true } : options];
     })),
   ];
   nodeModule.syncBuiltinESMExports();
@@ -113,58 +115,45 @@ function wrapStarts(): Open {
 function note(from: Starter, owner: unknown, read: () => [string, readonly string[], Options]): void {
   const open = host[OPEN];
   if (open === undefined) return;
-  let programs: (string | null)[];
+  let program: Program | undefined;
   try {
     const [file, args, { cwd, env = process.env, shell }] = read();
     const command = {
       cwd: cwd instanceof URL ? url.fileURLToPath(cwd) : cwd ?? process.cwd(),
       path: env['PATH'] ?? env['Path'] ?? process.env['PATH'] ?? '',
     };
-    programs = shell
-      ? linePrograms([file, ...args].join(' '), command)
-      : nodePrograms({ ...command, file, args });
+    program = shell
+      ? lineProgram([file, ...args].join(' '), command)
+      : nodeProgram({ ...command, file, args });
   } catch {
     // A command nothing could be read from is Node's to refuse. Until then it may be one that starts Node.
-    programs = [null];
+    program = null;
   }
-  if (programs.length === 0) return;
-  const stack = filesUnder(from);
+  if (program === undefined) return;
+  const stack = stackUnder(from);
+  const key = JSON.stringify([stack, program]);
   for (const { starts, late } of open.watches.values()) {
-    for (const program of programs) {
-      const key = JSON.stringify([stack, program]);
-      const start = starts.get(key) ?? { stack, program, children: new Set() };
-      if (owner instanceof childProcess.ChildProcess) start.children.add(owner);
-      starts.set(key, start);
-    }
+    const start = starts.get(key) ?? { stack, program, children: new Set() };
+    if (owner instanceof childProcess.ChildProcess) start.children.add(owner);
+    starts.set(key, start);
     late?.();
   }
 }
 
 /**
- * What was started since the last answer, as one test file made it: the file is
- * the caller where the stack holds no module of `root`. None where nobody watched.
+ * What was started since the last answer. None where nobody watched.
  *
  * A process still running is answered again next time: a worker's next spec may
  * be the one that asks it something.
  */
-function drain(watcher: Watcher, root: string): ((testFile: string) => StartedProgram[]) | undefined {
-  const starts = host[OPEN]?.watches.get(watcher)?.starts;
-  if (starts === undefined) return undefined;
+function drain(watcher: Watcher): readonly SeenStart[] {
+  const starts = host[OPEN]?.watches.get(watcher)?.starts ?? new Map<string, Start>();
   const seen = [...starts.values()];
   for (const [key, { children }] of starts) {
     for (const child of children) if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) children.delete(child);
     if (children.size === 0) starts.delete(key);
   }
-  return (testFile) => seen.map((start) => namedIn(realPath(root), start, testFile));
-}
-
-/** A start as a record names it: see `StartedProgram`. */
-function namedIn(root: string, { stack, program }: Start, testFile: string): StartedProgram {
-  const caller = stack.flatMap((file) => inside(root, file) ?? []).find((file) => !file.split('/').includes('node_modules'));
-  return {
-    caller: caller ?? inside(root, realPath(testFile)) ?? testFile,
-    program: program === null ? null : namedFrom(root, program),
-  };
+  return seen;
 }
 
 type Starter = (this: unknown, ...given: unknown[]) => unknown;
@@ -192,17 +181,8 @@ function wrapped<Name extends string>(
   };
 }
 
-/** The files on the stack under `from`, nearest first. */
-function filesUnder(from: Starter): string[] {
-  const files = stackUnder(from).split('\n').flatMap((line) => {
-    const file = /(?:\(|at )(?:async )?((?:file:\/\/|\/|[A-Za-z]:[\\/]).*?)(?:\?[^:]*)?:\d+:\d+\)?\s*$/.exec(line)?.[1];
-    return file === undefined ? [] : [realPath(file.startsWith('file:') ? url.fileURLToPath(file) : file)];
-  });
-  return [...new Set(files)];
-}
-
 /**
- * The stack as text, which is what a runner maps back to the source it built
+ * The stack under `from` as text, which is what a runner maps back to the source it built
  * from. A test's own `prepareStackTrace` may throw or answer something else;
  * the stack is then read without it.
  */
@@ -232,19 +212,6 @@ function stackUnder(from: Starter): string {
   }
 }
 
-function namedFrom(root: string, file: string): string | null {
-  const spelled = file.split(path.sep).join('/');
-  const installed = spelled.lastIndexOf('/node_modules/');
-  return installed === -1 ? inside(root, file) ?? null : spelled.slice(installed + 1);
-}
-
-function inside(root: string, file: string): string | undefined {
-  const named = path.relative(root, file);
-  return named === '' || named === '..' || named.startsWith(`..${path.sep}`) || path.isAbsolute(named)
-    ? undefined
-    : named.split(path.sep).join('/');
-}
-
 /** Where a run's starts are written: beside its run directory, every file of which is read as a journal. */
 function startedDirectory(runDirectory: string): string {
   return `${runDirectory}-started`;
@@ -255,13 +222,13 @@ function startedDirectory(runDirectory: string): string {
  * one with none. What it starts after this is added as it happens, until the
  * run's next file is watched or the run was read and its directory removed.
  */
-function handOver(runDirectory: string, stamp: string, root: string, testFile: string): void {
+function handOver(runDirectory: string, stamp: string, testFile: string): void {
   const watch = host[OPEN]?.watches.get(runDirectory);
   if (watch === undefined) return;
   const directory = startedDirectory(runDirectory);
   const written = `${directory}/${stamp}.json`;
   const write = (): void => {
-    const seen = [...watch.starts.values()].map((start) => namedIn(realPath(root), start, testFile));
+    const seen = [...watch.starts.values()].map(({ stack, program }) => ({ stack, program }));
     writeFileSync(written, JSON.stringify({ file: testFile, started: seen }));
   };
   mkdirSync(directory, { recursive: true });
@@ -270,17 +237,6 @@ function handOver(runDirectory: string, stamp: string, root: string, testFile: s
     if (existsSync(written)) write();
     else end(runDirectory);
   };
-}
-
-/** Every start a run wrote, by test file; two projects that ran one file add up. */
-function readStarted(runDirectory: string): ReadonlyMap<string, readonly StartedProgram[]> {
-  const directory = startedDirectory(runDirectory);
-  const byFile = new Map<string, StartedProgram[]>();
-  for (const entry of existsSync(directory) ? fs.readdirSync(directory) : []) {
-    const { file, started: seen } = JSON.parse(fs.readFileSync(`${directory}/${entry}`, 'utf8')) as { file: string; started: StartedProgram[] };
-    byFile.set(file, [...byFile.get(file) ?? [], ...seen]);
-  }
-  return byFile;
 }
 
 // Taken once: a test that replaces one of these must neither answer the watch nor count its calls.
@@ -320,67 +276,52 @@ const NODE = /^node(?:js)?(?:\.exe)?$/i;
 /** How much of a file is read to tell what runs it: a package manager's shim says it within its first lines. */
 const HEAD_BYTES = 2048;
 
-/** What a shell runs itself, and starts nothing for. */
-const BUILT_IN = new Set([
-  ':', '[', '[[', 'cd', 'echo', 'exit', 'export', 'false', 'local', 'printf', 'pwd', 'read', 'return', 'set', 'shift', 'test', 'true', 'ulimit',
-  'umask', 'unset', 'wait', 'case', 'for', 'fi', 'done', 'esac', '}',
-]);
-
-/** What a shell line may put before a command: a variable, a keyword, or a command that runs the rest as it stands. */
-const BEFORE_A_COMMAND = /^(?:\w+=.*|exec|env|command|time|nohup|if|then|else|elif|while|until|do|!|\{)$/s;
-
-/**
- * Every Node program `command` starts, in the order it names them. None is said
- * only of a command known to start no Node; where that cannot be told, the
- * answer is one start of a program nobody named.
- */
-function nodePrograms(command: Command): Program[] {
+/** The Node program `command` starts, `undefined` where it starts none. A command that only names Node may run it. */
+function nodeProgram(command: Command): Program | undefined {
+  const { file: asked, args } = command;
   const file = found(command);
-  if (file === undefined) return NODE.test(path.basename(command.file)) ? [mainOf(command)] : [];
+  if (file === undefined) return NODE.test(path.basename(asked)) ? mainOf(command) : undefined;
   if (isShell(file)) {
-    const line = shellLine(command.args);
-    return line === undefined ? [null] : linePrograms(line, command);
+    const line = shellLine(args);
+    return line === undefined ? undefined : lineProgram(line, command);
   }
   const real = realPath(file);
-  if (NODE.test(path.basename(file)) || real === realPath(process.execPath)) return [mainOf(command)];
-  const script = scriptProgram(file, real, command);
-  if (script !== undefined) return [script];
-  // `timeout 5 node main.js`: a program that may run what its arguments name.
-  return command.args.some((arg) => nodePrograms({ ...command, file: arg, args: [] }).length > 0) ? [null] : [];
+  if (NODE.test(path.basename(file)) || real === realPath(process.execPath)) return mainOf(command);
+  return scriptProgram(file, real, command) ?? (args.flatMap(wordsOf).some((word) => NODE.test(path.basename(word))) ? null : undefined);
 }
 
-/** The program behind a file that is a script: `undefined` for one no shell and no Node runs. */
+/** The program behind a file that is a script: `undefined` for one Node does not run, a shell's own script among them. */
 function scriptProgram(file: string, real: string, command: Command): Program | undefined {
   const head = headOf(real);
   // A shim runs Node on a path from its own directory: `"$basedir/../tool/cli.js"`, or `"%dp0%\..\tool\cli.js"`.
   const shimmed = /(?:\$basedir|%~?dp0%?)[\\/]([^"\s]+\.[cm]?js)"/.exec(head)?.[1];
   if (shimmed !== undefined) return realPath(path.resolve(path.dirname(file), shimmed.replaceAll('\\', '/')));
-  const runner = /^#!\s*(?:\S*\/env\s+(?:-\S+\s+)*)?(\S+)/.exec(head)?.[1];
-  if (runner === undefined) return /\.(?:cmd|bat)$/i.test(file) ? null : undefined;
+  const runner = /^#!\s*(?:\S*\/env\s+(?:(?:-\S+|\w+=\S*)\s+)*)?(\S+)/.exec(head)?.[1];
+  if (runner === undefined || isShell(runner)) return undefined;
   if (NODE.test(path.basename(runner))) return real;
-  if (isShell(runner)) return null;
-  return nodePrograms({ ...command, file: runner, args: [] }).length > 0 ? real : undefined;
+  return nodeProgram({ ...command, file: runner, args: [] }) === undefined ? undefined : real;
 }
 
-/** What each command of a shell line starts, from the directory a `cd` before it moved to. */
-function linePrograms(line: string, command: Omit<Command, 'file' | 'args'>): Program[] {
-  let { cwd } = command;
-  const programs = shellCommands(line).flatMap(([file, ...args]): Program[] => {
-    if (file === undefined) return [];
-    // A directory only the shell knows is spelled as a variable is.
-    if (file === 'cd') cwd = args[0] === undefined || /^[-~]/.test(args[0]) ? '$' : path.resolve(cwd, args[0]);
-    if (BUILT_IN.has(file)) return [];
-    const named = { ...command, cwd, file, args };
-    if (found(named) === undefined && !NODE.test(path.basename(file))) return [null];
-    return nodePrograms(named).map((program) => (program === null || /[$`*?%[]/.test(program) ? null : program));
+/** The words of a text, wherever a shell or a script may end one. */
+function wordsOf(text: string): string[] {
+  return text.split(/[\s;&|()<>"'{}]+/).filter((word) => word !== '');
+}
+
+/**
+ * Whether a shell line may start Node: `null`, for it is never said which
+ * program, as only the shell can read its own line. It may where a word of it
+ * is a command that starts Node, or is one only the shell knows: a variable, or
+ * a path from a directory the line moves to.
+ */
+function lineProgram(line: string, command: Omit<Command, 'file' | 'args'>): null | undefined {
+  if (/[$`]/.test(line)) return null;
+  const words = [...new Set(wordsOf(line))];
+  const moves = words.includes('cd');
+  const may = words.some((file) => {
+    const named = { ...command, file, args: [] };
+    return nodeProgram(named) !== undefined || (moves && /^\.{0,2}[\\/]/.test(file) && found(named) === undefined);
   });
-  return substitutes(line) ? [...programs, null] : programs;
-}
-
-/** Whether a line runs a command inside a word: in backticks, or as `"$(…)"`. */
-function substitutes(line: string): boolean {
-  return [...line.matchAll(/'[^']*'|"((?:\\.|[^"\\])*)"|\\.|(`)/gs)].some(([, quoted = '', tick]) =>
-    tick !== undefined || /`|\$\(/.test(quoted.replace(/\\./gs, '')));
+  return may ? null : undefined;
 }
 
 /** The program among Node's own arguments: the first that is neither an option nor may be an option's value. */
@@ -397,9 +338,13 @@ function mainOf({ args, cwd }: Command): Program {
   return null;
 }
 
-/** The file Node opens for `asked`, which may leave the extension out; `asked` itself where there is none. */
-function asRun(asked: string): string {
-  return realPath(['', '.js', '.json', '/index.js'].map((end) => asked + end).find(isFile) ?? asked);
+/**
+ * The file Node opens for `asked`, which may leave the extension out; `asked` itself where there is none.
+ * What a directory runs is its manifest's to say, and is not named.
+ */
+function asRun(asked: string): Program {
+  const file = ['', '.js', '.json'].map((end) => asked + end).find(isFile);
+  return file === undefined && isFile(`${asked}/package.json`) ? null : realPath(file ?? (isFile(`${asked}/index.js`) ? `${asked}/index.js` : asked));
 }
 
 /** The file a command's name means, looked up as the system does. */
@@ -418,22 +363,6 @@ function shellLine(args: readonly string[]): string | undefined {
   const at = args.findIndex((arg) => /^(?:-[a-z]*c|\/c)$/i.test(arg));
   const line = at === -1 ? undefined : args[at + 1];
   return line === undefined || args[at] !== '/c' ? line : line.replace(/^"([\s\S]*)"$/, '$1');
-}
-
-/** The simple commands of a shell line, each as its words without what {@link BEFORE_A_COMMAND} names. */
-function shellCommands(line: string): string[][] {
-  const commands: string[][] = [[]];
-  // A redirection with the file it names, a separator, or a word.
-  for (const [text, redirected, separator] of line.matchAll(
-    /((?:&|\d+)?[<>]+&?\s*(?:"(?:\\.|[^"])*"|'[^']*'|\\.|[^\s;&|()<>"'\\])*)|([;&|\n()]+)|(?:"(?:\\.|[^"])*"|'[^']*'|\\.|[^\s;&|()<>"'\\])+/gs,
-  )) {
-    if (separator !== undefined) commands.push([]);
-    else if (redirected === undefined) commands.at(-1)!.push(text.replace(/"((?:\\.|[^"])*)"|'([^']*)'|\\(.)/gs, (_all, double, single, escaped) => double ?? single ?? escaped));
-  }
-  return commands.map((words) => {
-    const named = words.findIndex((word) => !BEFORE_A_COMMAND.test(word));
-    return named === -1 ? [] : words.slice(named);
-  });
 }
 
 function isExecutable(file: string): boolean {
@@ -473,4 +402,4 @@ function headOf(file: string): string {
   }
 }
 
-export = { nodePrograms, linePrograms, install, drain, handOver, readStarted, startedDirectory };
+export = { nodeProgram, install, drain, handOver, startedDirectory };

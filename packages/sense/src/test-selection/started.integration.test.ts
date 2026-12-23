@@ -56,7 +56,9 @@ const SHARED = {
   'test/unnamed.case.js': from('test/unnamed.case.js', null, 'node_modules/typescript/bin/tsc'),
   'test/ways.case.js': from(
     'test/ways.case.js',
-    ...['exec-file-sync', 'exec-file', 'exec-sync', 'exec', 'fork', 'promisified', 'spawn-sync', 'spawn']
+    // The two that go through a shell.
+    null,
+    ...['exec-file-sync', 'exec-file', 'fork', 'promisified', 'spawn-sync', 'spawn']
       .map((name) => at(`programs/${name}.mjs`)),
   ),
 };

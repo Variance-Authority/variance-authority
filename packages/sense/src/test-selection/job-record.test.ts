@@ -80,6 +80,16 @@ describe('landing a job', () => {
     expect(await readCommitRuns(testCoverageFile(root, { suite: 'site-job' }))).toMatchObject({ commit: 'c2', over: 'c1', runs: 2 });
   });
 
+  it('says nobody watched the job once a step of it ran unrecorded, until it runs at another commit', async () => {
+    await landJob(step({}));
+    await landJob(step({ trace: undefined, complete: false }));
+    expect(await row()).not.toHaveProperty('startedPrograms');
+    await landJob(step({}));
+    expect(await row()).not.toHaveProperty('startedPrograms');
+    await landJob(step({ commit: 'c2' }));
+    expect(await row()).toMatchObject({ startedPrograms: [] });
+  });
+
   it('judges a run at another commit afresh, and keeps what the job read before', async () => {
     await landJob(step({ trace: trace({ reads: [join(root, 'a.txt')] }), complete: false }));
     await landJob(step({ commit: 'c2', trace: trace({ reads: [join(root, 'b.txt')] }) }));

@@ -25,9 +25,4 @@ describe('a joined subject says which programs its test file started', () => {
     expect(joinObservations([[subject({ startedPrograms: [] })]])[0]?.startedPrograms).toEqual([]);
     expect(joinObservations([[subject({})]])[0]).not.toHaveProperty('startedPrograms');
   });
-
-  it('cannot say once one of its processes could not be watched', () => {
-    const [joined] = joinObservations([[subject({ startedPrograms: [CLI] })], [subject({ startedPrograms: 'unwatchable' })]]);
-    expect(joined?.startedPrograms).toBe('unwatchable');
-  });
 });

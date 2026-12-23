@@ -29,9 +29,8 @@ export interface StartedProgram {
  */
 export type StartedPrograms = readonly StartedProgram[] | 'unwatchable';
 
-/** What two parts of one run saw one file start: each start once, and `unwatchable` where either was. */
-export function startedTogether(left: StartedPrograms, right: StartedPrograms): StartedPrograms {
-  if (left === 'unwatchable' || right === 'unwatchable') return 'unwatchable';
+/** What two parts of one run saw one file start, each start once. */
+export function startedTogether(left: readonly StartedProgram[], right: readonly StartedProgram[]): readonly StartedProgram[] {
   return [...new Map([...left, ...right].map((start) => [JSON.stringify([start.caller, start.program]), start])).values()];
 }
 

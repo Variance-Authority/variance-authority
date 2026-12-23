@@ -570,11 +570,13 @@ package's file from its last `node_modules/`. A launcher npm puts in
 twice is one row.
 
 A start is kept with no program named where no file holds the code, as with
-`node -e`, and where the command does not say which program it runs: a shell
-script, a variable in a shell line (`node $FILE`), a Node option the recorder
-does not know followed by a word that may be its value, or a program given
-`node` among its arguments (`timeout 5 node main.js`). A command known to run no
-Node, such as `git status`, is not kept.
+`node -e`, and where the command does not say which program it runs. A shell
+line is one: it is kept when a word of it starts Node or holds a variable, and
+the program is not read out of it. So are a directory that holds a
+`package.json`, a Node option the recorder does not know followed by a word that
+may be its value, and a program given `node` among its arguments
+(`timeout 5 node main.js`). A command that names no Node, such as `git status`,
+is not kept, and neither is a shell script, whatever it runs.
 
 A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Vitest, Rstest, Jest, `node:test` and Playwright
@@ -586,7 +588,10 @@ added together.
 The watch sees the process the test file runs in, from when the recorder's setup
 loads there, through the file's last hook. It does not see a program started by
 a global setup or by Playwright's own configuration, from a worker thread, by the
-server a page calls, or by a program that is not Node and does not name it.
+server a page calls, by a native addon such as `node-pty`, or by a program of
+another kind whose arguments do not name Node. What several files of one worker
+share is started once and belongs to the file that ran first: a worker-scoped
+Playwright fixture, and a module under Vitest's `isolate: false`.
 
 **Start.** `tests.start` is when the runner started the file, in milliseconds
 since the epoch on the runner's own clock, the earliest of its attempts. Only
