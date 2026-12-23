@@ -384,11 +384,11 @@ Loading took longer than the cases in 243 test file(s): 154.2 s against 52.6 s.
 ```
 
 243 files spend longer loading than testing, yet loading is only 20% of the time
-summed over all the files. If everything loaded before the first case cost
-nothing, the other 80% would remain, so removing imports will not make a run of
-this whole package much faster. Cutting an import can still help when you run
-one of those 243 files on its own. A module a case loads itself, with an
-`import()` inside the test, counts as `cases`.
+summed over all the files. Removing imports can save at most that 20% of the
+sum. The files run side by side, so the wait for the whole run can change by a
+different share: time the run before and after. Cutting an import can still help
+when you run one of those 243 files on its own. A module a case loads itself,
+with an `import()` inside the test, counts as `cases`.
 
 What is left is the work the cases do.
 [A test's explanation](test-stories.md#explain-a-test-without-recording-a-story)
