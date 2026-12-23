@@ -1,5 +1,141 @@
 # @variance-authority/sense
 
+## 0.41.0
+
+### Minor Changes
+
+- dace02d: `variance story --amplifiers` marks a benchmark whose loop is in the test itself. A row that no instrumented function was seen calling, where each size of one test makes more calls and more visits each call, reads `driven by the runner`, and carries `driven` in JSON. It used to carry no mark.
+- 90988eb: When an edit changes a callback and writes another of the same name beside it,
+  the diff may not say which of the two is the old one. `covering --against`,
+  `covering --cases last`, `coverage --against` and `grow` no longer pick the
+  nearest. `covering` names the base region as one it cannot compare, instead of
+  calling it lost. `coverage` counts it apart from the regions added, removed or no
+  longer run, and the parts still add up. `grow` credits the older case to neither
+  callback and names the region that case ran.
+
+  `caseMotion` returns these regions as `unplaced`, `SuiteChange` counts them as
+  `unplaced`, and `GrowArea` lists them as `unsettled`. A `GrowRegion` that an
+  older case may have run names the suites in its own `unsettled`.
+- 42a3b33: The subpaths a workspace publishes, and the source behind each, are read from its manifests by one reader, in the native addon. `variance index` and `@variance-authority/package` each had their own, and where any package publishes a wildcard the index was built with the second. So one package's wildcard could make `ask symbol` say it cannot tell whether another package, one that inherits its `outDir`, publishes a name.
+
+  The checkout `openWorkspace` returns, from `@variance-authority/sense/checkout`, answers one new question: `offerings(fields)`, the subpaths each published package opens with the source file behind each. Its `holds(path)`, `text(path)` and `files(dir, pattern)` are gone: they served the reader that was removed. `readTexts`, from the same entry, reads a file's text.
+
+  `@variance-authority/package` no longer depends on `tinyglobby`.
+
+  `readOfferings` follows `extends` for `outDir` and `rootDir` when the base sits beside the package's tsconfig, as `variance index` already did, so a package that keeps them in `tsconfig.build.json` opens its source. Under an inherited `outDir`, a JavaScript entry with no source behind it or no `rootDir` to find it by, and a wildcard such as `./dist/*.js`, open nothing, where the built declarations opened before. When a base does not parse, the subpaths that depend on it are named under `unreadable`, or thrown without `tolerant`.
+
+  Both now answer the same in four places where `variance index` was wrong:
+
+  - an entry that opens with a slash starts at the package, not at the root of the file system, a wildcard included. `readOfferings` misspelled the subpaths of such a wildcard, and dropped a JavaScript target under `outDir`;
+  - an `outDir` above the package maps nothing back to source;
+  - an `outDir` written as an absolute path, or as one that leaves the package and returns, such as `../a/dist`, maps back to source. `readOfferings` did not map it either;
+  - `"extends": "./base"` reads `base.json` before a directory named `base`, as `tsc` does. The import walk reads `customConditions` by the same rule, so where both exist an import may resolve under another condition.
+
+  Where a mapped source is missing, the reason names the path without a leading `./`.
+
+  `readOfferings` also maps back through an absolute `rootDir`, reads a tsconfig that is empty, opens with a byte order mark or holds a `#` comment, and takes the last of a key written twice in `package.yaml`, where it threw. It declares a number written `010` there as the text `"010"`. The reason it gives for a file that does not parse is worded by the Rust parser.
+- 41ed6bd: An import from `@variance-authority/sense` loads only what answers its question. The two entries that exported nearly the whole package, `@variance-authority/sense` and `@variance-authority/sense/test-selection`, are gone, and each name they held is exported by the entry for the question it answers: `updateSourceIndex` by `sense/published`, `selectTestFiles` by `sense/selection`, `testCoverageFile` by `sense/record-location`. The Entrypoints table of the package's README lists every entry with its question.
+
+  To upgrade, change the path of each import from the two removed entries. Both exported a function named `recordedCases`, and they are two functions: the one from `@variance-authority/sense` is in `sense/orient`, the one from `sense/test-selection` in `sense/cases`. Two names are gone. `journeysApart(file, options)` is `journeyDivergences(await readTestCoverage(file), options)`, both from `sense/coverage`. `defaultInclude`, the rule for which files a run instruments when no `include` is given, is internal. No other function changed its name or its signature.
+
+  Two entries that stay also gave names away. `saidAcross`, `preconditionText` and the types `CasePrecondition` and `Said` moved from `sense/journal` to `sense/case-said`, and the types `InstrumentMode` and `ModuleId` to `sense/instrument`. `parseStackFrames` and `isVendorPath` moved from `@variance-authority/core/attribute` to `@variance-authority/core/format`, beside the type they return.
+- e7dd7e6: `variance covering --since <ref> --cases` finds the commits that changed each file in one read of the history, instead of searching every commit once per changed file. `@variance-authority/sense/checkout` exports that read as `commitsTouching`. `firstParentChanges`, `firstParentChangesBetween` and `recentFixes` now read the log through the native addon, and throw when it did not load.
+- 822178b: `covering --cases last`, `covering --against`, `review` and `coverage` no longer
+  call a region lost when the case that ran it was left out of a run of part of
+  its test file. The region is listed as not measured. A region whose
+  cases all ran again and stopped entering it is still lost, also when the rest of
+  the test file was left out.
+
+  A region is no longer called gained when it runs now and the base marks a case
+  that may have run it before. It is listed as not measured at the base, and
+  `coverage` counts it apart from the regions newly run.
+
+  `caseMotion` and `coverageChange` read which cases are not known to run a region
+  from the two indexes, where they are marked `overwritten`: a case marked
+  anywhere in a module has not run since the code of that module changed. The
+  `stands` option is gone. `SuiteChange` has a new count, `unknownBefore`.
+
+  A run now marks a case it left out in two situations where it kept no mark. When
+  an edit deleted the region the case ran, or wrote another one at its address,
+  the mark goes on the nearest region around it. When an edit moved no line and
+  the run did not load the edited file, the case is no longer named as covering
+  the edited region.
+- aae84d0: `variance proves` removes each entry of an array written inside a function, one
+  at a time, and names the entries no test noticed. A function that builds its
+  results from a table, such as a loop over field names, gets a row for each entry
+  where it had none. Vitest and Jest try these breaks, as they do the others, and
+  an ask of a function that contains a table repeats its tests once more for each
+  entry they reach. A `variance grow` step that read as held can become a gap when
+  `proves` is asked again and an entry survives. A table outside every function,
+  in a parameter's default, or handed to a call such as `import.meta.glob` gets no
+  row.
+
+  Where the Jest configuration names ts-jest as the transformer, the runs `proves`
+  starts turn its diagnostics off, so a break that changes a type a test file
+  infers is judged and no longer leaves every break of that file untried.
+- 9ad1502: `variance grow` names a member that no recorded value had. Where a function reads `request?.method || 'GET'`, or the same with `??`, and every value its cases handed for `request` is a primitive without `method`, other than `undefined` and `null`, the Values section lists `a value with .method` as not handed, with the line of the read. Before, the section said only that strings were handed.
+- 6c3e2b1: `variance grow` names the parts of a string test that no recorded value needed. Where a function tests a parameter against a list, a pattern, a prefix, a suffix or a substring the module spells out, the Values section replays the test on every value the stories noted, without each part in turn. A list member, an optional piece of a pattern or a `.toUpperCase()` that changes no answer is named, with a computed input that would tell it apart. A prefix test whose every yes came from one value is named too.
+
+  `@variance-authority/help/tools` exports `firstNames`, which spells the first names of a list and counts the rest.
+
+  A string the record keeps only the start of now counts where that start settles the comparison: a noted `'aaaa…'` is not `'json'`, so Values lists `'json'` as a value no test handed. Before, one such string silenced that guard.
+- 9cf8dab: Open a saved run at an Overview that links coverage gaps and test cost to their
+  evidence, and names the recorded suites its figures leave out. The Map has a Run
+  evidence view with coverage and test-cost treemaps, each directory drawn with
+  what is inside it. Tests groups the files, cases and timeline, and Record holds
+  the raw details.
+
+### Patch Changes
+
+- 5eb7d0b: When the source index cannot be updated to the checkout, it may lack the import a change arrives through. `variance select`, with or without `--execution`, then runs every test file when the record holds no measurement of a changed file and no test declares it, and names the file. Any other change selects what it did before, and so does `--local`.
+
+  `variance run --since` with `source.relations` on now brings the source index up to the checkout before it narrows. When it cannot, it observes every subject and says why. It used to read the index as last published, so a subject behind a newer import went unobserved.
+- 6708293: `covering`, `select`, `review`, `history`, `grow`, `story`, the coverage page, the import-rule check and the repeated-break run, among others, group what they read in time that grows with the group and not with its square. Each group was copied whole, or searched whole, for every item added to it. `append` in `@variance-authority/core/append` adds to a list in place, and `include` to a set.
+- 4a2cdb3: An `exports` subpath written as one path to built JavaScript, such as `"./cart": "./dist/cart.js"`, opens the TypeScript source it is compiled from, whether or not the package is built. The package's `tsconfig.json` names that source through `rootDir` and `outDir`. Before, such a subpath opened nothing: its names were missing from the package's published surface, and `variance ask symbol` did not list the entry that publishes a name.
+
+  A key of the object a CommonJS module hands out, such as `read` in `export = { read: held.read }`, is listed as a `const` at the line that writes it. Before, one such key in a published entry kept `variance index` from publishing any answer to `ask symbol`.
+- d9da7e8: `variance cargo` reports missing, ambiguous, and invalid suite declarations as configuration errors. It prints the suite diagnostic and exits with code 2.
+- ccf6097: `variance index` picks the word most package names start with in time that grows with the number of packages and not with its square. On 10,000 packages that each start with a different word, the count takes 0.4 ms where it took 79 ms.
+- 77f3e95: `variance covering --file` names the Record gap for lines added since the recording alongside the ranges it can place in the edited file.
+- 11de2c8: When a file appears at an entry a package prefers over the one its importers resolved to, `variance index` moves those importers to it, as an index built from nothing does. Before, a value import kept the old entry when `typescript.tsconfig` names a project, and an `import type` or a stylesheet's relative `@use` of a directory kept it always, so `variance reach` over an edit of the preferred file left its importers out until each was edited or the index was deleted.
+
+  The first `variance index` after this upgrade reads every file again, once.
+- cf432c4: An edit's lines are placed by one reading of its hunks, in the native addon. `review`, `covering`, `grow` and `variance unmerged` had a second one in JavaScript, which read every hunk again for every region. Pairing the regions of a changed file with its record, naming the regions a change lands in, and naming the changed lines no region holds now take time in proportion to the file and the edit; finding the lines two changes share reads fewer of them. Pairing 20,000 regions of one name took 4.6 s and takes 0.04 s.
+
+  A record holding a region that ends above its start is refused where it is read. No recorder writes one, and readers disagreed on which lines it held.
+- 185d527: A Jest run that takes a file in one of its projects (`--selectProjects`, `--findRelatedTests`) keeps what the other projects recorded of it, and records the file as incomplete, so it is selected on every change until one run has every project that takes it. Before, the run of one project replaced the whole file's record, and an edit only another project entered selected nothing. Projects without a `displayName` are still recorded as one. A Vitest or Rstest run of one project still replaces the file's record.
+- ba93a94: With `heads` set, a test that names only `page`, or opens its own context, now sends the journey to the service. Before, only a test that asked for `events` or `variance` did: a service driven by the others was reported as silent, or a spec was left out of the next run although the service lines it ran had changed. A page that a worker fixture opens carries a journey that names no test, so what it asks for keeps every spec the worker ran, whichever test was running. So does what a `beforeAll`, an `afterAll` or a worker fixture asks for, also when the fixture is set up or torn down during a test. A value that a worker fixture or a module looks up only when a test first asks for it counts for that test alone. A spec whose test or hook runs while a page another spec opened is still open is recorded as incomplete. The `request` fixture carries none: a spec that makes a call with it, in a test or a hook and to any address, is recorded as incomplete and runs every time, where it could be skipped before. When a worker fixture makes the call, so is every spec of that worker. A spec with a failed test is recorded as incomplete also when that test opened no page and another worker ran the rest of the spec. Work a service starts for a page and does not return is recorded while the worker runs, and not after it has ended, so a test that waits for work that a test in another file or another worker started can be skipped when that work's code changes. What `storageState()` and `cookies()` answer holds only the suite's own cookies, and a test that clears its cookies keeps its journey. A request to the service's host that leaves without the journey, as `credentials: 'omit'` sends it or a plain `fetch` from another port does, makes its spec incomplete, and so does one nobody can judge, such as a long poll still unanswered at the end, or a WebSocket to the service from a page that is, or shows a frame, of another host. So does an API call to the service that sets its own `Cookie` header, or whose context does. All of these hold for a spec that asks for `events` too. The run prints each spec recorded as incomplete for a lost journey, and why. A request to another host carries no journey and does not count. A spec that calls `storageState()` or `cookies()` on a context with a service worker is recorded as incomplete and runs every time. When the application drops them itself, at logout for example, the spec is recorded as incomplete. So is every spec of a worker whose own worker fixture opened a page or a `request` context before `varianceFixtures` were set up, since what it asks for is not recorded. A spec that opened a page in a worker where a service named in `heads` reported nothing, or that had no `baseURL`, is recorded as incomplete, also when another worker or project recorded it whole. A `baseURL` that does not start with `http://` or `https://` counts as none, and the run says so. A `baseURL` with a path no longer keeps the journey from a service outside that path. `createVariance` and `varianceJourney` take the journey off when they are done. `stitchJourneys` takes `ownerless`, the journeys no spec owns. `ExecutionRecorder.join` takes no page and returns the cookies for the caller to set. `@variance-authority/wire` exports `journeyCookies`, which builds both, and `cookieIn`, which reads one out of a `Cookie` header.
+- c7dd69f: A test that ran to its end in a partial run no longer keeps the lines it stopped entering. Before, `variance covering --line` went on naming it on those lines until its whole test file ran again.
+- b5e0e5c: When a checkout moves to a newer mainline record, a test file you ran only in
+  part keeps your rows for the tests you ran and takes the mainline's for the
+  others, with the mainline's date. A file that an earlier run of yours finished,
+  and that still counts, stays yours whole. The move used to drop the others, so
+  `covering` no longer named a test that the mainline had recorded and your run
+  had left out.
+- a9c4b71: A Playwright run that reaches only part of a spec file, under `--grep`,
+  `--last-failed`, `.only`, a line number, `--project` or `--max-failures`, or
+  because a worker process died, now records that spec incomplete. The tests it
+  did not reach keep the regions and time an earlier run recorded, and the next
+  selection runs the spec whole. Such a run used to record the spec as whole, so a
+  later edit that only a left-out test entered was skipped.
+
+  A spec that hands `createVariance()` a run descriptor with `tests: true`, as an
+  Rstest suite does, is now recorded incomplete too and runs every time. Each of
+  its sessions used to retire what the one before it recorded.
+- 6b1037a: `variance proves` judges a break only by a test that ran the broken region in the text of that break's own run. Runs of one command go at once, so a test could ask a server or read a build that another run made, and the kept verdict was about the wrong break. A break that none of its tests judged goes once more, alone. A pass that never entered the region reads `not judged`, no longer `not reached`: another server may have answered it. Where a server was up before the ask, each row says that nothing was judged and the next ask tries again. A test that stops with nothing broken while runs go at once is asked once more alone before it is left out.
+- e0ce9bd: `variance python` records a test file as run in part when `-k`, `-m`, `--deselect`, `--lf` or a node id left out one of its tests. The tests left out keep the rows an earlier run gave them, and `variance select` runs the file until a run takes it whole. Before, the file was recorded as finished, so `select` could leave it out for a change only those tests cover.
+- c05e569: Queue shard placement checks the planner's record
+
+  A shard stops before placing tests when it cannot read the record the planner used.
+  When both the planner and shard read no record, the shard places by file count.
+- 36327d1: Coverage publication completes with `RAYON_NUM_THREADS=1`, including runs that record stories.
+- 4b5a45d: A sharded run combines when every test of one shard was skipped before it started. That shard's record now holds a case index with no case in it, so `variance share` and `variance journeys` fold it with the shards that kept cases, and the combined record names its files in the run. It used to be refused as a shard that kept no cases. A shard whose tests ran and kept no cases is still refused.
+- c1a984e: Keep the evidence for `variance story --amplifiers` and `--growth` when a synchronous Node test fills its story tape or runs out of room for notes.
+- d5f2a2d: `VARIANCE_AUTHORITY_STORY_PAGE=off` turns a story's page watch off in a run recorded in Node, so a run that measures how cost grows keeps no `dom` or `page` lines. The watch reads the document a test changes, and under jsdom 26 those reads made a test's own inserts quadratic, which `--growth` read as hidden cost in the code.
+- 3da61bb: `variance story --amplifiers` uses recorded returns to keep recursive calls with the function that made them. It compares runs with repeated calls when they are available and leaves per-run figures absent when overlapping calls prevent measurement. Stories with recorded returns are larger and use a new format version. The reader still accepts earlier stories.
+- 26229b4: The "Values" section of `variance grow --function` no longer asks for `undefined` or `null` of a value the source never makes one: the result of `Object.keys`, a local that only ever holds an object literal. For `Object.getPrototypeOf(o)` it asks for `null` and not `undefined`. Before, it could ask for both of any value a guard tests. Where the file leaves it open, or a story noted the class, both are still asked for.
+- 6b1952e: `variance grow` lists an input no case gave a local once, at its first place in the section's order, instead of again at each guard that reads the local. Where a case handed `undefined` and every guard the section reads of the value sends `null` the same way, it no longer lists `null`, nor `undefined` where a case handed `null`.
+
 ## 0.40.2
 
 ### Patch Changes

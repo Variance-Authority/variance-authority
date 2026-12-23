@@ -1,5 +1,13 @@
 # @variance-authority/history
 
+## 0.41.0
+
+### Patch Changes
+
+- 5622426: Flakiness rates and recency use sweeps with a recorded outcome for the requested subject. Earlier runs with unknown scope can still contribute occurrence counts.
+
+  Upgrade the history service before recording scoped sweeps. For Tribunal on D1, apply migration `0023_sweep-examination-scope.sql` before deploying the Worker. Older services can acknowledge writes without preserving the scope.
+
 ## 0.40.2
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

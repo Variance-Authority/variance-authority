@@ -1,5 +1,11 @@
 # @variance-authority/isolator
 
+## 0.41.0
+
+### Patch Changes
+
+- 20081c4: Under Vitest, the plugin leaves the file `test.runner` names as it is, along with the test files and the setup files. A suite that uses `isolator()` and `withTestSelection` with `isolate: false` now runs and is recorded. Before, the plugin rewrote the runner `withTestSelection` generates, and the run ended with `no tests`.
+
 ## 0.40.2
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
