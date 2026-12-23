@@ -12,6 +12,7 @@ import { foldRun } from './selection-fold.js';
 import { newRun } from './selection-run.js';
 import journalFormat from './journal-format.cjs';
 import { enteredCounters } from './journey-parts.js';
+import { writeUnwatchable } from './started-run.js';
 
 interface ModuleRegions {
   readonly id: string;
@@ -46,6 +47,8 @@ export function writeJournals(
   writeFileSync(`${selection.runDirectory}/${stamp}.va`, journalFormat.encodeJournal(testFile, enteredCounters(union)));
   mkdirSync(selection.caseDirectory, { recursive: true });
   writeFileSync(`${selection.caseDirectory}/${stamp}.vac`, journalFormat.packFrames(frames));
+  // The tests ran in a process that is not Node's.
+  writeUnwatchable(selection.runDirectory, stamp, testFile);
 }
 
 /**
@@ -56,6 +59,6 @@ export function writeJournals(
 export function openRun(root: string, run: { cwd: string; suite?: string | undefined; coverageFile?: string | undefined }, unreached: string) {
   const coverageFile = recordFileFor(root, run.cwd, { suite: run.suite, coverageFile: run.coverageFile });
   const selection = newRun(coverageFile, root, 'presence');
-  const fold = foldRun(selection, { coverageFile, shims: [], derive: true, unwatchable: true, unreached });
+  const fold = foldRun(selection, { coverageFile, shims: [], derive: true, unreached });
   return { selection, fold, coverageFile };
 }

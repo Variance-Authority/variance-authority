@@ -1,5 +1,5 @@
 // compass: variance-authority.reach.crossings
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { physical } from '../physical.js';
 import { repositoryFrame } from './attempts-record.js';
 import type { CoverageTest } from './coverage.js';
@@ -11,6 +11,13 @@ import startedWatch from './started-watch.cjs';
 /** A start as the watch hands it over. */
 type SeenStart = ReturnType<typeof startedWatch.drain>[number];
 
+/** Say of a test file, where a watched one's starts are written, that its runner's process cannot be watched. */
+export function writeUnwatchable(runDirectory: string, stamp: string, testFile: string): void {
+  const directory = startedWatch.startedDirectory(runDirectory);
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(`${directory}/${stamp}.json`, JSON.stringify({ file: testFile, started: 'unwatchable' }));
+}
+
 /**
  * What a run's test files started, by repository path, from what their workers wrote.
  *
@@ -18,17 +25,22 @@ type SeenStart = ReturnType<typeof startedWatch.drain>[number];
  * another project ran the same file in a worker. What a server command of the
  * page's starts belongs to the runner's own process, and is not seen.
  */
-export function startedByPath(runDirectory: string, root: string, pages: readonly string[] = []): ReadonlyMap<string, readonly StartedProgram[]> {
-  const byPath = new Map<string, readonly StartedProgram[]>(pages.map((file) => [file, []]));
+export function startedByPath(runDirectory: string, root: string, pages: readonly string[] = []): ReadonlyMap<string, StartedPrograms> {
+  const byPath = new Map<string, StartedPrograms>(pages.map((file) => [file, []]));
   const named = startNames(root);
   const directory = startedWatch.startedDirectory(runDirectory);
-  const watched = new Set<string>();
+  const watched = new Map<string, readonly StartedProgram[]>();
   for (const entry of existsSync(directory) ? readdirSync(directory) : []) {
-    const { file, started } = JSON.parse(readFileSync(`${directory}/${entry}`, 'utf8')) as { file: string; started: SeenStart[] };
+    const { file, started } = JSON.parse(readFileSync(`${directory}/${entry}`, 'utf8')) as { file: string; started: SeenStart[] | 'unwatchable' };
     const test = projectPath(root, file);
+    if (started === 'unwatchable') {
+      byPath.set(test, started);
+      continue;
+    }
     // Two projects that ran one file add up.
-    byPath.set(test, [...(watched.has(test) ? byPath.get(test) ?? [] : []), ...started.map((start) => named(start, file))]);
-    watched.add(test);
+    const seen = [...watched.get(test) ?? [], ...started.map((start) => named(start, file))];
+    watched.set(test, seen);
+    byPath.set(test, seen);
   }
   return byPath;
 }
@@ -47,10 +59,10 @@ function startNames(root: string): (start: SeenStart, testFile: string) => Start
   });
 }
 
-/** Each test with what it started, or with one answer for all; one nobody watched stays without. */
-export function withStarted(tests: readonly CoverageTest[], started: ReadonlyMap<string, readonly StartedProgram[]> | 'unwatchable'): CoverageTest[] {
+/** Each test with what it started; one nobody watched stays without. */
+export function withStarted(tests: readonly CoverageTest[], started: ReadonlyMap<string, StartedPrograms>): CoverageTest[] {
   return tests.map((test) => {
-    const startedPrograms: StartedPrograms | undefined = started === 'unwatchable' ? started : started.get(test.file);
+    const startedPrograms = started.get(test.file);
     return startedPrograms === undefined ? test : { ...test, startedPrograms };
   });
 }

@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { writeJournals } from './case-journals.js';
 import journalFormat from './journal-format.cjs';
+import { startedByPath } from './started-run.js';
 
 const temporary: string[] = [];
 afterEach(() => {
@@ -21,5 +22,14 @@ describe('landing a test file\'s cases as journals', () => {
     const [file] = readdirSync(selection.runDirectory);
     const journal = journalFormat.decodeJournal(readFileSync(join(selection.runDirectory, file!)));
     expect(journal.modules.find((module) => module.id === 'wide.py')?.hits).toEqual([...ordinals]);
+  });
+
+  // Its tests run in no Node process, so "started none" would be a guess.
+  it('says of the file that the Node programs it starts cannot be seen', () => {
+    const root = mkdtempSync(join(tmpdir(), 'variance-case-journals-'));
+    temporary.push(root);
+    const selection = { runDirectory: join(root, 'run'), caseDirectory: join(root, 'cases') };
+    writeJournals(selection, join(root, 'starts.test.py'), [{ name: 'starts' }], [[]]);
+    expect([...startedByPath(selection.runDirectory, root)]).toEqual([['starts.test.py', 'unwatchable']]);
   });
 });
