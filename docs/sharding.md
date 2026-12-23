@@ -268,9 +268,11 @@ the share, as above, and places only the files the change selects.
   file it cannot read stops, naming the file. Give every shard the record the
   plan read as well, with `carry hand` and `carry receive`: a shard that finds
   no record where the plan read one, or one where the plan read none, stops
-  before any test, since it would split the files differently. Each shard also starts its files
-  by the distances in that reading, so it builds no index and reads no git to
-  order them. When shards of a pull request run several passes, count with
+  before any test, since it would split the files differently. A shard that runs
+  several passes needs `carry receive` even when nothing is recorded yet:
+  without it, a later pass finds the record the first one wrote, which the plan
+  did not read, and stops. Each shard also starts its files by the distances in
+  that reading, so it builds no index and reads no git to order them. When shards of a pull request run several passes, count with
   `--at-distance 0-` so the reading carries every hop.
 
 In a [merge queue](selecting.md#a-pull-request-in-the-merge-queue), a shard
