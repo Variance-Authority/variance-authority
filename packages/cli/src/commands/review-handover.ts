@@ -93,9 +93,12 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
   lines.push(...shown.map((pointer) => pointerLine(pointer, tagged, mixed)));
   if (rest.length > 0) lines.push(...(shown.length === 0 ? [] : ['']), remainder(rest, shown.length > 0, mixed));
   if (unread.length > 0) lines.push(...(pointers.length === 0 ? [] : ['']), unreadLine(unread));
+  // A suite that ran a file as the tree has it answers for it, whatever another suite's older record cannot place.
+  const ran = new Set(read.flatMap(({ review: answer }) => answer.files.flatMap((file) => file.ran === true ? [file.file] : [])));
   for (const section of sections) {
     if ('review' in section) {
-      for (const note of [section.review.probes, section.review.notUpdated, unplacedNote(section.review), section.review.runsUnread]) {
+      const lost = (section.review.unplaced ?? []).filter(({ file }) => !ran.has(file));
+      for (const note of [section.review.probes, section.review.notUpdated, unplacedNote({ unplaced: lost }), section.review.runsUnread]) {
         if (note !== undefined) lines.push('', `${section.suite === undefined ? 'The record' : `\`${section.suite}\``}: ${note}`);
       }
     }

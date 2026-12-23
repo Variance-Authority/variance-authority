@@ -19,7 +19,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { coveringChange, distancesToSources, type CoveringRegion } from '@variance-authority/sense/covering';
-import { coveringTestsInFile, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
+import { coveringTestsInFile, type ExecutionIndex, type ExecutionModule, type SourceTestRange } from '@variance-authority/sense/execution';
 import { placeCases } from '@variance-authority/sense/cases';
 import { hunksByFile, hunksOf, placedModule, placeRegions, type LineRange, type Placement } from '@variance-authority/sense/change';
 import { caseHeard } from '@variance-authority/sense/case-said';
@@ -276,16 +276,30 @@ async function placedIn(texts: ReadonlyMap<string, string>, record: string, read
     const placement = drifted.get(module.file);
     if (placement === undefined) return module;
     const placed = placeRegions(module, placement);
-    const lost = lostFunctions(placed, placement, now.get(module.file) ?? []);
-    if (lost.length > 0) {
-      unplaced.set(module.file, `an edit touched ${namedList(lost)}, and which lines are ${lost.length === 1 ? 'its' : 'their'} own now is not known, so ${lost.length === 1 ? 'it is' : 'they are'} not named`);
-    }
+    const notes = [editedNote(lostFunctions(placed, placement, now.get(module.file) ?? [])), goneNote(module, placed)].filter((note) => note !== undefined);
+    if (notes.length > 0 && !unplaced.has(module.file)) unplaced.set(module.file, notes.join('; '));
     return placedModule(module, placed);
   });
   return { cases, index: { ...cases, modules }, leftOut, unplaced };
 }
 
 const NONE_NAMED = 'so none of the regions recorded there is named';
+
+function editedNote(lost: readonly string[]): string | undefined {
+  if (lost.length === 0) return undefined;
+  const one = lost.length === 1;
+  return `an edit touched ${namedList(lost)}, and which lines are ${one ? 'its' : 'their'} own now is not known, so ${one ? 'it is' : 'they are'} not named`;
+}
+
+/**
+ * What is said of the recorded functions the tree has no place for. Whether
+ * each was deleted, renamed or moved is not known, so neither is whether an
+ * edit touched it.
+ */
+function goneNote(module: ExecutionModule, placed: ReturnType<typeof placeRegions>): string | undefined {
+  const gone = [...new Set(module.blocks.flatMap((block) => block.kind === 'function' && block.source && !placed.has(block) ? [block.name] : []))];
+  return gone.length === 0 ? undefined : `the record holds ${namedList(gone)}, which can no longer be found where it saw ${gone.length === 1 ? 'it' : 'them'}`;
+}
 
 /**
  * The recorded functions the change wrote in whose own lines the tree does not

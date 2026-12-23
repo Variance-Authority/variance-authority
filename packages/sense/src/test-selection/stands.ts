@@ -50,6 +50,7 @@ import type { ExecutionNarrowing, SelectionReason } from './narrowing.js';
 import { changeInRecord, hunksByFile } from './placed.js';
 import { changedLines } from './diff-lines.js';
 import { native } from '../addon.js';
+import { DIFF_UNDECORATED, GIT_PLAIN } from '../git-plain.js';
 
 /** One git invocation, answering its stdout and throwing when git fails. */
 export type Git = (...args: string[]) => string;
@@ -367,10 +368,7 @@ export const wholeEntry = (file: string): string => `diff --git a/${file} b/${fi
  * the old side, so the hunks are numbered in the lines the rows hold.
  */
 export const standDiff = (git: Git, commit: string, stand: string): string =>
-  git(
-    '-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false',
-    'diff', '--no-color', '--no-ext-diff', '--no-renames', commit, stand,
-  );
+  git(...GIT_PLAIN, 'diff', ...DIFF_UNDECORATED, '--no-renames', commit, stand);
 
 /**
  * The change from a stand to the tree, in the lines the rows are numbered in:

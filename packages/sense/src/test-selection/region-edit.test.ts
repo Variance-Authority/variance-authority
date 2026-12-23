@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gitReads } from './__fixtures__/git-reads.js';
 import { editsBetween, NO_EDIT, regionTouched } from './region-edit.js';
 import { NO_LINE } from './written-lines.js';
@@ -117,6 +117,31 @@ describe('editsBetween', () => {
       edits('a.ts', 'git:two', 'git:three');
       expect(looked).toEqual(['git:one', 'git:two', 'git:three']);
     });
+  });
+});
+
+describe("an edit under the operator's own diff settings", () => {
+  const f = (name: string, by: number): string => `function ${name}(v) {\n  return v * ${by};\n}\n`;
+  const held = new Map([['git:one', f('a', 1) + f('b', 2) + f('c', 3)], ['git:two', f('a', 10) + f('b', 2) + f('c', 30)]]);
+  const touched = (): boolean[] => {
+    const edit = editsBetween('/nowhere', undefined, [], { inHand: (_, name) => held.get(name) })('a.ts', 'git:one', 'git:two')!;
+    return [1, 4, 7].map((startLine) => regionTouched({ kind: 'function', startLine, endLine: startLine + 2 }, [edit]));
+  };
+  const under = (key: string, value: string): void => {
+    for (const [name, said] of Object.entries({ GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: key, GIT_CONFIG_VALUE_0: value })) vi.stubEnv(name, said);
+  };
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it('leaves a function between two edits untouched when git is set to print nearby hunks as one', () => {
+    under('diff.interHunkContext', '20');
+
+    expect(touched()).toEqual([true, false, true]);
+  });
+
+  it('is still an edit when git is set to print paths with no prefix', () => {
+    under('diff.noprefix', 'true');
+
+    expect(touched()).toEqual([true, false, true]);
   });
 });
 

@@ -10,6 +10,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DIFF_LINES, GIT_PLAIN } from '../git-plain.js';
 import { changedLines, type LineRange } from './diff-lines.js';
 import { applied, hunksOf, type Hunk } from './patch.js';
 
@@ -38,7 +39,7 @@ export function diffTextPairs(pairs: readonly (readonly [before: string, after: 
     try {
       output = execFileSync(
         'git',
-        ['diff', '--no-index', '--no-color', '--no-ext-diff', '--no-renames', '-U0', 'before', 'after'],
+        [...GIT_PLAIN, 'diff', '--no-index', ...DIFF_LINES, 'before', 'after'],
         { cwd: directory, encoding: 'utf8', maxBuffer: Infinity },
       );
     } catch (error) {

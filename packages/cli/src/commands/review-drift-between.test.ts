@@ -49,6 +49,13 @@ describe('the commits between a mainline record and the merge base', () => {
     expect(moved).not.toMatch(/\bms\b/);
   });
 
+  it('name it as well when git is set to print no `a/` and `b/`', async () => {
+    const { repo, a, b } = mainline(lock('4.17.22', '2.1.0'));
+    execFileSync('git', ['-C', repo, 'config', 'diff.noprefix', 'true']);
+
+    expect(await movedBetweenOf(repo, undefined, RELATIONS, NONE, a, b, [], ['yarn.lock'])).toMatch(/lodash/);
+  });
+
   it('move nothing when only the change touched the install', async () => {
     const { repo, a } = mainline(lock('4.17.21', '2.1.3'));
 

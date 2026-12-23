@@ -171,11 +171,49 @@ describe('a review of a change its record was cut before', () => {
     expect(formatHandover([{ review: answer }])).toContain('an edit touched `round`');
   });
 
+  it('says, in every format, which recorded functions are no longer found, and claims no edit of them', async () => {
+    const at = AFTER.indexOf('export function round');
+    const [discount, round] = [AFTER.slice(0, at).trimEnd(), AFTER.slice(at).trimEnd()];
+    const trees = {
+      renamedAndEdited: AFTER.replace('function round(', 'function roundUp(').replace('Math.round', 'Math.floor'),
+      movedAndEdited: `${round}\n\n${discount.replace('0.8', '0.7')}\n`,
+      replaced: `${discount}\n\nexport const CAP = 3;\n`,
+      deleted: `${discount}\n`,
+      movedAlone: `${round}\n\n${discount}\n`,
+    };
+    for (const [change, tree] of Object.entries(trees)) {
+      const { answer } = await editedSince(tree);
+      const name = change.startsWith('moved') ? 'applyDiscount' : 'round';
+      expect({ change, regions: regions(answer) }).toEqual({ change, regions: [] });
+      for (const text of [formatReview(answer, 'text'), formatReview(answer, 'markdown'), formatHandover([{ review: answer }])]) {
+        expect(text, change).toContain(`\`src/total.ts\`: the record holds \`${name}\`, which can no longer be found where it saw it`);
+        expect(text, change).not.toContain('an edit touched');
+      }
+      expect(formatHandover([{ review: answer }]), change).not.toMatch(/: no changed function</);
+    }
+  });
+
+  it('hands over a function one suite cannot place by the suite that ran the change, and says nothing more', async () => {
+    const tree = AFTER.replace('Math.round(price)', 'Math.floor(price');
+    const { root, answer } = await editedSince(tree, AFTER, AFTER_LINES, 'web');
+    const of = async (suite: string) => ({
+      suite,
+      review: await review(parseReviewArgs(readFlags(['--since', answer.from, '--suite', suite, '--root', root], 'review', flagsFor('review'), synopsisFor('review')))),
+    });
+    const [unit, web] = [await of('unit'), await of('web')];
+
+    expect(formatHandover([unit])).toContain('an edit touched `round`');
+    const both = formatHandover([unit, web]);
+    expect(both).toContain('1 changed function');
+    expect(both).not.toContain('an edit touched `round`');
+  });
+
   it('leaves unsaid a function only the base had edited', async () => {
     const base = AFTER.replace('Math.round', 'Math.floor');
     const { answer } = await editedSince(base.replace('price * 0.8', 'price * (0.8'), AFTER, AFTER_LINES, undefined, base);
 
     expect(formatReview(answer, 'text')).toContain('an edit touched `applyDiscount`,');
+    expect(formatReview(answer, 'text')).not.toContain('`round`');
   });
 
   it('says nothing more when it names every function the change edited', async () => {

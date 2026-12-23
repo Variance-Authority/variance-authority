@@ -293,7 +293,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   }
   const base = await diffPoint(ref, [], root);
   const point = base === undefined ? undefined : askedOnce(base);
-  const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, unified: 0, apart: true });
+  const forward = point === undefined ? undefined : await diffSince(ref, [], point.base, { cwd: root, unified: 0 });
   if (point === undefined || forward === undefined) {
     const whose = mainline === undefined ? '' : `, where mainline ${mainline.mainline} published its record of "${mainline.suite}",`;
     throw new OperatorError(
