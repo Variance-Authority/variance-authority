@@ -43,6 +43,7 @@ mod case_visits;
 pub mod cli;
 mod covering_answer;
 mod checkout_layers;
+mod commit_changes;
 mod commit_text;
 mod compact;
 #[cfg(any(target_os = "macos", target_os = "linux"))]

@@ -3637,6 +3637,7 @@
         "WorkspacePackage": "interface",
         "changedAndNew": "function",
         "changedFiles": "function",
+        "commitsTouching": "function",
         "firstParentChanges": "function",
         "firstParentChangesBetween": "function",
         "gitRead": "function",
