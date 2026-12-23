@@ -9,7 +9,7 @@ export const VIEW_SINCE_DEFAULT = 14 * DAY;
 
 export interface ParsedView {
   readonly command: 'view' | 'view live';
-  /** `--suite`: the declared suite whose recording is read. Absent: the first that holds one. */
+  /** `--suite`: the one declared suite the page reports. Absent: every suite that holds a recording. */
   readonly suite?: string;
   /** `--from`: the source file or directory the Map follows imports from. */
   readonly from?: string;

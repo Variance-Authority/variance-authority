@@ -9,11 +9,12 @@ import { withoutTests, type CountedSuite } from '@variance-authority/sense/cover
 import { messageOf } from '../config-values.js';
 import { countEntries, packageOwnership, packageRows } from './coverage-packages.js';
 import { harnessOf, readTree } from './coverage-source.js';
-import { readExecutionIndex } from './execution-input.js';
+import { readExecutionIndex, type ReadIndex } from './execution-input.js';
 
 /** Where a suite's record would lie. */
 export interface Located {
   readonly suite?: string;
+  readonly kind?: NonNullable<CountedSuite['kind']>;
   readonly recording: string;
 }
 
@@ -39,7 +40,7 @@ export function keepingCases(recorded: readonly Located[]): { readonly kept: rea
 export const NO_CASES = 'no suite recorded its cases';
 
 /** The counts over `recorded`, for a page that draws `map`; or why there are none. */
-export async function readOwn(root: string, recorded: readonly Located[], map: ViewMap): Promise<ViewOwn> {
+export async function readOwn(root: string, recorded: readonly Located[], map: ViewMap, read: ReadIndex = readExecutionIndex): Promise<ViewOwn> {
   // Nothing draws the counts without packages to compare.
   if ('unread' in map) return { unread: map.unread };
   if (map.packages.length < 2) return { unread: 'the repository is one package' };
@@ -50,7 +51,7 @@ export async function readOwn(root: string, recorded: readonly Located[], map: V
     if ('missed' in reading) return { unread: reading.missed };
     const { ownerOf } = reading;
     if (ownerOf === undefined || reading.entries === undefined) return { unread: 'the workspaces of package.json name no package the source index holds' };
-    const suites = await Promise.all(kept.map(async ({ suite, recording }): Promise<CountedSuite> => ({ ...(suite === undefined ? {} : { name: suite }), index: await readExecutionIndex(recording) })));
+    const suites = await Promise.all(kept.map(async ({ suite, recording }): Promise<CountedSuite> => ({ ...(suite === undefined ? {} : { name: suite }), index: await read(recording) })));
     const { entries, inOwnScope } = countEntries(reading.entries, suites, harnessOf(kept.map(({ recording }) => recording)));
     const ownership = packageOwnership(suites, ownerOf, inOwnScope);
     const loaded = new Set(ownership.map(({ owner }) => owner));

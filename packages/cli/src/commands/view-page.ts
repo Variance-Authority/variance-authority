@@ -31,6 +31,8 @@ export interface Carried {
     /** Whether its attempts are kept, as the addon says: the page cannot ask it. */
     readonly attempts: boolean;
   };
+  /** The figures of every recorded suite together, their JSON gzipped, in place of one record. */
+  readonly every?: Buffer;
   /** The cases of every recorded suite, their JSON gzipped; absent where nothing is recorded. */
   readonly tests?: Buffer;
   /** What each package's own tests entered over every recorded suite; absent where nothing is recorded. */
@@ -69,10 +71,11 @@ export function viewPage(carried: Carried): string {
     `<style>${PAGE}${STYLE}${PANE_STYLE}${MAP_STYLE}${EVIDENCE_STYLE}${VIEW_NAV_STYLE}${OVERVIEW_STYLE}${TESTS_STYLE}${carried.live === undefined ? '' : LIVE_MAP_STYLE}</style>`,
     `</head><body data-suite="${text(carried.suite ?? '')}"${record === undefined ? '' : ` data-record-path="${text(record.recording)}" data-record-size="${record.size}"`}${record?.attempts === true ? ' data-attempts="kept"' : ''}>`,
     `<header><div class="brand">${MARK}<span>variance</span></div>` +
-      `<h1>${record === undefined ? 'Map' : 'Run report'}</h1><div class="chips">${suite}</div></header>`,
+      `<h1>${record === undefined && carried.every === undefined ? 'Map' : 'Run report'}</h1><div class="chips">${suite}</div></header>`,
     '<nav class="tabs" aria-label="views"></nav>',
     '<main><p class="empty">Opening the page…</p></main>',
     ...(record === undefined ? [] : [packed('recording', record.packed)]),
+    ...(carried.every === undefined ? [] : [packed('every', carried.every)]),
     ...(carried.tests === undefined ? [] : [packed('tests', carried.tests)]),
     `<script id="map" type="application/json">${json(carried.map)}</script>`,
     ...(carried.live === undefined ? [] : [`<script id="live-map" type="application/json">${json(carried.live)}</script>`]),

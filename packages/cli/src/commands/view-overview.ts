@@ -24,7 +24,7 @@ function link(text: string, to: string): HTMLAnchorElement {
   return item;
 }
 
-function finding(label: string, figure: string, reading: string): HTMLElement {
+export function finding(label: string, figure: string, reading: string): HTMLElement {
   const card = html('section', 'overview-card');
   card.append(html('h2', '', label), html('strong', 'overview-figure', figure), html('p', '', reading));
   return card;
@@ -63,8 +63,11 @@ function ranking(title: string, rows: readonly EvidenceFile[], valueOf: (row: Ev
   return card;
 }
 
-/** Findings from the same recorded regions and file costs the evidence view uses. */
-export function runOverview(rows: EvidenceRows | undefined, scope: OverviewScope): HTMLElement {
+/** The findings of one suite's record. */
+export const runOverview = (rows: EvidenceRows | undefined, scope: OverviewScope): HTMLElement => overviewOf(rows, scopeCard(scope));
+
+/** Findings from the same recorded regions and file costs the evidence view uses, closed by `from`: what they were recorded from. */
+export function overviewOf(rows: EvidenceRows | undefined, from: HTMLElement): HTMLElement {
   const root = html('div', 'run-overview');
   const { weight: regions = 0, entered = 0, share } = evidenceFigures(rows?.coverage ?? []);
   const spend = (rows?.cost ?? []).filter(({ before, weight }) => before !== undefined && weight !== undefined);
@@ -82,7 +85,7 @@ export function runOverview(rows: EvidenceRows | undefined, scope: OverviewScope
   }
   const slow = ranking('Highest-cost test files', rows?.cost ?? [], ({ weight }) => weight ?? 0, milliseconds, 'test');
   const gaps = ranking('Source files with the most unentered regions', rows?.coverage ?? [], ({ weight, entered }) => (weight ?? 0) - (entered ?? 0), NUMBER.format, 'module');
-  root.append(coverage, timing, ...[slow, gaps].filter((card) => card !== undefined), scopeCard(scope));
+  root.append(coverage, timing, ...[slow, gaps].filter((card) => card !== undefined), from);
   return root;
 }
 
