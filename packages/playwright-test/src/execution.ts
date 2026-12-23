@@ -154,7 +154,8 @@ export function createExecutionRecorder(
     eyes: (owner, subject, attempt, journal) => {
       caseOf(owner, subject);
       const key = caseKey(owner, subject.id);
-      append(looked, key, ...(journal === undefined ? [] : [{ attempt, journal }]));
+      if (journal !== undefined) append(looked, key, { attempt, journal });
+      else if (!looked.has(key)) looked.set(key, []);
     },
     ended: (owner, subject, attempt) => {
       caseOf(owner, subject);

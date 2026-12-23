@@ -7,17 +7,11 @@ describe('append', () => {
     append(groups, 'a', 1);
     const held = groups.get('a');
     append(groups, 'b', 9);
-    append(groups, 'a', 2, 3);
+    append(groups, 'a', 2);
+    append(groups, 'a', 3);
 
     expect([...groups]).toEqual([['a', [1, 2, 3]], ['b', [9]]]);
     expect(groups.get('a')).toBe(held);
-  });
-
-  it('gives a key a group when it is handed nothing to add', () => {
-    const groups = new Map<string, number[]>();
-    append(groups, 'a');
-
-    expect([...groups]).toEqual([['a', []]]);
   });
 
   it('groups under a key held weakly', () => {

@@ -213,11 +213,11 @@ export function spreadOf(build: BuildDetail): Spread | null {
 
   // Where, and not only whether. The name alone answers the histogram's question;
   // the subjects are what a walk up the composition has to be held to.
-  const moved = new Map<string, string[]>();
+  const moved = new Map<string, Set<string>>();
   const note = (component: string, subject: string): void => {
     const where = moved.get(component);
-    if (where === undefined) moved.set(component, [subject]);
-    else if (!where.includes(subject)) where.push(subject);
+    if (where === undefined) moved.set(component, new Set([subject]));
+    else where.add(subject);
   };
 
   for (const subject of build.subjects) {
@@ -250,7 +250,7 @@ export function spreadOf(build: BuildDetail): Spread | null {
       .sort((left, right) => left.depth - right.depth),
     undeclared: [...moved]
       .filter(([component]) => !named.has(component))
-      .map(([component, subjects]) => ({ component, subjects }))
+      .map(([component, subjects]) => ({ component, subjects: [...subjects] }))
       .sort((left, right) => left.component.localeCompare(right.component)),
   };
 }

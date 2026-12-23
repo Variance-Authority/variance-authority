@@ -103,7 +103,7 @@ export function statesOf(
   const carrier = parameters.find((name) => ordered.some((guard) => guard.name !== name && BINDING.exec(guard.name)?.[0] === name));
   // The axes below it, which say whether a step between two of its calls was its own.
   const own = ordered.flatMap((guard, axis) => (carrier !== undefined && guard.name !== carrier && BINDING.exec(guard.name)?.[0] === carrier ? [axis] : []));
-  const reached = new Map<string, { outcomes: StateOutcomes; cases: string[] }>();
+  const reached = new Map<string, { outcomes: StateOutcomes; cases: Set<string> }>();
   const shown = new Map<string, Set<string>>();
   const stories: StateCalls[] = [];
   for (const { case: one, notes, partial, pages, unordered } of handed) {
@@ -125,8 +125,8 @@ export function statesOf(
       });
       calls.push({ rendered, outcomes, ...(rendered !== undefined && renderedOf(note) === undefined ? { own } : {}) });
       const key = JSON.stringify(outcomes);
-      const state = reached.get(key) ?? reached.set(key, { outcomes, cases: [] }).get(key)!;
-      if (!state.cases.includes(one)) state.cases.push(one);
+      const state = reached.get(key) ?? reached.set(key, { outcomes, cases: new Set() }).get(key)!;
+      state.cases.add(one);
     }
   }
   // Each object's calls in a case, numbered in the order the story holds them, as a component's renders are.
@@ -136,7 +136,7 @@ export function statesOf(
     const instance = `${carrier}=${ref}`;
     return { instance, render: handings.set(instance, (handings.get(instance) ?? 0) + 1).get(instance)! };
   }
-  const states = [...reached.values()];
+  const states = [...reached.values()].map(({ outcomes, cases }) => ({ outcomes, cases: [...cases] }));
   if (states.length === 0) return { axes, reached: [], missing: [], unreached: 0 };
   const moves = movesOf(states.map((state) => state.outcomes), stories, limit);
   const found = { axes, reached: states, ...(moves === undefined ? {} : { moves }) };

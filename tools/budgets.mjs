@@ -250,8 +250,12 @@ export function overBudget(modules, pages, read = (file) => readFileSync(join(RO
   const debt = new Map();
   const where = new Map();
   const add = (key, lines, at) => {
-    debt.set(key, [...(debt.get(key) ?? []), lines]);
-    where.set(key, [...(where.get(key) ?? []), at]);
+    if (!debt.has(key)) {
+      debt.set(key, []);
+      where.set(key, []);
+    }
+    debt.get(key).push(lines);
+    where.get(key).push(at);
   };
   let surfaces = 0;
 

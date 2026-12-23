@@ -103,7 +103,7 @@ export function withGraph<Reading extends Required<Pick<ExecutionNarrowing, 'ent
   const via = new Map<string, SelectionReason[]>(reading.because.map((cause) => [cause.test, [...cause.via]]));
   for (const [test, reasons] of selectedByRelations(coverage, relations, changed, moved)) {
     const path = testPathOf(coverage, test);
-    append(via, path, ...reasons);
+    for (const reason of reasons) append(via, path, reason);
   }
   const because = [...via]
     .map(([test, reasons]): SelectionCause => ({ test, via: reasons }))

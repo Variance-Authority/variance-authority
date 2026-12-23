@@ -202,7 +202,7 @@ async function built(run: CargoRun, workspace: Workspace, root: string, profile:
     const kind = message.target?.kind ?? [];
     // A build script's own Rust runs before every test is built, as the script does.
     if (kind.includes('custom-build')) read.push(...sources);
-    else if (typeof message.executable !== 'string') append(libraries, crate, ...sources);
+    else if (typeof message.executable !== 'string') for (const source of sources) append(libraries, crate, source);
     else if (message.profile?.test === true) binaries.push({ executable: message.executable, testFile: message.target!.src_path!, crate: message.target!.name!.replaceAll('-', '_'), cwd: crate, sources });
     else if (kind.includes('bin')) {
       launchable.push(message.executable);

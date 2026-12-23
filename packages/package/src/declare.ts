@@ -300,7 +300,11 @@ export function everyBindingIn(source: Source): Map<string, readonly Declaration
   for (const placed of placedIn(source)) {
     if (placed.kind === undefined) continue;
     const declaration = declarationAt(source, placed, placed.kind);
-    for (const name of placed.names) every.set(name, [...(every.get(name) ?? []), declaration]);
+    for (const name of placed.names) {
+      const held = every.get(name);
+      if (held === undefined) every.set(name, [declaration]);
+      else held.push(declaration);
+    }
   }
   return every;
 }
