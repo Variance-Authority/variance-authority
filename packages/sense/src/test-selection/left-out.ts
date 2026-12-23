@@ -42,21 +42,17 @@ export interface RanFile {
 
 /**
  * The projects that take each file the run finished and did not run it, by the
- * file's name in the record: `recorded` says it, for a run that calls its files
- * something else.
- *
- * Every runner's answer comes from here; what differs is only who says that a
+ * path the run gave the file. Playwright and Jest differ only in who says that a
  * project takes a file.
  */
 export function projectsLeftOut(
   configured: readonly ConfiguredProject[],
   ran: readonly RanFile[],
-  recorded: (file: string) => string = (file) => file,
 ): ReadonlyMap<string, readonly string[]> {
   const leftOut = new Map<string, readonly string[]>();
   for (const [file, by] of projectsOf(ran)) {
     const names = new Set(configured.filter(({ name, takes }) => !by.has(name) && takes(file)).map(({ name }) => name));
-    if (names.size > 0) leftOut.set(recorded(file), [...names]);
+    if (names.size > 0) leftOut.set(file, [...names]);
   }
   return leftOut;
 }

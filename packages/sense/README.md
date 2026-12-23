@@ -2659,13 +2659,15 @@ read by `variance distill` — has to key the same test by the same string.
 
 A Jest run that takes a file in one of its projects (`--selectProjects`,
 `--findRelatedTests`) replaces what that project recorded of the file and keeps
-what the other projects did. When the record holds cases of the file in a project
-whose patterns take it and which the run left out, the file is recorded as
-incomplete: it is selected on every change, including one only the other project
+what the other projects did. When the run left out a project whose patterns take
+the file, and the record holds cases of the file in that project or holds the file
+without any case, the file is recorded as incomplete: it is selected on every change, including one only the other project
 enters, until one run has every project that takes it. If you work in one
 project after a run of all of them, each file you run there that another project
-also runs is selected every time until then. A file only one project takes, and
-a record only one project ever fed, narrow as usual. A CI that gives each project
+also runs is selected every time until then. A file only one project takes
+narrows as usual, and so does one whose recorded cases are all of the project you
+run. `mode: 'loads'` records no cases, so there a file two projects share is
+selected every time from the second run of one project on. A CI that gives each project
 a job of its own never has such a run, so there a file two projects share is
 selected every time.
 

@@ -105,22 +105,21 @@ describe('a run that left a project of a file out', () => {
 });
 
 describe('the projects a run left out', () => {
-  const recorded = (path: string) => path.replace('/repo/', '');
   const project = (name: string, ...files: readonly string[]) => ({ name, takes: (file: string) => files.includes(file) });
   const file = '/repo/a.test.ts';
 
   it('are those that take a file the run finished and did not run it', () => {
-    expect(projectsLeftOut([project('desktop', file), project('mobile', file), project('elsewhere')], [{ filepath: file, project: 'desktop' }], recorded))
-      .toEqual(new Map([['a.test.ts', ['mobile']]]));
+    expect(projectsLeftOut([project('desktop', file), project('mobile', file), project('elsewhere')], [{ filepath: file, project: 'desktop' }]))
+      .toEqual(new Map([[file, ['mobile']]]));
   });
 
   it('are named where any project of that name takes the file', () => {
-    expect(projectsLeftOut([project('mobile', file), project('mobile')], [{ filepath: file, project: 'desktop' }], recorded))
-      .toEqual(new Map([['a.test.ts', ['mobile']]]));
+    expect(projectsLeftOut([project('mobile', file), project('mobile')], [{ filepath: file, project: 'desktop' }]))
+      .toEqual(new Map([[file, ['mobile']]]));
   });
 
   it('are none for a file the run did not finish, or every project ran', () => {
-    expect(projectsLeftOut([project('desktop', file), project('', file, '/repo/b.test.ts')], [{ filepath: file, project: 'desktop' }, { filepath: file, project: '' }], recorded))
+    expect(projectsLeftOut([project('desktop', file), project('', file, '/repo/b.test.ts')], [{ filepath: file, project: 'desktop' }, { filepath: file, project: '' }]))
       .toEqual(new Map());
   });
 });

@@ -64,8 +64,7 @@ which then says which question would have seen the test.
    configuration again, or guesses which unresolved specifier might be an
    importer, is a second resolver. So is retyping a test runner's defaults,
    roots and presets to say which files it takes, where the installed runner
-   can be asked; where it cannot, one function reads them for every caller. The
-   `alignment` reviewer asks it of every diff. #1387, #3012.
+   can be asked. The `alignment` reviewer asks it of every diff. #1387, #3012.
 16. **Which completion criterion of the linked issue does the diff advance?** A
    documentation clarification does not implement automatic behavior when the
    issue explicitly leaves instruction-only solutions out. The fidelity
@@ -97,9 +96,3 @@ which then says which question would have seen the test.
    collided, and each review found another way copies collide without
    differing. One run with nothing beside it says which it was. The fidelity
    reviewer asks it of every diff that infers a cause. #2957.
-21. **Is the place this fact about a run is read from still there under every
-   way the run can be started, and from every state the record can be in?** Jest's
-   projects were read from the configuration, and `--testMatch`
-   speaks after it. Every case began with a run of all projects, so none saw
-   that a record one project began loses it to the next. The fidelity reviewer
-   asks it of every diff that reads how a run was started. #3012.
