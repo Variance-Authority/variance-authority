@@ -565,8 +565,8 @@ recorder watches the `child_process` functions of the process its tests run in,
 and keeps a start whose command is Node: the program, and the
 nearest repository module on the stack that asked for it, or the test file
 where the stack holds none. A program is a path from the repository root, an
-installed package's file included. A launcher npm puts in
-`node_modules/.bin` is read as the package file it runs. The same start made
+installed package's file included. A launcher a package
+manager puts in `node_modules/.bin` is read as the package file it runs. The same start made
 twice is one row.
 
 A start is kept with no program named where no file holds the code, as with
@@ -576,8 +576,8 @@ known not to start Node, and the program is not read out of it. So are a directo
 that holds a `package.json`, and a Node option the recorder does not know
 followed by a word that may be its value. So is a program of another kind that is
 handed Node as an argument (`timeout 5 node main.js`): it may run it. Handed
-anything else, it is not kept (`git add main.js`), and neither is a shell script,
-whatever it runs.
+anything else, it is not kept (`git add main.js`). A shell script is kept when its
+own text calls `node`, and not when it reaches Node through another program.
 
 A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Vitest, Rstest, Jest, `node:test` and Playwright
@@ -590,14 +590,16 @@ opens with every file unwatched. When parts of one run are joined, their starts 
 added together.
 
 The watch sees the process the test file runs in, from when the recorder's setup
-loads there, through the file's last hook. It does not see a program started by
+loads there, through the file's last hook. A module loaded before it that took
+`spawnSync`, `execSync` or `execFileSync` out of `child_process` keeps the
+unwatched one. It does not see a program started by
 a global setup or by Playwright's own configuration, from a worker thread, by the
 server a page calls, by a native addon such as `node-pty`, or by a
 program of another kind that was not handed Node. What several files of one worker
 share is started once and belongs to the file that ran first: a worker-scoped
 Playwright fixture, and a module under Vitest's `isolate: false`. In a Playwright
-worker, a program still running also belongs to each later spec, which may be
-the one that asks it something.
+worker, a program started between two specs belongs to both, and one still running
+also belongs to each later spec, which may be the one that asks it something.
 
 **Start.** `tests.start` is when the runner started the file, in milliseconds
 since the epoch on the runner's own clock, the earliest of its attempts. Only

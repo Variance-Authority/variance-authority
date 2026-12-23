@@ -252,9 +252,9 @@ function handOver(runDirectory: string, stamp: string, testFile: string): void {
 }
 
 // Taken once: a test that replaces one of these must neither answer the watch nor count its calls.
-const { closeSync, existsSync, mkdirSync, openSync, readSync, realpathSync, statSync, writeFileSync } = fs;
+const { closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, statSync, writeFileSync } = fs;
 
-/** How much of a file is read to tell what runs it. */
+/** How much of a file is read to tell what runs it. A script a shell runs is read whole. */
 const HEAD_BYTES = 2048;
 
 /** The program `command` starts, as the rule the watch was given decides it, over the files it asks for. */
@@ -290,7 +290,8 @@ function headOf(file: string): string {
   }
   try {
     const head = Buffer.alloc(HEAD_BYTES);
-    return head.toString('latin1', 0, readSync(open, head, 0, HEAD_BYTES, 0));
+    const text = head.toString('latin1', 0, readSync(open, head, 0, HEAD_BYTES, 0));
+    return /^#!.*sh\b/.test(text) || /\.(?:cmd|bat|sh)$/i.test(file) ? readFileSync(open, 'latin1') : text;
   } finally {
     closeSync(open);
   }

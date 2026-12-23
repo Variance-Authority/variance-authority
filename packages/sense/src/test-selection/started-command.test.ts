@@ -14,6 +14,13 @@ const FILES: Record<string, { head?: string; real?: string; executable?: false }
   '/repo/tool/cli.js': { head: '#!/usr/bin/env node\n' },
   '/repo/bin/linked': { head: '#!/usr/bin/env node\n', real: '/repo/tool/cli.js' },
   '/repo/bin/shimmed': { head: '#!/bin/sh\nbasedir=$(dirname "$0")\nexec node  "$basedir/../tool/cli.js" "$@"\n' },
+  '/repo/bin/bare': { head: '#!/bin/sh\nexport NODE_PATH="/a/node_modules"\nif [ -x "$basedir/node" ]; then\n  exec "$basedir/node"  "$basedir/../tool/cli" "$@"\nfi\n' },
+  '/repo/tool/cli': { head: '#!/usr/bin/env node\n' },
+  '/repo/bin/batch.cmd': { head: '@ECHO off\r\nnode  "%~dp0\\..\\tool\\cli.js" %*\r\n' },
+  '/repo/bin/quoted': { head: '#!/bin/sh\nexec node "$basedir_win"/\'../../tool/cli.js\' "$@"\n' },
+  '/repo/bin/wrapped': { head: '#!/usr/bin/env bash\ncd tool\nnode cli.js\n' },
+  '/repo/steps.sh': { head: 'cd tool\nnode cli.js\n', executable: false },
+  '/repo/bin/native': { head: '#!/bin/sh\nexport NODE_PATH="/a/node_modules"\nexec "$basedir/../tool/built" "$@"\n' },
   '/repo/bin/launched': { head: '#!/usr/bin/env linked\n' },
   '/repo/bin/script': { head: '#!/bin/sh\necho done\n' },
   '/repo/bin/set': { head: '#!/usr/bin/env -S MODE=1 node\n' },
@@ -61,6 +68,25 @@ describe('the Node programs a command starts', () => {
     expect(programs(file, 'main.js')).toBe('/repo/tool/cli.js');
   });
 
+  it('names the script behind a launcher whose target has no extension', () => {
+    expect(programs('bare')).toBe('/repo/tool/cli');
+  });
+
+  it('names the script behind a launcher Windows runs', () => {
+    expect(programs('batch.cmd')).toBe('/repo/tool/cli.js');
+  });
+
+  it.each(['quoted', 'wrapped'])('says a shell script that calls Node may start it, where %s does not say on what', (file) => {
+    expect(programs(file)).toBeNull();
+    expect(programs('/bin/sh', '-c', `${file} --flag`)).toBeNull();
+  });
+
+  it.each([
+    [['sh', './steps.sh']], [['sh', '-e', 'steps.sh', 'x']], [['sh', '-c', 'sh ./steps.sh']], [['sh', '-c', 'cd tool && sh ../steps.sh']],
+  ])('says a shell handed a script that calls Node may start it: %j', ([file, ...args]) => {
+    expect(programs(file!, ...args)).toBeNull();
+  });
+
   it('names a script whose first line sets a variable for Node', () => {
     expect(programs('set')).toBe('/repo/bin/set');
   });
@@ -70,7 +96,7 @@ describe('the Node programs a command starts', () => {
   });
 
   it.each([
-    ['git', 'main.js'], ['git', 'commit', '-m', 'bump node'], ['absent', 'main.js'], ['script'], ['./bin/script'], ['sh', './bin/script'], ['sh'],
+    ['git', 'main.js'], ['git', 'commit', '-m', 'bump node'], ['absent', 'main.js'], ['script'], ['./bin/script'], ['sh', './bin/script'], ['sh'], ['native'], ['git', 'add', './steps.sh'], ['sh', '-c', 'git add ./steps.sh'],
   ])('keeps no start of %s %s', (file, ...args) => {
     expect(programs(file, ...args)).toBeUndefined();
   });

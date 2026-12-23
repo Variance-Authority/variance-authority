@@ -30,7 +30,7 @@ interface Kind {
   readonly executable: boolean;
   /** The file itself behind the links to it, as Node names a program. */
   readonly real: string;
-  /** Its first lines: a package manager's shim says within them what it runs. */
+  /** Its first lines, or the whole of a script a shell runs: only its text says whether it calls Node. */
   readonly head: string;
 }
 
@@ -93,20 +93,33 @@ function nodeProgram(command: Command, look: Look): Program | undefined {
   if (file === undefined) return NODE.test(path.basename(asked)) ? mainOf(command, look) : undefined;
   if (isShell(file)) {
     const line = shellLine(args);
-    return line === undefined ? undefined : lineProgram(line, command, look);
+    if (line !== undefined) return lineProgram(line, command, look);
+    return args.map((arg) => shellScript(path.resolve(command.cwd, arg), look)).find((program) => program !== undefined);
   }
   if (NODE.test(path.basename(file)) || realPath(file, look) === realPath(node, look)) return mainOf(command, look);
   return scriptProgram(file, command, look);
 }
 
-/** The program behind a file that is a script: `undefined` for one Node does not run, a shell's own script among them. */
+/** A call of Node in a shell's script, by name or by a path to it. */
+const CALLS_NODE = /(?:^|[\s"'`/\\(;&|])node(?:\.exe)?["']?(?=\s)/im;
+
+/** What a package manager's launcher hands its own arguments to, from the launcher's directory. */
+const LAUNCHED = /(?:\$basedir|%~?dp0%?)[\\/]([^"\s]+)"\s+(?:"\$@"|%\*)/;
+
+/** The program a shell's script runs: null where it calls Node and is no launcher, `undefined` where it does not. */
+function shellScript(file: string, look: Look): Program | undefined {
+  const head = look(file)?.head;
+  if (head === undefined || !CALLS_NODE.test(head)) return undefined;
+  const launched = LAUNCHED.exec(head)?.[1];
+  return launched === undefined ? null : realPath(path.resolve(path.dirname(file), launched.replaceAll('\\', '/')), look);
+}
+
+/** The program behind a file that is a script: `undefined` for one that does not run Node. */
 function scriptProgram(file: string, command: Command, look: Look): Program | undefined {
   const { real, head } = look(file)!;
-  // A shim runs Node on a path from its own directory: `"$basedir/../tool/cli.js"`, or `"%dp0%\..\tool\cli.js"`.
-  const shimmed = /(?:\$basedir|%~?dp0%?)[\\/]([^"\s]+\.[cm]?js)"/.exec(head)?.[1];
-  if (shimmed !== undefined) return realPath(path.resolve(path.dirname(file), shimmed.replaceAll('\\', '/')), look);
   const runner = /^#!\s*(?:\S*\/env\s+(?:(?:-\S+|\w+=\S*)\s+)*)?(\S+)/.exec(head)?.[1];
-  if (runner === undefined || isShell(runner)) return undefined;
+  if (runner === undefined ? /\.(?:cmd|bat)$/i.test(file) : isShell(runner)) return shellScript(file, look);
+  if (runner === undefined) return undefined;
   if (NODE.test(path.basename(runner))) return real;
   return nodeProgram({ ...command, file: runner, args: [] }, look) === undefined ? undefined : real;
 }
@@ -131,9 +144,12 @@ function lineProgram(line: string, command: Command, look: Look): null | undefin
   if (/\bPATH=/i.test(line)) return null;
   const called = [...line.matchAll(CALLED)].map((match) => match[1]!);
   const moves = called.some((file) => file === 'cd' || file === 'pushd' || file === 'popd');
+  const shell = called.some(isShell);
+  if (shell && moves) return null;
   const known = (file: string): boolean => SHELL_ITSELF.test(file)
     || (!(moves && /[\\/]/.test(file) && !path.isAbsolute(file)) && found({ ...command, file }, look) !== undefined);
-  const starts = (file: string): boolean => nodeProgram({ ...command, file, args: [] }, look) !== undefined;
+  const starts = (file: string): boolean => nodeProgram({ ...command, file, args: [] }, look) !== undefined
+    || (shell && shellScript(path.resolve(command.cwd, file), look) !== undefined);
   const words = new Set(line.split(/[\s;&|()<>"'`{}]+/).filter((word) => word !== ''));
   return called.every(known) && ![...words].some(starts) ? undefined : null;
 }
@@ -174,7 +190,7 @@ function realPath(file: string, look: Look): string {
 }
 
 function isShell(file: string): boolean {
-  return /^(?:(?:ba|da|z|k)?sh|cmd\.exe)$/i.test(path.basename(file));
+  return /^(?:(?:ba|da|z|k|c|tc|fi)?sh|cmd\.exe)$/i.test(path.basename(file));
 }
 
 /** The line a shell was handed after `-c`, or `/c` on Windows, where Node wraps it in quotes. */
