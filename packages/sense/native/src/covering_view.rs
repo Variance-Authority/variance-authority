@@ -10,6 +10,7 @@ use super::Target;
 use crate::journey_read::{charge_line, Journey, Region};
 use crate::line_runs::LineRuns;
 use crate::order::code_unit;
+use crate::range_reach::{Crossed, Reach};
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,20 +39,25 @@ pub(super) struct Witnesses {
     pub(super) loaded: bool,
     pub(super) stopped: Option<Vec<u32>>,
     pub(super) overwritten: Vec<u32>,
+    /// Whether a comment leaves code of the asked lines out of the recording.
+    pub(super) left_out: bool,
 }
 
 impl Witnesses {
-    pub(super) fn state(&self) -> Option<&'static str> {
-        match (self.tests.len(), self.overwritten.is_empty(), self.stopped.as_deref()) {
-            (0, false, _) => None,
-            (0, true, _) if self.loaded => Some("loaded"),
-            (0, true, Some([])) => Some("unwalked"),
-            (0, true, Some(_)) => Some("hole"),
-            (0, true, None) => None,
-            (1, true, Some([])) => Some("alone"),
-            (1, true, None) => None,
-            _ => Some("walked"),
+    fn crossed(&self) -> Crossed {
+        Crossed {
+            called: self.tests.len() as u32,
+            overwritten: !self.overwritten.is_empty(),
+            left_out: self.left_out,
+            loaded: self.loaded,
+            stopped: self.stopped.as_ref().map(|stopped| !stopped.is_empty()),
         }
+    }
+    pub(super) fn reach(&self) -> Reach {
+        self.crossed().reach()
+    }
+    pub(super) fn state(&self) -> Option<&'static str> {
+        self.crossed().state()
     }
 }
 
@@ -103,6 +109,8 @@ pub(super) struct View<'a> {
     /// A region's own loaders by its row, `loadedIn` in `reverse.ts`: absent leaves it [`View::loaders`].
     pub(super) region_loaders: HashMap<usize, Vec<u32>>,
     pub(super) owns_load: bool,
+    /// The functions a comment leaves out of the recording, by their recorded lines.
+    pub(super) left_out: Vec<(u32, u32)>,
 }
 
 impl<'a> View<'a> {
@@ -195,6 +203,10 @@ impl<'a> View<'a> {
         if !placed {
             named.stopped = None;
         }
+        named.left_out = placed && match target {
+            Target::Line { line } => self.left_out.iter().any(|&(first, last)| first <= line && line <= last),
+            _ => false,
+        };
         Ok(Some(Body::At { target, named, unrun, outside, file_grain, grain, placed }))
     }
 
@@ -214,8 +226,7 @@ impl<'a> View<'a> {
                     let empty = if let Some(&empty) = cache.get(&region.at) {
                         empty
                     } else {
-                        let reaching = self.witnesses([region])?;
-                        let empty = reaching.tests.is_empty() && reaching.overwritten.is_empty() && !reaching.loaded;
+                        let empty = self.witnesses([region])?.reach().nobody();
                         cache.insert(region.at, empty);
                         empty
                     };
@@ -288,7 +299,7 @@ impl<'a> View<'a> {
         let mut tests: Vec<_> = tests.into_iter().collect();
         tests.sort_by(|a, b| self.case_order(*a, *b));
         overwritten.retain(|test| !tests.contains(test));
-        Ok(Witnesses { tests, loaders, loaded, stopped, overwritten: overwritten.into_iter().collect() })
+        Ok(Witnesses { tests, loaders, loaded, stopped, overwritten: overwritten.into_iter().collect(), left_out: false })
     }
 
     pub(super) fn case_order(&self, a: u32, b: u32) -> std::cmp::Ordering {
@@ -310,23 +321,13 @@ impl<'a> View<'a> {
             if !region.holds_any(&held) {
                 continue;
             }
-            let cases = self.witnesses([region])?;
-            let reach = if !cases.tests.is_empty() {
-                0
-            } else if !cases.overwritten.is_empty() {
-                1
-            } else if cases.loaded {
-                3
-            } else {
-                2
-            };
-            regions.push((region, reach));
+            regions.push((region, self.witnesses([region])?.reach()));
         }
         regions.sort_by(|(a, _), (b, _)| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
-        let mut open: Vec<(&Region, u8)> = Vec::new();
+        let mut open: Vec<(&Region, Reach)> = Vec::new();
         let mut kept = Vec::new();
         for (region, reach) in regions {
-            let around = |(outer, _): &(&Region, u8)| {
+            let around = |(outer, _): &(&Region, Reach)| {
                 outer.start <= region.start
                     && outer.end >= region.end
                     && !(self.kind(outer.at) == "branch"
@@ -337,7 +338,7 @@ impl<'a> View<'a> {
             while open.last().is_some_and(|outer| !around(outer)) {
                 open.pop();
             }
-            if open.last().is_none_or(|(_, own)| *own != reach) && reach == 2 {
+            if reach.nobody() && !open.last().is_some_and(|(_, own)| own.nobody()) {
                 kept.push(region.at);
             }
             open.push((region, reach));

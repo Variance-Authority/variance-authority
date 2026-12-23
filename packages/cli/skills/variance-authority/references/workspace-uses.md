@@ -111,7 +111,8 @@ apps/app/src/hello.ts:1 — @acme/app; used on lines 3, 7; no case ran line 7
 ```
 
 A line with no mark ran, in a case or as its file loaded; or it holds nothing the
-recorder counts, such as a constant; or no recording holds its file, or the line
+recorder counts, such as a constant; or a comment leaves its function out of the
+recording; or no recording holds its file, or the line
 was written since its file was recorded, and the answer closes with either. The mark is what
 `variance covering --file apps/app/src/hello.ts --line 7` answers for that line,
 over every suite `variance.config.json` declares. It does not prove the use is

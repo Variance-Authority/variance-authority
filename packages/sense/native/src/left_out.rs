@@ -53,6 +53,12 @@ pub fn left_out(source: String, file: String) -> Option<LeftOutLines> {
     })
 }
 
+/// The functions a comment leaves out of `source`, as [`LeftOutLines::functions`] holds them. Empty where it does not parse.
+pub(crate) fn functions(source: &str, file: &str) -> Vec<(u32, u32)> {
+    if !LeftOut::asked(source) { return Vec::new() }
+    left_out(source.to_owned(), file.to_owned()).map_or_else(Vec::new, |left| left.functions)
+}
+
 fn read<T>(source: &str, file: &str, of: impl FnOnce(&Program, LeftOut) -> T) -> Option<T> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, dialect(file)?).parse();

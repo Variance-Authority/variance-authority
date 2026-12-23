@@ -35,6 +35,14 @@ struct Suite {
     rows: OnceCell<Result<CoverageRows, String>>,
 }
 
+/// The asked lines of one file, as its recording numbers them.
+struct Placed {
+    /// A line now, beside the line it was recorded as.
+    lines: BTreeMap<u32, u32>,
+    /// The functions a comment leaves out of the recording, in the text that was recorded.
+    left_out: Vec<(u32, u32)>,
+}
+
 impl Recordings {
     pub(crate) fn open(root: &str) -> Result<Self, String> {
         let (recorded, mut unread) = crate::recordings::found(Path::new(root))?;
@@ -101,15 +109,15 @@ impl Recordings {
         Ok(held)
     }
 
-    /// What `suite` holds of each line of `then`, a line now beside the line it was recorded as.
-    fn found(&self, suite: &Suite, cases: &Cases<'_>, file: &str, then: &BTreeMap<u32, u32>) -> Result<BTreeMap<u32, Seen>, String> {
-        let lines: BTreeSet<_> = then.values().copied().collect();
+    /// What `suite` holds of each line `then` places.
+    fn found(&self, suite: &Suite, cases: &Cases<'_>, file: &str, then: &Placed) -> Result<BTreeMap<u32, Seen>, String> {
+        let lines: BTreeSet<_> = then.lines.values().copied().collect();
         let tree = || {
             let tree = self.tree.get_or_init(|| crate::published_index::runtime_tree(&self.root));
             tree.as_ref().ok_or_else(|| "the import tree of this checkout does not read".to_owned())
         };
-        let seen = seen(&suite.journey, cases, file, &lines, tree, || suite.loaders(file))?;
-        Ok(then.iter().map(|(&line, then)| (line, seen.get(then).cloned().unwrap_or(Seen::Unrecorded))).collect())
+        let seen = seen(&suite.journey, cases, file, &lines, &then.left_out, tree, || suite.loaders(file))?;
+        Ok(then.lines.iter().map(|(&line, then)| (line, seen.get(then).cloned().unwrap_or(Seen::Unrecorded))).collect())
     }
 }
 
@@ -140,7 +148,7 @@ impl Suite {
 
     /// Each line `lines` asks of a file of `held`, a file beside its text now, beside its number in the
     /// text that was recorded. A line written since has none.
-    fn placed<'f>(&self, root: &str, held: &[(&'f str, &str)], lines: &BTreeMap<&str, Vec<u32>>) -> HashMap<&'f str, Result<BTreeMap<u32, u32>, String>> {
+    fn placed<'f>(&self, root: &str, held: &[(&'f str, &str)], lines: &BTreeMap<&str, Vec<u32>>) -> HashMap<&'f str, Result<Placed, String>> {
         let every = |why: String| held.iter().map(|&(file, _)| (file, Err(why.clone()))).collect();
         let commit = short(&self.commit);
         let framed = match self.texts() {
@@ -151,15 +159,16 @@ impl Suite {
             Err(why) => Err(why),
         };
         let framed = match framed { Ok(framed) => framed, Err(why) => return every(why) };
-        held.iter().zip(framed).map(|(&(file, _), framed)| {
+        held.iter().zip(framed).map(|(&(file, now), framed)| {
             let diff = framed.and_then(|framed| match framed {
                 None => Err(format!("the recording at commit {commit} names no text for {file}")),
                 Some((Recorded::Lost, _)) => Err(format!("the text of {file} that was recorded is not on disk, in commit {commit} or among the texts kept beside the recording")),
-                Some((_, diff)) => Ok(diff),
+                Some((Recorded::Held, diff)) => Ok((diff, crate::left_out::functions(now, file))),
+                Some((Recorded::Found(then), diff)) => Ok((diff, crate::left_out::functions(&then, file))),
             });
-            let place = |diff: String| {
+            let place = |(diff, left_out): (String, _)| {
                 let edit = LineMap::from(diff.as_str());
-                lines[file].iter().filter_map(|&line| Some((line, line_then(&edit, line)?))).collect()
+                Placed { lines: lines[file].iter().filter_map(|&line| Some((line, line_then(&edit, line)?))).collect(), left_out }
             };
             (file, diff.map(place))
         }).collect()

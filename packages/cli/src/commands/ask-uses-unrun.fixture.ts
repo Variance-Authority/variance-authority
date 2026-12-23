@@ -73,7 +73,7 @@ const TESTS: readonly { readonly id: string; readonly file: string; readonly nam
   { id: 't3', file: 'test/mocked.test.ts', name: 'runs the mock', stopped: false },
 ];
 
-const region = (kind: string, name: string, startLine: number, endLine: number, entered: readonly number[], loaded = false) => ({
+export const region = (kind: string, name: string, startLine: number, endLine: number, entered: readonly number[], loaded = false) => ({
   kind, name, path: `${kind}#${startLine}`, startLine, endLine, source: true,
   ...(loaded ? { loaded: true as const } : {}),
   crossings: entered.map((test) => ({ test, distance: 0 })),
@@ -101,6 +101,8 @@ interface Recording {
   readonly ends?: boolean;
   /** The files it names no text for. */
   readonly textless?: readonly string[];
+  /** The regions of the files it holds other ones for. */
+  readonly blocks?: Record<string, ReturnType<typeof region>[]>;
 }
 
 /** The texts in place of the committed ones of the files it names. */
@@ -137,8 +139,8 @@ export function recordingOf(root: string, suite?: string): string {
 }
 
 /** Records the four tests over the texts the checkout at `root` holds now. */
-export async function record(root: string, { suite, commit = git(root, ['rev-parse', 'HEAD']), entered, ends = true, textless = [] }: Recording = {}): Promise<void> {
-  const modules = Object.entries(MODULES).map(([file, blocks]) => ({
+export async function record(root: string, { suite, commit = git(root, ['rev-parse', 'HEAD']), entered, ends = true, textless = [], blocks: own = {} }: Recording = {}): Promise<void> {
+  const modules = Object.entries({ ...MODULES, ...own }).map(([file, blocks]) => ({
     file,
     blocks: entered === undefined || entered.includes(file) ? blocks : blocks.map((block) => ({ ...block, crossings: [] })),
   }));

@@ -196,6 +196,7 @@ mod region_guards;
 mod region_parts;
 mod region_pattern;
 mod region_possible;
+mod range_reach;
 mod read_any;
 mod read_napi;
 mod ready_index;

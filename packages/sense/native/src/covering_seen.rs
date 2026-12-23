@@ -10,6 +10,7 @@ use super::Target;
 use crate::coverage_rows::CoverageRows;
 use crate::journey_journal::{FINISHED, STOPPED};
 use crate::journey_read::{Journey, Region};
+use crate::range_reach::Reach;
 use crate::record_layout::LAYOUT;
 use crate::source_query::RuntimeTree;
 
@@ -57,6 +58,7 @@ impl<'a> Cases<'a> {
             loaders: Vec::new(),
             region_loaders: HashMap::new(),
             owns_load: true,
+            left_out: Vec::new(),
         }
     }
 
@@ -168,7 +170,7 @@ pub(crate) enum Seen {
     Hole,
     /// Why it is not known whether a case ran the line.
     Unknown(String),
-    /// A case ran the line, a load did, or which case did was not kept.
+    /// A case ran the line, a load did, or whether one did was not kept: its run was overwritten, or a comment leaves it out.
     Ran,
 }
 
@@ -179,12 +181,14 @@ pub(crate) fn no_case_ran(what: &str) -> String { format!("no case ran {what}") 
 pub(crate) fn stopped_first(who: &str, it: &str) -> String { format!("{who} that could have reached {it} stopped first") }
 
 /// What is held of each of `lines` of `file`, numbered as they were recorded: the state `covering --line` gives each.
+/// `left_out` holds the functions a comment leaves out of the recording.
 /// `tree` and `loaders` are read only where no case entered a line and its state rests on them.
 pub(crate) fn seen<'t>(
     journey: &Journey,
     cases: &Cases<'_>,
     file: &str,
     lines: &BTreeSet<u32>,
+    left_out: &[(u32, u32)],
     tree: impl FnOnce() -> Result<&'t RuntimeTree, String>,
     loaders: impl FnOnce() -> Result<Loaders, String>,
 ) -> Result<BTreeMap<u32, Seen>, String> {
@@ -192,6 +196,7 @@ pub(crate) fn seen<'t>(
     let regions = journey.regions(module)?;
     let kinds = regions.iter().map(|region| journey.text(region.kind)).collect::<Result<Vec<_>, _>>()?;
     let mut view = cases.entered(journey, &regions, &kinds);
+    view.left_out = left_out.to_vec();
     let mut held = BTreeMap::new();
     let mut open = Vec::new();
     for &line in lines {
@@ -214,10 +219,13 @@ fn line_seen(view: &View<'_>, line: u32) -> Result<(Seen, bool), String> {
         // A crossing whose case was overwritten: some case ran the line.
         None => (Seen::Ran, true),
         Some(Body::At { placed: false, .. }) => (Seen::Uncounted, true),
-        Some(Body::At { named, .. }) if !named.tests.is_empty() => (Seen::Ran, true),
-        Some(Body::At { named, .. }) if named.loaded => (Seen::Ran, false),
-        Some(Body::At { named, .. }) if named.state() == Some("hole") => (Seen::Hole, false),
-        Some(_) => (Seen::Unrun, false),
+        Some(Body::At { named, .. }) => match named.reach() {
+            Reach::Entered | Reach::Overwritten | Reach::LeftOut => (Seen::Ran, true),
+            Reach::Loaded => (Seen::Ran, false),
+            Reach::Hole => (Seen::Hole, false),
+            Reach::Unwalked | Reach::Unknown => (Seen::Unrun, false),
+        },
+        Some(Body::File(_)) => return Err("a line was answered as a file".to_owned()),
     })
 }
 
