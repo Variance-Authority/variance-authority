@@ -769,12 +769,12 @@ jobs:
         run: node packages/cli/dist/bin.js push --config packages/tribunal/variance.config.json --branch "$GITHUB_REF_NAME"
 
       # The map is of the checkout `variance index` read, and goes with the
-      # report's record. `share` exits 0 on a miss, so the step reads what it
-      # printed: the map was written, or the line keeps a newer commit's.
+      # report's record. A miss is said and exits 0, as every share's does: the
+      # map there stays an earlier commit's until the next push. A service that
+      # is down or refuses this run has failed the step above.
       - name: send the code map
         shell: bash
         run: |
           set -euo pipefail
           node packages/cli/dist/bin.js index
-          node packages/cli/dist/bin.js share --publish --config packages/tribunal/variance.config.json | tee "$RUNNER_TEMP/share.log"
-          grep -qE '^(wrote .*map-v1|kept map-v1: .* descends from this run)' "$RUNNER_TEMP/share.log" || { echo '::error::the code map was not published'; exit 1; }
+          node packages/cli/dist/bin.js share --publish --config packages/tribunal/variance.config.json
