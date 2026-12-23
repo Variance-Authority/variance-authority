@@ -57,8 +57,8 @@ export const LEGEND = '🟢 a test importing the file ran it · 🟡 only tests 
   '⚪ ran only while its module loaded · ❔ no case is known to have run it · 🔴 no case ran it';
 
 /**
- * What code a case ran in a text an edit wrote over is, and code a comment leaves out of the recording: run by a
- * case nobody can name, in this run or in the record.
+ * What code a case ran in a text an edit wrote over is: run by a case nobody can name, in this run or in
+ * the record.
  */
 export function notKnown(ran: boolean): string {
   return `no case${ran ? '' : ' in the record'} is known to have run`;

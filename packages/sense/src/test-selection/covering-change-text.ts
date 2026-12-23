@@ -91,8 +91,8 @@ export function formatCoveringChange(
   const witness = (test: CoveringTest | ExecutionTest): readonly string[] => [`    ${describe(test)}${heldText(test)}`];
   const regions = changed.flatMap((file) => file.regions);
   const unlisted = regions.filter((region) => region.tests.length === 0 && !covered(region.state));
-  // A region a case ran in another text is neither covered here nor known not to be.
   const loaded = unlisted.filter(ranLoading);
+  // A region a case ran in another text is neither covered here nor known not to be.
   const blind = unlisted.filter((region) => region.overwritten === undefined && !ranLoading(region));
   const elsewhere = unlisted.length - blind.length - loaded.length;
   const holes = blind.filter((region) => (region.stopped?.length ?? 0) > 0);
