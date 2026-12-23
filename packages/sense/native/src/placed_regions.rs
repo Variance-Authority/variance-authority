@@ -4,6 +4,9 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use oxc_span::Span;
+use variance_sense_instrument::native::{Cut, Lines};
+
 use crate::line_map::LineMap;
 use crate::paired_regions::{paired, Row};
 use crate::record_layout::LAYOUT;
@@ -88,30 +91,18 @@ pub(crate) fn placed_regions(file: &str, rows: &[Row], held: &str, edit: &LineMa
     PlacedRegions { regions, unsure, why }
 }
 
-/// The regions of a cut on the lines of `text`, as `coverageBlock` in `coverage-rows.ts` has them.
-fn rows_of<'a>(text: &str, cut: &'a variance_sense_instrument::native::Cut) -> Vec<Row<'a>> {
-    // Offsets are UTF-16 code units, so the lines are counted in them.
-    let mut starts = vec![0u32];
-    let mut at = 0;
-    for letter in text.chars() {
-        at += letter.len_utf16() as u32;
-        if letter == '\n' {
-            starts.push(at);
-        }
-    }
-    let line = |offset: u32| starts.partition_point(|&start| start <= offset) as i64;
+/// The regions of a cut on the lines of `text`.
+fn rows_of<'a>(text: &str, cut: &'a Cut) -> Vec<Row<'a>> {
+    let lines = Lines::in_units(text);
     cut.blocks
         .iter()
-        .map(|block| {
-            let source = block.end > block.start;
-            Row {
-                kind: LAYOUT.coverage.block_kinds[block.kind as usize].as_str(),
-                name: &block.name,
-                path: &block.path,
-                start: line(block.start),
-                end: line(if source { block.end - 1 } else { block.end }),
-                source,
-            }
+        .map(|block| Row {
+            kind: LAYOUT.coverage.block_kinds[block.kind as usize].as_str(),
+            name: &block.name,
+            path: &block.path,
+            start: lines.at(block.start).into(),
+            end: lines.last(Span::new(block.start, block.end)).into(),
+            source: block.end > block.start,
         })
         .collect()
 }

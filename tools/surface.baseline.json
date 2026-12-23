@@ -3155,6 +3155,7 @@
         "ExecutionModule": "interface",
         "ExecutionTest": "interface",
         "JourneyGaps": "interface",
+        "NO_LINE": "const",
         "OverwrittenOn": "interface",
         "RangeState": "type",
         "Reach": "type",

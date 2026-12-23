@@ -6,7 +6,7 @@
  * regions.
  */
 
-import type { CoveringOptions, ExecutionBlock, ExecutionIndex, ExecutionModule } from '@variance-authority/sense/execution';
+import { NO_LINE, type CoveringOptions, type ExecutionBlock, type ExecutionIndex, type ExecutionModule } from '@variance-authority/sense/execution';
 import { placeRegions, type PlacedRegions, type Placement } from '@variance-authority/sense/change';
 
 /** A file's record in the held text's lines. */
@@ -17,7 +17,7 @@ export interface PlacedRecord {
   readonly unsure: (asked?: (block: ExecutionBlock) => boolean) => readonly number[];
   /** Why the run of an unsure line is not known, as the placement says it. */
   readonly why: PlacedRegions['why'];
-  /** The recorded file with its regions there; one with no known lines is not in it. */
+  /** The recorded file with its regions there; one with no known lines, or removed, stays and holds none, since a case that stopped may have entered it. */
   readonly module: ExecutionModule;
   /** `index` with the file read as {@link PlacedRecord.module}. */
   readonly within: (index: ExecutionIndex) => ExecutionIndex;
@@ -35,11 +35,11 @@ export function placedRecord(recorded: ExecutionModule, placement: Placement): P
   const { regions, unsure, why } = placeRegions(recorded, placement);
   // The index before `--where` holds the same regions in the same order, with more cases in each, so a region is found by
   // its place there: two callbacks on one line share a kind, a name and lines.
-  const stood = (block: ExecutionBlock, at: number): readonly PlacedBlock[] => {
-    const own = regions.get(recorded.blocks[at]!)?.lines;
-    return own === undefined ? [] : [{ ...block, startLine: own.startLine, endLine: own.endLine, was: block }];
+  const stood = (block: ExecutionBlock, at: number): PlacedBlock => {
+    const { startLine, endLine } = regions.get(recorded.blocks[at]!)?.lines ?? { startLine: NO_LINE, endLine: NO_LINE };
+    return { ...block, startLine, endLine, was: block };
   };
-  const placed = (module: ExecutionModule): ExecutionModule => ({ ...module, blocks: module.blocks.flatMap(stood) });
+  const placed = (module: ExecutionModule): ExecutionModule => ({ ...module, blocks: module.blocks.map(stood) });
   return {
     regions,
     unsure: (asked = () => true) => [...new Set([...unsure].flatMap(([block, held]) => (asked(block) ? held : [])))].sort((left, right) => left - right),

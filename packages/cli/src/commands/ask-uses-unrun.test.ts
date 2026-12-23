@@ -281,6 +281,21 @@ describe('variance ask uses beside a recording', () => {
     expect(covering.out).toContain('a hole');
   });
 
+  it('calls a line a hole where the stopped case that reached its file entered only a function an edit removed, as covering does', async () => {
+    const root = await used();
+    await record(root, { blocks: { 'src/member.ts': [region('function', 'first', 2, 4, [2]), region('function', 'second', 5, 7, [])] } });
+    writeFileSync(join(root, 'src/member.ts'), SOURCES['src/member.ts']!.split('\n').filter((_, at) => at < 1 || at > 3).join('\n'));
+    await reindexed();
+
+    const answered = await run(['ask', 'uses', '--name', 'Port.send']);
+
+    expect(rowOf(answered.out, 'src/member.ts')).toContain('line 3 is a hole: a case that could have reached it stopped first');
+    const line = await run(['covering', '--file', 'src/member.ts', '--line', '3']);
+    expect(line.out).toContain('a hole');
+    const file = JSON.parse((await run(['covering', '--file', 'src/member.ts', '--format', 'json'])).out);
+    expect(JSON.stringify(file)).toContain('"state":"hole"');
+  });
+
   it('names a use line written since its file was recorded, and marks the lines the recording holds', async () => {
     const root = await used();
     await record(root);
