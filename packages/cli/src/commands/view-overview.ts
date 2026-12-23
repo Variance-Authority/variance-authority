@@ -16,6 +16,8 @@ export interface OverviewScope {
   readonly cases?: number | undefined;
   /** Every recorded suite; no figure here counts any but `suite`. */
   readonly suites: readonly TestSuite[];
+  /** Each suite whose record could not be used, and why. */
+  readonly left?: readonly string[] | undefined;
 }
 
 function link(text: string, to: string): HTMLAnchorElement {
@@ -30,18 +32,22 @@ export function finding(label: string, figure: string, reading: string): HTMLEle
   return card;
 }
 
-function scopeCard({ suite, commit, testFiles, cases, suites }: OverviewScope): HTMLElement {
+/** Each suite the figures leave out, and why. */
+export const leftOut = (left: readonly string[]): HTMLElement => html('p', '', `Not counted: ${left.join('; ')}.`);
+
+function scopeCard({ suite, commit, testFiles, cases, suites, left = [] }: OverviewScope): HTMLElement {
   const others = suites.flatMap(({ name, cases: held }) => name === undefined || name === suite || held === 0 ? [] : [{ name, held }]);
   const counts = [...(testFiles === undefined ? [] : [many(testFiles, 'test file', NUMBER.format)]), ...(cases === undefined ? [] : [many(cases, 'case', NUMBER.format)])];
   const recorded = [counts.join(', '), ...(commit === undefined ? [] : [`recorded at commit ${commit}`])].filter((part) => part !== '').join(', ');
   const card = finding('Recorded suite', suite, recorded === '' ? '' : `${recorded}.`);
   card.classList.add('overview-scope');
   if (others.length > 0) {
-    const left = new Intl.ListFormat('en-US').format(others.map(({ name, held }) => `${name} (${many(held, 'case', NUMBER.format)})`));
-    const note = html('p', '', `The figures on this page leave out ${left}. To report another suite, run `);
+    const named = new Intl.ListFormat('en-US').format(others.map(({ name, held }) => `${name} (${many(held, 'case', NUMBER.format)})`));
+    const note = html('p', '', `The figures on this page leave out ${named}. To report another suite, run `);
     note.append(html('code', '', `variance view --suite ${others[0]!.name}`), '.');
     card.append(note);
   }
+  if (left.length > 0) card.append(leftOut(left));
   card.append(link('Run metadata', '#run-metadata'));
   return card;
 }

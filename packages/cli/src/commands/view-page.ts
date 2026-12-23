@@ -33,6 +33,8 @@ export interface Carried {
   };
   /** The figures of every recorded suite together, their JSON gzipped, in place of one record. */
   readonly every?: Buffer;
+  /** Each suite left out of `record`'s page for want of a usable record, and why. */
+  readonly left?: readonly string[];
   /** The cases of every recorded suite, their JSON gzipped; absent where nothing is recorded. */
   readonly tests?: Buffer;
   /** What each package's own tests entered over every recorded suite; absent where nothing is recorded. */
@@ -83,6 +85,7 @@ export function viewPage(carried: Carried): string {
     `<script id="landed" type="application/json">${json(carried.landed)}</script>`,
     ...(carried.concurrent === undefined ? [] : [`<script id="concurrent" type="application/json">${json(carried.concurrent)}</script>`]),
     ...(carried.under === undefined ? [] : [`<script id="under" type="application/json">${json(carried.under)}</script>`]),
+    ...(carried.left === undefined ? [] : [`<script id="left" type="application/json">${json(carried.left)}</script>`]),
     ...(carried.own === undefined ? [] : [`<script id="own" type="application/json">${json(carried.own)}</script>`]),
     ...(carried.grades === undefined ? [] : [`<script id="grades" type="application/json">${json(carried.grades)}</script>`]),
     ...(carried.history === undefined ? [] : [`<script id="history" type="application/json">${json(carried.history)}</script>`]),

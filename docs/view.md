@@ -102,9 +102,10 @@ holds links to the rows behind it:
   shares do not add up to it. The total is what
   [`variance coverage`](cli-reference.md#coverage-how-much-each-kind-of-suite-runs-and-what-changed-it)
   prints as `ran in any text`: a region counts even where its file was edited
-  after the run. A declared suite with no record is named as not counted. With
-  `--suite <name>` the card is **Recorded suite**, and names the suites its
-  figures leave out.
+  after the run. A declared suite with no record, or with a damaged one, is
+  named as not counted, with the reason. With one suite recorded, or with
+  `--suite <name>`, the card is **Recorded suite**; `--suite <name>` names the
+  other recorded suites its figures leave out.
 
 A figure the record does not have reads **Unavailable**, never zero.
 

@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { coverage } from './coverage.js';
 import { readExecutionIndex } from './execution-input.js';
 import { viewOutput } from './view-command.js';
-import { suitesWorkspace, unevenWorkspace } from './view-tests.fixture.js';
+import { suitesWorkspace, unevenWorkspace, write } from './view-tests.fixture.js';
 
 /** What the page `variance view` writes carries of every recorded suite, and what it carries of one. */
 
@@ -26,6 +26,12 @@ const written = async (root: string, suite?: string): Promise<string> =>
 function carried(page: string, id: string): any {
   const base64 = new RegExp(`<script id="${id}" type="application/octet-stream">([^<]*)</script>`, 'u').exec(page)?.[1];
   return base64 === undefined ? undefined : JSON.parse(gunzipSync(Buffer.from(base64, 'base64')).toString('utf8'));
+}
+
+/** Overwrite the record at `at` from a third of the way in, so its header still reads. */
+function damage(at: string): void {
+  const bytes = readFileSync(at);
+  writeFileSync(at, bytes.fill(0xff, Math.floor(bytes.length * 0.3)));
 }
 
 describe('variance view over every recorded suite', () => {
@@ -68,6 +74,34 @@ describe('variance view over every recorded suite', () => {
     const every = carried(await written(root), 'every');
     expect(every.suites.map(({ name }: any) => name)).toEqual(['unit', 'e2e']);
     expect(every.left).toEqual(['unrun: its record does not read']);
+  });
+
+  it('sums what a test file cost in both suites, and says nothing of one a suite did not time', async () => {
+    const root = await suitesWorkspace();
+    const [both, once] = ['packages/core/src/index.test.ts', 'packages/kit/src/index.test.ts'] as const;
+    const cases = [{ name: 'core', entered: ['packages/core/src/index.ts'] }];
+    write(root, 'unit', both, cases, { [both]: 4, [once]: undefined });
+    write(root, 'e2e', both, cases, { [both]: 40, [once]: 40 });
+    const { tests } = carried(await written(root), 'every');
+    expect(tests.map(({ path, weight, by }: any) => [path, weight, by])).toEqual([[both, 44, ['unit', 'e2e']], [once, undefined, ['unit', 'e2e']]]);
+  });
+
+  it('names a suite whose record opens and is damaged further in, and counts the rest', async () => {
+    const root = await suitesWorkspace();
+    write(root, 'unrun', 'packages/core/src/index.test.ts', [{ name: 'core', entered: ['packages/core/src/index.ts'] }]);
+    damage(testCoverageFile(root, { suite: 'unrun' }));
+    const every = carried(await written(root), 'every');
+    expect(every.suites.map(({ name }: any) => name)).toEqual(['unit', 'e2e']);
+    expect(every.left).toEqual([expect.stringMatching(/^unrun: its record could not be read: ./u)]);
+  });
+
+  it('opens the one suite that reads, and names the others, though a damaged one is looked for first', async () => {
+    const root = await suitesWorkspace();
+    writeFileSync(testCoverageFile(root, { suite: 'e2e' }), 'not a record');
+    const page = await written(root);
+    expect(page).toContain('<body data-suite="unit"');
+    expect(page).toContain('<script id="recording"');
+    expect(JSON.parse(/<script id="left" type="application\/json">([^<]*)</u.exec(page)![1]!)).toEqual(['e2e: its record does not read', 'unrun: nothing is recorded']);
   });
 
   it('carries one whole record, and no combined figures, where a suite is named', async () => {

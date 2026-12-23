@@ -44,7 +44,7 @@ export interface MapSelection {
 
 /** Read the page's common data once, keeping the recorded files available for each Map. */
 export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, here: ViewHere = {}) {
-  const { suite, recording, looked, declared } = chosen(cwd, parsed.suite);
+  const { first, looked, declared } = chosen(cwd, parsed.suite);
   const selected = await selectMainline(cwd);
   const line = mainlineRead(selected);
   const change = await readChange(cwd, line, whole);
@@ -66,7 +66,7 @@ export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, 
       }),
     };
   };
-  if (recording === undefined) {
+  if (first === undefined) {
     const nothing = `nothing is recorded at ${looked.join(', ')}`;
     // A suite asked for by name is asked for its record, which the map is not.
     if (parsed.suite !== undefined) throw new OperatorError(`view: ${nothing}`);
@@ -75,15 +75,21 @@ export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, 
   }
   const history = await historyFor(cwd, selected, since, here);
   const read = readOnce();
-  const [own, grades, every] = await Promise.all([
+  const [own, grades, together] = await Promise.all([
     readOwn(cwd, declared, whole, read), readGrades(cwd, declared, whole), parsed.suite === undefined ? readEvery(cwd, declared, read) : undefined,
   ]);
   const beside = { tests: gzipSync(JSON.stringify(readTests(declared, whole))), own, grades, history };
-  if (every !== undefined) return prepared({ every: gzipSync(JSON.stringify(every)), ...beside }, '', (map) => placedEvery(map, every, whole));
+  if (together !== undefined && 'every' in together) {
+    const { every } = together;
+    return prepared({ every: gzipSync(JSON.stringify(every)), ...beside }, '', (map) => placedEvery(map, every, whole));
+  }
+  // The first record on disk may be damaged where another reads.
+  const { suite, recording } = together?.only ?? first;
+  const left = together?.only === undefined || together.left.length === 0 ? {} : { left: together.left };
   const record = readFileSync(recording);
   const ran = machinesBeside(recording, await recordedCommit(recording));
   const { attempts, index } = caseSectionsOf(record);
-  return prepared({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, ...beside, ...(ran === undefined ? {} : { ran }) }, '', (map) => placedModules(map, record, whole));
+  return prepared({ ...(suite === undefined ? {} : { suite }), record: { recording, size: record.length, packed: gzipSync(rawRecord(record)), attempts: attemptsKept(attempts, index) }, ...left, ...beside, ...(ran === undefined ? {} : { ran }) }, '', (map) => placedModules(map, record, whole));
 }
 
 /** Each record's case index, read once however many counts ask for it. */
@@ -118,7 +124,7 @@ async function historyFor(cwd: string, selected: MainlineSelection | { readonly 
 }
 
 /** The suite asked for, or the first whose record is on disk, everywhere one was looked for, and where every declared suite's would be, the nearest kind first as `grow` reads them; each is located, none is read. */
-function chosen(root: string, suite: string | undefined): { readonly suite?: string; readonly recording?: string; readonly looked: readonly string[]; readonly declared: readonly Located[] } {
+function chosen(root: string, suite: string | undefined): { readonly first?: Located | undefined; readonly looked: readonly string[]; readonly declared: readonly Located[] } {
   const suites = declaredSuites(root);
   const declared = suites?.map((held) => held.name);
   if (suite !== undefined && declared !== undefined && !declared.includes(suite)) {
@@ -130,7 +136,7 @@ function chosen(root: string, suite: string | undefined): { readonly suite?: str
   });
   const every = (declared ?? [suite]).map(located);
   const asked = suite === undefined ? every : every.filter((held) => held.suite === suite);
-  return { ...asked.find((held) => existsSync(held.recording)), looked: asked.map((held) => held.recording), declared: suites === undefined ? every : nearestFirst(suites).map(({ name, kind }) => ({ ...located(name), kind })) };
+  return { first: asked.find((held) => existsSync(held.recording)), looked: asked.map((held) => held.recording), declared: suites === undefined ? every : nearestFirst(suites).map(({ name, kind }) => ({ ...located(name), kind })) };
 }
 
 /** The page's code, bundled by the package's build. */

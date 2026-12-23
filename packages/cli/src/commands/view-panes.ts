@@ -30,6 +30,8 @@ export interface PageRead extends Pick<Beside, 'own' | 'grades' | 'change' | 'la
   readonly under?: PlacedModules['under'] | undefined;
   /** The cases of every suite. */
   readonly tests?: ViewTests | undefined;
+  /** Each suite one suite's page leaves out for want of a usable record, and why. */
+  readonly left?: readonly string[] | undefined;
 }
 
 const scopedMap = (map: ViewMap | undefined) => map !== undefined && 'scope' in map && map.scope !== undefined ? map : undefined;
@@ -40,7 +42,7 @@ export function viewAddress(hash: string, map: ViewMap | undefined): string {
 }
 
 /** The panes of `record`, recorded for `suite`, with what else the page read. */
-export function panesOf(record: ViewRecord | undefined, suite: string, { history, every, map, under, tests, own, grades, change, landed, concurrent, evidence, recording, recordSize }: PageRead = {}): Panes {
+export function panesOf(record: ViewRecord | undefined, suite: string, { history, every, map, under, tests, own, grades, change, landed, concurrent, evidence, recording, recordSize, left }: PageRead = {}): Panes {
   const scope = scopedMap(map);
   const shaped = tests === undefined ? undefined : testsPane(tests, suite, record?.cases,
     scope === undefined ? undefined : new Set(scope.packages.map((one) => one.package)));
@@ -90,7 +92,7 @@ export function panesOf(record: ViewRecord | undefined, suite: string, { history
     ...tab('overview', 'Overview', () => []),
     element: () => runOverview(coverage?.evidence(), {
       suite, commit: coverage?.commit, testFiles: coverage?.tests.count, cases: cases?.count,
-      suites: tests?.suites ?? [],
+      suites: tests?.suites ?? [], left,
     }),
   });
   if (mapped !== undefined) tabs.push(mapped.tab);

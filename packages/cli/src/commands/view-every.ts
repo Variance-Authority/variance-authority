@@ -4,7 +4,7 @@
 import { address, html, percentOf, type Detail, type Table } from '@variance-authority/report/map';
 import { many } from './prose-counts.js';
 import type { EvidenceFile, EvidenceRows } from './view-evidence-data.js';
-import { finding, overviewOf } from './view-overview.js';
+import { finding, leftOut, overviewOf } from './view-overview.js';
 
 const NUMBER = new Intl.NumberFormat('en-US');
 
@@ -29,6 +29,8 @@ export interface EveryRead {
   readonly suites: readonly EverySuite[];
   /** Each declared suite the figures leave out, and why. */
   readonly left: readonly string[];
+  /** Why the figures are over every recorded file and not what the declared entry points reach, where the source index was not read. */
+  readonly sourceMissed?: string;
   readonly modules: readonly { readonly path: string; readonly regions: number; readonly run: number; readonly by: readonly string[] }[];
   readonly tests: readonly (Pick<EvidenceFile, 'path' | 'weight' | 'before'> & { readonly by: readonly string[] })[];
 }
@@ -55,7 +57,7 @@ export const everyModules = ({ modules }: EveryRead): Table => ({
 
 /** The figures of every suite, closed by what each of them adds. */
 export function everyOverview(every: EveryRead): HTMLElement {
-  const { suites, regions, left, unjoined } = every;
+  const { suites, regions, left, unjoined, sourceMissed } = every;
   const card = finding('Recorded suites', NUMBER.format(suites.length), 'A region counts once, however many suites entered it. Each share is out of the regions of every suite.');
   card.classList.add('overview-scope');
   const list = html('ol', 'overview-ranking');
@@ -70,7 +72,8 @@ export function everyOverview(every: EveryRead): HTMLElement {
     list.append(line);
   }
   card.append(list);
-  if (left.length > 0) card.append(html('p', '', `Not counted: ${left.join('; ')}.`));
+  if (left.length > 0) card.append(leftOut(left));
+  if (sourceMissed !== undefined) card.append(html('p', '', `Counted over every recorded file, because the source index was not read: ${sourceMissed}`));
   if (unjoined > 0) card.append(html('p', '', `${NUMBER.format(unjoined)} ${unjoined === 1 ? 'region' : 'regions'} could not be joined across suites.`));
   return overviewOf(everyRows(every), card);
 }

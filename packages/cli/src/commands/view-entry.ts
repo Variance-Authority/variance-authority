@@ -52,6 +52,7 @@ async function open(): Promise<void> {
     recordSize: record === undefined ? undefined : Number(document.body.dataset['recordSize']),
     history: carriedJson<History>('history'),
     tests,
+    left: carriedJson<readonly string[]>('left'),
     own: carriedJson<ViewOwn>('own'),
     grades: carriedJson<ViewGrades>('grades'),
     change: carriedJson<ViewChange>('change'),

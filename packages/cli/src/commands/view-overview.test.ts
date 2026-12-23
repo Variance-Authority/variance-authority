@@ -23,6 +23,11 @@ function cards(root: HTMLElement): Record<string, HTMLElement> {
 const links = (card: HTMLElement) => [...card.querySelectorAll('a')].map((link) => [link.textContent, link.getAttribute('href')]);
 
 describe('the Overview', () => {
+  it('says why each suite with no usable record is left out of one suite\'s page', () => {
+    const { 'Recorded suite': card } = cards(runOverview(ROWS, { ...UNIT, left: ['e2e: nothing is recorded'] }));
+    expect(card!.textContent).toContain('Not counted: e2e: nothing is recorded.');
+  });
+
   it('names the recorded suite its figures come from, and the other suites with cases they leave out', () => {
     const { 'Recorded suite': card } = cards(runOverview(ROWS, { ...UNIT, suites: [{ name: 'unit', cases: 7 }, { name: 'integration', cases: 1468 }, { name: 'site', cases: 0 }, { name: 'chromium', cases: 1 }] }));
     expect(card!.textContent).toContain('unit');
