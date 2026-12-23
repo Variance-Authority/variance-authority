@@ -12,6 +12,7 @@ import { nearestRecord } from '@variance-authority/sense/mainline';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
+import { manifestName } from '../package-home.js';
 import { keptInOrder, lineCellOf, READ_REUSE_MS } from '../share-lines.js';
 import { VIEW_SINCE_DEFAULT, type ParsedView } from '../view-args.js';
 import { nearestFirst } from './covering-read.js';
@@ -53,7 +54,8 @@ export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, 
   const now = here.now ?? Date.now();
   const landed = readLanded(cwd, line, now - since, whole);
   const concurrent = parsed.concurrent === true ? { concurrent: await readConcurrent(cwd, line, now, whole) } : {};
-  const prepared = (carried: Omit<Carried, 'map' | 'change' | 'landed' | 'concurrent' | 'code' | 'under' | 'live'>, err: string, place: (map: ViewMap) => MapSelection['under'] = () => undefined) => {
+  const project = manifestName(cwd);
+  const prepared = (carried: Omit<Carried, 'project' | 'map' | 'change' | 'landed' | 'concurrent' | 'code' | 'under' | 'live'>, err: string, place: (map: ViewMap) => MapSelection['under'] = () => undefined) => {
     const script = code();
     const select = (map: ViewMap): MapSelection => {
       const under = place(map);
@@ -63,7 +65,7 @@ export async function readView(parsed: ParsedView, cwd: string, whole: ViewMap, 
       err,
       select,
       page: (map: ViewMap, live?: Carried['live']) => viewPage({
-        ...carried, ...select(map), change, landed, ...concurrent, code: script, live,
+        ...carried, project, ...select(map), change, landed, ...concurrent, code: script, live,
       }),
     };
   };

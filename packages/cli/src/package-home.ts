@@ -42,13 +42,18 @@ export function packageOf(root: string, file: string): string | undefined {
  * manifest that declares none, its directory inside the root.
  */
 export function packageName(root: string, home: string): string {
-  let name: unknown;
+  return manifestName(home) ?? (relative(root, home) || '.');
+}
+
+/** The `name` the manifest in `home` declares; `undefined` where it declares none, does not parse, or is not there. */
+export function manifestName(home: string): string | undefined {
   try {
-    name = (JSON.parse(readFileSync(join(home, 'package.json'), 'utf8')) as { name?: unknown }).name;
+    const { name } = JSON.parse(readFileSync(join(home, 'package.json'), 'utf8')) as { name?: unknown };
+    return typeof name === 'string' && name !== '' ? name : undefined;
   } catch {
     // A manifest that does not parse still bounds the package; it only has no name to give.
+    return undefined;
   }
-  return typeof name === 'string' && name !== '' ? name : relative(root, home) || '.';
 }
 
 /** One process asks about one root, so the walk is worth remembering: a directory's package is every directory's below it that has no manifest. */
