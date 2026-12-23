@@ -27,6 +27,7 @@ import { endpointsThenRunElsewhere, endpointsInProcess } from './__fixtures__/ca
 import { pathsInProcess } from './__fixtures__/carry-visits.js';
 import { oneProjectThenRunElsewhere } from './__fixtures__/carry-projects.js';
 import { everyTestSkippedThenRunElsewhere } from './__fixtures__/carry-skipped.js';
+import { startedThenPartialRun } from './__fixtures__/carry-started.js';
 import { partialRunAfterCarry, timesInProcess } from './__fixtures__/carry-times.js';
 import { forgetKept, selectedFromTree } from './__fixtures__/carry-tree.js';
 
@@ -45,6 +46,10 @@ describe('a record carried through a history, asked in-process', () => {
 
   it('lays the time of a part over the time a file\'s whole run took, after a carry, until the file runs whole again', async () => {
     await partialRunAfterCarry(timesInProcess);
+  });
+
+  it('keeps the programs a file started through a carry, adds a part\'s to them, and never reads an unwatched file as one that started none', async () => {
+    await startedThenPartialRun();
   });
 
   it('selects nothing for a comment and, after a run of other tests, selects an edit in each effect by the test that ran it', async () => {

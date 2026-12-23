@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { sourceCut, writeTestCoverage } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexOutput } from './index-command.js';
@@ -51,4 +53,38 @@ export async function recordedAt(
     tests: [...tests].sort((one, other) => codeUnitOrder(one.file, other.file)),
     modules,
   });
+}
+
+/** A test file as a run records it, with the functions it entered in each module that it loaded. */
+export interface Ran {
+  readonly test: Coverage['tests'][number];
+  readonly entered: Readonly<Record<string, readonly string[]>>;
+}
+
+/**
+ * What a run at `commit` leaves to land: its tests, and each module they loaded, cut into regions
+ * from the text on disk as a runner's seam cuts it. A test that loaded a module entered its root.
+ */
+export function recordOfRun(root: string, commit: string, ran: readonly Ran[]): Coverage {
+  const files = [...new Set(ran.flatMap(({ entered }) => Object.keys(entered)))].sort(codeUnitOrder);
+  return {
+    version: 3,
+    instrumentation: INSTRUMENTATION_ID,
+    commit,
+    tests: ran.map(({ test }) => test),
+    modules: files.map((file) => {
+      const cut = sourceCut(readFileSync(join(root, file), 'utf8'), file, 'presence')!;
+      const loaders = ran.filter(({ entered }) => file in entered);
+      return {
+        file,
+        sourceDigest: cut.sourceDigest,
+        instrumented: true,
+        blocks: cut.rows.map((row) => ({
+          ...row,
+          testFiles: loaders.filter(({ entered }) => row.kind === 'module' || entered[file]!.includes(row.name))
+            .map(({ test }) => test.file).sort(codeUnitOrder),
+        })),
+      };
+    }),
+  };
 }

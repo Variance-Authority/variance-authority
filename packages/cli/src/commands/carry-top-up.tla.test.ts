@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,7 +8,7 @@ import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { commitRunsFile, readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { landRun, writeCommitRuns } from '@variance-authority/sense/landing';
 import { seedTestCoverage } from '@variance-authority/sense/mainline';
-import { sourceCut, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { withIndexLock } from '@variance-authority/sense/record-upkeep';
 import { afterEach, expect, onTestFinished, vi } from 'vitest';
@@ -18,6 +18,7 @@ import { keepPushed, takePushed, takenLines } from './carry-pushed.js';
 import { GIT_SHARE, originAndCi, publishRaw } from './mainline-fixture.js';
 import { git } from './milestone-pin.fixture.js';
 import { selectOutput, selectSuite } from './select-command.js';
+import { recordOfRun } from './select-evidence.fixture.js';
 import { suiteBase } from './suite-base.js';
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/TopUp.tla */
@@ -66,30 +67,21 @@ async function commit(root: string, message: string): Promise<string> {
   return git(root, 'rev-parse', 'HEAD');
 }
 
-async function coverage(root: string, at: string, files: readonly string[], overlap: boolean): Promise<TestCoverage> {
-  const readers = new Map<string, readonly string[]>([
-    [PR_SOURCE, [PULL_REQUEST]],
-    [MAIN_SOURCE, overlap ? [MAIN_ADVANCE, SUPERSEDED, UNTOUCHED] : [MAIN_ADVANCE]],
-    [OTHER_SOURCE, overlap ? [] : [SUPERSEDED, UNTOUCHED]],
-  ]);
-  const entered = [...readers].map(([file, readers]) => ({ file, testFiles: readers.filter((one) => files.includes(one)) }));
-  return {
-    version: 3,
-    instrumentation: INSTRUMENTATION_ID,
-    commit: at,
-    tests: files.map((file) => ({ file, complete: true, preconditions: [] })),
-    modules: await Promise.all(entered.filter(({ testFiles }) => testFiles.length > 0).map(async ({ file, testFiles }) => {
-      const source = await readFile(join(root, file), 'utf8');
-      const cut = sourceCut(source, file, 'presence')!;
-      return { file, sourceDigest: cut.sourceDigest, instrumented: true, blocks: cut.rows.map((row) => ({ ...row, testFiles })) };
-    })),
+/** What a run of `files` at `at` records. Each source holds one function, named for the file. */
+function coverage(root: string, at: string, files: readonly string[], overlap: boolean): TestCoverage {
+  const entered: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>> = {
+    [PULL_REQUEST]: { [PR_SOURCE]: ['pr'] },
+    [MAIN_ADVANCE]: { [MAIN_SOURCE]: ['main'] },
+    [SUPERSEDED]: overlap ? { [MAIN_SOURCE]: ['main'] } : { [OTHER_SOURCE]: ['other'] },
+    [UNTOUCHED]: overlap ? { [MAIN_SOURCE]: ['main'] } : { [OTHER_SOURCE]: ['other'] },
   };
+  return recordOfRun(root, at, files.map((file) => ({ test: { file, complete: true, preconditions: [] }, entered: entered[file] ?? {} })));
 }
 
 async function publish(main: string, at: string, overlap: boolean) {
   useCache('main-cache');
   const file = testCoverageFile(main, SUITE);
-  await writeTestCoverage(file, await coverage(main, at, TESTS, overlap));
+  await writeTestCoverage(file, coverage(main, at, TESTS, overlap));
   await writeCommitRuns(commitRunsFile(file), { commit: at, latest: AT, runs: 1, landings: [{ files: [...TESTS].sort(), first: AT, latest: AT, runs: 1 }], standing: [] });
   await publishRaw(home, main, at, { withRuns: true, share: 'git' });
 }
@@ -131,13 +123,13 @@ replays('takes a divergent last-push record with $cuts', cases, async ({ cuts })
   expect(await suiteBase(previous, { env: {} })).toMatchObject({ from: 'mainline', mainline: { commit: first } });
   const own = testCoverageFile(previous, SUITE);
   await withIndexLock(own, (lock) => seedTestCoverage(lock, previous, INSTRUMENTATION_ID));
-  await landRun(own, await coverage(previous, first, [SUPERSEDED], overlap), previous);
+  await landRun(own, coverage(previous, first, [SUPERSEDED], overlap), previous);
   await text(previous, PR_SOURCE, 'export function pr() {\n  return 1;\n}');
   const branch = await commit(previous, 'first PR push');
   await git(previous, 'checkout', '--quiet', '--detach', first);
   await git(previous, 'merge', '--quiet', '--no-ff', '--no-edit', branch);
   const checked = await git(previous, 'rev-parse', 'HEAD');
-  await landRun(own, await coverage(previous, checked, RAN, overlap), previous);
+  await landRun(own, coverage(previous, checked, RAN, overlap), previous);
   const carried = join(home, 'carried');
   expect((await keepPushed(previous, carried, 'refs/remotes/origin/main')).bundled).toContain(checked);
 

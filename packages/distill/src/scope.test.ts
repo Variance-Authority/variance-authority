@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import layout from '../../sense/record-layout.json' with { type: 'json' };
 import { distillScope, formatScopeDistillation, scopeRows } from './index.js';
 import { graphOf, scopeRecord as record } from './record.fixture.js';
 
@@ -228,9 +229,9 @@ describe('where the time of a scope went', () => {
     const length = Buffer.from(bytes).readUInt32LE(0);
     const header = Buffer.from(bytes).toString('utf8', 4, 4 + length);
     const version = (JSON.parse(header.replace(/\0+$/, '')) as { version: number }).version;
-    // The layout before phases is numbered four below, under the ones before worker lanes, file starts and git blob names; its readers ignore all four sections.
+    // Under the layout before phases, its readers ignore every section added since.
     const older = Buffer.from(bytes);
-    older.write(header.replace(`"version":${version}`, `"version":${version - 4}`), 4, 'utf8');
+    older.write(header.replace(`"version":${version}`, `"version":${layout.coverage.unphased}`), 4, 'utf8');
 
     expect(distillScope({ records: [{ record: older }], relations }).time).toBeUndefined();
   });

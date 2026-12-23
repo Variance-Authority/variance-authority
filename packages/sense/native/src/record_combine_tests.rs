@@ -162,7 +162,7 @@ fn carries_each_test_files_start_and_reads_the_layout_before_it_as_none_given() 
 fn refuses_a_version_or_a_section_this_build_does_not_read() {
     for version in [7, LAYOUT.coverage.format + 1] {
         let refused_version = refused(&[&journey_columns::encode(Vec::new(), version).unwrap()]);
-        assert!(refused_version.contains(&format!("unsupported record version: {version}; this build reads versions 8, 9, 10, 11, 12, 13 and 14")), "{refused_version}");
+        assert!(refused_version.contains(&format!("unsupported record version: {version}; this build reads versions 8, 9, 10, 11, 12, 13, 14 and 15")), "{refused_version}");
     }
     let mut held = spec(vec![test("a.test.ts")], Vec::new());
     held.parts.push(("index", Vec::new()));
@@ -187,7 +187,7 @@ fn refuses_hostile_records_without_reading_past_them() {
             let name: &'static str = LAYOUT.coverage.sections.iter().find(|held| *held == name).unwrap().as_str();
             columns.push(if name == section {
                 Column::Words(name, values.clone())
-            } else if ["strings.blob", "sets.blob", "tests.complete", "modules.instrumented", "blocks.kind", "blocks.source"].contains(&name) {
+            } else if ["strings.blob", "sets.blob", "tests.complete", "modules.instrumented", "blocks.kind", "blocks.source", "tests.watch"].contains(&name) {
                 Column::Bytes(name, decoded.bytes(name).unwrap())
             } else {
                 Column::Words(name, decoded.words(name).unwrap())

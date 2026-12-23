@@ -15,7 +15,7 @@
  * than an error, and an empty list is what a selector reads as "nothing to run".
  */
 
-import { BLOB, PHASE_NAMES } from './format-layout.js';
+import { BLOB, PHASE_NAMES, STARTED } from './format-layout.js';
 
 /** Rows per section, keyed by the section's own name. */
 export type CoverageRows = Readonly<Record<string, number>>;
@@ -50,6 +50,9 @@ export function validateCoverageShape(rows: CoverageRows): void {
     (rows['tests.phases'] ?? tests * PHASE_NAMES.length) !== tests * PHASE_NAMES.length ||
     (rows['tests.start'] ?? tests * 2) !== tests * 2 ||
     (rows['tests.lane'] ?? tests) !== tests ||
+    (rows[STARTED.watch] ?? tests) !== tests ||
+    (rows[STARTED.offsets] ?? tests + 1) !== tests + 1 ||
+    rows[STARTED.caller] !== rows[STARTED.program] ||
     rows['preconditions.name'] !== rows['preconditions.digest'] ||
     rows['modules.source'] !== modules ||
     (rows[BLOB] ?? modules) !== modules ||

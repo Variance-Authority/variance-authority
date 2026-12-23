@@ -1,0 +1,105 @@
+{
+  "model": "tools/tla-test-plans/evidence/SelectionLoop.tla",
+  "replays": [
+    "packages/cli/src/commands/select-loop.tla.integration.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "VIEW Place",
+    "CHECK_DEADLOCK FALSE"
+  ],
+  "checks": [
+    {
+      "name": "selection loop",
+      "config": [
+        "CONSTANTS Policy = \"each-over-its-texts\" Depth = 12",
+        "INVARIANTS GreenIsGreen RedStaysRed AgainByName Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/select-loop.cases.json",
+        "count": 136
+      }
+    },
+    {
+      "name": "forgets-red",
+      "config": [
+        "CONSTANTS Policy = \"forgets-red\" Depth = 7",
+        "INVARIANT RedStaysRed"
+      ],
+      "violates": "RedStaysRed"
+    },
+    {
+      "name": "credits-unfinished",
+      "config": [
+        "CONSTANTS Policy = \"credits-unfinished\" Depth = 7",
+        "INVARIANT RedStaysRed"
+      ],
+      "violates": "RedStaysRed"
+    },
+    {
+      "name": "commit-is-a-run",
+      "config": [
+        "CONSTANTS Policy = \"commit-is-a-run\" Depth = 7",
+        "INVARIANT GreenIsGreen"
+      ],
+      "violates": "GreenIsGreen"
+    },
+    {
+      "name": "switch-is-a-run",
+      "config": [
+        "CONSTANTS Policy = \"switch-is-a-run\" Depth = 7",
+        "INVARIANT GreenIsGreen"
+      ],
+      "violates": "GreenIsGreen"
+    },
+    {
+      "name": "pull-is-a-run",
+      "config": [
+        "CONSTANTS Policy = \"pull-is-a-run\" Depth = 7",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "compares-to-head",
+      "config": [
+        "CONSTANTS Policy = \"compares-to-head\" Depth = 7",
+        "INVARIANT GreenIsGreen"
+      ],
+      "violates": "GreenIsGreen"
+    },
+    {
+      "name": "unkept-is-committed",
+      "config": [
+        "CONSTANTS Policy = \"unkept-is-committed\" Depth = 9",
+        "INVARIANT GreenIsGreen"
+      ],
+      "violates": "GreenIsGreen"
+    },
+    {
+      "name": "keeps-no-text",
+      "config": [
+        "CONSTANTS Policy = \"keeps-no-text\" Depth = 7",
+        "INVARIANT AgainByName"
+      ],
+      "violates": "AgainByName"
+    },
+    {
+      "name": "unknown-runs-all",
+      "config": [
+        "CONSTANTS Policy = \"unknown-runs-all\" Depth = 7",
+        "INVARIANT AgainByName"
+      ],
+      "violates": "AgainByName"
+    },
+    {
+      "name": "charges-the-file",
+      "config": [
+        "CONSTANTS Policy = \"charges-the-file\" Depth = 7",
+        "INVARIANT AgainByName"
+      ],
+      "violates": "AgainByName"
+    }
+  ]
+}

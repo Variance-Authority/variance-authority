@@ -1,8 +1,9 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { writeJournals } from './case-journals.js';
+import { openRun, writeJournals } from './case-journals.js';
+import { decodeTestCoverage } from './format.js';
 import journalFormat from './journal-format.cjs';
 
 const temporary: string[] = [];
@@ -21,5 +22,18 @@ describe('landing a test file\'s cases as journals', () => {
     const [file] = readdirSync(selection.runDirectory);
     const journal = journalFormat.decodeJournal(readFileSync(join(selection.runDirectory, file!)));
     expect(journal.modules.find((module) => module.id === 'wide.py')?.hits).toEqual([...ordinals]);
+  });
+
+  // Its tests run in no Node process, so "started none" would be a guess.
+  it('records that the Node programs a file starts cannot be seen', async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'variance-case-journals-')));
+    temporary.push(root);
+    const testFile = join(root, 'starts_test.py');
+    writeFileSync(testFile, 'def test_starts(): pass\n');
+    writeFileSync(join(root, 'subject.py'), 'def subject(): pass\n');
+    const { selection, fold, coverageFile } = openRun(root, { cwd: root, coverageFile: join(root, 'coverage.bin') }, 'nothing entered');
+    writeJournals(selection, testFile, [{ name: 'starts' }], [[{ id: 'subject.py', ordinals: Uint32Array.of(0) }]]);
+    await fold([{ filepath: testFile, complete: true }]);
+    expect(decodeTestCoverage(readFileSync(coverageFile)).tests).toMatchObject([{ file: 'starts_test.py', startedPrograms: 'unwatchable' }]);
   });
 });
