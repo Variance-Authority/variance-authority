@@ -139,8 +139,8 @@ compiler, the test runner, git, CI and the issue tracker keep their jobs.
 
 ## Origin
 
-The owner set the direction on 2026-12-02: "I would develop this as Variance
-Change Intelligence, with coordination as an optional extension rather than a
-prerequisite", three levels each of standalone value, from a product proposal
-written outside this repository. It is reconciled here with what the code
+The owner set the direction on 2026-12-02: develop this as Variance Change
+Intelligence, with coordination an optional extension and not a prerequisite,
+in three levels each of standalone value, from a product proposal written
+outside this repository. It is reconciled here with what the code
 already holds.
