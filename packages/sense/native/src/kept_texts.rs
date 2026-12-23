@@ -37,6 +37,7 @@ pub(crate) fn kept(root: &Path, digest: &str) -> Option<String> {
 }
 
 /// The text `digest` names, as a landing kept it in the first of `layers` that holds it.
+/// bound: the two layers a checkout reads, its own and its primary's
 #[napi(catch_unwind)]
 pub fn kept_text(layers: Vec<String>, digest: String) -> Option<String> {
     read(layers.iter().map(|layer| directory(Path::new(layer))), &digest)
