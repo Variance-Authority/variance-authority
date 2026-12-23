@@ -168,6 +168,13 @@ each tool where it is first named, and says nothing of how a tool behaved that
 nobody ran. It explains the foundations it stands on, where a docs page does
 not. The rest of this section applies to it too.
 
+A post is told as a story, so it departs from [the register](#the-register):
+its prose is connected, with sentences of varied length joined by their
+reasons, a comparison may carry through it, and light irony is allowed, but
+never at somebody else's expense. The post opens on something concrete that the
+reader may know, and its title names something in the post and never quizzes the
+reader.
+
 The journal is where "we tried X, it cost Y, we changed to Z" goes. It is
 written for us, and it is the only place that shape is welcome.
 
@@ -410,7 +417,8 @@ language. That last part is not a small adjustment. It decides the words.
   keeps them there.
 - **Scope — the published surface, and nothing else.** All five apply to the
   root `README.md`, `docs/`, package and example `README.md` files, the site,
-  CLI output and error messages. `docs/context/` and `docs/specs/` are not
+  CLI output and error messages, except where the paragraph on `docs/blog/`
+  above relaxes them for a post's prose. `docs/context/` and `docs/specs/` are not
   published and are exempt. Write them in whatever language a machine can read:
   cite themselves, prove things, compress, use every term of art they need. The
   reader there is the next agent, not an engineer meeting this project for the
