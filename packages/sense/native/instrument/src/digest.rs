@@ -29,6 +29,12 @@ pub fn of_sha256(hashed: &[u8]) -> String {
     out
 }
 
+/// The digest whose hex a file is named by. None for a name that is not one digest's hex.
+pub fn of_hex(name: &str) -> Option<String> {
+    let hex = name.len() == HEX_LENGTH && name.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+    hex.then(|| format!("{PREFIX}:{name}"))
+}
+
 const HEX: [&str; 16] = [
     "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f",
 ];
@@ -41,5 +47,15 @@ mod tests {
     fn matches_the_shape_the_index_stores() {
         // sha256("") = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
         assert_eq!(of_string(""), "v1:e3b0c44298fc1c149afbf4c8996fb924");
+    }
+
+    #[test]
+    fn names_a_digest_by_its_hex_and_nothing_else_by_any_other_name() {
+        let digest = of_string("");
+        let hex = digest.strip_prefix("v1:").unwrap();
+        assert_eq!(of_hex(hex), Some(digest.clone()));
+        assert_eq!(of_hex(&format!("{hex}.tmp-1-2")), None);
+        assert_eq!(of_hex(&hex[1..]), None);
+        assert_eq!(of_hex(&hex.to_uppercase()), None);
     }
 }

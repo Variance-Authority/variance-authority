@@ -94,12 +94,9 @@ export interface NativeDistillFile {
 
 /** One region of an importer, read against one test file's cases. */
 export interface NativeDistillRegion {
-  readonly kind: string;
   readonly name: string;
   readonly path: string;
   readonly startLine: number;
-  readonly endLine: number;
-  readonly source: boolean;
   /** A case of the test file called it. */
   readonly ran: boolean;
   /** The test files whose cases called it, as ids that only compare with each other. */
@@ -108,12 +105,24 @@ export interface NativeDistillRegion {
   readonly loaded: boolean;
 }
 
+/** The regions of an importer that its asked lines are placed in. */
+export interface NativeDistillPlaces {
+  /** Each region some asked line is placed in, once. */
+  readonly regions: readonly NativeDistillRegion[];
+  /**
+   * Per asked line, in the order asked, where in `regions` the smallest ones
+   * holding it are, every one of a span several share; empty where no function
+   * or branch holds the line.
+   */
+  readonly on: readonly (readonly number[])[];
+}
+
 export interface NativeDistillRecords {
   scope(within: string | undefined, graph: NativeDistillGraph | undefined, checkout: { readonly root: string; readonly index: string } | undefined): NativeDistillScope;
   file(file: string, graph: NativeDistillGraph | undefined): NativeDistillFile;
   /** The record that holds `file`, by its place among the records; null when none does. */
   holder(file: string): number | null;
-  regions(file: string, importer: string): NativeDistillRegion[];
+  places(file: string, importer: string, lines: number[]): NativeDistillPlaces;
 }
 
 /** One group of a file's unentered modules under its cause; `kind` as a scope's, and both names empty for the shared and the unseen. */

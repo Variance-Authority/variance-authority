@@ -1,3 +1,6 @@
+import { native } from '../addon.js';
+import type { NativeRangeReach } from '../native-range-reach.js';
+import { whyAbsent } from './native-modules.js';
 import type { CoveringRegion } from './covering-change.js';
 import type { ExecutionTest, SourceTestRange } from './reverse.js';
 
@@ -28,23 +31,31 @@ export type ReachRecord = Pick<SourceTestRange, 'tests' | 'loaded' | 'stopped' |
 
 /** The reach a range's cases, its load flag, its stopped cases and its cases not known to have run it add up to. */
 export function reachOf(range: ReachRecord): Reach {
-  if (range.tests.some((test) => test.loaded !== true)) return 'entered';
-  if ((range.overwritten?.length ?? 0) > 0) return 'overwritten';
-  if (range.leftOut === true) return 'left-out';
-  if (range.tests.length > 0 || range.loaded === true) return 'loaded';
-  if (range.stopped === undefined) return 'unknown';
-  return range.stopped.length === 0 ? 'unwalked' : 'hole';
+  return addon('rangeReach')(...crossed(range));
 }
 
 /** The one state a range's cases and stopped cases add up to, or absent. */
 export function stateOf(range: ReachRecord): RangeState | undefined {
-  const reach = reachOf(range);
-  if (reach === 'overwritten' || reach === 'left-out' || reach === 'unknown') return undefined;
-  if (reach !== 'entered') return reach;
-  if (range.tests.filter((test) => test.loaded !== true).length >= 2) return 'walked';
-  if ((range.overwritten?.length ?? 0) > 0 || range.leftOut === true) return 'walked';
-  if (range.stopped === undefined) return undefined;
-  return range.stopped.length === 0 ? 'alone' : 'walked';
+  return addon('rangeState')(...crossed(range)) ?? undefined;
+}
+
+/** What the addon's rule reads of a range. */
+function crossed(range: ReachRecord): Parameters<Required<NativeRangeReach>['rangeReach']> {
+  const called = range.tests.filter((test) => test.loaded !== true).length;
+  return [
+    called,
+    (range.overwritten?.length ?? 0) > 0,
+    range.leftOut === true,
+    range.loaded === true || range.tests.length > called,
+    range.stopped === undefined ? undefined : range.stopped.length > 0,
+  ];
+}
+
+/** The rule of a range's reach and state is the addon's (`native/src/range_reach.rs`). */
+function addon<Name extends keyof NativeRangeReach>(name: Name): Required<NativeRangeReach>[Name] {
+  const read = native()?.[name];
+  if (read === undefined) throw new Error(`reading how far cases got requires the Sense native addon: ${whyAbsent(name)}`);
+  return read as Required<NativeRangeReach>[Name];
 }
 
 /**

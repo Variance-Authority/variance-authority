@@ -1,6 +1,8 @@
 /**
  * Files at commits, as the addon's `commit_text.rs` answers them: many together
- * as columns, or one at a time from the `git cat-file --batch` left open.
+ * as columns, or one at a time from the `git cat-file --batch` left open; and
+ * the texts a recording was cut from, as `recorded_text.rs` finds them, and how
+ * two texts differ, as `text_diff.rs` asks git.
  */
 
 /** `asked[commit[at]]` holds `file[at]` as `text[at]`; beside them what git could not read, and why. */
@@ -11,6 +13,15 @@ export interface NativeTextColumns {
   refusedCommit: number[];
   refusedFile: string[];
   refused: string[];
+}
+
+/** How a recording holds `files[file[at]]`, a file it did not instrument left out: `recorded`, `mapped` from `text[at]` by the `-U0` hunks `diff[at]`, or `stale`. */
+export interface NativeRecordedDiffs {
+  commit?: string;
+  file: number[];
+  frame: string[];
+  text: string[];
+  diff: string[];
 }
 
 export interface NativeCommitTexts {
@@ -24,4 +35,16 @@ export interface NativeCommitTexts {
   blobsAt?(root: string, commits: string[], paths: string[][]): NativeTextColumns;
   /** Why `commit` cannot be read here when this checkout's object store does not hold it, with the fetch that brings it. */
   commitAbsent?(root: string, commit: string): string | null;
+  /** The text the recording at `snapshot` was cut from for each of `files`, found at its commit or among those kept in `layers`, and the hunks from it to `held[at]`; throws git's reason when it refused the commit. */
+  recordedDiffs?(root: string, snapshot: string, layers: string[], files: string[], held: string[]): NativeRecordedDiffs;
+  /** Which text a file's rows, naming `digests`, were cut from, `committed` the digest of the recorded commit's: `committed`, `kept` for the one a landing kept under the digest they share, or `unknown` when they name several. */
+  recordedTextFrom?(digests: string[], committed?: string): string;
+  /** The text `digest` names, as a landing kept it in the first of `layers` that holds it; `null` when none does. */
+  keptText?(layers: string[], digest: string): string | null;
+  /** Every digest `layers` keep a text for, no text read. */
+  keptDigests?(layers: string[]): string[];
+  /** Keeps `text` in `layer` under its own `digest` unless it is there already; `false` when it could not be written. */
+  keepText?(layer: string, digest: string, text: string): boolean;
+  /** The `-U0` hunks from `before[at]` to `after[at]`, empty where they are equal, from one git process. */
+  diffTextPairs?(before: string[], after: string[]): string[];
 }

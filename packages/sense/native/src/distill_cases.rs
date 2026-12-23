@@ -23,6 +23,8 @@ use crate::distill_read::Paths;
 use crate::journey_columns;
 use crate::journey_journal::FINISHED;
 use crate::journey_read::Journey;
+use crate::region_holders::smallest_on;
+use crate::region_layout::LaidRegion;
 
 /// The row spelling of a case index: `EXECUTION_FORMAT`, `UNTIMED_ROWS` and
 /// `UNFLAGGED_ROWS` in `execution-format.ts`.
@@ -31,18 +33,24 @@ const ROWS: [u8; 3] = [5, 4, 1];
 /// One region of the importer, as a charge reads it.
 #[napi(object)]
 pub struct DistillRegion {
-    pub kind: String,
     pub name: String,
     pub path: String,
     pub start_line: u32,
-    pub end_line: u32,
-    pub source: bool,
     /// A case of the test file called it.
     pub ran: bool,
     /// The test files whose cases called it, as ids that only compare with each other.
     pub called: Uint32Array,
     /// Some case ran it while its module loaded; the index names no case for that.
     pub loaded: bool,
+}
+
+/// The regions of an importer that its asked lines are placed in.
+#[napi(object)]
+pub struct DistillPlaces {
+    /// Each region some asked line is placed in, once, in row order.
+    pub regions: Vec<DistillRegion>,
+    /// Per asked line, in the order asked, its places in `regions`; empty where no function or branch holds the line.
+    pub on: Vec<Vec<u32>>,
 }
 
 /// A test file's cases, as the case index keeps them.
@@ -152,29 +160,36 @@ impl CaseIndex {
         Ok(count)
     }
 
-    /// The regions the index keeps for `importer`, read against the cases of
-    /// the test file `mine`, in row order; none when it keeps no module for it.
-    pub fn regions(&self, importer: &str, mine: u32) -> Result<Vec<DistillRegion>, String> {
+    /// The regions of `importer` that `lines` are placed in, read against the
+    /// cases of the test file `mine`; none when the index keeps no module for it.
+    pub fn places(&self, importer: &str, mine: u32, lines: &[u32]) -> Result<DistillPlaces, String> {
         let journey = self.journey()?;
-        let Some(module) = journey.module_of(importer)? else { return Ok(Vec::new()) };
-        let mut found = Vec::new();
-        for at in journey.regions(module)? {
+        let kept = match journey.module_of(importer)? {
+            Some(module) => journey.regions(module)?,
+            None => Vec::new(),
+        };
+        let laid = kept.iter().map(|at| Ok(LaidRegion::new(journey.text(at.kind)?, at.start, at.end, at.source)));
+        let on = smallest_on(&laid.collect::<Result<Vec<_>, String>>()?, lines);
+        let mut rows: Vec<usize> = on.iter().flatten().copied().collect();
+        rows.sort_unstable();
+        rows.dedup();
+        let mut regions = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let at = &kept[*row];
             let mut files = journey.members(at.called)?.iter().map(|test| self.file_of(*test)).collect::<Result<Vec<_>, _>>()?;
             files.sort_unstable();
             files.dedup();
-            found.push(DistillRegion {
-                kind: journey.text(at.kind)?.to_owned(),
+            regions.push(DistillRegion {
                 name: journey.text(at.name)?.to_owned(),
                 path: journey.text(at.path)?.to_owned(),
                 start_line: at.start,
-                end_line: at.end,
-                source: at.source,
                 ran: files.binary_search(&mine).is_ok(),
                 called: Uint32Array::new(files),
                 loaded: at.loaded,
             });
         }
-        Ok(found)
+        let place = |row: &usize| rows.partition_point(|held| held < row) as u32;
+        Ok(DistillPlaces { regions, on: on.iter().map(|rows| rows.iter().map(place).collect()).collect() })
     }
 }
 

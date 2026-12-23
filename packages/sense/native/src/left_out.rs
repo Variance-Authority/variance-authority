@@ -53,6 +53,14 @@ pub fn left_out(source: String, file: String) -> Option<LeftOutLines> {
     })
 }
 
+/// Whether each of `ranges`, first and last lines, holds a line of a function left out, as [`LeftOutLines::functions`]
+/// names them: a case that ran such a line may not be on the record, so none there is not that none ran it.
+/// bound: the ranges of the one file asked about, and the functions its comments leave out
+#[napi]
+pub fn meets_left_out(functions: Vec<(u32, u32)>, ranges: Vec<(u32, u32)>) -> Vec<bool> {
+    ranges.iter().map(|range| functions.iter().any(|left| left.0 <= range.1 && range.0 <= left.1)).collect()
+}
+
 fn read<T>(source: &str, file: &str, of: impl FnOnce(&Program, LeftOut) -> T) -> Option<T> {
     let allocator = Allocator::default();
     let parsed = Parser::new(&allocator, source, dialect(file)?).parse();
@@ -106,6 +114,12 @@ impl<'a> Visit<'a> for Outermost {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_range_meets_a_function_left_out_by_any_line_they_share() {
+        assert_eq!(meets_left_out(vec![(3, 5)], vec![(1, 2), (1, 3), (4, 4), (2, 9), (5, 7), (6, 7)]), [false, true, true, true, true, false]);
+        assert_eq!(meets_left_out(vec![], vec![(1, 2)]), [false]);
+    }
 
     #[test]
     fn each_segment_is_said_by_its_lines_and_each_refused_comment_by_its_own() {

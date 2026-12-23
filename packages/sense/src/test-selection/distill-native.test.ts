@@ -50,20 +50,36 @@ describe('readDistillRecords', () => {
 
     expect(rows.file(FILE)).toEqual(sets.file(FILE));
     expect(rows.scope(undefined)).toEqual(sets.scope(undefined));
-    expect(rows.regions(FILE, 'src/used.ts')).toEqual(sets.regions(FILE, 'src/used.ts'));
+    expect(rows.places(FILE, 'src/used.ts', [2])).toEqual(sets.places(FILE, 'src/used.ts', [2]));
     expect(rows.cases(FILE)).toEqual(sets.cases(FILE));
   });
 
-  it('reads an importer\'s regions against the file\'s cases, and a run at load as a flag that names no case', () => {
+  it('places an importer\'s lines in its regions, read against the file\'s cases, and a run at load as a flag that names no case', () => {
     const sets = readDistillRecords([withCaseSections(encodeTestCoverage(COVERAGE), { index: encodeAsSetExecutionIndex(index(0)) })]);
-    const region = { kind: 'function', name: 'run', path: 'run', startLine: 2, endLine: 2, source: true };
+    const region = { name: 'run', path: 'run', startLine: 2 };
 
-    expect(sets.regions(FILE, 'src/used.ts')).toEqual([{ ...region, ran: true, called: expect.any(Uint32Array), loaded: false }]);
-    expect(sets.regions(FILE, 'src/used.ts')[0]!.called).toHaveLength(1);
-    expect(sets.regions(FILE, 'src/unused.ts')).toEqual([{ ...region, ran: false, called: new Uint32Array(), loaded: true }]);
-    expect(sets.regions(FILE, 'src/absent.ts')).toEqual([]);
+    expect(sets.places(FILE, 'src/used.ts', [7, 2])).toEqual({ regions: [{ ...region, ran: true, called: expect.any(Uint32Array), loaded: false }], on: [[], [0]] });
+    expect(sets.places(FILE, 'src/used.ts', [2]).regions[0]!.called).toHaveLength(1);
+    expect(sets.places(FILE, 'src/unused.ts', [2])).toEqual({ regions: [{ ...region, ran: false, called: new Uint32Array(), loaded: true }], on: [[0]] });
+    expect(sets.places(FILE, 'src/absent.ts', [2])).toEqual({ regions: [], on: [[]] });
+    expect(sets.places('test/absent.test.ts', 'src/used.ts', [2])).toEqual({ regions: [], on: [[]] });
     expect(sets.cases(FILE).map(({ name }) => name)).toEqual(['one', 'two', 'three']);
     expect(sets.cases('test/absent.test.ts')).toEqual([]);
+  });
+
+  it('places a line in the narrowest regions holding it, every one of a span two share', () => {
+    const block = (name: string, startLine: number, endLine: number) => ({ kind: 'function', name, path: 'entry', startLine, endLine, source: true, crossings: [] });
+    const ledger: ExecutionIndex = {
+      ...index(0),
+      modules: [{ file: 'src/used.ts', blocks: [
+        { ...block('', 1, 40), kind: 'module' }, block('first', 11, 17), block('first/find.arg0', 13, 13), block('twin', 11, 17), { ...block('generated', 20, 22), source: false },
+      ] }],
+    };
+    const { regions, on } = readDistillRecords([withCaseSections(encodeTestCoverage(COVERAGE), { index: encodeAsSetExecutionIndex(ledger) })])
+      .places(FILE, 'src/used.ts', [15, 13, 21, 30, 41]);
+
+    // Only the module holds line 30, and line 21 a region with no source of its own.
+    expect(on.map((places) => places.map((at) => regions[at]!.name))).toEqual([['first', 'twin'], ['first/find.arg0'], [], [], []]);
   });
 
   it('refuses a record that holds cases and no coverage rows as reading its coverage would', () => {

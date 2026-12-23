@@ -19,7 +19,7 @@ use rayon::prelude::*;
 use crate::distill_own::{causes_of, Cause, DistillGraph, FileGraph, Scratch};
 use crate::distill_pairs::{DistillCheckout, DistillPair, Packages, Pairs};
 use crate::distill_read::{Names, Paths, Record};
-use crate::distill_cases::DistillRegion;
+use crate::distill_cases::DistillPlaces;
 use crate::distill_rank::{ranked, Ranked, IMPORT, SHARED, UNSEEN};
 use crate::order::code_unit;
 
@@ -278,13 +278,14 @@ impl DistillRecords {
         self.records.iter().position(|record| record.holds(id)).map(|at| at as u32)
     }
 
-    /// The regions the record holding `file` keeps for `importer`, read against
-    /// `file`'s cases; none when no record holds it or the index keeps no module for `importer`.
+    /// The regions of `importer` that `lines` are placed in, read against `file`'s
+    /// cases; none when no record holds `file` or the index keeps no module for `importer`.
+    /// bound: the lines the caller asks for, and the regions they are placed in.
     #[napi(catch_unwind)]
-    pub fn regions(&self, file: String, importer: String) -> napi::Result<Vec<DistillRegion>> {
-        let Some(id) = self.paths.id(&file) else { return Ok(Vec::new()) };
-        let Some(record) = self.records.iter().find(|record| record.holds(id)) else { return Ok(Vec::new()) };
-        record.regions(&importer, id).map_err(napi::Error::from_reason)
+    pub fn places(&self, file: String, importer: String, lines: Vec<u32>) -> napi::Result<DistillPlaces> {
+        let held = self.paths.id(&file).and_then(|id| Some((id, self.records.iter().find(|record| record.holds(id))?)));
+        let Some((id, record)) = held else { return Ok(DistillPlaces { regions: Vec::new(), on: vec![Vec::new(); lines.len()] }) };
+        record.places(&importer, id, &lines).map_err(napi::Error::from_reason)
     }
 }
 
