@@ -195,7 +195,9 @@ export function ranOverTexts(
     }
   }
   const unmeasured = [...moved].filter((file) => !texts.has(file));
-  const read = new Map(unmeasured.map((file) => [resolve(tree.repository, file), textOnDisk(resolve(tree.repository, file))]));
+  const paths = unmeasured.map((file) => resolve(tree.repository, file));
+  const digests = textsOnDisk(paths);
+  const read = new Map(paths.map((path, at) => [path, digests[at]]));
   // Asked after the digests are read, so a write that lands during the read is counted too.
   const written = movedSince(read.keys(), tree.startedAt);
   for (const file of unmeasured) {
@@ -205,12 +207,16 @@ export function ranOverTexts(
   return Object.fromEntries([...texts].sort(([a], [b]) => codeUnitOrder(a, b)));
 }
 
-/** The digest of the text at `path`; `null` when there is none to read, as at a deleted file or a submodule's folder. */
-function textOnDisk(path: string): string | null {
+/**
+ * The digest of the text at each of `paths`, in order; `null` for one there is
+ * none to read at, as at a deleted file or a submodule's folder. One path that
+ * cannot be read fails the whole call, so the others are then read one by one.
+ */
+function textsOnDisk(paths: readonly string[]): readonly (string | null)[] {
   try {
-    return native()?.readDigests?.([path])[0] ?? null;
+    return native()?.readDigests?.([...paths]) ?? paths.map(() => null);
   } catch {
-    return null;
+    return paths.length === 1 ? [null] : paths.flatMap((path) => textsOnDisk([path]));
   }
 }
 
@@ -274,7 +280,8 @@ export function keptDigests(root: string, cacheRoot?: string): () => readonly st
  * A row cut from a kept text was recorded over an edit. When the diff from the
  * commit does not name its file, the file is back at the commit's text: the
  * edit was undone, and the undo is a change the tests that ran the edit have
- * not run.
+ * not run. A row no test entered is what an earlier run left: every test that
+ * ran the edit has run again since.
  */
 export function recordedOverKept(
   coverage: TestCoverageView,
@@ -291,7 +298,15 @@ export function recordedOverKept(
   for (let module = 0; module < coverage.moduleSource.length; module += 1) {
     if (!ids.has(coverage.moduleSource.at(module)) || coverage.moduleInstrumented.at(module) !== 1) continue;
     const file = coverage.string(coverage.modulePath.at(module));
-    if (!named(file)) files.add(file);
+    if (!named(file) && isEntered(coverage, module)) files.add(file);
   }
   return [...files].sort(codeUnitOrder);
+}
+
+/** Whether some test entered or loaded a region of `module`. */
+function isEntered(coverage: TestCoverageView, module: number): boolean {
+  for (let block = coverage.moduleBlocks.at(module); block < coverage.moduleBlocks.at(module + 1); block += 1) {
+    if (coverage.crossings.members(coverage.blockSet.at(block)).length > 0) return true;
+  }
+  return false;
 }

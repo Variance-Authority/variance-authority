@@ -17,6 +17,7 @@
  * Only every group doing so runs the suite.
  */
 
+import { codeUnitOrder } from '@variance-authority/core/segment';
 import {
   preconditionDistance,
   type ExecutionNarrowing,
@@ -56,40 +57,60 @@ export type Hit =
  * (`sinceTexts`). `edited` are the stands at `commit` itself: one is a group
  * only where it ran over an edit of a file `diff` does not name, which was
  * undone. The rest are read with the journal's group.
+ *
+ * A file that was new when a test ran and is gone from the tree is a change
+ * only where `held` keeps it: a run names every new file it ran beside,
+ * reports and scratch included, and one nothing recorded holds moved no test.
  */
 export async function groupsOf(
   stands: readonly Stand[],
   diff: string,
   snapshot: Extract<Snapshot, { tree: string }> | undefined,
-  { here, commit, kept, edited = [] }: { readonly here: string; readonly commit: string; readonly edited?: readonly Stand[] | undefined; readonly kept: (digest: string) => string | undefined },
+  { here, commit, kept, held, edited = [] }: {
+    readonly here: string;
+    readonly commit: string;
+    readonly edited?: readonly Stand[] | undefined;
+    readonly kept: (digest: string) => string | undefined;
+    readonly held: (gone: readonly string[]) => Promise<ReadonlySet<string>>;
+  },
 ): Promise<readonly Group[]> {
   const { changedLines } = await import('@variance-authority/sense/change');
   const names = (change: string) => [...changedLines(change).keys()];
   const own = { diff, changed: names(diff) };
-  const named = new Set(own.changed);
-  const undone = new Map(edited.flatMap((stand) => {
-    const files = Object.keys(stand.texts ?? {}).filter((file) => !named.has(file));
-    return files.length === 0 ? [] : [[stand.texts, files] as const];
-  }));
-  const apart = [...stands, ...edited.filter((stand) => undone.has(stand.texts))];
-  if (apart.length === 0) return [own];
+  if (stands.length + edited.length === 0) return [own];
   const { sinceTexts } = await import('@variance-authority/sense/stands');
-  const since = new Map(await Promise.all([...new Set(apart.map((stand) => stand.commit))].map(async (at) =>
-    [at, at === commit ? diff : snapshot === undefined ? undefined : await diffToTree(at, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env })] as const,
-  )));
-  const written = apart.flatMap((stand) => {
-    const one = since.get(stand.commit);
-    return one === undefined ? [] : [{ stand, diff: one }];
-  });
+  const since = new Map(await Promise.all([...new Set([...stands, ...edited].map((stand) => stand.commit))].map(async (at) => {
+    const one = at === commit ? diff : snapshot === undefined ? undefined : await diffToTree(at, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env });
+    return [at, one === undefined ? undefined : { diff: one, named: new Set(names(one)) }] as const;
+  })));
   // Read from the tree the diffs name, and by git, so an ending or a byte no hunk shows is read as it stands.
   const name = (file: string) => `${snapshot?.tree}:${file}`;
-  const tree = await blobs(written.flatMap(({ stand }) => Object.keys(stand.texts ?? {}).map(name)), here, snapshot?.env);
+  const over = [...new Set([...stands, ...edited].flatMap((stand) => Object.keys(stand.texts ?? {})))];
+  const tree = await blobs(over.map(name), here, snapshot?.env);
+  // Neither the stand's commit nor the tree holds one of these: it was new when the tests ran, and is gone.
+  const isGone = (stand: Stand, file: string) => since.get(stand.commit)?.named.has(file) === false && tree.get(name(file)) === undefined;
+  const gone = [...new Set([...stands, ...edited].flatMap((stand) => Object.keys(stand.texts ?? {}).filter((file) => isGone(stand, file))))];
+  const keeps = gone.length === 0 ? new Set<string>() : await held(gone);
+  const settled = (stand: Stand): Stand => {
+    const texts = Object.entries(stand.texts ?? {});
+    const left = texts.filter(([file]) => keeps.has(file) || !isGone(stand, file));
+    return left.length === texts.length ? stand : { ...stand, texts: Object.fromEntries(left) };
+  };
+  const undone = new Map(edited.map(settled).flatMap((stand) => {
+    const files = Object.keys(stand.texts ?? {}).filter((file) => !own.changed.includes(file));
+    return files.length === 0 ? [] : [[stand.texts, { stand, files }] as const];
+  }));
+  const placed = stands.map(settled);
+  const written = [...placed, ...[...undone.values()].map((one) => one.stand)].flatMap((stand) => {
+    const one = since.get(stand.commit);
+    return one === undefined ? [] : [{ stand, diff: one.diff }];
+  });
   const read = sinceTexts(written, { root: here, commit, tree: (file) => tree.get(name(file)), kept });
   return [
     own,
-    ...stands.filter((stand) => since.get(stand.commit) === undefined).map((stand): Group => ({ stand, changed: [] })),
+    ...placed.filter((stand) => since.get(stand.commit) === undefined).map((stand): Group => ({ stand, changed: [] })),
     ...read.map((one): Group => {
-      const back = undone.get(one.stand.texts);
+      const back = undone.get(one.stand.texts)?.files;
       return {
         stand: one.stand,
         diff: one.diff,
@@ -164,14 +185,16 @@ export function unknownNote({ stand, unknown: all, undone = [] }: Group): readon
   ];
 }
 
-/** The note for the edits `group` ran over at the journal's own commit that the tree no longer holds, without those of `unread`. */
-export function undoneNote({ stand, undone: all }: Group, unread: ReadonlySet<string>): readonly string[] {
-  const undone = all?.filter((file) => !unread.has(file)) ?? [];
-  if (stand === undefined || undone.length === 0) return [];
-  const [it, one] = [stand.tests.length === 1 ? 'it' : 'they', undone.length === 1];
+/** The one note for the edits tests ran over at the journal's own commit that the tree no longer holds. */
+export function undoneNote(groups: readonly Group[]): readonly string[] {
+  const back = groups.filter((group) => group.undone !== undefined);
+  if (back.length === 0) return [];
+  const files = [...new Set(back.flatMap((group) => group.undone!))].sort(codeUnitOrder);
+  const tests = back.reduce((sum, group) => sum + group.stand!.tests.length, 0);
+  const one = files.length === 1;
   return [
-    `${many(stand.tests.length, 'test file')} last ran over ${one ? 'a text' : 'texts'} the tree no longer holds, ` +
-      `so ${it} ${it === 'it' ? 'is' : 'are'} charged what changed from the ${one ? 'text' : 'texts'} ${it} ran over: ${listed(undone)}`,
+    `${many(tests, 'test file')} last ran while the tree held ${one ? 'a text' : 'texts'} it no longer holds, ` +
+      `so ${tests === 1 ? 'it is' : 'they are'} charged what changed from ${one ? 'that text' : 'those texts'}: ${listed(files)}`,
   ];
 }
 

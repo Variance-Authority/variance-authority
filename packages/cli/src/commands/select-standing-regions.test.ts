@@ -1,15 +1,12 @@
-import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { digestString } from '@variance-authority/core/format';
 import { landRun } from '@variance-authority/sense/landing';
-import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
-import { indexOutput } from './index-command.js';
+import { repositoryLayers } from '@variance-authority/sense/record-location';
 import { landJourneys } from './land.js';
-import { selectOutput } from './select-command.js';
-import { recordOfRun } from './select-evidence.fixture.js';
+import { forgetTexts, run, shared, TESTS } from './select-regions.fixture.js';
+import { checkout } from './select-standing.fixture.js';
 import { diffSince, diffToTree } from './since.js';
 
 // Spied, not replaced: one case edits the tree after select's first diff of it, and every diff stays git's.
@@ -271,97 +268,6 @@ describe('what changed after a test last ran is read region by region', () => {
   });
 });
 
-describe('an edit undone while the record still stands at the commit it ran at', () => {
-  const PRICED = { ...TESTS, 'test/far.test.ts': "import '../src/shared.js';\nimport '../src/rate.json';\n", 'src/rate.json': '{ "rate": 1 }\n', 'src/shared.ts': shared('n + 1', 'n * 2') };
-
-  it('runs a test that ran with its own file edited', async () => {
-    const { repo } = await ranOver('test/far.test.ts', "import '../src/shared.js';\n// an assertion dropped\n");
-    repo.git('checkout', '--', 'test/far.test.ts');
-
-    expect((await repo.select()).out).toBe('test/near.test.ts\n');
-  });
-
-  it('runs a test that ran over an edit to the JSON it imports', async () => {
-    const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
-    repo.git('checkout', '--', 'src/rate.json');
-
-    expect((await repo.select()).out).toBe('test/near.test.ts\n');
-  });
-
-  it('runs that test once another run lands at a later commit', async () => {
-    const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
-    repo.git('checkout', '--', 'src/rate.json');
-    await landRun(repo.file, run(repo.root, repo.commit({ 'notes.txt': 'unrelated\n' }, 'C'), ['near'], {}, true), repo.root);
-
-    expect((await repo.select()).out).toBe('test/near.test.ts\n');
-  });
-
-  it('runs a test when the JSON it imports is edited after it ran', async () => {
-    const { repo } = await ranOver();
-    writeFileSync(join(repo.root, 'src/rate.json'), '{ "rate": 2 }\n');
-
-    expect((await repo.select()).out).toBe('test/near.test.ts\n');
-  });
-
-  it('skips every test when the edit was made and undone after the run', async () => {
-    const { repo } = await ranOver();
-    writeFileSync(join(repo.root, 'src/rate.json'), '{ "rate": 2 }\n');
-    repo.git('checkout', '--', 'src/rate.json');
-
-    expect((await repo.select()).out).toBe('test/far.test.ts\ntest/near.test.ts\n');
-  });
-
-  it('says the test ran over a text the tree no longer holds', async () => {
-    const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
-    repo.git('checkout', '--', 'src/rate.json');
-
-    expect((await repo.select()).err).toContain('1 test file last ran over a text the tree no longer holds, so it is charged what changed from the text it ran over: src/rate.json');
-  });
-
-  it('runs a test whose function is back at the commit while another in its file is edited', async () => {
-    const { repo } = await ranOver('src/shared.ts', shared('n + 2', 'n * 2'));
-    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 1', 'n * 3'));
-
-    expect((await repo.select()).out).toBe('');
-  });
-
-  it('runs that test when the text it ran over is not kept', async () => {
-    const { repo } = await ranOver('src/shared.ts', shared('n + 2', 'n * 2'));
-    rmSync(join(repositoryLayers(repo.root).top, '.texts'), { recursive: true });
-    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 1', 'n * 3'));
-
-    expect((await repo.select()).out).toBe('');
-  });
-
-  it('names no file that was new when a test ran and is gone since, when nothing read it', async () => {
-    const { repo } = await ranOver('src/new.json', '{}\n');
-    rmSync(join(repo.root, 'src/new.json'));
-
-    const said = await repo.select();
-
-    expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
-    expect(said.err).not.toContain('src/new.json');
-  });
-
-  it('says it does not know which edits a test ran over, on a record that does not name them', async () => {
-    const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
-    forgetTexts(repo.file);
-    repo.git('checkout', '--', 'src/rate.json');
-
-    expect((await repo.select()).err).toContain("the runs record does not say which uncommitted edits 2 test files ran over at the journal's commit");
-  });
-
-  /** `far` and `near` ran at P, then `far` again with `file`, when one is named, holding `text`. */
-  async function ranOver(file?: string, text = '') {
-    const repo = checkout();
-    const P = repo.commit(PRICED, 'P');
-    await landRun(repo.file, run(repo.root, P, ['far', 'near'], {}, true), repo.root);
-    if (file !== undefined) writeFileSync(join(repo.root, file), text);
-    await landRun(repo.file, run(repo.root, P, ['far'], {}, true), repo.root);
-    return { repo, P };
-  }
-});
-
 /** `far` ran at P over `forFar` edited to `n + 2`, then `near` alone at the commit that holds `committed` and `near`. */
 async function ranOverAnEdit(committed: string, between: (file: string) => void = () => undefined, near = 'n * 2') {
   const repo = checkout();
@@ -375,62 +281,4 @@ async function ranOverAnEdit(committed: string, between: (file: string) => void 
   return { repo, P, C };
 }
 
-/** The runs record as it was written before a landing named the texts it ran over. */
-function forgetTexts(file: string): void {
-  const runs = join(dirname(file), 'coverage.runs.json');
-  const held = readFileSync(runs, 'utf8');
-  expect(held).toContain('"dirtyTexts"');
-  writeFileSync(runs, JSON.stringify(JSON.parse(held, (key, value: unknown) => (key === 'dirtyTexts' ? undefined : value))));
-}
-
-const TESTS = {
-  'test/far.test.ts': "import '../src/shared.js';\n",
-  'test/near.test.ts': "import '../src/shared.js';\n",
-};
-
 const NEAR = 'export const near = 1;\n';
-
-/** Two functions, `forFar` and `forNear`, returning the expressions given. */
-function shared(far: string, near: string): string {
-  return `export function forFar(n) {\n  return ${far};\n}\n\nexport function forNear(n) {\n  return ${near};\n}\n`;
-}
-
-/** A repository with its journal, committing whatever is written into it. */
-function checkout(root = mkdtempSync(join(tmpdir(), 'va-select-regions-'))) {
-  const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  git('init', '--quiet', '--initial-branch', 'main');
-  git('config', 'user.email', 'fixture@example.test');
-  git('config', 'user.name', 'Fixture');
-  return {
-    root,
-    git,
-    file: testCoverageFile(root),
-    commit(files: Readonly<Record<string, string>>, message: string): string {
-      for (const [path, text] of Object.entries(files)) {
-        mkdirSync(dirname(join(root, path)), { recursive: true });
-        writeFileSync(join(root, path), text);
-      }
-      git('add', '-A');
-      git('commit', '--quiet', '-m', message);
-      return git('rev-parse', 'HEAD');
-    },
-    async select() {
-      process.chdir(root);
-      await indexOutput({ cwd: root });
-      return await selectOutput({ cwd: root, format: 'plain' });
-    },
-  };
-}
-
-/**
- * What a run of `names` records. A test enters the function named for it: `far` enters `forFar`.
- * `loads` names the module a test loads instead of `src/shared.ts`,
- * and with `own` a test declares its own file, as a runner does.
- */
-function run(root: string, commit: string, names: readonly string[], loads: Readonly<Record<string, string>> = {}, own = false) {
-  const itself = (file: string) => [{ name: file, digest: digestString(readFileSync(join(root, file), 'utf8')) }];
-  return recordOfRun(root, commit, names.map((name) => ({
-    test: { file: `test/${name}.test.ts`, complete: true, startedPrograms: [], preconditions: own ? itself(`test/${name}.test.ts`) : [] },
-    entered: { [loads[name] ?? 'src/shared.ts']: [`for${name[0]!.toUpperCase()}${name.slice(1)}`] },
-  })));
-}

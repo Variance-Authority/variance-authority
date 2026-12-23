@@ -134,9 +134,9 @@ function readDiff(
   // so, and the record can: its rows name the text they ran over. Asked only
   // where that text can be read, so the change is read rather than assumed.
   // `variance select` reads the text each test ran over from the runs record
-  // (`standsAt`), which names every file and needs no row. This answers where
-  // that record does not say, and finds an undone edit only in a file with a
-  // row whose text was kept.
+  // (`standsAt`), which names every file git calls edited when the run lands.
+  // This finds what that leaves out, in a file with a row whose text was kept:
+  // an edit put back while the suite ran, and one an older record does not name.
   const undone = new Set(
     options.keptDigests === undefined || options.keptText === undefined || options.sourceAt === undefined
       ? []

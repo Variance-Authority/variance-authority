@@ -287,6 +287,15 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   if (!handed && reading?.widened !== undefined) {
     return said({ ...recorded, ground: { kind: 'no-diff', from: reading.from! } });
   }
+  const { declared } = await namedSuite(here, request.suite);
+  const suite = declared?.name;
+  // Of the new files that are gone, the ones the record holds or the suite rests on.
+  const held = async (gone: readonly string[]): Promise<ReadonlySet<string>> => {
+    const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit, gone);
+    const own = await recordAgainst(here, changeOfFiles(gone), { relations, at, checkout: request.root, undone: false });
+    const unread = new Set(own?.narrowing.unread);
+    return new Set([...gone.filter((file) => !unread.has(file)), ...(await restingOf(here, suite, gone, declared?.ignore)).whole?.rests ?? []]);
+  };
   // One tree for every group's diff, so no file moves between two of them; none written is no diff.
   // Its store lives until every diff is read, and no longer: nothing after them reads the tree.
   const snapshot = handed || commit === undefined ? undefined : snapshotTree(here);
@@ -299,7 +308,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           ? await diffSince(request.since ?? base, [], undefined, { cwd: here, unified: 0 })
           : await diffToTree(commit!, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env });
       if (diff === undefined) return undefined;
-      const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, { here, commit: commit!, kept: keptTexts(request.root), edited: reading?.edited });
+      const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, { here, commit: commit!, kept: keptTexts(request.root), held, edited: reading?.edited });
       return { diff, groups, ...(snapshot === undefined ? {} : { markdown: await markdownOnly(here, commit!, snapshot, groups[0]!.changed) }) };
     } finally {
       snapshot?.close();
@@ -359,8 +368,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(currentGraph, installed)] as const));
   const beyondFiles = (group: Group) => beyond.get(group.stand)?.files ?? [];
   // What the suite rests on before reach, moved by a group's own diff or install, runs that group whole.
-  const { declared } = await namedSuite(here, request.suite);
-  const suite = declared?.name;
   const what = (group: Group) =>
     group.stand !== undefined ? `the diff from ${group.stand.commit.slice(0, 12)}` : stands.length === 0 ? 'this diff' : `the diff from the journal's commit ${commit!.slice(0, 12)}`;
   const rests = await Promise.all(groups.map(async (group) =>
@@ -415,8 +422,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       : await recordAgainst(
           here,
           withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]),
-          // A test whose texts are known is asked of them (`undoneNote`); only one whose texts are not falls back to the rows.
-          handed || (reading !== undefined && reading.unsaid === undefined) ? { ...options, undone: false } : options,
+          // The rows find an edit the runs record does not name: one put back while the suite ran, or one an older record leaves out.
+          handed ? { ...options, undone: false } : options,
         );
     return hit === undefined || answer === undefined ? answer : everyTest([], hit, answer);
   };
@@ -431,9 +438,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // tests its wider reading finds run in neither leg.
   const later = mainline === undefined && request.atDistance !== undefined && stands.length > 0 && commit === (await headOf(here));
   const unrunAtHead = later ? stands.flatMap((stand) => (stand.commit === commit ? [] : stand.tests)).sort() : [];
-  // An undone edit of a file nothing recorded holds, such as a new file since removed, is no change to name.
-  const unheld = new Set(narrowing?.unread);
-  const gone = new Set(groups.flatMap((group) => group.undone ?? []));
   const ground: SelectGround =
     narrowing === undefined
       ? { kind: 'no-journal' }
@@ -445,11 +449,11 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           ...(request.atDistance === undefined || stale === undefined ? {} : { stale }),
           narrowing: withEveryReading({
             ...narrowing,
-            unread: [...new Set([...withoutManifests(narrowing.unread, manifests).filter((file) => !gone.has(file)), ...unplaced])].sort(),
+            unread: [...new Set([...withoutManifests(narrowing.unread, manifests), ...unplaced])].sort(),
           }),
         };
 
-  const undone = groups.flatMap((group) => undoneNote(group, unheld));
+  const undone = undoneNote(groups);
   const says = undone.length === 0 ? rested : { ...rested, standing: [...undone, ...notes] };
   const answer = await said(withEdits({ ...says, ground }, moved, groups[0]!.changed), relations);
   // FIXME: a stand's tests were read against their own diff, and the case cut

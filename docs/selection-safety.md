@@ -114,7 +114,7 @@ against that text before it is compared with your diff.
 | Some test files last ran at an earlier commit, over edits that were not committed | those files are charged what changed from the text they ran over to the tree | `N test files last ran at <commit> over uncommitted edits, before the journal's commit <commit>, so they are charged what changed from the text they ran over to the tree, read in the journal's lines` |
 | The run of those test files did not record which edits were not committed | those files are charged what changed from their commit to the tree | the first note above, then `The runs record does not say which uncommitted edits they ran over, so one taken back since is not seen:` and up to three of those files, with a count of the rest |
 | The text one of those edits held is not in this cache, or folded shards ran over different texts of the file | every test of that run that ran any region of the file | `N test files last ran at <commit> over N uncommitted texts not known here, so the files are read as changed whole: <files>` |
-| Some test files last ran at the journal's commit, over edits that are gone from the tree | those files are charged what changed from the text they ran over to the tree | `N test files last ran over texts the tree no longer holds, so they are charged what changed from the texts they ran over: <files>` |
+| Some test files last ran at the journal's commit, over edits that are gone from the tree | those files are charged what changed from the text they ran over to the tree | `N test files last ran while the tree held texts it no longer holds, so they are charged what changed from those texts: <files>` |
 | The run of some test files at the journal's commit did not record which edits were not committed | the tests that entered a changed region of an edited module whose text was kept | `the runs record does not say which uncommitted edits N test files ran over at the journal's commit, so an edit undone since may not be seen: <files>` |
 | git cannot write the diff from an earlier commit to the tree | the test files that last ran at that commit | `git could not write the diff from <commit>, where N test files last ran, to the tree, so they run` |
 
@@ -325,9 +325,15 @@ trace a record or a file graph can read:
   ran over an edit is selected once the edit is gone, in a test file, a setup
   file or a JSON file the code imports too. A run outside a git checkout records
   none of this, and neither did a run before the record kept it. `variance
-  select` names those test files in a note, so you can run them yourself. A file
-  you edited before the run and put back while it ran is not recorded either,
-  and no note names it.
+  select` names those test files in a note until they run again, so you can run
+  them yourself. Three edits get no note:
+  - A file you edited before the run and put back while it ran. Its tests are
+    selected only when it is a source file whose edited text an earlier run kept.
+  - A new file you removed after the run, when a test loaded it as data: a JSON
+    file it imported, or one it read by path. The record cannot tell it from a
+    report the run wrote.
+  - A file git does not list: one your ignore rules match, or one inside another
+    repository nested in this one.
 - **A branch no run has taken.** A changed line no test executed charges no
   test. That is correct for selection — no test exercised it — and it is a
   coverage gap, which [the record also shows](selecting.md#a-branch-no-run-has-taken).
