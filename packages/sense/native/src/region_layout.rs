@@ -19,6 +19,12 @@ enum Meets {
     Opened,
 }
 
+/// The first and last line a region holds, for a reader of what ran on a line:
+/// none for the module's own, one without source, or one without an origin.
+pub(crate) fn held_lines(module: bool, source: bool, start: u32, end: u32) -> Option<(u32, u32)> {
+    (source && !module && start != LAYOUT.coverage.no_line).then_some((start, end))
+}
+
 /// One region as the layout reads it. Its row is its place in the module.
 #[derive(Clone, Copy)]
 pub(crate) struct LaidRegion {
@@ -40,9 +46,9 @@ impl LaidRegion {
         Self { start, end, source, module: kind == "module", meets }
     }
 
-    /// Its first and last line, for a region with source that is not the module's own.
+    /// The lines it holds, by [`held_lines`].
     pub fn lines(&self) -> Option<(u32, u32)> {
-        (self.source && !self.module && self.start != LAYOUT.coverage.no_line).then_some((self.start, self.end))
+        held_lines(self.module, self.source, self.start, self.end)
     }
 
     pub fn is_function(&self) -> bool {

@@ -4,7 +4,7 @@ use std::cell::OnceCell;
 
 use napi_derive::napi;
 
-use crate::region_holders::{innermost, Holder, RegionHolders};
+use crate::region_holders::{RanRegion, RegionHolders};
 use crate::region_layout::{LaidRegion, RegionLayout as Layout};
 
 /// One region's lines and kind, as a journey file's block spells them.
@@ -14,16 +14,18 @@ pub struct RegionSpan {
     pub start_line: u32,
     pub end_line: u32,
     pub source: bool,
-    /// The function it is written in, for a caller that asks which regions hold a line.
+    /// The function it is written in, and whether the case entered it: `ran_on` reads them.
     pub function: Option<String>,
+    pub entered: Option<bool>,
 }
 
-/// The regions that hold a line, by their place in the module, in row order.
+/// The regions that say what ran on a line, by their place in the module.
 #[napi(object)]
-pub struct HoldingRows {
-    pub rows: Vec<u32>,
-    /// Those of `rows` that hold no other of them.
+pub struct RanRows {
+    /// Those holding the line that hold no other region that does, in row order.
     pub innermost: Vec<u32>,
+    /// The widest one holding it that was not entered.
+    pub passed: Option<u32>,
 }
 
 /// The rows a range of lines charges.
@@ -36,11 +38,12 @@ pub struct ChargedRows {
 }
 
 /// The regions of one module, kept for the lines asked of them. Each reading of
-/// them is made when first asked: a line the regions hold needs no layout.
+/// them is made when first asked: what ran on a line needs no layout unless it was passed by.
 #[napi]
 pub struct RegionLayout {
     regions: Vec<LaidRegion>,
-    functions: Vec<Option<String>>,
+    /// Each region's function, and whether it was entered.
+    ran: Vec<(Option<String>, bool)>,
     layout: OnceCell<Layout>,
     holders: OnceCell<RegionHolders>,
 }
@@ -53,7 +56,7 @@ impl RegionLayout {
         let laid = |region: &RegionSpan| LaidRegion::new(&region.kind, region.start_line, region.end_line, region.source);
         Self {
             regions: regions.iter().map(laid).collect(),
-            functions: regions.into_iter().map(|region| region.function).collect(),
+            ran: regions.into_iter().map(|region| (region.function, region.entered.unwrap_or(false))).collect(),
             layout: OnceCell::new(),
             holders: OnceCell::new(),
         }
@@ -72,20 +75,17 @@ impl RegionLayout {
         ChargedRows { rows: charged.rows.into_iter().map(|row| row as u32).collect(), held: charged.held }
     }
 
-    /// The regions with source that hold `line`, but for the module's own, by their place in it.
+    /// Which regions say what ran on `line`: those with source that hold it, but for the module's own.
     /// bound: one module's regions
     #[napi]
-    pub fn holding(&self, line: f64) -> HoldingRows {
-        let holders = self.holders.get_or_init(|| RegionHolders::of(&self.regions));
-        let rows = holders.of_line(line as u32);
-        let held = |&row: &usize| {
-            let (start, end) = self.regions[row].lines()?;
-            Some(Holder { start, end, is_function: self.regions[row].is_function(), function: self.functions[row].as_deref() })
-        };
-        let inner = innermost(&rows.iter().filter_map(held).collect::<Vec<_>>());
-        let rows: Vec<u32> = rows.into_iter().map(|row| row as u32).collect();
-        let innermost = rows.iter().zip(inner).filter_map(|(row, inner)| inner.then_some(*row)).collect();
-        HoldingRows { rows, innermost }
+    pub fn ran_on(&self, line: f64) -> RanRows {
+        let holders = self.holders.get_or_init(|| {
+            let ran = self.regions.iter().zip(&self.ran);
+            let ran = ran.map(|(laid, (function, entered))| RanRegion { laid: *laid, function: function.as_deref(), entered: *entered });
+            RegionHolders::of(&ran.collect::<Vec<_>>())
+        });
+        let (innermost, passed) = holders.of_line(line as u32);
+        RanRows { innermost: innermost.iter().map(|row| *row as u32).collect(), passed: passed.map(|row| row as u32) }
     }
 
     /// Whether a region other than the module's own holds both lines.

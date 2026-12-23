@@ -10,7 +10,7 @@ import { BLOCK_KINDS } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import { regionLines, type LineRange } from './diff-lines.js';
 import { lineRuns, type LineRuns } from './line-runs.js';
-import { regionLayout, type RegionLines } from './region-layout.js';
+import { regionLayout, type RanLines, type RegionLines } from './region-layout.js';
 import { NO_LINE } from './written-lines.js';
 import type { NativeRegionLayoutHeld } from '../native-region-layout.js';
 
@@ -178,12 +178,13 @@ export function blocksChargedAt<Block extends RegionLines>(blocks: readonly Bloc
 }
 
 /**
- * The blocks with source of one module that hold `line`, but for the module's
- * own, in the order given, and those of them that hold no other.
+ * Of the blocks with source of one module that hold `line`, but for the
+ * module's own: the innermost, in the order given, and the widest one that was
+ * not entered.
  */
-export function blocksHolding<Block extends RegionLines>(blocks: readonly Block[], line: number): { readonly holding: readonly Block[]; readonly innermost: readonly Block[] } {
-  const { rows, innermost } = layoutOfBlocks(blocks).holding(line);
-  return { holding: rows.map((row) => blocks[row]!), innermost: innermost.map((row) => blocks[row]!) };
+export function blocksRanOn<Block extends RanLines>(blocks: readonly Block[], line: number): { readonly innermost: readonly Block[]; readonly passed: Block | undefined } {
+  const { innermost, passed } = layoutOfBlocks(blocks).ranOn(line);
+  return { innermost: innermost.map((row) => blocks[row]!), passed: passed == null ? undefined : blocks[passed] };
 }
 
 function layoutOfBlocks(blocks: readonly RegionLines[]): NativeRegionLayoutHeld {

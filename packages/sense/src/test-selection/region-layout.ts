@@ -16,8 +16,13 @@ export interface RegionLines {
   readonly startLine: number;
   readonly endLine: number;
   readonly source: boolean;
-  /** The function it is written in: read only where the regions holding a line are asked. */
-  readonly function?: string | undefined;
+}
+
+/** A region of a module one test entered, as a question of what ran on a line reads it. */
+export interface RanLines extends RegionLines {
+  /** The function it is written in, when one is recorded. */
+  readonly function: string | undefined;
+  readonly entered: boolean;
 }
 
 /** The regions of one module, by their place in `regions`. */

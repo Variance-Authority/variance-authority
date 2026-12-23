@@ -18,6 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use crate::region_holders::{innermost, Holder};
+use crate::region_layout::held_lines;
 use crate::journey_read::Journey;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -235,7 +236,9 @@ impl JourneyMasks {
     /// that does, by the rule `passedAt` reads "ran" by too.
     pub fn innermost_at(&self, module: usize, line: u32) -> Vec<u32> {
         let (from, to) = self.rows[module];
-        let holds = |bit: &Bit| bit.shape != Shape::Module && bit.source && bit.start <= line && line <= bit.end;
+        let holds = |bit: &Bit| {
+            held_lines(bit.shape == Shape::Module, bit.source, bit.start, bit.end).is_some_and(|(start, end)| start <= line && line <= end)
+        };
         let holding: Vec<u32> = (from..to).filter(|&at| holds(&self.bits[at as usize])).collect();
         let held = holding.iter().map(|&at| {
             let bit = &self.bits[at as usize];
