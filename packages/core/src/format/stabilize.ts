@@ -1,3 +1,4 @@
+import { append } from '../append.js';
 import { digestValue, type Digest } from './hash.js';
 import { tierReaches, type Tier } from './tier.js';
 import { clockById, freezeClock, freezeClockAt, noFocus, noHover, reducedMotion, UNTOUCHED } from './drive.js';
@@ -335,10 +336,7 @@ export function conflicts(recipe: Recipe): readonly { governs: string; ids: read
   const byProperty = new Map<string, string[]>();
 
   for (const intervention of recipe) {
-    byProperty.set(intervention.governs, [
-      ...(byProperty.get(intervention.governs) ?? []),
-      intervention.id,
-    ]);
+    append(byProperty, intervention.governs, intervention.id);
   }
 
   return [...byProperty.entries()]

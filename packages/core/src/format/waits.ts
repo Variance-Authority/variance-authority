@@ -9,6 +9,7 @@ import type { Intervention, PageGlobals } from './intervention.js';
  * CSS or a screenshot option.
  */
 
+/** Waits for the page's web fonts, and refuses naming the sources of each that never answered. */
 export const waitForFonts: Intervention = {
   id: 'wait-for-fonts',
   trick: 'wait',
@@ -43,7 +44,10 @@ export const waitForFonts: Intervention = {
               const source = rule.style?.getPropertyValue('src') ?? '';
               if (source === '') continue;
               const family = unquoted(rule.style!.getPropertyValue('font-family'));
-              sources.set(family, [...(sources.get(family) ?? []), source]);
+              // By hand: this runs in the page, where an import is a `ReferenceError`.
+              const held = sources.get(family);
+              if (held === undefined) sources.set(family, [source]);
+              else held.push(source);
             }
           };
           for (const sheet of Array.from(view.document.styleSheets)) {

@@ -5,6 +5,7 @@
  * directory, a bucket and a git ref hold a line by the same rules.
  */
 
+import { append } from '../append.js';
 import {
   decodeManifest,
   encodeManifest,
@@ -99,7 +100,7 @@ async function keepAtCommits(
 ): Promise<KeptCommits | undefined> {
   if (cell.commits === undefined) return undefined;
   const byCommit = new Map<string, ShareEntry[]>();
-  for (const entry of entries) byCommit.set(entry.commit, [...(byCommit.get(entry.commit) ?? []), entry]);
+  for (const entry of entries) append(byCommit, entry.commit, entry);
   const kept: string[] = [];
   for (const [commit, group] of byCommit) {
     const written = await publishOne(cell, atCommit(line, commit), group, options, known);

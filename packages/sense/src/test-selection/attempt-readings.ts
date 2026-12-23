@@ -5,6 +5,7 @@
  * case index keeps that union, and the attempts are read apart here.
  */
 
+import { append } from '@variance-authority/core/append';
 import { native, nativeRefusal } from '../addon.js';
 import type { ModuleId } from '../instrument/index.js';
 import { AMBIENT, caseIds, caseKey, ownedExecutionIndexFrom } from './cases.js';
@@ -50,7 +51,7 @@ export function retriedReadings(observed: readonly ObservedCase[], modules: Read
   const cases = new Map<string, { readonly id: string; readonly at: number }[]>();
   for (const attempt of attempts) {
     const { parent, at } = of.get(caseKey(attempt))!;
-    cases.set(parent, [...(cases.get(parent) ?? []), { id: ids.get(caseKey(attempt))!, at }]);
+    append(cases, parent, { id: ids.get(caseKey(attempt))!, at });
   }
   return lay(
     encodeAsSetExecutionIndex(owned.index, owned.owners, owned),

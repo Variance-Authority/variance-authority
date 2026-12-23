@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { append } from '@variance-authority/core/append';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WATCHER_VARIABLE } from '@variance-authority/wire';
 import {
@@ -18,8 +19,7 @@ function entered(reports: readonly JourneyReport[]): Map<string, number[]> {
   const byJourney = new Map<string, number[]>();
   for (const report of reports) {
     if (report.journey === UNATTRIBUTED) continue;
-    const hits = report.modules.flatMap((module) => module.hits);
-    byJourney.set(report.journey, [...(byJourney.get(report.journey) ?? []), ...hits]);
+    for (const hit of report.modules.flatMap((module) => module.hits)) append(byJourney, report.journey, hit);
   }
   return byJourney;
 }

@@ -15,6 +15,7 @@
  * them.
  */
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { VariationRecord } from '@variance-authority/report';
 import { columnsOf, familyOf, type FamilyMember } from './family.js';
@@ -61,7 +62,7 @@ export function sameImage(
     // base that settled is not named.
     if (after === undefined) continue;
     const { family, member } = familyOf(subject);
-    families.set(family, [...(families.get(family) ?? []), { subject, member }]);
+    append(families, family, { subject, member });
     keys.set(subject, after);
   }
 
@@ -69,7 +70,7 @@ export function sameImage(
     const byKey = new Map<string, string[]>();
     for (const column of columnsOf(families.get(family) ?? [], variations)) {
       const key = keys.get(column.subject) as string;
-      byKey.set(key, [...(byKey.get(key) ?? []), column.subject]);
+      append(byKey, key, column.subject);
     }
     return [...byKey.values()]
       .filter((subjects) => subjects.length > 1)

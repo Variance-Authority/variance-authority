@@ -52,6 +52,7 @@
  * place.
  */
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { TestDistance } from './distance.js';
 
@@ -76,7 +77,7 @@ export function groupByDistance(distances: readonly TestDistance[]): readonly Di
   const unplaced: string[] = [];
   for (const distance of distances) {
     if (distance.hops === undefined) unplaced.push(distance.test);
-    else byHops.set(distance.hops, [...(byHops.get(distance.hops) ?? []), distance.test]);
+    else append(byHops, distance.hops, distance.test);
   }
 
   const groups: DistanceGroup[] = [...byHops.keys()]

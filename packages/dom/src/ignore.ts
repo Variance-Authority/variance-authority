@@ -14,6 +14,8 @@
  * still say what it chose not to look at.
  */
 
+import { include } from '@variance-authority/core/append';
+
 /**
  * Marker attribute, for teams who would rather annotate markup than write config.
  *
@@ -79,28 +81,19 @@ export function resolveIgnores(
   root: Element,
   options: ResolveIgnoresOptions = {},
 ): ResolvedIgnores {
-  const marks = new Map<Element, string[]>();
+  const rules = new Map<Element, Set<string>>();
   const unmatched: IgnoreSelector[] = [];
-
-  const mark = (element: Element, rule: string): void => {
-    const existing = marks.get(element);
-    if (existing === undefined) {
-      marks.set(element, [rule]);
-      return;
-    }
-    if (!existing.includes(rule)) existing.push(rule);
-  };
 
   for (const selector of options.selectors ?? []) {
     let found = 0;
 
     try {
       if (root.matches(selector.select)) {
-        mark(root, selector.id);
+        include(rules, root, selector.id);
         found += 1;
       }
       for (const element of root.querySelectorAll(selector.select)) {
-        mark(element, selector.id);
+        include(rules, element, selector.id);
         found += 1;
       }
     } catch {
@@ -120,9 +113,9 @@ export function resolveIgnores(
 
     for (const element of marked) {
       const value = element.getAttribute(IGNORE_ATTRIBUTE)?.trim();
-      mark(element, value === undefined || value === '' ? MARKED_RULE : value);
+      include(rules, element, value === undefined || value === '' ? MARKED_RULE : value);
     }
   }
 
-  return { marks, unmatched };
+  return { marks: new Map([...rules].map(([element, ids]) => [element, [...ids]])), unmatched };
 }
