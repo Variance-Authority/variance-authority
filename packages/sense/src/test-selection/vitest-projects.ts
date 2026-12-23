@@ -31,6 +31,7 @@ export interface ProjectConfig {
     readonly include?: readonly string[] | undefined;
     readonly includeSource?: readonly string[] | undefined;
     readonly exclude?: readonly string[] | undefined;
+    readonly typecheck?: { readonly enabled?: boolean | undefined; readonly only?: boolean | undefined } | undefined;
     readonly browser?: {
       readonly enabled?: boolean | undefined;
       readonly instances?: readonly BrowserInstance[] | undefined;
@@ -72,10 +73,12 @@ export function filtersProjects({ config, _cliOptions, configOverride }: Filtere
 /**
  * Which files `config` runs as tests, read under its own root, or `configRoot`
  * where it names none: what `include` takes, and what `includeSource` takes and
- * holds tests of its own, less what `exclude` does. Vitest answers this only for
+ * holds tests of its own, less what `exclude` does, and none where it only checks
+ * types. Vitest answers this only for
  * a project it made, which one `--project` left out never is.
  */
 export function vitestTestFiles({ root, test }: ProjectConfig, configRoot: string, include = test?.include): (file: string) => boolean {
+  if (test?.typecheck?.enabled === true && test.typecheck.only === true) return () => false;
   const matching = (globs?: readonly string[]) => testFilesAt(test?.root ?? root ?? configRoot, test?.dir, globs);
   const takes = matching(include);
   const inSource = matching(test?.includeSource ?? []);

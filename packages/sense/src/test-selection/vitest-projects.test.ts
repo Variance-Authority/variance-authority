@@ -41,6 +41,11 @@ describe('the projects a Vitest configuration runs as', () => {
     expect(['test/a.ts', 'src/a.ts', 'src/none.ts', 'test/slow.ts', 'other/a.ts'].map((file) => project?.takes(resolve(root, file)))).toEqual([true, true, false, false, false]);
   });
 
+  it('take no file where they only check types', () => {
+    const takes = (only: boolean) => vitestProjects({ root: '/repo', test: { name: 'types', include: ['test/*.ts'], typecheck: { enabled: true, only } } }, '/').map((project) => project.takes('/repo/test/a.ts'));
+    expect([takes(true), takes(false)]).toEqual([[false], [true]]);
+  });
+
   it.each(['../../test/*.ts', './../../test/*.ts', '/repo/test/*.ts'])('take a file above their root that %s reaches', (include) => {
     const [project] = vitestProjects({ root: '/repo/pk/a', test: { name: 'a', include: [include, '**/*.case.ts'] } }, '/');
     expect(['/repo/test/a.ts', '/repo/pk/a/b.case.ts', '/repo/pk/b/b.case.ts', '/repo/pk/test/a.ts'].map((file) => project?.takes(file))).toEqual([true, true, false, false]);

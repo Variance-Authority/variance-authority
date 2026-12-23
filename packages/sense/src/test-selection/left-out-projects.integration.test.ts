@@ -36,7 +36,7 @@ describe.each(RUNNERS)('a file two $runner projects run', ({ runner, fixture, bi
     for (const own of runs) {
       await promisify(execFile)(
         process.execPath,
-        [resolve(repository, 'node_modules', bin), ...args, ...own],
+        [resolve(repository, 'node_modules', bin), ...(own[0] === 'related' ? [...own, '--run', ...args.slice(1)] : [...args, ...own])],
         {
           cwd: resolve(repository, at),
           env: {
@@ -92,6 +92,14 @@ describe.each(RUNNERS)('a file two $runner projects run', ({ runner, fixture, bi
     const replaced = runner === 'Vitest' ? ['--reporter=dot'] : ['--testMatch', '**/test/*.case.ts'];
     const first = runner === 'Vitest' ? 'desktop' : 'elsewhere';
     const coverageFile = await recordOf([[...only([first]), ...replaced], [...only(['mobile']), ...replaced]]);
+    expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
+  // Vitest cuts file and project pairs here, as `--changed` and `--last-failed`
+  // do, and no project filter is on.
+  it.runIf(runner === 'Vitest')('keeps what a project entered that `related` left out', async () => {
+    const coverageFile = await recordOf([[], ['related', 'src/for-mobile.ts']]);
+    expect(await whole(coverageFile)).toBe(false);
     expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
   }, 120_000);
 
