@@ -1,9 +1,8 @@
-import { test } from '@playwright/test';
 import { createVariance } from '@variance-authority/playwright-test';
-import { REPORTING } from '../src/recorded.js';
+import { REPORTING, test } from '../src/recorded.js';
 import { start } from '../src/start.js';
 
-// Recorded by the additive helper: no fixture of ours runs in this spec.
+// The worker's fixture and a session of the additive helper both record this spec.
 test('starts a program between the session and its end', async ({ page }, testInfo) => {
   await page.setContent(REPORTING);
   const session = await createVariance(page, testInfo, { tests: true });

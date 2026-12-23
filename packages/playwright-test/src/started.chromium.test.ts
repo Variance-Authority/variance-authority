@@ -4,7 +4,7 @@ import { BROWSER_AVAILABLE, removeRuns } from './runs.fixture.js';
 import { passing } from './sharded-files.fixture.js';
 
 // The Node programs each spec started, over real Playwright: one worker runs
-// all four specs, so nothing but the running test says whose a start is.
+// every spec, so nothing but the running test says whose a start is.
 
 if (!BROWSER_AVAILABLE) console.warn('\npackages/playwright-test started programs: skipped.\n  no browser — npx playwright install chromium\n');
 
@@ -34,8 +34,12 @@ describe.runIf(BROWSER_AVAILABLE)('the Node programs a Playwright spec started, 
     expect(started[at('tests/c-last.spec.ts')]).toEqual([at('programs/after.mjs')]);
   });
 
-  it('holds what a test started while the additive helper was open', () => {
+  it('holds what a test started while a session of the additive helper was open', () => {
     expect(started[at('tests/d-helper.spec.ts')]).toContain(at('programs/helper.mjs'));
+  });
+
+  it('says nobody watched a spec only the additive helper records, as its session ends before the hooks do', () => {
+    expect(started).toHaveProperty([at('tests/f-late.spec.ts')], undefined);
   });
 
   it('says nobody watched a spec whose project records nothing, and not that it started none', () => {

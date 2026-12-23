@@ -600,7 +600,9 @@ program of another kind that was not handed Node. What several files of one work
 share is started once and belongs to the file that ran first: a worker-scoped
 Playwright fixture, and a module under Vitest's `isolate: false`. In a Playwright
 worker, a program started between two specs belongs to both, and one still running
-also belongs to each later spec, which may be the one that asks it something.
+also belongs to each later spec, which may be the one that asks it something. A spec
+that records only through `createVariance` reads as unwatched: its session closes
+before the spec's hooks run, and a hook may start a program.
 
 **Start.** `tests.start` is when the runner started the file, in milliseconds
 since the epoch on the runner's own clock, the earliest of its attempts. Only

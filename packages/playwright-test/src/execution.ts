@@ -53,7 +53,7 @@ import type { ExecutionRecording } from './execution-recording.js';
 import { doubtOf } from './journey-verdict.js';
 import { quietly } from './quiet.js';
 import { reachedLines } from './reached-lines.js';
-import { startedBySpec } from './started.js';
+import type { StartedBySpec } from './started.js';
 import { attemptKey, caseKey, ownerOf, type ObservedTest } from './test-coordinate.js';
 import { visitedPaths } from './visited-paths.js';
 import { askedEndpoints } from './asked-endpoints.js';
@@ -64,13 +64,15 @@ import { askedEndpoints } from './asked-endpoints.js';
  * Workers are processes, and each one writes the shared index at teardown under
  * the lock `recordExecution` takes. Accumulating first is what keeps that
  * to one contended write per worker instead of one per assertion. `landing`
- * decides what that write may retire.
+ * decides what that write may retire. Without `startedIn` the record says
+ * nobody watched which programs a spec started.
  */
 export function createExecutionRecorder(
   recording: ExecutionRecording,
   landing: Landing,
   wire?: Wire,
   standing?: () => PreconditionStanding,
+  startedIn?: (root: string) => StartedBySpec,
 ): ExecutionRecorder {
   const start = resolve(recording.root ?? process.cwd());
   const root = repositoryRoot(start);
@@ -117,7 +119,7 @@ export function createExecutionRecorder(
   // When the runner started each owner's earliest attempt, in epoch milliseconds.
   const began = new Map<string, number>();
   const laned = new Map<string, number>(); // the lane of the attempt `began` holds
-  const started = startedBySpec(root);
+  const started = startedIn?.(root);
   const add = (key: string, duration: number): void => void spent.set(key, (spent.get(key) ?? 0) + duration);
   // The medium is opened on the first execution that could use it, and only when
   // a head was named: a suite with one realm has nothing to reach it from
@@ -229,11 +231,11 @@ export function createExecutionRecorder(
       const owner = ownerOf(root, testInfo);
       declared.set(owner, Math.max(tests, declared.get(owner) ?? 0));
       attempts.add(attemptKey(testInfo.testId, testInfo.retry));
-      started.reach(owner);
+      started?.reach(owner);
     },
 
     mark: (owner, complete, subject, duration, limit, start, lane) => {
-      started.reach(owner);
+      started?.reach(owner);
       if (duration !== undefined) add(owner, duration);
       if (start !== undefined && Number.isFinite(start)) {
         if (lane !== undefined && start < (began.get(owner) ?? Infinity)) laned.set(owner, lane);
@@ -411,7 +413,8 @@ export function createExecutionRecorder(
     // subjects reads to the merge as a second run and retires what the first
     // wrote. They are joined here and written once, against every inventory
     // the run drove.
-    const joined = started.on(timedSubjects(joinObservations([subjects, ...stitched.heads.values()]), spent, began, laned));
+    const timed = timedSubjects(joinObservations([subjects, ...stitched.heads.values()]), spent, began, laned);
+    const joined = started?.on(timed) ?? timed;
     if (joined.length === 0) return stage([], []);
 
     // A merge retires what earlier runs recorded for every spec whose row says
