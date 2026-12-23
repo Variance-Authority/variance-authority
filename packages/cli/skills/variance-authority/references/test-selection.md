@@ -208,7 +208,8 @@ variance reach --since origin/main              # files a diff reaches over impo
   prints the line to add. A program selection does not read, such as inline
   code or an installed runner, [keeps its test on every
   change](https://variance-authority.dev/docs/selection-safety#a-test-that-starts-a-node-program-runs-until-you-name-it),
-  whatever is declared.
+  whatever is declared. A run bounded by hops or time may still leave such a
+  test out, as it may any other.
 - **`reach` needs no recording**, and reads JavaScript, TypeScript, Python,
   Rust, Java, Kotlin and Swift. It does not yet read framework file formats or
   bundler-only aliases: not a Vue or Svelte single-file component, not the files

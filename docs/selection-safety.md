@@ -260,6 +260,9 @@ select in.
   and start that, then declare the file.
 - **A program that reads a file without importing it**, such as an entry it
   hands to a bundler, names that file in its own `/// <depends>`.
+- **Playwright runs several spec files in one worker**, and each of them answers
+  for every program that worker started. The note names the spec or module that
+  started it, and a declaration there answers for all of them.
 - **A command counts as a Node program** when it is `node`, a script whose first
   line names Node, or reached through `npx`, `yarn` and the like.
   [What the watch does not see](execution-record.md#the-coverage-file) lists the
