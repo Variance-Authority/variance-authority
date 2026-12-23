@@ -78,6 +78,10 @@ pub struct Request {
     /// Java's `import p.*;` is.
     #[serde(skip_serializing_if = "is_false")]
     pub binds: bool,
+    /// The value is a pattern an `import.meta.glob` wrote, for every file it
+    /// matches, rather than a specifier for one. It may match none.
+    #[serde(skip_serializing_if = "is_false")]
+    pub glob: bool,
 }
 
 /// A name a JavaScript or TypeScript module hands out.

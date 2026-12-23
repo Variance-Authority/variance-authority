@@ -26,7 +26,7 @@
 //!
 //! A namespace import is read through its members: `ns.A` is a read of `A`, and
 //! `ns` handed anywhere else is an object nobody can follow, which is charged as
-//! a load. So is a `require` or an `import()`: a binding reached that way has no
+//! a load. So is a `require`, an `import()` or an `import.meta.glob`: a binding reached that way has no
 //! name the parser can match.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -91,7 +91,7 @@ pub struct Reading {
     sources: BTreeSet<String>,
     /// Every specifier an import with no braces or binding names, `import './x'`, loaded for its effect.
     effects: BTreeSet<String>,
-    /// A `require`, an `import()`, an `import x = require()` or a specifier no
+    /// A `require`, an `import()`, an `import.meta.glob`, an `import x = require()` or a specifier no
     /// text holds: a binding no name reaches.
     pub untraced: bool,
 }
@@ -238,7 +238,7 @@ pub struct ModuleReaders {
     pub load: Vec<String>,
     /// Names this file exports whose value moved with the change.
     pub exported: Vec<ModuleExport>,
-    /// A `require`, an `import()` or an `import x = require()` no name reaches.
+    /// A `require`, an `import()`, an `import.meta.glob` or an `import x = require()` no name reaches.
     pub untraced: bool,
     /// Every name this file imports by name, `default` included.
     pub imports: Vec<String>,

@@ -8,6 +8,7 @@ import { OTHER, TOTAL, queued, scratch, selected } from './select-tested.fixture
  */
 
 const home = scratch();
+const PARTS = "import { parts } from './registry';\n" + OTHER.replace('+ 1', '+ 1 + Object.keys(parts).length');
 const RATE = 'export const rate = 1;\nexport const name = "rate";\nexport const unit = "eur";\n';
 
 describe('`variance select --ran-at` where the graph is blind', () => {
@@ -133,5 +134,24 @@ describe('`variance select --ran-at` where the graph is blind', () => {
     // The run that made the record never loaded `latent`, and nothing in HEAD's graph says which test does.
     expect(here.out).toBe(whole.out);
     expect(here.err).toContain(`\`--ran-at ${queue.tested}\` selects as without it: read alone, the mainline's change selects every test file (nothing says which test src/latent.ts reaches)`);
+  });
+  it.each([
+    { name: 'the mainline', base: { 'src/total.ts': TOTAL, 'src/parts/a.ts': null }, pr: { 'src/other.ts': PARTS.replace('+ 1', '+ 2') } },
+    { name: 'the pull request', base: { 'src/other.ts': PARTS.replace('+ 1', '+ 2') }, pr: { 'src/total.ts': TOTAL, 'src/parts/a.ts': null } },
+  ])('runs the test that loaded a lazy glob when $name deletes a match only another test ran', async ({ base, pr }) => {
+    const queue = await queued(home(), {
+      start: {
+        'src/parts/a.ts': 'export const rate = 0.9;\n', 'src/parts/b.ts': 'export const rate = 1;\n',
+        'src/registry.ts': "export const parts = import.meta.glob('./parts/*.ts');\n",
+        'src/total.ts': "import { rate } from './parts/a';\n" + TOTAL.replace('0.9', 'rate'), 'src/other.ts': PARTS,
+      },
+      entered: { 'src/parts/a.ts': 'test/total.test.ts', 'src/registry.ts': 'test/other.test.ts' },
+      base, prs: [pr], recordAt: 'fork',
+    });
+
+    const here = await selected(queue.dir, queue.base, queue.tested);
+
+    // `other` counts the parts: one side changed how, the other changed how many.
+    expect(here.out).toBe('test/total.test.ts\n');
   });
 });

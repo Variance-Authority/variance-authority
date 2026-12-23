@@ -28,7 +28,7 @@ export interface NativeModuleReaders {
   readonly load: string[];
   /** Names this file exports whose value moved, with the changed name each carries. */
   readonly exported: Array<{ readonly name: string; readonly origin: string }>;
-  /** A `require`, an `import()` or an `import x = require()` no name reaches. */
+  /** A `require`, an `import()`, an `import.meta.glob` or an `import x = require()` no name reaches. */
   readonly untraced: boolean;
   /** Every name this file imports by name. */
   readonly imports: string[];
@@ -50,6 +50,6 @@ export interface NativeModuleReferences {
   readonly sources: string[];
   /** Every specifier imported with no binding, `import './x'`: loaded for its effect. */
   readonly effects: string[];
-  /** A `require`, an `import()` or an `import x = require()` no name reaches. */
+  /** A `require`, an `import()`, an `import.meta.glob` or an `import x = require()` no name reaches. */
   readonly untraced: boolean;
 }

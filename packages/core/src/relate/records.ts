@@ -38,6 +38,11 @@ export interface FileEdge {
   /** Repository-relative, already resolved. A specifier is not an edge. */
   readonly to: string;
   readonly kind: EdgeKind;
+  /**
+   * Set when only a pattern in the file, such as an `import.meta.glob`, could
+   * load `to`: whether it does is the bundler's to say. Absent on an import.
+   */
+  readonly possible?: true;
 }
 
 /**

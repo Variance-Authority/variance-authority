@@ -120,6 +120,7 @@ fn from_shape(read: crate::languages::shape::Read) -> Read {
         guessed: request.guessed,
         item: request.item,
         binds: request.binds,
+        glob: false,
     });
     let exports = read.exports.unwrap_or_default().into_iter().map(|export| Export {
         exported: export.exported,
