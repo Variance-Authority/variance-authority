@@ -116,6 +116,7 @@
  * ({@link ExecutionBlock.loaded}).
  */
 
+import { append, include } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { ModuleId } from '../instrument/index.js';
 import caseOwner from './case-owner.cjs';
@@ -344,7 +345,7 @@ export function ownedExecutionIndexFrom(
   const byCase = new Map<string, CaseJournal>();
   for (const journal of journals) {
     if (journal.name === AMBIENT && journal.id === AMBIENT) {
-      ambient.set(journal.file, [...(ambient.get(journal.file) ?? []), journal]);
+      append(ambient, journal.file, journal);
       continue;
     }
     const key = caseKey(journal);
@@ -360,9 +361,7 @@ export function ownedExecutionIndexFrom(
       ...pagesAcross(first, journal),
     });
   }
-  const cases = [...byCase.values()];
-
-  const ordered = inCaseOrder(cases);
+  const ordered = inCaseOrder([...byCase.values()]);
   const ids = caseIds(ordered);
   const tests: ExecutionTest[] = ordered.map((journal) => {
     // One owner or the other: a driver that carries the time on the case has no
@@ -388,14 +387,14 @@ export function ownedExecutionIndexFrom(
   const loaded = new Map<ModuleId, Set<number>>();
   const record = (module: ModuleId, ordinal: number, test: number): void => {
     const byOrdinal = crossings.get(module) ?? new Map<number, Set<number>>();
-    byOrdinal.set(ordinal, (byOrdinal.get(ordinal) ?? new Set<number>()).add(test));
+    include(byOrdinal, ordinal, test);
     crossings.set(module, byOrdinal);
   };
   const visit = (module: CaseJournal['modules'][number], test: number): void => {
     const evaluating = new Set(module.shared);
     for (const ordinal of module.hits) {
       if (!evaluating.has(ordinal)) record(module.id, ordinal, test);
-      else loaded.set(module.id, (loaded.get(module.id) ?? new Set<number>()).add(ordinal));
+      else include(loaded, module.id, ordinal);
     }
   };
 

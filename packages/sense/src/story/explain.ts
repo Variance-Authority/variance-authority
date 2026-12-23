@@ -7,6 +7,7 @@
  * story's.
  */
 
+import { append } from '@variance-authority/core/append';
 import { lineOf } from '../test-selection/case-lines.js';
 import { FIGURES, shareOf, type CaseTime } from '../test-selection/case-times.js';
 import { newestRegions, visitedRegions, type VisitedRegions } from '../test-selection/case-readings.js';
@@ -90,7 +91,7 @@ export function statementsOf(
     }
     const { line, ambient } = lineOf(value);
     const into = ambient ? hooks : body;
-    into.set(line, [...into.get(line) ?? [], region]);
+    append(into, line, region);
   }
   const times = test.times ?? [];
   const timedLines = new Set(times.map(({ line }) => line));
@@ -154,7 +155,7 @@ export interface Declaration {
  */
 function declarationsIn(crossed: readonly OutcomeRegion[]): (regions: readonly OutcomeRegion[]) => Declaration[] {
   const byFile = new Map<string, OutcomeRegion[]>();
-  for (const region of crossed) byFile.set(region.file, [...byFile.get(region.file) ?? [], region]);
+  for (const region of crossed) append(byFile, region.file, region);
   const drawer = new Map<OutcomeRegion, OutcomeRegion>();
   for (const inFile of byFile.values()) drawersOf(inFile).forEach((drawn, ordinal) => drawer.set(inFile[ordinal]!, inFile[drawn]!));
   return (regions) => {

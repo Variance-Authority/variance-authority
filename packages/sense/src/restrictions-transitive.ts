@@ -23,6 +23,7 @@
 
 // compass: variance-authority.reach.relations
 
+import { append } from '@variance-authority/core/append';
 import {
   EDGE_KINDS,
   dependenciesOf,
@@ -99,7 +100,7 @@ export function restrictedChains(records: readonly FileRecord[], files: readonly
     const id = idOf(relations, 'file', seed);
     const key = id === undefined ? undefined : keyOf(files, seed);
     if (id === undefined || key === undefined) continue;
-    groups.set(key, [...(groups.get(key) ?? []), id]);
+    append(groups, key, id);
   }
 
   const found = new Map<string, ChainViolation>();

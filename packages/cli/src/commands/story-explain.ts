@@ -7,6 +7,7 @@
 
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { append } from '@variance-authority/core/append';
 import { aroundText } from '@variance-authority/sense/cases';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { recordedStatements, regionText, STORY_VARIABLE, type Declaration, type RecordedExplanation, type Statement, type StoryEntry } from '@variance-authority/sense/story';
@@ -89,7 +90,7 @@ export function formatExplained(explained: Explained, format: 'text' | 'json'): 
     const byPackage = new Map<string, Declaration[]>();
     for (const declaration of declarations) {
       const home = explained.packages[declaration.region.file] ?? '(no package)';
-      byPackage.set(home, [...byPackage.get(home) ?? [], declaration]);
+      append(byPackage, home, declaration);
     }
     for (const [home, shown] of byPackage) {
       text.push(`${indent}${home}`);

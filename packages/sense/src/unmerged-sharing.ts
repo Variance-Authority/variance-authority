@@ -6,6 +6,7 @@
 
 // compass: variance-authority.reach
 
+import { append } from '@variance-authority/core/append';
 import type { LineRange } from './test-selection/diff-lines.js';
 
 /** A remote branch a fetch moved within the window, as git names it short: `origin/topic`. */
@@ -58,18 +59,14 @@ export function merged(ranges: readonly LineRange[]): readonly LineRange[] {
 
 /** The readings of one change, those that share the same files and lines named together, in the order first read. */
 export function together(readings: readonly Sharing[]): readonly Sharing[] {
-  const out: Sharing[] = [];
+  const first = new Map<string, Sharing>();
+  const places = new Map<string, UnmergedPlace[]>();
   for (const one of readings) {
-    const same = out.findIndex((seen) => sameShare(seen, one));
-    if (same === -1) out.push(one);
-    else out[same] = { ...out[same]!, places: [...out[same]!.places, ...one.places] };
+    const shared = JSON.stringify([one.files, [...one.lines]]);
+    if (!first.has(shared)) first.set(shared, one);
+    for (const place of one.places) append(places, shared, place);
   }
-  return out;
-}
-
-function sameShare(one: Sharing, other: Sharing): boolean {
-  const spans = (sharing: Sharing): string => JSON.stringify([sharing.files, [...sharing.lines]]);
-  return spans(one) === spans(other);
+  return [...first].map(([shared, one]) => ({ ...one, places: places.get(shared) ?? [] }));
 }
 
 /**

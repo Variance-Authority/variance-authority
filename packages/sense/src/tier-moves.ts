@@ -19,6 +19,7 @@
 
 // compass: variance-authority.reach.relations
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { NativeOrientPackageLayer as PackageLayer } from './native-orient.js';
 import { tierOf, type TierPlace, type Tiers } from './tiers.js';
@@ -102,7 +103,7 @@ export function tierMoves(base: readonly PackageLayer[], head: readonly PackageL
   for (const name of moved) {
     const { cause } = ownerOf(name);
     causes.add(cause);
-    if (cause !== name) carriedBy.set(cause, [...(carriedBy.get(cause) ?? []), name]);
+    if (cause !== name) append(carriedBy, cause, name);
   }
 
   const told: TierCause[] = [...causes].map((name) => {

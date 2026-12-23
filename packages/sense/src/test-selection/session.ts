@@ -7,6 +7,7 @@
  * a case: nothing here writes a record, and `select` reads none of it.
  */
 
+import { append, include } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import type { WalkMode } from '../instrument/spliced.js';
@@ -157,7 +158,7 @@ export function sessionsAgainst(
     }
   });
   const recorded = new Map<string, CoverageModule[]>();
-  for (const module of suites.flat()) recorded.set(module.file, [...(recorded.get(module.file) ?? []), module]);
+  for (const module of suites.flat()) append(recorded, module.file, module);
 
   const files: SessionsFile[] = [];
   const uncut: string[] = [];
@@ -199,15 +200,15 @@ export function sessionsAgainst(
       const testFiles = entered.length > 0 ? entered : unprobed || elsewhere ? undefined : entered;
       return { row, name: row.name, sessions: sessionsSay, ...(testFiles === undefined ? {} : { testFiles }) };
     });
-    const gone = new Map<string, { name: string; sessions: string[] }>();
+    const gone = new Map<string, { name: string; sessions: Set<string> }>();
     perSession.forEach((ran, index) => {
       for (const { row } of ran.flatMap((source) => source.functions).filter((each) => each.state === 'ran' && !held.has(regionKey(each.row)))) {
-        const each = gone.get(`${row.name}\0${row.path}`) ?? { name: row.name, sessions: [] };
-        if (!each.sessions.includes(sessions[index]!.name)) each.sessions.push(sessions[index]!.name);
+        const each = gone.get(`${row.name}\0${row.path}`) ?? { name: row.name, sessions: new Set() };
+        each.sessions.add(sessions[index]!.name);
         gone.set(`${row.name}\0${row.path}`, each);
       }
     });
-    files.push({ file, functions, gone: [...gone.values()] });
+    files.push({ file, functions, gone: [...gone.values()].map(({ name, sessions: of }) => ({ name, sessions: [...of] })) });
   }
   const notLoaded = [...recorded.keys()].filter((file) => !loaded.has(file)).sort();
   return { files, notLoaded, uncut };
@@ -227,7 +228,7 @@ function byKey<T>(items: readonly T[], rowOf: (item: T) => CoverageBlock): Reado
   for (const item of items) {
     const row = rowOf(item);
     if (row.kind !== 'function') continue;
-    groups.set(keyOf(row), [...(groups.get(keyOf(row)) ?? []), item]);
+    append(groups, keyOf(row), item);
   }
   return groups;
 }
@@ -247,7 +248,7 @@ function textsByRegion(blocks: readonly CoverageBlock[]): ReadonlyMap<string, Re
   const texts = new Map<string, Set<string>>();
   for (const block of blocks) {
     const region = regionKey(block);
-    texts.set(region, (texts.get(region) ?? new Set()).add(block.digest));
+    include(texts, region, block.digest);
   }
   return texts;
 }

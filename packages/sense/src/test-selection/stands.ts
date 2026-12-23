@@ -38,6 +38,7 @@
  * the stand's tests and charged whole. Both select more and never skip.
  */
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { changeOfDiff, type Change } from './change.js';
 import type { CommitRuns } from './commit-runs.js';
@@ -228,7 +229,7 @@ export function readingFrom({
   ];
   const grouped = new Map<string, string[]>();
   for (const [test, stand] of stands) {
-    if (stand !== commit) grouped.set(stand, [...(grouped.get(stand) ?? []), test]);
+    if (stand !== commit) append(grouped, stand, test);
   }
   const landed = [...grouped.keys()].sort((a, b) => order.indexOf(a) - order.indexOf(b));
   const said = assumed === undefined ? '' : `; ${assumed}`;

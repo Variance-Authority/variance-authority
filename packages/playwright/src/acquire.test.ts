@@ -1,3 +1,4 @@
+import { append } from '@variance-authority/core/append';
 import { stepClock } from '@variance-authority/core/format';
 import type { Page } from 'playwright';
 import { describe, expect, it } from 'vitest';
@@ -146,7 +147,7 @@ function pageStuckOn(asking?: 'any' | 'script'): { readonly page: Page; request(
   let arrival: ((of: string) => Promise<boolean>) | undefined;
   const page = {
     on: (event: string, handler: (request: unknown) => void) => {
-      handlers.set(event, [...(handlers.get(event) ?? []), handler]);
+      append(handlers, event, handler);
     },
     exposeFunction: async (_name: string, fn: (of: string) => Promise<boolean>) => {
       arrival = fn;

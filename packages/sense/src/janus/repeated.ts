@@ -13,6 +13,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { watch } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { append, include } from '@variance-authority/core/append';
 import { place } from '@variance-authority/core/shard';
 import caseBreaks from '../test-selection/case-breaks.cjs';
 import { physical } from '../physical.js';
@@ -104,7 +105,7 @@ export function repeatedRun(run: RepeatRun, scratch: string, root: string, file:
   let unsaidIn: readonly (readonly string[])[] = [];
   const hits = new Map<string, Set<number>>();
   const gather = async (): Promise<void> => {
-    for (const [name, hit] of await current.hits()) for (const id of hit ?? []) hits.set(name, (hits.get(name) ?? new Set()).add(id));
+    for (const [name, hit] of await current.hits()) for (const id of hit ?? []) include(hits, name, id);
   };
   return {
     idle: (milliseconds) => {
@@ -174,7 +175,7 @@ function onePass(run: RepeatRun, scratch: string, root: string, file: string, br
   }
   const cases = new Map<string, number[]>();
   breaks.forEach(({ tests }, id) => {
-    if (made[id]) for (const name of tests) cases.set(name, [...(cases.get(name) ?? []), id]);
+    if (made[id]) for (const name of tests) append(cases, name, id);
   });
   const real = physical(resolve(root, file));
   const split = Object.keys(served).length === 0 ? [] : shardsOf(cases, width);

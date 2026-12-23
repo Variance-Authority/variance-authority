@@ -1,3 +1,4 @@
+import { append } from '@variance-authority/core/append';
 import type { D1Like, D1PreparedLike } from './bindings.js';
 import {
   CONCERN_STATES,
@@ -100,7 +101,7 @@ export function createConcernStore({ db, project, now = () => new Date() }: Conc
     const trail = new Map<number, ConcernEvent[]>();
     for (const row of events?.results ?? []) {
       const id = number(row, 'concern', 'a concern event');
-      trail.set(id, [...(trail.get(id) ?? []), toEvent(row)]);
+      append(trail, id, toEvent(row));
     }
     return (concerns?.results ?? []).map((row) => toConcern(row, trail.get(number(row, 'id', 'a concern')) ?? []));
   }

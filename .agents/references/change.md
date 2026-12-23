@@ -56,6 +56,15 @@ verdict: where it answers, call or extend it instead of keeping the new one.
 The list misses copies, so an empty list clears nothing, and it does not see a
 second path written inside a function that already existed.
 
+**Is the reason for a second copy true of that file?** Keeping a copy "because
+this file cannot import the shared one" is a claim about the file: check it
+against the file's own imports and its package's dependencies, or against the
+test that fails when it does import it, and quote which. A dependency the
+package lacks is a reason only when adding it costs something, and one it
+already installs through another package costs nothing. A reason about where
+the file runs, such as a page or a runner's sandbox, is shown only by running it
+there with the import, and quoting what broke.
+
 **Does it change how a record is carried or read?** Carrying, the case index,
 and the selection and comparison read off them, keep one contract: an
 ambiguous correspondence never becomes measured absence, and evidence never

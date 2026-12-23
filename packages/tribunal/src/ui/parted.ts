@@ -36,6 +36,7 @@
  * leave a reviewer unable to tell agreement from a panel that had not loaded.
  */
 
+import { append } from '@variance-authority/core/append';
 import type { Appearance, Origin } from './grouping.js';
 
 /** One group of renders that moved identically. */
@@ -77,7 +78,7 @@ export function partedBy(origin: Origin): Parted {
       unshaped.push(each.subject.subject);
       continue;
     }
-    groups.set(each.shape, [...(groups.get(each.shape) ?? []), each]);
+    append(groups, each.shape, each);
   }
 
   const found = [...groups].map(([shape, members]) => {

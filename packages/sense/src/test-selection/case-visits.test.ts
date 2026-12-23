@@ -1,4 +1,5 @@
 // compass: variance-authority.reach.crossings
+import { append } from '@variance-authority/core/append';
 import { describe, expect, it } from 'vitest';
 import { layerCaseIndex, repinnedCases } from './case-layer.js';
 import { decodeCaseVisits, encodeCaseVisits, visitsOf, visitsOverIndex, type ReachedVisit } from './case-visits.js';
@@ -21,7 +22,7 @@ function index(cases: Readonly<Record<string, Did>>): Buffer {
   const files = new Map<string, string[]>();
   for (const region of [...new Set(called.flatMap((regions) => [...regions]))].sort()) {
     const [file, name] = region.split('#') as [string, string];
-    files.set(file, [...(files.get(file) ?? []), name]);
+    append(files, file, name);
   }
   const modules = [...files].map(([file, names]) => ({
     file,

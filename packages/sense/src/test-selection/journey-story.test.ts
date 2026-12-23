@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { append } from '@variance-authority/core/append';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -34,7 +35,9 @@ function handed(reports: readonly JourneyReport[]): Map<string, string[]> {
     if (report.journey === UNATTRIBUTED || report.story === undefined) continue;
     const story = decodeStory(Buffer.from(report.story, 'base64'));
     const said = [...story.beforeNotes, ...story.notes].map(([, text]) => text).filter((text) => !text.startsWith('returned '));
-    byJourney.set(report.journey, [...(byJourney.get(report.journey) ?? []), ...said]);
+    // The request held open is told as handed nothing, so its group is there with no text.
+    if (!byJourney.has(report.journey)) byJourney.set(report.journey, []);
+    for (const text of said) append(byJourney, report.journey, text);
   }
   return byJourney;
 }
