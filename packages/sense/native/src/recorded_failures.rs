@@ -47,7 +47,8 @@ pub struct UnfinishedFile {
 }
 
 /// The files a run did not finish and the ones it passed, each in code-unit
-/// order; `kept` says whether the record kept attempts at all.
+/// order; `kept` says whether the record kept attempts at all. A run that finished
+/// every file has no case to settle, so its answer is empty and `kept` is not read.
 #[napi(object)]
 #[derive(Debug, Default, PartialEq)]
 pub struct RecordedFailures {

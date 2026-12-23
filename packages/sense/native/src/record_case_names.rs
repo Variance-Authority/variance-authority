@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use crate::journey_columns::{Decoded, FileFrame};
-use crate::record_coverage::{text_of, Text};
+use crate::record_coverage::{bounds, text_of, Text};
 use crate::record_layout::LAYOUT;
 
 /// Refuses a case index of a version this build does not read.
@@ -40,7 +40,9 @@ impl CaseIndex {
 
     /// The index's dictionary, refused where a file, a name or one of `ids` is no string of it.
     pub(crate) fn text(&self, ids: &[u32]) -> Result<Text<'_>, String> {
-        let text = text_of(self.columns.held("strings.blob")?, &self.offsets)?;
+        let blob = self.columns.held("strings.blob")?;
+        bounds("strings.off", &self.offsets, blob.len())?;
+        let text = text_of(blob, &self.offsets)?;
         if self.files.iter().chain(&self.names).chain(ids).any(|id| *id as usize >= text.len()) {
             return Err("the case index names a string outside its dictionary".to_owned());
         }

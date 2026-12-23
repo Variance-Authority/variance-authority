@@ -13,6 +13,11 @@ fn unfinished(file: &'static str) -> Test {
 
 /// A case index of `(file, name, stopped)` rows, each case's id its name.
 fn cases(version: u8, rows: &[(&str, &str, u8)]) -> Vec<u8> {
+    laid(version, rows, |_| {})
+}
+
+/// [`cases`], its string offsets as `damage` leaves them.
+fn laid(version: u8, rows: &[(&str, &str, u8)], damage: impl Fn(&mut [u32])) -> Vec<u8> {
     let (mut blob, mut offsets, mut files, mut names) = (Vec::new(), vec![0], Vec::new(), Vec::new());
     for (file, name, _) in rows {
         for (text, ids) in [(file, &mut files), (name, &mut names)] {
@@ -22,9 +27,11 @@ fn cases(version: u8, rows: &[(&str, &str, u8)]) -> Vec<u8> {
         }
     }
     let stopped = rows.iter().map(|row| row.2).collect();
+    let blob = Column::Blob("strings.blob", blob, offsets.clone());
+    damage(&mut offsets);
     encode(
         vec![
-            Column::Blob("strings.blob", blob, offsets.clone()),
+            blob,
             Column::Words("strings.off", offsets),
             Column::Words("tests.id", names.clone()),
             Column::Words("tests.file", files),
@@ -134,4 +141,11 @@ fn refuses_a_record_that_is_not_there_and_a_case_index_it_does_not_read() {
     let spec = with_index(vec![unfinished("a.test.ts")], vec![], cases(LAYOUT.cases.format, &[("a.test.ts", "one", 9)]));
     assert_eq!(read("flag", &spec, None).unwrap().unfinished, vec![left("a.test.ts", vec![], None)]);
     assert_eq!(read("own-flag", &spec, Some(&[whole("a.test.ts")])).unwrap_err(), "unknown end of a case: 9");
+}
+
+#[test]
+fn refuses_a_case_index_whose_string_offsets_go_back() {
+    let index = laid(LAYOUT.cases.format, &[("a.test.ts", "one", STOPPED), ("a.test.ts", "two", STOPPED)], |offsets| offsets.swap(1, 2));
+    let spec = with_index(vec![unfinished("a.test.ts")], vec![], index);
+    assert_eq!(read("offsets", &spec, None).unwrap_err(), "record section strings.off holds offsets outside what it indexes");
 }

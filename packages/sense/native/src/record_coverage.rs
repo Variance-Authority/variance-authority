@@ -426,7 +426,7 @@ fn rows(name: &str, held: usize, expected: usize) -> Result<(), String> {
 }
 
 /// Offsets that start at zero, never run backwards and end at `end`.
-fn bounds(name: &str, offsets: &[u32], end: usize) -> Result<(), String> {
+pub(crate) fn bounds(name: &str, offsets: &[u32], end: usize) -> Result<(), String> {
     let ordered = offsets.first() == Some(&0) && offsets.windows(2).all(|pair| pair[0] <= pair[1]);
     if ordered && offsets.last().is_some_and(|last| *last as usize == end) {
         Ok(())

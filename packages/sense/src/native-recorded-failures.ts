@@ -26,7 +26,7 @@ export interface NativeRecordedFailures {
   /**
    * The files of the record at `recording` that `landed` names and that did not finish, and the ones that
    * did, each in code-unit order. `landed` absent leaves every file, with no case the run's own. `kept` says whether the
-   * record kept attempts at all.
+   * record kept attempts at all. When every file finished, the answer is empty and `kept` is false without being read.
    */
   recordedFailuresOf?(recording: string, landed?: NativeLandedFile[]): { readonly unfinished: readonly NativeUnfinishedFile[]; readonly kept: boolean; readonly beside: readonly string[] };
 }
