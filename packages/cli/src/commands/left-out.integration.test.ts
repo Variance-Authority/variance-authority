@@ -271,6 +271,18 @@ describe('code a comment leaves out, over a recorded run', () => {
     });
   });
 
+  it('`grow --since` still names a region that holds disabled lines beside recorded ones, and says which are disabled', async () => {
+    for (const [file, from, to, region, lines] of [
+      ['src/scan.ts', 'let words = 0', 'let words = 0 + 0', 'src/scan.ts:3-12 scan', '6-10'],
+      ['src/mixed.ts', 'STEP + LIMIT', 'STEP + LIMIT + 1', 'src/mixed.ts:1-12 (module)', '5-9'],
+    ] as const) {
+      const grown = await during(file, FILES[file].replace(from, to), () => said('grow', '--since', 'HEAD'));
+      expect(grown).toContain(region);
+      expect(grown).toContain(`Lines ${lines} of ${file} were left out of the recording by a comment`);
+      expect(grown).toContain('unguarded: none');
+    }
+  });
+
   it('`grow` over a folder gives left-out functions no grade, and counts them apart from those no case runs', async () => {
     const answer = JSON.parse(await said('grow', '--file', 'src', '--format', 'json')) as {
       grades: { scopes: { path: string; counts: number[] }[] };
