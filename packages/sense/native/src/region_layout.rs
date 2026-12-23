@@ -4,7 +4,7 @@
 //!
 //! The JSDoc of `blocksAround` in `blocks-around.ts` says why the rule is so.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::record_layout::LAYOUT;
 
@@ -50,13 +50,10 @@ impl LaidRegion {
     }
 
     /// Whether its text on `line` sits beside text of a wider region around it.
-    /// `unaccompanied`: every region of the same lines is a resume, so the text
-    /// before the `await` is the wider region's. The awaited expression is
-    /// evaluated before it settles, so that holds on every line of the resume.
-    fn shares(&self, line: u32, unaccompanied: bool) -> bool {
+    /// `Open::resumes` answers that of a resume.
+    fn shares(&self, line: u32) -> bool {
         match self.meets {
-            Meets::Alone => false,
-            Meets::Resume => unaccompanied,
+            Meets::Alone | Meets::Resume => false,
             Meets::Function => self.start == line || self.end == line,
             Meets::Opened => self.start == line,
         }
@@ -188,8 +185,12 @@ struct Open {
     /// Those with source, narrowest first. Regions that hold one line mostly
     /// nest, so this is the chain from the line outwards, except where two meet.
     around: BTreeSet<(i64, usize)>,
-    /// The resumes of `around`, which may share any line they hold.
-    resumes: BTreeSet<(i64, usize)>,
+    /// The spans of `around` that only resumes have: the text before the `await`
+    /// is the wider region's. The awaited expression is evaluated before it
+    /// settles, so that holds on every line of the resume.
+    resumes: BTreeSet<i64>,
+    /// How many regions of `around` that are no resume each other span has.
+    others: HashMap<i64, usize>,
     without_source: BTreeSet<usize>,
 }
 
@@ -200,17 +201,35 @@ impl Open {
             self.without_source.insert(row);
             return;
         }
-        self.around.insert((region.span(), row));
-        if region.meets == Meets::Resume {
-            self.resumes.insert((region.span(), row));
+        let span = region.span();
+        self.around.insert((span, row));
+        if region.meets != Meets::Resume {
+            *self.others.entry(span).or_default() += 1;
         }
+        self.settle(span);
     }
 
     fn close(&mut self, row: usize, regions: &[LaidRegion]) {
         let region = &regions[row];
-        self.without_source.remove(&row);
-        self.around.remove(&(region.span(), row));
-        self.resumes.remove(&(region.span(), row));
+        if !region.source {
+            self.without_source.remove(&row);
+            return;
+        }
+        let span = region.span();
+        self.around.remove(&(span, row));
+        if let Some(others) = self.others.get_mut(&span).filter(|_| region.meets != Meets::Resume) {
+            *others -= 1;
+        }
+        self.settle(span);
+    }
+
+    /// Puts `span` in `resumes`, or out of it, by the regions it has now.
+    fn settle(&mut self, span: i64) {
+        if self.others.get(&span).is_none_or(|others| *others == 0) && self.of_span(span).next().is_some() {
+            self.resumes.insert(span);
+        } else {
+            self.resumes.remove(&span);
+        }
     }
 
     /// Adds what `line` charges to `charged`: false when no region with source
@@ -220,12 +239,8 @@ impl Open {
         let Some((narrowest, _)) = self.around.first() else { return false };
         // Regions of one span over one line are the same lines: all are charged.
         let mut spans = BTreeSet::from([*narrowest]);
-        let edge = edge.filter(|row| regions[*row].source).map(|row| (regions[row].span(), row));
-        for (span, row) in edge.chain(self.resumes.iter().copied()) {
-            let unaccompanied = || self.of_span(span).all(|row| regions[row].meets == Meets::Resume);
-            if !regions[row].shares(line, regions[row].meets == Meets::Resume && unaccompanied()) {
-                continue;
-            }
+        let edge = edge.map(|row| &regions[row]).filter(|region| region.source && region.shares(line)).map(LaidRegion::span);
+        for span in edge.chain(self.resumes.iter().copied()) {
             // Its own text is on the line, whether or not the chain reached it: the
             // region a line closes does not reach the sibling the line opens.
             spans.insert(span);

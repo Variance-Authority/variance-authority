@@ -231,6 +231,7 @@ function chargeRange(rows: RegionRows, first: number, end: number, range: LineRa
 
 /** The regions from `first` to `end`, laid once per reader and module. */
 function layoutOf(rows: RegionRows, first: number, end: number): NativeRegionLayoutHeld {
+  if (first === end) return regionLayout([]);
   let modules = layoutPerModule.get(rows);
   if (modules === undefined) layoutPerModule.set(rows, modules = new Map());
   let layout = modules.get(first);
@@ -244,5 +245,5 @@ function layoutOf(rows: RegionRows, first: number, end: number): NativeRegionLay
   return layout;
 }
 
-/** By the module's first row: a row belongs to one module. */
+/** By the module's first row, which a module without regions shares with the next: that one is not kept. */
 const layoutPerModule = new WeakMap<RegionRows, Map<number, NativeRegionLayoutHeld>>();

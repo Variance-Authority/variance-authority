@@ -122,6 +122,17 @@ describe('blocksAround', () => {
     }
   });
 
+  it('keeps a module without regions apart from the module whose first row it shares', () => {
+    const regions: Region[] = [
+      { kind: 'module', start: 1, end: 9, source: true },
+      { kind: 'function', start: 4, end: 6, source: true },
+    ];
+    const { coverage } = viewOf(regions);
+
+    expect([...blocksAround(coverage, 0, 0, { start: 5, end: 5 })]).toEqual([]);
+    expect([...blocksAround(coverage, 0, regions.length, { start: 5, end: 5 })]).toEqual([1]);
+  });
+
   it('charges nothing for a line past the last a region can end on', () => {
     // One more than 32 bits count: cut to them, it would be line 1.
     expect(blocksChargedAt([{ kind: 'module', startLine: 1, endLine: 9, source: true }], 2 ** 32 + 1)).toEqual([]);

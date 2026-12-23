@@ -1,4 +1,4 @@
-use super::{LaidRegion, RegionLayout};
+use super::{LaidRegion, Open, RegionLayout};
 use crate::record_layout::LAYOUT;
 
 /// The rule read off every region that holds the line, narrowest first.
@@ -71,6 +71,22 @@ fn regions_nested_in_one_another_are_not_charged_to_every_line() {
 
     assert_eq!(layout.charge_line(guards / 2), vec![guards as usize / 2 - 1]);
     assert!(layout.charged.len() <= 2 * guards as usize, "{} rows for {guards} regions", layout.charged.len());
+}
+
+/// Awaits side by side on one line are regions of one span, which a line asks
+/// about once: asked per await, a generated line costs their square.
+#[test]
+fn awaits_of_one_line_are_asked_about_once() {
+    let mut regions = vec![LaidRegion::new("function", 2, 8, true)];
+    regions.extend((0..2_000).map(|_| LaidRegion::new("resume", 5, 5, true)));
+
+    let mut open = Open::default();
+    (0..regions.len()).for_each(|row| open.enter(row, &regions));
+    assert_eq!(open.resumes.len(), 1);
+
+    let layout = RegionLayout::of(regions);
+    assert_eq!(layout.charge_line(3), vec![0]);
+    assert_eq!(layout.charge_line(5), (0..=2_000).collect::<Vec<_>>());
 }
 
 /// A line only a region without source holds charges that region to a range, and
