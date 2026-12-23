@@ -185,7 +185,7 @@ export interface UnrunPart {
 }
 
 /** What tells one recorded region of a file from another. */
-const regionKey = ({ kind, name, startLine, endLine }: Pick<ExecutionBlock, 'kind' | 'name' | 'startLine' | 'endLine'>): string =>
+const blockKey = ({ kind, name, startLine, endLine }: Pick<ExecutionBlock, 'kind' | 'name' | 'startLine' | 'endLine'>): string =>
   `${kind}\0${name}\0${startLine}\0${endLine}`;
 
 /**
@@ -202,12 +202,12 @@ function unrunParts(
 ): readonly UnrunPart[] {
   const spans = functionsUnder(module.blocks, scope).map((block) => ({ start: block.startLine, end: block.endLine }));
   const regions = regionsUnder(coveringChange(index, new Map([[module.file, spans]]), graph)[0]?.regions ?? [], scope);
-  const placed = placement === undefined ? undefined : new Map([...placeRegions(module, placement)].map(([block, now]) => [regionKey(block), now]));
+  const placed = placement === undefined ? undefined : new Map([...placeRegions(module, placement)].map(([block, now]) => [blockKey(block), now]));
   const parts: UnrunPart[] = [];
   for (const { region, reach } of outermostReachOf(regions)) {
     // A part a case ran in another text, or one a comment leaves out of the recording, is not one no case ran.
     if (reach === 'entered' || reach === 'loaded' || reach === 'overwritten' || reach === 'left-out') continue;
-    const where = placed === undefined ? { lines: region, moved: false } : placed.get(regionKey(region));
+    const where = placed === undefined ? { lines: region, moved: false } : placed.get(blockKey(region));
     // A part an edit removed, or whose own lines are not known, has nowhere in the held text to be named.
     if (where?.lines === undefined) continue;
     parts.push({
@@ -392,8 +392,8 @@ function recordedLoaders(from: string, module: ExecutionModule): Pick<CoveringOp
   return askCoverageFile(from, (coverage) => {
     const loadedBy = testFilesLoadingFromView(coverage, module.file);
     const regions = new Map(module.blocks.filter((block) => block.loaded === true)
-      .map((block) => [regionKey(block), testFilesLoadingFromView(coverage, module.file, block)] as const));
-    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (block) => regions.get(regionKey(block)) ?? [] };
+      .map((block) => [blockKey(block), testFilesLoadingFromView(coverage, module.file, block)] as const));
+    return { ...(loadedBy.length === 0 ? {} : { loadedBy }), loadedIn: (block) => regions.get(blockKey(block)) ?? [] };
   });
 }
 
