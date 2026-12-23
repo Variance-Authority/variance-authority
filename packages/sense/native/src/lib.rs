@@ -43,6 +43,7 @@ mod case_visits;
 pub mod cli;
 mod covering_answer;
 mod checkout_layers;
+mod commit_changes;
 mod commit_text;
 mod compact;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -133,6 +134,10 @@ mod journeys_record;
 mod journeys_roots;
 mod journeys_steps;
 mod journeys_walk;
+mod line_map;
+mod line_map_napi;
+mod line_runs;
+mod line_runs_napi;
 mod lfs;
 mod listing;
 mod log;

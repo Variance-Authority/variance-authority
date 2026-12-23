@@ -265,17 +265,15 @@ export function reachRows(prepare: Prepare, query: ComponentWindowQuery): ReachR
 
   const since = query.since === undefined ? undefined : instant(query.since, 'window `since`');
 
-  const subjects: string[] = [];
-  const arrived: string[] = [];
+  const subjects = new Set<string>();
+  const arrived = new Set<string>();
   for (const row of rows) {
     const subject = text(row, 'subject', 'a reach row');
-    if (!subjects.includes(subject)) subjects.push(subject);
+    subjects.add(subject);
 
     const firstEver = number(row, 'first_ever', 'a reach row');
-    if ((since === undefined || firstEver >= since) && !arrived.includes(subject)) {
-      arrived.push(subject);
-    }
+    if (since === undefined || firstEver >= since) arrived.add(subject);
   }
 
-  return { subjects, arrived, omittedSubjects: Math.max(0, total - rows.length) };
+  return { subjects: [...subjects], arrived: [...arrived], omittedSubjects: Math.max(0, total - rows.length) };
 }

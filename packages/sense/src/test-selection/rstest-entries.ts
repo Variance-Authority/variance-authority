@@ -12,6 +12,7 @@
 
 // compass: variance-authority.reach
 
+import { append } from '@variance-authority/core/append';
 import { governingPreconditions } from './governing-config.js';
 import { refuseUnreadable } from './precondition-entries.js';
 import type { SelectionRun } from './selection-run.js';
@@ -37,7 +38,7 @@ export const noteBuilding = (run: SelectionRun): void => { building.add(run); };
 
 /** Keeps a configuration's entries for a run that builds nothing, as nothing joins them to `own` there. */
 export function declareEntries(run: SelectionRun, own: Set<string>, entries: readonly string[]): void {
-  declared.set(run, [...declared.get(run) ?? [], { own, entries }]);
+  append(declared, run, { own, entries });
 }
 
 /** Joins every configuration's entries, and refuses one that the tests finished under `configs` rest on and that cannot be read. */

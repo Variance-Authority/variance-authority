@@ -5,6 +5,7 @@
  * `tests.misused` sections and resolving a row are its calls; `case-said-read.ts`
  * reads the sections back, and here is how a resolved row is printed.
  */
+import { append } from '@variance-authority/core/append';
 import { native, nativeRefusal } from '../addon.js';
 import preconditions from './case-preconditions.cjs';
 import type { NativeSaid } from '../native-said.js';
@@ -173,7 +174,7 @@ export function saidLaid(
  */
 export function preconditionText(said: readonly CasePrecondition[]): string {
   const byName = new Map<string, CasePrecondition[]>();
-  for (const held of said) byName.set(held.name, [...byName.get(held.name) ?? [], held]);
+  for (const held of said) append(byName, held.name, held);
   return [...byName].map(([name, held]) => held.length === 1
     ? `${valued(held[0]!)} (${held[0]!.site})`
     : `${name} contradicted: ${held.map((one) => `${valueText(one)} (${one.site})`).join(', ')}`,

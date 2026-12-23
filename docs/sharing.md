@@ -65,7 +65,7 @@ names it by digest.
 
 `carry` names who takes a file to the next machine: `"share"` is
 `variance share`, and `"actions-cache"` is your CI host, job to job, at the paths
-and keys [`variance carry`](../packages/cli/README.md#what-the-next-job-reads)
+and keys [`variance carry`](cli-reference.md#what-the-next-job-reads)
 prints. `report.carry` and a suite's `carry` are set in `variance.config.json`,
 where `suites` declares your test suites and `subjects` what a run captures:
 
@@ -112,7 +112,7 @@ whole suite would have. A field the run did not read is left out, and a field it
 read and found empty is kept empty, so the index never claims a subject has no
 names when nobody looked.
 
-An index built with [`variance collect`](../packages/cli/README.md#collect-the-suite-index-without-a-visual-run),
+An index built with [`variance collect`](cli-reference.md#collect-the-suite-index-without-a-visual-run),
 the command that reads the same facts with no screenshot, holds two more: what
 became of every subject the plan named — collected, failed, excluded or
 unreached — and the plan, build and reading settings it was composed from.
@@ -130,7 +130,7 @@ number — is the exception: it is digested before the lexicon is written, so th
 suite index never stores it as words. An ignore never changes an image, so a
 published run report's images still show it.
 
-A share does not replace [`baselines`](../packages/cli/README.md#configuration).
+A share does not replace [`baselines`](cli-reference.md#configuration).
 The baselines are the images a run compares against, and `baselines.carry`,
 the [setting that names who takes a file to the next machine](#what-a-share-stores),
 refuses `"share"`. Everything in a share was derived from a commit the share
@@ -379,7 +379,7 @@ left out the map: no code map is kept for this checkout; `variance index` makes 
 The same publish gives the line `subject-costs-v1`: what each subject took to
 collect, under the same commit. `variance run --shard k/n` reads it back
 from the mainline to split the suite evenly, and a run reads it to give its
-slowest files to its [workers](../packages/cli#configuration) first.
+slowest files to its [workers](cli-reference.md#configuration) first.
 `variance ask costs` reads the same line to show you, or an agent, which
 files and subjects the suite spends its time on;
 see [the command-line questions](agent-cli.md#find-where-the-suites-time-goes).
@@ -591,7 +591,7 @@ Without a `share` section, the same message ends with *`variance run` writes it
 there, and no share is configured to read CI's from*.
 
 `variance report`, `adjudicate`, `comment` and `push` do not read the share.
-They [report on a run](../packages/cli/README.md#commands) your checkout made,
+They [report on a run](cli-reference.md#commands) your checkout made,
 and it made none.
 
 ## A suite your checkout has not recorded
@@ -1029,7 +1029,7 @@ npm exec -- variance ask decisions --subject cart/empty
 
 Name any subject your project reviews. The command reads the deployment that
 your `review.endpoint` — the one
-[`variance push`](https://variance-authority.dev/reference/packages/cli) sends
+[`variance push`](cli-reference.md) sends
 runs to — or your `remote` `baselines.endpoint` names, when your
 `share.endpoint` is under it. A checkout that declares only `share` has neither,
 and the command says so instead of guessing. It prints the decisions on that
@@ -1065,9 +1065,9 @@ deployment prints the API it serves and that you need to redeploy it, when your
 Share objects are stored under `<project>/share/` in the deployment's bucket,
 where `<project>` is the deployment's own: `VARIANCE_TRIBUNAL_PROJECT` on Node,
 `PROJECT` on Cloudflare, or `project` in `createTribunal`.
-[The HTTP API](../packages/tribunal/README.md#the-http-api) lists every route
+[The HTTP API](tribunal-reference.md#the-http-api) lists every route
 and status, and [the Next.js
-adapter](../packages/tribunal/README.md#mounting-the-review-surface-in-nextjs)
+adapter](tribunal-reference.md#mounting-the-review-surface-in-nextjs)
 says what its route file exports for a share.
 
 ## GitHub Actions
@@ -1207,7 +1207,7 @@ kept the record at 3f1c9a2… beside the latest.
   `cacheRoot` when you set it. Each record in it sits at
   `suites/<name>/coverage.bin`, which says the suite it is of. The publish
   takes the records as they were downloaded, lands them as
-  [`variance journeys <shard>... --suite`](../packages/cli/README.md#sharding-journeys-takes-more-than-one-file-too)
+  [`variance journeys <shard>... --suite`](cli-reference.md#sharding-journeys-takes-more-than-one-file-too)
   does, and publishes the result: this run's record alone. The mainline's last
   record is not read, so nothing of it is carried in; each earlier run's record
   stays kept at its commit, as below. A suite's one record that its job laid over

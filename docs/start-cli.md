@@ -278,7 +278,7 @@ what still fails with `--exit-zero-on-changes`.
 
 Read [baseline placement](placement.md) before moving baselines to Git LFS or a
 remote store, and [composition](composition.md) before folding results into
-policy. The [`@variance-authority/cli` reference](../packages/cli/README.md) owns
+policy. The [CLI reference](cli-reference.md) owns
 the full config, command, exit, selection, reporting and CI contracts, including
 `run --since` for selecting only the subjects a diff can reach, `run --flakes`
 for finding subjects that disagree with themselves, and `variance ask` for

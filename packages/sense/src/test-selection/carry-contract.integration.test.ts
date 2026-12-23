@@ -17,6 +17,8 @@ import {
 } from './__fixtures__/carry-stories.js';
 import { endpointsThenRunElsewhere, endpointsByCli } from './__fixtures__/carry-endpoints.js';
 import { pathsByCli } from './__fixtures__/carry-visits.js';
+import { oneProjectThenRunElsewhere } from './__fixtures__/carry-projects.js';
+import { everyTestSkippedThenRunElsewhere } from './__fixtures__/carry-skipped.js';
 import { partialRunAfterCarry, timesByCli } from './__fixtures__/carry-times.js';
 import { forgetKept } from './__fixtures__/carry-tree.js';
 
@@ -38,6 +40,14 @@ describe('a record carried through a history, asked by the CLI after a restart',
 
   it('lays the time of a part over the time a file\'s whole run took, after a carry, until the file runs whole again', async () => {
     await partialRunAfterCarry(timesByCli);
+  });
+
+  it('keeps what a project entered when a run of another project of the same file lands, and owes the file until both run', async () => {
+    await oneProjectThenRunElsewhere(selectedByCli);
+  });
+
+  it('keeps what a file\'s cases entered when a run that skipped its every test lands, and names that run the last', async () => {
+    await everyTestSkippedThenRunElsewhere(selectedByCli, lastCasesByCli);
   });
 
   it('selects an edit in each effect by the test that ran it after a comment and a run of other tests', async () => {

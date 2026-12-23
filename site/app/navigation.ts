@@ -223,6 +223,7 @@ export const NAVIGATION = [
     label: "Reference",
     purpose: "Reference",
     items: [
+      { href: "/docs/cli-reference", label: "CLI reference", cluster: "Commands and inputs" },
       { href: "/docs/source-index", label: "Source index format", cluster: "Source and execution records" },
       { href: "/docs/source-structures", label: "Source structures", cluster: "Source and execution records" },
       { href: "/docs/source", label: "Source scan", cluster: "Supported inputs and integrations" },
@@ -238,6 +239,7 @@ export const NAVIGATION = [
       { href: "/docs/information", label: "Records and retention", cluster: "UI and runtime evidence" },
       { href: "/docs/architecture", label: "Architecture", cluster: "System and package contracts"  , purpose: "Explanation" },
       { href: "/docs/metrics", label: "Metric definitions", cluster: "System and package contracts" },
+      { href: "/docs/tribunal-reference", label: "Tribunal reference", cluster: "System and package contracts" },
       { href: "/docs/scale", label: "Repository scale", cluster: "System and package contracts"  , purpose: "Explanation" },
       { href: "/docs/performance", label: "Repository scanning performance", cluster: "System and package contracts"  , purpose: "Explanation" },
       { href: "/docs/native-code", label: "Native code", cluster: "Supported inputs and integrations" },

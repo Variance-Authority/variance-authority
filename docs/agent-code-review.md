@@ -250,7 +250,7 @@ produces a number you can put a threshold on: a region with no witness is a
 place to look, and how much it matters is yours.
 
 The full command reference is in the [CLI
-package](../packages/cli/README.md#covering-which-tests-covered-this-line); the
+package](cli-reference.md#covering-which-tests-covered-this-line); the
 MCP tool contracts are in the [MCP
 package](../packages/mcp/README.md). [Everything an agent can
 ask](agent-questions.md) routes the questions this page does not.

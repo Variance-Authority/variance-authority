@@ -2,7 +2,7 @@
 
 Installing [Variance Authority](README.md) needs no compiler on
 [supported platforms](#platforms-and-architectures). Your package manager
-downloads prebuilt binaries. The [CLI](../packages/cli/README.md#install)
+downloads prebuilt binaries. The [CLI](cli-reference.md#install)
 ships a Node launcher and can install a native executable.
 
 ## What installs

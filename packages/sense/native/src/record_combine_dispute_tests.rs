@@ -129,3 +129,14 @@ fn refuses_a_disputed_module_the_checkout_holds_at_another_text_or_not_at_all() 
     let refusal = combine_bytes(&named(&[&one, &other]), Some(&none)).err().unwrap();
     assert!(refusal.contains("the checkout holds no text of `src/a.ts`"), "{refusal}");
 }
+
+#[test]
+fn refuses_a_record_holding_a_region_that_ends_above_its_start() {
+    let of = |end| {
+        let region = fixture::Block { start: 5, end, ..block(1, &[0]) };
+        fixture::write(&spec(vec![test("a.test.ts")], vec![module("src/a.ts", vec![block(0, &[0]), region])]))
+    };
+    let refusal = combined(&[&of(4)]).err().expect("the record is refused");
+    assert!(refusal.contains("a region ends above its start"), "{refusal}");
+    assert!(combined(&[&of(5)]).is_ok());
+}

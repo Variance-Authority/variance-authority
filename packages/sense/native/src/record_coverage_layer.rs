@@ -8,8 +8,10 @@
 //! - Under other probes, the lay is refused: one build records under one set
 //!   of probes, so a record under others is another build's.
 //! - A test `current` recorded complete retires its previous crossings, and so
-//!   does one it recorded incomplete under other preconditions; an incomplete
-//!   one under the same preconditions keeps them.
+//!   does one it recorded incomplete once a precondition they were made under
+//!   changed or is gone; an incomplete one under all of them keeps them. One
+//!   the record did not name changes nothing they stand on: another project of
+//!   the file brings a setup file of its own.
 //! - A test `current` recorded complete brings its own time; an incomplete one
 //!   is laid over the time held, case by case ([`crate::record_coverage_time`]).
 //! - Each module row of `current` claims a row of `previous` with its path:
@@ -128,7 +130,7 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
         .map(|test| {
             current.test_complete[test] == 1
                 || held.get(cs.at(current.test_path[test])).is_some_and(|before| {
-                    preconditions(previous, ps, *before) != preconditions(current, cs, test)
+                    !preconditions(previous, ps, *before).is_subset(&preconditions(current, cs, test))
                 })
         })
         .collect();

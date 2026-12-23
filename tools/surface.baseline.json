@@ -165,6 +165,10 @@
           "types": "./dist/index.d.ts",
           "default": "./dist/index.js"
         },
+        "./append": {
+          "types": "./dist/append.d.ts",
+          "default": "./dist/append.js"
+        },
         "./nearest": {
           "types": "./dist/nearest.d.ts",
           "default": "./dist/nearest.js"
@@ -231,6 +235,10 @@
         "didYouMean": "function",
         "isLfsPointer": "function",
         "nearest": "function"
+      },
+      "./append": {
+        "append": "function",
+        "include": "function"
       },
       "./nearest": {
         "didYouMean": "function",
@@ -3637,6 +3645,7 @@
         "WorkspacePackage": "interface",
         "changedAndNew": "function",
         "changedFiles": "function",
+        "commitsTouching": "function",
         "firstParentChanges": "function",
         "firstParentChangesBetween": "function",
         "gitRead": "function",
@@ -4151,6 +4160,7 @@
         "modulesEntered": "function",
         "openStage": "function",
         "preconditionOf": "function",
+        "projectsLeftOut": "function",
         "recordChecks": "function",
         "recordExecution": "function",
         "stageExecution": "function",

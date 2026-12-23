@@ -156,6 +156,8 @@ describe('a file the parse cache holds', () => {
       }
       const run = promisify(execFile);
       await run('git', ['init', '--quiet'], { cwd: root });
+      // Ten thousand loose objects start a detached `git maintenance` that outlives the test.
+      await run('git', ['config', 'maintenance.auto', 'false'], { cwd: root });
       await run('git', ['add', '.'], { cwd: root });
       await run('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'many'], { cwd: root });
 

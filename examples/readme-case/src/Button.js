@@ -5,7 +5,7 @@ const BACKGROUND = {
   after: '#8250df',
 };
 
-/** The one component and one paint-only change shown in the root README. */
+/** The one component and one paint-only change this example shows. */
 export function Button(variant) {
   const button = document.createElement('button');
   button.dataset.component = 'Button';

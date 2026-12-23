@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/package",
-  "version": "0.40.2",
+  "version": "0.41.0",
   "description": "Read a TypeScript workspace API surface as data: every entrypoint a manifest opens and what each one exports, for release and breaking-change checks.",
   "keywords": [
     "variance-authority",
@@ -49,6 +49,7 @@
     "build": "tsc --build"
   },
   "dependencies": {
+    "@variance-authority/core": "workspace:^",
     "@variance-authority/sense": "workspace:^",
     "oxc-parser": "^0.157.0",
     "oxc-resolver": "^11.24.2",

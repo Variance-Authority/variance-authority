@@ -5,7 +5,7 @@ run variance over this repository's subjects, each answering a different
 question, through the action as it stands in this checkout,
 `./.github/actions/variance`. A release publishes that action as
 [`Variance-Authority/action`](https://github.com/Variance-Authority/action), and
-the [CLI reference](../../packages/cli/README.md#run-it-in-ci) shows an adopter's
+the [CLI reference](../../docs/cli-reference.md#run-it-in-ci) shows an adopter's
 step. All three shell out to one tool: `@variance-authority/cli`, invoked as
 `variance <command>`.
 

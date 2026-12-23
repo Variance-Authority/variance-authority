@@ -27,7 +27,7 @@ import { partsOf, type UnneededParts } from './grow-values-parts.js';
 import { ranked } from './grow-values-rank.js';
 import { regionGuards, type RecordOfRows } from './region-effects.js';
 import type { GrowAreaOf, GrowJoined, GrowReading, GrowRegion } from './grow-area.js';
-import { backThrough } from './placed.js';
+import { editLines } from './edit-lines.js';
 import { declaredCaseKey } from './range-state.js';
 import { recordDigestAt } from './record-digest.js';
 import type { CoveringTest } from './reverse.js';
@@ -354,7 +354,8 @@ function functionHops(
     const reached = [];
     for (const reading of data) {
       if (reading.regions === undefined || reading.regions.length === 0) return undefined;
-      const at = backThrough(reading.toFrame?.get(file) ?? [], line);
+      const edit = reading.toFrame?.get(file);
+      const at = edit === undefined ? line : editLines(edit).back(line);
       if (at === undefined || lineGrain(reading.regions, at) !== 'region') return undefined;
       const charged = blocksOfTarget(reading.regions, { file, line: at });
       if (charged.some((region) => region.overwritten?.length || region.stopped?.length)) return undefined;
