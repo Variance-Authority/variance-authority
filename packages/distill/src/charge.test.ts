@@ -3,7 +3,7 @@ import type { FileReferences } from '@variance-authority/sense/narrowing';
 import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { describe, expect, it } from 'vitest';
 import { distillFile, formatFileDistillation, type ImportCharge } from './index.js';
-import { reachLine } from './charge.js';
+import { chargesOf, reachLine } from './charge.js';
 import { graphOf, recordOf } from './record.fixture.js';
 
 const FILE = 'test/report.test.ts';
@@ -273,5 +273,32 @@ describe('what to do about an import, by how far from the test file its importer
       `    warning: this file does not import ${UTILS}; mocking ${PDF} here would tie it to code it does not know: fix it in ${UTILS}.`,
     );
     expect(text).not.toContain('Or mock');
+  });
+});
+
+describe('charging a module of many imports, each used in many places', () => {
+  it('asks the record once for the lines of them all, each line once', () => {
+    const files = Array.from({ length: 20 }, (_, at) => `src/dep${at}.ts`);
+    const references = referencing(files.flatMap((file, at) =>
+      ['create', 'open', 'close'].map((name) => ({ file, name, line: at + 1, load: false }))));
+    const asked: (readonly number[])[] = [];
+    const charge = chargesOf({
+      references: () => references,
+      loading: () => 1,
+      places: (_, lines) => {
+        asked.push(lines);
+        const regions = lines.map((line) => ({ name: `f${line}`, path: 'entry', startLine: line, ran: true, called: new Uint32Array(), loaded: false }));
+        return { regions, on: lines.map((_line, at) => [at]) };
+      },
+    });
+
+    expect(files.map((file) => charge(UTILS, file))).toEqual(files.map((_, at) => ({ kind: 'ran', functions: [{ name: `f${at + 1}`, line: at + 1 }] })));
+    expect(asked).toEqual([files.map((_, at) => at + 1)]);
+  });
+
+  it('asks the record nothing for a module whose imports are written nowhere', () => {
+    const charge = chargesOf({ references: () => referencing([]), loading: () => 1, places: () => { throw new Error('asked'); } });
+
+    expect(charge(UTILS, PDF)).toEqual({ kind: 'never' });
   });
 });

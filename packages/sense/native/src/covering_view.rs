@@ -7,10 +7,11 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::Serialize;
 
 use super::Target;
-use crate::journey_read::{charge_line, Journey, Region};
+use crate::journey_read::{Journey, Region};
 use crate::line_runs::LineRuns;
 use crate::order::code_unit;
 use crate::range_reach::{Crossed, Reach};
+use crate::region_layout::RegionLayout;
 
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,7 +43,7 @@ pub(super) struct Witnesses {
 }
 
 impl Witnesses {
-    /// `left_out` is whether a comment leaves code of the range out of the recording, which no column of it holds.
+    /// How the cases crossed these regions; `left_out` when a comment leaves the asked line out of the recording.
     pub(super) fn crossed(&self, left_out: bool) -> Crossed {
         Crossed {
             called: self.tests.len() as u32,
@@ -53,19 +54,19 @@ impl Witnesses {
         }
     }
     /// The reach in a file no comment leaves code out of, the only ones `covering` answers here.
-    fn reach(&self) -> Reach {
-        self.crossed(false).reach()
-    }
-    /// The state in such a file.
-    pub(super) fn state(&self) -> Option<&'static str> {
-        self.crossed(false).state()
-    }
+    fn reach(&self) -> Reach { self.crossed(false).reach() }
+    /// The state of a region nobody was in.
+    fn nobody(&self) -> Option<Unseen> { self.reach().nobody().then(|| self.state()) }
+    pub(super) fn state(&self) -> Option<&'static str> { self.crossed(false).state() }
 }
+
+/// The word a region nobody was in is painted with. None when whether a case stopped first was not recorded.
+pub(super) type Unseen = Option<&'static str>;
 
 pub(super) struct Range {
     pub(super) span: Span,
     pub(super) named: Witnesses,
-    pub(super) unentered: Vec<usize>,
+    pub(super) unentered: Vec<(usize, Unseen)>,
 }
 
 pub(super) enum Body<'a> {
@@ -73,7 +74,7 @@ pub(super) enum Body<'a> {
     At {
         target: Target<'a>,
         named: Witnesses,
-        unrun: Vec<usize>,
+        unrun: Vec<(usize, Unseen)>,
         outside: Vec<Span>,
         file_grain: Vec<Span>,
         grain: bool,
@@ -104,6 +105,7 @@ pub(super) struct View<'a> {
     pub(super) journey: &'a Journey,
     pub(super) regions: &'a [Region],
     pub(super) kinds: &'a [&'a str],
+    pub(super) layout: RegionLayout,
     pub(super) tests: &'a [Case<'a>],
     pub(super) stopped: Option<Vec<u32>>,
     pub(super) loaders: Vec<u32>,
@@ -130,17 +132,16 @@ impl<'a> View<'a> {
             Some(Target::Line { line }) => Span::new(line, line),
             Some(Target::Lines { lines }) => lines,
         };
-        let mut charge = Vec::new();
-        self.slices(Some(span)).iter().any(|&(line, _)| {
-            charge_line(self.regions, self.kinds, line, &mut charge);
-            charge.iter().any(|region| region.loaded)
-        })
+        self.slices(Some(span)).iter().any(|&(line, _)| self.charged(line).iter().any(|region| region.loaded))
     }
 
-    /// None for a function no region is of, and where an overwritten case crossed the target; an error where the recording does not decode.
+    /// The regions an edit to `line` charges.
+    fn charged(&self, line: u32) -> Vec<&'a Region> {
+        self.layout.charge_line(line).into_iter().map(|row| &self.regions[row]).collect()
+    }
+
     pub(super) fn read(&self, target: Option<Target<'a>>) -> Result<Option<Body<'a>>, String> {
         let Some(target) = target else { return Ok(Some(Body::File(self.ranges()?))) };
-        let mut charge = Vec::new();
         let mut selected = BTreeSet::new();
         let mut outside = Vec::new();
         let mut file_grain = Vec::new();
@@ -168,7 +169,7 @@ impl<'a> View<'a> {
                 _ => unreachable!(),
             };
             for (start, end) in self.slices(Some(span)) {
-                charge_line(self.regions, self.kinds, start, &mut charge);
+                let charge = self.charged(start);
                 if charge.is_empty() {
                     include(&mut outside, start, end);
                 } else {
@@ -207,27 +208,24 @@ impl<'a> View<'a> {
 
     pub(super) fn ranges(&self) -> Result<Vec<Range>, String> {
         let mut output: Vec<Range> = Vec::new();
-        let mut charge = Vec::new();
         let mut cache = BTreeMap::new();
         for (start, end) in self.slices(None) {
-            charge_line(self.regions, self.kinds, start, &mut charge);
+            let charge = self.charged(start);
             if charge.is_empty() {
                 continue;
             }
-            let named = self.witnesses(charge.iter())?;
+            let named = self.witnesses(charge.iter().copied())?;
             let mut unentered = Vec::new();
             if !named.tests.is_empty() || !named.loaders.is_empty() {
                 for region in charge.iter().filter(|region| region.source) {
-                    let empty = if let Some(&empty) = cache.get(&region.at) {
-                        empty
+                    let unseen = if let Some(&unseen) = cache.get(&region.at) {
+                        unseen
                     } else {
-                        let empty = self.witnesses([region])?.reach().nobody();
-                        cache.insert(region.at, empty);
-                        empty
+                        let unseen = self.witnesses([*region])?.nobody();
+                        cache.insert(region.at, unseen);
+                        unseen
                     };
-                    if empty {
-                        unentered.push(region.at);
-                    }
+                    unentered.extend(unseen.map(|state| (region.at, state)));
                 }
             }
             if let Some(last) = output.last_mut() {
@@ -302,7 +300,7 @@ impl<'a> View<'a> {
         code_unit(a.file, b.file).then_with(|| code_unit(a.name, b.name)).then_with(|| code_unit(a.id, b.id))
     }
 
-    fn unrun(&self, function: &str, selected: &BTreeSet<usize>) -> Result<Vec<usize>, String> {
+    fn unrun(&self, function: &str, selected: &BTreeSet<usize>) -> Result<Vec<(usize, Unseen)>, String> {
         let mut regions = Vec::new();
         let spans: Vec<_> = selected.iter().map(|row| self.region(*row)).map(|held| (held.start, held.end)).collect();
         let held = LineRuns::of(&spans);
@@ -316,13 +314,13 @@ impl<'a> View<'a> {
             if !region.holds_any(&held) {
                 continue;
             }
-            regions.push((region, self.witnesses([region])?.reach()));
+            regions.push((region, self.witnesses([region])?.nobody()));
         }
         regions.sort_by(|(a, _), (b, _)| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
-        let mut open: Vec<(&Region, Reach)> = Vec::new();
+        let mut open: Vec<(&Region, Option<Unseen>)> = Vec::new();
         let mut kept = Vec::new();
-        for (region, reach) in regions {
-            let around = |(outer, _): &(&Region, Reach)| {
+        for (region, unseen) in regions {
+            let around = |(outer, _): &(&Region, Option<Unseen>)| {
                 outer.start <= region.start
                     && outer.end >= region.end
                     && !(self.kind(outer.at) == "branch"
@@ -333,10 +331,10 @@ impl<'a> View<'a> {
             while open.last().is_some_and(|outer| !around(outer)) {
                 open.pop();
             }
-            if reach.nobody() && !open.last().is_some_and(|(_, own)| own.nobody()) {
-                kept.push(region.at);
+            if let Some(state) = unseen.filter(|_| !open.last().is_some_and(|(_, own)| own.is_some())) {
+                kept.push((region.at, state));
             }
-            open.push((region, reach));
+            open.push((region, unseen));
         }
         Ok(kept)
     }

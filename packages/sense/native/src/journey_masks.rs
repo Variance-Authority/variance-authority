@@ -17,6 +17,8 @@
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
+use crate::region_holders::{innermost, Holder};
+use crate::region_layout::held_lines;
 use crate::journey_read::Journey;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -231,25 +233,20 @@ impl JourneyMasks {
     }
 
     /// The source regions of module `module` holding `line` that hold no other
-    /// that does: what a case entered when it ran the line. Two regions of one
-    /// span do not nest, save a function and its own one-line guard; two that
-    /// meet on the line are both innermost, and so are a function and a guard
-    /// a record naming no owners leaves in no function. `passedAt` reads "ran"
-    /// by this rule.
+    /// that does, by the rule `passedAt` reads "ran" by too.
     pub fn innermost_at(&self, module: usize, line: u32) -> Vec<u32> {
         let (from, to) = self.rows[module];
-        let holding: Vec<u32> = (from..to)
-            .filter(|&at| {
-                let bit = &self.bits[at as usize];
-                bit.shape != Shape::Module && bit.source && bit.start <= line && line <= bit.end
-            })
-            .collect();
-        let span = |bit: &Bit| bit.end - bit.start;
-        let holds = |outer: u32, inner: u32| {
-            let (o, i) = (&self.bits[outer as usize], &self.bits[inner as usize]);
-            o.start <= i.start && i.end <= o.end && (span(i) < span(o) || (o.shape == Shape::Function && i.shape != Shape::Function && i.function == Some(outer)))
+        let holds = |bit: &Bit| {
+            held_lines(bit.shape == Shape::Module, bit.source, bit.start, bit.end).is_some_and(|(start, end)| start <= line && line <= end)
         };
-        holding.iter().copied().filter(|&outer| !holding.iter().any(|&inner| holds(outer, inner))).collect()
+        let holding: Vec<u32> = (from..to).filter(|&at| holds(&self.bits[at as usize])).collect();
+        let held = holding.iter().map(|&at| {
+            let bit = &self.bits[at as usize];
+            let is_function = bit.shape == Shape::Function;
+            Holder { start: bit.start, end: bit.end, is_function, function: if is_function { Some(at) } else { bit.function } }
+        });
+        let inner = innermost(&held.collect::<Vec<_>>());
+        holding.into_iter().zip(inner).filter_map(|(at, inner)| inner.then_some(at)).collect()
     }
 
     /// The rows of module `module`, `[from, to)`.

@@ -51,7 +51,7 @@ function crossed(range: ReachRecord): Parameters<Required<NativeRangeReach>['ran
   ];
 }
 
-/** The rule of a range's reach and state is the addon's (`native/src/range_reach.rs`), and `ask uses` asks the same one. */
+/** The rule of a range's reach and state is the addon's (`native/src/range_reach.rs`). */
 function addon<Name extends keyof NativeRangeReach>(name: Name): Required<NativeRangeReach>[Name] {
   const read = native()?.[name];
   if (read === undefined) throw new Error(`reading how far cases got requires the Sense native addon: ${whyAbsent(name)}`);

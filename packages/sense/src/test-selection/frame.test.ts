@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { digestString } from '../digest.js';
 import type { TestCoverageView } from './format-view.js';
 import { arrivedFrame, frameOf } from './frame.js';
 import { hunksOf } from './patch.js';
@@ -38,5 +39,14 @@ describe('frameOf', () => {
     };
 
     expect(() => frameOf(coverage, ['src/a.js'], new Map([['src/a.js', [0]]]), refused, () => 'kept')).toThrow('the commit is not here');
+  });
+
+  it('takes no text the reader of kept texts hands over that is not the one the rows were cut from', () => {
+    const column = { at: () => 0 };
+    const cut = { commit: 'recorded', moduleSource: column, string: () => digestString('ran') } as unknown as TestCoverageView;
+    const read = (text: string) => frameOf(cut, ['src/a.js'], new Map([['src/a.js', [0]]]), () => 'committed', () => text);
+
+    expect(read('ran')).toEqual({ name: 'src/a.js', text: 'ran', kept: true });
+    expect(read('another')).toBe('stale');
   });
 });

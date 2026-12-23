@@ -23,7 +23,8 @@
  * `/` would spell a path it is not under; nothing else does.
  */
 
-import { blocksChargedAt, type RegionLines } from './blocks-around.js';
+import { blocksChargedAt } from './blocks-around.js';
+import type { RegionLines } from './region-layout.js';
 import type { ExecutionBlock } from './reverse.js';
 
 /** One piece of source a question names: a line, lines, or a scope, of one file. */
@@ -82,25 +83,4 @@ export function blocksOfTarget<Block extends NamedRegion>(blocks: readonly Block
 export function marksLoadTime(blocks: readonly ExecutionBlock[], target?: SourceTestTarget): boolean {
   return (target === undefined ? blocks : blocksOfTarget(blocks, target))
     .some((block) => block.loaded === true || block.crossings.some((crossing) => crossing.loaded === true));
-}
-
-/** The smallest recorded regions over a 1-based line, each with source of its own; none for a line no region holds. */
-export function innermostAt<Block extends Lined>(blocks: readonly Block[], line: number): readonly Block[] {
-  if (!Number.isInteger(line) || line < 1) return [];
-  const matching = blocks.filter((block) =>
-    block.source && block.startLine <= line && line <= block.endLine,
-  );
-  return matching.filter((block) =>
-    !matching.some((other) =>
-      other !== block &&
-      contains(block, other) &&
-      (block.startLine !== other.startLine || block.endLine !== other.endLine),
-    ),
-  );
-}
-
-type Lined = Pick<ExecutionBlock, 'source' | 'startLine' | 'endLine'>;
-
-function contains(outer: Lined, inner: Lined): boolean {
-  return outer.startLine <= inner.startLine && outer.endLine >= inner.endLine;
 }

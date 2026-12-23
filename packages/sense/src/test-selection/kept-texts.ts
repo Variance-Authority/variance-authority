@@ -41,6 +41,9 @@ import { findModules, findString } from './lookup.js';
 import { blobsAt } from './recorded-text.js';
 import { repositoryRoot } from './repository-root.js';
 
+/** The directory inside a layer the kept texts are written to, as `kept_texts.rs` names it. */
+export const KEPT_TEXTS = '.texts';
+
 /** The addon's `kept_texts.rs`, which keeps a text in a layer, reads one back by its digest and lists them. */
 // TODO: nothing prunes `.texts`; a text no recording's row names any more is
 // dead weight, and removing it needs prune to ask every record in the layer.
@@ -107,7 +110,7 @@ export async function keepRecordedTexts(tree: LandedTree | undefined, record: Te
     }
     const digest = digestString(text);
     if (!digests.has(digest)) continue;
-    if (keepText(top, digest, text)) kept.push(digest);
+    if (await keepText(top, digest, text)) kept.push(digest);
   }
   return kept;
 }
@@ -201,44 +204,43 @@ export function keptTextsOf(value: unknown): KeptTexts | undefined {
  * Write `text` into the layer at `top` under `digest`, its own digest, unless
  * it is there already. `false` when it could not be written.
  */
-export function keepText(top: string, digest: string, text: string): boolean {
+export async function keepText(top: string, digest: string, text: string): Promise<boolean> {
   return native()?.keepText?.(top, digest, text) ?? false;
 }
 
 /**
- * A reader of kept texts for `root`: this checkout's layer first, then the
- * primary checkout's. `undefined` when no layer kept the digest, or the file
- * found does not hash to it.
+ * The layers a reader looks for a kept text in: this checkout's first, then the
+ * primary checkout's. None when the checkout's cannot be found, which finds no text.
+ */
+export function keptLayers(root: string, cacheRoot?: string): string[] {
+  try {
+    return [...layeredFiles(repositoryLayers(root, cacheRoot), '')];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * A reader of kept texts for `root`, in its {@link keptLayers}. `undefined` when
+ * no layer kept the digest, or the file found does not hash to it.
  */
 export function keptTexts(root: string, cacheRoot?: string): (digest: string) => string | undefined {
-  let layers: ReturnType<typeof repositoryLayers> | undefined;
+  let layers: string[] | undefined;
   return (digest) => {
-    try {
-      layers ??= repositoryLayers(root, cacheRoot);
-    } catch {
-      return undefined;
-    }
-    return keptByAddon().keptText([...layeredFiles(layers, '')], digest) ?? undefined;
+    layers ??= keptLayers(root, cacheRoot);
+    return keptByAddon().keptText(layers, digest) ?? undefined;
   };
 }
 
 /**
- * A lister of every digest a landing kept a text for, in this checkout's layer
- * and the primary checkout's: one directory read per layer, and no text read.
+ * A lister of every digest a landing kept a text for, in the {@link keptLayers}
+ * of `root`: one directory read per layer, and no text read.
  *
  * A reader asks it to find what the diff from the commit cannot name: a module
  * recorded over an edit that has since been undone (`recordedOverKept`).
  */
 export function keptDigests(root: string, cacheRoot?: string): () => readonly string[] {
-  return () => {
-    let layers: ReturnType<typeof repositoryLayers>;
-    try {
-      layers = repositoryLayers(root, cacheRoot);
-    } catch {
-      return [];
-    }
-    return keptByAddon().keptDigests([...layeredFiles(layers, '')]);
-  };
+  return () => keptByAddon().keptDigests(keptLayers(root, cacheRoot));
 }
 
 /**

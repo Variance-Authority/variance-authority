@@ -19,6 +19,8 @@ import type { MachinesBeside } from '@variance-authority/sense/recorded';
 
 /** What a page carries: the record, what is known of it outside its own bytes, and the map of the checkout. */
 export interface Carried {
+  /** What the root manifest calls the project; absent where it gives no name. */
+  readonly project?: string | undefined;
   readonly suite?: string;
   /** Absent where nothing is recorded, and the page is the map alone. */
   readonly record?: {
@@ -31,6 +33,10 @@ export interface Carried {
     /** Whether its attempts are kept, as the addon says: the page cannot ask it. */
     readonly attempts: boolean;
   };
+  /** The figures of every recorded suite together, their JSON gzipped, in place of one record. */
+  readonly every?: Buffer;
+  /** Each suite left out of `record`'s page for want of a usable record, and why. */
+  readonly left?: readonly string[];
   /** The cases of every recorded suite, their JSON gzipped; absent where nothing is recorded. */
   readonly tests?: Buffer;
   /** What each package's own tests entered over every recorded suite; absent where nothing is recorded. */
@@ -60,19 +66,21 @@ export interface Carried {
 /** The record and the map as one self-contained page. */
 export function viewPage(carried: Carried): string {
   const { record } = carried;
+  const named = carried.project === undefined ? '' : `${text(carried.project)} · `;
   const suite = carried.suite === undefined ? '' : chip('suite', carried.suite);
   return [
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
-    '<title>variance view</title>',
+    `<title>${named}variance view</title>`,
     `<style>${PAGE}${STYLE}${PANE_STYLE}${MAP_STYLE}${EVIDENCE_STYLE}${VIEW_NAV_STYLE}${OVERVIEW_STYLE}${TESTS_STYLE}${carried.live === undefined ? '' : LIVE_MAP_STYLE}</style>`,
     `</head><body data-suite="${text(carried.suite ?? '')}"${record === undefined ? '' : ` data-record-path="${text(record.recording)}" data-record-size="${record.size}"`}${record?.attempts === true ? ' data-attempts="kept"' : ''}>`,
     `<header><div class="brand">${MARK}<span>variance</span></div>` +
-      `<h1>${record === undefined ? 'Map' : 'Run report'}</h1><div class="chips">${suite}</div></header>`,
+      `<h1>${named}${record === undefined && carried.every === undefined ? 'Map' : 'Run report'}</h1><div class="chips">${suite}</div></header>`,
     '<nav class="tabs" aria-label="views"></nav>',
     '<main><p class="empty">Opening the page…</p></main>',
     ...(record === undefined ? [] : [packed('recording', record.packed)]),
+    ...(carried.every === undefined ? [] : [packed('every', carried.every)]),
     ...(carried.tests === undefined ? [] : [packed('tests', carried.tests)]),
     `<script id="map" type="application/json">${json(carried.map)}</script>`,
     ...(carried.live === undefined ? [] : [`<script id="live-map" type="application/json">${json(carried.live)}</script>`]),
@@ -80,6 +88,7 @@ export function viewPage(carried: Carried): string {
     `<script id="landed" type="application/json">${json(carried.landed)}</script>`,
     ...(carried.concurrent === undefined ? [] : [`<script id="concurrent" type="application/json">${json(carried.concurrent)}</script>`]),
     ...(carried.under === undefined ? [] : [`<script id="under" type="application/json">${json(carried.under)}</script>`]),
+    ...(carried.left === undefined ? [] : [`<script id="left" type="application/json">${json(carried.left)}</script>`]),
     ...(carried.own === undefined ? [] : [`<script id="own" type="application/json">${json(carried.own)}</script>`]),
     ...(carried.grades === undefined ? [] : [`<script id="grades" type="application/json">${json(carried.grades)}</script>`]),
     ...(carried.history === undefined ? [] : [`<script id="history" type="application/json">${json(carried.history)}</script>`]),

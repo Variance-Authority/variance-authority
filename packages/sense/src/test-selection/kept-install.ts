@@ -69,7 +69,7 @@ export async function keepRecordedInstall(tree: LandedTree | undefined): Promise
       return undefined;
     }
     const digest = digestString(text);
-    if (!keepText(top, digest, text)) return undefined;
+    if (!(await keepText(top, digest, text))) return undefined;
     kept[path] = digest;
   }
   return Object.fromEntries(Object.entries(kept).sort(([a], [b]) => codeUnitOrder(a, b)));

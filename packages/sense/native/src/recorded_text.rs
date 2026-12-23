@@ -4,8 +4,7 @@
 
 // compass: variance-authority.reach
 
-use std::cell::OnceCell;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use napi_derive::napi;
@@ -26,8 +25,8 @@ impl Texts {
         [Mode::Presence.instrumentation(), Mode::Entries.instrumentation(), "sense:instrument/loads-v1"].contains(&self.recipe.as_str())
     }
 
-    /// None for a record that keeps its cases alone, which has no digest to compare.
-    pub(crate) fn read(record: &mut FileFrame) -> Result<Option<Self>, String> {
+    /// The texts of `files` alone. None for a record that keeps its cases alone, which has no digest to compare.
+    pub(crate) fn read(record: &mut FileFrame, files: &[&str]) -> Result<Option<Self>, String> {
         let mut columns = record.selected(&[
             "strings.blob",
             "strings.off",
@@ -54,11 +53,12 @@ impl Texts {
         if sources.len() != paths.len() || instrumented.len() != paths.len() {
             return Err("coverage module columns disagree".to_owned());
         }
+        let files: HashSet<&str> = files.iter().copied().collect();
         let mut of: HashMap<String, BTreeSet<String>> = HashMap::new();
         for ((path, source), cut) in paths.into_iter().zip(sources).zip(instrumented) {
-            if cut == 1 {
-                of.entry(word(path)?.to_owned()).or_default().insert(word(source)?.to_owned());
-            }
+            if cut != 1 { continue }
+            let path = word(path)?;
+            if files.contains(path) { of.entry(path.to_owned()).or_default().insert(word(source)?.to_owned()); }
         }
         Ok(Some(Self { recipe: word(*recipe)?.to_owned(), of }))
     }
@@ -76,7 +76,7 @@ impl Texts {
 
 /// Where the text a file's rows were cut from is.
 #[derive(Debug, PartialEq, Eq)]
-enum Cut<'d> {
+pub(crate) enum Cut<'d> {
     /// The recorded commit holds it.
     Committed,
     /// The commit does not, so it is the one a landing kept under this digest, if one did.
@@ -87,7 +87,7 @@ enum Cut<'d> {
 
 /// Which text rows naming `digests` were cut from, `committed` being the digest of the
 /// recorded commit's. A digest proves the text: every row has to name it.
-fn cut_from<'d>(mut digests: impl Iterator<Item = &'d str>, committed: Option<&str>) -> Cut<'d> {
+pub(crate) fn cut_from<'d>(mut digests: impl Iterator<Item = &'d str>, committed: Option<&str>) -> Cut<'d> {
     let Some(first) = digests.next() else { return Cut::Unknown };
     if digests.any(|digest| digest != first) { return Cut::Unknown }
     if committed == Some(first) { Cut::Committed } else { Cut::Kept(first) }
@@ -122,19 +122,19 @@ type Framed = Result<Option<(Recorded, String)>, String>;
 pub(crate) struct RecordedTexts {
     texts: Texts,
     commit: Option<String>,
-    /// Why the checkout does not hold `commit`, when it does not.
-    absent: OnceCell<Option<String>>,
+    /// The cache layers a landing kept texts in, nearest first.
+    layers: Vec<String>,
 }
 
 impl RecordedTexts {
-    pub(crate) fn new(texts: Texts, commit: Option<String>) -> Self { Self { texts, commit, absent: OnceCell::new() } }
+    pub(crate) fn new(texts: Texts, commit: Option<String>, layers: Vec<String>) -> Self { Self { texts, commit, layers } }
 
-    /// Whether the texts were cut by a recipe this reading follows.
+    /// [`Texts::follows`].
     pub(crate) fn follows(&self) -> bool { self.texts.follows() }
 
     /// The text each file of `held` was recorded from, beside the hunks from it to the text held of the
     /// file now, from one git process. None for a file that was not instrumented, an error for one
-    /// whose commit git refused when no landing kept its text.
+    /// whose commit git refused.
     pub(crate) fn framed(&self, root: &str, held: &[(&str, &str)]) -> Result<Vec<Framed>, String> {
         self.fetch(root, held);
         let found: Vec<_> = held.iter().map(|(file, text)| self.of(root, file, text)).collect();
@@ -155,18 +155,14 @@ impl RecordedTexts {
             Some(true) => return Ok(Some(Recorded::Held)),
             Some(false) => {}
         }
-        let committed = self.committed(root, file);
-        let text = committed.as_ref().ok().and_then(Option::as_ref);
-        let digest = text.map(|text| crate::digest::of_string(text));
-        let kept = match cut_from(self.texts.digests(file), digest.as_deref()) {
-            Cut::Committed => text.cloned(),
-            Cut::Kept(digest) => crate::kept_texts::kept(Path::new(root), digest),
+        let text = self.committed(root, file)?;
+        let digest = text.as_deref().map(crate::digest::of_string);
+        let found = match cut_from(self.texts.digests(file), digest.as_deref()) {
+            Cut::Committed => text,
+            Cut::Kept(digest) => crate::kept_texts::kept(&self.layers, digest),
             Cut::Unknown => None,
         };
-        match kept {
-            Some(text) => Ok(Some(Recorded::Found(text))),
-            None => committed.map(|_| Some(Recorded::Lost)),
-        }
+        Ok(Some(found.map_or(Recorded::Lost, Recorded::Found)))
     }
 
     /// Bring to a partial clone, in one request, the committed texts [`Self::of`] will read.
@@ -180,7 +176,6 @@ impl RecordedTexts {
     /// The text of `file` at the recorded commit. None when the commit does not hold it.
     fn committed(&self, root: &str, file: &str) -> Result<Option<String>, String> {
         let Some(commit) = &self.commit else { return Ok(None) };
-        if let Some(why) = self.absent.get_or_init(|| crate::commit_text::absent(root, commit)) { return Err(why.clone()) }
         crate::commit_text::text_at(root.to_owned(), commit.clone(), file.to_owned()).map_err(|why| why.reason.to_string())
     }
 }
@@ -201,23 +196,24 @@ pub struct RecordedDiffs {
 }
 
 /// The text each of `files` was recorded from in the recording at `snapshot`,
-/// and the hunks from it to `held[at]`, the text the caller holds: an editor's
-/// buffer as well as the file on disk.
+/// found at its commit or among the texts kept in `layers`, and the hunks from it to
+/// `held[at]`, the text the caller holds: an editor's buffer as well as the file on disk.
 /// bound: the files whose text the caller holds
 #[napi(catch_unwind)]
-pub fn recorded_diffs(root: String, snapshot: String, files: Vec<String>, held: Vec<String>) -> napi::Result<RecordedDiffs> {
-    read(&root, &snapshot, &files, &held).map_err(napi::Error::from_reason)
+pub fn recorded_diffs(root: String, snapshot: String, layers: Vec<String>, files: Vec<String>, held: Vec<String>) -> napi::Result<RecordedDiffs> {
+    read(&root, &snapshot, layers, &files, &held).map_err(napi::Error::from_reason)
 }
 
-fn read(root: &str, snapshot: &str, files: &[String], held: &[String]) -> Result<RecordedDiffs, String> {
+fn read(root: &str, snapshot: &str, layers: Vec<String>, files: &[String], held: &[String]) -> Result<RecordedDiffs, String> {
     if files.len() != held.len() { return Err("each file is asked about with the text held of it".to_owned()) }
     let unknown = || format!("{snapshot} is not a recording this build reads");
     let mut record = FileFrame::open(Path::new(snapshot)).map_err(|why| format!("{snapshot}: {why}"))?.ok_or_else(unknown)?;
     if !LAYOUT.coverage.readable(record.version) { return Err(unknown()) }
     let mut found = RecordedDiffs { commit: None, file: vec![], frame: vec![], text: vec![], diff: vec![] };
-    let Some(texts) = Texts::read(&mut record)? else { return Ok(found) };
+    let asked: Vec<_> = files.iter().map(String::as_str).collect();
+    let texts = Texts::read(&mut record, &asked)?.ok_or(crate::record_coverage::WITHOUT_COVERAGE)?;
     found.commit = crate::recordings::commit(&mut record)?;
-    let texts = RecordedTexts::new(texts, found.commit.clone());
+    let texts = RecordedTexts::new(texts, found.commit.clone(), layers);
     let held: Vec<_> = files.iter().map(String::as_str).zip(held.iter().map(String::as_str)).collect();
     for (at, framed) in texts.framed(root, &held)?.into_iter().enumerate() {
         let Some((recorded, diff)) = framed? else { continue };

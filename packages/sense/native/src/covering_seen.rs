@@ -9,7 +9,7 @@ use super::reading::{Body, Case, View};
 use super::Target;
 use crate::coverage_rows::CoverageRows;
 use crate::journey_journal::{FINISHED, STOPPED};
-use crate::journey_read::{Journey, Region};
+use crate::journey_read::{laid, Journey, Region};
 use crate::range_reach::Reach;
 use crate::record_layout::LAYOUT;
 use crate::source_query::RuntimeTree;
@@ -53,6 +53,7 @@ impl<'a> Cases<'a> {
             journey,
             regions,
             kinds,
+            layout: laid(regions, kinds),
             tests: &self.rows,
             stopped: self.complete.then(Vec::new),
             loaders: Vec::new(),
@@ -217,7 +218,7 @@ fn line_seen(view: &View<'_>, line: u32, left_out: &[(u32, u32)]) -> Result<(See
         // A crossing whose case was overwritten: some case ran the line.
         None => (Seen::Ran, true),
         Some(Body::At { placed: false, .. }) => (Seen::Uncounted, true),
-        Some(Body::At { named, .. }) => match named.crossed(left_out.iter().any(|&(first, last)| first <= line && line <= last)).reach() {
+        Some(Body::At { named, .. }) => match named.crossed(crate::left_out::meets(left_out, (line, line))).reach() {
             Reach::Entered | Reach::Overwritten | Reach::LeftOut => (Seen::Ran, true),
             Reach::Loaded => (Seen::Ran, false),
             Reach::Hole => (Seen::Hole, false),

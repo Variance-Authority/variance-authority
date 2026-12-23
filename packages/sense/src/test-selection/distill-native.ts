@@ -13,7 +13,7 @@
 
 import { EDGE_KINDS, type EdgeKind, type Relations } from '@variance-authority/core/relate';
 import { native, nativeRefusal } from '../addon.js';
-import type { NativeDistillCause, NativeDistillFile, NativeDistillGraph, NativeDistillRecords, NativeDistillRegion, NativeDistillScope } from '../native-distill.js';
+import type { NativeDistillCause, NativeDistillFile, NativeDistillGraph, NativeDistillPlaces, NativeDistillRecords, NativeDistillScope } from '../native-distill.js';
 import { sourceIndexPath } from '../source-index.js';
 import { caseSectionsOf, withCaseSections } from './case-record.js';
 import { decodeExecutionIndex, decodeExecutionTests, isRowSpelledExecutionIndex } from './execution-format.js';
@@ -37,10 +37,11 @@ export interface DistillRecords {
   /** The cases of `file`, as the case index of the record that holds it names them, in its order. */
   cases(file: string): readonly ExecutionTest[];
   /**
-   * The regions the record that holds `file` keeps for `importer`, in its
-   * order, read against `file`'s cases; none when it keeps no module for it.
+   * The regions of `importer` that `lines`, 1-based, are placed in, as the
+   * record that holds `file` keeps them, read against `file`'s cases; none when
+   * it keeps no module for it.
    */
-  regions(file: string, importer: string): readonly NativeDistillRegion[];
+  places(file: string, importer: string, lines: readonly number[]): NativeDistillPlaces;
 }
 
 /** The edges a runtime evaluates a module through on load, and the one a literal `import()` leaves. */
@@ -116,7 +117,7 @@ export function readDistillRecords(given: readonly Uint8Array[]): DistillRecords
       const record = handle.holder(file);
       return record === null ? [] : testsOf(record).filter((test) => test.file === file);
     },
-    regions: (file, importer) => handle.regions(file, importer),
+    places: (file, importer, lines) => handle.places(file, importer, [...lines]),
   };
 }
 

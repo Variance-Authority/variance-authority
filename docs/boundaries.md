@@ -326,7 +326,8 @@ The rule model follows the `restrict` rule of
 so its rules carry over. Two differences follow from what runs where:
 
 - **The graph comes from the source index,** so `variance restrictions` checks
-  the whole repository in one pass and does not need a lint run.
+  the whole repository in one pass and does not need a lint run. It checks the
+  imports a file writes, not the files an `import.meta.glob` could load.
 - **Rules are JSON.** A `.relations.json` is data and is never run. A RegExp or a
   rule computed in JavaScript is not supported; write a glob.
 

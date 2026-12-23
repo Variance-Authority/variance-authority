@@ -35,6 +35,7 @@ pub(crate) struct Records<'a> {
     pub target_path: U32s<'a>,
     edge_to: U32s<'a>,
     edge_kind: U32s<'a>,
+    edge_possible: &'a [u8],
     declare_name: U32s<'a>,
     unresolved_value: U32s<'a>,
     package_to: U32s<'a>,
@@ -74,6 +75,7 @@ impl<'a> Records<'a> {
             targets: stored.offsets("records.targets", rows, target_path.len())?,
             targets_present: stored.codes("records.targets-present", 1)?,
             edge_kind: u32s("edges.kind")?,
+            edge_possible: stored.codes("edges.possible", 1)?,
             package_kind: u32s("packages.kind")?,
             witness_directory,
             target_path,
@@ -92,7 +94,7 @@ impl<'a> Records<'a> {
             ("records.not-held", records.not_held.len()),
             ("records.targets-present", records.targets_present.len()),
         ])?;
-        same_length(records.edge_to.len(), &[("edges.kind", records.edge_kind.len())])?;
+        same_length(records.edge_to.len(), &[("edges.kind", records.edge_kind.len()), ("edges.possible", records.edge_possible.len())])?;
         same_length(records.package_to.len(), &[("packages.kind", records.package_kind.len())])?;
         if let Some(at) = (0..records.reverse_row.len()).find(|&at| records.reverse_row.at(at) as usize >= rows) {
             return Err(format!("targets.reverse-row names row {} of {rows} records", records.reverse_row.at(at)));
@@ -190,17 +192,17 @@ impl<'a> Records<'a> {
     pub fn indexed(&self, stored: &Stored<'a>, row: usize) -> Indexed {
         let text = |column: U32s, at: usize| stored.text(column.at(at)).to_owned();
         let texts = |offsets: U32s, column: U32s| offsets.range(row).map(|at| text(column, at)).collect::<Vec<_>>();
-        let edges = |offsets: U32s, to: U32s, kind: U32s| {
-            offsets.range(row).map(|at| Edge { to: text(to, at), kind: text(kind, at) }).collect::<Vec<_>>()
+        let edges = |offsets: U32s, to: U32s, kind: U32s, possible: &dyn Fn(usize) -> bool| {
+            offsets.range(row).map(|at| Edge { to: text(to, at), kind: text(kind, at), possible: possible(at) }).collect::<Vec<_>>()
         };
         let present = |column: &[u8]| flag(column, row);
         Indexed {
             record: FileRecord {
                 file: text(self.file, row),
                 digest: stored.optional(self.digest.at(row)).map(str::to_owned),
-                edges: present(self.edges_present).then(|| edges(self.edges, self.edge_to, self.edge_kind)),
+                edges: present(self.edges_present).then(|| edges(self.edges, self.edge_to, self.edge_kind, &|at| flag(self.edge_possible, at))),
                 packages: present(self.packages_present)
-                    .then(|| edges(self.packages, self.package_to, self.package_kind)),
+                    .then(|| edges(self.packages, self.package_to, self.package_kind, &|_| false)),
                 declares: present(self.declares_present).then(|| texts(self.declares, self.declare_name)),
                 unresolved: present(self.unresolved_present).then(|| texts(self.unresolved, self.unresolved_value)),
                 unknown: stored.optional(self.unknown.at(row)).map(str::to_owned),

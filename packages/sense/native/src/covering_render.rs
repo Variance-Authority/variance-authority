@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::Serialize;
 
 use super::text::noun;
-use super::{Body, Case, Span, Target, View, Witnesses};
+use super::reading::Case;
+use super::{Body, Span, Target, View, Witnesses};
 use crate::order::code_unit;
 
 pub(super) fn span_list(lines: &[Span]) -> String {
@@ -119,14 +120,13 @@ pub(super) fn refs(file: &str, body: &Body<'_>, view: &View<'_>) -> String {
                     let other = if named.tests.is_empty() { "" } else { "other " };
                     line.push_str(&format!("; which {other}case ran it not known"));
                 }
-                for &row in &range.unentered {
+                for &(row, unseen) in &range.unentered {
                     let region = view.region(row);
                     let where_ = Span::new(region.start, region.end).written();
-                    let reach = match view.stopped.as_deref() {
-                        None => String::new(),
-                        Some([]) => " unwalked".into(),
-                        Some(stopped) => format!(" hole, stopped first {}", table.runs(stopped).join(",")),
-                    };
+                    let mut reach = unseen.map_or_else(String::new, |state| format!(" {state}"));
+                    if let Some(stopped) = view.stopped.as_deref().filter(|rows| !rows.is_empty()) {
+                        reach.push_str(&format!(", stopped first {}", table.runs(stopped).join(",")));
+                    }
                     line.push_str(&format!("; unentered {} {where_}{reach}", view.kind(row)));
                 }
                 lines.push(line);
@@ -148,11 +148,11 @@ pub(super) fn refs(file: &str, body: &Body<'_>, view: &View<'_>) -> String {
             }
             if !unrun.is_empty() {
                 let mut parts = Vec::new();
-                for &row in unrun {
+                for &(row, unseen) in unrun {
                     let block = view.region(row);
                     let label = part_name(view, *target, row);
                     let lines = Span::new(block.start, block.end).written();
-                    let reach = unentered_state(view).map_or_else(String::new, |state| format!(" {state}"));
+                    let reach = unseen.map_or_else(String::new, |state| format!(" {state}"));
                     parts.push(format!("{lines} {label}{reach}"));
                 }
                 line.push_str(&format!("; {}", super::seen::no_case_ran(&parts.join(", "))));
@@ -162,10 +162,6 @@ pub(super) fn refs(file: &str, body: &Body<'_>, view: &View<'_>) -> String {
     }
     table.append(&mut lines);
     format!("{}\n", lines.join("\n"))
-}
-
-fn unentered_state(view: &View<'_>) -> Option<&'static str> {
-    view.stopped.as_ref().map(|rows| if rows.is_empty() { "unwalked" } else { "hole" })
 }
 
 pub(super) fn state(case: &Witnesses, prefix: &str) -> String {
@@ -296,7 +292,7 @@ pub(super) fn json(file: &str, from: &str, unheld: bool, body: &Body<'_>, view: 
             .map(|(row, loaded)| Called { case: view.tests[row as usize], distance: 0, loaded })
             .collect::<Vec<_>>()
     };
-    let part = |row, target: Option<Target<'_>>| {
+    let part = |(row, unseen), target: Option<Target<'_>>| {
         let held = view.region(row);
         let name = view.journey.text(held.name).ok()?;
         let whole = target.is_none();
@@ -306,7 +302,7 @@ pub(super) fn json(file: &str, from: &str, unheld: bool, body: &Body<'_>, view: 
             path: if whole { Some(view.journey.text(held.path).ok()?) } else { None },
             span: Span::new(held.start, held.end),
             stopped: if whole { view.stopped.as_deref().map(cases) } else { None },
-            state: if whole { None } else { unentered_state(view) },
+            state: if whole { None } else { unseen },
         })
     };
     match body {
@@ -317,7 +313,7 @@ pub(super) fn json(file: &str, from: &str, unheld: bool, body: &Body<'_>, view: 
                     .map(|range| {
                         let named = &range.named;
                         let unentered =
-                            range.unentered.iter().map(|&row| part(row, None)).collect::<Option<Vec<_>>>()?;
+                            range.unentered.iter().map(|&unseen| part(unseen, None)).collect::<Option<Vec<_>>>()?;
                         Some(ViewRange {
                             span: range.span,
                             tests: called(named),
@@ -341,7 +337,7 @@ pub(super) fn json(file: &str, from: &str, unheld: bool, body: &Body<'_>, view: 
             printed.file_grain = (!file_grain.is_empty()).then_some(file_grain);
             printed.outside = (!outside.is_empty()).then_some(outside);
             if !unrun.is_empty() {
-                printed.unrun = Some(unrun.iter().map(|&row| part(row, Some(*target))).collect::<Option<_>>()?);
+                printed.unrun = Some(unrun.iter().map(|&unseen| part(unseen, Some(*target))).collect::<Option<_>>()?);
             }
         }
     }

@@ -283,7 +283,8 @@ It takes the tree's layout from Git, so a config Git ignores is not read. A
 package under `node_modules` is never read this way, because its source is not
 in your repository.
 
-The excluded directories apply to resolved targets as well as to traversal, so
+The excluded directories apply to resolved targets as well as to traversal, and
+to the files an `import.meta.glob` is given, so
 built output the scan cannot map to a source produces no edge when it sits under
 one of them, such as `dist/`, or a `build/` Git does not track. That covers a
 package whose bundler writes the code while its `tsconfig` sets `noEmit` or
@@ -428,7 +429,7 @@ file reaches importers and components together.
 |---|---|
 | `imports` | Value import. |
 | `reexports` | Import that also republishes. |
-| `dynamic` | Literal `import()`. |
+| `dynamic` | Literal `import()`, or an `import.meta.glob` written relative to its module, to each file below the directory its pattern names whose name ends as the pattern does. With `eager: true` those edges are `imports`. |
 | `type` | Type-only request, erased before runtime. |
 | `asset` | Stylesheet request, font, image, JSON, or another target the scan does not open. |
 | `declared-in` | Component to the file declaring it. |

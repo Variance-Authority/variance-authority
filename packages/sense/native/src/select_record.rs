@@ -11,6 +11,7 @@ use crate::emitted::{Emitted, Origin};
 use crate::journey_columns::FileFrame;
 use crate::read_any::{language_of, Language};
 use crate::record_coverage::{self, Coverage, Text};
+use crate::recorded_text::{cut_from, Cut};
 use crate::source_query::RuntimeTree;
 
 use super::{patch, source, Read, Reading, Unread};
@@ -227,7 +228,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             let name = file.change.file.as_str();
             let proof = texts.get(name).filter(|before| {
                 let digest = crate::digest::of_string(before);
-                rows[name].iter().all(|&row| dictionary.at(coverage.module_source[row]) == digest)
+                let named = rows[name].iter().map(|&row| dictionary.at(coverage.module_source[row]));
+                cut_from(named, Some(&digest)) == Cut::Committed
             });
             if let Some(before) = proof {
                 let read = read(file, before)?;

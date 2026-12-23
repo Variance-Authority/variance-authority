@@ -91,3 +91,49 @@ fn a_function_made_for_another_file_is_counted_unread_when_it_is_named_require()
     let source = format!("{IMPORT}const require = createRequire(require.resolve('@playwright/test'));\nrequire('playwright/lib/util');\n");
     assert_eq!(loaded(&source), (found(&[("node:module", 1)]), Some("1 `require()` call(s) with a specifier this cannot read".to_owned())));
 }
+
+/// Each glob request's value and kind, and what a read could not read.
+fn globbed(call: &str) -> (Vec<(String, &'static str)>, Option<String>) {
+    let read = read_module("a.ts", &format!("const parts = {call};\n"), &Allocator::default(), false);
+    (read.requests.into_iter().filter(|request| request.glob).map(|request| (request.value, request.kind.as_str())).collect(), read.unknown)
+}
+
+#[test]
+fn each_pattern_of_a_glob_is_a_request() {
+    for (call, patterns, kind) in [
+        ("import.meta.glob('./parts/*.ts')", "./parts/*.ts", "dynamic"),
+        ("import.meta.glob<Part>('./parts/*.ts', { eager: true })", "./parts/*.ts", "imports"),
+        ("import.meta.glob(`../*.ts`, { 'eager': true, import: 'default' })", "../*.ts", "imports"),
+        ("import.meta.glob(['./*.ts', '!./b.ts', '!**/c.ts'], { eager: false })", "./*.ts", "dynamic"),
+        ("import.meta.glob(['./*.ts', '../*.ts', '!@/c.ts'])", "./*.ts ../*.ts", "dynamic"),
+        ("Object.keys(import.meta.glob('./*.ts') as Parts)", "./*.ts", "dynamic"),
+        ("import.meta.glob('./\\\\(docs\\\\)/@(a|b){1..3}.ts')", "./\\(docs\\)/@(a|b){1..3}.ts", "dynamic"),
+    ] {
+        assert_eq!(globbed(call), (patterns.split(' ').map(|pattern| (pattern.to_owned(), kind)).collect(), None), "{call}");
+    }
+}
+
+#[test]
+fn a_glob_whose_files_the_source_does_not_name_is_counted_unread() {
+    let unread = Some("1 `import.meta.glob()` call(s) with a pattern or an option this cannot read".to_owned());
+    for call in [
+        "import.meta.glob(pattern)",
+        "import.meta.glob('/src/*.ts')",
+        "import.meta.glob('**/*.ts')",
+        "import.meta.glob('@/parts/*.ts')",
+        "import.meta.glob('./*.ts', options)",
+        "import.meta.glob('./*.ts', { base: './parts' })",
+        "import.meta.glob('./*.ts', { eager: isEager })",
+    ] {
+        assert_eq!(globbed(call), (Vec::new(), unread.clone()), "{call}");
+    }
+    for call in ["import.meta.glob(['./*.ts', '/src/*.ts'])", "import.meta.glob(['./*.ts', pattern])"] {
+        assert_eq!(globbed(call), (vec![("./*.ts".to_owned(), "dynamic")], unread.clone()), "{call}");
+    }
+    assert_eq!(globbed("import.meta.glob('!./*.ts')"), (Vec::new(), None));
+}
+
+#[test]
+fn a_glob_of_another_object_is_no_request() {
+    assert_eq!(globbed("tools.glob('./*.ts')"), (Vec::new(), None));
+}

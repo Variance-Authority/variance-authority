@@ -42,7 +42,7 @@ import {
   type CoveringChangeOptions,
 } from '@variance-authority/sense/covering';
 import type { HeldLines, Placement } from '@variance-authority/sense/change';
-import type { LeftOutLines } from '@variance-authority/sense/grow-area';
+import { meetsLeftOut, type LeftOutLines } from '@variance-authority/sense/grow-area';
 import type { Relations } from '@variance-authority/core/relate';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt } from '../covering-args.js';
@@ -148,7 +148,7 @@ export async function coveringAt(
   const unrun = 'function' in asked && placed && (entered() || unknown !== undefined)
     ? unrunParts(before ?? index, module, asked.function, { ...graph, leftOut: new Map([[file, leftOut]]) }, placement)
     : [];
-  const unseen = leftOut.some(([first, last]) => onRecord.some(({ recorded }) => first <= recorded && recorded <= last));
+  const unseen = meetsLeftOut(leftOut, onRecord.map(({ recorded }) => ({ startLine: recorded, endLine: recorded }))).includes(true);
   // Only a mapped frame tells an edit apart from none: a recorded one holds no edit, and under a stale one no line is placed.
   const moved = 'function' in asked && placement?.frame === 'mapped' &&
     functionsUnder(module.blocks, asked.function).some((block) => placement.place(block)?.moved !== false);

@@ -57,6 +57,7 @@ impl<'s, 'a> ParseView<'s, 'a> {
                 guessed: flags & 1 != 0,
                 item: flags & 2 != 0,
                 binds: flags & 4 != 0,
+                glob: flags & crate::parse_columns::GLOB_FLAG != 0,
             });
         }
         Some(Read {

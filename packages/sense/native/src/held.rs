@@ -39,6 +39,8 @@ pub struct HeldRequest {
     item: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     binds: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    glob: bool,
     /// `republishes` in `read.rs`; absent is an import, as JavaScript writes none for one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     republishes: bool,
@@ -301,7 +303,7 @@ impl ParseRow for HeldParse {
                 id(&request.value),
                 id(&request.kind),
                 request.line,
-                crate::parse_columns::request_flags(request.guessed, request.item, request.binds),
+                crate::parse_columns::request_flags(request.guessed, request.item, request.binds, request.glob),
                 request.republishes,
                 request.bindings.iter().map(|binding| {
                     (id(&binding.imported), id(&binding.local), binding.type_only, binding.line)

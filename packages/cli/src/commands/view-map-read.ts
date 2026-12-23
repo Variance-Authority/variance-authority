@@ -58,12 +58,24 @@ export function placedModules(map: ViewMap, record: Uint8Array, whole: ViewMap):
   if ('unread' in map || 'unread' in whole) return undefined;
   try {
     const view = openTestCoverage(record);
-    const directories = [...listedDirectories(whole).keys()];
-    const owners = nearestDirectories(directories, view.dictionary(), view.modulePath.all());
-    const visible = new Map([...listedDirectories(map).keys()].map((directory, at) => [directory, at]));
-    return Array.from(owners, (at) => at < 0 ? -1 : visible.get(directories[at]!) ?? -1);
+    return placedIn(map, whole, view.dictionary(), view.modulePath.all());
   } catch (error) {
     if (error instanceof RecordWithoutCoverage) return undefined;
     throw error;
   }
+}
+
+/** {@link placedModules} for source files named by path. */
+export function placedPaths(map: ViewMap, paths: readonly string[], whole: ViewMap): PlacedModules['under'] | undefined {
+  if ('unread' in map || 'unread' in whole) return undefined;
+  const written = paths.map((path) => Buffer.from(path));
+  const offsets = new Uint32Array(paths.length + 1);
+  written.forEach((path, at) => (offsets[at + 1] = offsets[at]! + path.length));
+  return placedIn(map, whole, { blob: Buffer.concat(written), offsets }, Uint32Array.from(paths, (_, at) => at));
+}
+
+function placedIn(map: DrawnMap, whole: DrawnMap, held: { readonly blob: Uint8Array; readonly offsets: Uint32Array }, paths: Uint32Array): PlacedModules['under'] {
+  const directories = [...listedDirectories(whole).keys()];
+  const visible = new Map([...listedDirectories(map).keys()].map((directory, at) => [directory, at]));
+  return Array.from(nearestDirectories(directories, held, paths), (at) => at < 0 ? -1 : visible.get(directories[at]!) ?? -1);
 }

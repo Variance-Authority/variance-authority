@@ -28,7 +28,7 @@ pub fn depends_in(source: &str, comments: &[Comment], lines: &Lines) -> Depends 
                 kind: Kind::Depends,
                 bindings: Vec::new(),
                 line: lines.at(comment.span.start),
-                republishes: false, guessed: false, item: false, binds: false,
+                republishes: false, guessed: false, item: false, binds: false, glob: false,
             }),
             Some(None) => found.pathless += 1,
             None => {}

@@ -1,6 +1,7 @@
 import { native, nativeRefusal } from '../addon.js';
 import { changedLines, diffPath, gapAfter, type LineRange } from './diff-lines.js';
 import { editLines, type EditLines, type PlacedLines } from './edit-lines.js';
+import { keptLayers } from './kept-texts.js';
 import { diffTexts } from './text-diff.js';
 
 /** Lines of the text an editor holds, inclusive. */
@@ -40,8 +41,7 @@ export interface Placement {
 /**
  * Frame each held text against the snapshot that recorded its file, and map its
  * lines from the recorded text. The addon finds that text and diffs it
- * (`recorded_text.rs`), as it does for the lines `ask uses` marks as unrun. A
- * file with no instrumented row is absent.
+ * (`recorded_text.rs`). A file with no instrumented row is absent.
  */
 export function placeInTexts(snapshot: string, root: string, texts: ReadonlyMap<string, string>): ReadonlyMap<string, Placement> {
   const addon = native();
@@ -49,7 +49,7 @@ export function placeInTexts(snapshot: string, root: string, texts: ReadonlyMap<
     throw new Error(`the text at a recording is read by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
   }
   const files = [...texts.keys()];
-  const asked = addon.recordedDiffs(root, snapshot, files, [...texts.values()]);
+  const asked = addon.recordedDiffs(root, snapshot, keptLayers(root), files, [...texts.values()]);
   const at = asked.commit === undefined ? {} : { at: asked.commit };
   return new Map(asked.file.map((index, row): [string, Placement] => {
     const file = files[index]!;

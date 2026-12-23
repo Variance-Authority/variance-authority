@@ -99,6 +99,32 @@ describe('the native warm update', () => {
     git('checkout', '--', 'lib/alone.ts');
   });
 
+  /** The module whose glob reaches a file is not itself edited, so its record must be settled again. */
+  it('publishes what a cold build publishes after a file an `import.meta.glob` matches is added, then deleted', async () => {
+    await write('app/registry.ts', "export const parts = import.meta.glob('./parts/**/*.ts', { eager: true });\n");
+    await write('app/parts/a.ts', 'export const a = 1;\n');
+    git('add', '.');
+    await agree(async () => {
+      await write('app/parts/deep/b.ts', 'export const b = 1;\n');
+      git('add', '.');
+    });
+    await agree(async () => {
+      git('rm', '-q', '-f', 'app/parts/a.ts', 'app/parts/deep/b.ts');
+    });
+    git('rm', '-q', '-f', 'app/registry.ts');
+  });
+
+  it('publishes what a cold build publishes after a glob gains the first file of a directory that held only a declined one', async () => {
+    await write('app/registry.ts', "export const parts = import.meta.glob('./parts/**/*.ts', { eager: true });\n");
+    await write('app/parts/x/dist/a.ts', 'export const a = 1;\n');
+    git('add', '--force', '.');
+    await agree(async () => {
+      await write('app/parts/x/b.ts', 'export const b = 1;\n');
+      git('add', '.');
+    });
+    git('rm', '-q', '-f', 'app/registry.ts', 'app/parts/x/b.ts', 'app/parts/x/dist/a.ts');
+  });
+
   /** The segments the manifest at `index` names, and how many of the last are the working layer. */
   async function chain(index: string): Promise<{ segments: number; working: number }> {
     const manifest = JSON.parse((await readFile(index)).subarray(12).toString('utf8')) as { segments: unknown[]; working?: number };

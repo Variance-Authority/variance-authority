@@ -44,7 +44,7 @@ pub(super) fn refresh(
     // Match VERSION and the default shape in sense/src/reuse.ts. The native
     // index integration tests open the same cache from both entry points.
     let shape =
-        format!("version 27\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
+        format!("version 28\ntsconfig {named}\nconditions source,import,require,default + tsconfig customConditions");
     let mut digest = crate::digest::of_string(&shape);
     if tree.disk.is_some() {
         digest = crate::digest::of_string(&format!("not listed by git\n{digest}"));

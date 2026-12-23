@@ -7,6 +7,7 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
+use crate::checkout_layers::Layers;
 use crate::coverage_rows::CoverageRows;
 use crate::covering_answer::seen::{seen, Cases, Loaders, Seen};
 use crate::journey_columns::FileFrame;
@@ -30,8 +31,8 @@ struct Suite {
     journey: Journey,
     commit: String,
     recording: String,
-    /// The text of each module the recording holds, `None` where it keeps cases alone.
-    texts: OnceCell<Result<Option<RecordedTexts>, String>>,
+    /// The cache layers a landing kept texts in, nearest first.
+    layers: Vec<String>,
     rows: OnceCell<Result<CoverageRows, String>>,
 }
 
@@ -46,12 +47,13 @@ struct Placed {
 impl Recordings {
     pub(crate) fn open(root: &str) -> Result<Self, String> {
         let (recorded, mut unread) = crate::recordings::found(Path::new(root))?;
+        let layers = crate::kept_texts::layers(&Layers::found(Path::new(root))?);
         let mut suites = Vec::new();
         for record in recorded {
             let of_suite = |why: String| crate::recordings::of_suite(record.suite.as_deref(), &why);
             match (record.unread, record.commit) {
                 (None, Some(commit)) => match Journey::open(&record.recording) {
-                    Ok(journey) => suites.push(Suite { name: record.suite, journey, commit, recording: record.recording, texts: OnceCell::new(), rows: OnceCell::new() }),
+                    Ok(journey) => suites.push(Suite { name: record.suite, journey, commit, recording: record.recording, layers: layers.clone(), rows: OnceCell::new() }),
                     Err(why) => unread.push(of_suite(why)),
                 },
                 (why, _) => unread.extend(why.map(of_suite)),
@@ -136,13 +138,12 @@ impl Suite {
         FileFrame::open(Path::new(&self.recording)).map_err(|why| why.to_string())?.ok_or_else(|| "the recording is not one this reading knows".to_owned())
     }
 
-    fn texts(&self) -> Result<Option<&RecordedTexts>, String> {
-        let read = || Ok(Texts::read(&mut self.frame()?)?.map(|texts| RecordedTexts::new(texts, Some(self.commit.clone()))));
-        self.texts.get_or_init(read).as_ref().map(Option::as_ref).map_err(Clone::clone)
+    /// The text of each of `files` the recording holds, `None` where it keeps cases alone.
+    fn texts(&self, files: &[&str]) -> Result<Option<RecordedTexts>, String> {
+        Ok(Texts::read(&mut self.frame()?, files)?.map(|texts| RecordedTexts::new(texts, Some(self.commit.clone()), self.layers.clone())))
     }
 
     fn loaders(&self, file: &str) -> Result<Loaders, String> {
-        if self.texts()?.is_none() { return Ok(Loaders::default()) }
         Loaders::of(self.rows.get_or_init(|| CoverageRows::of_frame(&mut self.frame()?)).as_ref().map_err(Clone::clone)?, file)
     }
 
@@ -151,7 +152,8 @@ impl Suite {
     fn placed<'f>(&self, root: &str, held: &[(&'f str, &str)], lines: &BTreeMap<&str, Vec<u32>>) -> HashMap<&'f str, Result<Placed, String>> {
         let every = |why: String| held.iter().map(|&(file, _)| (file, Err(why.clone()))).collect();
         let commit = short(&self.commit);
-        let framed = match self.texts() {
+        let files: Vec<&str> = held.iter().map(|&(file, _)| file).collect();
+        let framed = match self.texts(&files) {
             Ok(Some(texts)) if !texts.follows() => return every(format!("the recording at commit {commit} was instrumented in a way this reading does not know")),
             Ok(Some(texts)) => texts.framed(root, held),
             // A recording that keeps its cases alone names no text.

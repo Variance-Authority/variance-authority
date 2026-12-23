@@ -91,7 +91,8 @@ function cutFrom(
   const from = addon.recordedTextFrom(digests, committed === undefined ? undefined : digestString(committed));
   if (from === 'committed') return { name, text: committed! };
   const text = from === 'kept' ? keptText?.(digests[0]!) : undefined;
-  return text === undefined ? undefined : { name, text, kept: true };
+  // The caller's reader answers by name, and a name is a claim: the text is held to it.
+  return text === undefined || digestString(text) !== digests[0] ? undefined : { name, text, kept: true };
 }
 
 /**

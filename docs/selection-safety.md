@@ -236,7 +236,9 @@ trace a record or a file graph can read:
 
 - **A load the file graph does not list.** A test reached a changed module
   through a path the graph has no edge for: a computed `import()`, a plugin
-  loaded by name, a module a runner config injects. The record saw the module
+  loaded by name, a module a runner config injects, an `import.meta.glob` whose
+  pattern does not start with `./` or `../`, or one of its files in a directory
+  the scan excludes, such as `dist/`. The record saw the module
   run, but the change travels by use, and the use is not on the graph. Such a
   test is printed by name and not selected:
 
@@ -244,8 +246,10 @@ trace a record or a file graph can read:
   unseen <test>: loaded <file> by an import the file graph does not list; named, not selected
   ```
 
-  The missing edge is the thing to fix: make the import static, or declare the
-  file.
+  The missing edge is the thing to fix: make the import static, write the glob
+  relative to its module, or declare the file. A file added under a glob the
+  graph does not follow was never loaded, so its test is skipped and not
+  printed.
 - **A read the code does not import.** A fixture, an environment variable, a
   network response, a file a tool writes and a test reads. Declared, it selects;
   undeclared, it is an unread file and keeps no test.

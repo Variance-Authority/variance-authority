@@ -44,7 +44,8 @@ export async function runCommand(
   const upToCheckout = () => (refused ??= indexUpToCheckout(process.cwd()));
   const scanRelations = async (dirs: readonly string[]) => {
     if (parsed.since !== undefined) await upToCheckout();
-    return relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before);
+    const changed = [...(narrowing.since?.changed ?? []), ...(narrowing.against?.changed ?? [])];
+    return relationsFor(process.cwd(), dirs, effective.source?.taints, effective.before, false, changed);
   };
 
   const collector = await loadCollector(collectorPath(effective.subjects), {

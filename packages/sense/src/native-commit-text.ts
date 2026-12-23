@@ -35,8 +35,8 @@ export interface NativeCommitTexts {
   blobsAt?(root: string, commits: string[], paths: string[][]): NativeTextColumns;
   /** Why `commit` cannot be read here when this checkout's object store does not hold it, with the fetch that brings it. */
   commitAbsent?(root: string, commit: string): string | null;
-  /** The text the recording at `snapshot` was cut from for each of `files`, and the hunks from it to `held[at]`; throws git's reason when it refused the commit and no landing kept the text. */
-  recordedDiffs?(root: string, snapshot: string, files: string[], held: string[]): NativeRecordedDiffs;
+  /** The text the recording at `snapshot` was cut from for each of `files`, found at its commit or among those kept in `layers`, and the hunks from it to `held[at]`; throws git's reason when it refused the commit. */
+  recordedDiffs?(root: string, snapshot: string, layers: string[], files: string[], held: string[]): NativeRecordedDiffs;
   /** Which text a file's rows, naming `digests`, were cut from, `committed` the digest of the recorded commit's: `committed`, `kept` for the one a landing kept under the digest they share, or `unknown` when they name several. */
   recordedTextFrom?(digests: string[], committed?: string): string;
   /** The text `digest` names, as a landing kept it in the first of `layers` that holds it; `null` when none does. */

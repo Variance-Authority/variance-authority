@@ -46,6 +46,7 @@ fn a_relative_request_witnesses_its_directory_and_the_candidate() {
         ["src/button/index.ts"],
         &directories,
         [],
+        [],
     );
     // `./button` names `button` in `src` and the manifest and index of the directory
     // `src/button`, `./x` names `x`, and the edge names `index` where it landed: an
@@ -57,7 +58,7 @@ fn a_relative_request_witnesses_its_directory_and_the_candidate() {
 fn a_stem_is_the_name_lowercased_to_its_first_dot() {
     let found = witnesses_of(
         "a.ts",
-        Language::Module, ["./Button.module.css", "./.env"], [], &HashSet::new(), []);
+        Language::Module, ["./Button.module.css", "./.env"], [], &HashSet::new(), [], []);
     assert_eq!(found, ["\0", "\0button"]);
 }
 
@@ -67,7 +68,7 @@ fn a_request_with_a_trailing_slash_names_the_directory() {
     assert_eq!(
         witnesses_of(
         "src/a.ts",
-        Language::Module, ["./x/", "./"], [], &directories, []),
+        Language::Module, ["./x/", "./"], [], &directories, [], []),
         ["\0src", "src\0index", "src\0package", "src\0x", "src/x\0index", "src/x\0package"],
     );
 }
@@ -77,7 +78,7 @@ fn a_language_that_reads_a_directory_whole_witnesses_the_directory() {
     let directories = HashSet::from(["src/b".to_owned()]);
     let found = witnesses_of(
         "src/A.java",
-        Language::Java, ["./b"], ["src/b/B.java"], &directories, []);
+        Language::Java, ["./b"], ["src/b/B.java"], &directories, [], []);
     assert_eq!(found, ["src", "src/b"]);
 }
 
@@ -85,14 +86,14 @@ fn a_language_that_reads_a_directory_whole_witnesses_the_directory() {
 fn a_stylesheet_request_witnesses_its_partial_and_the_directorys_partial_index() {
     let directories = HashSet::from(["src/x".to_owned()]);
     assert_eq!(
-        witnesses_of("src/a.scss", Language::Style, ["./tokens", "./x"], [], &directories, []),
+        witnesses_of("src/a.scss", Language::Style, ["./tokens", "./x"], [], &directories, [], []),
         ["src\0_tokens", "src\0_x", "src\0tokens", "src\0x", "src/x\0_index", "src/x\0index", "src/x\0package"],
     );
 }
 
 #[test]
 fn an_edge_on_a_main_file_witnesses_the_directory_it_landed_through() {
-    let found = witnesses_of("src/a.ts", Language::Module, [], ["src/kit/lib/index.ts"], &HashSet::new(), []);
+    let found = witnesses_of("src/a.ts", Language::Module, [], ["src/kit/lib/index.ts"], &HashSet::new(), [], []);
     assert_eq!(found, ["src/kit\0lib", "src/kit/lib\0index", "src/kit/lib\0package"]);
 }
 
@@ -100,7 +101,7 @@ fn an_edge_on_a_main_file_witnesses_the_directory_it_landed_through() {
 fn a_request_outside_the_repository_witnesses_nothing() {
     let found = witnesses_of(
         "a.ts",
-        Language::Module, ["../outside"], [], &HashSet::new(), []);
+        Language::Module, ["../outside"], [], &HashSet::new(), [], []);
     assert!(found.is_empty());
 }
 
@@ -109,13 +110,20 @@ fn resolver_candidates_keep_missing_parent_and_existing_directory() {
     let directories = HashSet::from(["src/x".to_owned()]);
     assert_eq!(witnesses_of(
         "a.ts",
-        Language::Module, [], [], &directories, ["src/x", "generated/missing"]), ["generated\0missing", "src\0x", "src/x\0index", "src/x\0package"]);
+        Language::Module, [], [], &directories, ["src/x", "generated/missing"], []), ["generated\0missing", "src\0x", "src/x\0index", "src/x\0package"]);
+}
+
+#[test]
+fn a_listed_directory_is_witnessed_whole_beside_the_names_a_module_asks_for() {
+    let directories = HashSet::from(["src/parts".to_owned()]);
+    let found = witnesses_of("src/a.ts", Language::Module, ["./x"], [], &directories, [], ["", "src/parts"]);
+    assert_eq!(found, ["", "src\0x", "src/parts"]);
 }
 
 #[test]
 fn witnesses_sort_by_code_unit() {
     let found = witnesses_of(
         "f.ts",
-        Language::Module, [], ["\u{ffff}/a", "\u{10000}/a", "Z/a", "a/a"], &HashSet::new(), []);
+        Language::Module, [], ["\u{ffff}/a", "\u{10000}/a", "Z/a", "a/a"], &HashSet::new(), [], []);
     assert_eq!(found, ["Z\0a", "Z\0package", "a\0a", "a\0package", "\u{10000}\0a", "\u{10000}\0package", "\u{ffff}\0a", "\u{ffff}\0package"]);
 }

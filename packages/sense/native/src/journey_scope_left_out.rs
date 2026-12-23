@@ -27,7 +27,8 @@ impl<'a> LeftOut<'a> {
         Self(asked.unwrap_or_default().iter().filter(frames).map(|one| (one.file.as_str(), one.functions.as_slice())).collect())
     }
 
-    /// Whether the function on these lines is left out, or inside one that is.
+    /// Whether the function on these lines is left out, or inside one that is: held whole, where `meets_left_out`
+    /// asks of lines, because one that only shares a line with it is recorded.
     pub fn function(&self, file: &str, start: u32, end: u32) -> bool {
         self.0.get(file).is_some_and(|all| all.iter().any(|&(first, last)| first <= start && end <= last))
     }

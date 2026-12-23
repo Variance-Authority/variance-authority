@@ -12,7 +12,7 @@ import { narrowByExecution } from './file-readers.js';
 import { testCoverageFile } from './record-location.js';
 import type { FileReading } from './reading.js';
 import type { TestCoverage } from './coverage.js';
-import { keepRecordedTexts, keepText, keptDigests, keptTexts, landedTree } from './kept-texts.js';
+import { KEPT_TEXTS, keepRecordedTexts, keepText, keptDigests, keptTexts, landedTree } from './kept-texts.js';
 import { openTestCoverage } from './format-view.js';
 import { encodeTestCoverage } from './format.js';
 import { textAtRecording } from './recorded-text.js';
@@ -179,7 +179,7 @@ describe('a run recorded over an edit keeps the text it ran over', () => {
   it('charges the module whole, and names it, when the kept text is gone', async () => {
     await checkout(async (at) => {
       const coverageFile = await recordOver(at, NOTED);
-      await rm(resolve(repositoryLayers(at.root, at.cacheRoot).top, '.texts'), { recursive: true, force: true });
+      await rm(resolve(repositoryLayers(at.root, at.cacheRoot).top, KEPT_TEXTS), { recursive: true, force: true });
       await writeFile(resolve(at.root, FILE), secondChanged(COMMITTED), 'utf8');
 
       expect(await select(at, coverageFile)).toEqual({ entered: TESTS, stale: [FILE] });
@@ -200,7 +200,7 @@ describe('a run recorded over an edit keeps the text it ran over', () => {
     await checkout(async (at) => {
       await recordOver(at, NOTED);
       const digest = digestString(NOTED);
-      const stored = resolve(repositoryLayers(at.root, at.cacheRoot).top, '.texts', digest.replace(/^[^:]+:/u, ''));
+      const stored = resolve(repositoryLayers(at.root, at.cacheRoot).top, KEPT_TEXTS, digest.replace(/^[^:]+:/u, ''));
       expect(keptTexts(at.root, at.cacheRoot)(digest)).toBe(NOTED);
 
       await writeFile(stored, COMMITTED, 'utf8');
@@ -208,17 +208,27 @@ describe('a run recorded over an edit keeps the text it ran over', () => {
     });
   });
 
+  it('answers no text and lists none where the configuration that names the cache cannot be read', async () => {
+    await checkout(async (at) => {
+      await writeFile(resolve(at.root, 'variance.config.json'), 'not JSON', 'utf8');
+
+      expect(() => repositoryLayers(at.root)).toThrow('is not JSON');
+      expect(keptTexts(at.root)(digestString(NOTED))).toBeUndefined();
+      expect(keptDigests(at.root)()).toEqual([]);
+    });
+  });
+
   it('writes a text once, and answers that it is kept every time it is asked to keep it', async () => {
     const top = await realpath(await mkdtemp(resolve(tmpdir(), 'variance-keep-text-')));
     try {
       const digest = digestString(NOTED);
-      const stored = resolve(top, '.texts', digest.replace(/^[^:]+:/u, ''));
-      expect(keepText(top, digest, NOTED)).toBe(true);
+      const stored = resolve(top, KEPT_TEXTS, digest.replace(/^[^:]+:/u, ''));
+      expect(await keepText(top, digest, NOTED)).toBe(true);
       // Dated a whole second in the past, so a second write would show as a newer date.
       const past = new Date(Math.floor(Date.now() / 1000) * 1000 - 60_000);
       await utimes(stored, past, past);
 
-      expect(keepText(top, digest, NOTED)).toBe(true);
+      expect(await keepText(top, digest, NOTED)).toBe(true);
 
       expect((await stat(stored)).mtimeMs).toBe(past.getTime());
       expect(await readFile(stored, 'utf8')).toBe(NOTED);

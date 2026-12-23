@@ -77,6 +77,7 @@ pub struct RecordColumns {
     target_path: Vec<u32>,
     edge_to: Vec<u32>,
     edge_kind: Vec<u32>,
+    edge_possible: Vec<u8>,
     declare_name: Vec<u32>,
     unresolved_value: Vec<u32>,
     package_to: Vec<u32>,
@@ -102,6 +103,7 @@ impl RecordColumns {
             for edge in record.edges.iter().flatten() {
                 columns.edge_to.push(id(&edge.to));
                 columns.edge_kind.push(id(&edge.kind));
+                columns.edge_possible.push(u8::from(edge.possible));
             }
             columns.declares_present.push(u8::from(record.declares.is_some()));
             columns.declare_name.extend(record.declares.iter().flatten().map(|name| id(name)));
@@ -183,6 +185,7 @@ impl RecordColumns {
             reverse_row,
             u32s("edges.to", self.edge_to),
             u32s("edges.kind", self.edge_kind),
+            u8s("edges.possible", self.edge_possible),
             u32s("record-declares.name", self.declare_name),
             u32s("unresolved.value", self.unresolved_value),
             u32s("packages.to", self.package_to),

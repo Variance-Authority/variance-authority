@@ -17,9 +17,19 @@ fn directory(layer: &Path) -> PathBuf { layer.join(".texts") }
 /// The name `digest`'s text has there: the digest without its version.
 fn name(digest: &str) -> &str { digest.split_once(':').map_or(digest, |(_, name)| name) }
 
+/// The layers a checkout looks for a kept text in: its own before its primary's.
+fn nearest(layers: &Layers) -> impl Iterator<Item = &PathBuf> {
+    std::iter::once(&layers.top).chain((layers.base != layers.top).then_some(&layers.base))
+}
+
 /// Where each layer keeps its texts, this checkout's before its primary's.
 fn directories(layers: &Layers) -> impl Iterator<Item = PathBuf> + '_ {
-    std::iter::once(&layers.top).chain((layers.base != layers.top).then_some(&layers.base)).map(|layer| directory(layer))
+    nearest(layers).map(|layer| directory(layer))
+}
+
+/// The layers [`kept`] reads for this checkout: `keptLayers` in TypeScript.
+pub(crate) fn layers(layers: &Layers) -> Vec<String> {
+    nearest(layers).map(|layer| layer.to_string_lossy().into_owned()).collect()
 }
 
 /// The text `digest` names in the first of `directories` that holds it. None when
@@ -47,19 +57,16 @@ pub(crate) fn digests(layers: &Layers) -> io::Result<HashSet<String>> {
     Ok(found)
 }
 
-/// The text `digest` names, as a landing kept it for the checkout at `root`.
-pub(crate) fn kept(root: &Path, digest: &str) -> Option<String> {
-    // A layer is named by its checkout's top with the links resolved, as `cache-layers.ts` names it.
-    let root = crate::checkout_layers::physical(root);
-    let layers = Layers::at(root.ancestors().find(|at| at.join(".git").exists()).unwrap_or(&root))?;
-    read(directories(&layers), digest)
+/// [`kept_text`], borrowed: `layers` are the caller's, so every reader of one checkout looks in the same ones.
+pub(crate) fn kept(layers: &[String], digest: &str) -> Option<String> {
+    read(layers.iter().map(|layer| directory(Path::new(layer))), digest)
 }
 
 /// The text `digest` names, as a landing kept it in the first of `layers` that holds it.
 /// bound: the two layers a checkout reads, its own and its primary's
 #[napi(catch_unwind)]
 pub fn kept_text(layers: Vec<String>, digest: String) -> Option<String> {
-    read(layers.iter().map(|layer| directory(Path::new(layer))), &digest)
+    kept(&layers, &digest)
 }
 
 /// Every digest `layers` keep a text for, no text read. A layer

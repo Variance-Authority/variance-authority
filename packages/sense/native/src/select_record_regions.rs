@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 
 use crate::crossing_sets::{decode_set, set_slice};
-use crate::journey_read::{charged_line, pairs, Region};
+use crate::journey_read::{laid, pairs, Region};
 use crate::line_runs::LineRuns;
 use crate::record_coverage::{Coverage, Text};
 use crate::record_layout::LAYOUT;
@@ -65,9 +65,8 @@ impl<'a, 'record> Selection<'a, 'record> {
         }
         let coverage = self.coverage;
         let layout = &LAYOUT.coverage;
-        let lines = LineRuns::of(&ranges);
         for &row in rows {
-            let all: Vec<_> = coverage
+            let regions: Vec<_> = coverage
                 .blocks(row)
                 .map(|at| Region {
                     at,
@@ -83,42 +82,31 @@ impl<'a, 'record> Selection<'a, 'record> {
                     owner: None,
                 })
                 .collect();
-            let candidates: Vec<_> = all.iter().copied().filter(|region| region.holds_any(&lines)).collect();
             let kind = |region: &Region| layout.block_kinds[region.kind as usize].as_str();
-            let kinds: Vec<_> = candidates.iter().map(kind).collect();
-            let spans: Vec<_> = candidates.iter().map(|region| (region.start, region.end)).collect();
-            let laid = LineRuns::of(&spans);
+            let kinds: Vec<_> = regions.iter().map(kind).collect();
+            let by_line = laid(&regions, &kinds);
+            let spans: Vec<_> = regions.iter().filter(|region| region.start != layout.no_line).map(|region| (region.start, region.end)).collect();
+            let lines = LineRuns::of(&spans);
             let mut gathered = Vec::new();
             let mut seen = HashSet::new();
-            let mut charged = Vec::new();
             for range @ (start, end) in ranges.iter().copied() {
-                if body
-                    && file.insertion(range)
-                    && end == start + 1
-                    && !candidates
-                        .iter()
-                        .any(|region| kind(region) != "module" && region.start <= start && region.end >= end)
-                {
+                if body && file.insertion(range) && end == start + 1 && !by_line.inside(start, end) {
                     continue;
                 }
-                if body && !laid.meet(start, end) {
+                if body && !lines.meet(start, end) {
                     continue;
                 }
-                for line in start..=end {
-                    let held = charged_line(&candidates, &kinds, line, &mut charged);
-                    gathered.extend(charged.iter().filter(|region| seen.insert(region.at)).copied());
-                    if !held {
-                        gathered.extend(
-                            all.iter()
-                                .filter(|region| region.start != layout.no_line && seen.insert(region.at))
-                                .copied(),
-                        );
-                        break;
-                    }
+                let charged = by_line.charge_range(start, end);
+                gathered.extend(charged.rows.into_iter().filter(|row| seen.insert(*row)));
+                if !charged.held {
+                    // Every region with a line is in, so no range after this one adds any.
+                    let placed = (0..regions.len()).filter(|row| regions[*row].start != layout.no_line);
+                    gathered.extend(placed.filter(|row| seen.insert(*row)));
+                    break;
                 }
             }
             let name = self.text.at(coverage.module_path[row]);
-            for region in gathered.into_iter().filter(|region| !body || kind(region) != "module") {
+            for region in gathered.into_iter().map(|row| regions[row]).filter(|region| !body || kind(region) != "module") {
                 self.charge_block(tree, name, region.at)?;
             }
         }

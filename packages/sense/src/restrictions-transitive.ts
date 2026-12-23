@@ -9,15 +9,6 @@
  * `restricted` is a finding and the walk does not continue through it; any
  * other verdict lets the walk go on.
  *
- * The verdict depends on the seed only through which rule files sit above it
- * and which transitive rules' `from` holds it, so seeds that agree on both are
- * walked together in one breadth-first search. The finding is the import that
- * arrives in a restricted file, because that is the line a person changes; it
- * carries the shortest chain to it and how many seeds reach it, which is a
- * second walk per finding, never one per seed.
- *
- * Every edge kind is walked, types included: a declaration that names a module
- * makes a consumer's type check rest on it whether or not anything loads it.
  * It performs no I/O.
  */
 
@@ -37,7 +28,7 @@ import {
   type Relations,
 } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { chainBetween, holds, inside, type Decision, type RuleFile } from './restrictions.js';
+import { chainBetween, holds, inside, writtenImports, type Decision, type RuleFile } from './restrictions.js';
 
 /** One import that carries a chain from a seed into a file a transitive rule restricts. */
 export interface ChainViolation {
@@ -54,7 +45,11 @@ export interface ChainViolation {
   readonly seeds: number;
 }
 
-/** The part of a seed its verdicts depend on: the rule files above it and the transitive rules whose `from` holds it. */
+/**
+ * The part of a seed its verdicts depend on: the rule files above it and the
+ * transitive rules whose `from` holds it. Seeds that agree on both are walked
+ * together in one search.
+ */
 function keyOf(files: readonly RuleFile[], seed: string): string | undefined {
   const above: string[] = [];
   const holding: string[] = [];
@@ -88,11 +83,15 @@ function seedsBehind(relations: Relations, group: readonly NodeId[], restricted:
 /**
  * Every import a transitive `restricted` rule forbids, walked from `seeds` —
  * the files whose chains the rules are about, which are the files packages
- * ship. In code-unit order of importer and then target.
+ * ship. The finding is the import that arrives in a restricted file, the line a
+ * person changes. In code-unit order of importer and then target.
+ *
+ * Every kind of written import is walked, types included: a consumer's type
+ * check rests on a module a declaration names, whether or not anything loads it.
  */
 export function restrictedChains(records: readonly FileRecord[], files: readonly RuleFile[], seeds: readonly string[]): ChainViolation[] {
   if (!files.some((file) => file.rules.some((rule) => rule.transitive === true))) return [];
-  const relations = relationsOfFiles(records);
+  const relations = relationsOfFiles(writtenImports(records));
   const everyFile = nodesOfKind(relations, 'file');
 
   const groups = new Map<string, NodeId[]>();

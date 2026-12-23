@@ -20,7 +20,7 @@ pub(crate) mod seen;
 #[path = "covering_text.rs"]
 mod text;
 
-use reading::{Body, Case, Range, Span, View, Witnesses};
+use reading::{Body, Range, Span, View, Witnesses};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Format {
@@ -166,6 +166,15 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
         (record, None)
     };
     let nested = coverage.is_some();
+    // A comment that leaves code out of the recording is evidence no renderer here speaks yet. A nested record may
+    // still find the text of a file that is not on disk, so the caller reads that one.
+    let leaves_out = match std::fs::read(request.root.join(&request.file)) {
+        Ok(text) => crate::left_out::asks(&String::from_utf8_lossy(&text)),
+        Err(_) => nested,
+    };
+    if leaves_out {
+        return None;
+    }
     if cases.version != LAYOUT.cases.format || !cases.columns.iter().any(|column| column.name == "blocks.calledSet") {
         return None;
     }
@@ -186,15 +195,6 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
         let noun = if count == 1 { "file" } else { "files" };
         return Some((2, format!("`{}` is not in the index at `{from}`, which holds {count} {noun}, each named from the repository root. A file the run never loaded has no answer here, and that is a different statement from no test covering it.\n", request.file)));
     };
-    // A comment that leaves code out of the recording is evidence no renderer here speaks yet. A nested record may
-    // still find the text of a file that is not on disk, so the caller reads that one.
-    let leaves_out = match std::fs::read(request.root.join(&request.file)) {
-        Ok(text) => crate::left_out::asks(&String::from_utf8_lossy(&text)),
-        Err(_) => nested,
-    };
-    if leaves_out {
-        return None;
-    }
     let regions = journey.regions(module).ok()?;
     let kinds = regions.iter().map(|region| journey.text(region.kind)).collect::<Result<Vec<_>, _>>().ok()?;
     let cases = seen::Cases::of(&journey).ok()?;
@@ -254,7 +254,7 @@ fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {
 
 fn recorded_frame(record: &mut FileFrame, request: &Request<'_>) -> bool {
     if !LAYOUT.coverage.readable(record.version) { return false }
-    let texts = match crate::recorded_text::Texts::read(record) {
+    let texts = match crate::recorded_text::Texts::read(record, &[request.file.as_str()]) {
         Err(_) => return false,
         // A case-only record has no probes or source digest to frame against.
         Ok(None) => return true,
