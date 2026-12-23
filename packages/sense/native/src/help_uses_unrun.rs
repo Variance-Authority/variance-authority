@@ -148,7 +148,7 @@ pub(super) fn closing(asking: &Asking<'_>) -> String {
     if !unknown.is_empty() {
         closing.push_str(&format!("\nNot every use line was looked up: {}.", unknown.into_iter().collect::<Vec<_>>().join("; ")));
     }
-    if asking.unrun.marked.get() && !unread.is_empty() {
+    if (asking.unrun.marked.get() || !closing.is_empty()) && !unread.is_empty() {
         closing.push_str(&format!("\nNot every recording was read: {unread}."));
     }
     closing

@@ -293,6 +293,19 @@ describe('variance ask uses beside a recording', () => {
 
       expect(missing.out).toMatch(/\nNot every recording was read: .*suite stories/u);
     });
+
+    it('names a suite whose recording does not read beside a file no other recording holds', async () => {
+      const root = await used({ more });
+      await record(root, { suite: 'unit' });
+      await record(root, { suite: 'stories' });
+      writeFileSync(recordingOf(root, 'stories'), 'not a recording');
+
+      const answered = await run(['ask', 'uses', '--name', 'format', '--consumer', 'src/idle.ts']);
+
+      expect(answered.out).not.toContain('no case ran');
+      expect(answered.out).toContain('\nNot every use line was looked up: no recording holds src/idle.ts.');
+      expect(answered.out).toMatch(/\nNot every recording was read: .*suite stories/u);
+    });
   });
 
   it('says once that there is no recording, and marks no line', async () => {
