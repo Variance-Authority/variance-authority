@@ -10,7 +10,8 @@
 \* Held by: `takePushed` and `keepPushed` in `packages/cli/src/commands/carry-pushed.ts`,
 \*   `suiteBase` in `suite-base.ts` and `selectSuite` in `select-command.ts`, through
 \*   `carry-top-up.tla.test.ts` beside them. The replay always has `main` moved.
-\*   A rebase, missing commits and a record that cannot be read are the model's alone.
+\*   A rebase, and a record refused whole because its commits are missing or it cannot be
+\*   read, are the model's alone.
 EXTENDS Sequences, TLC, Json
 
 \* `retain-held` is the right one. The wrong ones:

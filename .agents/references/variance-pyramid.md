@@ -93,7 +93,8 @@ them, stated beside it.
 
 Each row is one step of the product and the plan that proves it refines the
 promise. The first column is where in delivery it happens, and the header of the
-plan's model says in plain words what it settles and what it leaves out. The gap column is what the step says when it does not know.
+plan's model says in plain words what it settles and what it leaves out. The gap
+column is what the step says when it does not know.
 
 | Step | Plan | Somebody acts on it by | Claim | Gap |
 | --- | --- | --- | --- | --- |
@@ -113,8 +114,8 @@ plan's model says in plain words what it settles and what it leaves out. The gap
 | Merge queue | [queue-handoff](../../tools/tla-test-plans/queue-handoff.json) | taking this shard's part of the queued commit's files | this file is assigned to this shard, from the reading the planner used | a shard with no reading, or a foreign one, is red |
 | Merge queue | [queue-carry](../../tools/tla-test-plans/queue-carry.json) | landing a shard's results, and choosing the next run from them | this shard ran this file; this case last ran at this commit | a shard whose recording is not the planner's refuses, and its files have no result |
 | Merge queue | [queue-chain](../../tools/tla-test-plans/queue-chain.json) | folding the queued commit's shards into one record | an earlier run answers for this file on this merged tree, or a shard ran it and the merged record holds it | a file whose shard refused or stopped is open, and the next selection runs it |
-| Reading the record | [test-growth](../../tools/tla-test-plans/test-growth.json) | writing the test that is missing | this case entered this version, and failed when the code was broken | an edited function no case has run since is named |
-| Reading the record | [proves-served-text](../../tools/tla-test-plans/proves-served-text.json) | trusting a test with a region, or writing the one that is missing | this test ran the broken region in this break's own text, and noticed it or passed | the break goes again alone, and one still unanswered reads `not judged` |
+| Writing and checking tests | [test-growth](../../tools/tla-test-plans/test-growth.json) | writing the test that is missing | this case entered this version, and failed when the code was broken | an edited function no case has run since is named |
+| Writing and checking tests | [proves-served-text](../../tools/tla-test-plans/proves-served-text.json) | trusting a test with a region, or writing the one that is missing | this test ran the broken region in this break's own text, and noticed it or passed | the break goes again alone, and one still unanswered reads `not judged` |
 | Reading the record | [coverage-report](../../tools/tla-test-plans/coverage-report.json) | reading which lines no test entered | this line was, or was not, entered | an overwritten line is unknown |
 | Reading the record | [run-in-part](../../tools/tla-test-plans/run-in-part.json) | restoring a test because a region lost it | this case stopped entering this region | a case that has not run since the file's code changed is listed as not measured |
 | Visual review | [stability-sweep](../../tools/tla-test-plans/stability-sweep.json) | trusting a subject as stable | the first pair is unchanged; two captures agree, or disagree | a missing first capture fails the run, and a disabled sweep is refused |

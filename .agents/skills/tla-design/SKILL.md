@@ -74,7 +74,7 @@ between has somewhere to happen.
 Open the model with a header of at most 15 lines for a reader who knows delivery
 and not TLA+: `Part`, `Question`, `If wrong`, `Leaves out` and `Held by`, as in
 [RetainedApproval](../../../tools/tla-test-plans/evidence/RetainedApproval.tla).
-Beside `Policy`, say what mistake each wrong one is.
+Say what mistake a wrong policy is where its name does not tell that reader.
 
 **Tell the truth from the world, never from the answer.** `readings`,
 `requested` and the scope of a question come from the scenario and the history

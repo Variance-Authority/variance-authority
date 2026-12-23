@@ -16,9 +16,9 @@ EXTENDS Sequences, TLC, Json
 CONSTANT Policy
 VARIABLE state
 
+\* The three lines asked about.
 \* The whole run saw the old branch. A partial run over the edited text
 \* reaches the zero path. No case entered the untouched negative function.
-\* The three lines asked about.
 Branch == 3
 Zero == 5
 Negative == 9

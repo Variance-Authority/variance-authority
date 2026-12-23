@@ -28,9 +28,9 @@ CONSTANT Policy
 VARIABLE state
 
 \* One ask gives each of two breaks a run of its own command, both at once.
+\* What a run does about a port for its web server:
 \* `none` takes no place of its own. `strict` stops when its port is held.
 \* `next` starts on another port, and its test still asks the first one.
-\* What a run does about a port for its web server.
 Places == {"none", "strict", "next"}
 Breaks == 1..2
 Nobody == 0
@@ -117,9 +117,9 @@ End(each) ==
 
 ByStop(end) == IF end.stopped = "yes" THEN "noticed" ELSE "survived"
 
+\* What the policy makes of one run's record. `late` is a second run, with nothing beside it.
 \* `own`: the test itself ran the region in the run's own text. `ran`: something
 \* of its file did, so a stop is the break's where no other run could cause it.
-\* What the policy makes of one run's record. `late` is a second run, with nothing beside it.
 Says(end, late) ==
   CASE end.stopped \in {"unread", "unknown"} -> "nothing"
     [] Policy = "a-stop-is-noticed" -> IF end.stopped = "no" /\ end.row # "own" THEN "not reached" ELSE ByStop(end)
