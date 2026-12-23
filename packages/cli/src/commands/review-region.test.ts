@@ -64,6 +64,17 @@ describe('what kind of edit a changed region is', () => {
       .toEqual({ edit: 'moved', movedFrom: 'src/caps.ts' });
   });
 
+  it('calls a region moved over a line of no words the diff kept, and not over one of words', () => {
+    const diff = ['diff --git a/src/pay.ts b/src/pay.ts', '--- a/src/pay.ts', '+++ b/src/pay.ts', '@@ -1,2 +0,0 @@', '-export function pay(): number {', '-  const fee = 2;',
+      '@@ -4,2 +1,0 @@', '-  return fee;', '-}', '@@ -6,0 +3,5 @@', '+export function pay(): number {', '+  const fee = 2;', '+', '+  return fee;', '+}', ''].join('\n');
+    const tree = (kept: string) => [kept, 'export const keep = 1;', 'export function pay(): number {', '  const fee = 2;', '', '  return fee;', '}'];
+    const base = (kept: string) => ['export function pay(): number {', '  const fee = 2;', kept, '  return fee;', '}', 'export const keep = 1;', ''].join('\n');
+    const labelled = (kept: string) => editOf({ startLine: 3, endLine: 7 }, [{ start: 3, end: 7 }], tree(kept), 'src/pay.ts', removedText(diff, new Map([['src/pay.ts', base(kept)]])));
+
+    expect(labelled('')).toEqual({ edit: 'moved', movedFrom: 'src/pay.ts' });
+    expect(labelled('  log(fee);')).toEqual({ edit: 'new' });
+  });
+
   it('calls a region new when its text left nowhere, and when one line of words is all it is', () => {
     expect(editOf({ startLine: 2, endLine: 4 }, [{ start: 2, end: 4 }], CAPS, 'src/caps.ts', removedText(''))).toEqual({ edit: 'new' });
     expect(editOf({ startLine: 3, endLine: 4 }, [{ start: 3, end: 4 }], CAPS, 'src/caps.ts', removedText(MOVED))).toEqual({ edit: 'new' });

@@ -20,10 +20,10 @@ import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { append } from '@variance-authority/core/append';
 import { coveringChange, distancesToSources, type CoveringRegion } from '@variance-authority/sense/covering';
-import { coveringTestsInFile, type ExecutionIndex, type ExecutionModule, type SourceTestRange } from '@variance-authority/sense/execution';
+import { coveringTestsInFile, type ExecutionBlock, type ExecutionIndex, type ExecutionModule, type SourceTestRange } from '@variance-authority/sense/execution';
 import { hunksByFile, hunksOf, placedModule, placeInTexts, placeRegions, type LineRange, type Placement } from '@variance-authority/sense/change';
 import { caseHeard } from '@variance-authority/sense/case-said';
-import { recordedCommit, sourceCut } from '@variance-authority/sense/coverage';
+import { recordedCommit } from '@variance-authority/sense/coverage';
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder as order } from '@variance-authority/core/segment';
 import { unrunOf } from './covering-frame.js';
@@ -56,22 +56,41 @@ const WORDS = /[\p{L}\p{N}]/u;
 export interface Removed {
   /**
    * Per file, one trimmed line of words per removed line, with `\0` where
-   * removed text stops: at a hunk, at a line kept, at a line written. A file
-   * the diff removed no words from has no entry.
+   * removed text stops: at a line kept or written, unless it holds no word.
+   * A file the diff removed no words from has no entry.
    */
   readonly texts: ReadonlyMap<string, string>;
   /** The files each removed line left, in code-unit order, so a region is looked for only where its first line went. */
   readonly holders: ReadonlyMap<string, readonly string[]>;
 }
 
-/** The lines `diff` wrote in each file it holds hunks of, as the new side numbers them. */
+/**
+ * The lines `diff` wrote in each file it holds hunks of, as the new side
+ * numbers them. A hunk's body says which they are and not its header: git's
+ * config can join two hunks over the lines between them.
+ */
 export function writtenLines(diff: string): ReadonlyMap<string, readonly LineRange[]> {
-  return new Map([...hunksByFile(diff)].map(([file, hunks]) => [file, hunks.flatMap(({ newStart, newCount }) =>
-    newCount === 0 ? [] : [{ start: newStart, end: newStart + newCount - 1 }])]));
+  const bodies = hunksOf(diff);
+  return new Map([...hunksByFile(diff)].map(([file, hunks]) => [file, hunks.flatMap(({ newStart }, at) => {
+    const written: { start: number; end: number }[] = [];
+    let line = newStart;
+    for (const text of bodies.get(file)![at]!.lines) {
+      if (text.startsWith('-') || text.startsWith('\\')) continue;
+      const last = written.at(-1);
+      if (text.startsWith('+') && last?.end === line - 1) last.end = line;
+      else if (text.startsWith('+')) written.push({ start: line, end: line });
+      line += 1;
+    }
+    return written;
+  })]));
 }
 
-/** The text `diff` removed, read once for every region the review labels. */
-export function removedText(diff: string): Removed {
+/**
+ * The text `diff` removed, read once for every region the review labels.
+ * `based` is each file's text at the base: a diff with no context does not show
+ * whether the lines kept between two hunks hold words, and with no text they do.
+ */
+export function removedText(diff: string, based: ReadonlyMap<string, string> = new Map()): Removed {
   const texts = new Map<string, string>();
   const holders = new Map<string, string[]>();
   for (const [file, hunks] of hunksOf(diff)) {
@@ -79,8 +98,13 @@ export function removedText(diff: string): Removed {
     const stop = (): void => {
       if (held.at(-1) !== '\0') held.push('\0');
     };
+    const before = based.get(file)?.split(/\r?\n/);
+    let next = 1;
     for (const hunk of hunks) {
-      stop();
+      // A hunk that removes nothing stands after the line it names.
+      const start = hunk.count === 0 ? hunk.at + 1 : hunk.at;
+      if (held.length === 0 || before === undefined || before.slice(next - 1, start - 1).some((line) => WORDS.test(line))) stop();
+      next = start + hunk.count;
       for (const line of hunk.lines) {
         if (line.startsWith('-')) {
           const text = line.slice(1).trim();
@@ -271,10 +295,15 @@ async function placedIn(texts: ReadonlyMap<string, string>, record: string, read
     }
   }
   const { index: cases } = await readExecutionFor(record, new Map([...now].map(([file, ranges]) => [file, drifted.has(file) ? [] : ranges])));
+  const placings = new Map(cases.modules.flatMap((module) => {
+    const placement = drifted.get(module.file);
+    return placement === undefined ? [] : [[module, placeRegions(module, placement)] as const];
+  }));
+  const gone = goneSince(placings, record, root, based);
   const modules = cases.modules.map((module) => {
     const placement = drifted.get(module.file);
     if (placement === undefined) return module;
-    const placed = new Map(placeRegions(module, placement));
+    const placed = new Map(placings.get(module));
     const { stand, edited } = placedLeftOut(recorded.get(module.file) ?? [], placement);
     leftOut.set(module.file, stand);
     // The present cut leaves these out too, so an edited one has no place there, which is not to say it is gone.
@@ -284,7 +313,7 @@ async function placedIn(texts: ReadonlyMap<string, string>, record: string, read
     const notes = [
       editedNote(lostFunctions(new Map([...placed].filter(([block]) => !unseen.has(block))), placement, written)),
       leftOutNote(lostFunctions(unseen, placement, written)),
-      goneNote(module, new Map([...placed, ...unseen]), based?.get(module.file)),
+      goneNote((gone.get(module) ?? []).filter((block) => !unseen.has(block))),
     ].filter((note) => note !== undefined);
     for (const [block, unknown] of unseen) placed.set(block, unknown);
     if (notes.length > 0 && !unplaced.has(module.file)) unplaced.set(module.file, notes.join('; '));
@@ -326,17 +355,32 @@ function leftOutNote(names: readonly string[]): string | undefined {
 }
 
 /**
- * What is said of the recorded functions the tree has no place for, less those
- * `base`, the text the change started from, held no more, and those in another
+ * The recorded functions of each module the tree has no place for in `placed`,
+ * less those the text the change started from, in `based`, had none for either:
+ * what the base had lost is not the change's.
+ */
+function goneSince(placed: ReadonlyMap<ExecutionModule, ReturnType<typeof placeRegions>>, record: string, root: string, based: ReadonlyMap<string, string> = new Map()) {
+  const lost = new Map([...placed].flatMap(([module, now]) => {
+    const blocks = module.blocks.filter((block) => block.kind === 'function' && block.source && !now.has(block));
+    return blocks.length === 0 ? [] : [[module, blocks] as const];
+  }));
+  const texts = new Map([...lost.keys()].flatMap(({ file }) => based.has(file) ? [[file, based.get(file)!] as const] : []));
+  const before = texts.size === 0 ? undefined : placeInTexts(record, root, texts);
+  return new Map([...lost].map(([module, blocks]) => {
+    const placement = before?.get(module.file);
+    const stood = placement === undefined ? undefined : placeRegions(module, placement);
+    return [module, blocks.filter((block) => stood?.has(block) !== false)] as const;
+  }));
+}
+
+/**
+ * What is said of the functions {@link goneSince} finds, less those in another
  * said here. Whether each was deleted, renamed or moved is not known, so
  * neither is whether an edit touched it.
  */
-function goneNote(module: ExecutionModule, placed: ReturnType<typeof placeRegions>, base: string | undefined): string | undefined {
-  const lost = new Set(module.blocks.flatMap((block) => block.kind === 'function' && block.source && !placed.has(block) ? [block.name] : []));
-  if (lost.size === 0) return undefined;
-  const cut = base === undefined ? undefined : sourceCut(base, module.file, 'presence')?.rows;
-  const held = cut === undefined ? undefined : new Set(cut.flatMap(({ kind, name }) => kind === 'function' ? [name] : []));
-  const gone = [...lost].filter((name) => held?.has(name) !== false && !lost.has(name.slice(0, Math.max(name.lastIndexOf('/'), 0))));
+function goneNote(blocks: readonly ExecutionBlock[]): string | undefined {
+  const lost = new Set(blocks.map(({ name }) => name));
+  const gone = [...lost].filter((name) => !lost.has(name.slice(0, Math.max(name.lastIndexOf('/'), 0))));
   return gone.length === 0 ? undefined : `the record holds ${namedList(gone)}, which can no longer be found where it saw ${gone.length === 1 ? 'it' : 'them'}`;
 }
 

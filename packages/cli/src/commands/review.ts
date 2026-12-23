@@ -322,7 +322,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
 
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
   const now = inTreeLines(changed.keys(), writtenLines(forward), root, readings);
-  const removed = removedText(forward);
+  const removed = removedText(forward, based);
   const { cases: changedCases, regions: suiteRegions, unplaced: notPlaced } =
     await recordedRegions(from, (await readExecutionFor(from, now)).index, now, relations, root, removed, based);
   const covered = request.coverage === true

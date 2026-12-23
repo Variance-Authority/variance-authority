@@ -11,17 +11,21 @@ import { covering } from './covering.js';
 import { review, type Review } from './review.js';
 import { formatHandover } from './review-handover.js';
 import { formatReview } from './review-text.js';
-import { AFTER, AFTER_LINES, DISCOUNTS, ROUNDS, block, changed, git, recordTotal, roundedBy, type TotalLines } from './review-fixture.js';
+import { AFTER, AFTER_LINES, DISCOUNTS, ROUNDS, block, changed, git, keepText, recordTotal, roundedBy, type TotalLines } from './review-fixture.js';
 
 /** Six lines above everything, longer than `applyDiscount` and reaching `round`'s recorded lines. */
 const RATES = '// Rates by tier.\nexport const RATES = [\n  0.8,\n  0.7,\n  0.6,\n];\n';
 
+/** The two functions of `AFTER`, at its lines, each entered by one case. */
+const BLOCKS = [block('applyDiscount', ...AFTER_LINES.applyDiscount, [0]), block('round', ...AFTER_LINES.round, [1])];
+
 /**
  * The record was made at the commit under the base, which holds `AFTER`: its snapshot was cut from `ran`, at `lines`,
- * and its case index stands at that text's lines. The base holds `held`, and `tree` is written over it and not run,
+ * and its case index holds `blocks`.
+ * With `kept`, `ran` is kept beside the record, as a landing keeps a text no commit holds. The base holds `held`, and `tree` is written over it and not run,
  * unless by the suite `beside`.
  */
-async function editedSince(tree: string, ran: string = AFTER, lines: TotalLines = AFTER_LINES, beside?: string, held: string = AFTER) {
+async function editedSince(tree: string, ran: string = AFTER, lines: TotalLines = AFTER_LINES, beside?: string, held: string = AFTER, { blocks = BLOCKS, kept = false } = {}) {
   const { root } = await changed({ suites: ['unit', ...(beside === undefined ? [] : [beside])] });
   git(root, ['commit', '--quiet', '-am', 'recorded']);
   const recorded = git(root, ['rev-parse', 'HEAD']);
@@ -36,9 +40,10 @@ async function editedSince(tree: string, ran: string = AFTER, lines: TotalLines 
     entered: { applyDiscount: ['test/total.test.ts'], round: ['test/total.test.ts'] },
     index: {
       tests: [DISCOUNTS, ROUNDS],
-      modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', ...AFTER_LINES.applyDiscount, [0]), block('round', ...AFTER_LINES.round, [1])] }],
+      modules: [{ file: 'src/total.ts', blocks }],
     },
   });
+  if (kept) await keepText(root, ran);
   await writeFile(join(root, 'src/total.ts'), tree);
   if (beside !== undefined) await roundedBy(root, base, beside, tree);
   await updateSourceIndex(root);
@@ -218,6 +223,25 @@ describe('a review of a change its record was cut before', () => {
       expect(regions(answer)).toEqual([['applyDiscount', 1, 3, 'modified', 1]]);
       expect(answer.unplaced).toBeUndefined();
     }
+  });
+
+  it('leaves unsaid a function the base had deleted, though another of its name still stands', async () => {
+    const rounding = (name: string, step: number) => `export const ${name} = { round(price: number) { return price + ${step}; } };\n`;
+    const base = `export function cap(price: number): number {\n  return price;\n}\n${rounding('b', 2)}`;
+    const { answer } = await editedSince(base.replace('return price;', 'return price + 1;'), `${rounding('a', 1)}${base}`, { applyDiscount: [2, 4], round: [5, 5] }, undefined, base,
+      { blocks: [block('round', 1, 1, [0]), block('cap', 2, 4, [0]), block('round', 5, 5, [1])], kept: true });
+
+    expect(regions(answer)).toEqual([['cap', 1, 3, 'modified', 1]]);
+    expect(formatReview(answer, 'text')).not.toContain('can no longer be found');
+  });
+
+  it('names no function between two edits when git joins their hunks', async () => {
+    const base = `${AFTER}export const CAP = 3;\n`;
+    const { root, answer } = await editedSince(base.replace('0.8', '0.7').replace('CAP = 3', 'CAP = 4'), AFTER, AFTER_LINES, undefined, base);
+    git(root, ['config', 'diff.interHunkContext', '10']);
+    const joined = await review(parseReviewArgs(readFlags(['--since', answer.from, '--suite', 'unit', '--root', root], 'review', flagsFor('review'), synopsisFor('review'))));
+
+    expect(regions(joined)).toEqual([['applyDiscount', 1, 3, 'modified', 1]]);
   });
 
   it('says nothing more when it names every function the change edited', async () => {
