@@ -57,15 +57,28 @@ name in CI.
 
 ## Every suite, or one
 
-Unit, integration and browser tests are each a suite when your repository
-[declares them in `variance.config.json`](execution-record.md#one-record-for-each-suite),
-and each suite keeps its own record. The names you gave them there are the ones
-`--suite` takes.
+To tell your unit, integration and browser tests apart, name each as a suite in
+the `variance.config.json` at the repository root:
+
+```json
+{
+  "suites": {
+    "unit": { "kind": "unit" },
+    "api": { "kind": "integration" },
+    "browser": { "kind": "e2e" }
+  }
+}
+```
+
+Give each runner's integration [the name of its
+suite](execution-record.md#one-record-for-each-suite), and each suite keeps its
+own record. A repository that declares no suites keeps one record, and the page
+reports that one.
 
 | Command | The page holds |
 | --- | --- |
 | `variance view` | the figures of every recorded suite together: code that only your browser tests entered counts as entered |
-| `variance view --suite <name>` | the whole record of one suite: its test files, cases, source files and regions, one by one |
+| `variance view --suite <name>` | the whole record of one suite, such as `browser`: its test files, cases, source files and regions, one by one |
 
 Take the first to see what your tests leave unentered, and the second to find
 the test behind a figure. With one suite recorded, both give the same page.
