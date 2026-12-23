@@ -1,4 +1,4 @@
-// compass: variance-authority.acquisition.suite-observation
+// compass: variance-authority.reach.crossings
 import type { WordColumn, ByteColumn } from './columns.js';
 import { LAYOUT } from './record-layout.js';
 import { stringTable } from './native-modules.js';

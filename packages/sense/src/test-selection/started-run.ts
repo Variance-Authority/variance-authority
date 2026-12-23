@@ -1,4 +1,4 @@
-// compass: variance-authority.acquisition.suite-observation
+// compass: variance-authority.reach.crossings
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { physical } from '../physical.js';
 import { repositoryFrame } from './attempts-record.js';

@@ -1,4 +1,4 @@
-// compass: variance-authority.acquisition.suite-observation
+// compass: variance-authority.reach.crossings
 /**
  * The Node programs one test file starts, seen from the process it runs in.
  *
