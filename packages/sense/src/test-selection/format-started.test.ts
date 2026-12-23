@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { TestCoverage } from './coverage.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { layCoverage } from './format-layer.js';
-import { BASE, DURATION, FORMAT, LANE, PHASES, START, STARTED, STARTED_SECTIONS, UNTIMED_FORMAT, UNWATCHED_FORMAT, sections, type Header, type Stored } from './format-layout.js';
+import { DURATION, FORMAT, LANE, PHASES, START, STARTED, STARTED_SECTIONS, UNTIMED_FORMAT, UNWATCHED_FORMAT, sections, type Header, type Stored } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
+import { LAYOUT } from './record-layout.js';
 import type { StartedPrograms } from './started-programs.js';
 
 const CLI: StartedPrograms = [{ caller: 'test/run.ts', program: 'dist/cli.js' }];
@@ -66,7 +67,7 @@ describe('which programs a test file started', () => {
     const base = Buffer.from('none');
     const untimed = (extra: Readonly<Record<string, Stored>>): Buffer => unwatched(bytes, UNTIMED_FORMAT, [DURATION, PHASES, START, LANE], extra);
 
-    expect(started(untimed({ [BASE]: { plain: base, rows: base.length, width: 1 } }))).toEqual(['unwatchable']);
+    expect(started(untimed({ [LAYOUT.coverage.jvm]: { plain: base, rows: base.length, width: 1 } }))).toEqual(['unwatchable']);
     expect(started(untimed({}))).toEqual([undefined]);
   });
 
