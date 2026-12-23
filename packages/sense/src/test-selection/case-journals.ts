@@ -49,13 +49,13 @@ export function writeJournals(
 }
 
 /**
- * Open a recorded run for a suite: the record file it lands in, the run its
+ * Open a recorded run for a suite of another language: the record file it lands in, the run its
  * journals are written under, and the fold that reads them once they are.
  * `unreached` is what the fold says when no file of the checkout was entered.
  */
 export function openRun(root: string, run: { cwd: string; suite?: string | undefined; coverageFile?: string | undefined }, unreached: string) {
   const coverageFile = recordFileFor(root, run.cwd, { suite: run.suite, coverageFile: run.coverageFile });
   const selection = newRun(coverageFile, root, 'presence');
-  const fold = foldRun(selection, { coverageFile, shims: [], derive: true, unreached });
+  const fold = foldRun(selection, { coverageFile, shims: [], derive: true, unreached, startedPrograms: 'unwatchable' });
   return { selection, fold, coverageFile };
 }

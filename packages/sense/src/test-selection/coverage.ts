@@ -7,6 +7,7 @@
 
 import type { BlockKind } from '../instrument/index.js';
 import type { FilePhases } from './reported-time.js';
+import type { StartedPrograms } from './started-programs.js';
 
 /**
  * The lines of the source a region was written on, inclusive — or neither.
@@ -110,6 +111,11 @@ export interface CoverageTest {
    * the attempt `start` names. Absent when the runner gave none.
    */
   readonly lane?: number;
+  /**
+   * The Node programs the file's run started, whose own loads this record does
+   * not hold. Absent when nobody watched, which is not the same as none.
+   */
+  readonly startedPrograms?: StartedPrograms;
 }
 
 /**

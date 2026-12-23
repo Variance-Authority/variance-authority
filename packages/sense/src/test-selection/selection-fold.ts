@@ -69,6 +69,8 @@ export interface FoldDestination {
   readonly derive?: boolean;
   /** What a run that placed no module should check first, when the seam knows better than the default. */
   readonly unreached?: string;
+  /** Said by a seam whose tests run in no Node process, where no watch can see what they start. */
+  readonly startedPrograms?: 'unwatchable';
 }
 
 /**
@@ -149,14 +151,15 @@ export function foldRun(
     // by path.
     const perFile = oneRowPerFile(files, root).map((file) => ({ file, governing: governingPreconditions(run, file.configs) }));
     const texts = runTexts(perFile.map(({ file, governing }) => ({ test: file.filepath, governing })), run.startedAt);
-    const tests = perFile.map(({ file, governing }) => coverageTest(
+    const { startedPrograms } = destination;
+    const tests = perFile.map(({ file, governing }) => ({ ...coverageTest(
       texts.moved(file.filepath, governing) ? { ...file, complete: false } : file,
       root,
       governing,
       texts.digests,
       crossings,
       numbered,
-    ));
+    ), ...(startedPrograms === undefined ? {} : { startedPrograms }) }));
     const commit = await commitOf(root);
     const current: RunCoverage = {
       version: 3,

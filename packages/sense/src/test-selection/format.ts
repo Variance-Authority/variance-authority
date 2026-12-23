@@ -18,6 +18,7 @@ import type { NativeRunCrossed } from '../native-run-crossings.js';
 import type { Machine } from './machine.js';
 import { openTestCoverage } from './format-view.js';
 import { stringTable } from './native-modules.js';
+import { startedAt, startedRows } from './started-programs.js';
 import { NO_LINE, writtenLines } from './written-lines.js';
 
 /**
@@ -131,6 +132,7 @@ export function coverageRows(coverage: RunCoverage): NativeCoverageRows {
     testPhases: phaseWords(tests.map((test) => test.phases)),
     testStart: Uint32Array.from(tests.flatMap((test) => startWords(test.start))),
     testLane: Uint32Array.from(tests, (test) => laneWord(test.lane)),
+    ...startedRows(tests),
     testPreconditions,
     preconditionName,
     preconditionDigest,
@@ -242,6 +244,7 @@ export function decodeTestCoverage(bytes: Uint8Array): TestCoverage {
   const testPhases = view.testPhases?.all();
   const testStart = view.testStart?.all();
   const testLane = view.testLane?.all();
+  const testStarted = view.testStarted;
   const preconditionName = view.preconditionName.all();
   const preconditionDigest = view.preconditionDigest.all();
   const tests: CoverageTest[] = [];
@@ -255,6 +258,7 @@ export function decodeTestCoverage(bytes: Uint8Array): TestCoverage {
       ...phasesAt(testPhases, test),
       ...startAt(testStart, test),
       ...laneAt(testLane, test),
+      ...startedAt(testStarted, string, test),
     });
   }
   const modulePath = view.modulePath.all();

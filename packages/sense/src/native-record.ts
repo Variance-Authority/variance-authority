@@ -48,6 +48,12 @@ export interface NativeCoverageRows {
   readonly testPhases: Uint32Array;
   readonly testStart: Uint32Array;
   readonly testLane: Uint32Array;
+  readonly testWatch: Uint8Array;
+  readonly testStarted: Uint32Array;
+  /** What `startedCaller` and `startedProgram` index, each path once. */
+  readonly startedStrings: string[];
+  readonly startedCaller: Uint32Array;
+  readonly startedProgram: Uint32Array;
   readonly testPreconditions: Uint32Array;
   readonly preconditionName: string[];
   readonly preconditionDigest: string[];

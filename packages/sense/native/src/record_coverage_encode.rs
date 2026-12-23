@@ -23,6 +23,7 @@ use crate::record_coverage::{Phases, Start, PHASES, START};
 use crate::record_coverage_columns::{Columns, Region};
 use crate::record_coverage_crossers::{self, Crossers, RunCrossed};
 use crate::record_coverage_dictionary::{Dictionary, Spelled};
+use crate::record_coverage_started::StartedColumns;
 use crate::record_layout::LAYOUT;
 
 /// One run's coverage as columns. Words are already the record's: a duration
@@ -41,6 +42,16 @@ pub struct CoverageRows {
     pub test_start: Uint32Array,
     /// One word per test.
     pub test_lane: Uint32Array,
+    /// One byte per test, its place in `watches`.
+    pub test_watch: Uint8Array,
+    /// Per test, where its starts begin; one more entry than tests.
+    pub test_started: Uint32Array,
+    /// The modules that started a program and the programs started, each once.
+    pub started_strings: Vec<String>,
+    /// Per start, the module that called, as an index into `started_strings`.
+    pub started_caller: Uint32Array,
+    /// Per start, the program, as such an index, or `noProgram`.
+    pub started_program: Uint32Array,
     /// Per test, where its preconditions start; one more entry than tests.
     pub test_preconditions: Uint32Array,
     pub precondition_name: Vec<String>,
@@ -131,6 +142,16 @@ fn columns(rows: &CoverageRows) -> Result<Vec<Column>, String> {
     }
     let paths: Vec<u32> = rows.test_path.iter().map(|path| dictionary.id(path)).collect();
 
+    let started_ids: Vec<u32> = rows.started_strings.iter().map(|value| dictionary.id(value)).collect();
+    let started = StartedColumns::checked(
+        rows.test_watch.to_vec(),
+        rows.test_started.to_vec(),
+        rows.started_caller.to_vec(),
+        rows.started_program.to_vec(),
+        tests,
+        started_ids.len(),
+    )?;
+
     let crossers = Crossers::of(rows)?;
 
     struct Module {
@@ -199,7 +220,7 @@ fn columns(rows: &CoverageRows) -> Result<Vec<Column>, String> {
         let mut start: Start = [0; START];
         start.copy_from_slice(&rows.test_start[test * START..(test + 1) * START]);
         let preconditions = inputs[test].iter().map(|(name, digest)| (ranked(*name), ranked(*digest)));
-        out.test(ranked(paths[test]), rows.test_complete[test], rows.test_duration[test], phases, start, rows.test_lane[test], preconditions);
+        out.test(ranked(paths[test]), rows.test_complete[test], rows.test_duration[test], phases, start, rows.test_lane[test], started.of(test).ranked(|at| ranked(started_ids[at as usize])), preconditions);
     }
     for module in written {
         let blob = if module.blob == LAYOUT.coverage.no_blob { module.blob } else { ranked(module.blob) };
