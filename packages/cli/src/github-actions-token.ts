@@ -1,4 +1,3 @@
-import type { ShareMiss } from '@variance-authority/core/share';
 import { OperatorError } from './exit.js';
 
 /**
@@ -16,18 +15,24 @@ import { OperatorError } from './exit.js';
 const EXPIRY_MARGIN_MS = 60_000;
 
 /**
- * No token, and which way it was missed. `unconfigured` is the job's own
- * permissions, so every job of the workflow reads it alike; the others are one
- * request's outcome, named as the share names its own, and the next job may be
- * given a token.
+ * What asking for a token met. `no-permission` is the job's own, so every job of
+ * the workflow meets it alike; the others are one request's, and the next job may
+ * be given a token.
  */
-export class TokenMiss extends OperatorError {
-  readonly miss: 'unconfigured' | Exclude<ShareMiss['kind'], 'absent' | 'newer'>;
+export type TokenOutcome =
+  | { readonly kind: 'no-permission' }
+  | { readonly kind: 'unreadable' }
+  | { readonly kind: 'answered'; readonly response: Response }
+  | { readonly kind: 'failed'; readonly error: unknown };
 
-  constructor(miss: TokenMiss['miss'], said: string, options?: ErrorOptions) {
+/** No token, and what was met instead; what that means is the caller's to say. */
+export class TokenMiss extends OperatorError {
+  readonly met: TokenOutcome;
+
+  constructor(met: TokenOutcome, said: string, options?: ErrorOptions) {
     super(said, options);
     this.name = 'TokenMiss';
-    this.miss = miss;
+    this.met = met;
   }
 }
 
@@ -41,53 +46,46 @@ export function githubActionsToken(
   audience: string,
   field: string,
   options: GithubActionsTokenOptions = {},
-): () => Promise<string> {
+): (signal?: AbortSignal) => Promise<string> {
   const { env = process.env, fetch = globalThis.fetch, now = Date.now } = options;
   let held: { readonly value: string; readonly until: number } | undefined;
 
-  return async () => {
+  return async (signal) => {
     if (held !== undefined && now() < held.until - EXPIRY_MARGIN_MS) return held.value;
 
     const address = env['ACTIONS_ID_TOKEN_REQUEST_URL'];
     const bearer = env['ACTIONS_ID_TOKEN_REQUEST_TOKEN'];
     if (address === undefined || bearer === undefined) {
       throw new TokenMiss(
-        'unconfigured',
+        { kind: 'no-permission' },
         `\`${field}\` is a GitHub Actions credential and this job has none to ask for. ` +
           "Add `id-token: write` to the workflow's `permissions`",
       );
     }
 
-    // Loaded here because every command reads the config rules, and those import this file.
-    const { SHARE_TIMEOUT_MS, statusMiss, thrownMiss } = await import('@variance-authority/core/share');
     const url = new URL(address);
     url.searchParams.set('audience', audience);
-    const asked = `\`${field}\`: asking the runner for a token`;
     let response: Response;
-    let body: string;
+    let body: string | undefined;
     try {
-      response = await fetch(url, { headers: { authorization: `Bearer ${bearer}` }, signal: AbortSignal.timeout(SHARE_TIMEOUT_MS) });
-      if (!response.ok) throw missed(asked, await statusMiss(asked, response));
-      body = await response.text();
+      response = await fetch(url, { headers: { authorization: `Bearer ${bearer}` }, ...(signal !== undefined ? { signal } : {}) });
+      if (response.ok) body = await response.text();
     } catch (error) {
-      if (error instanceof TokenMiss) throw error;
-      throw missed(asked, thrownMiss(asked, error, SHARE_TIMEOUT_MS), { cause: error });
+      const why = error instanceof Error ? error.message : String(error);
+      throw new TokenMiss({ kind: 'failed', error }, `\`${field}\`: asking the runner for a token: ${why}`, { cause: error });
+    }
+    if (body === undefined) {
+      throw new TokenMiss({ kind: 'answered', response }, `\`${field}\`: the runner answered ${response.status} when asked for a token`);
     }
 
     try {
       const { value } = JSON.parse(body) as { readonly value: string };
       held = { value, until: expiryOf(value) };
     } catch (error) {
-      throw new TokenMiss('unreadable', `\`${field}\`: the runner answered with no token that reads`, { cause: error });
+      throw new TokenMiss({ kind: 'unreadable' }, `\`${field}\`: the runner answered with no token that reads`, { cause: error });
     }
     return held.value;
   };
-}
-
-/** The share's miss as the token's. A 404 is no empty share here: the runner has no token at that address, which is a refusal. */
-function missed(asked: string, miss: ShareMiss, options?: ErrorOptions): TokenMiss {
-  if (miss.kind === 'absent' || miss.kind === 'newer') return new TokenMiss('refused', `${asked}: HTTP 404`, options);
-  return new TokenMiss(miss.kind, miss.detail, options);
 }
 
 function expiryOf(token: string): number {

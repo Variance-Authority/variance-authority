@@ -20,6 +20,9 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   httpLineCell,
+  SHARE_TIMEOUT_MS,
+  statusMiss,
+  thrownMiss,
   type Descends,
   type LineCell,
   type ShareLine,
@@ -245,9 +248,9 @@ export async function lineCellOf(
   if (share.kind === 'http') {
     let token: string | undefined;
     try {
-      token = await share.token?.();
+      token = await share.token?.(AbortSignal.timeout(SHARE_TIMEOUT_MS));
     } catch (error) {
-      if (error instanceof TokenMiss) return { kind: error.miss, detail: error.message };
+      if (error instanceof TokenMiss) return tokenMiss(error);
       if (error instanceof ConfigError) return { kind: 'unconfigured', detail: error.message };
       throw error;
     }
@@ -264,6 +267,20 @@ export async function lineCellOf(
     ...(share.namespace !== undefined ? { namespace: share.namespace } : {}),
     ...(options.reuseMs !== undefined ? { reuseMs: options.reuseMs } : {}),
   });
+}
+
+/**
+ * A token the runner did not give, as the share's miss, by the rules a store's
+ * own answers are read with. A 404 is no empty share here: the runner has no
+ * token at that address, which is a refusal.
+ */
+async function tokenMiss({ met, message }: TokenMiss): Promise<ShareMiss | Unconfigured> {
+  const asked = '`share.token`: asking the runner for a token';
+  if (met.kind === 'no-permission') return { kind: 'unconfigured', detail: message };
+  if (met.kind === 'unreadable') return { kind: 'unreadable', detail: message };
+  if (met.kind === 'failed') return thrownMiss(asked, met.error, SHARE_TIMEOUT_MS);
+  const miss = await statusMiss(asked, met.response);
+  return miss.kind === 'absent' ? { kind: 'refused', detail: `${asked}: HTTP 404` } : miss;
 }
 
 /**
