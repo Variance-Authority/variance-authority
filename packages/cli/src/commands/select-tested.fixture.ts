@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { indexOutput } from './index-command.js';
@@ -65,6 +66,25 @@ export interface Queued {
   readonly tested: string;
   readonly fork: string;
 }
+
+const RATED_OTHER = "import { rate } from './rate';\nexport function other(price: number): number {\n  return price + rate;\n}\n";
+
+/** The file `revertedQueue` collects and its record holds no row for. */
+export const UNRECORDED_TEST = 'test/unrecorded.test.ts';
+
+/**
+ * A queue whose tested tree and merged tree agree on what `other` reads, while the mainline
+ * between them landed another rate and took it back: only `total` is answered by the pull
+ * request's run. `unrecorded` is `UNRECORDED_TEST`, and any source only it reads.
+ */
+export const revertedQueue = (unrecorded: Files): Queue => ({
+  start: { 'src/rate.ts': 'export const rate = 1;\n', 'src/other.ts': RATED_OTHER, ...unrecorded },
+  entered: { 'src/rate.ts': 'test/other.test.ts' },
+  reverted: { 'src/rate.ts': 'export const rate = 2;\n' },
+  base: { 'src/total.ts': TOTAL.replace('0.9', '0.8') },
+  prs: [{ 'src/other.ts': RATED_OTHER.replace('price + rate', 'price + rate + 1') }],
+  recordAt: 'fork',
+});
 
 /** The scratch directory of the running test, made before and removed after each. */
 export function scratch(): () => string {
@@ -170,7 +190,7 @@ async function recorded(home: string, ci: string, entered: Readonly<Record<strin
   }
   await writeTestCoverage(testCoverageFile(ci, { suite: 'unit' }), {
     version: 3,
-    instrumentation: 'fixture',
+    instrumentation: INSTRUMENTATION_ID,
     commit,
     tests: [
       { file: 'test/other.test.ts', complete: true, preconditions: [], duration: 60_000 },
