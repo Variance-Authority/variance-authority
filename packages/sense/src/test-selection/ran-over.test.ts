@@ -67,7 +67,7 @@ function recording(source: string, test: string, commit: string, complete = true
     version: 3,
     instrumentation: 'fixture-instrumentation',
     commit,
-    tests: [{ file: TEST, complete, preconditions: [{ name: TEST, digest: digestString(test) }] }],
+    tests: [{ file: TEST, complete, startedPrograms: [], preconditions: [{ name: TEST, digest: digestString(test) }] }],
     modules: [
       {
         file: SOURCE,
@@ -122,6 +122,7 @@ async function recordSetupOver(at: Checkout, setup: string): Promise<string> {
   const ran = (file: string, text: string) => ({
     file,
     complete: true,
+    startedPrograms: [],
     preconditions: [{ name: file, digest: digestString(COMMITTED_TEST) }, { name: SETUP, digest: digestString(text) }],
   });
   const run: TestCoverage = { ...recording(COMMITTED_SOURCE, COMMITTED_TEST, at.commit), tests: [ran(TEST, setup), ran(OTHER, COMMITTED_SETUP)] };

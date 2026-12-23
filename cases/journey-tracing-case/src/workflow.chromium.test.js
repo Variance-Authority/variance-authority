@@ -302,10 +302,17 @@ live('a journey that crosses into a service', () => {
       expect(run.output.includes(`${spec}.spec.mjs is recorded as incomplete and runs next time: `), run.output).toBe(runs);
 
       const euros = diffAt(at('src/pricing.mjs'), await lineOf("'1200 EUR'"));
-      const { entered, incomplete } = await narrowByExecution(join(work, 'coverage.bin'), euros);
-      expect({ entered, incomplete }).toEqual({
+      const { entered, incomplete, unfollowed } = await narrowByExecution(join(work, 'coverage.bin'), euros);
+      const other = at(`src/without-cookies/${spec}.spec.mjs`);
+      // One worker ran both specs, so both answer for the process `replica` starts. Its own row is
+      // incomplete without that, and `unfollowed` names only the spec whose row is whole.
+      const shared = spec === 'replica' ? [at('src/spec/euros.spec.mjs')] : [];
+      expect({ entered, incomplete, unfollowed }).toEqual({
         entered: [at('src/spec/euros.spec.mjs')],
-        incomplete: runs ? [at(`src/without-cookies/${spec}.spec.mjs`)] : [],
+        incomplete: runs ? [...shared, other] : [],
+        unfollowed: spec === 'replica'
+          ? shared.map((test) => ({ test, started: [{ caller: other, program: at('src/server.mjs'), why: 'unread' }] }))
+          : undefined,
       });
     });
   }, 120_000);

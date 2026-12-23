@@ -55,6 +55,7 @@ function widget(
     tests: [...new Set(entered.flat())].sort().map((file) => ({
       file,
       complete: true,
+      startedPrograms: [],
       preconditions: [{ name: file, digest: 'source:test' }],
     })),
     modules: [{
@@ -117,6 +118,7 @@ describe('carrying crossings onto repeated addresses', () => {
         tests: [{
           file: 'test/gamma.test.ts',
           complete: true,
+          startedPrograms: [],
           preconditions: [{ name: 'test/gamma.test.ts', digest: 'source:test' }],
         }],
         modules: [],
@@ -206,6 +208,7 @@ function suite(module: CoverageModule): TestCoverage {
     tests: [CART, OTHER].map((file) => ({
       file,
       complete: true,
+      startedPrograms: [],
       preconditions: [{ name: file, digest: `source:${file}` }],
     })),
     modules: [module],
@@ -286,7 +289,7 @@ describe('re-cutting over text a region was written into', () => {
         version: 3,
         instrumentation: INSTRUMENTATION_ID,
         commit: LOCAL,
-        tests: [{ file: OTHER, complete: true, preconditions: [{ name: OTHER, digest: `source:${OTHER}` }] }],
+        tests: [{ file: OTHER, complete: true, startedPrograms: [], preconditions: [{ name: OTHER, digest: `source:${OTHER}` }] }],
         modules: [],
       },
       new Map([[RULES, V2]]),
@@ -342,14 +345,14 @@ describe('re-cutting over an edited body', () => {
       version: 3,
       instrumentation: INSTRUMENTATION_ID,
       commit: BASELINE,
-      tests: [CART, OTHER].map((file) => ({ file, complete: true, preconditions: [] })),
+      tests: [CART, OTHER].map((file) => ({ file, complete: true, startedPrograms: [], preconditions: [] })),
       modules: [pricing(PRICED, { price: CART, label: OTHER })],
     };
     const laid = laidCoverage(previous, {
       version: 3,
       instrumentation: INSTRUMENTATION_ID,
       commit: LOCAL,
-      tests: [{ file: 'test/third.test.ts', complete: true, preconditions: [] }],
+      tests: [{ file: 'test/third.test.ts', complete: true, startedPrograms: [], preconditions: [] }],
       modules: [],
     }, new Map([[PRICING, PRICED.replace('return order.total;', 'return order.total * 2;')]]));
 
@@ -364,13 +367,13 @@ describe('re-cutting over an edited body', () => {
       version: 3,
       instrumentation: INSTRUMENTATION_ID,
       commit: BASELINE,
-      tests: [CART, OTHER].map((file) => ({ file, complete: true, preconditions: [] })),
+      tests: [CART, OTHER].map((file) => ({ file, complete: true, startedPrograms: [], preconditions: [] })),
       modules: [pricing(PRICED, { price: CART, label: OTHER })],
     }, {
       version: 3,
       instrumentation: INSTRUMENTATION_ID,
       commit: LOCAL,
-      tests: [{ file: 'test/third.test.ts', complete: true, preconditions: [] }],
+      tests: [{ file: 'test/third.test.ts', complete: true, startedPrograms: [], preconditions: [] }],
       modules: [],
     }, new Map([[PRICING, edited]]), new Map([[editKey(PRICING, digestString(PRICED), digestString(edited)), 'none']]));
 
@@ -385,13 +388,13 @@ describe('re-cutting over an edited body', () => {
       version: 3,
       instrumentation: INSTRUMENTATION_ID,
       commit: BASELINE,
-      tests: [CART, OTHER].map((file) => ({ file, complete: true, preconditions: [] })),
+      tests: [CART, OTHER].map((file) => ({ file, complete: true, startedPrograms: [], preconditions: [] })),
       modules: [{ ...priced, blocks: priced.blocks.map((row) => (row.kind === 'module' ? { ...row, testFiles: [CART] } : row)) }],
     }, {
       version: 3,
       instrumentation: INSTRUMENTATION_ID,
       commit: LOCAL,
-      tests: [{ file: 'test/third.test.ts', complete: true, preconditions: [] }],
+      tests: [{ file: 'test/third.test.ts', complete: true, startedPrograms: [], preconditions: [] }],
       modules: [],
     }, new Map([[PRICING, PRICED.slice(0, PRICED.indexOf('export function label'))]]));
 

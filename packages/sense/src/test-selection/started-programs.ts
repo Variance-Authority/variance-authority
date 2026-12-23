@@ -26,7 +26,7 @@ export interface StartedProgram {
 }
 
 /**
- * Every start seen, none for an empty list, or `unwatchable` where the runner's
+ * Every start whose loads the row does not hold, none for an empty list, or `unwatchable` where the runner's
  * process cannot be watched. A test nobody watched carries no such value at all.
  * Of an incomplete test the list is what was seen so far: only a complete one started nothing.
  * Where one process ran several files, as Playwright's worker does, each has all it started.

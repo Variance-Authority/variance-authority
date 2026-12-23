@@ -1,3 +1,4 @@
+/// <depends path="../scripts/agent-bundle.mjs" />
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,21 +17,13 @@ import { INSTABILITY_PROBES, declaredFor } from './pixel/instability.js';
 import { BASELINE_VARIANT, PROBE_PREFIX, type RenderResult } from './pixel/protocol.js';
 
 /**
- * The pixel arm's findings, held in place.
+ * The four conclusions of the pixel arm the rest of the project reasons from,
+ * held in place. `scripts/pixel-arm.mjs` produces the full report.
  *
- * `scripts/pixel-arm.mjs` produces the full report; this file asserts the four
- * conclusions that the rest of the project reasons from, so that a change to the
- * stories, the tokens, or the collector cannot quietly invalidate them while the
- * journal still claims otherwise.
- *
- * Nothing here asserts an exact pixel count. Counts are machine-, font-, and
- * Chromium-version-specific, and a suite that pinned them would be red on every
- * other laptop for reasons that say nothing about the product. The assertions are
- * the *directions*: zero versus non-zero, one set equal to another.
- *
- * Skipped rather than failed when Chromium is not downloaded. A machine with no
- * browser has not disproved anything, and a red suite that means "run
- * `npx playwright install chromium`" trains people to ignore red suites.
+ * No exact pixel count is asserted: counts depend on the machine, its fonts and
+ * the Chromium version. The assertions are directions, zero versus non-zero and
+ * one set equal to another. Skipped where Chromium is not downloaded, because a
+ * machine with no browser has not disproved anything.
  */
 
 const BROWSER_AVAILABLE = ((): boolean => {

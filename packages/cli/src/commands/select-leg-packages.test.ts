@@ -111,7 +111,7 @@ function snapshot(commit: string): TestCoverage {
     version: 3,
     instrumentation: 'fixture',
     commit,
-    tests: [VIA_PACKAGE, VIA_PATH].map((file) => ({ file, complete: true, preconditions: [] })),
+    tests: [VIA_PACKAGE, VIA_PATH].map((file) => ({ file, complete: true, startedPrograms: [], preconditions: [] })),
     modules: [
       moduleOf('packages/lib/src/index.ts', INDEX, 1, [VIA_PACKAGE]),
       moduleOf('packages/lib/src/widget.ts', WIDGET, 3, [VIA_PACKAGE, VIA_PATH], 'widget'),

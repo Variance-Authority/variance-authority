@@ -36,6 +36,7 @@ import {
 } from './finished-files.js';
 import { noteABusyIndex, withIndexLock } from './index-lock.js';
 import { removeSeamModules, takeStoryRunField, type SelectionRun } from './selection-run.js';
+import type { StartedPrograms } from './started-programs.js';
 import { removeRunDirectory, startedByPath, withStarted } from './started-run.js';
 import { governingPreconditions } from './governing-config.js';
 import { markCheckout } from './cache-layers.js';
@@ -98,9 +99,17 @@ export function foldRun(
     const landing = landedTree(root);
     landing.catch(() => {});
     const written = await readWritten(runDirectory);
-    // Asked for here because `cleared` removes what it reads. Files that ran in
-    // a page, a Playwright worker or a JVM get no answer: nothing watched them.
-    const started = await startedByPath(runDirectory, root, finished.map((file) => file.filepath));
+    // Asked for here because `cleared` removes what it reads. What a page has its
+    // runner's server start is out of sight, so a page's file cannot be watched,
+    // unless a worker ran it too: then the workers' answer stands, but none
+    // started there does not say none was started for the page.
+    const inProcess = finished.filter((file) => file.journal === undefined).map((file) => file.filepath);
+    const started = new Map<string, StartedPrograms>(await startedByPath(runDirectory, root, inProcess));
+    const processed = new Set(inProcess.map((file) => projectPath(root, file)));
+    for (const file of finished) {
+      const path = projectPath(root, file.filepath);
+      if (file.journal !== undefined && (!processed.has(path) || started.get(path)?.length === 0)) started.set(path, 'unwatchable');
+    }
     // Each remaining scratch tree stays until its last reader is done. The
     // journals and finished files are in memory, and the case fold reads its
     // own tree. The fold resolves after they are gone.

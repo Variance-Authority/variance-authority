@@ -1,3 +1,4 @@
+/// <depends path="../../../../cli/src/bin.ts" />
 /**
  * A repository a history of edits, runs and selections is played through, and
  * the record those runs leave, read back from disk at every step.
@@ -188,7 +189,7 @@ export interface RunOptions {
   readonly ms?: number;
   /** What the runner timed the one case of each file at. */
   readonly caseMs?: number;
-  /** What each test file was seen to start; a run given none watched nothing. */
+  /** What each test file was seen to start; a run given none says no file started any, and a file left out of one was not watched. */
   readonly started?: Readonly<Record<string, StartedPrograms>>;
   /** The run took only some of the cases of each file, each to its end, as one under a name filter does. */
   readonly partial?: true;
@@ -236,7 +237,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     commit: head,
     tests: files.map((file) => ({
       file, complete, preconditions: [file, ...tests.filter((test) => fileOf(test) === file).flatMap(setupOf)].map((name) => ({ name, digest: `source:${name}` })), ...(options.ms === undefined ? {} : { duration: options.ms }),
-      ...(options.started?.[file] === undefined ? {} : { startedPrograms: options.started[file] }),
+      ...(options.started !== undefined && options.started[file] === undefined ? {} : { startedPrograms: options.started?.[file] ?? [] }),
     })),
     modules: [{
       file: SUBJECT,

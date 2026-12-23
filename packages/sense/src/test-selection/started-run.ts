@@ -4,7 +4,7 @@ import { physical } from '../physical.js';
 import { repositoryFrame } from './attempts-record.js';
 import type { CoverageTest } from './coverage.js';
 import { insideRoot, projectPath, readWritten } from './instrumented-modules.js';
-import type { StartedProgram } from './started-programs.js';
+import type { StartedProgram, StartedPrograms } from './started-programs.js';
 import startedWatch from './started-watch.cjs';
 
 /**
@@ -37,7 +37,7 @@ export async function startedByPath(runDirectory: string, root: string, ran: rea
 }
 
 /** Each test with what it started. One with no entry keeps the answer it has, or none. */
-export function withStarted(tests: readonly CoverageTest[], started: ReadonlyMap<string, readonly StartedProgram[]>): CoverageTest[] {
+export function withStarted(tests: readonly CoverageTest[], started: ReadonlyMap<string, StartedPrograms>): CoverageTest[] {
   return tests.map((test) => {
     const startedPrograms = started.get(test.file);
     return startedPrograms === undefined ? test : { ...test, startedPrograms };

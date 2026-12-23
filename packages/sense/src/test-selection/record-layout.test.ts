@@ -1,3 +1,5 @@
+/// <depends path="../../../../jvm/agent/src/dev/varianceauthority/jvm/Coverage.java" />
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { BlockKind } from '../instrument/index.js';
@@ -19,6 +21,11 @@ describe('the record layout both sides read', () => {
     expect(FORMAT).toBe(LAYOUT.coverage.format);
     expect([...NAMES, DURATION, PHASES, START, LANE, ...STARTED_SECTIONS, BLOB].sort()).toEqual([...LAYOUT.coverage.sections].sort());
     expect([NO_OWNER, NO_DURATION, NO_BLOB]).toEqual([0xffff_ffff, 0xffff_ffff, 0xffff_ffff]);
+  });
+
+  it('numbers a test nobody can watch as the JVM agent writes it', () => {
+    const agent = readFileSync(new URL('../../../../jvm/agent/src/dev/varianceauthority/jvm/Coverage.java', import.meta.url), 'utf8');
+    expect(/ byte UNWATCHABLE = (\d+);/.exec(agent)?.[1]).toBe(String(LAYOUT.coverage.watches.indexOf('unwatchable')));
   });
 
   it('spares every kind under an edit that changes nothing that runs, and the top level under a body edit', () => {

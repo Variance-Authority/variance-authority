@@ -1,3 +1,4 @@
+/// <depends path="../../../../cli/src/bin.ts" />
 /**
  * The comparison of a walk's record with one it kept earlier, as the coverage
  * comparison reads it: how many regions no case runs now, how many no run

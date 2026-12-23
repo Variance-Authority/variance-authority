@@ -212,7 +212,8 @@ these.
   TypeScript already answers, or the reverse, ask which side will own the answer,
   and have the other call it in the same change. What is shared is the rule, not
   only the data it reads: two readings of one record that each turn it into the
-  same words are two implementations.
+  same words are two implementations. Before a reader works a fact out from who
+  must have written a record, ask which party knows it, and have that one write it.
 - **Four roles, and complexity goes down.** Each file plays one of them. A
   shell imports decisions and mechanisms, a mechanism imports engines, and a
   decision imports only decisions and types; nothing imports a shell. A role is

@@ -211,7 +211,7 @@ it.todo('a test that passed over an edit before its commit is judged by that tex
  */
 function run(root: string, commit: string, names: readonly string[], loads: Readonly<Record<string, string>> = {}) {
   return recordOfRun(root, commit, names.map((name) => ({
-    test: { file: `test/${name}.test.ts`, complete: true, preconditions: [] },
+    test: { file: `test/${name}.test.ts`, complete: true, startedPrograms: [], preconditions: [] },
     entered: { [loads[name] ?? 'src/shared.ts']: [`for${name[0]!.toUpperCase()}${name.slice(1)}`] },
   })));
 }

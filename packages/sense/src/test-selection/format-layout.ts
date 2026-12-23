@@ -50,7 +50,10 @@ export const UNPHASED_FORMAT = LAYOUT.coverage.unphased;
 /** The layout before the case sections, read as a record that kept no cases. */
 export const UNCASED_FORMAT = LAYOUT.coverage.uncased;
 
-/** The layout before `tests.duration`, read as one whose runner reported no durations. */
+/**
+ * The layout before `tests.duration`, read as one whose runner reported no
+ * durations. The JVM agent's holds the started sections; a JavaScript run's does not.
+ */
 export const UNTIMED_FORMAT = LAYOUT.coverage.untimed;
 
 /** The layouts a reader opens. */

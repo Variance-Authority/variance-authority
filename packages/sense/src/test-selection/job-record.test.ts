@@ -43,7 +43,7 @@ describe('landing a job', () => {
     const record = await readTestCoverage(file);
     expect(record.commit).toBe('c1');
     expect(record.modules).toEqual([]);
-    expect(record.tests).toEqual([{ file: 'site-job', complete: true, preconditions: [{ name: 'a.txt', digest: 'blob-a' }] }]);
+    expect(record.tests).toEqual([{ file: 'site-job', complete: true, preconditions: [{ name: 'a.txt', digest: 'blob-a' }], startedPrograms: [] }]);
     expect(await readCommitRuns(file)).toMatchObject({ commit: 'c1', landings: [{ files: ['site-job'] }] });
   });
 
@@ -87,6 +87,7 @@ describe('landing a job', () => {
       file: 'site-job',
       complete: true,
       preconditions: [{ name: 'a.txt', digest: 'blob-a' }, { name: 'b.txt', digest: 'blob-b' }],
+      startedPrograms: [],
     });
   });
 

@@ -1,79 +1,15 @@
 /**
- * `variance select` — the skip list, for a runner that is not this one.
+ * `variance select` — the skip list, for a runner this tool does not drive.
  *
- * Every other use of the execution journal in this tool is inside a run it also
- * drives: `variance run --since` asks which subjects the diff reached and then
- * paints the rest itself. That is one process holding both halves of the
- * answer, and it leaves the journal unreachable from exactly the place most
- * repositories keep their tests — a plain `vitest`, a `jest`, a CI shell script
- * that this tool never enters. This command is that half on its own: a diff
- * goes in, and what comes out is a list of test files the recorded journal
- * proves the diff did not reach.
+ * It emits what to skip, never what to run. The journal speaks only for the
+ * tests it recorded whole, so a run list would silently drop a test it has never
+ * seen, and a skip list keeps it. `entered` coming back empty means the diff
+ * reached nobody recorded, which is the longest honest skip list; `journey.ts`
+ * holds that apart from an instruction to run nothing.
  *
- * ## It emits what to skip, never what to run
- *
- * The journal is an incomplete record on purpose. It speaks for the tests it
- * recorded whole and for no others, so a test it has never seen — added this
- * morning, skipped last time, run on another machine — is absent from every
- * list it produces. A *run list* built from `entered` would therefore drop that
- * test silently, and the failure has a shape that hides it: the run is green,
- * faster than yesterday, and nobody counts the suite.
- *
- * A skip list cannot fail that way. Whatever the journal has never heard of is
- * not in it, so the foreign runner keeps it. `entered` coming back empty means
- * *the diff reached nobody the journal recorded*, and it produces the largest
- * honest skip list rather than the instruction to run nothing — the two
- * readings of the same empty list that
- * [`journey.ts`](./journey.ts) exists to hold apart, met here in the one place
- * where confusing them would be a suite that stopped running with no error.
- *
- * ## The four ways it declines to narrow, each said out loud
- *
- * Skipping nothing is the gate's answer (`--local` falls to importers instead,
- * `select-local.ts`), and also what a broken invocation looks like. So each is
- * a sentence on stderr rather than an empty stdout an operator interprets:
- *
- * - **No journal.** The ordinary state of a repository whose suite has never
- *   been recorded. Nothing is skipped, and the path a recording would be at is
- *   named, because that is the only way to learn the feature is there.
- * - **No diff.** Not a checkout, no such ref, a shallow clone. Refusing to
- *   narrow is the only safe reading: an empty diff and an unobtainable one look
- *   identical, and one of them means *skip everything*.
- * - **No install to compare.** The lockfile is missing at the diff's base, or
- *   this cannot read it. Any package may have moved, and a bump shows in no
- *   line a test covered, so every test that imports one would be skipped.
- * - **Nothing recorded whole.** A journal exists and holds no complete
- *   observation of any test, so no absence in it is evidence.
- *
- * Each of the four is a reading that could not be made. A reading that was
- * made and found nothing is an answer, and it is given.
- *
- * ## An unread path is named, and keeps nothing in the run
- *
- * `unread` is a changed path the journal, the declared preconditions and the
- * file graph all say nothing about. The ways a real module could land there
- * are closed where they arise rather than here: a module the recorder loaded
- * and could not instrument is declared a precondition of every test that loaded
- * it, and a module with no row is answered by the nearest measured files that
- * import it. What is left is a file the suite does not import — prose, a
- * workflow, a fixture read with `fs`, a script it spawns — and for the last two
- * a `/// <depends>` in the module that reads them is the fix, because only that
- * module knows it reads them.
- *
- * Widening on it would put the cost on the wrong commit. Every change that
- * touches a README would run the whole suite, which empties the skip list on
- * exactly the commits where it is longest, and it would still say nothing about
- * the fixture a test reads undeclared. So the paths are named on stderr and in
- * `json`'s `unread`, and the answer is the one the journal gave.
- *
- * ## Stale is already handled, and is reported anyway
- *
- * A module whose recorded text disagrees with the text at the snapshot's own
- * commit has had every one of its regions charged, so its tests are already in
- * `entered` and the skip list is already safe. It is printed because it is a
- * fact about the *recording* — a suite recorded over a dirty tree — and it is
- * fixed by recording once on a clean one rather than by anything an operator
- * could type here.
+ * Skipping nothing is also what a broken invocation looks like, so each reading
+ * that could not be made ({@link SelectGround}) is a sentence on stderr, never
+ * an empty stdout. A reading that was made and found nothing is an answer.
  */
 
 import { resolve } from 'node:path';
@@ -82,7 +18,7 @@ import { readingLines, type FileReading } from '@variance-authority/sense/change
 import type { ExecutionNarrowing, SelectionCause, TestDistance } from '@variance-authority/sense/narrowing';
 import { jsonOf } from './select-json.js';
 import { many } from './prose-counts.js';
-import { declinedNotes, ignoredNotes, recordingNotes, unreadNotes } from './select-notes.js';
+import { declinedNotes, ignoredNotes, recordingNotes, startedNotes, unreadNotes } from './select-notes.js';
 import type { LocalAnswer } from './select-local.js';
 import type { SelectInstall } from './select-beyond.js';
 import type { LeftToMainline } from './select-markdown.js';
@@ -213,6 +149,9 @@ export interface TestSelection {
   /** Recorded tests whose observation was not whole, so absence is no evidence and they run. */
   readonly incomplete?: readonly string[];
 
+  /** Of `incomplete`, the tests kept for a Node program they started that no declaration names, or that nobody watched for. */
+  readonly unfollowed?: ExecutionNarrowing['unfollowed'];
+
   /** Facts about the recording itself that survive the answer. */
   readonly notes: readonly string[];
 
@@ -336,7 +275,7 @@ export function skippableTests(input: SelectInput): TestSelection {
     };
   }
 
-  const { whole, entered, unread, declined, ignored, stale, readings, because, incomplete } = input.ground.narrowing;
+  const { whole, entered, unread, declined, ignored, stale, readings, because, incomplete, unfollowed } = input.ground.narrowing;
   const { mainline } = input.ground;
   const notes = [
     ...base.notes,
@@ -344,6 +283,7 @@ export function skippableTests(input: SelectInput): TestSelection {
     ...unreadNotes(unread),
     ...declinedNotes(declined ?? []),
     ...ignoredNotes(ignored ?? []),
+    ...startedNotes(input.ground.narrowing),
     ...recordingNotes(stale, input.commit, input.given === true),
   ];
   const measured = {
@@ -355,14 +295,22 @@ export function skippableTests(input: SelectInput): TestSelection {
     stale,
     ...(readings === undefined ? {} : { readings }),
     ...(incomplete === undefined ? {} : { incomplete }),
+    ...(unfollowed === undefined ? {} : { unfollowed }),
     recorded: { whole: whole.length, entered: entered.length },
   };
 
   if (whole.length === 0) {
     return {
       ...measured,
-      widened: 'the journal holds no whole observation of any test file',
-      because: 'nothing recorded whole, so every test file runs',
+      ...(unfollowed === undefined
+        ? {
+            widened: 'the journal holds no whole observation of any test file',
+            because: 'nothing recorded whole, so every test file runs',
+          }
+        : {
+            widened: 'every test file recorded whole may have started a Node program the record did not follow',
+            because: 'what the started programs load is unknown, so every test file runs',
+          }),
     };
   }
 

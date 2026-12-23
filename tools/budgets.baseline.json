@@ -684,9 +684,6 @@
   "packages/cli/src/commands/select.ts docblock": [
     14
   ],
-  "packages/cli/src/commands/select.ts overview": [
-    62
-  ],
   "packages/cli/src/commands/serve.ts overview": [
     31
   ],

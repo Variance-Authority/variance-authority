@@ -119,6 +119,8 @@ async function land(file: string, step: JobStep): Promise<void> {
     file: suite,
     complete: whole,
     preconditions: [...inputs].map(([name, digest]) => ({ name, digest })).sort((one, other) => codeUnitOrder(one.name, other.name)),
+    // The trace follows every process the command starts, so none went unread.
+    startedPrograms: [],
   };
   // Whose probes a row entered, and a job's entered none: naming this build's
   // keeps a reader from calling the record another instrumentation's.

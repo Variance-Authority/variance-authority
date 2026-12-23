@@ -87,6 +87,7 @@ describe('recording a job', () => {
       file: 'build',
       complete: true,
       preconditions: [{ name: 'read.txt', digest: git(root, 'rev-parse', 'HEAD:read.txt') }],
+      startedPrograms: [],
     }]);
     expect((await readJobWrites(file()))?.writes).toEqual(['dist/out.js']);
   });
@@ -118,7 +119,7 @@ describe('recording a job', () => {
     recorder('#!/bin/sh\nexit 1\n');
     expect(await job('sh', '-c', 'touch ran; exit 4')).toBe(4);
     expect(existsSync(join(root, 'ran'))).toBe(true);
-    expect((await readTestCoverage(file())).tests).toEqual([{ file: 'build', complete: false, preconditions: [] }]);
+    expect((await readTestCoverage(file())).tests).toEqual([{ file: 'build', complete: false, preconditions: [], startedPrograms: [] }]);
     expect(notes.join('')).toContain('strace could not trace it');
   });
 
@@ -185,6 +186,7 @@ describe('recording a job', () => {
       file: 'build',
       complete: true,
       preconditions: [{ name: 'read.txt', digest: git(root, 'rev-parse', 'HEAD:read.txt') }],
+      startedPrograms: [],
     }]);
     expect((await readJobWrites(file()))?.writes).toEqual(['dist/out.txt']);
   });

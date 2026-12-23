@@ -1,0 +1,27 @@
+{
+  "model": "tools/tla-test-plans/evidence/StartedPrograms.tla",
+  "replays": ["packages/cli/src/commands/started-programs.tla.integration.test.ts"],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded",
+    "INVARIANT Accounted"
+  ],
+  "checks": [
+    {
+      "name": "a skip needs every started program read",
+      "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS NoMissedFailure UnwatchableOnlyWhereItCannotBe Export"],
+      "cases": { "file": "packages/cli/src/commands/__fixtures__/started-programs.cases.json", "count": 14 }
+    },
+    { "name": "follow-nothing-say-nothing", "config": ["CONSTANT Policy = \"follow-nothing-say-nothing\""], "violates": "Grounded" },
+    { "name": "any-declaration", "config": ["CONSTANT Policy = \"any-declaration\""], "violates": "Grounded" },
+    { "name": "absent-is-empty", "config": ["CONSTANT Policy = \"absent-is-empty\""], "violates": "Grounded" },
+    { "name": "cannot-is-empty", "config": ["CONSTANT Policy = \"cannot-is-empty\""], "violates": "Grounded" },
+    { "name": "a-part-is-whole", "config": ["CONSTANT Policy = \"a-part-is-whole\""], "violates": "Grounded" },
+    { "name": "stored-discharge", "config": ["CONSTANT Policy = \"stored-discharge\""], "violates": "Grounded" },
+    { "name": "run-every-starter", "config": ["CONSTANT Policy = \"run-every-starter\""], "violates": "Accounted" },
+    { "name": "run-it-unnamed", "config": ["CONSTANT Policy = \"run-it-unnamed\""], "violates": "Accounted" },
+    { "name": "a-word-for-a-closed-program", "config": ["CONSTANT Policy = \"a-word-for-a-closed-program\""], "violates": "Grounded" }
+  ]
+}

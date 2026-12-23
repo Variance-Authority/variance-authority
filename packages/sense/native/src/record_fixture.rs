@@ -182,7 +182,8 @@ pub fn write(spec: &Spec) -> Vec<u8> {
     if spec.version == LAYOUT.coverage.format || spec.version == LAYOUT.coverage.unwatched {
         columns.push(words(&LAYOUT.coverage.lane, spec.tests.iter().map(|test| test.lane.unwrap_or(LAYOUT.coverage.no_duration)).collect()));
     }
-    if spec.version == LAYOUT.coverage.format {
+    // The JVM agent states what it cannot watch in the untimed layout.
+    if spec.version == LAYOUT.coverage.format || spec.version == LAYOUT.coverage.untimed && spec.tests.iter().any(|test| test.started != Starts::Unwatched) {
         columns.extend(started.encoded());
     }
     columns.extend([
