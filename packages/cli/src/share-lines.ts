@@ -30,7 +30,6 @@ import { countPast } from './clone-cut.js';
 import type { Config } from './config.js';
 import { ConfigError } from './config-values.js';
 import { onGitHub } from './exit.js';
-import { NoTokenPermission } from './github-actions-token.js';
 import { shareRoot } from './commands/cache-of.js';
 
 /** The environment a CI host describes the run in. `process.env` unless a caller says otherwise. */
@@ -248,7 +247,7 @@ export async function lineCellOf(
       token = await share.token?.();
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error);
-      return error instanceof ConfigError || error instanceof NoTokenPermission
+      return error instanceof ConfigError
         ? { kind: 'unconfigured', detail: said }
         : { kind: 'unreachable', detail: `no token for ${share.endpoint}: ${said}` };
     }

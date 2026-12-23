@@ -217,7 +217,7 @@ function issuedCredential(
   if (typeof audience !== 'string' || audience.trim() === '') {
     fail(`${field}.github-actions.audience`, `must name the deployment's audience, not ${quote(audience)}`, options);
   }
-  return githubActionsToken(audience, field);
+  return githubActionsToken(audience, field, (said) => new ConfigError(options.source, field, said));
 }
 
 /** The one step {@link secret} and {@link declaredSecret} disagree about when to take. */

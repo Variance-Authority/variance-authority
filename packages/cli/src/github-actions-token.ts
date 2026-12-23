@@ -20,12 +20,14 @@ export interface GithubActionsTokenOptions {
   readonly now?: () => number;
 }
 
-/** The job was never given `id-token: write`, so every job of its kind is refused alike. */
-export class NoTokenPermission extends OperatorError {}
-
+/**
+ * `refusal` makes the error for a job without the permission. The config that
+ * declared the credential passes it, so the job is refused as for an unset variable.
+ */
 export function githubActionsToken(
   audience: string,
   field: string,
+  refusal: (said: string) => Error,
   options: GithubActionsTokenOptions = {},
 ): () => Promise<string> {
   const { env = process.env, fetch = globalThis.fetch, now = Date.now } = options;
@@ -37,8 +39,8 @@ export function githubActionsToken(
     const address = env['ACTIONS_ID_TOKEN_REQUEST_URL'];
     const bearer = env['ACTIONS_ID_TOKEN_REQUEST_TOKEN'];
     if (address === undefined || bearer === undefined) {
-      throw new NoTokenPermission(
-        `\`${field}\` is a GitHub Actions credential and this job has none to ask for. ` +
+      throw refusal(
+        'is a GitHub Actions credential and this job has none to ask for. ' +
           "Add `id-token: write` to the workflow's `permissions`",
       );
     }
