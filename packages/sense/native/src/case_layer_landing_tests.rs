@@ -1,4 +1,5 @@
 use super::*;
+use crate::line_map::Hunk;
 
 fn at(kind: &str, name: &str, path: &str, start_line: u32, end_line: u32) -> Block {
     Block { kind: kind.to_owned(), name: name.to_owned(), path: path.to_owned(), start_line, end_line, source: true }
@@ -14,7 +15,7 @@ fn hunk(old_start: i64, old_count: i64, new_start: i64, new_count: i64) -> Hunk 
 }
 
 fn edit(hunks: &[Hunk], reading: Option<&str>) -> Edit {
-    Edit { hunks: hunks.to_vec(), reading: reading.map(str::to_owned) }
+    Edit { lines: hunks.iter().copied().collect(), reading: reading.map(str::to_owned) }
 }
 
 fn lands(held: &[Block], recorded: &[Block], owners: Option<&[u32]>, change: &Edit) -> Vec<i32> {
@@ -260,4 +261,16 @@ fn places_every_displaced_region_on_the_smallest_one_around_it_whatever_the_over
         }
         assert_eq!(around_each(&held, &placed), expected, "round {round}");
     }
+}
+
+#[test]
+fn a_region_runs_on_where_the_edit_left_it_whole_or_its_reading_spares_the_kind() {
+    let rewritten = edit(&[hunk(1, 0, 2, 1), hunk(6, 1, 7, 1)], None).lines;
+    assert_eq!(runs_on(&rewritten, None, "function", 2, 4), Some((3, 5)));
+    assert_eq!(runs_on(&rewritten, None, "function", 5, 7), None);
+    assert_eq!(runs_on(&rewritten, Some("load"), "module", 1, 9), None);
+    assert_eq!(runs_on(&rewritten, Some("bodies"), "module", 1, 9), Some((1, 10)));
+    assert_eq!(runs_on(&rewritten, None, "function", 0, 0), Some((0, 0)));
+    let removed = edit(&[hunk(1, 9, 0, 0)], None).lines;
+    assert_eq!(runs_on(&removed, Some("bodies"), "module", 1, 9), Some((1, 9)));
 }

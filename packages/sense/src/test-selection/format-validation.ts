@@ -103,9 +103,12 @@ export function kinds(values: Uint8Array, count: number): void {
  * wider region is around it and not its own.
  */
 export function extents(end: Uint32Array, from: number, start: (block: number) => number): void {
-  for (let row = 0; row < end.length; row += 1) {
-    if (start(from + row) > end[row]!) fail();
-  }
+  if (endsAbove(end, (row) => start(from + row))) fail();
+}
+
+/** Whether a region of these rows ends above its start. */
+export function endsAbove(end: Uint32Array, start: (row: number) => number): boolean {
+  return end.some((last, row) => start(row) > last);
 }
 
 /**

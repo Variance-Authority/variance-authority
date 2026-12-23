@@ -28,7 +28,7 @@ import { reportedDuration, reportedPhases, summedPhases, type FilePhases } from 
 import type { ExecutedModule } from './probes.js';
 import { META_KEY } from './meta-key.js';
 import type { RunnerContext, RunnerProject } from './governing-config.js';
-import { taskCases, type FinishedCase, type VitestAttempt } from './case-durations.js';
+import { isSkip, taskCases, type FinishedCase, type VitestAttempt } from './case-durations.js';
 import type { Failure } from './attempts-record.js';
 
 export interface RunnerTask {
@@ -221,7 +221,7 @@ export function carriedJournal(testFile: string, meta: object | undefined): Pick
  * {@link runnerSkipped}.
  */
 const usableOutcome = (state: string): boolean =>
-  state === 'pass' || state === 'passed' || state === 'skip' || state === 'skipped' || state === 'todo';
+  state === 'pass' || state === 'passed' || isSkip(state);
 
 /**
  * Whether a suite stopped part-way, which is how a thrown fixture reads.

@@ -32,6 +32,7 @@ use crate::case_shard::{read_held, Inventory, Shard};
 use crate::journey_format::{self, CaseExtras, EncodedModule};
 use crate::journey_journal::{Test, FINISHED};
 use crate::journey_record::{Block, NO_OWNER};
+use crate::line_map::LineMap;
 use crate::order::code_unit;
 
 use super::case_layer_before::before_run;
@@ -41,7 +42,7 @@ use super::case_layer_modules::{Laid, Layer, Over, Recorded};
 use super::case_layer_sets::{Pool, Translation, EMPTY};
 
 /// The edit of a module whose two texts are one: it moved nothing.
-static NO_EDIT: Edit = Edit { hunks: Vec::new(), reading: None };
+static NO_EDIT: Edit = Edit { lines: LineMap::UNCHANGED, reading: None };
 
 /// Which test files the index holds are still in the checkout.
 pub(crate) enum Present {

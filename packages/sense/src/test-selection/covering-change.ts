@@ -5,8 +5,9 @@
  * stopped before it.
  */
 import type { Relations } from '@variance-authority/core/relate';
-import type { LineRange } from './diff-lines.js';
-import { unheldIn } from './blocks-around.js';
+import { heldLines } from './blocks-around.js';
+import { regionLines, type LineRange } from './diff-lines.js';
+import { lineRuns } from './line-runs.js';
 import { regionAddresses } from './case-motion.js';
 import type { LeftOutLines } from './region-effects.js';
 import { ownedBlocks } from './shadowed.js';
@@ -128,14 +129,15 @@ export function coveringChange(
     const stopped = stoppedIn(index, module, options.relations);
     // `ownedBlocks` keeps every block in its place, so the module's addresses are read by position.
     const addresses = regionAddresses(module.blocks).map(([address]) => address);
-    const leftOut = (options.leftOut?.get(file) ?? []).filter(([first, last]) => ranges.some((range) => first <= range.end && range.start <= last));
+    const lines = lineRuns(ranges);
+    const leftOut = (options.leftOut?.get(file) ?? []).filter(([first, last]) => lines.meet({ start: first, end: last }));
     const touchesLeftOut = (block: Pick<CoveringRegion, 'startLine' | 'endLine'>): boolean => leftOut.some(([first, last]) =>
       (block.startLine <= first && last <= block.endLine) || (first <= block.startLine && block.endLine <= last));
     let loaders: readonly CoveringTest[] | undefined;
     const regions = ownedBlocks(index, module, options.relations)
       .map((block, at) => ({ block, address: addresses[at] }))
       .filter(({ block }) =>
-        block.source && ranges.some((range) => block.startLine <= range.end && range.start <= block.endLine),
+        block.source && lines.meet(regionLines(block)),
       )
       .map(({ block, address }): CoveringRegion => {
         const record = blockRecord(index, stopped, block);
@@ -155,11 +157,10 @@ export function coveringChange(
 }
 
 /**
- * The changed lines no recorded region holds, as ranges: each changed range less every region's lines, so a range
- * a region only partly holds keeps the rest. The record cannot say whether any case runs them. The answer is
- * {@link unheldIn}'s, the one selection skips such a line by, read over these regions.
+ * The lines of each changed range no recorded region holds, one list to a range: a range a region only partly holds
+ * keeps the rest. The record cannot say whether any case runs them.
  */
-export function unheldLines(regions: readonly Pick<CoveringRegion, 'startLine' | 'endLine'>[], ranges: readonly LineRange[]): readonly LineRange[] {
-  const rows = { start: (row: number) => regions[row]!.startLine, end: (row: number) => regions[row]!.endLine };
-  return ranges.flatMap((range) => unheldIn(rows, 0, regions.length, range));
+export function unheldLines(regions: readonly Pick<CoveringRegion, 'startLine' | 'endLine'>[], ranges: readonly LineRange[]): readonly (readonly LineRange[])[] {
+  const held = heldLines({ start: (row) => regions[row]!.startLine, end: (row) => regions[row]!.endLine }, 0, regions.length);
+  return ranges.map((range) => held.outside(range));
 }

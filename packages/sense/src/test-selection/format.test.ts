@@ -161,6 +161,18 @@ describe('the persisted coverage format', () => {
     expect(() => view.blockOwner.all()).toThrow(/not a variance-authority test coverage artifact/);
   });
 
+  it('refuses the last line of a region that ends above its start', () => {
+    const held = representativeCoverage();
+    const upended = held.modules.map((module) => ({
+      ...module,
+      blocks: module.blocks.map((block) => ({ ...block, startLine: 5, endLine: 4 })),
+    }));
+    const view = openTestCoverage(encodeTestCoverage({ ...held, modules: upended }));
+
+    expect(view.blockStart.at(0)).toBe(5);
+    expect(() => view.blockEnd.at(0)).toThrow(/not a variance-authority test coverage artifact/);
+  });
+
   it('rejects a run of a column that is not the run it was written as', () => {
     // A column large enough to be stored as runs in the first place, which the
     // representative snapshot's thousand regions are not: the relation is one

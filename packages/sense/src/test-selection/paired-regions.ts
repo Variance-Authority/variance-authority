@@ -1,10 +1,9 @@
 // compass: variance-authority.reach
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { placeThrough, type HeldLines, type Hunk } from './placed.js';
+import { editLines, type EditLines, type PlacedLines } from './edit-lines.js';
+import { firstAt } from './first-at.js';
+import type { HeldLines, Hunk } from './placed.js';
 import type { ExecutionBlock, ExecutionModule } from './reverse.js';
-
-/** Where an edit carried a range: `moved` when it touched one of its lines ({@link placeThrough}). */
-type Carried = NonNullable<ReturnType<typeof placeThrough>>;
 
 /** Rows of one kind, name and branch whose own region the edit does not say, and the regions on their lines that may be one of them. */
 interface Unplaced {
@@ -31,31 +30,32 @@ export function matchedThrough(
   now: ExecutionModule,
   hunks: readonly Hunk[],
 ): Paired {
-  const named = new Map<string, ExecutionBlock[]>();
-  const key = (block: ExecutionBlock) => `${block.kind}\0${block.name}`;
-  for (const block of now.blocks) {
-    if (!block.source) continue;
-    const group = named.get(key(block));
-    if (group === undefined) named.set(key(block), [block]);
-    else group.push(block);
-  }
+  const edit = editLines(hunks);
   const taken = new Set<ExecutionBlock>();
+  const standing = regionsAt(now);
+  // The first region under a key no row has taken. A taken one is dropped once, off the end.
+  const free = (key: string): ExecutionBlock | undefined => {
+    const list = standing.get(key);
+    while (list !== undefined && list.length > 0 && taken.has(list.at(-1)!)) list.pop();
+    return list?.at(-1);
+  };
+  const renumbered = renumberedIn(edit, base);
   const pairs: (readonly [ExecutionBlock, ExecutionBlock])[] = [];
   const mismatched: (readonly [ExecutionBlock, ExecutionBlock])[] = [];
-  const left = new Map<ExecutionBlock, Carried>();
+  const left = new Map<ExecutionBlock, PlacedLines>();
   for (const row of base.blocks) {
-    const placed = placeThrough(hunks, row);
+    const placed = edit.place(row);
     if (placed === undefined) continue;
     if (placed.moved) {
       if (row.source) left.set(row, placed);
       continue;
     }
-    const there = (named.get(key(row)) ?? []).filter((block) =>
-      !taken.has(block) && block.startLine === placed.lines.startLine && block.endLine === placed.lines.endLine);
+    const at = seat(row, placed.lines);
     // On a region of another path that no edit explains, it is mismatched.
-    const block = there.find((one) => one.path === row.path) ?? there.find((one) => renumberedBy(hunks, base, row, one));
+    const block = free(`${at}\0path\0${row.path}`) ?? (renumbered(row) ? free(`${at}\0branch\0${leafOf(row.path)}`) : undefined);
     if (block === undefined) {
-      if (there[0] !== undefined) mismatched.push([row, there[0]]);
+      const other = free(at);
+      if (other !== undefined) mismatched.push([row, other]);
       else if (row.source) left.set(row, placed);
       continue;
     }
@@ -67,22 +67,20 @@ export function matchedThrough(
   const landed = new Set(mismatched.map(([, block]) => block));
   const between = new Map<string, ExecutionBlock[]>();
   const place = (block: ExecutionBlock, lines: HeldLines) => `${alike(block)}\0${lines.startLine}\0${lines.endLine}`;
-  for (const block of now.blocks) {
-    if (!block.source || taken.has(block) || landed.has(block)) continue;
-    const there = between.get(place(block, block));
-    if (there === undefined) between.set(place(block, block), [block]);
-    else there.push(block);
+  // Last first, so the first is taken off the end.
+  for (const block of [...now.blocks].reverse()) {
+    if (block.source && !taken.has(block) && !landed.has(block)) listed(between, place(block, block), block);
   }
   const edited: { readonly of: string; readonly lines: HeldLines; readonly row?: ExecutionBlock; readonly block?: ExecutionBlock }[] = [];
   for (const [row, { lines, moved }] of left) {
-    const kept = [row.startLine, row.endLine].every((line) => placeThrough(hunks, { startLine: line, endLine: line })?.moved === false);
-    const block = kept ? between.get(place(row, lines))?.shift() : undefined;
+    const kept = [row.startLine, row.endLine].every((line) => edit.place({ startLine: line, endLine: line })?.moved === false);
+    const block = kept ? between.get(place(row, lines))?.pop() : undefined;
     // An untouched row is paired above or not at all: here it only keeps the region on its lines from an edited one.
     if (!moved) continue;
     if (block === undefined) edited.push({ of: alike(row), lines, row });
     else pairs.push([row, block]);
   }
-  for (const block of [...between.values()].flat()) edited.push({ of: alike(block), lines: block, block });
+  for (const block of [...between.values()].flatMap((there) => there.reverse())) edited.push({ of: alike(block), lines: block, block });
   // The rest are read in runs of overlapping lines. In a run that holds as many regions as rows each stands at its
   // turn; in any other an edit wrote or removed one of them, and nothing says which.
   edited.sort((a, b) => codeUnitOrder(a.of, b.of) || a.lines.startLine - b.lines.startLine || b.lines.endLine - a.lines.endLine);
@@ -101,24 +99,52 @@ export function matchedThrough(
   return { pairs, mismatched, unplaced };
 }
 
+function listed(lists: Map<string, ExecutionBlock[]>, key: string, block: ExecutionBlock): void {
+  const list = lists.get(key);
+  if (list === undefined) lists.set(key, [block]);
+  else list.push(block);
+}
+
+/** The regions of `now` by kind, name and lines, by those and their path, and by those and their branch: each list last first. */
+function regionsAt(now: ExecutionModule): Map<string, ExecutionBlock[]> {
+  const lists = new Map<string, ExecutionBlock[]>();
+  for (const block of [...now.blocks].reverse()) {
+    if (!block.source) continue;
+    const at = seat(block, block);
+    listed(lists, at, block);
+    listed(lists, `${at}\0path\0${block.path}`, block);
+    listed(lists, `${at}\0branch\0${leafOf(block.path)}`, block);
+  }
+  return lists;
+}
+
+function seat({ kind, name }: ExecutionBlock, { startLine, endLine }: HeldLines): string {
+  return `${kind}\0${name}\0${startLine}\0${endLine}`;
+}
+
 /**
- * Whether an edit can have renumbered `row` into `block`: both are the same
- * branch of their region ({@link leafOf}), and the diff wrote or removed a line
- * inside the function holding the row, before it. Only an edit before a region
- * in its own function moves its occurrence or its depth: a sibling written or
- * removed, an `else if` added, a statement wrapped. An edit above the function
- * moves its lines and leaves its path alone. A row no function holds is
- * renumbered by any edit above it.
+ * Whether the edit can have renumbered an untouched row's branch: it wrote or
+ * removed a line inside the function holding the row, before it. Only an edit
+ * before a region in its own function moves its occurrence or its depth: a
+ * sibling written or removed, an `else if` added, a statement wrapped. An edit
+ * above the function moves its lines and leaves its path alone. A row no
+ * function holds is renumbered by any edit above it.
  */
-function renumberedBy(hunks: readonly Hunk[], base: ExecutionModule, row: ExecutionBlock, block: ExecutionBlock): boolean {
-  if (leafOf(row.path) !== leafOf(block.path)) return false;
-  const scope = base.blocks.find((one) => one.name === row.name && one.path === 'entry' &&
-    one.startLine <= row.startLine && one.endLine >= row.endLine);
-  const from = scope?.startLine ?? 0;
-  return hunks.some((hunk) => {
-    const last = hunk.oldCount === 0 ? hunk.oldStart : hunk.oldStart + hunk.oldCount - 1;
-    return hunk.oldStart < row.startLine && last >= from;
-  });
+function renumberedIn(edit: EditLines, base: ExecutionModule): (row: ExecutionBlock) => boolean {
+  const scopes = new Map<string, ExecutionBlock[]>();
+  for (const block of base.blocks) if (block.path === 'entry') listed(scopes, block.name, block);
+  const reach = new Map<string, readonly HeldLines[]>();
+  for (const [name, blocks] of scopes) {
+    let endLine = 0;
+    reach.set(name, blocks.sort((a, b) => a.startLine - b.startLine).map((block) => ({ startLine: block.startLine, endLine: (endLine = Math.max(endLine, block.endLine)) })));
+  }
+  return (row) => {
+    // The first that reaches the row's end starts first of those that do, so it is the outermost holding the row, or none is.
+    const ends = reach.get(row.name) ?? [];
+    const outer = ends[firstAt(ends.length, (at) => ends[at]!.endLine >= row.endLine)];
+    const from = outer !== undefined && outer.startLine <= row.startLine ? outer.startLine : 0;
+    return edit.place({ startLine: from, endLine: row.startLine })?.moved === true;
+  };
 }
 
 /**

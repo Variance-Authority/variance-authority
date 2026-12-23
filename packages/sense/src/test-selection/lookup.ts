@@ -1,5 +1,6 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { WordColumn } from './columns.js';
+import { firstAt } from './first-at.js';
 import type { TestCoverageView } from './format-view.js';
 
 /**
@@ -133,14 +134,7 @@ export function findString(coverage: TestCoverageView, value: string): number | 
  * strings the search visits.
  */
 export function stringBound(strings: number, order: (id: number) => number): number {
-  let low = 0;
-  let high = strings;
-  while (low < high) {
-    const middle = (low + high) >>> 1;
-    if (order(middle) < 0) low = middle + 1;
-    else high = middle;
-  }
-  return low;
+  return firstAt(strings, (id) => order(id) >= 0);
 }
 
 function search(

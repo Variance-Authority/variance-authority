@@ -27,7 +27,7 @@ import { joinReadings, ownCut } from './readings.js';
 import { runCrossings, runModuleIds } from './run-crossings.js';
 import { foldCases, freshCases } from './case-fold.js';
 import { caseAttempts } from './case-attempts.js';
-import { caseDurations, caseLimits } from './case-durations.js';
+import { caseDurations, caseLimits, everyTestSkipped } from './case-durations.js';
 import {
   coverageTest,
   noteAnEmptyRecord,
@@ -170,8 +170,8 @@ export function foldRun(
     // In the record, with the coverage, in one write. A run that could record
     // a case, and recorded none and finished no file — no worker loaded this
     // seam's modules — has none to lay, and the record's cases stay as they
-    // were.
-    const cases = folding && await freshCases(folding, { tests, ...(commit === undefined ? {} : { commit }) });
+    // were, unless its every test was skipped: that run is known to have none.
+    const cases = folding && await freshCases(folding, { tests, ...(commit === undefined ? {} : { commit }) }, everyTestSkipped(files));
     const ran = finished.flatMap(({ filepath, project }) => project === undefined ? [] : [{ filepath: projectPath(root, filepath), project }]);
     // Asked of every run whose files name their projects, not only of one under
     // a filter: Vitest's `related`, `--changed` and `--last-failed` leave out a

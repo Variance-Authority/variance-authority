@@ -394,6 +394,7 @@ impl Coverage {
         ] {
             rows(name, length, blocks)?;
         }
+        crate::line_runs::in_order(&self.block_start, &self.block_end)?;
         ids("snapshot.instrumentation", std::slice::from_ref(&self.instrumentation), strings)?;
         ids("snapshot.commit", self.commit.as_slice(), strings)?;
         for (name, column) in [
