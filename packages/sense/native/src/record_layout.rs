@@ -37,6 +37,8 @@ pub struct Levels {
 #[serde(rename_all = "camelCase")]
 pub struct Coverage {
     pub format: u8,
+    /// The layout before `tests.watch`: a record whose run watched no test file start a program.
+    pub unwatched: u8,
     /// The layout before `tests.lane`: a record whose runner gave no worker lanes.
     pub unlaned: u8,
     /// The layout before `tests.start`: a record whose runner gave no start times.
@@ -54,6 +56,8 @@ pub struct Coverage {
     pub no_owner: u32,
     /// The blob a module row recorded without one holds.
     pub no_blob: u32,
+    /// The program of a start no repository or package file names.
+    pub no_program: u32,
     /// The line a region written on no lines holds at both ends.
     pub no_line: u32,
     /// Every coverage section, in the order a record holds them.
@@ -68,6 +72,10 @@ pub struct Coverage {
     pub lane: String,
     /// The section every layout before the current one lacks: the git blob name of each module's text.
     pub blob: String,
+    /// The sections the layouts before the current one lack: what each test file started.
+    pub started: Started,
+    /// What is known of a test file's starts, by its code in `tests.watch`.
+    pub watches: Vec<String>,
     /// The phases `tests.phases` holds a word each of for every test, in order.
     pub phase_names: Vec<String>,
     /// The case parts, `(part, section)`, in the order a record holds them after the coverage sections.
@@ -76,6 +84,19 @@ pub struct Coverage {
     /// The kinds of region each reading of an edit leaves running as they ran;
     /// a reading absent here spares nothing.
     pub spared: std::collections::HashMap<String, Vec<String>>,
+}
+
+/// The sections [`crate::record_coverage_started`] lays, in the order a record holds them.
+#[derive(Deserialize)]
+pub struct Started {
+    /// A byte a test, its place in `watches`.
+    pub watch: String,
+    /// Where each test's starts begin; one more entry than tests.
+    pub offsets: String,
+    /// A word a start, the module that called.
+    pub caller: String,
+    /// A word a start, the program it named.
+    pub program: String,
 }
 
 impl Coverage {
@@ -89,12 +110,12 @@ impl Coverage {
         }
     }
 
-    /// The layouts a reader opens: the current one, the one before worker
-    /// lanes, the one before start times, the one before the git blob names, the one before phases, the one before the case parts, and
+    /// The layouts a reader opens: the current one, the one before started
+    /// programs, the one before worker lanes, the one before start times, the one before the git blob names, the one before phases, the one before the case parts, and
     /// the untimed one the JVM agent writes. `readableFormat` in
-    /// `format-layout.ts` opens the same seven.
+    /// `format-layout.ts` opens the same eight.
     pub fn readable(&self, version: u8) -> bool {
-        version == self.format || version == self.unlaned || version == self.unstarted || version == self.unkeyed || version == self.unphased || version == self.uncased || version == self.untimed
+        version == self.format || version == self.unwatched || version == self.unlaned || version == self.unstarted || version == self.unkeyed || version == self.unphased || version == self.uncased || version == self.untimed
     }
 }
 
@@ -154,7 +175,7 @@ mod tests {
 
     #[test]
     fn reads_the_layout_both_sides_read() {
-        assert_eq!(LAYOUT.coverage.sections.len(), 31);
+        assert_eq!(LAYOUT.coverage.sections.len(), 35);
         assert!(LAYOUT.coverage.sections.contains(&LAYOUT.coverage.blob));
         assert!(LAYOUT.coverage.readable(LAYOUT.coverage.unkeyed));
         assert!(LAYOUT.coverage.sections.contains(&LAYOUT.coverage.phases));
@@ -162,6 +183,8 @@ mod tests {
         assert!(LAYOUT.coverage.readable(LAYOUT.coverage.unstarted));
         assert!(LAYOUT.coverage.sections.contains(&LAYOUT.coverage.lane));
         assert!(LAYOUT.coverage.readable(LAYOUT.coverage.unlaned));
+        assert!(LAYOUT.coverage.readable(LAYOUT.coverage.unwatched));
+        assert_eq!(LAYOUT.coverage.watches, ["unwatched", "watched", "unwatchable"]);
         assert_eq!(LAYOUT.coverage.phase_names.len(), crate::record_coverage::PHASES);
         assert!(LAYOUT.coverage.sections.contains(&LAYOUT.coverage.duration));
         assert_eq!(LAYOUT.coverage.part("index"), "cases");

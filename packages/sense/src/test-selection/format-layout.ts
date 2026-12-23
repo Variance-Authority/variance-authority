@@ -32,6 +32,9 @@ export const MODEL = LAYOUT.coverage.model;
  */
 export const FORMAT = LAYOUT.coverage.format;
 
+/** The layout before `tests.watch`, read as one whose run watched no test file start a program. */
+export const UNWATCHED_FORMAT = LAYOUT.coverage.unwatched;
+
 /** The layout before `tests.lane`, read as one whose runner gave no worker lane. */
 export const UNLANED_FORMAT = LAYOUT.coverage.unlaned;
 
@@ -52,7 +55,7 @@ export const UNTIMED_FORMAT = LAYOUT.coverage.untimed;
 
 /** The layouts a reader opens. */
 export function readableFormat(version: unknown): version is number {
-  return version === FORMAT || version === UNLANED_FORMAT || version === UNSTARTED_FORMAT || version === UNKEYED_FORMAT || version === UNPHASED_FORMAT || version === UNCASED_FORMAT || version === UNTIMED_FORMAT;
+  return version === FORMAT || version === UNWATCHED_FORMAT || version === UNLANED_FORMAT || version === UNSTARTED_FORMAT || version === UNKEYED_FORMAT || version === UNPHASED_FORMAT || version === UNCASED_FORMAT || version === UNTIMED_FORMAT;
 }
 
 const ALIGNMENT = LAYOUT.alignment;
@@ -93,7 +96,7 @@ const PACK_ABOVE = LAYOUT.packAbove;
 
 /** Every section the file holds, in the order it holds them. */
 export const NAMES: readonly string[] = LAYOUT.coverage.sections.filter((name) =>
-  name !== LAYOUT.coverage.duration && name !== LAYOUT.coverage.phases && name !== LAYOUT.coverage.start && name !== LAYOUT.coverage.lane && name !== LAYOUT.coverage.blob);
+  name !== LAYOUT.coverage.duration && name !== LAYOUT.coverage.phases && name !== LAYOUT.coverage.start && name !== LAYOUT.coverage.lane && name !== LAYOUT.coverage.blob && !Object.values(LAYOUT.coverage.started).includes(name));
 
 /** The section the layouts after `UNTIMED_FORMAT` added: one word a test, see {@link NO_DURATION}. */
 export const DURATION = LAYOUT.coverage.duration;

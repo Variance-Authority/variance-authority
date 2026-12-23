@@ -18,6 +18,7 @@ export interface RecordLayout {
     /** The `version` a decoded `TestCoverage` carries, which the record's own format number does not. */
     readonly model: 3;
     readonly format: number;
+    readonly unwatched: number;
     readonly unlaned: number;
     readonly unstarted: number;
     readonly unkeyed: number;
@@ -28,6 +29,8 @@ export interface RecordLayout {
     readonly noDuration: number;
     /** A module whose row names no git blob for its text. */
     readonly noBlob: number;
+    /** A started program that no repository or package file names. */
+    readonly noProgram: number;
     /** The line a region written on no lines holds at both ends: lines count from one. */
     readonly noLine: number;
     /** Every coverage section, in the order a record holds them. */
@@ -40,6 +43,10 @@ export interface RecordLayout {
     readonly start: string;
     /** The section the unlaned layout lacks: one word a test, the worker lane its file ran on. */
     readonly lane: string;
+    /** The sections the unwatched layout lacks: a state a test, where its starts begin, and a caller and a program a start. */
+    readonly started: { readonly watch: string; readonly offsets: string; readonly caller: string; readonly program: string };
+    /** What is known of a test file's starts; a position is the byte `started.watch` holds, so the list is append-only. */
+    readonly watches: readonly ('unwatched' | 'watched' | 'unwatchable')[];
     /** The section the unkeyed layout lacks: one word a module, the git blob name of its text. */
     readonly blob: string;
     /** The phases a runner spends on a test file, its cases last, in the order `phases` holds them. */

@@ -72,7 +72,7 @@ pub fn lay_records(previous: Buffer, current: Buffer, options: Option<LayOptions
     laid(&previous, &current, options.unwrap_or_default()).map(|bytes| bytes.map(Buffer::from)).map_err(napi::Error::from_reason)
 }
 
-fn laid(previous: &[u8], current: &[u8], options: LayOptions) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn laid(previous: &[u8], current: &[u8], options: LayOptions) -> Result<Option<Vec<u8>>, String> {
     let read = |bytes: &[u8]| record_coverage::read(bytes).map(|record| record.coverage);
     // A record that measured nothing holds nothing to lay over. The records
     // are let go before the output is encoded.
@@ -394,7 +394,12 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
                     Some(&before) => (times.laid(file, (previous, before), (current, test)), previous.start(before), previous.lane(before)),
                     None => ((current.duration(test), current.phases(test)), current.start(test), current.lane(test)),
                 };
-                out.test(path, u8::from(complete), duration, phases, start, lane, inputs);
+                let seen = current.started(test).ranked(|id| now[id as usize]);
+                let started = match held.get(file).filter(|_| !complete) {
+                    Some(&held) => previous.started(held).ranked(|id| before[id as usize]).joined(seen),
+                    None => seen,
+                };
+                out.test(path, u8::from(complete), duration, phases, start, lane, started, inputs);
             }
             Row::Previous(test) => {
                 let inputs: Vec<(u32, u32)> = if ascending(previous, test) {
@@ -403,7 +408,7 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
                     settled(previous, ps, test)
                 };
                 let complete = previous.test_complete[test] == 1 && !stale[test];
-                out.test(path, u8::from(complete), previous.duration(test), previous.phases(test), previous.start(test), previous.lane(test), inputs.into_iter().map(|(name, digest)| (before[name as usize], before[digest as usize])));
+                out.test(path, u8::from(complete), previous.duration(test), previous.phases(test), previous.start(test), previous.lane(test), previous.started(test).ranked(|id| before[id as usize]), inputs.into_iter().map(|(name, digest)| (before[name as usize], before[digest as usize])));
             }
         }
     }

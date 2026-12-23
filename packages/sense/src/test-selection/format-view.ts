@@ -33,6 +33,7 @@ import {
   START,
   UNKEYED_FORMAT,
   UNLANED_FORMAT,
+  UNWATCHED_FORMAT,
   UNSTARTED_FORMAT,
   UNTIMED_FORMAT,
   BLOCK_KINDS,
@@ -43,6 +44,7 @@ import {
   type Header,
   type Section,
 } from './format-layout.js';
+import { NO_PROGRAM, STARTED, STARTED_SECTIONS, WATCHES, type StartedView } from './started-programs.js';
 
 /**
  * Opening a snapshot: the section index is parsed, and nothing else is.
@@ -93,6 +95,8 @@ export interface TestCoverageView {
    * before lanes were recorded.
    */
   readonly testLane: WordColumn | undefined;
+  /** What each test file started; absent from a snapshot written before anybody watched. */
+  readonly testStarted: StartedView | undefined;
   readonly preconditionName: WordColumn;
   readonly preconditionDigest: WordColumn;
   readonly modulePath: WordColumn;
@@ -185,7 +189,8 @@ export function openTestCoverage(input: Uint8Array | Bytes): TestCoverageView {
   const header = JSON.parse(head.toString('utf8', 4, 4 + headerLength).replace(/\0+$/, '')) as Header;
   if (!readableFormat(header.version)) throw new Error(`unsupported test coverage version: ${header.version}`);
   const timed = header.version !== UNTIMED_FORMAT;
-  const laned = header.version === FORMAT;
+  const watched = header.version === FORMAT;
+  const laned = watched || header.version === UNWATCHED_FORMAT;
   const started = laned || header.version === UNLANED_FORMAT;
   const keyed = started || header.version === UNSTARTED_FORMAT;
   const phased = keyed || header.version === UNKEYED_FORMAT;
@@ -207,7 +212,7 @@ export function openTestCoverage(input: Uint8Array | Bytes): TestCoverageView {
   };
 
   const rows: Record<string, number> = {};
-  for (const name of [...NAMES, ...(timed ? [DURATION] : []), ...(phased ? [PHASES] : []), ...(started ? [START] : []), ...(laned ? [LANE] : []), ...(keyed ? [BLOB] : [])]) {
+  for (const name of [...NAMES, ...(timed ? [DURATION] : []), ...(phased ? [PHASES] : []), ...(started ? [START] : []), ...(laned ? [LANE] : []), ...(watched ? STARTED_SECTIONS : []), ...(keyed ? [BLOB] : [])]) {
     const section = at(name);
     if (section.rows !== undefined) rows[name] = section.rows;
     else {
@@ -358,6 +363,12 @@ export function openTestCoverage(input: Uint8Array | Bytes): TestCoverageView {
     testPhases: phased ? words(PHASES) : undefined,
     testStart: started ? words(START) : undefined,
     testLane: laned ? words(LANE) : undefined,
+    testStarted: watched ? {
+      watch: flags(STARTED.watch, (values) => kinds(values, WATCHES.length)),
+      offsets: settled(words(STARTED.offsets), (values) => csr(values, rows[STARTED.caller]!)),
+      caller: words(STARTED.caller, (values) => ids(values, strings)),
+      program: words(STARTED.program, (values) => ids(values, strings, NO_PROGRAM)),
+    } : undefined,
     preconditionName: words('preconditions.name', (values) => ids(values, strings)),
     preconditionDigest: words('preconditions.digest', (values) => ids(values, strings)),
     modulePath: words('modules.path', (values) => ids(values, strings)),

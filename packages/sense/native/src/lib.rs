@@ -210,6 +210,7 @@ mod record_coverage_encode;
 mod record_coverage_fold;
 mod record_coverage_layer;
 mod record_coverage_recut;
+mod record_coverage_started;
 mod record_coverage_time;
 #[cfg(test)]
 mod record_fixture;
