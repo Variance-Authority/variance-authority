@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { indexOutput } from './index-command.js';
@@ -189,7 +190,7 @@ async function recorded(home: string, ci: string, entered: Readonly<Record<strin
   }
   await writeTestCoverage(testCoverageFile(ci, { suite: 'unit' }), {
     version: 3,
-    instrumentation: 'fixture',
+    instrumentation: INSTRUMENTATION_ID,
     commit,
     tests: [
       { file: 'test/other.test.ts', complete: true, preconditions: [], duration: 60_000 },

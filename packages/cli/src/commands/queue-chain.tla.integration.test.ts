@@ -3,15 +3,16 @@ import { execFile } from 'node:child_process';
 import { access, cp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { readTestCoverage } from '@variance-authority/sense/coverage';
+import { readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { kept } from '@variance-authority/sense/suites';
+import { kept, testPlaces } from '@variance-authority/sense/suites';
 import { expect, vi } from 'vitest';
 import { replays } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/queue-chain.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
 import { indexOutput } from './index-command.js';
 import { landSuite } from './journeys-command.js';
+import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
 import { UNRECORDED_TEST, kindsOf, queued, revertedQueue, scratch } from './select-tested.fixture.js';
 import { shardsOutput } from './shards-command.js';
@@ -26,7 +27,7 @@ const testFiles = { other: 'test/other.test.ts', total: 'test/total.test.ts', ex
 const files = Object.values(testFiles);
 const extra = {
   'src/extra.ts': 'export function extra(): number {\n  return 1;\n}\n',
-  // Vitest runs a test file in a child of its own process, so the parent is the whole shard.
+  // The forks pool runs a test file in a child of Vitest's process, so the parent is the whole shard.
   [UNRECORDED_TEST]: `import { extra } from '../src/extra';
 it('extra', () => {
   if (process.env.STOP_THE_SHARD) process.kill(process.ppid, 'SIGKILL');
@@ -38,11 +39,11 @@ it('extra', () => {
 const shardConfig = `import { appendFileSync } from 'node:fs';
 import recorded from './recorded.config.mjs';
 const taken = { onTestModuleQueued: (started) => appendFileSync(process.env.TAKEN, started.relativeModuleId + '\\n') };
-export default { ...recorded, test: { ...recorded.test, reporters: ['default', taken] } };
+export default { ...recorded, test: { ...recorded.test, pool: 'forks', reporters: ['default', taken] } };
 `;
 
 replays('hands evidence through one queued commit whose second shard $second', cases, async ({ second }) => {
-  const { dir, base, tested: ranAt } = await queued(home(), revertedQueue(extra));
+  const { dir, base, tested: ranAt, fork } = await queued(home(), revertedQueue(extra));
   const at = (name: string) => join(home(), name);
   await symlink(join(repository, 'node_modules'), at('node_modules'), 'dir');
   await cp(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), at('recorded.config.mjs'));
@@ -93,13 +94,17 @@ replays('hands evidence through one queued commit whose second shard $second', c
   expect(two.ended).toMatch(fate.ended);
 
   await landSuite(dir, [...one.handedOn, ...two.handedOn], suite);
-  const landed = await readTestCoverage(testCoverageFile(dir, { suite }));
+  const runs = await readCommitRuns(testCoverageFile(dir, { suite }));
+  const { places } = testPlaces({ commit: runs?.commit, runs, tests: files });
+  // The record is laid over the mainline's, so a file the queue reused stands in it at the older commit.
+  expect(places.get(testFiles.total)?.commit).toBe(fork);
+  const queuedAt = await git(dir, 'rev-parse', 'HEAD');
   const next = await selectSuite({ root: dir, suite });
   return {
     reused: kindsOf(testFiles, reused),
     first: one.took,
     second: two.took,
-    recorded: kindsOf(testFiles, landed!.tests.map(({ file }) => file)),
+    recorded: kindsOf(testFiles, files.filter((file) => places.get(file)?.commit === queuedAt)),
     // What the next selection still asks, of the files no earlier run answered.
     open: kindsOf(testFiles, kept(next, files).filter((file) => !reused.has(file))),
   };

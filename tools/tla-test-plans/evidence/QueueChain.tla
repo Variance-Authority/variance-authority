@@ -3,11 +3,11 @@ EXTENDS Naturals, Sequences, TLC, Json
 
 \* One queued commit through four decisions, each made by its own model: which files an earlier
 \* run answers, which shard gets each of the others, what the shards ran, and what the merged
-\* record holds. A step here starts the next model from the claims and gaps the last one published
-\* and from nothing else. Every wrong policy is a join that loses or invents one of them.
+\* record holds. A step here takes the files, and the reading a part stands on, from the claims and
+\* gaps the last model published. The world gives the rest: one queued commit, and no pushed record
+\* under it. Every wrong policy is a join that loses or invents one of them.
 CONSTANT Policy
 VARIABLES reuse, handoff, first, second, fold, queue
-vars == <<reuse, handoff, first, second, fold, queue>>
 
 Reuse == INSTANCE QueueReuse WITH Policy <- "contract", state <- reuse
 Handoff == INSTANCE QueueHandoff WITH Policy <- "contract", state <- handoff
@@ -20,8 +20,10 @@ Second == Handoff!Second
 
 \* A gap is a question, whose first part is its subject.
 Open(gapsLeft) == {question[1] : question \in gapsLeft}
+Unrun(runGaps) == Open({question \in runGaps : question[3] = "run"})
 AssignedTo(shard) == {claim.subject : claim \in {one \in Handoff!claims : one.outcome = shard}}
 RanIn(runClaims) == {claim.subject : claim \in {one \in runClaims : one.outcome = "ran"}}
+FoldedUnder(runClaims) == {claim.outcome : claim \in {one \in runClaims : one.question = "reading"}}
 
 Init == /\ Reuse!Init /\ Handoff!Init /\ FirstRun!Init /\ SecondRun!Init /\ Fold!Init
         /\ queue = [phase |-> "new", died |-> {}, open |-> {}]
@@ -39,8 +41,9 @@ PlanReuse == Reuse!Plan /\ UNCHANGED <<handoff, first, second, fold, queue>>
 HandOn ==
   /\ Reuse!published
   /\ \E scenario \in Handoff!Scenarios \ {"planner-misses-ref"} :
-       Handoff!PlanFrom(scenario, IF Policy = "place-recorded-files" THEN Open(Reuse!gaps) \ {"extra"}
-                                  ELSE Open(Reuse!gaps))
+       Handoff!PlanFrom(scenario, Open(Reuse!gaps),
+                        IF Policy = "place-recorded-files" THEN Open(Reuse!gaps) \ {"extra"}
+                        ELSE Open(Reuse!gaps))
   /\ UNCHANGED <<reuse, first, second, fold, queue>>
 
 Take == Handoff!Consume /\ UNCHANGED <<reuse, first, second, fold, queue>>
@@ -71,17 +74,19 @@ RunSecond ==
      \/ SecondRun!Fold \/ SecondRun!UpdateBase \/ SecondRun!Select
   /\ UNCHANGED <<reuse, handoff, first, fold, queue>>
 
-\* Carry to fold: a shard hands on a part for what it ran. One that ran nothing hands on nothing,
-\* and with no part at all there is no fold. No world here gives a shard two files.
+\* Carry to fold: a shard hands on a part for what it ran, under the reading its carry accepted.
+\* One that ran nothing, or whose carry accepted no reading, hands on nothing, and with no part at all there is no fold. No world here gives a shard two files.
 PartOf(runClaims, shard) ==
   LET files == IF Policy = "record-assigned-files" THEN AssignedTo(shard) ELSE RanIn(runClaims)
-  IN IF files = {} THEN <<>>
-     ELSE <<[commit |-> "same", read |-> "one", base |-> "none", file |-> CHOOSE file \in files : TRUE]>>
+  IN IF files = {} \/ FoldedUnder(runClaims) = {} THEN <<>>
+     ELSE <<[commit |-> "same", read |-> CHOOSE read \in FoldedUnder(runClaims) : TRUE,
+             base |-> "none", file |-> CHOOSE file \in files : TRUE]>>
 Land ==
   /\ queue.phase = "running" /\ Settled(first, First) /\ Settled(second, Second)
   /\ LET parts == PartOf(FirstRun!claims, First) \o PartOf(SecondRun!claims, Second)
      IN /\ queue' = [queue EXCEPT !.phase = IF parts = <<>> THEN "landed" ELSE "folding",
-                     !.open = @ \cup Open(FirstRun!gaps) \cup Open(SecondRun!gaps)]
+                     !.open = IF Policy = "forget-unrun-files" THEN @
+                              ELSE @ \cup Unrun(FirstRun!gaps) \cup Unrun(SecondRun!gaps)]
         /\ IF parts = <<>> THEN UNCHANGED fold ELSE Fold!AskWith("same", parts)
   /\ UNCHANGED <<reuse, handoff, first, second>>
 FoldParts ==

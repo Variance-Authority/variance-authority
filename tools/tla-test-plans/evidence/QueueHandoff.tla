@@ -29,13 +29,15 @@ SameCheckout(scenario, shard) ==
 
 Init == state = [phase |-> "new"]
 
-PlanFrom(scenario, asked) ==
+\* What the plan is asked to place, and what the planner places: the laws hold it to the first.
+PlanFrom(scenario, asked, admitted) ==
   /\ state.phase = "new"
-  /\ state' = [phase |-> "planned", scenario |-> scenario, asked |-> asked, admitted |-> asked,
+  /\ state' = [phase |-> "planned", scenario |-> scenario, asked |-> asked, admitted |-> admitted,
                shards |-> [i \in Shards |-> [result |-> "pending", files |-> {}]]]
 
 Plan == \E scenario \in Scenarios:
-  PlanFrom(scenario, IF scenario = "planner-misses-ref" THEN Inventory ELSE Inventory \ {"total"})
+  PlanFrom(scenario, IF scenario = "planner-misses-ref" THEN {"other", "total", "extra"} ELSE {"other", "extra"},
+           Inventory \ (IF scenario = "planner-misses-ref" THEN {} ELSE {"total"}))
 
 Admission(shard) ==
   IF Policy = "read-local-git" THEN

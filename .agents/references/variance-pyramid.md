@@ -106,8 +106,8 @@ promise. The gap column is what the step says when it does not know.
 | [shard-fold](../../tools/tla-test-plans/shard-fold.json) | selecting from the folded record | this shard observed this file, from this start | the fold lands and names a shard whose start is unknown as unchecked; parts that do not belong together are refused, and the held record stays |
 | [queue-reuse](../../tools/tla-test-plans/queue-reuse.json) | starting no shard for a file | this file passes on this merged tree | the file goes into a shard |
 | [queue-handoff](../../tools/tla-test-plans/queue-handoff.json) | taking this shard's part of the queued commit's files | this file is assigned to this shard, from the reading the planner used | a shard with no reading, or a foreign one, is red |
-| [queue-carry](../../tools/tla-test-plans/queue-carry.json) | landing a shard's results, and choosing the next run from them | this shard ran this file; this case last ran at this commit | a shard whose recording is not the planner's refuses, and its files have no result |
-| [queue-chain](../../tools/tla-test-plans/queue-chain.json) | publishing the queued commit's shards as one record | this file passes on this merged tree, or a shard ran it and the merged record holds it | a file whose shard refused or stopped is open, and the next selection runs it |
+| [queue-carry](../../tools/tla-test-plans/queue-carry.json) | landing a shard's results, and choosing the next run from them | this shard ran this file; this case last ran at this commit | a shard whose recording is not the planner's refuses, and its files have no result; neither has a file a stopped shard took and did not run |
+| [queue-chain](../../tools/tla-test-plans/queue-chain.json) | folding the queued commit's shards into one record | an earlier run answers for this file on this merged tree, or a shard ran it and the merged record holds it | a file whose shard refused or stopped is open, and the next selection runs it |
 | [test-growth](../../tools/tla-test-plans/test-growth.json) | writing the test that is missing | this case entered this version, and failed when the code was broken | an edited function no case has run since is named |
 | [proves-served-text](../../tools/tla-test-plans/proves-served-text.json) | trusting a test with a region, or writing the one that is missing | this test ran the broken region in this break's own text, and noticed it or passed | the break goes again alone, and one still unanswered reads `not judged` |
 | [coverage-report](../../tools/tla-test-plans/coverage-report.json) | reading which lines no test entered | this line was, or was not, entered | an overwritten line is unknown |
@@ -180,16 +180,6 @@ before placing any files. The
 checks the queue reading's identity on the recorded shard before folding.
 It checks the partial run's case commits after repin and rebase. The unrun sibling keeps its older standing and still schedules its
 file. Removing the first edit reschedules the earlier file after either base update.
-
-The [queue chain](../../tools/tla-test-plans/queue-chain.json) runs those
-decisions over one queued commit. It rejects placing only the files the record
-knows, dropping the files of a shard that refused, and folding what a shard was
-assigned instead of what it ran. The
-[chain replay](../../packages/cli/src/commands/queue-chain.tla.integration.test.ts)
-plans a real merge, hands the reading to two Vitest shards, folds what they
-recorded and selects again. The second shard finishes, stops before its file
-ends, or finds no reading. In the last two its file has no row in the merged
-record, and the next selection runs it.
 
 ## Selection at the gate
 

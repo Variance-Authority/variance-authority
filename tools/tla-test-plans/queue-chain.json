@@ -29,6 +29,11 @@
       "violates": "Accounted"
     },
     {
+      "name": "forget-unrun-files",
+      "config": ["CONSTANT Policy = \"forget-unrun-files\""],
+      "violates": "Accounted"
+    },
+    {
       "name": "record-assigned-files",
       "config": ["CONSTANT Policy = \"record-assigned-files\""],
       "violates": "Grounded"

@@ -97,6 +97,8 @@ Needed == {"A", "B2"}
 Question(subject, kind) == <<subject, <<state.scenario>>, kind>>
 Finding(q, outcome) == [subject |-> q[1], scope |-> q[2], question |-> q[3], outcome |-> outcome]
 Placement == Question("shard 2", "placement")
+\* Which reading the fold accepted the shard's results under. A fold that accepted none says so.
+FoldedUnder == Question("shard 2", "reading")
 QueueQuestions == {Question(c, "run") : c \in QueueCases}
 RunFindings(files, unanswered, ran, refused) ==
   {Finding(Placement, IF refused THEN "refused" ELSE "placed")} \cup
@@ -109,7 +111,7 @@ BaseFindings(base, selected) ==
   {Finding(Question(c, "next selection"), IF c \in selected THEN "keep" ELSE "skip") : c \in CarryCases}
 
 requested == IF state.phase = "new" THEN {}
-             ELSE IF Queue THEN QueueQuestions \cup {Placement}
+             ELSE IF Queue THEN QueueQuestions \cup {Placement, FoldedUnder}
              ELSE {Question(c, k) : c \in CarryCases, k \in {"standing", "next selection"}}
 pending == state.phase \notin {"new", "answered"}
 published == state.phase = "answered"
@@ -118,13 +120,17 @@ readings ==
   ELSE IF Queue THEN LET evidence == QueueEvidence[state.scenario]
                      IN RunFindings(QueueCases, IF evidence.refused THEN QueueCases ELSE {},
                                     evidence.ran, evidence.refused)
+                        \cup (IF evidence.refused THEN {} ELSE {Finding(FoldedUnder, Input.shard)})
   ELSE BaseFindings(CarryEvidence, Needed)
 claims ==
   IF ~published THEN {}
   ELSE IF Queue THEN RunFindings(state.admitted, Unanswered, state.placement.ran, state.placement.refused)
+                     \cup (IF state.foldRead = Unbound THEN {} ELSE {Finding(FoldedUnder, state.foldRead)})
   ELSE BaseFindings(state.base, state.selected)
 gaps == IF published /\ Queue /\ Policy # "hide-refusal-gaps"
-          THEN {Question(c, "run") : c \in Unanswered} ELSE {}
+          THEN {Question(c, "run") : c \in Unanswered}
+               \cup (IF state.foldRead = Unbound THEN {FoldedUnder} ELSE {})
+          ELSE {}
 
 BoundFold ==
   state.foldRead # Unbound =>
