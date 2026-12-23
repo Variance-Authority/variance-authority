@@ -43,6 +43,8 @@ mod case_times;
 mod case_visits;
 pub mod cli;
 mod covering_answer;
+mod covering_seen;
+mod covering_view;
 mod checkout_layers;
 mod commit_changes;
 mod commit_text;

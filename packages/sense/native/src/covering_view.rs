@@ -6,7 +6,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::Serialize;
 
-use super::Target;
 use crate::journey_read::{Journey, Region};
 use crate::line_runs::LineRuns;
 use crate::order::code_unit;
@@ -29,6 +28,24 @@ impl Span {
             self.start_line.to_string()
         } else {
             format!("{}-{}", self.start_line, self.end_line)
+        }
+    }
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(untagged)]
+pub(super) enum Target<'a> {
+    Line { line: u32 },
+    Lines { lines: Span },
+    Function { function: &'a str },
+}
+
+impl Target<'_> {
+    pub(super) fn written(self) -> String {
+        match self {
+            Self::Line { line } => format!("line {line}"),
+            Self::Lines { lines } => format!("lines {}-{}", lines.start_line, lines.end_line),
+            Self::Function { function } => format!("function {function}"),
         }
     }
 }

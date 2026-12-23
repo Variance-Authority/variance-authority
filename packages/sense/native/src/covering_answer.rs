@@ -5,22 +5,16 @@
 use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
-use serde::Serialize;
-
+use crate::covering_seen::{Cases, Loaders};
+use crate::covering_view::{Body, Range, Span, Target, View, Witnesses};
 use crate::journey_columns::FileFrame;
 use crate::journey_read::Journey;
 use crate::record_layout::LAYOUT;
 
-#[path = "covering_view.rs"]
-mod reading;
 #[path = "covering_render.rs"]
 mod render;
-#[path = "covering_seen.rs"]
-pub(crate) mod seen;
 #[path = "covering_text.rs"]
 mod text;
-
-use reading::{Body, Range, Span, View, Witnesses};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Format {
@@ -38,24 +32,6 @@ pub(crate) struct Request<'a> {
     offset: usize,
     limit: usize,
     asked: Vec<&'a str>,
-}
-
-#[derive(Clone, Copy, Serialize)]
-#[serde(untagged)]
-enum Target<'a> {
-    Line { line: u32 },
-    Lines { lines: Span },
-    Function { function: &'a str },
-}
-
-impl Target<'_> {
-    fn written(self) -> String {
-        match self {
-            Self::Line { line } => format!("line {line}"),
-            Self::Lines { lines } => format!("lines {}-{}", lines.start_line, lines.end_line),
-            Self::Function { function } => format!("function {function}"),
-        }
-    }
 }
 
 impl<'a> Request<'a> {
@@ -197,15 +173,15 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     };
     let regions = journey.regions(module).ok()?;
     let kinds = regions.iter().map(|region| journey.text(region.kind)).collect::<Result<Vec<_>, _>>().ok()?;
-    let cases = seen::Cases::of(&journey).ok()?;
+    let cases = Cases::of(&journey).ok()?;
     let mut view = cases.entered(&journey, &regions, &kinds);
     if cases.wants_reach(&view, request.target) {
         let tree = crate::published_index::runtime_tree(&request.root)?;
         let recorded = match coverage.as_mut() {
             Some(coverage) if view.has_loads(request.target) => {
-                seen::Loaders::of(&crate::coverage_rows::CoverageRows::of_frame(coverage).ok()?, &request.file).ok()?
+                Loaders::of(&crate::coverage_rows::CoverageRows::of_frame(coverage).ok()?, &request.file).ok()?
             }
-            _ => seen::Loaders::default(),
+            _ => Loaders::default(),
         };
         cases.reached(&mut view, &tree, &request.file, recorded).ok()?;
     }

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 use crate::checkout_layers::Layers;
 use crate::coverage_rows::CoverageRows;
-use crate::covering_answer::seen::{seen, Cases, Loaders, Seen};
+use crate::covering_seen::{seen, Cases, Loaders, Seen};
 use crate::journey_columns::FileFrame;
 use crate::journey_read::Journey;
 use crate::journeys_graph::short;

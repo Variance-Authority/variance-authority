@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde::Serialize;
 
 use super::text::noun;
-use super::reading::Case;
 use super::{Body, Span, Target, View, Witnesses};
+use crate::covering_view::Case;
 use crate::order::code_unit;
 
 pub(super) fn span_list(lines: &[Span]) -> String {
@@ -155,7 +155,7 @@ pub(super) fn refs(file: &str, body: &Body<'_>, view: &View<'_>) -> String {
                     let reach = unseen.map_or_else(String::new, |state| format!(" {state}"));
                     parts.push(format!("{lines} {label}{reach}"));
                 }
-                line.push_str(&format!("; {}", super::seen::no_case_ran(&parts.join(", "))));
+                line.push_str(&format!("; {}", crate::covering_seen::no_case_ran(&parts.join(", "))));
             }
             lines.push(line);
         }

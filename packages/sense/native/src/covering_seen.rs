@@ -5,9 +5,8 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use super::reading::{Body, Case, View};
-use super::Target;
 use crate::coverage_rows::CoverageRows;
+use crate::covering_view::{Body, Case, Target, View};
 use crate::journey_journal::{FINISHED, STOPPED};
 use crate::journey_read::{laid, Journey, Region};
 use crate::range_reach::Reach;

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::help_symbol_rows::Site;
 use crate::help_usage::kind_of;
-use crate::covering_answer::seen::{no_case_ran, stopped_first, Seen};
+use crate::covering_seen::{no_case_ran, stopped_first, Seen};
 use crate::read_any::{language_of, Language};
 use crate::unrun_lines::{Reading, Recordings};
 

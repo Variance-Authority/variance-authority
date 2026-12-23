@@ -3,8 +3,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::render::{case_set, files, part_name, ran, span_list, state, FileRow};
-use super::seen::{no_case_ran, stopped_first};
 use super::{Body, Range, Request, Span, View};
+use crate::covering_seen::{no_case_ran, stopped_first};
 use crate::help_page::Page;
 
 pub(super) fn text(
