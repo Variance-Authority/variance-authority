@@ -66,7 +66,9 @@ export function lateLoads(recording: string, root: string, tests: readonly strin
       if (!existsSync(file)) return;
       for (const row of loading) {
         const test = selected.get(row)!;
-        late.set(test, [...(late.get(test) ?? []), file]);
+        const files = late.get(test);
+        if (files === undefined) late.set(test, [file]);
+        else files.push(file);
       }
     });
     return late;
