@@ -1,3 +1,4 @@
+/// <depends path="../../../../cli/src/bin.ts" />
 // compass: variance-authority.reach.crossings
 /**
  * The page paths of a walk's cases: each test visits one path per label it

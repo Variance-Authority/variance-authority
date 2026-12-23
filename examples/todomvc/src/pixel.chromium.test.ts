@@ -1,3 +1,4 @@
+/// <depends path="../scripts/agent-bundle.mjs" />
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

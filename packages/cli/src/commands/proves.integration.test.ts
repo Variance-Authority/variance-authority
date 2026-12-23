@@ -1,3 +1,5 @@
+/// <depends path="../bin.ts" />
+/// <depends path="./proves-recorder.fixture.mjs" />
 import { execFile } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';

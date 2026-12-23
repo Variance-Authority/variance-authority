@@ -1,3 +1,4 @@
+/// <depends path="../../../../cli/src/bin.ts" />
 /**
  * Where, when and over which text each test file a `covering` question names
  * last ran, as a walk's record carries it: the runs record beside the

@@ -1,3 +1,4 @@
+/// <depends path="../scripts/agent-bundle.mjs" />
 /**
  * One corpus run, observed twice, reduced to one {@link Observation} per case.
  *

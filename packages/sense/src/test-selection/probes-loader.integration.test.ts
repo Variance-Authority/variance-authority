@@ -1,3 +1,4 @@
+/// <depends path="../../test/fixtures/compilers/rspack.build.mjs" />
 import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';

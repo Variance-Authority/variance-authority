@@ -1,3 +1,4 @@
+/// <depends path="../../../../cli/src/bin.ts" />
 /**
  * What `covering --since` reads of a walk's record: the test files that entered
  * what the change changed, the change being the merge base's diff to the tree

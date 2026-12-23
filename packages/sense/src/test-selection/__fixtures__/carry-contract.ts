@@ -1,3 +1,4 @@
+/// <depends path="../../../../cli/src/bin.ts" />
 /**
  * A repository a history of edits, runs and selections is played through, and
  * the record those runs leave, read back from disk at every step.

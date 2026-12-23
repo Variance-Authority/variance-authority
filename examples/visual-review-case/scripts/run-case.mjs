@@ -1,3 +1,5 @@
+/// <depends path="../../../packages/cli/src/bin.ts" />
+/// <depends path="../src/page-agent.js" />
 import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';

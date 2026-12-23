@@ -1,3 +1,4 @@
+/// <depends path="../../../../cli/src/bin.ts" />
 // compass: variance-authority.reach.crossings
 /**
  * The time a walk's record answers for each test file: its last whole run's,
