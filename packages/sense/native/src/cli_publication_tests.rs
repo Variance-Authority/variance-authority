@@ -272,7 +272,7 @@ fn answers(fixture: &Fixture, names: &[&str]) -> Vec<String> {
     for answer in crate::help_symbol_answer::exact_symbols(&symbol, &mut rows, names).unwrap() { said.push(answer.text) }
     for name in names {
         let asking = crate::help_uses_answer::Asking {
-            root: &fixture.root, owners: &owners, layers: chain.layers(), name, wanted: None, from: None, file: None, consumer: None, limit: None, surface, listed: Default::default(),
+            root: &fixture.root, owners: &owners, layers: chain.layers(), name, wanted: None, from: None, file: None, consumer: None, limit: None, surface, listed: Default::default(), unrun: Default::default(),
         };
         said.push(format!("{:?}", crate::help_uses_answer::uses(&asking, &mut rows)));
         said.push(format!("{:?}", crate::help_search_answer::search(&fixture.root, index, &mut rows, name, None, None)));
@@ -292,7 +292,7 @@ fn a_name_question_over_a_folded_map_reads_no_manifest_and_looks_for_none() {
     let owners = crate::package_owners::Ownership::indexed(&fixture.root, &fixture.index, chain.layers());
     let asking = crate::help_uses_answer::Asking {
         root: &fixture.root, owners: &owners, layers: chain.layers(), name: "shared", wanted: Some("@fixture/p0"), from: None, file: None, consumer: None, limit: None,
-        surface: crate::help_surface::Surface(Some(crate::help_surface::CLI)), listed: Default::default(),
+        surface: crate::help_surface::Surface(Some(crate::help_surface::CLI)), listed: Default::default(), unrun: Default::default(),
     };
     let said = crate::help_uses_answer::uses(&asking, &mut rows).unwrap().unwrap();
 

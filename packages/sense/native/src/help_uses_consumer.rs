@@ -66,6 +66,7 @@ pub(super) fn answer<'s>(
         let count = uses.len() + notes.len();
         lines.extend(notes.into_iter().take(shown.saturating_sub(uses.len())));
         if count > shown { lines.push(super::more_line(asking, count - shown)); }
+        lines.extend(super::unrun::sentences(asking, consumer, &uses.iter().take(shown).copied().collect::<Vec<_>>()));
         sections.push(lines.join("\n"));
     }
     if sections.is_empty() {

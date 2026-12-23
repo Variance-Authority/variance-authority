@@ -121,7 +121,7 @@ export const uses: Tool<Help> = {
   },
 
   run(help, input, invocation) {
-    return foundAnswer('uses', help, invocation, input, saidLimit(input, invocation)).text;
+    return foundAnswer('uses', help, invocation, input, saidLimit(input, invocation), true).text;
   },
 
   files: usesFiles,

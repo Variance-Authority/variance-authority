@@ -285,6 +285,7 @@ mod rust_coverage;
 mod rust_story;
 mod text_digests;
 mod tree;
+mod unrun_lines;
 #[cfg(unix)]
 mod watchman;
 mod witness;

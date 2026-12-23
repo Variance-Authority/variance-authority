@@ -122,6 +122,18 @@ describe('the look at an answer whose files are unchanged', () => {
     expect(asked.native).toBe(1);
   });
 
+  it('asks the addon again for each `docs_uses` of one generation, whose recording may have changed', async () => {
+    const root = await fixture.published();
+    const help = await readWorkspace(root);
+    const input = { name: 'taxOf' };
+    asked.native = 0;
+    uses.run(help, input, { root });
+    await outlived(uses.name, help, input, { root }, later(workspaceGeneration(help)));
+    uses.run(help, input, { root });
+    await outlived(uses.name, help, input, { root }, later(workspaceGeneration(help)));
+    expect(asked.native).toBe(2);
+  });
+
   it('walks nothing more for a `docs_search` asked again, however many times it looks', async () => {
     const root = await fixture.published({
       'packages/kit/package.json': JSON.stringify({ name: '@acme/kit', exports: './src/index.ts' }),

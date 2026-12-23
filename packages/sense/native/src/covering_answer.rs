@@ -9,7 +9,7 @@ use serde::Serialize;
 
 use crate::journey_columns::FileFrame;
 use crate::journey_journal::{FINISHED, STOPPED};
-use crate::journey_read::Journey;
+use crate::journey_read::{Journey, Region};
 use crate::record_layout::LAYOUT;
 
 #[path = "covering_view.rs"]
@@ -252,24 +252,7 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
             view.owns_load = !recorded.whole.is_empty() || walk.owns_load(by_file.keys().copied());
             // Which cases could have reached the module and stopped is the walk's, as `stoppedIn` reads it.
             if !complete && !loaders.is_empty() {
-                let mut reachable: BTreeSet<_> = loaders.iter().copied().collect();
-                for region in &regions {
-                    reachable.extend(journey.members(region.called).ok()?);
-                    reachable.extend(journey.overwritten(region).ok()?);
-                }
-                let mut stopped = Vec::new();
-                let mut known = true;
-                for row in reachable {
-                    match view.tests.get(row as usize)?.stopped {
-                        Some(true) => stopped.push(row),
-                        Some(false) => {}
-                        None => {
-                            known = false;
-                            break;
-                        }
-                    }
-                }
-                view.stopped = known.then_some(stopped);
+                view.stopped = stopped_reach(&journey, &regions, &loaders, |row| view.tests.get(row as usize).and_then(|case| case.stopped)).ok()?;
             }
         }
         // The loaders are the record's where it names any, `loadersOf` in `reverse.ts`: the walk stands in for it only
@@ -356,6 +339,29 @@ fn local_record(root: &Path, requested: Option<&str>) -> Option<PathBuf> {
     } else {
         requested.is_none().then(|| layer.join("coverage.bin"))
     }
+}
+
+/// The cases that could have reached a module of `regions` and stopped: of the
+/// `importing` ones and those that ran a region of it. None is known when one's
+/// end, which `stopped` answers, was not recorded.
+pub(crate) fn stopped_reach(journey: &Journey, regions: &[Region], importing: &[u32], stopped: impl Fn(u32) -> Option<bool>) -> Result<Option<Vec<u32>>, String> {
+    let mut reachable: BTreeSet<_> = importing.iter().copied().collect();
+    if reachable.is_empty() {
+        return Ok(None);
+    }
+    for region in regions {
+        reachable.extend(journey.members(region.called)?);
+        reachable.extend(journey.overwritten(region)?);
+    }
+    let mut rows = Vec::new();
+    for row in reachable {
+        match stopped(row) {
+            Some(true) => rows.push(row),
+            Some(false) => {}
+            None => return Ok(None),
+        }
+    }
+    Ok(Some(rows))
 }
 
 fn recorded_frame(record: &mut FileFrame, request: &Request<'_>) -> bool {

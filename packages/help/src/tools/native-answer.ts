@@ -4,13 +4,14 @@ import { limitOf, spellingOf, startPointArg, stringArg, type FileSet, type ToolI
 import type { Help } from '@variance-authority/package/help';
 import { answerSymbol, answerUses, type NameAnswer, type NameAsked } from '@variance-authority/sense/names';
 import { storeRowsOf, type StoreRows } from '../snapshot.js';
-import { askedOnce } from './asked-once.js';
+import { askedOnce, askedPerRun } from './asked-once.js';
 import { FoundNothing } from './find.js';
 
 /**
  * `symbol`'s or `uses`'s answer as the addon reads it, the one reading the
  * standalone executable answers with too. Refused when the host named no
- * checkout or holds no snapshot, and when no source index is published.
+ * checkout or holds no snapshot, and when no source index is published. `run`
+ * is said by the tool that prints the answer, and by no look at its files.
  */
 export function nativeAnswer(
   question: 'symbol' | 'uses',
@@ -18,6 +19,7 @@ export function nativeAnswer(
   invocation: ToolInvocation<Help> | undefined,
   input: Readonly<Record<string, unknown>>,
   limit: number | undefined,
+  run = false,
 ): NameAnswer {
   const tool = `\`docs_${question}\``;
   const root = invocation?.root;
@@ -35,8 +37,11 @@ export function nativeAnswer(
     ...(invocation?.shell === undefined ? {} : { shell: invocation.shell }),
     ...(line === undefined ? {} : { line }),
   };
-  // A line reads the recording and a consumer reads current text. Neither belongs in a per-generation cache.
-  const answer = line === undefined && asked.consumer === undefined ? answeredOnce(help, question, root, JSON.stringify(asked)) : answeredNow(question, root, store, asked);
+  // A line and a use read the recording, which changes without a new generation. Neither belongs in a per-generation cache.
+  const answer =
+    question === 'uses' ? usesPerRun(run, help, root, JSON.stringify(asked))
+    : line === undefined ? symbolOnce(help, root, JSON.stringify(asked))
+    : answeredNow(question, root, store, asked);
   if (answer === undefined) throw new Error(`${tool} reads the source index, and no source index is published; run \`variance index\``);
   return answer;
 }
@@ -46,12 +51,11 @@ function answeredNow(question: 'symbol' | 'uses', root: string, store: StoreRows
   return (question === 'symbol' ? answerSymbol : answerUses)(root, store.rows, asked, store.layer);
 }
 
-/**
- * The addon's answer to a question, once per generation: a tool's `run`, its
- * `files` and the look at what it rests on ask it the same, in any order.
- */
-const answeredOnce = askedOnce((help: Help, question: string, root: string, asked: string) =>
-  answeredNow(question as 'symbol' | 'uses', root, storeRowsOf(help)!, JSON.parse(asked) as NameAsked));
+/** The addon's answer to `symbol`, once per generation: a tool's `run`, its `files` and the look at what it rests on ask it the same, in any order. */
+const symbolOnce = askedOnce((help: Help, root: string, asked: string) => answeredNow('symbol', root, storeRowsOf(help)!, JSON.parse(asked) as NameAsked));
+
+/** The addon's answer to `uses`, once per run: it marks lines from the recording and reads a consumer's current text. */
+const usesPerRun = askedPerRun((help: Help, root: string, asked: string) => answeredNow('uses', root, storeRowsOf(help)!, JSON.parse(asked) as NameAsked));
 
 /**
  * The `limit` the question says, refused before any name is read, so a bad one

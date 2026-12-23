@@ -14,7 +14,7 @@ use crate::order::code_unit;
 use crate::read_any::{language_of, Language};
 
 use super::consumer::checked_source;
-use super::{list, Asking};
+use super::{list, unrun, Asking};
 
 /// The exported declaration whose own lines are listed: the names its file exports it by, and whether a source file imports it by name.
 pub(super) struct Exported<'a> {
@@ -37,6 +37,8 @@ pub(super) fn list_own(lines: &mut Vec<String>, asking: &Asking<'_>, at: &str, d
     let by = &group[0].by;
     let who = if by.is_empty() { String::new() } else { format!(" — {by}") };
     list(lines, asking, &format!("Used in {at}{who}, which {does} it:"), group.iter().map(|site| format!("  {}", site.line)));
+    let shown: Vec<_> = group.iter().take(asking.shown()).map(|site| site.line).collect();
+    lines.extend(unrun::sentences(asking, at, &shown));
 }
 
 /// The lines of `at`, a file that exports the name, then those that hand it on where no source file imports it.

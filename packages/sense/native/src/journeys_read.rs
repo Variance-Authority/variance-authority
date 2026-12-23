@@ -268,6 +268,29 @@ fn diff_since(root: &str, commit: &str, file: &str) -> Result<String, String> {
         .ok_or_else(|| format!("git could not diff it against commit {}", crate::journeys_graph::short(commit)))
 }
 
+/// Each of `files` with its own part of one `git diff -U0` against `commit`,
+/// empty where it has not changed. A file whose name git quotes is left out,
+/// as its part cannot be told by name.
+pub(crate) fn texts_since(root: &str, commit: &str, files: &[&str]) -> Option<HashMap<String, String>> {
+    let quoted = |file: &str| file.chars().any(|c| c == '"' || c == '\\' || c.is_control());
+    let mut since: HashMap<String, String> = files.iter().filter(|file| !quoted(file)).map(|file| ((*file).to_owned(), String::new())).collect();
+    let paths: Vec<String> = since.keys().map(|file| format!(":(literal){file}")).collect();
+    if paths.is_empty() {
+        return Some(since);
+    }
+    let mut args = vec!["-c", "core.quotePath=false", "diff", "-U0", "--relative", "--no-renames", "--dst-prefix=b/", "--no-color", "--no-ext-diff", "--no-textconv", commit, "--"];
+    args.extend(paths.iter().map(String::as_str));
+    let diff = String::from_utf8_lossy(&crate::git::git(root, &args, None)?).into_owned();
+    // Every line of a file's text is behind `+`, `-` or `\`, so only a header starts so.
+    for part in format!("\n{diff}").split("\ndiff --git ").skip(1) {
+        let named = part.lines().take_while(|text| !text.starts_with("@@ ")).find_map(|text| text.strip_prefix("+++ b/"));
+        if let Some(held) = named.and_then(|file| since.get_mut(file.trim_end_matches('\t'))) {
+            *held = part.to_owned();
+        }
+    }
+    Some(since)
+}
+
 #[napi(catch_unwind)]
 pub fn lines_then(root: String, commit: String, file: String, lines: Vec<u32>) -> LinesThen {
     let diff = match diff_since(&root, &commit, &file) {
