@@ -38,7 +38,7 @@ import { attendingSource, caseGlobalsSource } from './rstest-case-source.js';
 import { recordFileFor } from './record-location.js';
 import { testFilesAt } from './test-files.js';
 import { repositoryRoot } from './repository-root.js';
-import { finishedCase } from './case-durations.js';
+import { finishedCase, isSkip } from './case-durations.js';
 import { rstestAttempts, type RstestAttempts } from './rstest-attempts.js';
 import { refuseUnreadable } from './precondition-entries.js';
 import { buildingPlugin, buildsTestFile, declareEntries, isBuilding, joinEntries, noteBuilding, projectKey } from './rstest-entries.js';
@@ -311,7 +311,7 @@ export function withTestSelection(
         complete: statusesComplete(file.status, (file.results ?? []).map((test) => test.status), named),
         ...reportedDuration(file.duration),
         ...(file.results === undefined ? {} : {
-          cases: file.results.map((test) => finishedCase(caseNameOf(test), undefined, test.duration, limits.get(`${file.testPath}\0${caseNameOf(test)}`), rstestAttempts(test))),
+          cases: file.results.map((test) => finishedCase(caseNameOf(test), undefined, test.duration, limits.get(`${file.testPath}\0${caseNameOf(test)}`), rstestAttempts(test), isSkip(test.status))),
         }),
         ...carriedJournal(file.testPath, file.meta),
         ...(file.project === undefined ? {} : { configs: [projectKey(file.project)] }),

@@ -8,11 +8,11 @@
 import { digestString } from '../digest.js';
 import { regionKey } from './coverage-count.js';
 import { declaredCaseKey, joinedRecord, regionRecord, type Reach, type ReachRecord } from './range-state.js';
-import type { LineRange } from './diff-lines.js';
 import type { CoveringRegion } from './covering-change.js';
 import type { CoveringTest, ExecutionBlock, ExecutionTest } from './reverse.js';
 import { matchedThrough } from './paired-regions.js';
 import type { Hunk } from './placed.js';
+import { touchedRegions } from './touched-regions.js';
 import type { GrowKind, GrowReading } from './grow-area.js';
 
 /** One region, every suite's reading of it joined. */
@@ -60,8 +60,7 @@ export function joinedRows(readings: readonly GrowReading[], framing: readonly G
       files.add(change.file);
       if (change.recorded || change.cases.length > 0) recorded.add(change.file);
       if (change.regions.length > 0) measured.add(change.file);
-      const lines = touched?.get(change.file) ?? [];
-      const functions = change.regions.filter((region) => region.kind === 'function');
+      const changed = touchedRegions(change.regions, touched?.get(change.file) ?? []);
       const framed = frames.get(change.file);
       const frame = framed === undefined ? undefined : regionsIn[framed]!.get(change.file)!;
       const hunks = framed === undefined || framed === placed ? undefined : toFrame?.get(change.file);
@@ -80,7 +79,7 @@ export function joinedRows(readings: readonly GrowReading[], framing: readonly G
         if (row === undefined) rows.set(`${change.file}\0${key}`, (row = { file: change.file, key, region: said?.get(key) ?? region, ...(placement?.unpaired ? { unpaired: true } : {}), ...(placement?.unplaced ? { unplaced: true } : {}), records: [], readings: [], touched: false }));
         row.records.push(regionRecord(region));
         row.readings.push(at);
-        if (lines.some((range) => changedIn(range, region, functions.filter((inner) => nestedIn(inner, region))))) row.touched = true;
+        if (changed.has(region)) row.touched = true;
       }
     }
   }
@@ -144,11 +143,12 @@ function framedKeys(regions: readonly CoveringRegion[], framed: readonly Coverin
   });
   const base = regions.map(blockOf);
   const now = framed.map(blockOf);
+  const regionOf = new Map([...base.map((block, at) => [block, regions[at]!] as const), ...now.map((block, at) => [block, framed[at]!] as const)]);
   const { pairs, unplaced } = matchedThrough({ file: '', blocks: base }, { file: '', blocks: now }, hunks);
   const to = new Map(pairs);
   const unsaid = new Set(unplaced.flatMap(({ rows }) => rows));
   const keyIn = (block: ExecutionBlock): string => {
-    const into = framed[now.indexOf(block)]!;
+    const into = regionOf.get(block)!;
     return regionKey(into.address!, into.kind);
   };
   const keys = new Map(regions.map((region, at): [CoveringRegion, FramedKey] => {
@@ -157,28 +157,8 @@ function framedKeys(regions: readonly CoveringRegion[], framed: readonly Coverin
     return [region, { key: `${regionKey(region.address!, region.kind)}\0${cut}`, unpaired: true, ...(unsaid.has(base[at]!) ? { unplaced: true } : {}) }];
   }));
   const candidates = unplaced.flatMap((group) => {
-    const ran = group.rows.some((row) => regions[base.indexOf(row)]!.tests.length > 0);
+    const ran = group.rows.some((row) => regionOf.get(row)!.tests.length > 0);
     return group.candidates.map((block) => ({ key: keyIn(block), ran }));
   });
   return { keys, candidates };
-}
-
-/**
- * Whether a changed range lands in a region: on a line of it outside every one
- * of `functions`, the functions nested in it. A region's own lines are the ones
- * none of those holds, so an edit inside a function changes that function, and
- * not the module or the function around it.
- */
-function changedIn(range: LineRange, region: CoveringRegion, functions: readonly CoveringRegion[]): boolean {
-  const end = Math.min(range.end, region.endLine);
-  for (let line = Math.max(range.start, region.startLine); line <= end; line++) {
-    if (!functions.some((inner) => inner.startLine <= line && line <= inner.endLine)) return true;
-  }
-  return false;
-}
-
-/** Whether `inner` is a function written inside `region`: every function is inside its module, and a nested one carries its outer function's name. */
-function nestedIn(inner: CoveringRegion, region: CoveringRegion): boolean {
-  return inner !== region && inner.startLine >= region.startLine && inner.endLine <= region.endLine
-    && (region.kind === 'module' || inner.name.startsWith(`${region.name}/`));
 }

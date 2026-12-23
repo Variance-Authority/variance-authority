@@ -26,7 +26,6 @@ import { openTestCoverage } from './format-view.js';
 import type { TestCoverage } from './coverage.js';
 import { keptTexts } from './kept-texts.js';
 import { textAtRecording } from './recorded-text.js';
-import { LAYOUT } from './record-layout.js';
 
 /**
  * How far one module's edit reaches the tests that ran it, as the selector
@@ -102,16 +101,6 @@ export async function editReadings(
     if (reading !== undefined) readings.set(editKey(file, from, to), reading);
   }
   return readings;
-}
-
-/**
- * Whether an edit read as `reading` reached a region of `kind`: it did unless
- * the record layout's `spared` names the kind under the reading. The snapshot's
- * landing (`reaches` in `record_coverage_recut.rs`) reads the same rule.
- */
-export function reaches(reading: EditReading | undefined, kind: string): boolean {
-  const spared: Partial<Record<EditReading, readonly string[]>> = LAYOUT.coverage.spared;
-  return !(reading !== undefined && spared[reading]?.includes(kind) === true);
 }
 
 /**

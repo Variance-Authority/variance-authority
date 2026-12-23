@@ -13,6 +13,7 @@ use crate::journey_columns::FileFrame;
 use crate::journey_read::Journey;
 use crate::journeys_graph::short;
 use crate::journeys_read::{diff_since, line_then};
+use crate::line_map::LineMap;
 use crate::recorded_text::{Recorded, RecordedTexts};
 use crate::source_query::RuntimeTree;
 
@@ -152,6 +153,7 @@ impl Suite {
             Some(Recorded::Found(recorded)) => crate::text_diff::diff_pairs(&[(&recorded, text)])?.concat(),
             Some(Recorded::Lost) => return Err(format!("the text of {file} that was recorded is not on disk, in commit {commit} or among the texts kept beside the recording")),
         };
-        Ok(lines.iter().filter_map(|&line| Some((line, if diff.is_empty() { line } else { line_then(&diff, line)? }))).collect())
+        let edit = LineMap::from(diff.as_str());
+        Ok(lines.iter().filter_map(|&line| Some((line, line_then(&edit, line)?))).collect())
     }
 }

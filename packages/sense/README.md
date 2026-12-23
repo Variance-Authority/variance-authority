@@ -2265,6 +2265,8 @@ combined record carries the cases of every shard. `combineRecords` refuses, by
 name, shards that were not one run: different commits or probe recipes, shards
 that started from different records, a test file two shards both recorded, a
 shard that kept cases beside one that kept none, or a part it cannot read.
+A Vitest, Jest or Rstest shard whose every test was skipped before it started
+says so in its case index, and combines.
 
 `landedCoverage` lays the combined coverage over the record already at `file`,
 bytes in and bytes out, in the native addon: no snapshot is decoded, so the

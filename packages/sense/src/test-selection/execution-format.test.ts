@@ -157,6 +157,16 @@ describe('the execution index as columns', () => {
     expect(() => decodeExecutionIndex(encoded.subarray(0, encoded.length - 32))).toThrow();
   });
 
+  it('refuses a file holding a region that ends above its start', () => {
+    const [module] = representative().modules;
+    const [region] = module!.blocks;
+    const bytes = encodeExecutionIndex({
+      ...representative(),
+      modules: [{ ...module!, blocks: [{ ...region!, startLine: 5, endLine: 4 }] }],
+    });
+    expect(() => decodeExecutionIndex(bytes)).toThrow('not a variance-authority execution index');
+  });
+
   function representative(): ExecutionIndex {
     return {
       tests: [

@@ -1,5 +1,113 @@
 # @variance-authority/cli
 
+## 0.41.0
+
+### Minor Changes
+
+- dace02d: `variance story --amplifiers` marks a benchmark whose loop is in the test itself. A row that no instrumented function was seen calling, where each size of one test makes more calls and more visits each call, reads `driven by the runner`, and carries `driven` in JSON. It used to carry no mark.
+- e1356e4: `Variance-Authority/action/review` selects the test files a pull request needs
+  when `test` runs a wrapped suite with a restored recording. The job log prints
+  how many files it kept. Mainline pushes run the full suite by default. Pull
+  requests run the full suite by default when selection has no recording to read.
+- aae84d0: `variance proves` removes each entry of an array written inside a function, one
+  at a time, and names the entries no test noticed. A function that builds its
+  results from a table, such as a loop over field names, gets a row for each entry
+  where it had none. Vitest and Jest try these breaks, as they do the others, and
+  an ask of a function that contains a table repeats its tests once more for each
+  entry they reach. A `variance grow` step that read as held can become a gap when
+  `proves` is asked again and an entry survives. A table outside every function,
+  in a parameter's default, or handed to a call such as `import.meta.glob` gets no
+  row.
+
+  Where the Jest configuration names ts-jest as the transformer, the runs `proves`
+  starts turn its diagnostics off, so a break that changes a type a test file
+  infers is judged and no longer leaves every break of that file untried.
+- 9ad1502: `variance grow` names a member that no recorded value had. Where a function reads `request?.method || 'GET'`, or the same with `??`, and every value its cases handed for `request` is a primitive without `method`, other than `undefined` and `null`, the Values section lists `a value with .method` as not handed, with the line of the read. Before, the section said only that strings were handed.
+- 6c3e2b1: `variance grow` names the parts of a string test that no recorded value needed. Where a function tests a parameter against a list, a pattern, a prefix, a suffix or a substring the module spells out, the Values section replays the test on every value the stories noted, without each part in turn. A list member, an optional piece of a pattern or a `.toUpperCase()` that changes no answer is named, with a computed input that would tell it apart. A prefix test whose every yes came from one value is named too.
+
+  `@variance-authority/help/tools` exports `firstNames`, which spells the first names of a list and counts the rest.
+
+  A string the record keeps only the start of now counts where that start settles the comparison: a noted `'aaaa…'` is not `'json'`, so Values lists `'json'` as a value no test handed. Before, one such string silenced that guard.
+- 9cf8dab: Open a saved run at an Overview that links coverage gaps and test cost to their
+  evidence, and names the recorded suites its figures leave out. The Map has a Run
+  evidence view with coverage and test-cost treemaps, each directory drawn with
+  what is inside it. Tests groups the files, cases and timeline, and Record holds
+  the raw details.
+
+### Patch Changes
+
+- 5eb7d0b: When the source index cannot be updated to the checkout, it may lack the import a change arrives through. `variance select`, with or without `--execution`, then runs every test file when the record holds no measurement of a changed file and no test declares it, and names the file. Any other change selects what it did before, and so does `--local`.
+
+  `variance run --since` with `source.relations` on now brings the source index up to the checkout before it narrows. When it cannot, it observes every subject and says why. It used to read the index as last published, so a subject behind a newer import went unobserved.
+- 6708293: `covering`, `select`, `review`, `history`, `grow`, `story`, the coverage page, the import-rule check and the repeated-break run, among others, group what they read in time that grows with the group and not with its square. Each group was copied whole, or searched whole, for every item added to it. `append` in `@variance-authority/core/append` adds to a list in place, and `include` to a set.
+- 77f3e95: `variance covering --file` names the Record gap for lines added since the recording alongside the ranges it can place in the edited file.
+- 90988eb: When an edit changes a callback and writes another of the same name beside it,
+  the diff may not say which of the two is the old one. `covering --against`,
+  `covering --cases last`, `coverage --against` and `grow` no longer pick the
+  nearest. `covering` names the base region as one it cannot compare, instead of
+  calling it lost. `coverage` counts it apart from the regions added, removed or no
+  longer run, and the parts still add up. `grow` credits the older case to neither
+  callback and names the region that case ran.
+
+  `caseMotion` returns these regions as `unplaced`, `SuiteChange` counts them as
+  `unplaced`, and `GrowArea` lists them as `unsettled`. A `GrowRegion` that an
+  older case may have run names the suites in its own `unsettled`.
+- cf432c4: An edit's lines are placed by one reading of its hunks, in the native addon. `review`, `covering`, `grow` and `variance unmerged` had a second one in JavaScript, which read every hunk again for every region. Pairing the regions of a changed file with its record, naming the regions a change lands in, and naming the changed lines no region holds now take time in proportion to the file and the edit; finding the lines two changes share reads fewer of them. Pairing 20,000 regions of one name took 4.6 s and takes 0.04 s.
+
+  A record holding a region that ends above its start is refused where it is read. No recorder writes one, and readers disagreed on which lines it held.
+- b5e0e5c: When a checkout moves to a newer mainline record, a test file you ran only in
+  part keeps your rows for the tests you ran and takes the mainline's for the
+  others, with the mainline's date. A file that an earlier run of yours finished,
+  and that still counts, stays yours whole. The move used to drop the others, so
+  `covering` no longer named a test that the mainline had recorded and your run
+  had left out.
+- 6b1037a: `variance proves` judges a break only by a test that ran the broken region in the text of that break's own run. Runs of one command go at once, so a test could ask a server or read a build that another run made, and the kept verdict was about the wrong break. A break that none of its tests judged goes once more, alone. A pass that never entered the region reads `not judged`, no longer `not reached`: another server may have answered it. Where a server was up before the ask, each row says that nothing was judged and the next ask tries again. A test that stops with nothing broken while runs go at once is asked once more alone before it is left out.
+- c05e569: Queue shard placement checks the planner's record
+
+  A shard stops before placing tests when it cannot read the record the planner used.
+  When both the planner and shard read no record, the shard places by file count.
+- 1ef4d0e: `variance run --flakes` and the programmatic `run()` report a configuration error when `alone.limit: 0` disables the second reading, before collection or history recording.
+- e8c4bef: At the recorded suite's gate, `variance select` keeps a group's tests eligible when its install moved and the source index could not be refreshed to trace the change.
+- 41ed6bd: An import from `@variance-authority/sense` loads only what answers its question. The two entries that exported nearly the whole package, `@variance-authority/sense` and `@variance-authority/sense/test-selection`, are gone, and each name they held is exported by the entry for the question it answers: `updateSourceIndex` by `sense/published`, `selectTestFiles` by `sense/selection`, `testCoverageFile` by `sense/record-location`. The Entrypoints table of the package's README lists every entry with its question.
+
+  To upgrade, change the path of each import from the two removed entries. Both exported a function named `recordedCases`, and they are two functions: the one from `@variance-authority/sense` is in `sense/orient`, the one from `sense/test-selection` in `sense/cases`. Two names are gone. `journeysApart(file, options)` is `journeyDivergences(await readTestCoverage(file), options)`, both from `sense/coverage`. `defaultInclude`, the rule for which files a run instruments when no `include` is given, is internal. No other function changed its name or its signature.
+
+  Two entries that stay also gave names away. `saidAcross`, `preconditionText` and the types `CasePrecondition` and `Said` moved from `sense/journal` to `sense/case-said`, and the types `InstrumentMode` and `ModuleId` to `sense/instrument`. `parseStackFrames` and `isVendorPath` moved from `@variance-authority/core/attribute` to `@variance-authority/core/format`, beside the type they return.
+- e7dd7e6: `variance covering --since <ref> --cases` finds the commits that changed each file in one read of the history, instead of searching every commit once per changed file. `@variance-authority/sense/checkout` exports that read as `commitsTouching`. `firstParentChanges`, `firstParentChangesBetween` and `recentFixes` now read the log through the native addon, and throw when it did not load.
+- c8d9d38: The `variance-authority` skill's description names the questions it answers,
+  "where is the code that does this" among them, so an agent opens it for them
+  more often.
+- 3d867a5: The `variance-authority` skill costs an agent less than 5,000 tokens to open,
+  where it cost about 8,700. What each command reads, its exit codes and the
+  cache's location are in `references/commands.md`, which the skill links.
+- 822178b: `covering --cases last`, `covering --against`, `review` and `coverage` no longer
+  call a region lost when the case that ran it was left out of a run of part of
+  its test file. The region is listed as not measured. A region whose
+  cases all ran again and stopped entering it is still lost, also when the rest of
+  the test file was left out.
+
+  A region is no longer called gained when it runs now and the base marks a case
+  that may have run it before. It is listed as not measured at the base, and
+  `coverage` counts it apart from the regions newly run.
+
+  `caseMotion` and `coverageChange` read which cases are not known to run a region
+  from the two indexes, where they are marked `overwritten`: a case marked
+  anywhere in a module has not run since the code of that module changed. The
+  `stands` option is gone. `SuiteChange` has a new count, `unknownBefore`.
+
+  A run now marks a case it left out in two situations where it kept no mark. When
+  an edit deleted the region the case ran, or wrote another one at its address,
+  the mark goes on the nearest region around it. When an edit moved no line and
+  the run did not load the edited file, the case is no longer named as covering
+  the edited region.
+- 4b5a45d: A sharded run combines when every test of one shard was skipped before it started. That shard's record now holds a case index with no case in it, so `variance share` and `variance journeys` fold it with the shards that kept cases, and the combined record names its files in the run. It used to be refused as a shard that kept no cases. A shard whose tests ran and kept no cases is still refused.
+- 3da61bb: `variance story --amplifiers` uses recorded returns to keep recursive calls with the function that made them. It compares runs with repeated calls when they are available and leaves per-run figures absent when overlapping calls prevent measurement. Stories with recorded returns are larger and use a new format version. The reader still accepts earlier stories.
+- 5622426: Flakiness rates and recency use sweeps with a recorded outcome for the requested subject. Earlier runs with unknown scope can still contribute occurrence counts.
+
+  Upgrade the history service before recording scoped sweeps. For Tribunal on D1, apply migration `0023_sweep-examination-scope.sql` before deploying the Worker. Older services can acknowledge writes without preserving the scope.
+- 26229b4: The "Values" section of `variance grow --function` no longer asks for `undefined` or `null` of a value the source never makes one: the result of `Object.keys`, a local that only ever holds an object literal. For `Object.getPrototypeOf(o)` it asks for `null` and not `undefined`. Before, it could ask for both of any value a guard tests. Where the file leaves it open, or a story noted the class, both are still asked for.
+- 6b1952e: `variance grow` lists an input no case gave a local once, at its first place in the section's order, instead of again at each guard that reads the local. Where a case handed `undefined` and every guard the section reads of the value sends `null` the same way, it no longer lists `null`, nor `undefined` where a case handed `null`.
+
 ## 0.40.2
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @variance-authority/report
 
+## 0.41.0
+
+### Patch Changes
+
+- 6708293: `covering`, `select`, `review`, `history`, `grow`, `story`, the coverage page, the import-rule check and the repeated-break run, among others, group what they read in time that grows with the group and not with its square. Each group was copied whole, or searched whole, for every item added to it. `append` in `@variance-authority/core/append` adds to a list in place, and `include` to a set.
+
 ## 0.40.2
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.

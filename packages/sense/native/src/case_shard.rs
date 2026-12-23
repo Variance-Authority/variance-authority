@@ -10,6 +10,7 @@ use crate::journey_columns::{self, Decoded};
 use crate::journey_format::{self, Gaps};
 use crate::journey_journal::Test;
 use crate::journey_record::{Block, NO_OWNER};
+use crate::line_runs::in_order;
 use crate::record_layout::LAYOUT;
 
 pub(crate) struct Shard {
@@ -171,6 +172,7 @@ fn read_decoded(decoded: &Decoded, loaded_sets: bool) -> Result<(Shard, Vec<Inve
     {
         return Err("block columns disagree".to_owned());
     }
+    in_order(&starts, &ends)?;
     // Every set a region names is in the pool, so a carry never meets one that is not.
     if let Some(set) = called.iter().chain(overwritten.iter().flatten()).find(|set| **set as usize >= pool) {
         return Err(format!("journey set id {set} is out of bounds"));

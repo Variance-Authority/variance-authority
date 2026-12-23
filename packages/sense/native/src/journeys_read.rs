@@ -20,6 +20,7 @@ use crate::case_shard::strings;
 use crate::journeys::{same, Meta, FORMAT, NO_PACKAGE, TEST, WALK};
 use crate::journeys_answer::*;
 use crate::journeys_steps::{Known, Tag};
+use crate::line_map::LineMap;
 
 const CALLERS: usize = 6;
 const GOES: usize = 8;
@@ -223,28 +224,10 @@ impl Prepared {
     }
 }
 
-/// Where `line` stood at the commit a `git diff -U0` was taken against:
-/// `None` when the diff wrote it, else its number then.
-pub(crate) fn line_then(diff: &str, line: u32) -> Option<u32> {
-    let mut shift: i64 = 0;
-    for hunk in diff.lines().filter(|text| text.starts_with("@@ ")) {
-        let mut parts = hunk.split(' ').skip(1);
-        let range = |part: Option<&str>| -> Option<(i64, i64)> {
-            let part = part?.get(1..)?;
-            let (from, count) = part.split_once(',').unwrap_or((part, "1"));
-            Some((from.parse().ok()?, count.parse().ok()?))
-        };
-        let (Some((_, removed)), Some((added_from, added))) = (range(parts.next()), range(parts.next())) else { continue };
-        let first = if added > 0 { added_from } else { added_from + 1 };
-        if first > line as i64 {
-            break;
-        }
-        if added > 0 && (line as i64) < added_from + added {
-            return None;
-        }
-        shift += removed - added;
-    }
-    u32::try_from(line as i64 + shift).ok()
+/// Where `line` stood at the commit the edit starts from: `None` when the edit
+/// wrote it.
+pub(crate) fn line_then(edit: &LineMap, line: u32) -> Option<u32> {
+    edit.back(i64::from(line)).and_then(|then| u32::try_from(then).ok())
 }
 
 /// Where each of `lines` of `file` stood at `commit`, read off one `git diff
@@ -275,7 +258,8 @@ pub fn lines_then(root: String, commit: String, file: String, lines: Vec<u32>) -
         Ok(diff) => diff,
         Err(unplaced) => return LinesThen { unplaced: Some(unplaced), changed: false, lines: Vec::new() },
     };
-    let lines = lines.into_iter().map(|line| if diff.is_empty() { Some(line) } else { line_then(&diff, line) }).collect();
+    let edit = LineMap::from(diff.as_str());
+    let lines = lines.into_iter().map(|line| line_then(&edit, line)).collect();
     LinesThen { unplaced: None, changed: !diff.is_empty(), lines }
 }
 
@@ -328,7 +312,7 @@ fn answer(root: &str, meta: &Meta, prepared: &Prepared, ask: JourneysAsk) -> Jou
     };
     let changed = diff.as_ref().map(|diff| !diff.is_empty());
     let (written_since, line) = match (ask.line, diff.as_deref().filter(|diff| !diff.is_empty())) {
-        (Some(line), Some(diff)) => line_then(diff, line).map_or((true, None), |then| (false, Some(then))),
+        (Some(line), Some(diff)) => line_then(&LineMap::from(diff), line).map_or((true, None), |then| (false, Some(then))),
         (line, _) => (false, line),
     };
     let at_commit = line.filter(|_| changed == Some(true));
@@ -397,14 +381,15 @@ mod tests {
     fn a_line_is_carried_back_across_the_hunks_above_it() {
         // Two lines added at 3, one removed at old 10, one replaced at old 20.
         let diff = "@@ -2,0 +3,2 @@\n+a\n+b\n@@ -10 +11,0 @@\n-c\n@@ -20 +21 @@\n-d\n+e\n";
-        assert_eq!(line_then(diff, 1), Some(1));
-        assert_eq!(line_then(diff, 3), None);
-        assert_eq!(line_then(diff, 4), None);
-        assert_eq!(line_then(diff, 5), Some(3));
-        assert_eq!(line_then(diff, 11), Some(9));
-        assert_eq!(line_then(diff, 12), Some(11));
-        assert_eq!(line_then(diff, 21), None);
-        assert_eq!(line_then(diff, 30), Some(29));
+        let edit = LineMap::from(diff);
+        assert_eq!(line_then(&edit, 1), Some(1));
+        assert_eq!(line_then(&edit, 3), None);
+        assert_eq!(line_then(&edit, 4), None);
+        assert_eq!(line_then(&edit, 5), Some(3));
+        assert_eq!(line_then(&edit, 11), Some(9));
+        assert_eq!(line_then(&edit, 12), Some(11));
+        assert_eq!(line_then(&edit, 21), None);
+        assert_eq!(line_then(&edit, 30), Some(29));
     }
 
     #[test]

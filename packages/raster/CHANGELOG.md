@@ -1,5 +1,9 @@
 # @variance-authority/raster
 
+## 0.41.0
+
+Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
+
 ## 0.40.2
 
 Lockstep release — nothing in this package changed. Every `@variance-authority/*` package shares one version.
