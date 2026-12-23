@@ -5,6 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
+use rayon::prelude::*;
 use serde_json::Value;
 
 use crate::checkout_layers::{config_read, Layers};
@@ -48,8 +49,9 @@ pub(crate) fn recordings(layers: &Layers, config: Option<&Value>) -> Option<Vec<
     }
     let mut names: Vec<_> = suites.keys().collect();
     names.sort_unstable();
+    // Each suite kept from a mainline asks git which commit is nearest, so the suites are asked side by side.
     names
-        .into_iter()
+        .into_par_iter()
         .map(|name| {
             let suite = suites.get(name)?.as_object()?;
             if !name.bytes().next()?.is_ascii_alphanumeric()
