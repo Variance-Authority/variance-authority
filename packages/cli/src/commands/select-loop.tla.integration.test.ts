@@ -6,6 +6,9 @@ import { replaysTogether } from '../../../../tools/tla-replay.js';
 import { begun, did, landed, NAMES, selected, type Step, type Test } from './select-loop.fixture.js';
 import cases from './__fixtures__/select-loop.cases.json' with { type: 'json' };
 
+// The checkout is a developer's, whose index `select` builds. On a CI machine it refuses to.
+vi.mock('ci-info', () => ({ isCI: false }));
+
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/SelectionLoop.tla */
 
 const cwd = process.cwd();
