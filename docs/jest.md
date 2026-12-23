@@ -76,7 +76,7 @@ two.
 ### Ask which tests cover a line
 
 `variance covering --file src/cart.ts --line 40` names the Jest tests that ran
-line 40. [Covering](../packages/cli/README.md#covering-which-tests-covered-this-line)
+line 40. [Covering](cli-reference.md#covering-which-tests-covered-this-line)
 lists every way to ask.
 
 ### Visual review

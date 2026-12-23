@@ -61,7 +61,7 @@ When that report is not on disk, `variance serve` answers from the report CI
 published to the share for your branch or mainline, and every report answer
 opens with the line and commit it was read from. The CLI's page says [which
 record it reads and what it
-prints](https://variance-authority.dev/reference/packages/cli#a-checkout-with-no-run-of-its-own).
+prints](https://variance-authority.dev/docs/cli-reference#a-checkout-with-no-run-of-its-own).
 `variance-authority-mcp` reads only the path it is given.
 
 Install this package when you want the server without the CLI, or when the

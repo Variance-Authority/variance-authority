@@ -37,7 +37,7 @@ during the run. These steps are the action alone:
 adds Node, the browser and the accept.
 
 Every input is described in [`action.yml`](action.yml). The
-[CLI reference](https://variance-authority.dev/reference/packages/cli#run-it-in-ci) covers
+[CLI reference](https://variance-authority.dev/docs/cli-reference#run-it-in-ci) covers
 running it in CI, including how to accept a change and where the baselines can
 live.
 

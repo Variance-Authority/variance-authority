@@ -2818,7 +2818,7 @@ nothing.
 
 [Case preconditions](https://variance-authority.dev/docs/case-preconditions)
 is the full page, and
-[`variance covering`](https://variance-authority.dev/reference/packages/cli#reading-the-state-each-covering-test-ran-under)
+[`variance covering`](https://variance-authority.dev/docs/cli-reference#reading-the-state-each-covering-test-ran-under)
 reads them back.
 
 ### Ask the index about a diff

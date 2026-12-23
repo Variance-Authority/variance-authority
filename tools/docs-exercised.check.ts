@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ROOT } from './markdown.js';
 
@@ -54,7 +54,8 @@ interface Documented {
 }
 
 /**
- * Every value a package README names in backticks and its own source exports.
+ * Every value a package README, or the `docs/<name>-reference.md` it routes to,
+ * names in backticks and its own source exports.
  *
  * Types are not included. A type is exercised by whatever compiles against it,
  * so an unusable type fails wherever it is used rather than here.
@@ -63,7 +64,8 @@ const DOCUMENTED: readonly Documented[] = SOURCES.flatMap((file) => {
   const dir = file.slice(0, file.indexOf('/src/'));
   const readme = join(ROOT, dir, 'README.md');
   if (!existsSync(readme)) return [];
-  const prose = readFileSync(readme, 'utf8');
+  const reference = join(ROOT, 'docs', `${basename(dir)}-reference.md`);
+  const prose = readFileSync(readme, 'utf8') + (existsSync(reference) ? readFileSync(reference, 'utf8') : '');
 
   const source = readFileSync(join(ROOT, file), 'utf8');
   const names = [...source.matchAll(/^export (?:async function|function|const|class) (\w+)/gm)].map(

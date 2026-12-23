@@ -201,7 +201,7 @@ variance carry take "$RUNNER_TEMP/carried"   # another job, over the handed-on d
 variance carry take "$RUNNER_TEMP/carried" --as-base   # a shard, which selects from it and records only what it runs
 ```
 
-[What the next job reads](../packages/cli/README.md#what-the-next-job-reads)
+[What the next job reads](cli-reference.md#what-the-next-job-reads)
 has the cache and artifact steps around them.
 
 The carried record decides what runs, never what your change is compared
@@ -749,7 +749,7 @@ not affected by the diff against origin/main: none of its 4 components touched
 
 That is the same `excluded` state a shard filter produces, and it behaves the
 same way: it does not gate, and `variance report` over several shards
-[promotes a subject every shard excluded to `failed`](../packages/cli#sharding-report-takes-more-than-one-file)
+[promotes a subject every shard excluded to `failed`](cli-reference.md#sharding-report-takes-more-than-one-file)
 — because the combined report needs to distinguish a deliberately excluded
 subject from one no shard observed.
 

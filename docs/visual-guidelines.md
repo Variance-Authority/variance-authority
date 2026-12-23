@@ -25,8 +25,10 @@ SVG and committed. Four kinds exist:
   `site/app/components/DocumentFigure.tsx`, which switches on the page slug. The
   Markdown pages under `docs/` carry no images of their own; `docs/journeys.md`
   gets its figure because that file has a `case "journeys"`.
-- **README figures** — `assets/readme/*.svg`, shown by the root `README.md`
-  only. GitHub renders them as images, so each carries its own colours, its
+- **README figures** — `assets/readme/*.svg`, shown by the root `README.md`,
+  and `site/public/readme/*.svg`, shown by a package README through its
+  `variance-authority.dev` address, because npm and the site render that page
+  too. GitHub and npm render them as images, so each carries its own colours, its
   animation and its `<title>`, loads nothing, opens on a complete picture, and
   stands still under `prefers-reduced-motion`.
 - **Committed rasters** — the icons and `og.png` under `site/public/`, and
