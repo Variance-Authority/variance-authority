@@ -590,6 +590,10 @@ follows every process it starts, so what those read is already among its
 preconditions. A record written before starts were kept
 opens with every file unwatched. When parts of one run are joined, their starts are
 added together, and a file that any of them ran unwatched reads as unwatched.
+Starting nothing is an answer only for a complete file. In an incomplete one a
+case that did not run, or a worker that was killed, may have started a program,
+so its list holds what was seen and not what the file starts, and a selection
+[runs that file](selection-safety.md) whatever the list says.
 
 The watch sees the process the test file runs in, from when the recorder's setup
 loads there, through the file's last hook. A module loaded before it that took

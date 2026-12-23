@@ -26,6 +26,7 @@ export interface StartedProgram {
 /**
  * Every start seen, none for an empty list, or `unwatchable` where the runner's
  * process cannot be watched. A test nobody watched carries no such value at all.
+ * Of an incomplete test the list is what was seen so far: only a complete one started nothing.
  */
 export type StartedPrograms = readonly StartedProgram[] | 'unwatchable';
 
