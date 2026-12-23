@@ -119,7 +119,8 @@ dead: a case may be missing. Where a case that could have reached the line stopp
 first, the row says instead that the line is a hole, and finishing that case
 settles it. Where the recording keeps no end for such a case, the row says only
 that no case ran the line. Under `--consumer`, and under the file that declares
-the name, the mark is a sentence below the lines.
+the name, the mark is a sentence below the lines. The rows of a member's uses and
+of the JavaScript uses of a Rust export end with the same mark.
 
 An answer closes with what it could not look up. `No recording was read, so no
 line is marked as unrun.` means that a row with no mark carries nothing about
@@ -127,7 +128,8 @@ which cases ran it. `Not every use line was looked up:` gives the reason, such a
 a file edited since `variance index`. `Not every recording was read:` names the
 suite whose recording is missing or does not read: a case there may have run a
 marked line. Lines in tests and stories, and lines of a file that imports the name
-with `import type`, are never marked.
+with `import type`, are never marked. A type imported without the word `type` is
+looked up like a value, so a line that only names it as a type can be marked.
 
 In a Rust file these lines are found by scope. The name a `use` binds, its
 alias or the last segment of its path, is listed in a function body, a

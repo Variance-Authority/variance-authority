@@ -40,8 +40,20 @@ fn beside(asking: &Asking<'_>, shown: &[&Site<'_>]) -> Vec<String> {
         if site.through.is_some() { return vec![site.line] }
         site.lines.unwrap_or_default().iter().take(limit).copied().collect()
     };
-    let rows: Vec<_> = shown.iter().map(|site| (site.at, used(site))).collect();
-    let held = held(asking, &rows);
+    marks(asking, &shown.iter().map(|site| (site.at, used(site))).collect::<Vec<_>>())
+}
+
+/// `rows` under `heading`, each the file and line of one use beside its text, with what is said of that line.
+pub(super) fn list_uses(lines: &mut Vec<String>, asking: &Asking<'_>, heading: &str, rows: &[(&str, u32, String)]) {
+    let used = |&(at, line, _): &(&str, u32, String)| if kind_of(at) == "source" { vec![line] } else { Vec::new() };
+    let shown: Vec<_> = rows.iter().take(asking.shown()).map(|row| (row.0, used(row))).collect();
+    let marks = marks(asking, &shown);
+    list(lines, asking, heading, rows.iter().enumerate().map(|(row, (_, _, text))| text.clone() + marks.get(row).map_or("", String::as_str)));
+}
+
+/// What is said of the use lines of each of `rows`, in their order.
+fn marks(asking: &Asking<'_>, rows: &[(&str, Vec<u32>)]) -> Vec<String> {
+    let held = held(asking, rows);
     rows.iter().map(|(at, lines)| said(&held, at, lines).iter().map(|clause| format!("; {clause}")).collect()).collect()
 }
 

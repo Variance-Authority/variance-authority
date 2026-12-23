@@ -43,7 +43,24 @@ export const SOURCES: Record<string, string> = {
   'src/mocked.ts': `${imported}\nexport const mocked = format('mocked');\n`,
   // No case ran line 3 either, and it uses the name only as a type.
   'src/shape.ts': `${imported.replace('import', 'import type')}\nexport function shape(): unknown {\n  const kept: typeof format | undefined = undefined;\n  return kept;\n}\n`,
-  'test/page.test.ts': "import '../src/page';\nimport '../src/checks';\n",
+  // A member of `Port`, and an export of the addon that `Port` declares: line 3 ran, and lines 6 and 9 did not.
+  'Cargo.toml': '[package]\nname = "addon"\nversion = "0.1.0"\n',
+  'src/lib.rs': '#[napi]\npub fn region_guards() {}\n',
+  'src/port.ts': 'export interface Port {\n  send(): unknown;\n  regionGuards(): unknown;\n}\n',
+  'src/member.ts': [
+    "import type { Port } from './port';",
+    'export function first(port: Port): unknown {',
+    '  return port.send();',
+    '}',
+    'export function second(port: Port): unknown {',
+    '  return port.send();',
+    '}',
+    'export function third(port: Port): unknown {',
+    '  return port.regionGuards();',
+    '}',
+    '',
+  ].join('\n'),
+  'test/page.test.ts': "import '../src/page';\nimport '../src/checks';\nimport '../src/member';\n",
   'test/header.test.ts': "import '../src/page';\n",
   'test/menu.test.ts': "import '../src/menu';\n",
   'test/mocked.test.ts': "import { vi } from 'vitest';\nimport '../src/mocked';\nvi.mock('../src/mocked', () => ({ mocked: 1 }));\n",
@@ -67,6 +84,7 @@ const MODULES: Record<string, ReturnType<typeof region>[]> = {
   'src/page.ts': [region('function', 'page', 2, 4, [0]), region('function', 'header', 5, 10, [1]), region('branch', 'header', 6, 8, [])],
   'src/menu.ts': [region('function', 'menu', 2, 4, [])],
   'src/checks.ts': [region('module', '', 1, 4, [], true), region('function', 'checks', 2, 4, [])],
+  'src/member.ts': [region('function', 'first', 2, 4, [0]), region('function', 'second', 5, 7, []), region('function', 'third', 8, 10, [])],
   'src/shape.ts': [region('function', 'shape', 2, 5, [])],
   'src/mocked.ts': [region('module', '', 1, 2, [], true)],
 };

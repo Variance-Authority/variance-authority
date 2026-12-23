@@ -15,7 +15,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use super::{consumer::checked_source, list, nearest, Asking};
+use super::{consumer::checked_source, nearest, unrun, Asking};
 use crate::chain_lookup::live_records;
 use crate::git_store::STORE_CROSSOVER;
 use crate::help_grep::Reader;
@@ -62,7 +62,7 @@ fn uses_of(asking: &Asking<'_>, home: &str, name: &str) -> Vec<String> {
     }
     sites.sort_by(|a, b| nearest(asking.from, &a.0, a.1, &b.0, b.1));
     asking.listed.borrow_mut().sites.extend(sites.iter().map(|(at, line, _)| (at.clone(), *line)));
-    list(&mut lines, asking, &format!("JavaScript uses in {home}, matched by the name `{name}`, which {on} declares at {place}:"), sites.iter().map(|(at, line, how)| format!("{at}:{line} — {how}")));
+    unrun::list_uses(&mut lines, asking, &format!("JavaScript uses in {home}, matched by the name `{name}`, which {on} declares at {place}:"), &sites.iter().map(|(at, line, how)| (at.as_str(), *line, format!("{at}:{line} — {how}"))).collect::<Vec<_>>());
     if !unread.is_empty() {
         lines.push(String::new());
         lines.extend(unread.iter().cloned());

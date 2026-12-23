@@ -77,6 +77,38 @@ describe('variance ask uses beside a recording', () => {
     expect(consumer.out).toContain('Line 3 is a hole: a case that could have reached it stopped first.');
   });
 
+  it('marks the line of an `import()` that takes the name', async () => {
+    const taken = "\nexport async function menu(): Promise<unknown> {\n  return (await import('./format')).format('menu');\n}\n";
+    await record(await used({ more: { 'src/menu.ts': taken } }));
+
+    const answered = await run(['ask', 'uses', '--name', 'format']);
+
+    expect(rowOf(answered.out, 'src/menu.ts')).toContain('line 3 is a hole: a case that could have reached it stopped first');
+  });
+
+  it('marks a line that uses a member and that no case ran, and not one that ran, as covering does', async () => {
+    await record(await used());
+
+    const answered = await run(['ask', 'uses', '--name', 'Port.send']);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(answered.out.split('\n').filter((line) => line.startsWith('src/member.ts:'))).toEqual([
+      'src/member.ts:3 — resonance, read',
+      'src/member.ts:6 — resonance, read; no case ran line 6',
+    ]);
+    const covering = await run(['covering', '--file', 'src/member.ts', '--line', '6']);
+    expect(covering.out).toContain('No named test covered line 6');
+  });
+
+  it('marks a line of JavaScript that uses a Rust export and that no case ran', async () => {
+    await record(await used());
+
+    const answered = await run(['ask', 'uses', '--name', 'region_guards']);
+
+    expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
+    expect(rowOf(answered.out, 'src/member.ts')).toBe('src/member.ts:9 — read; no case ran line 9');
+  });
+
   it('names the line below the ones --consumer prints', async () => {
     await record(await used());
 
@@ -183,6 +215,9 @@ describe('variance ask uses beside a recording', () => {
     writeFileSync(join(committed, 'src/page.ts'), above(3));
     await reindexed();
     expect(rowOf((await run(['ask', 'uses', '--name', 'format'])).out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10; no case ran line 10');
+
+    const covering = await run(['covering', '--file', 'src/page.ts', '--line', '10']);
+    expect(covering.out).toContain('No named test covered line 10');
 
     const landed = await used({ more: binary, edited: { 'src/page.ts': above(1) } });
     await record(landed);
