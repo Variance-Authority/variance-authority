@@ -33,7 +33,7 @@ it('says nobody watched a file unless every project that ran it handed over what
   const written = startedWatch.startedDirectory(run.runDirectory);
   mkdirSync(written, { recursive: true });
   const [page, both, half, whole] = files;
-  [both, half, whole, whole].forEach((file, at) => writeFileSync(join(written, `${at}.json`), JSON.stringify({ file, started: [] })));
+  [both, half, whole, whole].forEach((file, at) => writeFileSync(join(written, `${at}.json`), `${JSON.stringify({ files: [file] })}\n`));
   const finished: FinishedFile[] = [
     ...[page, both].map((file) => ({ filepath: file!, complete: true, journal: { testFile: file!, modules } })),
     ...[both, half, half, whole, whole].map((file) => ({ filepath: file!, complete: true })),

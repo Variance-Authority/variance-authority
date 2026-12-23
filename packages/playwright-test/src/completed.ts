@@ -14,8 +14,9 @@ import type {
   PlaywrightWorkerArgs,
   TestInfo,
 } from '@playwright/test';
+import { answerStarted, stagingDirectory } from '@variance-authority/sense/journal';
 import { enterCase } from './case-scope.js';
-import { enterDescribes } from './preconditions.js';
+import { enterDescribes, loadedFile } from './preconditions.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
 import { settled } from './reached.js';
 import { testOf } from './test-coordinate.js';
@@ -111,6 +112,8 @@ export const varianceCompletedFixtures: Fixtures<
         began,
         testInfo.parallelIndex,
       );
+      const stage = stagingDirectory();
+      if (stage !== undefined) answerStarted(stage, ...new Set([testInfo.file, loadedFile(testInfo)]));
     },
     { auto: true },
   ],
