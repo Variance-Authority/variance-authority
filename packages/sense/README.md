@@ -2676,9 +2676,11 @@ selected every time.
 
 A Vitest run keeps the other projects' record in the same way, whether
 `--project`, `related` or `--changed` left them out. Under `--project` the seam
-reads the left-out projects from the recorded cases, so a file recorded without
-cases, by `mode: 'loads'` or in Vitest's browser mode, is replaced by a run of
-one project. A project you remove from the configuration leaves the record at
+reads the left-out projects from the recorded cases, so a run of one project
+replaces a file recorded without cases: by `mode: 'loads'`, in Vitest's browser
+mode, or with cases that run at once and no `continuations: true`. Run all of
+such a file's projects together. However a project was left out, a file that has
+cases in some of its projects keeps only those projects' record. A project you remove from the configuration leaves the record at
 the next run without `--project`.
 
 Give each Jest project a `displayName`: projects without one are recorded as one

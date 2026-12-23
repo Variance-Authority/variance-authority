@@ -72,9 +72,9 @@ function projectsOf(ran: readonly RanFile[]): ReadonlyMap<string, ReadonlySet<st
   return ranBy;
 }
 
-/** The project whose name {@link idPrefix} put in the id of a case of `file`; empty where it put none. */
-function projectOf(id: string, file: string): string {
-  return id.startsWith(idPrefix(file, undefined)) ? '' : id.slice(1, id.indexOf(`| ${file} > `));
+/** Whether a case of `file` is of one of `projects`: its id starts with its project, the only place the index names one. */
+function isOf(projects: Iterable<string>, id: string, file: string): boolean {
+  return [...projects].some((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project)));
 }
 
 /**
@@ -95,12 +95,9 @@ export function unlessLeftOut(
   live?: ReadonlySet<string>,
 ): readonly CoverageTest[] {
   const named = new Set(held.cases.map(({ file }) => file));
-  // A case's id starts with its project, the only place the index names one.
-  const inLeftOut = (id: string, file: string) =>
-    leftOut.get(file)?.some((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project))) === true;
   const kept = new Set([
     ...held.files.filter(({ file }) => leftOut.has(file) && !named.has(file)),
-    ...held.cases.filter(({ id, file }) => inLeftOut(id, file) || live?.has(projectOf(id, file)) === false),
+    ...held.cases.filter(({ id, file }) => isOf(leftOut.get(file) ?? [], id, file) || (live !== undefined && !isOf(live, id, file))),
   ].map(({ file }) => file));
   const inputs = new Map(held.files.map(({ file, preconditions }) => [file, preconditions]));
   return tests.map((test) => {
