@@ -97,7 +97,7 @@ export function overviewOf(rows: EvidenceRows | undefined, from: HTMLElement): H
 
 export const OVERVIEW_STYLE = `
 .run-overview{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem}
-.overview-card{padding:1.15rem 1.25rem;background:var(--panel);border:1px solid var(--hairline);border-radius:6px;min-width:0}
+.overview-card{margin:0;padding:1.15rem 1.25rem;background:var(--panel);border:1px solid var(--hairline);border-radius:6px;min-width:0}
 .overview-scope{grid-column:1/-1}
 .overview-scope .overview-figure{font-size:1.35rem}
 .overview-card h2{color:var(--ivory);font-size:.92rem;letter-spacing:normal;text-transform:none;margin:0 0 .45rem}

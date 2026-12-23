@@ -1,11 +1,6 @@
 import { digestString } from '@variance-authority/core/format';
-import { codeUnitOrder } from '@variance-authority/core/segment';
-import { writeTestCoverage } from '@variance-authority/sense/coverage';
-import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
-import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { indexOutput } from './index-command.js';
-import { git } from './mainline-fixture.js';
-import { DEV, written } from './select-tested.fixture.js';
+import { indexedAt, recordedAt, type Evidence } from './select-evidence.fixture.js';
+import { written } from './select-tested.fixture.js';
 
 /**
  * A checkout of two packages where the record and the import graph hold different things.
@@ -59,28 +54,10 @@ const TEXTS = {
 };
 const LATER = { [RATE]: '1\n', [TESTS.importer]: "import rate from '../src/rate.json';\nit('reads', () => rate);\n" };
 
-export interface Evidence {
-  /** What the record holds of `thing`: its text, another text of it, or there is no record. */
-  readonly record: string;
-  /** The source index is of the checkout, or of the commit before the rate file came. */
-  readonly index: string;
-}
-
 /** The checkout at `root`, committed, recorded and indexed as `evidence` says. It moves the process there. */
 export async function handover(root: string, { record, index }: Evidence): Promise<void> {
-  const commit = async (message: string): Promise<void> => {
-    await git(root, 'add', '-A');
-    await git(root, ...DEV, 'commit', '--quiet', '-m', message);
-  };
-  await written(root, TEXTS);
-  await git(root, 'init', '--quiet', '--initial-branch', 'main');
-  await commit('start');
-  process.chdir(root);
-  if (index === 'old') await indexOutput({ cwd: root });
-  await written(root, LATER);
-  await commit('the rate');
-  if (index === 'current') await indexOutput({ cwd: root });
-  if (record !== 'none') await recorded(root, await git(root, 'rev-parse', 'HEAD'), record === 'stale' ? `// older\n${SOURCE}` : SOURCE);
+  const commit = await indexedAt(root, index, TEXTS, LATER);
+  if (record !== 'none') await recorded(root, commit, record === 'stale' ? `// older\n${SOURCE}` : SOURCE);
 }
 
 /** Leaves the files a piece may be in as they were committed, with `change` made on top. */
@@ -99,21 +76,16 @@ async function recorded(root: string, commit: string, source: string): Promise<v
     ordinal, owner: 0, kind: 'function' as const, digest: digestString(name), name, path: name,
     startLine, endLine: startLine + 2, source: true, testFiles,
   });
-  await writeTestCoverage(testCoverageFile(root, { suite: 'unit' }), {
-    version: 3,
-    instrumentation: INSTRUMENTATION_ID,
-    commit,
-    tests: Object.values(TESTS).sort(codeUnitOrder).map((file) => ({
-      file, complete: file !== TESTS.partial, preconditions: [], duration: file === TESTS.twin ? 2_000 : 1_000,
-    })),
-    modules: [{
-      file: THING,
-      sourceDigest: digestString(source),
-      instrumented: true,
-      blocks: [{
-        ordinal: 0, kind: 'module' as const, digest: digestString('module'), name: '', path: 'module',
-        startLine: 1, endLine: 6, source: true, testFiles: [TESTS.loader, TESTS.partial, TESTS.twin, TESTS.wide, TESTS.own],
-      }, region(1, 'shared', 1, [TESTS.wide, TESTS.own]), region(2, 'far', 4, [TESTS.twin, TESTS.wide])],
-    }],
-  });
+  const tests = Object.values(TESTS).map((file) => ({
+    file, complete: file !== TESTS.partial, preconditions: [], duration: file === TESTS.twin ? 2_000 : 1_000,
+  }));
+  await recordedAt(root, commit, tests, [{
+    file: THING,
+    sourceDigest: digestString(source),
+    instrumented: true,
+    blocks: [{
+      ordinal: 0, kind: 'module' as const, digest: digestString('module'), name: '', path: 'module',
+      startLine: 1, endLine: 6, source: true, testFiles: [TESTS.loader, TESTS.partial, TESTS.twin, TESTS.wide, TESTS.own],
+    }, region(1, 'shared', 1, [TESTS.wide, TESTS.own]), region(2, 'far', 4, [TESTS.twin, TESTS.wide])],
+  }]);
 }
