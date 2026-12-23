@@ -214,21 +214,35 @@ it runs.
 These commands read what `variance index` published, and do not scan:
 
 ```bash
-variance select --since <ref>
 variance reach --since <ref>
 variance covering --since <ref>
 variance ask symbol --name <name>
 # With `source: { dirs: ["src"], relations: true }` in variance.config.json.
-variance run --since <ref>
 variance run --against <ref>
 ```
 
 Each one reads the index as it was last published. Run `variance index` after
 the checkout changes and before them — in CI, as its own step after the cache
-restore. `variance select`, and a runner's selection through it, also brings
-the index up to the checkout before it measures hops, since a hop is an import
-the checkout holds now. When the index cannot be updated, a leg runs every
-selected test file and says why.
+restore.
+
+`variance select --since <ref>`, a runner's selection through it, and
+`variance run --since <ref>` with `source.relations` on skip work on what the
+index says, so each first brings it up to the checkout. With `source.relations`
+off, `run` updates the index only when it has to read it: a package moved, or
+the record holds nothing about a changed file.
+
+An index that cannot be updated may lack the import a change arrives through.
+Both commands print the reason and skip less:
+
+- `variance run --since` observes every subject. With `source.relations` off,
+  only the record stops skipping: a subject the baselines rule out is still
+  skipped.
+- `variance select` runs every test file when the record holds no measurement of
+  a changed file and no test declares it, since only the index could say which
+  tests import it. For any other change it selects with the index as it stands.
+  So does `--local`, whatever the record holds.
+- A leg runs every selected test file, since a hop is an import the checkout
+  holds now.
 
 When a reader finds no index, or one it can read only up to a bad segment, the
 answer depends on where it runs. In CI it exits with an error that names

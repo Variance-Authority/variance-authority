@@ -106,6 +106,8 @@ fn a_glob_is_one_request_carrying_its_patterns() {
         ("import.meta.glob(`../*.ts`, { 'eager': true, import: 'default' })", "../*.ts", "imports"),
         ("import.meta.glob(['./*.ts', '!./b.ts', '!**/c.ts'], { eager: false })", "./*.ts\n!./b.ts\n!**/c.ts", "dynamic"),
         ("Object.keys(import.meta.glob('./*.ts') as Parts)", "./*.ts", "dynamic"),
+        ("import.meta.glob('../p/../[!a-c]?/**/*{.ts,.{js,mjs}}')", "../p/../[!a-c]?/**/*{.ts,.{js,mjs}}", "dynamic"),
+        ("import.meta.glob('./\\\\{1..3\\\\}/*.ts')", "./\\{1..3\\}/*.ts", "dynamic"),
     ] {
         assert_eq!(globbed(call), (vec![(format!("{}{patterns}", super::GLOB), kind)], None), "{call}");
     }
@@ -123,13 +125,26 @@ fn a_glob_whose_files_the_source_does_not_name_is_counted_unread() {
         "import.meta.glob('./parts/*.(ts|tsx)')",
         "import.meta.glob('./parts/@(a|b).ts')",
         "import.meta.glob('./!(a).ts')",
+        // Braces that are a range, one branch or an empty one.
+        "import.meta.glob('./parts/{1..3}.ts')",
+        "import.meta.glob('./parts/{a}.ts')",
+        "import.meta.glob('./parts/a{,.test}.ts')",
+        "import.meta.glob('./{.a,b}/*.ts')",
+        "import.meta.glob('./parts/{a,b.ts')",
+        "import.meta.glob('./parts/[[:digit:]].ts')",
+        "import.meta.glob('./parts/[é].ts')",
+        "import.meta.glob('./parts/[a.ts')",
+        // Paths no listed file is spelled as.
+        "import.meta.glob('./parts//*.ts')",
+        "import.meta.glob('./parts/*/../a.ts')",
+        "import.meta.glob('./parts/**.ts')",
         "import.meta.glob('./*.ts', options)",
         "import.meta.glob('./*.ts', { base: './parts' })",
         "import.meta.glob('./*.ts', { eager: isEager })",
     ] {
         assert_eq!(globbed(call), (Vec::new(), unread.clone()), "{call}");
     }
-    for call in ["import.meta.glob(['./*.ts', '/src/*.ts'])", "import.meta.glob(['./*.ts', '!./*.(test|spec).ts'])"] {
+    for call in ["import.meta.glob(['./*.ts', '/src/*.ts'])", "import.meta.glob(['./*.ts', '!./*.(test|spec).ts'])", "import.meta.glob(['./*.ts', '!./{1..3}.ts'])"] {
         assert_eq!(globbed(call), (vec![(format!("{}./*.ts", super::GLOB), "dynamic")], unread.clone()), "{call}");
     }
     assert_eq!(globbed("import.meta.glob('./\\\\(docs\\\\)/*.ts')"), (vec![(format!("{}./\\(docs\\)/*.ts", super::GLOB), "dynamic")], None));
