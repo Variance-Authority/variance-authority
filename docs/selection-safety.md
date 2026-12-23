@@ -243,9 +243,11 @@ test/cli.test.ts cannot be ruled out, because test/helpers/run.ts starts src/bin
 ```
 
 Put that line in the module it names, or in the test. From then on a change to
-`src/bin.ts`, or to any module it loads, runs the test, and a change outside
-them skips it. No new recording is needed: the line is read from the tree you
-select in.
+`src/bin.ts`, or to any module its imports reach, runs the test, and a change
+outside them skips it. One thing can still be missed: a module further in that
+loads another by a path built at run time. A change to that other file is not
+traced to the test, and nothing says so; name it in a `/// <depends>` too. No
+new recording is needed: the line is read from the tree you select in.
 
 - **A built program is named by its source.** When the test starts `dist/bin.js`
   and the [source index](source-index.md) finds the source it was built from,
@@ -253,11 +255,12 @@ select in.
 - **A program selection does not read keeps its test on every change**, and no
   declaration ends it: selection cannot tell what the program loads, so it could
   not check a list of files against it. Such a program is inline code, an
-  installed runner, a script the test writes, or a file of yours in a form the
+  installed runner, a script the test writes, a file of yours in a form the
   [source index](source-index.md) does not parse, such as an extensionless
-  `bin/tool`. The note names it. To let selection follow your own code, move
-  inline code to a file, or put a tool's code in a file with a source extension
-  and start that, then declare the file.
+  `bin/tool`, or one that itself loads a module by a path built at run time. The
+  note names it. To let selection follow your own code, move inline code to a
+  file, put a tool's code in a file with a source extension and start that, or
+  import by a written path, then declare the file.
 - **A program that reads a file without importing it**, such as an entry it
   hands to a bundler, names that file in its own `/// <depends>`.
 - **Playwright runs several spec files in one worker**, and each of them answers

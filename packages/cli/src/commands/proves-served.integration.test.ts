@@ -1,4 +1,3 @@
-/// <depends path="./proves-recorder.fixture.mjs" />
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { describe, expect, it, vi } from 'vitest';

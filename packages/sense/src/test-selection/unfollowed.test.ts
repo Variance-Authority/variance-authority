@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { relationsOfFiles, type Relations } from '@variance-authority/core/relate';
 import { unfollowedIn, type UnfollowedStarts } from './unfollowed.js';
 
-/** `helper.ts` declares `src/cli.ts`; `test/own.test.ts` declares `src/worker.ts`; `test/tooled.test.ts` declares `bin/tool`, which nothing parses; `test/plain.test.ts` declares nothing. */
+/** `helper.ts` declares `src/cli.ts`; `test/own.test.ts` declares `src/worker.ts`; `test/tooled.test.ts` declares `bin/tool`, which nothing parses; `test/loads.test.ts` declares `src/loads.ts`, which loads a module by a name built at run time; `test/plain.test.ts` declares nothing. */
 let root: string;
 let relations: Relations;
 
@@ -16,6 +16,8 @@ const OWN = 'test/own.test.ts';
 const PLAIN = 'test/plain.test.ts';
 const TOOL = 'bin/tool';
 const TOOLED = 'test/tooled.test.ts';
+const LOADS = 'src/loads.ts';
+const LOADED = 'test/loads.test.ts';
 
 beforeAll(async () => {
   root = await mkdtemp(join(tmpdir(), 'variance-unfollowed-'));
@@ -30,6 +32,8 @@ beforeAll(async () => {
     { file: HELPER, edges: [{ to: CLI, kind: 'depends' }, { to: WORKER, kind: 'static' }] },
     { file: OWN, edges: [{ to: WORKER, kind: 'depends' }] },
     { file: TOOLED, edges: [{ to: TOOL, kind: 'depends' }] },
+    { file: LOADS, unknown: 'an import() whose specifier is not a literal' },
+    { file: LOADED, edges: [{ to: LOADS, kind: 'depends' }] },
   ]);
 });
 
@@ -76,6 +80,12 @@ describe('what of a test’s started programs no declaration answers for', () =>
 
   it('does not take a file nothing parses as named by itself: what it loads is still unsaid', () => {
     expect(asked(TOOLED, { caller: TOOLED, program: TOOL })).toEqual([{ caller: TOOLED, program: TOOL, why: 'unread' }]);
+  });
+
+  it('does not take a declared program as followed when the graph could not read all it imports', () => {
+    for (const test of [LOADED, PLAIN]) {
+      expect(asked(test, { caller: test, program: LOADS })).toEqual([{ caller: test, program: LOADS, why: 'unread' }]);
+    }
   });
 
   it('answers for no program without a graph', () => {

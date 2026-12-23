@@ -49,7 +49,7 @@ describe('the notes about started programs', () => {
 
   it('says which tests nobody watched, and how many ran where nobody can', () => {
     expect(startedNotes(read({ unfollowed: [{ test: 'test/a.test.ts', started: 'unwatched' }], unwatchable: 2 }))).toEqual([
-      'test/a.test.ts was not watched for the Node programs a test starts, so it cannot be ruled out until a recording watches it',
+      "test/a.test.ts was not watched for the Node programs a test starts, so it cannot be ruled out until this version's recorder records it",
       '2 test files ran where a started Node program cannot be seen, so a change to what such a program loads selects them only by its other evidence',
     ]);
   });

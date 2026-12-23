@@ -8,8 +8,8 @@
  * the program's own closure (`declared.ts`). The declaration is read from the
  * tree the question is asked of, since it may have come or gone since the run.
  *
- * Inline code, an installed command, a script nothing parses: the graph reads
- * no closure there, and a declaration of another file does not say that the
+ * Inline code, an installed command, a script nothing parses, one that loads by
+ * a name built at run time: the graph reads no whole closure there, and a declaration of another file does not say that the
  * file is all the program loads. Such a program stays open.
  */
 
@@ -28,7 +28,7 @@ const CODE: ReadonlySet<string> = new Set(CODE_EXTENSIONS);
 export interface UnfollowedProgram extends StartedProgram {
   /**
    * `undeclared`: a source file no declaration names. `unread`: the graph reads
-   * no closure for it, so no declaration can answer for it.
+   * no whole closure for it, so no declaration can answer for it.
    */
   readonly why: 'undeclared' | 'unread';
 }
@@ -49,8 +49,10 @@ export function unfollowedIn(
 ): (test: string, started: StartedPrograms | undefined) => UnfollowedStarts {
   const built = root === undefined ? undefined : sourceNamed(root);
   const sourceOf = (file: string): string => built?.(file) ?? file;
-  const follows = (graph: Relations, file: string): boolean =>
-    CODE.has(extname(file)) && idOf(graph, 'file', file) !== undefined;
+  const follows = (graph: Relations, file: string): boolean => {
+    const id = CODE.has(extname(file)) ? idOf(graph, 'file', file) : undefined;
+    return id !== undefined && graph.unknown[id] !== 1;
+  };
 
   return (test, started) => {
     if (started === undefined) return 'unwatched';

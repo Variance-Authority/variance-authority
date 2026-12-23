@@ -86,7 +86,7 @@ export function startedNotes({ unfollowed, unwatchable = 0, entered }: Execution
   }
   if (unwatched.length > 0) {
     notes.push(`${listed(unwatched)} ${unwatched.length === 1 ? 'was' : 'were'} not watched for the Node programs a test starts, ` +
-      `so ${unwatched.length === 1 ? 'it' : 'each'} cannot be ruled out until a recording watches it`);
+      `so ${unwatched.length === 1 ? 'it' : 'each'} cannot be ruled out until this version's recorder records it`);
   }
   if (unwatchable > 0) {
     notes.push(`${many(unwatchable, 'test file')} ran where a started Node program cannot be seen, ` +
