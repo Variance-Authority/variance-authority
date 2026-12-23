@@ -1,0 +1,139 @@
+--------------------- MODULE QueueChain ---------------------
+EXTENDS Naturals, Sequences, TLC, Json
+
+\* One queued commit through four decisions, each made by its own model: which files an earlier
+\* run answers, which shard gets each of the others, what the shards ran, and what the merged
+\* record holds. A step here starts the next model from the claims and gaps the last one published
+\* and from nothing else. Every wrong policy is a join that loses or invents one of them.
+CONSTANT Policy
+VARIABLES reuse, handoff, first, second, fold, queue
+vars == <<reuse, handoff, first, second, fold, queue>>
+
+Reuse == INSTANCE QueueReuse WITH Policy <- "contract", state <- reuse
+Handoff == INSTANCE QueueHandoff WITH Policy <- "contract", state <- handoff
+FirstRun == INSTANCE QueueCarry WITH Policy <- "contract", Scenarios <- {"matched"}, state <- first
+SecondRun == INSTANCE QueueCarry WITH Policy <- "contract", Scenarios <- {"matched"}, state <- second
+Fold == INSTANCE ShardFold WITH Policy <- "contract", state <- fold
+
+First == Handoff!First
+Second == Handoff!Second
+
+\* A gap is a question, whose first part is its subject.
+Open(gapsLeft) == {question[1] : question \in gapsLeft}
+AssignedTo(shard) == {claim.subject : claim \in {one \in Handoff!claims : one.outcome = shard}}
+RanIn(runClaims) == {claim.subject : claim \in {one \in runClaims : one.outcome = "ran"}}
+
+Init == /\ Reuse!Init /\ Handoff!Init /\ FirstRun!Init /\ SecondRun!Init /\ Fold!Init
+        /\ queue = [phase |-> "new", died |-> {}, open |-> {}]
+
+\* The world also decides which shards stop before they run what they took.
+Ask == /\ Reuse!Ask
+       /\ reuse'.ordinary = Reuse!CheckedOut(reuse'.scenario)
+       /\ \E died \in SUBSET Handoff!Shards : queue' = [queue EXCEPT !.phase = "placing", !.died = died]
+       /\ UNCHANGED <<handoff, first, second, fold>>
+
+PlanReuse == Reuse!Plan /\ UNCHANGED <<handoff, first, second, fold, queue>>
+
+\* Reuse to handoff: the files to place are the ones reuse left open. A planner that missed the
+\* tested commit reused nothing, which is a scenario of the reuse here.
+HandOn ==
+  /\ Reuse!published
+  /\ \E scenario \in Handoff!Scenarios \ {"planner-misses-ref"} :
+       Handoff!PlanFrom(scenario, IF Policy = "place-recorded-files" THEN Open(Reuse!gaps) \ {"extra"}
+                                  ELSE Open(Reuse!gaps))
+  /\ UNCHANGED <<reuse, first, second, fold, queue>>
+
+Take == Handoff!Consume /\ UNCHANGED <<reuse, first, second, fold, queue>>
+
+\* Handoff to carry: a shard is asked about the files it was assigned, and the files of a shard
+\* that refused stay open.
+StartRuns ==
+  /\ queue.phase = "placing"
+  /\ Handoff!published
+  /\ queue' = [queue EXCEPT !.phase = "running",
+               !.open = IF Policy = "forget-refused-shard" THEN {} ELSE Open(Handoff!gaps)]
+  /\ UNCHANGED <<reuse, handoff, first, second, fold>>
+
+Completed(shard) == IF shard \in queue.died THEN {} ELSE AssignedTo(shard)
+Settled(run, shard) == AssignedTo(shard) = {} \/ run.phase = "answered"
+
+\* The shards share nothing while they run, so one order stands for all.
+RunFirst ==
+  /\ queue.phase = "running" /\ ~Settled(first, First)
+  /\ \/ FirstRun!Ask \/ FirstRun!AdmitFrom(AssignedTo(First))
+     \/ FirstRun!PlaceFrom(AssignedTo(First), Completed(First))
+     \/ FirstRun!Fold \/ FirstRun!UpdateBase \/ FirstRun!Select
+  /\ UNCHANGED <<reuse, handoff, second, fold, queue>>
+RunSecond ==
+  /\ queue.phase = "running" /\ Settled(first, First) /\ ~Settled(second, Second)
+  /\ \/ SecondRun!Ask \/ SecondRun!AdmitFrom(AssignedTo(Second))
+     \/ SecondRun!PlaceFrom(AssignedTo(Second), Completed(Second))
+     \/ SecondRun!Fold \/ SecondRun!UpdateBase \/ SecondRun!Select
+  /\ UNCHANGED <<reuse, handoff, first, fold, queue>>
+
+\* Carry to fold: a shard hands on a part for what it ran. One that ran nothing hands on nothing,
+\* and with no part at all there is no fold. No world here gives a shard two files.
+PartOf(runClaims, shard) ==
+  LET files == IF Policy = "record-assigned-files" THEN AssignedTo(shard) ELSE RanIn(runClaims)
+  IN IF files = {} THEN <<>>
+     ELSE <<[commit |-> "same", read |-> "one", base |-> "none", file |-> CHOOSE file \in files : TRUE]>>
+Land ==
+  /\ queue.phase = "running" /\ Settled(first, First) /\ Settled(second, Second)
+  /\ LET parts == PartOf(FirstRun!claims, First) \o PartOf(SecondRun!claims, Second)
+     IN /\ queue' = [queue EXCEPT !.phase = IF parts = <<>> THEN "landed" ELSE "folding",
+                     !.open = @ \cup Open(FirstRun!gaps) \cup Open(SecondRun!gaps)]
+        /\ IF parts = <<>> THEN UNCHANGED fold ELSE Fold!AskWith("same", parts)
+  /\ UNCHANGED <<reuse, handoff, first, second>>
+FoldParts ==
+  /\ queue.phase = "folding"
+  /\ Fold!Fold
+  /\ queue' = [queue EXCEPT !.phase = "landed"]
+  /\ UNCHANGED <<reuse, handoff, first, second>>
+
+Next == Ask \/ PlanReuse \/ HandOn \/ Take \/ StartRuns \/ RunFirst \/ RunSecond \/ Land \/ FoldParts
+
+\* The files each world leaves to the queue, and the shard that gets each, stated apart from what
+\* the models decide.
+Left ==
+  CASE reuse.scenario = "historical-revert" -> [other |-> 1, extra |-> 2]
+    [] reuse.scenario = "unrecorded-file" -> [extra |-> 1]
+    [] reuse.scenario = "wrong-mainline" -> [other |-> 1]
+    [] reuse.scenario \in {"superseded-head", "dirty-tree", "two-prs"} -> [other |-> 1, total |-> 2]
+    [] OTHER -> [file \in {} |-> 1]
+\* The second shard alone may lack the reading or stand at another checkout.
+Working == (IF handoff.scenario \in {"healthy", "consumer-misses-ref"} THEN {1, 2} ELSE {1}) \ queue.died
+
+\* The whole chain is asked, about each test file on the merged tree, which run observed it. The
+\* record says that a file ran, not that it passed, so the chain claims no more.
+Question(file) == <<file, "merged tree", "observed by">>
+Observed(file, run) == [subject |-> file, scope |-> "merged tree", question |-> "observed by", outcome |-> run]
+Reused == {claim.subject : claim \in Reuse!claims}
+Recorded == {claim.subject : claim \in {one \in Fold!claims :
+               one.question = "observed" /\ one.subject # "held"}}
+pending == queue.phase \notin {"new", "landed"}
+published == queue.phase = "landed"
+requested == {Question(question[1]) : question \in Reuse!requested}
+readings ==
+  {Observed(one.subject, "an earlier run") : one \in Reuse!readings} \cup
+  (IF ~published THEN {} ELSE {Observed(file, "the queue") : file \in {one \in DOMAIN Left : Left[one] \in Working}})
+claims == IF ~published THEN {}
+          ELSE {Observed(file, "an earlier run") : file \in Reused} \cup {Observed(file, "the queue") : file \in Recorded}
+gaps == IF ~published THEN {} ELSE {Question(file) : file \in queue.open}
+
+\* One checkout, three fates of its second shard.
+Fate == CASE handoff.scenario = "healthy" /\ queue.died = {} -> "runs"
+          [] handoff.scenario = "healthy" /\ queue.died = {Second} -> "stops"
+          [] handoff.scenario = "consumer-misses-reading" /\ queue.died = {} -> "refuses"
+          [] OTHER -> ""
+Export ==
+  IF ~published \/ reuse.scenario # "historical-revert" \/ Fate = "" THEN TRUE
+  ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
+    question |-> [second |-> Fate],
+    answers |-> [
+      reused |-> Reused,
+      first |-> AssignedTo(First),
+      second |-> AssignedTo(Second),
+      recorded |-> Recorded,
+      open |-> Open(gaps)]
+  ]))
+=============================================================

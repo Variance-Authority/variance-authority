@@ -6,7 +6,8 @@ VARIABLE state
 
 \* Two shards, one fixed runner inventory, one leg, equal estimated times.
 \* "extra" is collected but absent from the record. Only "total" can be reused.
-\* This plan starts at admission. QueueReuse checks how Git evidence earns reuse.
+\* This plan starts at the files it is asked to place. QueueReuse checks how Git evidence earns
+\* reuse, and QueueChain asks this plan about the files QueueReuse left.
 Files == <<"other", "total", "extra">>
 Inventory == {Files[i] : i \in DOMAIN Files}
 Coordinates == {"head", "suite", "base", "tested"}
@@ -28,12 +29,13 @@ SameCheckout(scenario, shard) ==
 
 Init == state = [phase |-> "new"]
 
-Plan ==
+PlanFrom(scenario, asked) ==
   /\ state.phase = "new"
-  /\ \E scenario \in Scenarios:
-       LET skip == IF scenario = "planner-misses-ref" THEN {} ELSE {"total"}
-       IN state' = [phase |-> "planned", scenario |-> scenario, admitted |-> Inventory \ skip,
-                    shards |-> [i \in Shards |-> [result |-> "pending", files |-> {}]]]
+  /\ state' = [phase |-> "planned", scenario |-> scenario, asked |-> asked, admitted |-> asked,
+               shards |-> [i \in Shards |-> [result |-> "pending", files |-> {}]]]
+
+Plan == \E scenario \in Scenarios:
+  PlanFrom(scenario, IF scenario = "planner-misses-ref" THEN Inventory ELSE Inventory \ {"total"})
 
 Admission(shard) ==
   IF Policy = "read-local-git" THEN
@@ -59,13 +61,15 @@ Consume ==
 
 Next == Plan \/ Consume
 
-\* The files the queued commit still needs run, and the shard each is assigned to. Files of equal
-\* time are placed in turn, in path order. "total" is reused unless the planner misses the ref.
-\* A shard can know all this only from the planner's reading.
+\* The shard each file the queued commit still needs run is assigned to. Files of equal time are
+\* placed in turn, in path order. A shard can know all this only from the planner's reading.
 Placement ==
-  IF state.scenario = "planner-misses-ref"
-    THEN [other |-> First, total |-> Second, extra |-> First]
-    ELSE [other |-> First, extra |-> Second]
+  CASE state.asked = {"other", "total", "extra"} -> [other |-> First, total |-> Second, extra |-> First]
+    [] state.asked = {"other", "extra"} -> [other |-> First, extra |-> Second]
+    [] state.asked = {"other", "total"} -> [other |-> First, total |-> Second]
+    [] state.asked = {"other"} -> [other |-> First]
+    [] state.asked = {"extra"} -> [extra |-> First]
+    [] state.asked = {} -> [file \in {} |-> First]
 
 \* The shards that hold the planner's reading of the commit they stand on.
 Supplied == IF state.scenario \in {"healthy", "consumer-misses-ref", "planner-misses-ref"}

@@ -17,9 +17,11 @@ state of a model inside its bounds. The code is run only on the cases the model
 exports. Each case is a question and the model's answers, and the
 [replay harness](../../tools/tla-replay.ts) compares every answer with what the
 code did, so a replay cannot leave one out. A model that is wrong in the same way
-as the code still passes. Two decisions in a row are proved
-apart: nothing yet proves that what `queue-reuse` claims is what `queue-handoff`
-reads.
+as the code still passes. Each decision is proved from inputs its own plan makes
+up, so two in a row are proved apart, except where a plan joins them. The
+[queue chain](../../tools/tla-test-plans/queue-chain.json) joins four: reuse,
+handoff, carry and fold each start from the claims and gaps the one before
+published.
 
 | Level | What it owns | How it refines the level above |
 | --- | --- | --- |
@@ -105,6 +107,7 @@ promise. The gap column is what the step says when it does not know.
 | [queue-reuse](../../tools/tla-test-plans/queue-reuse.json) | starting no shard for a file | this file passes on this merged tree | the file goes into a shard |
 | [queue-handoff](../../tools/tla-test-plans/queue-handoff.json) | taking this shard's part of the queued commit's files | this file is assigned to this shard, from the reading the planner used | a shard with no reading, or a foreign one, is red |
 | [queue-carry](../../tools/tla-test-plans/queue-carry.json) | landing a shard's results, and choosing the next run from them | this shard ran this file; this case last ran at this commit | a shard whose recording is not the planner's refuses, and its files have no result |
+| [queue-chain](../../tools/tla-test-plans/queue-chain.json) | publishing the queued commit's shards as one record | this file passes on this merged tree, or a shard ran it and the merged record holds it | a file whose shard refused or stopped is open, and the next selection runs it |
 | [test-growth](../../tools/tla-test-plans/test-growth.json) | writing the test that is missing | this case entered this version, and failed when the code was broken | an edited function no case has run since is named |
 | [proves-served-text](../../tools/tla-test-plans/proves-served-text.json) | trusting a test with a region, or writing the one that is missing | this test ran the broken region in this break's own text, and noticed it or passed | the break goes again alone, and one still unanswered reads `not judged` |
 | [coverage-report](../../tools/tla-test-plans/coverage-report.json) | reading which lines no test entered | this line was, or was not, entered | an overwritten line is unknown |
@@ -177,6 +180,16 @@ before placing any files. The
 checks the queue reading's identity on the recorded shard before folding.
 It checks the partial run's case commits after repin and rebase. The unrun sibling keeps its older standing and still schedules its
 file. Removing the first edit reschedules the earlier file after either base update.
+
+The [queue chain](../../tools/tla-test-plans/queue-chain.json) runs those
+decisions over one queued commit. It rejects placing only the files the record
+knows, dropping the files of a shard that refused, and folding what a shard was
+assigned instead of what it ran. The
+[chain replay](../../packages/cli/src/commands/queue-chain.tla.integration.test.ts)
+plans a real merge, hands the reading to two Vitest shards, folds what they
+recorded and selects again. The second shard finishes, stops before its file
+ends, or finds no reading. In the last two its file has no row in the merged
+record, and the next selection runs it.
 
 ## Selection at the gate
 

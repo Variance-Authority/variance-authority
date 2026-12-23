@@ -44,7 +44,7 @@
     },
     "answers": {
       "ordinary": [],
-      "shardFiles": 1,
+      "shardFiles": 2,
       "skip": [
         "total"
       ],

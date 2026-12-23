@@ -66,6 +66,25 @@ export interface Queued {
   readonly fork: string;
 }
 
+const RATED_OTHER = "import { rate } from './rate';\nexport function other(price: number): number {\n  return price + rate;\n}\n";
+
+/** The file `revertedQueue` collects and its record holds no row for. */
+export const UNRECORDED_TEST = 'test/unrecorded.test.ts';
+
+/**
+ * A queue whose tested tree and merged tree agree on what `other` reads, while the mainline
+ * between them landed another rate and took it back: only `total` is answered by the pull
+ * request's run. `unrecorded` is `UNRECORDED_TEST`, and any source only it reads.
+ */
+export const revertedQueue = (unrecorded: Files): Queue => ({
+  start: { 'src/rate.ts': 'export const rate = 1;\n', 'src/other.ts': RATED_OTHER, ...unrecorded },
+  entered: { 'src/rate.ts': 'test/other.test.ts' },
+  reverted: { 'src/rate.ts': 'export const rate = 2;\n' },
+  base: { 'src/total.ts': TOTAL.replace('0.9', '0.8') },
+  prs: [{ 'src/other.ts': RATED_OTHER.replace('price + rate', 'price + rate + 1') }],
+  recordAt: 'fork',
+});
+
 /** The scratch directory of the running test, made before and removed after each. */
 export function scratch(): () => string {
   let home = '';

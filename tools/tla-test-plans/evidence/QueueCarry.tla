@@ -23,7 +23,7 @@ Completed == {"B1"}
 Unbound == "unbound"
 Init == \E scenario \in Scenarios :
   state = [scenario |-> scenario, phase |-> "new", admitted |-> {}, plannedRead |-> Unbound,
-           placement |-> [read |-> Unbound, refused |-> FALSE, ran |-> {}], foldRead |-> Unbound,
+           placement |-> [read |-> Unbound, refused |-> FALSE, assigned |-> {}, ran |-> {}], foldRead |-> Unbound,
            folded |-> Prior, base |-> Prior, selected |-> {}]
 
 Queue == state.scenario \in QueueScenarios
@@ -32,21 +32,25 @@ Input == IF Queue THEN QueueInputs[state.scenario] ELSE [plan |-> "restored", sh
 Ask == /\ state.phase = "new"
        /\ state' = [state EXCEPT !.phase = "asked"]
 
-Admit ==
+AdmitFrom(files) ==
   /\ state.phase = "asked"
-  /\ state' = [state EXCEPT !.phase = "admitted", !.plannedRead = Input.plan,
-               !.admitted = IF Queue THEN QueueCases ELSE {"B1", "B2"}]
+  /\ state' = [state EXCEPT !.phase = "admitted", !.plannedRead = Input.plan, !.admitted = files]
+Admit == AdmitFrom(IF Queue THEN QueueCases ELSE {"B1", "B2"})
 
 \* Placement hands its actual read and observed cases to the fold. A
-\* successful placement of the admitted file can still run just one case.
-Place ==
+\* successful placement of the admitted file can still run just one case,
+\* and a shard that stops early runs none of what it was assigned.
+PlaceFrom(assigned, completed) ==
   /\ state.phase = "admitted"
   /\ LET refuse == state.plannedRead # Input.shard /\ Policy # "count-on-mismatch"
-         placed == CASE ~Queue -> Completed
-                      [] Input.shard = "known" -> {"b", "c", "d"}
-                      [] OTHER -> {"b", "d"}
      IN state' = [state EXCEPT !.phase = "placed",
-                  !.placement = [read |-> Input.shard, refused |-> refuse, ran |-> IF refuse THEN {} ELSE placed]]
+                  !.placement = [read |-> Input.shard, refused |-> refuse,
+                                 assigned |-> IF refuse THEN {} ELSE assigned,
+                                 ran |-> IF refuse THEN {} ELSE assigned \cap completed]]
+Place ==
+  IF ~Queue THEN PlaceFrom({"B1", "B2"}, Completed)
+  ELSE LET timed == IF Input.shard = "known" THEN {"b", "c", "d"} ELSE {"b", "d"}
+       IN PlaceFrom(timed, QueueCases)
 
 \* This fold check applies to both witness scopes. The queue witnesses stop
 \* at runner placement. The carry witnesses also supply a case record.
@@ -94,10 +98,12 @@ Question(subject, kind) == <<subject, <<state.scenario>>, kind>>
 Finding(q, outcome) == [subject |-> q[1], scope |-> q[2], question |-> q[3], outcome |-> outcome]
 Placement == Question("shard 2", "placement")
 QueueQuestions == {Question(c, "run") : c \in QueueCases}
-RunFindings(ran, refused) ==
+RunFindings(files, unanswered, ran, refused) ==
   {Finding(Placement, IF refused THEN "refused" ELSE "placed")} \cup
-  (IF refused THEN {} ELSE
-   {Finding(Question(c, "run"), IF c \in ran THEN "ran" ELSE "not assigned") : c \in QueueCases})
+  {Finding(Question(c, "run"), IF c \in ran THEN "ran" ELSE "not assigned") : c \in files \ unanswered}
+\* What the shard has no result for: all of it when it refused, or a file it took and did not run.
+Unanswered == IF state.placement.refused THEN state.admitted
+              ELSE state.placement.assigned \ state.placement.ran
 BaseFindings(base, selected) ==
   {Finding(Question(c, "standing"), base[c]) : c \in CarryCases} \cup
   {Finding(Question(c, "next selection"), IF c \in selected THEN "keep" ELSE "skip") : c \in CarryCases}
@@ -110,13 +116,15 @@ published == state.phase = "answered"
 readings ==
   IF ~published THEN {}
   ELSE IF Queue THEN LET evidence == QueueEvidence[state.scenario]
-                     IN RunFindings(evidence.ran, evidence.refused)
+                     IN RunFindings(QueueCases, IF evidence.refused THEN QueueCases ELSE {},
+                                    evidence.ran, evidence.refused)
   ELSE BaseFindings(CarryEvidence, Needed)
 claims ==
   IF ~published THEN {}
-  ELSE IF Queue THEN RunFindings(state.placement.ran, state.placement.refused)
+  ELSE IF Queue THEN RunFindings(state.admitted, Unanswered, state.placement.ran, state.placement.refused)
   ELSE BaseFindings(state.base, state.selected)
-gaps == IF published /\ Queue /\ state.placement.refused /\ Policy # "hide-refusal-gaps" THEN QueueQuestions ELSE {}
+gaps == IF published /\ Queue /\ Policy # "hide-refusal-gaps"
+          THEN {Question(c, "run") : c \in Unanswered} ELSE {}
 
 BoundFold ==
   state.foldRead # Unbound =>
