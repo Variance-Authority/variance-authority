@@ -207,6 +207,35 @@ describe('a review of a change its record was cut before', () => {
     expect(both).not.toContain('an edit reached the lines where the record saw `round`');
   });
 
+  it('sums up a function one older record cannot place, though another older record holds the file and names none', async () => {
+    const { answer } = await editedSince(AFTER.replace('Math.round(price)', 'Math.floor(price'));
+    const { unplaced, ...rest } = answer;
+    const [lost, silent] = [{ suite: 'unit', review: answer }, { suite: 'web', review: rest }];
+    expect(unplaced).toHaveLength(1);
+
+    for (const sections of [[lost, silent], [silent, lost]]) {
+      const handed = formatHandover(sections);
+      expect(handed).toContain('<summary>🧭 Coverage of the changed area: no changed function named, 1 changed file with recorded lines that could not be placed</summary>');
+      expect(handed).toContain('`unit`: `src/total.ts`: an edit reached the lines where the record saw `round`');
+    }
+  });
+
+  it('names each file left out for one reason, in every format, and says where the rest are past a dozen', async () => {
+    const { answer } = await editedSince(`${RATES}${AFTER}`, `${AFTER}// lost\n`);
+    const { reason } = answer.unplaced![0]!;
+    const said = (count: number) => {
+      const unplaced = Array.from({ length: count }, (_, at) => ({ file: `src/f${at}.ts`, reason }));
+      const review = { ...answer, unplaced };
+      return [formatReview(review, 'text'), formatReview(review, 'markdown'), formatHandover([{ review }])];
+    };
+
+    for (const text of said(3)) expect(text).toContain(`\`src/f0.ts\`, \`src/f1.ts\`, \`src/f2.ts\`: ${reason}.`);
+    for (const text of said(14)) {
+      expect(text).toContain(`\`src/f11.ts\` and 2 more (\`--format json\` lists every file): ${reason}.`);
+      expect(text).not.toContain('src/f12.ts');
+    }
+  });
+
   it('leaves unsaid a function only the base had edited', async () => {
     const base = AFTER.replace('Math.round', 'Math.floor');
     const { answer } = await editedSince(base.replace('price * 0.8', 'price * (0.8'), AFTER, AFTER_LINES, undefined, base);

@@ -5,9 +5,9 @@ import { declaredSuites } from '@variance-authority/sense/suites';
 import { heardSplit } from '@variance-authority/sense/case-said';
 import type { ParsedReview } from '../review-args.js';
 import { review, type Reach, type Review, type ReviewRegion } from './review.js';
-import { functionOf, overwritten, TOP_LEVEL, unproven, unrecordedSources } from './review-scope.js';
+import { FILES, functionOf, namedList, overwritten, TOP_LEVEL, unplacedNote, unproven, unrecordedSources } from './review-scope.js';
 import { eachSuite, nearestOfEach, NEAREST, type MissedSuite } from './review-suites.js';
-import { FRESH_MARK, MARK, notKnown, REACH_WORD, unplacedNote } from './review-words.js';
+import { FRESH_MARK, MARK, notKnown, REACH_WORD } from './review-words.js';
 
 /** The line a pull request body's handover starts at: a re-run replaces everything up to {@link HANDOVER_END}. */
 export const HANDOVER_START = '<!-- variance-authority: handover -->';
@@ -84,9 +84,11 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
   const shown = named.slice(0, HANDOVER_LINES);
   const rest = pointers.filter((pointer) => !shown.includes(pointer));
   const unread = byAll(read.map(({ review: answer }) => unrecordedSources(answer)));
-  const unnamed = byAll(read.map(({ review: answer }) => [...unrecordedSources(answer), ...(answer.unplaced ?? []).map(({ file }) => file)]));
-  const unplaced = unnamed.filter((file) => !unread.includes(file));
-  const lines = [HANDOVER_START, `<details><summary>🧭 Coverage of the changed area: ${read.length === 0 ? 'no record read' : summary(pointers, unread.length, unplaced.length)}</summary>`, ''];
+  // A suite that ran a file as the tree has it answers for it, whatever another suite's older record cannot place.
+  const ran = new Set(read.flatMap(({ review: answer }) => answer.files.flatMap((file) => file.ran === true ? [file.file] : [])));
+  const lostIn = (answer: Review) => (answer.unplaced ?? []).filter(({ file }) => !ran.has(file));
+  const unplaced = new Set(read.flatMap(({ review: answer }) => lostIn(answer).map(({ file }) => file)));
+  const lines = [HANDOVER_START, `<details><summary>🧭 Coverage of the changed area: ${read.length === 0 ? 'no record read' : summary(pointers, unread.length, unplaced.size)}</summary>`, ''];
   if (read.length > 0) lines.push(origin(read), '');
   const tagged = read.length > 1;
   // Read from both: what a record from before the change reached is said apart, as the old code's.
@@ -94,12 +96,9 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
   lines.push(...shown.map((pointer) => pointerLine(pointer, tagged, mixed)));
   if (rest.length > 0) lines.push(...(shown.length === 0 ? [] : ['']), remainder(rest, shown.length > 0, mixed));
   if (unread.length > 0) lines.push(...(pointers.length === 0 ? [] : ['']), unreadLine(unread));
-  // A suite that ran a file as the tree has it answers for it, whatever another suite's older record cannot place.
-  const ran = new Set(read.flatMap(({ review: answer }) => answer.files.flatMap((file) => file.ran === true ? [file.file] : [])));
   for (const section of sections) {
     if ('review' in section) {
-      const lost = (section.review.unplaced ?? []).filter(({ file }) => !ran.has(file));
-      for (const note of [section.review.probes, section.review.notUpdated, unplacedNote({ unplaced: lost }), section.review.runsUnread]) {
+      for (const note of [section.review.probes, section.review.notUpdated, unplacedNote({ unplaced: lostIn(section.review) }), section.review.runsUnread]) {
         if (note !== undefined) lines.push('', `${section.suite === undefined ? 'The record' : `\`${section.suite}\``}: ${note}`);
       }
     }
@@ -116,21 +115,17 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
 }
 
 /**
- * The changed files every suite read lists: those no suite holds a row for, or
- * none can place. No function in them is named, so the summary may not say the
- * change touched none.
+ * The changed files every suite read lists: those no suite holds a row for. No
+ * function in them is named, so the summary may not say the change touched none.
  */
 function byAll(lists: readonly (readonly string[])[]): readonly string[] {
   const [first, ...others] = lists.map((files) => new Set(files));
   return first === undefined ? [] : [...first].filter((file) => others.every((other) => other.has(file)));
 }
 
-/** Those files on one line, as many as {@link HANDOVER_LINES} by name. */
+/** Those files on one line. */
 function unreadLine(files: readonly string[]): string {
-  const named = files.slice(0, HANDOVER_LINES).map((file) => `\`${file}\``);
-  const more = files.length - named.length;
-  const listed = more === 0 ? named.join(', ') : `${named.join(', ')} and ${more} more`;
-  return `Not in the record, so no function in ${files.length === 1 ? 'it' : 'them'} is named: ${listed}.`;
+  return `Not in the record, so no function in ${files.length === 1 ? 'it' : 'them'} is named: ${namedList(files, FILES)}.`;
 }
 
 function summary(pointers: readonly Pointer[], unread: number, unplaced: number): string {
