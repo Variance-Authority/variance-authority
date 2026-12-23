@@ -305,9 +305,9 @@ describe('the case layering without the native addon', () => {
   });
 
   it('refuses with an addon that has no case layering, naming the missing call', async () => {
-    const { layerBefore: lay } = await loaded(() => ({}));
+    const { layCaseRun: lay } = await loaded(() => ({}));
 
-    expect(() => lay(suite, suite, new Set()))
-      .toThrow('the case layering requires the Sense native addon: the loaded addon has no `layerCaseBefore`');
+    await expect(lay(suite, suite, ran(['a.test.ts']), { at: '2026-12-23T00:00:00.000Z' }, new Map(), undefined))
+      .rejects.toThrow('the case layering requires the Sense native addon: the loaded addon has no `layCaseRun`');
   });
 });
