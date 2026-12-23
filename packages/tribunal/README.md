@@ -78,7 +78,7 @@ any other CI uses a token.
 | Decisions stay on record | The database refuses to edit or delete them |
 | An approval is checked against the baseline you read | If the same place on the screen was approved differently while you were reading, yours is refused and you are asked to reload |
 | Your images stay with you | They live in your storage, and the service sends no telemetry |
-| [Old builds are cleared](https://variance-authority.dev/docs/tribunal-reference#retention) | After 30 days unless you change it: nightly on Cloudflare, on request elsewhere. A build still waiting for a decision stays, and so do baselines, decisions, concerns and the changelog |
+| [Old builds are cleared](https://variance-authority.dev/docs/tribunal-reference#retention) | After 30 days unless you change it: nightly on Cloudflare, on request elsewhere. Baselines, decisions, concerns and the changelog stay. So does a build still waiting for a decision, unless its suite is set to `ephemeral` and has no baseline to approve |
 
 The [Tribunal reference](https://variance-authority.dev/docs/tribunal-reference)
 has every setting, route and library entrypoint. A coding agent can start from
