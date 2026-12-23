@@ -35,6 +35,9 @@ fn beside(asking: &Asking<'_>, shown: &[&Site<'_>]) -> Vec<String> {
     let limit = asking.shown();
     let used = |site: &Site<'_>| -> Vec<u32> {
         if site.kind != "source" || site.type_only { return Vec::new() }
+        // A name read through a namespace or an `import()` is used on the site's own line, unless it only may be.
+        if site.whole || site.off { return Vec::new() }
+        if site.through.is_some() { return vec![site.line] }
         site.lines.unwrap_or_default().iter().take(limit).copied().collect()
     };
     let rows: Vec<_> = shown.iter().map(|site| (site.at, used(site))).collect();

@@ -5,3 +5,5 @@
 ---
 
 `variance ask uses` and `docs_uses` name the use lines that no recorded case ran. A row ends with `no case ran line 7`, or with `line 7 is a hole` where a case that could have reached the line stopped first, as `variance covering --line` answers for the same line. A line that ran, in a case or as its file loaded, carries no mark. Where a line could not be looked up, the answer closes with the reason; where it marks a line, it also names each recording that did not read. A caller no recording holds, or a line written since its file was recorded, carries no mark either.
+
+A line of a file that `.gitattributes` calls binary is now placed where it was recorded, for `variance covering` too.

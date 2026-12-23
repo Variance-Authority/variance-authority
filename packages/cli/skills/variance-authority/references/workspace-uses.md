@@ -117,8 +117,9 @@ was not recorded or the line was written since. The mark is what
 over every suite `variance.config.json` declares. It does not prove the use is
 dead: a case may be missing. Where a case that could have reached the line stopped
 first, the row says instead that the line is a hole, and finishing that case
-settles it. Under `--consumer`, and under the file that declares the name, the
-mark is a sentence below the lines.
+settles it. Where the recording keeps no end for such a case, the row says only
+that no case ran the line. Under `--consumer`, and under the file that declares
+the name, the mark is a sentence below the lines.
 
 An answer closes with what it could not look up. `No recording was read, so no
 line is marked as unrun.` means that a row with no mark carries nothing about

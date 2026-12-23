@@ -49,7 +49,7 @@ export const SOURCES: Record<string, string> = {
   'test/mocked.test.ts': "import { vi } from 'vitest';\nimport '../src/mocked';\nvi.mock('../src/mocked', () => ({ mocked: 1 }));\n",
 };
 
-const TESTS = [
+const TESTS: readonly { readonly id: string; readonly file: string; readonly name: string; readonly stopped?: boolean }[] = [
   { id: 't0', file: 'test/page.test.ts', name: 'renders the page', stopped: false },
   { id: 't1', file: 'test/header.test.ts', name: 'renders the closed header', stopped: false },
   { id: 't2', file: 'test/menu.test.ts', name: 'opens the menu', stopped: true },
@@ -79,6 +79,8 @@ interface Recording {
   readonly commit?: string;
   /** The files whose regions a case entered; every other region is recorded as entered by none. */
   readonly entered?: readonly string[];
+  /** Whether it keeps how each test ended. */
+  readonly ends?: boolean;
 }
 
 /** The texts in place of the committed ones of the files it names. */
@@ -115,18 +117,19 @@ export function recordingOf(root: string, suite?: string): string {
 }
 
 /** Records the four tests over the texts the checkout at `root` holds now. */
-export async function record(root: string, { suite, commit = git(root, ['rev-parse', 'HEAD']), entered }: Recording = {}): Promise<void> {
+export async function record(root: string, { suite, commit = git(root, ['rev-parse', 'HEAD']), entered, ends = true }: Recording = {}): Promise<void> {
   const modules = Object.entries(MODULES).map(([file, blocks]) => ({
     file,
     blocks: entered === undefined || entered.includes(file) ? blocks : blocks.map((block) => ({ ...block, crossings: [] })),
   }));
+  const tests = ends ? TESTS : TESTS.map(({ stopped: _, ...test }) => test);
   const at = recordingOf(root, suite);
   mkdirSync(dirname(at), { recursive: true });
   await writeTestCoverage(at, {
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit,
-    tests: TESTS.map(({ file, stopped }) => ({ file, complete: !stopped, preconditions: [] })),
+    tests: tests.map(({ file, stopped }) => ({ file, complete: stopped === false, preconditions: [] })),
     modules: modules.map(({ file, blocks }) => ({
       file,
       sourceDigest: digestString(readFileSync(join(root, file), 'utf8')),
@@ -135,7 +138,7 @@ export async function record(root: string, { suite, commit = git(root, ['rev-par
         ...block, ordinal, digest: `block:${file}:${ordinal}`, testFiles: crossings.map(({ test }) => TESTS[test]?.file ?? ''),
       })),
     })),
-  }, { index: encodeAsSetExecutionIndex({ tests: TESTS, modules }) });
+  }, { index: encodeAsSetExecutionIndex({ tests, modules }) });
 }
 
 /** Keeps the text `file` holds now beside the recording, as a landing over an uncommitted edit does. */

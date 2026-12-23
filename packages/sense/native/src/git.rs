@@ -403,7 +403,7 @@ enum Refused {
 /// it, for two files no commit need hold; or why git could not say. Such a diff
 /// ends with 1 where the two differ.
 pub(crate) fn diff_files(root: &str, then: &str, now: &str) -> Result<String, String> {
-    let args = ["diff", "--no-index", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--", then, now];
+    let args = ["diff", "--no-index", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--text", "--", then, now];
     let printed = match run(root, &args, None) {
         Err(Refused::Ended(status, printed)) if status.code() == Some(1) => printed,
         ended => ended.map_err(|refused| reason(&args, refused))?,

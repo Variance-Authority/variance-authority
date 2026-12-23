@@ -49,6 +49,7 @@ pub(super) fn answer<'s>(
                 }
             } else if site.through.is_some() {
                 uses.insert(site.line);
+                if !site.type_only { run.insert(site.line); }
             } else {
                 notes.push(format!("  Import on line {} has no local use lines in the index.", site.line));
             }

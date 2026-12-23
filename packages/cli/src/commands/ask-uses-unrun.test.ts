@@ -54,6 +54,29 @@ describe('variance ask uses beside a recording', () => {
     expect(covering.out).toContain('a hole');
   });
 
+  it('says only that no case ran the line where the recording keeps no end for its cases, as covering does', async () => {
+    await record(await used(), { ends: false });
+
+    const answered = await run(['ask', 'uses', '--name', 'format']);
+
+    expect(rowOf(answered.out, 'src/menu.ts')).toBe('src/menu.ts:1; used on line 3; no case ran line 3');
+    const covering = await run(['covering', '--file', 'src/menu.ts', '--line', '3']);
+    expect(covering.out).toContain('No named test covered line 3');
+    expect(covering.out).not.toContain('stopped');
+    expect(covering.out).not.toContain('unwalked');
+  });
+
+  it('marks a line that reads the name through a namespace, alone and under --consumer', async () => {
+    const through = SOURCES['src/menu.ts']?.replace("{ format }", '* as text').replace('format(', 'text.format(') ?? '';
+    await record(await used({ more: { 'src/menu.ts': through } }));
+
+    const answered = await run(['ask', 'uses', '--name', 'format']);
+    const consumer = await run(['ask', 'uses', '--name', 'format', '--consumer', 'src/menu.ts']);
+
+    expect(rowOf(answered.out, 'src/menu.ts')).toBe('src/menu.ts:3 (namespace, line 1); line 3 is a hole: a case that could have reached it stopped first');
+    expect(consumer.out).toContain('Line 3 is a hole: a case that could have reached it stopped first.');
+  });
+
   it('names the line below the ones --consumer prints', async () => {
     await record(await used());
 
@@ -150,6 +173,23 @@ describe('variance ask uses beside a recording', () => {
     expect(answered.out).not.toContain('Not every use line was looked up');
     const covering = await run(['covering', '--file', 'src/page.ts', '--line', '10']);
     expect(covering.out).toContain('No named test covered line 10');
+  });
+
+  it('places a line of a file `.gitattributes` calls binary, by the commit and by a kept text', async () => {
+    const above = (lines: number): string => `${'// One line above every use.\n'.repeat(lines)}${SOURCES['src/page.ts']}`;
+    const binary = { '.gitattributes': '*.ts binary\n' };
+    const committed = await used({ more: binary });
+    await record(committed);
+    writeFileSync(join(committed, 'src/page.ts'), above(3));
+    await reindexed();
+    expect(rowOf((await run(['ask', 'uses', '--name', 'format'])).out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10; no case ran line 10');
+
+    const landed = await used({ more: binary, edited: { 'src/page.ts': above(1) } });
+    await record(landed);
+    kept(landed, 'src/page.ts');
+    writeFileSync(join(landed, 'src/page.ts'), above(3));
+    await reindexed();
+    expect(rowOf((await run(['ask', 'uses', '--name', 'format'])).out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10; no case ran line 10');
   });
 
   it('marks no line of a file edited since the index was built', async () => {
