@@ -61,11 +61,14 @@ describe('the starts of one process that runs several test files in turn', () =>
     expect(readFileSync(join(started.startedDirectory(stage), written!), 'utf8').match(/first\.mjs/g)).toHaveLength(1);
   });
 
-  it('does not take an answer the process was cut off in writing', async () => {
+  it.each([
+    ['a start', '{"stack":"Error'],
+    ['an answer', '{"files":["b.spec.ts"]}'],
+  ])('answers for no file where the process was cut off in writing %s, since what it started is not all there', async (_, cut) => {
     answerStarted(stage, join(root, 'a.spec.ts'));
     const [written] = readdirSync(started.startedDirectory(stage));
-    appendFileSync(join(started.startedDirectory(stage), written!), `{"files":["${join(root, 'b.spec.ts')}"]}`);
-    expect(await programs('a.spec.ts', 'b.spec.ts')).toEqual({ 'a.spec.ts': [] });
+    appendFileSync(join(started.startedDirectory(stage), written!), cut);
+    expect(await programs('a.spec.ts', 'b.spec.ts')).toEqual({});
   });
 
   it('keeps what was started before the configuration was read again', async () => {

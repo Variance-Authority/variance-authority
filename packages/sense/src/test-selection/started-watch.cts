@@ -220,12 +220,14 @@ interface Written {
   readonly started: readonly (SeenStart & { readonly during: string })[];
 }
 
-/** Read what a watch wrote. A line its process was cut off in writing has no end, and is no answer. */
+/** Read what a watch wrote: nothing where its process was cut off in writing a line, which may be a start no answer holds. */
 function read(written: string): Written {
   const files: string[] = [];
   const started: (SeenStart & { during: string })[] = [];
   let laid = 0;
-  for (const text of written.split('\n').slice(0, -1)) {
+  const lines = written.split('\n');
+  if (lines.pop() !== '') return { files, started };
+  for (const text of lines) {
     const line = JSON.parse(text) as Line;
     if ('files' in line) {
       files.push(...line.files);
