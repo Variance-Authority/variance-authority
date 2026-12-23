@@ -45,7 +45,7 @@ type Answer = { readonly program: Program | undefined } | { readonly unread: rea
 
 type Look = (file: string) => Kind | null;
 
-/** The Node program `command` starts, whatever its arguments name. */
+/** The Node program `command` starts. */
 function programOf(command: Command, files: Files): Answer {
   const unread = new Set<string>();
   // An unread file counts as absent only until the answer is thrown away for it.
@@ -57,7 +57,16 @@ function programOf(command: Command, files: Files): Answer {
   const program = command.shell
     ? lineProgram([command.file, ...command.args].join(' '), command, look)
     : nodeProgram(command, look);
-  return unread.size > 0 ? { unread: [...unread] } : { program };
+  if (unread.size > 0) return { unread: [...unread] };
+  return { program: program === undefined && !command.shell ? handedNode(command) : program };
+}
+
+/**
+ * `null` where Node is an argument of another program, as in `env node main.js`: that program may run it,
+ * and which file it then runs is not said. `git checkout node` is kept too, which runs a test and skips none.
+ */
+function handedNode({ args, node }: Command): null | undefined {
+  return args.some((arg) => arg === node || NODE.test(path.basename(arg))) ? null : undefined;
 }
 
 /** Node's options whose value is the next argument, which is no program. */

@@ -10,7 +10,8 @@
  * the three synchronous ones are wrapped where the module exports them.
  *
  * Not seen: a start before the watch (a global setup's, a configuration's), one
- * from another worker thread, and Node started by a program of another kind.
+ * from another worker thread, and Node started by a program of another kind
+ * that was not handed it as an argument.
  * Which program a command starts is `started-command.cts`'s to decide. Whoever
  * installs the watch hands that rule in; the files it asks about are read here,
  * at the start, because a test's `PATH` and its scripts may be gone after it.

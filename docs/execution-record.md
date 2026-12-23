@@ -574,14 +574,16 @@ A start is kept with no program named where no file holds the code, as with
 line is one: it is kept unless each command in it is the shell's own or a file
 known not to start Node, and the program is not read out of it. So are a directory
 that holds a `package.json`, and a Node option the recorder does not know
-followed by a word that may be its value. A command of another kind is not kept,
-whatever its arguments name (`git checkout node`, `timeout 5 node main.js`), and
-neither is a shell script, whatever it runs.
+followed by a word that may be its value. So is a program of another kind that is
+handed Node as an argument (`timeout 5 node main.js`): it may run it. Handed
+anything else, it is not kept (`git add main.js`), and neither is a shell script,
+whatever it runs.
 
 A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Vitest, Rstest, Jest, `node:test` and Playwright
 files are watched. A pytest or Cargo test runs in no Node process, so what it starts
-cannot be seen, and its file says so. A recorded job is not watched either: its trace
+cannot be seen, and its file says so. The [JVM](jvm.md) agent does not say it,
+and its files read as unwatched. A recorded job is not watched either: its trace
 follows every process it starts, so what those read is already among its
 preconditions. A record written before starts were kept
 opens with every file unwatched. When parts of one run are joined, their starts are
@@ -590,8 +592,8 @@ added together.
 The watch sees the process the test file runs in, from when the recorder's setup
 loads there, through the file's last hook. It does not see a program started by
 a global setup or by Playwright's own configuration, from a worker thread, by the
-server a page calls, by a native addon such as `node-pty`, or by a program of
-another kind. What several files of one worker
+server a page calls, by a native addon such as `node-pty`, or by a
+program of another kind that was not handed Node. What several files of one worker
 share is started once and belongs to the file that ran first: a worker-scoped
 Playwright fixture, and a module under Vitest's `isolate: false`. In a Playwright
 worker, a program still running also belongs to each later spec, which may be

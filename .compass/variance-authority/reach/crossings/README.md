@@ -16,8 +16,9 @@ answers the questions taken from it.
 In: the region inventory the transform produced; the ordinals each observer
 entered, from a runner's task tree or from a driver draining a realm; whether
 each observation was whole; the files whose identity that observation depended
-on; the commit the recording stands at; and the run's time, its install and the
-digests of the uncommitted texts it ran over. Out: the record itself, and the
+on; the Node programs each test file started and the module that started
+each, or that nobody watched; the commit the recording stands at; and the run's
+time, its install and the digests of the uncommitted texts it ran over. Out: the record itself, and the
 answers taken from it — which observations entered a changed region, which
 regions two observers parted over, which regions nobody entered at all, how much
 of what a test can statically reach it actually enters, which named tests

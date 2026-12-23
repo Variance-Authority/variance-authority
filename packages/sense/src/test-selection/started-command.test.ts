@@ -70,9 +70,21 @@ describe('the Node programs a command starts', () => {
   });
 
   it.each([
-    ['git', 'main.js'], ['git', 'checkout', 'node'], ['git', 'commit', '-m', 'bump node'], ['absent', 'main.js'], ['script'], ['./bin/script'], ['sh', './bin/script'], ['sh'],
+    ['git', 'main.js'], ['git', 'commit', '-m', 'bump node'], ['absent', 'main.js'], ['script'], ['./bin/script'], ['sh', './bin/script'], ['sh'],
   ])('keeps no start of %s %s', (file, ...args) => {
     expect(programs(file, ...args)).toBeUndefined();
+  });
+
+  it.each([
+    ['env', 'node', 'main.js'], ['timeout', '5', 'node', 'main.js'], ['sh', './bin/script', 'node', 'main.js'],
+    ['nice', NODE, 'main.js'], ['nice', '/other/node.exe', 'main.js'], ['git', 'checkout', 'node'],
+  ])('says %s handed %s may start Node, and never which program', (file, ...args) => {
+    expect(programs(file, ...args)).toBeNull();
+  });
+
+  it('knows its own Node by its path, whatever the file is called', () => {
+    const command = { file: 'env', args: ['/opt/runtime', 'main.js'], shell: false, cwd: root, path: '', node: '/opt/runtime' };
+    expect(started.programOf(command, new Map([['/repo/env', null]]))).toEqual({ program: null });
   });
 
   it('names no program for a directory whose manifest says what runs', () => {
