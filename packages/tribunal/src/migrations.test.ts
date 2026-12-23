@@ -118,7 +118,7 @@ describe('the D1 migrations are the schema', () => {
   );
 
   it('offers an operator with a deployed database the steps it is missing', async () => {
-    // The README sends an already-deployed database to `MIGRATIONS`, and this
+    // The Tribunal reference sends an already-deployed database to `MIGRATIONS`, and this
     // entrypoint is the only door into the package that needs no binding. A
     // constant that lives in a private module answers that sentence for nobody.
     const entrypoint = await import('./index.js');
