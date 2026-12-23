@@ -49,6 +49,7 @@ import { repositoryRoot } from './repository-root.js';
 import { reportedDuration } from './reported-time.js';
 import { finishedCase } from './case-durations.js';
 import { foldRun } from './selection-fold.js';
+import startedCommand from './started-command.cjs';
 import startedWatch from './started-watch.cjs';
 import storyRuns from './story-run.cjs';
 import { newRun, prepareStoryRun } from './selection-run.js';
@@ -370,7 +371,7 @@ export function observeTestFile(file: string): TestFileObserver | undefined {
     )
     : collectors.flat(globalThis as { __VA__?: unknown });
   observing = testFile;
-  startedWatch.install(recording.runDirectory);
+  startedWatch.install(recording.runDirectory, startedCommand.programOf);
   let loaded: ReadonlyMap<ModuleId, Uint32Array> | undefined;
   let ordinal = 0;
   let finished = false;

@@ -11,8 +11,9 @@
  *
  * Not seen: a start before the watch (a global setup's, a configuration's), one
  * from another worker thread, and Node started by a program of another kind.
- * One file, because this repository's Vitest runs it from source, where Node
- * answers its `require` and finds no `./x.cjs` beside an `x.cts`.
+ * Which program a command starts is `started-command.cts`'s to decide. Whoever
+ * installs the watch hands that rule in; the files it asks about are read here,
+ * at the start, because a test's `PATH` and its scripts may be gone after it.
  */
 
 import childProcess = require('node:child_process');
@@ -20,6 +21,13 @@ import fs = require('node:fs');
 import nodeModule = require('node:module');
 import path = require('node:path');
 import url = require('node:url');
+import type command = require('./started-command.cjs');
+
+type ProgramOf = typeof command.programOf;
+type Command = Parameters<ProgramOf>[0];
+type Files = Parameters<ProgramOf>[1];
+type Kind = NonNullable<ReturnType<Files['get']>>;
+type Program = string | null;
 
 /** One start as the watch hands it over: the stack it was made from, as text, and the absolute path of the program. */
 interface SeenStart {
@@ -56,6 +64,7 @@ interface Watch {
 /** What the wrappers write to, and how they come off. */
 interface Open {
   readonly watches: Map<Watcher, Watch>;
+  readonly programOf: ProgramOf;
   close(): void;
 }
 
@@ -72,9 +81,9 @@ const SYNCHRONOUS = ['spawnSync', 'execFileSync', 'execSync'] as const;
 const STACK_FRAMES = 200;
 
 /** Watch what this process starts from here. The watch over the run's file before this one ends. */
-function install(watcher: Watcher): void {
+function install(watcher: Watcher, programOf: ProgramOf): void {
   end(watcher);
-  const open = host[OPEN] ??= wrapStarts();
+  const open = host[OPEN] ??= wrapStarts(programOf);
   open.watches.set(watcher, { starts: new Map() });
 }
 
@@ -85,7 +94,7 @@ function end(watcher: Watcher): void {
   if (open?.watches.size === 0) open.close();
 }
 
-function wrapStarts(): Open {
+function wrapStarts(programOf: ProgramOf): Open {
   const watches: Open['watches'] = new Map();
   const restores = [
     wrapped(childProcess.ChildProcess.prototype as unknown as Record<'spawn', Starter>, 'spawn', (options) => {
@@ -103,6 +112,7 @@ function wrapStarts(): Open {
   nodeModule.syncBuiltinESMExports();
   return {
     watches,
+    programOf,
     close() {
       delete host[OPEN];
       for (const restore of restores) restore();
@@ -118,13 +128,14 @@ function note(from: Starter, owner: unknown, read: () => [string, readonly strin
   let program: Program | undefined;
   try {
     const [file, args, { cwd, env = process.env, shell }] = read();
-    const command = {
-      cwd: cwd instanceof URL ? url.fileURLToPath(cwd) : cwd ?? process.cwd(),
+    program = startedBy({
+      file,
+      args,
+      shell: Boolean(shell),
+      cwd: path.resolve(cwd instanceof URL ? url.fileURLToPath(cwd) : cwd ?? ''),
       path: env['PATH'] ?? env['Path'] ?? process.env['PATH'] ?? '',
-    };
-    program = shell
-      ? lineProgram([file, ...args].join(' '), command)
-      : nodeProgram({ ...command, file, args });
+      node: process.execPath,
+    }, open.programOf);
   } catch {
     // A command nothing could be read from is Node's to refuse. Until then it may be one that starts Node.
     program = null;
@@ -242,153 +253,30 @@ function handOver(runDirectory: string, stamp: string, testFile: string): void {
 // Taken once: a test that replaces one of these must neither answer the watch nor count its calls.
 const { closeSync, existsSync, mkdirSync, openSync, readSync, realpathSync, statSync, writeFileSync } = fs;
 
-/** A command as `child_process` was handed it. */
-interface Command {
-  readonly file: string;
-  /** Without the program's own name. */
-  readonly args: readonly string[];
-  readonly cwd: string;
-  /** The `PATH` the command is looked up in. */
-  readonly path: string;
-}
-
-/** The file Node runs, or null where no file holds the code or the command does not say which. */
-type Program = string | null;
-
-/** Node's options whose value is the next argument, which is no program. */
-const TAKES_A_VALUE = new Set([
-  '-r', '--require', '--import', '--loader', '--experimental-loader', '-C', '--conditions', '--env-file',
-  '--env-file-if-exists', '--input-type', '--title', '--disable-warning', '--unhandled-rejections',
-]);
-
-/** Node's options that take none. One in neither list may take the next argument, so what follows it is not named. */
-const TAKES_NONE = new Set([
-  '--enable-source-maps', '--expose-gc', '--inspect', '--inspect-brk', '--inspect-wait', '--preserve-symlinks', '--preserve-symlinks-main',
-  '--no-warnings', '--no-deprecation', '--trace-warnings', '--trace-deprecation', '--trace-uncaught', '--throw-deprecation', '--pending-deprecation',
-  '--experimental-vm-modules', '--experimental-strip-types', '--no-strip-types', '--experimental-transform-types', '--watch',
-]);
-
-/** Node's options that run something other than one file: code on the command line, a package's script, a set of tests. */
-const INLINE = /^(?:-e|-p|-pe|--eval|--print|--run|--test)(?:=|$)/;
-
-const NODE = /^node(?:js)?(?:\.exe)?$/i;
-
-/** How much of a file is read to tell what runs it: a package manager's shim says it within its first lines. */
+/** How much of a file is read to tell what runs it. */
 const HEAD_BYTES = 2048;
 
-/** The Node program `command` starts, `undefined` where it starts none, whatever its arguments name. */
-function nodeProgram(command: Command): Program | undefined {
-  const { file: asked, args } = command;
-  const file = found(command);
-  if (file === undefined) return NODE.test(path.basename(asked)) ? mainOf(command) : undefined;
-  if (isShell(file)) {
-    const line = shellLine(args);
-    return line === undefined ? undefined : lineProgram(line, command);
+/** The program `command` starts, as the rule the watch was given decides it, over the files it asks for. */
+function startedBy(command: Command, programOf: ProgramOf): Program | undefined {
+  const files = new Map<string, Kind | null>();
+  for (;;) {
+    const answer = programOf(command, files);
+    if ('program' in answer) return answer.program;
+    for (const file of answer.unread) files.set(file, kindOf(file));
   }
-  const real = realPath(file);
-  if (NODE.test(path.basename(file)) || real === realPath(process.execPath)) return mainOf(command);
-  return scriptProgram(file, real, command);
 }
 
-/** The program behind a file that is a script: `undefined` for one Node does not run, a shell's own script among them. */
-function scriptProgram(file: string, real: string, command: Command): Program | undefined {
-  const head = headOf(real);
-  // A shim runs Node on a path from its own directory: `"$basedir/../tool/cli.js"`, or `"%dp0%\..\tool\cli.js"`.
-  const shimmed = /(?:\$basedir|%~?dp0%?)[\\/]([^"\s]+\.[cm]?js)"/.exec(head)?.[1];
-  if (shimmed !== undefined) return realPath(path.resolve(path.dirname(file), shimmed.replaceAll('\\', '/')));
-  const runner = /^#!\s*(?:\S*\/env\s+(?:(?:-\S+|\w+=\S*)\s+)*)?(\S+)/.exec(head)?.[1];
-  if (runner === undefined || isShell(runner)) return undefined;
-  if (NODE.test(path.basename(runner))) return real;
-  return nodeProgram({ ...command, file: runner, args: [] }) === undefined ? undefined : real;
-}
-
-/**
- * The first word of each command in a shell line, past what may stand before it: keywords, variables set
- * for it, redirections, and the commands that run another.
- */
-const CALLED = /(?:^|[;|(`\n]|(?<![<>])&(?!>))\s*(?:(?:if|then|elif|else|while|until|do|exec|command|env|nohup|time|xargs|!|\{|\w+=\S*|\d*[<>]+&?\s*[^\s;&|]+)\s+)*["']?([^\s;&|()<>`"']+)/g;
-
-/** What a shell does itself that starts nothing. `eval`, `.`, `source` and `trap` run a text of their own, and are not here. */
-const SHELL_ITSELF = /^(?:\w+=.*|:|\[\[?|\]\]?|\}|break|cd|continue|do|done|echo|else|esac|exit|export|false|fi|for|popd|printf|pushd|pwd|read|return|set|shift|test|then|true|ulimit|umask|unset|wait)$/;
-
-/**
- * Whether a shell line may start Node: `null`, for it is never said which
- * program, as only the shell can read its own line. It may unless each command
- * in it is the shell's own or a file found here that Node does not run, and no
- * word of it starts Node. A line that sets `PATH` or changes directory finds
- * its files elsewhere.
- */
-function lineProgram(line: string, command: Omit<Command, 'file' | 'args'>): null | undefined {
-  if (/\bPATH=/i.test(line)) return null;
-  const called = [...line.matchAll(CALLED)].map((match) => match[1]!);
-  const moves = called.some((file) => file === 'cd' || file === 'pushd' || file === 'popd');
-  const known = (file: string): boolean => SHELL_ITSELF.test(file)
-    || (!(moves && /[\\/]/.test(file) && !path.isAbsolute(file)) && found({ ...command, file, args: [] }) !== undefined);
-  const starts = (file: string): boolean => nodeProgram({ ...command, file, args: [] }) !== undefined;
-  const words = new Set(line.split(/[\s;&|()<>"'`{}]+/).filter((word) => word !== ''));
-  return called.every(known) && ![...words].some(starts) ? undefined : null;
-}
-
-/** The program among Node's own arguments: the first that is neither an option nor may be an option's value. */
-function mainOf({ args, cwd }: Command): Program {
-  for (let index = 0; index < args.length; index += 1) {
-    const arg = args[index]!;
-    const next = args[index + 1];
-    if (INLINE.test(arg) || arg === '-' || arg === 'inspect') return null;
-    if (arg === '--') return next === undefined ? null : asRun(path.resolve(cwd, next));
-    if (!arg.startsWith('-')) return asRun(path.resolve(cwd, arg));
-    if (TAKES_A_VALUE.has(arg)) index += 1;
-    else if (!arg.includes('=') && !TAKES_NONE.has(arg) && next?.startsWith('-') === false) return null;
-  }
-  return null;
-}
-
-/**
- * The file Node opens for `asked`, which may leave the extension out; `asked` itself where there is none.
- * What a directory runs is its manifest's to say, and is not named.
- */
-function asRun(asked: string): Program {
-  const file = ['', '.js', '.json'].map((end) => asked + end).find(isFile);
-  return file === undefined && isFile(`${asked}/package.json`) ? null : realPath(file ?? (isFile(`${asked}/index.js`) ? `${asked}/index.js` : asked));
-}
-
-/** The file a command's name means, looked up as the system does. */
-function found({ file, cwd, path: searched }: Command): string | undefined {
-  const ends = process.platform === 'win32' ? ['', '.exe', '.cmd', '.bat'] : [''];
-  const places = /[\\/]/.test(file) ? [path.resolve(cwd, file)] : searched.split(path.delimiter).map((place) => path.resolve(cwd, place, file));
-  return places.flatMap((place) => ends.map((end) => place + end)).find(isExecutable);
-}
-
-function isShell(file: string): boolean {
-  return /^(?:(?:ba|da|z|k)?sh|cmd\.exe)$/i.test(path.basename(file));
-}
-
-/** The line a shell was handed after `-c`, or `/c` on Windows, where Node wraps it in quotes. */
-function shellLine(args: readonly string[]): string | undefined {
-  const at = args.findIndex((arg) => /^(?:-[a-z]*c|\/c)$/i.test(arg));
-  const line = at === -1 ? undefined : args[at + 1];
-  return line === undefined || args[at] !== '/c' ? line : line.replace(/^"([\s\S]*)"$/, '$1');
-}
-
-function isExecutable(file: string): boolean {
-  return isFile(file) && (process.platform === 'win32' || (statSync(file).mode & 0o111) !== 0);
-}
-
-function isFile(file: string): boolean {
+/** What is at a path, or null where no file is, or none this process may see. */
+function kindOf(file: string): Kind | null {
+  let status: fs.Stats | undefined;
   try {
-    return statSync(file).isFile();
+    // A command is looked for in every directory of `PATH`, and an error thrown for each miss is what that costs.
+    status = statSync(file, { throwIfNoEntry: false });
   } catch {
-    return false;
+    return null;
   }
-}
-
-/** The file itself behind the links to it, as Node names a program; the path as given where nothing is there. */
-function realPath(file: string): string {
-  try {
-    return realpathSync(file);
-  } catch {
-    return file;
-  }
+  if (status?.isFile() !== true) return null;
+  return { executable: process.platform === 'win32' || (status.mode & 0o111) !== 0, real: realpathSync(file), head: headOf(file) };
 }
 
 function headOf(file: string): string {
@@ -407,4 +295,4 @@ function headOf(file: string): string {
   }
 }
 
-export = { nodeProgram, install, end, drain, handOver, startedDirectory };
+export = { install, end, drain, handOver, startedDirectory };

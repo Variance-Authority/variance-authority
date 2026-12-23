@@ -5,6 +5,7 @@ import { repositoryFrame } from './attempts-record.js';
 import type { CoverageTest } from './coverage.js';
 import { insideRoot, projectPath } from './instrumented-modules.js';
 import type { StartedProgram, StartedPrograms } from './started-programs.js';
+import startedCommand from './started-command.cjs';
 import startedWatch from './started-watch.cjs';
 
 /** A start as the watch hands it over. */
@@ -59,7 +60,7 @@ const WORKER = 'worker';
 
 /** Watch the Node programs this process starts from here, for a runner that runs many test files in it. */
 export function watchStarted(): void {
-  startedWatch.install(WORKER);
+  startedWatch.install(WORKER, startedCommand.programOf);
 }
 
 /** Stop, and leave `child_process` as it was, where the runner turns out to record nothing. */

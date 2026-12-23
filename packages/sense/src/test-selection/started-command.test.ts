@@ -1,47 +1,49 @@
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import started from './started-watch.cjs';
+import { describe, expect, it } from 'vitest';
+import started from './started-command.cjs';
 
-/** Which Node programs a command starts, over a directory holding one of each kind of command. */
+const root = '/repo';
+const NODE = '/opt/node/bin/node';
+
+/** Each file by its path: what it says first, and whether it may be run or links to another. */
+const FILES: Record<string, { head?: string; real?: string; executable?: false }> = {
+  [NODE]: {},
+  '/bin/sh': {},
+  '/repo/bin/sh': {},
+  '/repo/bin/git': { head: '\x7fELF' },
+  '/repo/bin/node': { real: NODE },
+  '/repo/tool/cli.js': { head: '#!/usr/bin/env node\n' },
+  '/repo/bin/linked': { head: '#!/usr/bin/env node\n', real: '/repo/tool/cli.js' },
+  '/repo/bin/shimmed': { head: '#!/bin/sh\nbasedir=$(dirname "$0")\nexec node  "$basedir/../tool/cli.js" "$@"\n' },
+  '/repo/bin/launched': { head: '#!/usr/bin/env linked\n' },
+  '/repo/bin/script': { head: '#!/bin/sh\necho done\n' },
+  '/repo/bin/set': { head: '#!/usr/bin/env -S MODE=1 node\n' },
+  '/repo/packed/package.json': { executable: false },
+  '/repo/main.js': { executable: false },
+};
+
+/** What the command starts, once every file it asks about was answered from {@link FILES}. */
+function programs(file: string, ...args: string[]): string | null | undefined {
+  const read = new Map<string, { executable: boolean; real: string; head: string } | null>();
+  for (;;) {
+    const answer = started.programOf({ file, args, shell: false, cwd: root, path: '/repo/bin', node: NODE }, read);
+    if ('program' in answer) return answer.program;
+    for (const asked of answer.unread) {
+      expect(read.has(asked), `${asked} asked for twice`).toBe(false);
+      const { head = '', real = asked, executable = true } = FILES[asked] ?? {};
+      read.set(asked, asked in FILES ? { head, real, executable } : null);
+    }
+  }
+}
+
 describe('the Node programs a command starts', () => {
-  let root: string;
-  let programs: (file: string, ...args: string[]) => string | null | undefined;
-
-  beforeAll(() => {
-    root = realpathSync(mkdtempSync(join(tmpdir(), 'started-command-')));
-    mkdirSync(join(root, 'bin'));
-    mkdirSync(join(root, 'tool'));
-    const executable = (name: string, text: string) => {
-      writeFileSync(join(root, name), text);
-      chmodSync(join(root, name), 0o755);
-    };
-    symlinkSync(process.execPath, join(root, 'bin/node'));
-    executable('tool/cli.js', '#!/usr/bin/env node\n');
-    symlinkSync('../tool/cli.js', join(root, 'bin/linked'));
-    executable('bin/shimmed', '#!/bin/sh\nbasedir=$(dirname "$0")\nexec node  "$basedir/../tool/cli.js" "$@"\n');
-    executable('bin/git', '\x7fELF');
-    executable('bin/launched', '#!/usr/bin/env linked\n');
-    executable('bin/sh', '');
-    executable('bin/script', '#!/bin/sh\necho done\n');
-    executable('bin/set', '#!/usr/bin/env -S MODE=1 node\n');
-    mkdirSync(join(root, 'packed'));
-    writeFileSync(join(root, 'packed/package.json'), '{"main":"lib.js"}');
-    writeFileSync(join(root, 'main.js'), '');
-    const command = { cwd: root, path: join(root, 'bin') };
-    programs = (file, ...args) => started.nodeProgram({ ...command, file, args });
-  });
-  afterAll(() => rmSync(root, { recursive: true, force: true }));
-
   it.each([
     ['the program', ['main.js', 'other.js']],
     ['its extension left out', ['./main']],
     ['options before it', ['--no-warnings', '--import=x', '--require', './hook.js', '-C', 'source', 'main.js', '--eval']],
     ['the end of the options', ['--', 'main.js']],
   ])('reads %s from the arguments of node', (_what, args) => {
-    expect(programs('node', ...args)).toBe(join(root, 'main.js'));
-    expect(programs(process.execPath, ...args)).toBe(join(root, 'main.js'));
+    expect(programs('node', ...args)).toBe('/repo/main.js');
+    expect(programs(NODE, ...args)).toBe('/repo/main.js');
   });
 
   it.each([
@@ -52,19 +54,19 @@ describe('the Node programs a command starts', () => {
   });
 
   it('names a program that is not there as it was asked for', () => {
-    expect(programs('node', 'gone.mjs')).toBe(join(root, 'gone.mjs'));
+    expect(programs('node', 'gone.mjs')).toBe('/repo/gone.mjs');
   });
 
   it.each(['linked', 'shimmed', './tool/cli.js'])('names the script behind %s', (file) => {
-    expect(programs(file, 'main.js')).toBe(join(root, 'tool/cli.js'));
+    expect(programs(file, 'main.js')).toBe('/repo/tool/cli.js');
   });
 
   it('names a script whose first line sets a variable for Node', () => {
-    expect(programs('set')).toBe(join(root, 'bin/set'));
+    expect(programs('set')).toBe('/repo/bin/set');
   });
 
   it('names the script a launcher that is itself a Node program runs', () => {
-    expect(programs('launched')).toBe(join(root, 'bin/launched'));
+    expect(programs('launched')).toBe('/repo/bin/launched');
   });
 
   it.each([
@@ -79,7 +81,7 @@ describe('the Node programs a command starts', () => {
 
   it.each([
     'node main.js', 'cd tool && ./cli.js', '(cd tool; node cli.js); node main.js', 'linked --flag', 'git log "$(node main.js)"',
-    'git `node main.js`', '"$NODE" main.js', 'env MODE=1 node main.js', 'if true; then linked; fi', 'git log|linked>out.txt', process.execPath,
+    'git `node main.js`', '"$NODE" main.js', 'env MODE=1 node main.js', 'if true; then linked; fi', 'git log|linked>out.txt', NODE,
     'MODE=1 $NODE main.js', 'git log; "${NODE}" main.js', 'if $NODE main.js; then echo; fi', 'cd tool && MODE=1 ./cli.js',
     '"/my tools/cli.js" init', '/my\\ tools/cli.js', 'PATH="tool:$PATH" cli.js', 'export PATH=tool; git status', 'cd tool && bin/script',
     'pushd tool && ./cli.js', 'cd tool && env MODE=1 ./cli.js', 'eval "$RUN"', '. ./steps', '>out.txt gone', 'gone',
