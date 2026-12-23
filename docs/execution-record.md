@@ -583,14 +583,16 @@ say on which file of the repository:
 | `timeout 5 node main.js`, `perl -e 'system("node main.js")'` | another program was handed text that names Node |
 
 A shell line may run Node when its text names Node or one of the package managers
-above, or when a word in it is a program that Node runs. A shell script is judged
-by its text alone. A command that is neither is left out: `git init -q && git add .`
-is not a start. The text is searched and not understood, so `git checkout node` is
-kept as a start that names no program.
+above, or when a word in it is a program that Node runs, or a script handed to
+another shell that may run Node. A shell script is judged by its text alone, and
+only a generated launcher names its program. A command that is neither is left
+out: `git init -q && git add .` is not a start. The text is searched and not
+understood, so `git checkout node` is kept as a start that names no program.
 
 A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Starting nothing is an answer only for a complete
-file: in an incomplete one, a case that did not run may have started a program.
+file: in an incomplete one, a case that did not run may have started a program. A case
+the file itself skips, as `test.skip` does, leaves it complete.
 A pytest or Cargo test runs in no Node process, so what it starts cannot be seen,
 and its file says so. Every other file reads as unwatched: a Playwright spec, a
 file whose tests run in a page, since its runner's server may start a program
@@ -606,11 +608,18 @@ the file, its last hook included. It does not see a program started:
   `child_process` before the recorder loaded
 - by a program of another kind whose arguments do not name Node, as in
   `timeout 5 ./cli.js`, or name it only in the environment, as `GIT_SSH_COMMAND` does
-- by a shell script that reaches Node without naming it, or a shell line that
-  names the program from a directory it changed to, as in `cd tool && ./cli.js`
+- by a shell script that reaches Node without naming it
+- by a shell line whose text names neither Node nor the program's path as it
+  stands, because the shell works it out: a variable, a pattern, an escape, a `~`
+  or a quoted part in the path, as in `$PWD/cli.js`, a `PATH` set in the line, or a directory it
+  changed to, as in `cd tool && ./cli.js`
+- by a shell that reads its commands from its input and has an argument that is
+  no option, as in `sh -s fast`
+- by a copy of Node under another name
 
-Under Vitest's `isolate: false`, what a module shared by several files starts as
-it loads belongs to the file that loaded it first.
+With `isolate: false` in Vitest or Rstest, files share the modules they load. A
+program such a module starts once, as it loads or the first time a function is
+called, belongs to the file that ran first, and the others do not have it.
 
 **Start.** `tests.start` is when the runner started the file, in milliseconds
 since the epoch on the runner's own clock, the earliest of its attempts. Only

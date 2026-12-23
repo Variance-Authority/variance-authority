@@ -1,3 +1,4 @@
+import { delimiter } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import started from './started-command.cjs';
 
@@ -13,22 +14,23 @@ const FILES: Record<string, { head?: string; real?: string; executable?: false }
   '/repo/bin/node': { real: NODE },
   '/repo/tool/cli.js': { head: '#!/usr/bin/env node\n' },
   '/repo/bin/linked': { head: '#!/usr/bin/env node\n', real: '/repo/tool/cli.js' },
-  '/repo/bin/shimmed': { head: '#!/bin/sh\nbasedir=$(dirname "$0")\nexec node  "$basedir/../tool/cli.js" "$@"\n' },
-  '/repo/bin/bare': { head: '#!/bin/sh\nexport NODE_PATH="/a/node_modules"\nif [ -x "$basedir/node" ]; then\n  exec "$basedir/node"  "$basedir/../tool/cli" "$@"\nfi\n' },
+  '/repo/node_modules/.bin/shimmed': { head: '#!/bin/sh\nbasedir=$(dirname "$0")\nexec node  "$basedir/../../tool/cli.js" "$@"\n' },
+  '/repo/node_modules/.bin/bare': { head: '#!/bin/sh\nexport NODE_PATH="/a/node_modules"\nif [ -x "$basedir/node" ]; then\n  exec "$basedir/node"  "$basedir/../../tool/cli" "$@"\nfi\n' },
   '/repo/tool/cli': { head: '#!/usr/bin/env node\n' },
-  '/repo/bin/batch.cmd': { head: '@ECHO off\r\nnode  "%~dp0\\..\\tool\\cli.js" %*\r\n' },
+  '/repo/node_modules/.bin/batch.cmd': { head: '@ECHO off\r\nnode  "%~dp0\\..\\..\\tool\\cli.js" %*\r\n' },
   '/repo/bin/quoted': { head: '#!/bin/sh\nexec node "$basedir_win"/\'../../tool/cli.js\' "$@"\n' },
   '/repo/bin/wrapped': { head: '#!/usr/bin/env bash\ncd tool\nnode cli.js\n' },
   '/repo/steps.sh': { head: 'cd tool\nnode cli.js\n', executable: false },
   '/repo/bin/variable': { head: '#!/bin/sh\n${NODE:-/opt/tool} cli.js\n' },
   '/repo/bin/renamed': { head: '#!/bin/sh\nnodejs cli.js\n' },
-  '/repo/bin/native': { head: '#!/bin/sh\nexport NODE_PATH="/a/node_modules"\nexec "$basedir/../tool/built" "$@"\n' },
+  '/repo/node_modules/.bin/native': { head: '#!/bin/sh\nexport NODE_PATH="/a/node_modules"\nexec "$basedir/../../tool/built" "$@"\n' },
   '/repo/bin/launched': { head: '#!/usr/bin/env linked\n' },
   '/repo/bin/script': { head: '#!/bin/sh\necho done\n' },
+  '/repo/bin/prepares': { head: '#!/bin/sh\nbasedir=$(dirname "$0")\nnode "$basedir/../prepare.js"\nexec node "$basedir/../tool/cli.js" "$@"\n' },
   '/repo/tool/built': { head: '\x7fELF\0' },
   '/repo/bin/packaged': { head: '#!/bin/sh\nnpx --version\n' },
   '/repo/bin/itself': { head: '#!/repo/bin/itself\n' },
-  '/repo/bin/circle': { head: '#!/bin/sh\nexec "$basedir/circle" "$@"\n' },
+  '/repo/node_modules/.bin/circle': { head: '#!/bin/sh\nexec "$basedir/circle" "$@"\n' },
   '/repo/bin/untold': { head: 'linked --flag\n' },
   '/repo/bin/assigned': { head: '#!/bin/sh\nBIN=node\n$BIN cli.js\n' },
   '/repo/bin/defaulted': { head: '#!/bin/sh\nexec "${BIN:-node}" cli.js\n' },
@@ -47,7 +49,7 @@ const FILES: Record<string, { head?: string; real?: string; executable?: false }
 function programs(file: string, ...args: string[]): string | null | undefined {
   const read = new Map<string, { executable: boolean; real: string; head: string; text?: string } | null>();
   for (;;) {
-    const answer = started.programOf({ file, args, shell: false, cwd: root, path: '/repo/bin', node: NODE }, read);
+    const answer = started.programOf({ file, args, shell: false, cwd: root, path: ['/repo/bin', '/repo/node_modules/.bin'].join(delimiter), node: NODE }, read);
     if ('program' in answer) return answer.program;
     for (const asked of answer.unread) {
       expect(read.has(asked), `${asked} asked for twice`).toBe(false);
@@ -96,7 +98,7 @@ describe('the Node programs a command starts', () => {
     expect(programs('batch.cmd')).toBe('/repo/tool/cli.js');
   });
 
-  it.each(['quoted', 'wrapped', 'variable', 'renamed', 'assigned', 'defaulted', 'packaged'])('says a shell script that calls Node may start it, where %s does not say on what', (file) => {
+  it.each(['quoted', 'wrapped', 'variable', 'renamed', 'assigned', 'defaulted', 'packaged', 'prepares'])('says a shell script that calls Node may start it, where %s does not say on what', (file) => {
     expect(programs(file)).toBeNull();
     expect(programs('/bin/sh', '-c', `${file} --flag`)).toBeNull();
   });
@@ -104,7 +106,8 @@ describe('the Node programs a command starts', () => {
   it.each([
     [['sh', './steps.sh']], [['sh', '-e', 'steps.sh', 'x']], [['sh', '-c', 'sh ./steps.sh']], [['sh', './steps.sh', '-c', 'git']],
     [['sh', '-c', 'sh steps.sh -c git']], [['bash', '--rcfile', './bin/script', 'steps.sh']], [['bash.exe', 'steps.sh']], [['sh', './tool/cli.js']],
-    [['bash', '-o', 'pipefail', '-c', './tool/cli.js init']],
+    [['bash', '-o', 'pipefail', '-c', './tool/cli.js init']], [['sh', '-ce', './tool/cli.js init']], [['bash', '-c', '--', './tool/cli.js init']],
+    [['sh', '-c', "sh -c './tool/cli.js init'"]], [['cmd', '/d', '/s', '/c', '"./tool/cli.js init"']],
   ])('says a shell handed a script that Node runs or that calls Node may start it: %j', ([file, ...args]) => {
     expect(programs(file!, ...args)).toBeNull();
   });
@@ -159,13 +162,14 @@ describe('the Node programs a command starts', () => {
     'node main.js', '(cd tool; node cli.js); node main.js', 'linked --flag', './tool/cli.js init', 'git log "$(node main.js)"', 'git `node main.js`',
     '"$NODE" main.js', 'env MODE=1 node main.js', 'if true; then linked; fi', 'git log|linked>out.txt', NODE, 'MODE=1 $NODE main.js',
     'git log; "${NODE}" main.js', '"/my tools/cli.js" init', 'cd tool && npm test', 'MODE=1 ./tool/cli.js', '@node main.js', 'echo node',
+    '. ./steps.sh', 'git status && source steps.sh', 'node\\\n main.js',
   ])('says the shell line %s may start Node, and never which program', (line) => {
     expect(programs('/bin/sh', '-c', line)).toBeNull();
   });
 
   it.each([
     'cd tool && git log', 'git log $BRANCH', 'MODE=1 git status', 'git log > out.txt', 'git rev-parse HEAD 2>/dev/null', 'git add *', 'git log "$BRANCH"',
-    'git add steps.sh main.js',
+    'git add steps.sh main.js', 'git add . steps.sh',
   ])('keeps no start of the shell line %j, whatever the shell does with it', (line) => {
     expect(programs('/bin/sh', '-c', line)).toBeUndefined();
   });

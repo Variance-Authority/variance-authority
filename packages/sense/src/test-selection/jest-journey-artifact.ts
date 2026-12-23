@@ -5,6 +5,7 @@ import type { InstrumentMode } from '../instrument/index.js';
 import { native } from '../addon.js';
 import { deriveModules } from './captured-modules.js';
 import { nativeModule, whyAbsent } from './native-modules.js';
+import { removeRunDirectory } from './started-run.js';
 
 const MANIFEST = 'run.json';
 const CASES = 'cases';
@@ -76,7 +77,8 @@ export async function stageJestJourneys(
   await writeFile(resolve(temporary, MANIFEST), JSON.stringify(manifest), 'utf8');
   await rm(pending, { recursive: true, force: true });
   await rename(temporary, pending);
-  await rm(runDirectory, { recursive: true, force: true });
+  // A journey names cases, and holds nothing of what their files started.
+  await removeRunDirectory(runDirectory);
 }
 
 /** Fold a sealed Jest run after Jest has already reported its result. */
