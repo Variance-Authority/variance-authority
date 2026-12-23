@@ -4,6 +4,7 @@ import extendWhatYouUse from "../../../docs/extend-what-you-use.md?raw";
 import architecture from "../../../docs/architecture.md?raw";
 import agentCli from "../../../docs/agent-cli.md?raw";
 import cliReference from "../../../docs/cli-reference.md?raw";
+import tribunalReference from "../../../docs/tribunal-reference.md?raw";
 import agentCodeReview from "../../../docs/agent-code-review.md?raw";
 import agentInterrogate from "../../../docs/agent-interrogate.md?raw";
 import agentLiveRun from "../../../docs/agent-live-run.md?raw";
@@ -190,6 +191,7 @@ const documents = [
   ["agent-questions", agentQuestions, "docs/agent-questions.md"],
   ["agent-cli", agentCli, "docs/agent-cli.md"],
   ["cli-reference", cliReference, "docs/cli-reference.md"],
+  ["tribunal-reference", tribunalReference, "docs/tribunal-reference.md"],
   ["agent-code-review", agentCodeReview, "docs/agent-code-review.md"],
   ["agent-mcp", agentMcp, "docs/agent-mcp.md"],
   ["agent-live-run", agentLiveRun, "docs/agent-live-run.md"],
