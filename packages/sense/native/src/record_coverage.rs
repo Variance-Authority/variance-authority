@@ -82,6 +82,9 @@ pub(crate) struct Parts {
     pub base: Option<Vec<u8>>,
 }
 
+/// Why a reader of coverage refuses a record whose run instrumented nothing.
+pub(crate) const WITHOUT_COVERAGE: &str = "the record holds cases and no coverage: the run that wrote it instrumented no module";
+
 pub(crate) struct Record {
     /// `None` for a record whose run instrumented nothing: it holds cases and no coverage.
     pub coverage: Option<Coverage>,

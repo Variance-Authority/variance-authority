@@ -15,7 +15,7 @@ use crate::journey_journal::{FINISHED, STOPPED, UNSETTLED};
 use crate::order::code_unit;
 use crate::record_attempts::read_section;
 use crate::record_case_names::CaseIndex;
-use crate::record_coverage::{from_file, Coverage, Text};
+use crate::record_coverage::{from_file, Coverage, Text, WITHOUT_COVERAGE};
 use crate::record_layout::LAYOUT;
 
 /// A file the runs at the record's commit landed, and the ids of the cases
@@ -79,7 +79,7 @@ struct Unfinished<'a> {
 
 pub(crate) fn failures(recording: &Path, landed: Option<&[LandedFile]>) -> Result<RecordedFailures, String> {
     let mut record = FileFrame::open(recording)?.ok_or_else(|| format!("no record at {}", recording.display()))?;
-    let coverage = from_file(&mut record)?.ok_or("the record holds cases and no coverage: the run that wrote it instrumented no module")?;
+    let coverage = from_file(&mut record)?.ok_or(WITHOUT_COVERAGE)?;
     let text = coverage.text()?;
     let landed: Option<HashMap<&str, Option<&Vec<String>>>> =
         landed.map(|files| files.iter().map(|one| (one.file.as_str(), one.cases.as_ref())).collect());

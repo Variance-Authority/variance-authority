@@ -10,6 +10,7 @@ use super::Target;
 use crate::journey_read::{Journey, Region};
 use crate::line_runs::LineRuns;
 use crate::order::code_unit;
+use crate::range_reach::{Crossed, Reach};
 use crate::region_layout::RegionLayout;
 
 #[derive(Clone, Copy, Serialize)]
@@ -42,24 +43,30 @@ pub(super) struct Witnesses {
 }
 
 impl Witnesses {
-    pub(super) fn state(&self) -> Option<&'static str> {
-        match (self.tests.len(), self.overwritten.is_empty(), self.stopped.as_deref()) {
-            (0, false, _) => None,
-            (0, true, _) if self.loaded => Some("loaded"),
-            (0, true, Some([])) => Some("unwalked"),
-            (0, true, Some(_)) => Some("hole"),
-            (0, true, None) => None,
-            (1, true, Some([])) => Some("alone"),
-            (1, true, None) => None,
-            _ => Some("walked"),
+    fn crossed(&self) -> Crossed {
+        Crossed {
+            called: self.tests.len() as u32,
+            overwritten: !self.overwritten.is_empty(),
+            // No column of the recording holds that a comment left code out.
+            // FIXME: a range in such a function reads `unwalked` or `hole` here, where the CLI's `covering-frame.ts` reads the comment and paints nothing.
+            left_out: false,
+            loaded: self.loaded,
+            stopped: self.stopped.as_ref().map(|stopped| !stopped.is_empty()),
         }
     }
+    fn reach(&self) -> Reach { self.crossed().reach() }
+    /// The state of a region nobody was in.
+    fn nobody(&self) -> Option<Unseen> { self.reach().nobody().then(|| self.state()) }
+    pub(super) fn state(&self) -> Option<&'static str> { self.crossed().state() }
 }
+
+/// The word a region nobody was in is painted with. None when whether a case stopped first was not recorded.
+pub(super) type Unseen = Option<&'static str>;
 
 pub(super) struct Range {
     pub(super) span: Span,
     pub(super) named: Witnesses,
-    pub(super) unentered: Vec<usize>,
+    pub(super) unentered: Vec<(usize, Unseen)>,
 }
 
 pub(super) enum Body<'a> {
@@ -67,7 +74,7 @@ pub(super) enum Body<'a> {
     At {
         target: Target<'a>,
         named: Witnesses,
-        unrun: Vec<usize>,
+        unrun: Vec<(usize, Unseen)>,
         outside: Vec<Span>,
         file_grain: Vec<Span>,
         grain: bool,
@@ -211,17 +218,14 @@ impl<'a> View<'a> {
             let mut unentered = Vec::new();
             if !named.tests.is_empty() || !named.loaders.is_empty() {
                 for region in charge.iter().filter(|region| region.source) {
-                    let empty = if let Some(&empty) = cache.get(&region.at) {
-                        empty
+                    let unseen = if let Some(&unseen) = cache.get(&region.at) {
+                        unseen
                     } else {
-                        let reaching = self.witnesses([*region])?;
-                        let empty = reaching.tests.is_empty() && reaching.overwritten.is_empty() && !reaching.loaded;
-                        cache.insert(region.at, empty);
-                        empty
+                        let unseen = self.witnesses([*region])?.nobody();
+                        cache.insert(region.at, unseen);
+                        unseen
                     };
-                    if empty {
-                        unentered.push(region.at);
-                    }
+                    unentered.extend(unseen.map(|state| (region.at, state)));
                 }
             }
             if let Some(last) = output.last_mut() {
@@ -296,7 +300,7 @@ impl<'a> View<'a> {
         code_unit(a.file, b.file).then_with(|| code_unit(a.name, b.name)).then_with(|| code_unit(a.id, b.id))
     }
 
-    fn unrun(&self, function: &str, selected: &BTreeSet<usize>) -> Option<Vec<usize>> {
+    fn unrun(&self, function: &str, selected: &BTreeSet<usize>) -> Option<Vec<(usize, Unseen)>> {
         let mut regions = Vec::new();
         let spans: Vec<_> = selected.iter().map(|row| self.region(*row)).map(|held| (held.start, held.end)).collect();
         let held = LineRuns::of(&spans);
@@ -310,23 +314,13 @@ impl<'a> View<'a> {
             if !region.holds_any(&held) {
                 continue;
             }
-            let cases = self.witnesses([region])?;
-            let reach = if !cases.tests.is_empty() {
-                0
-            } else if !cases.overwritten.is_empty() {
-                1
-            } else if cases.loaded {
-                3
-            } else {
-                2
-            };
-            regions.push((region, reach));
+            regions.push((region, self.witnesses([region])?.nobody()));
         }
         regions.sort_by(|(a, _), (b, _)| a.start.cmp(&b.start).then(b.end.cmp(&a.end)));
-        let mut open: Vec<(&Region, u8)> = Vec::new();
+        let mut open: Vec<(&Region, Option<Unseen>)> = Vec::new();
         let mut kept = Vec::new();
-        for (region, reach) in regions {
-            let around = |(outer, _): &(&Region, u8)| {
+        for (region, unseen) in regions {
+            let around = |(outer, _): &(&Region, Option<Unseen>)| {
                 outer.start <= region.start
                     && outer.end >= region.end
                     && !(self.kind(outer.at) == "branch"
@@ -337,10 +331,10 @@ impl<'a> View<'a> {
             while open.last().is_some_and(|outer| !around(outer)) {
                 open.pop();
             }
-            if open.last().is_none_or(|(_, own)| *own != reach) && reach == 2 {
-                kept.push(region.at);
+            if let Some(state) = unseen.filter(|_| !open.last().is_some_and(|(_, own)| own.is_some())) {
+                kept.push((region.at, state));
             }
-            open.push((region, reach));
+            open.push((region, unseen));
         }
         Some(kept)
     }

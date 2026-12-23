@@ -33,7 +33,7 @@ import { placeInText, type Placement } from '@variance-authority/sense/change';
 import { readableTestCoverage } from '@variance-authority/sense/mainline';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import type { CoveringRegion } from '@variance-authority/sense/covering';
-import type { LeftOutLines } from '@variance-authority/sense/grow-area';
+import { meetsLeftOut, type LeftOutLines } from '@variance-authority/sense/grow-area';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt, CoveringQuestion, CoveringSource } from '../covering-args.js';
 
@@ -135,9 +135,9 @@ export function placeRanges(
   leftOut: LeftOutLines['functions'] = [],
 ): readonly CoveringRange[] {
   const placed: CoveringRange[] = [];
-  for (const range of ranges) {
-    const unseen = leftOut.some(([first, last]) => first <= range.endLine && range.startLine <= last);
-    const state = stateOf(unseen ? { ...range, leftOut: true } : range);
+  const unseen = meetsLeftOut(leftOut, ranges);
+  for (const [at, range] of ranges.entries()) {
+    const state = stateOf(unseen[at] === true ? { ...range, leftOut: true } : range);
     const stated = state === undefined ? range : { ...range, state };
     if (placement === undefined) {
       placed.push(stated);
