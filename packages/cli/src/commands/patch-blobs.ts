@@ -75,16 +75,18 @@ export async function patchEnds(entries: readonly PatchEntry[], root: string): P
 
 /**
  * The text of each blob git holds among `ids`, keyed by the name it was asked
- * by, read through one `git cat-file --batch`. An id git does not hold, or a
- * read that fails, has no entry.
+ * by, an object name or a `<tree>:<path>`, read through one `git cat-file
+ * --batch`, with `env` where the objects are in a store of their own. An id git
+ * does not hold, or a read that fails, has no entry, and neither has a path
+ * holding a line break, which the batch would read as two names.
  */
-export async function blobs(ids: readonly string[], root: string): Promise<ReadonlyMap<string, string>> {
-  const asked = [...new Set(ids)];
+export async function blobs(ids: readonly string[], root: string, env?: Readonly<Record<string, string>>): Promise<ReadonlyMap<string, string>> {
+  const asked = [...new Set(ids)].filter((id) => !id.includes('\n'));
   const texts = new Map<string, string>();
   if (asked.length === 0) return texts;
   let stdout: Buffer;
   try {
-    stdout = await run('git', ['cat-file', '--batch'], root, `${asked.join('\n')}\n`);
+    stdout = await run('git', ['cat-file', '--batch'], root, `${asked.join('\n')}\n`, env);
   } catch {
     return texts;
   }
@@ -93,9 +95,10 @@ export async function blobs(ids: readonly string[], root: string): Promise<Reado
   for (const id of asked) {
     const end = stdout.indexOf(10, at);
     if (end === -1) break;
+    // An id that names a path may hold spaces, so a missing one is told by its last word, not by a count.
     const header = stdout.toString('utf8', at, end).split(' ');
     at = end + 1;
-    if (header.length !== 3) continue;
+    if (header.at(-1) === 'missing' || header.length !== 3) continue;
     const size = Number(header[2]);
     if (header[1] === 'blob') texts.set(id, stdout.toString('utf8', at, at + size));
     at += size + 1;
@@ -137,9 +140,9 @@ async function worktree(entries: readonly PatchEntry[], root: string): Promise<R
  * A process's stdout, with `input` written to its stdin. A process that exits
  * before reading all of it is its own failure, so the broken pipe is not.
  */
-function run(command: string, args: readonly string[], cwd: string, input: string): Promise<Buffer> {
+function run(command: string, args: readonly string[], cwd: string, input: string, env?: Readonly<Record<string, string>>): Promise<Buffer> {
   return new Promise((done, fail) => {
-    const child = execFile(command, args, { cwd, encoding: 'buffer', maxBuffer: 1024 * 1024 * 1024 }, (error, stdout) =>
+    const child = execFile(command, args, { cwd, ...(env === undefined ? {} : { env: { ...process.env, ...env } }), encoding: 'buffer', maxBuffer: 1024 * 1024 * 1024 }, (error, stdout) =>
       error ? fail(error) : done(stdout),
     );
     child.stdin?.on('error', () => {});

@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 /**
- * The tests of one selection, grouped by the commit they last ran at, each
- * group judged on its own change to one tree.
+ * The tests of one selection, grouped by the commit they last ran at and the
+ * texts they ran over there, each group judged on its own change to one tree.
  *
  * The journal's commit is where most tests ran, and a stand is where the rest
  * did (`standsOf`, in sense). Every
@@ -26,10 +26,11 @@ import {
 import type { Snapshot } from '@variance-authority/sense/record-location';
 import type { Stand } from '@variance-authority/sense/stands';
 import type { InstallDiff } from './installed.js';
-import { many } from './prose-counts.js';
+import { blobs } from './patch-blobs.js';
+import { listed, many } from './prose-counts.js';
 import { diffToTree } from './since.js';
 
-/** The tests that last ran at one commit, and what changed from there to the tree. */
+/** The tests that last ran at one commit over the same texts, and what changed from those to the tree. */
 export interface Group {
   /** The stand they last ran at; absent for the tests read from the journal's commit. */
   readonly stand?: Stand;
@@ -37,6 +38,8 @@ export interface Group {
   readonly diff?: string;
   /** The files the group's change names. */
   readonly changed: readonly string[];
+  /** The files the group ran over a text of that nobody kept, charged whole (`sinceTexts`). */
+  readonly unknown?: readonly string[];
 }
 
 /** Why a group runs whole: its change unread, its install or a file not placed, or what the suite rests on moved by it. */
@@ -46,30 +49,49 @@ export type Hit =
   | { readonly kind: 'before'; readonly says: string; readonly rests: readonly string[] };
 
 /**
- * The journal's group first, charged `diff`, then one per stand, read from
- * its commit to the snapshot's tree.
+ * The journal's group first, charged `diff`, the change from `commit`, then
+ * one per stand, read from what its tests ran over to the snapshot's tree
+ * (`sinceTexts`).
  */
-export async function groupsOf(stands: readonly Stand[], diff: string, snapshot: Extract<Snapshot, { tree: string }> | undefined, here: string): Promise<readonly Group[]> {
+export async function groupsOf(
+  stands: readonly Stand[],
+  diff: string,
+  snapshot: Extract<Snapshot, { tree: string }> | undefined,
+  { here, commit, kept }: { readonly here: string; readonly commit: string; readonly kept: (digest: string) => string | undefined },
+): Promise<readonly Group[]> {
   const { changedLines } = await import('@variance-authority/sense/change');
   const names = (change: string) => [...changedLines(change).keys()];
-  const own = names(diff);
-  const theirs = await Promise.all(stands.map(async (stand): Promise<Group> => {
-    const since = snapshot === undefined ? undefined : await diffToTree(stand.commit, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env });
-    return since === undefined ? { stand, changed: [] } : { stand, diff: since, changed: names(since) };
-  }));
-  return [{ diff, changed: own }, ...theirs];
+  const own = { diff, changed: names(diff) };
+  if (stands.length === 0) return [own];
+  const { sinceTexts } = await import('@variance-authority/sense/stands');
+  const since = new Map(await Promise.all([...new Set(stands.map((stand) => stand.commit))].map(async (at) =>
+    [at, snapshot === undefined ? undefined : await diffToTree(at, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env })] as const,
+  )));
+  const written = stands.flatMap((stand) => {
+    const one = since.get(stand.commit);
+    return one === undefined ? [] : [{ stand, diff: one }];
+  });
+  // Read from the tree the diffs name, and by git, so an ending or a byte no hunk shows is read as it stands.
+  const name = (file: string) => `${snapshot?.tree}:${file}`;
+  const tree = await blobs(written.flatMap(({ stand }) => Object.keys(stand.texts ?? {}).map(name)), here, snapshot?.env);
+  const read = sinceTexts(written, { root: here, commit, tree: (file) => tree.get(name(file)), kept });
+  return [
+    own,
+    ...stands.filter((stand) => since.get(stand.commit) === undefined).map((stand): Group => ({ stand, changed: [] })),
+    ...read.map((one): Group => ({ stand: one.stand, diff: one.diff, changed: names(one.diff), ...(one.unknown.length === 0 ? {} : { unknown: one.unknown }) })),
+  ];
 }
 
 /**
  * The groups that run whole because their change, install comparison or
- * install reach could not be established. `installs` is keyed by the stand's
- * commit, `undefined` for the journal's own. With `indexRefusal` the graph is an
+ * install reach could not be established. `installs` is keyed by the stand,
+ * `undefined` for the journal's own. With `indexRefusal` the graph is an
  * older commit's, which cannot show that no test reaches one of `unplaced`, the
  * changed files the record holds no measurement of.
  */
 export function unreadHits(
   groups: readonly Group[],
-  installs: ReadonlyMap<string | undefined, InstallDiff | undefined>,
+  installs: ReadonlyMap<Stand | undefined, InstallDiff | undefined>,
   indexRefusal: string | undefined,
   unplaced: readonly string[] = [],
 ): Map<Group, Hit> {
@@ -79,7 +101,7 @@ export function unreadHits(
       hits.set(group, { kind: 'undiffable' });
       continue;
     }
-    const installed = installs.get(group.stand?.commit);
+    const installed = installs.get(group.stand);
     if (installed !== undefined && 'whole' in installed) {
       hits.set(group, { kind: 'install', whole: installed.whole });
       continue;
@@ -111,6 +133,15 @@ export function suiteHit(groups: readonly Group[], hits: ReadonlyMap<Group, Hit>
   if (befores.length === 0) return journal.kind === 'install' ? journal : undefined;
   const says = (journal.kind === 'before' ? journal : befores[0]!).says;
   return { kind: 'before', says, rests: [...new Set(befores.flatMap((hit) => hit.rests))].sort() };
+}
+
+/** The note for the texts `group` ran over that are not known: nobody kept one, or folded shards did not name one. */
+export function unknownNote({ stand, unknown }: Group): readonly string[] {
+  if (stand === undefined || unknown === undefined) return [];
+  return [
+    `${many(stand.tests.length, 'test file')} last ran at ${stand.commit.slice(0, 12)} over ${many(unknown.length, 'uncommitted text')} not known here, ` +
+      `so ${unknown.length === 1 ? 'the file is' : 'the files are'} read as changed whole: ${listed(unknown)}`,
+  ];
 }
 
 /** The note a group that runs whole gives, after the verdict; none for the journal's group when every group runs. */
