@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use super::render::{case_set, files, part_name, ran, span_list, state, FileRow};
+use super::seen::{no_case_ran, stopped_first};
 use super::{Body, Range, Request, Span, View};
 use crate::help_page::Page;
 
@@ -84,7 +85,8 @@ pub(super) fn text(
                 }
                 let count = unrun.len();
                 let amount = if count == 1 { "a part".into() } else { format!("{count} parts") };
-                lines.push(format!("No case ran {amount} of it: {}.", parts.join(", ")));
+                let unrun = no_case_ran(&format!("{amount} of it"));
+                lines.push(format!("{}: {}.", unrun.replacen('n', "N", 1), parts.join(", ")));
             }
             if *grain {
                 lines.push(format!("At file grain: an edit to {where_} charges the module's own region, so the record names the cases that loaded the file."));
@@ -141,7 +143,7 @@ fn why(stopped: Option<&[u32]>, it: &str) -> String {
         Some([]) => format!(", and every case that could have reached {it} finished: unwalked."),
         Some(rows) => {
             let who = if rows.len() == 1 { "a case".into() } else { format!("{} cases", rows.len()) };
-            format!(" — a hole: {who} that could have reached it stopped first, so the record cannot see it.")
+            format!(" — a hole: {}, so the record cannot see it.", stopped_first(&who, it))
         }
     }
 }

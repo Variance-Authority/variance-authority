@@ -155,7 +155,7 @@ pub(super) fn refs(file: &str, body: &Body<'_>, view: &View<'_>) -> String {
                     let reach = unentered_state(view).map_or_else(String::new, |state| format!(" {state}"));
                     parts.push(format!("{lines} {label}{reach}"));
                 }
-                line.push_str(&format!("; no case ran {}", parts.join(", ")));
+                line.push_str(&format!("; {}", super::seen::no_case_ran(&parts.join(", "))));
             }
             lines.push(line);
         }

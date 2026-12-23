@@ -17,25 +17,6 @@ use crate::line_map::LineMap;
 use crate::recorded_text::{Recorded, RecordedTexts, Texts};
 use crate::source_query::RuntimeTree;
 
-/// What the recordings hold of one line, weakest claim first: a later one wins across suites.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Held {
-    /// No recording holds the line's file.
-    Unrecorded,
-    /// The line was written since its file was recorded.
-    Since,
-    /// The file was recorded, and no region the recorder counts is on the line.
-    Uncounted,
-    /// No case ran the line.
-    Unrun,
-    /// No case ran the line, and one that could have reached it stopped first.
-    Hole,
-    /// Why it is not known whether a case ran the line.
-    Unknown(String),
-    /// A case ran the line, a load did, or which case did was not kept.
-    Ran,
-}
-
 /// Every declared suite's recording that reads, and why each other one does not.
 pub(crate) struct Recordings {
     root: PathBuf,
@@ -79,8 +60,8 @@ impl Recordings {
 
     /// What the recordings hold of each line of `lines`, keyed as it is and
     /// numbered in the text whose digest the source index holds, `digest`.
-    pub(crate) fn held<'l, 'd>(&self, lines: &BTreeMap<&'l str, Vec<u32>>, digest: impl Fn(&str) -> Option<&'d str>) -> Result<HashMap<(&'l str, u32), Held>, String> {
-        let mut held: HashMap<_, _> = lines.iter().flat_map(|(&file, lines)| lines.iter().map(move |&line| ((file, line), Held::Unrecorded))).collect();
+    pub(crate) fn held<'l, 'd>(&self, lines: &BTreeMap<&'l str, Vec<u32>>, digest: impl Fn(&str) -> Option<&'d str>) -> Result<HashMap<(&'l str, u32), Seen>, String> {
+        let mut held: HashMap<_, _> = lines.iter().flat_map(|(&file, lines)| lines.iter().map(move |&line| ((file, line), Seen::Unrecorded))).collect();
         let root = self.root.to_string_lossy();
         let mut texts: HashMap<&str, Result<String, String>> = HashMap::new();
         for suite in &self.suites {
@@ -110,8 +91,8 @@ impl Recordings {
                 let found = placed.and_then(|then| self.found(suite, &cases, file, &then));
                 for &line in asked {
                     let found = match &found {
-                        Ok(found) => found.get(&line).cloned().unwrap_or(Held::Since),
-                        Err(why) => Held::Unknown(why.clone()),
+                        Ok(found) => found.get(&line).cloned().unwrap_or(Seen::Since),
+                        Err(why) => Seen::Unknown(why.clone()),
                     };
                     if let Some(known) = held.get_mut(&(file, line)) { if found > *known { *known = found; } }
                 }
@@ -121,21 +102,14 @@ impl Recordings {
     }
 
     /// What `suite` holds of each line of `then`, a line now beside the line it was recorded as.
-    fn found(&self, suite: &Suite, cases: &Cases<'_>, file: &str, then: &BTreeMap<u32, u32>) -> Result<BTreeMap<u32, Held>, String> {
+    fn found(&self, suite: &Suite, cases: &Cases<'_>, file: &str, then: &BTreeMap<u32, u32>) -> Result<BTreeMap<u32, Seen>, String> {
         let lines: BTreeSet<_> = then.values().copied().collect();
         let tree = || {
             let tree = self.tree.get_or_init(|| crate::published_index::runtime_tree(&self.root));
             tree.as_ref().ok_or_else(|| "the import tree of this checkout does not read".to_owned())
         };
         let seen = seen(&suite.journey, cases, file, &lines, tree, || suite.loaders(file))?;
-        let held = |line: &u32| match seen.get(line) {
-            None => Held::Unrecorded,
-            Some(Seen::Uncounted) => Held::Uncounted,
-            Some(Seen::Unrun) => Held::Unrun,
-            Some(Seen::Hole) => Held::Hole,
-            Some(Seen::Ran) => Held::Ran,
-        };
-        Ok(then.iter().map(|(&line, then)| (line, held(then))).collect())
+        Ok(then.iter().map(|(&line, then)| (line, seen.get(then).cloned().unwrap_or(Seen::Unrecorded))).collect())
     }
 }
 

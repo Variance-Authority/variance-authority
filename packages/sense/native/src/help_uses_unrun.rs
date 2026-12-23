@@ -9,7 +9,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::help_symbol_rows::Site;
 use crate::help_usage::kind_of;
-use crate::unrun_lines::{Held, Recordings};
+use crate::covering_answer::seen::{no_case_ran, stopped_first, Seen};
+use crate::unrun_lines::Recordings;
 
 use super::{list, site_line, Asking};
 
@@ -66,23 +67,23 @@ pub(super) fn sentences(asking: &Asking<'_>, at: &str, lines: &[u32]) -> Vec<Str
     said.iter().map(|clause| format!("  {}{}.", clause[..1].to_uppercase(), &clause[1..])).collect()
 }
 
-fn said(held: &HashMap<(&str, u32), Held>, at: &str, lines: &[u32]) -> Vec<String> {
-    let which = |state: &Held| -> Vec<String> { lines.iter().filter(|&&line| held.get(&(at, line)) == Some(state)).map(u32::to_string).collect() };
+fn said(held: &HashMap<(&str, u32), Seen>, at: &str, lines: &[u32]) -> Vec<String> {
+    let which = |state: &Seen| -> Vec<String> { lines.iter().filter(|&&line| held.get(&(at, line)) == Some(state)).map(u32::to_string).collect() };
     let mut clauses = Vec::new();
-    match which(&Held::Unrun).as_slice() {
+    match which(&Seen::Unrun).as_slice() {
         [] => {}
-        [line] => clauses.push(format!("no case ran line {line}")),
-        unrun => clauses.push(format!("no case ran lines {}", unrun.join(", "))),
+        [line] => clauses.push(no_case_ran(&format!("line {line}"))),
+        unrun => clauses.push(no_case_ran(&format!("lines {}", unrun.join(", ")))),
     }
-    match which(&Held::Hole).as_slice() {
+    match which(&Seen::Hole).as_slice() {
         [] => {}
-        [line] => clauses.push(format!("line {line} is a hole: a case that could have reached it stopped first")),
-        holes => clauses.push(format!("lines {} are holes: a case that could have reached them stopped first", holes.join(", "))),
+        [line] => clauses.push(format!("line {line} is a hole: {}", stopped_first("a case", "it"))),
+        holes => clauses.push(format!("lines {} are holes: {}", holes.join(", "), stopped_first("a case", "them"))),
     }
     clauses
 }
 
-fn held<'l>(asking: &Asking<'_>, rows: &[(&'l str, Vec<u32>)]) -> HashMap<(&'l str, u32), Held> {
+fn held<'l>(asking: &Asking<'_>, rows: &[(&'l str, Vec<u32>)]) -> HashMap<(&'l str, u32), Seen> {
     let mut lines: BTreeMap<&str, Vec<u32>> = BTreeMap::new();
     for (at, used) in rows.iter().filter(|(_, used)| !used.is_empty()) { lines.entry(at).or_default().extend(used); }
     if lines.is_empty() { return HashMap::new() }
@@ -94,11 +95,11 @@ fn held<'l>(asking: &Asking<'_>, rows: &[(&'l str, Vec<u32>)]) -> HashMap<(&'l s
             let mut since: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
             for (&(at, line), state) in &held {
                 match state {
-                    Held::Unrecorded => { asking.unrun.unrecorded.borrow_mut().insert(at.to_owned()); }
-                    Held::Since => { since.entry(at).or_default().insert(line); }
-                    Held::Unknown(why) => unknown(why),
-                    Held::Unrun | Held::Hole => asking.unrun.marked.set(true),
-                    Held::Uncounted | Held::Ran => {}
+                    Seen::Unrecorded => { asking.unrun.unrecorded.borrow_mut().insert(at.to_owned()); }
+                    Seen::Since => { since.entry(at).or_default().insert(line); }
+                    Seen::Unknown(why) => unknown(why),
+                    Seen::Unrun | Seen::Hole => asking.unrun.marked.set(true),
+                    Seen::Uncounted | Seen::Ran => {}
                 }
             }
             for (at, lines) in since {

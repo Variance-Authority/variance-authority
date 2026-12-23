@@ -153,18 +153,30 @@ impl Loaders {
     }
 }
 
-/// What a recording holds of one line it instrumented.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What the recordings hold of one line, weakest claim first: a later one wins across suites.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Seen {
-    /// No region the recorder counts is on the line.
+    /// No recording holds the line's file.
+    Unrecorded,
+    /// The line was written since its file was recorded.
+    Since,
+    /// The file was recorded, and no region the recorder counts is on the line.
     Uncounted,
     /// No case ran the line.
     Unrun,
     /// No case ran the line, and one that could have reached it stopped first.
     Hole,
+    /// Why it is not known whether a case ran the line.
+    Unknown(String),
     /// A case ran the line, a load did, or which case did was not kept.
     Ran,
 }
+
+/// That no case ran `what`, inside a sentence.
+pub(crate) fn no_case_ran(what: &str) -> String { format!("no case ran {what}") }
+
+/// Why `it` is a hole: `who` could have reached it.
+pub(crate) fn stopped_first(who: &str, it: &str) -> String { format!("{who} that could have reached {it} stopped first") }
 
 /// What is held of each of `lines` of `file`, numbered as they were recorded: the state `covering --line` gives each.
 /// `tree` and `loaders` are read only where no case entered a line and its state rests on them.
