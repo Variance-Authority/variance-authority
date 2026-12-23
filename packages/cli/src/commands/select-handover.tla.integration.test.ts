@@ -7,6 +7,7 @@ import { distinct, replays } from '../../../../tools/tla-replay.js';
 import { budgetedSuite } from './select-budget.js';
 import { selectSuite } from './select-command.js';
 import { changed, handover, PIECES, TESTS } from './select-handover.fixture.js';
+import { kindsOf } from './select-tested.fixture.js';
 import cases from './__fixtures__/select-handover.cases.json' with { type: 'json' };
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/SelectionHandover.tla */
@@ -59,16 +60,14 @@ replays('$place, record $record, index $index: $change', cases, async ({ record,
     ? await selectSuite(suite)
     : await budgetedSuite({ ...suite, local: true, budget: AMPLE }, selectSuite);
 
-  const tests = Object.entries(TESTS);
-  const role = (file: string): string => tests.find(([, path]) => path === file)?.[0] ?? file;
   // Where the local loop fell to the imports, the files they do not hold are named in its notes alone.
   const unheld = reading.notes.filter((note) => note.startsWith('the source index does not hold'));
   const named = Object.entries(PIECES).filter(([, { file }]) =>
     reading.reading.unread.includes(file) || unheld.some((note) => note.includes(file)));
   return {
     everything: reading.declined !== undefined && reading.skip.size === 0,
-    runs: distinct(kept(reading, Object.values(TESTS)).map(role)),
-    left: distinct([...reading.left ?? []].map(role)),
+    runs: kindsOf(TESTS, kept(reading, Object.values(TESTS))),
+    left: kindsOf(TESTS, reading.left ?? []),
     named: distinct(named.map(([name]) => name)),
   };
 }, 60_000);

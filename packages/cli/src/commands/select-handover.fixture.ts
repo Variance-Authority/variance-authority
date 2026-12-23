@@ -1,11 +1,11 @@
-import { execFileSync } from 'node:child_process';
 import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexOutput } from './index-command.js';
-import { written } from './select-tested.fixture.js';
+import { git } from './mainline-fixture.js';
+import { DEV, written } from './select-tested.fixture.js';
 
 /**
  * A checkout of two packages where the record and the import graph hold different things.
@@ -68,20 +68,19 @@ export interface Evidence {
 
 /** The checkout at `root`, committed, recorded and indexed as `evidence` says. It moves the process there. */
 export async function handover(root: string, { record, index }: Evidence): Promise<void> {
-  const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  const commit = (message: string): void => {
-    git('add', '-A');
-    git('-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', 'commit', '--quiet', '-m', message);
+  const commit = async (message: string): Promise<void> => {
+    await git(root, 'add', '-A');
+    await git(root, ...DEV, 'commit', '--quiet', '-m', message);
   };
   await written(root, TEXTS);
-  git('init', '--quiet', '--initial-branch', 'main');
-  commit('start');
+  await git(root, 'init', '--quiet', '--initial-branch', 'main');
+  await commit('start');
   process.chdir(root);
   if (index === 'old') await indexOutput({ cwd: root });
   await written(root, LATER);
-  commit('the rate');
+  await commit('the rate');
   if (index === 'current') await indexOutput({ cwd: root });
-  if (record !== 'none') await recorded(root, git('rev-parse', 'HEAD'), record === 'stale' ? `// older\n${SOURCE}` : SOURCE);
+  if (record !== 'none') await recorded(root, await git(root, 'rev-parse', 'HEAD'), record === 'stale' ? `// older\n${SOURCE}` : SOURCE);
 }
 
 /** Leaves the files a piece may be in as they were committed, with `change` made on top. */
