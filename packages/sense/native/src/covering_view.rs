@@ -242,7 +242,7 @@ impl<'a> View<'a> {
         let mut bounds = BTreeSet::new();
         for block in self.regions.iter().filter(|region| region.start > 0) {
             let start = u64::from(block.start);
-            let end = u64::from(block.last());
+            let end = u64::from(block.end);
             bounds.extend([start, start + 1, end, end + 1]);
         }
         if let Some(span) = asked {

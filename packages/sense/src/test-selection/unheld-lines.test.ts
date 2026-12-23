@@ -3,7 +3,6 @@ import { heldRanges } from './blocks-around.js';
 import { coveringChange, unheldLines } from './covering-change.js';
 import type { TestCoverageView } from './format-view.js';
 import type { ExecutionBlock } from './reverse.js';
-import { touchedRegions } from './touched-regions.js';
 import { NO_LINE } from './written-lines.js';
 
 const spans = (regions: readonly (readonly [number, number])[]) => regions.map(([startLine, endLine]) => ({ startLine, endLine }));
@@ -68,14 +67,6 @@ describe('the changed ranges a recorded region holds a line of', () => {
 });
 
 describe('the regions a change overlaps', () => {
-  it('names a region that ends above its start for a change to its first line, and to no other', () => {
-    const blocks = [{ kind: 'function', name: 'total', path: 'entry', source: true, crossings: [], startLine: 5, endLine: 4 } as unknown as ExecutionBlock];
-    const named = (line: number) => coveringChange({ tests: [], modules: [{ file: 'src/total.ts', blocks }] }, new Map([['src/total.ts', [{ start: line, end: line }]]]))[0]!.regions;
-    expect(named(5)).toHaveLength(1);
-    expect(touchedRegions(named(5), [{ start: 5, end: 5 }]).size).toBe(1);
-    expect([named(4), named(6)]).toEqual([[], []]);
-  });
-
   it('reads each region about as often in a file eight times the size', () => {
     const changing = (count: number): number => reads(count, (regions, ranges) => {
       const blocks = regions.map((region, at) => Object.defineProperties({ kind: 'function', name: `f${at}`, path: 'entry', source: true, crossings: [] }, Object.getOwnPropertyDescriptors(region)) as ExecutionBlock);

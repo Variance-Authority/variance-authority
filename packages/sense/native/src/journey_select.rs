@@ -31,7 +31,8 @@ use napi_derive::napi;
 
 use crate::journey_graph::{Graph, JourneyGraph};
 use crate::journey_query::JourneyChange;
-use crate::journey_read::{charge_line, pairs, Journey, Lines, Region};
+use crate::journey_read::{charge_line, pairs, Journey, Region};
+use crate::line_runs::LineRuns;
 
 #[napi(object)]
 pub struct JourneySelection {
@@ -134,7 +135,7 @@ impl<'a> Selecting<'a> {
 
         let journey = self.journey;
         let settled = read == Some("bodies");
-        let lines = Lines::of(ranges);
+        let lines = LineRuns::of(ranges);
         let candidates: Vec<Region> =
             journey.regions(module)?.into_iter().filter(|region| region.holds_any(&lines)).collect();
         let kinds = candidates.iter().map(|region| journey.text(region.kind)).collect::<Result<Vec<_>, _>>()?;

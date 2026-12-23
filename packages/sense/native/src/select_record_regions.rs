@@ -5,7 +5,8 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 
 use crate::crossing_sets::{decode_set, set_slice};
-use crate::journey_read::{charged_line, pairs, Lines, Region};
+use crate::journey_read::{charged_line, pairs, Region};
+use crate::line_runs::LineRuns;
 use crate::record_coverage::{Coverage, Text};
 use crate::record_layout::LAYOUT;
 use crate::source_query::RuntimeTree;
@@ -64,7 +65,7 @@ impl<'a, 'record> Selection<'a, 'record> {
         }
         let coverage = self.coverage;
         let layout = &LAYOUT.coverage;
-        let lines = Lines::of(&ranges);
+        let lines = LineRuns::of(&ranges);
         for &row in rows {
             let all: Vec<_> = coverage
                 .blocks(row)
@@ -98,7 +99,7 @@ impl<'a, 'record> Selection<'a, 'record> {
                 {
                     continue;
                 }
-                let asked = Lines::of(&[range]);
+                let asked = LineRuns::of(&[range]);
                 if body && !candidates.iter().any(|region| region.holds_any(&asked)) {
                     continue;
                 }

@@ -134,6 +134,8 @@ mod journeys_steps;
 mod journeys_walk;
 mod line_map;
 mod line_map_napi;
+mod line_runs;
+mod line_runs_napi;
 mod lfs;
 mod listing;
 mod log;

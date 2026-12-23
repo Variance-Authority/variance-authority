@@ -34,7 +34,8 @@ use crate::record_layout::LAYOUT;
 use crate::case_motion_modules::side_bytes;
 use crate::case_said;
 use crate::journey_journal;
-use crate::journey_read::{pairs, Journey, Lines, Region};
+use crate::journey_read::{pairs, Journey, Region};
+use crate::line_runs::LineRuns;
 
 /// One changed file and the lines that changed, as `[start, end]` pairs.
 #[napi(object)]
@@ -165,7 +166,7 @@ fn project(file: &str, changed: &[JourneyChange], section: Option<&str>) -> Resu
     for change in changed {
         let Some(module) = journey.module_of(&change.file)? else { continue };
         let ranges = pairs(&change.ranges);
-        let lines = Lines::of(&ranges);
+        let lines = LineRuns::of(&ranges);
         let regions = journey.regions(module)?;
         // FIXME: only a region with source is asked, so an unwritten
         // `else` on a changed line projects no cases here while

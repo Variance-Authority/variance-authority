@@ -6,8 +6,9 @@
 
 // compass: variance-authority.reach
 
-import { merged, type LineRange } from './test-selection/diff-lines.js';
+import type { LineRange } from './test-selection/diff-lines.js';
 import { firstAt } from './test-selection/first-at.js';
+import { lineRuns } from './test-selection/line-runs.js';
 
 /** A remote branch a fetch moved within the window, as git names it short: `origin/topic`. */
 export interface BranchPlace {
@@ -50,7 +51,7 @@ export function meeting(mine: readonly LineRange[], theirs: readonly LineRange[]
       else if (start === end + 1) met.push({ start: end, end: start });
     }
   }
-  return merged(met);
+  return lineRuns(met).runs();
 }
 
 /** The readings of one change, those that share the same files and lines named together, in the order first read. */

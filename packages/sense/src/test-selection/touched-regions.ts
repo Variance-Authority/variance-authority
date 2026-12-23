@@ -1,6 +1,7 @@
 // compass: variance-authority.reach
 import type { CoveringRegion } from './covering-change.js';
-import { meets, merged, outside, regionLines, type LineRange } from './diff-lines.js';
+import { regionLines, type LineRange } from './diff-lines.js';
+import { lineRuns, type LineRuns } from './line-runs.js';
 
 /** Regions of one kind and name on the same lines, which a change lands in together, and the lines of the functions nested in them. */
 interface Seat {
@@ -15,7 +16,7 @@ interface Seat {
  */
 export function touchedRegions(regions: readonly CoveringRegion[], changed: readonly LineRange[]): ReadonlySet<CoveringRegion> {
   if (changed.length === 0) return new Set();
-  const lines = merged(changed);
+  const lines = lineRuns(changed);
   const seats = new Map<string, Seat>();
   const seatOf = ({ kind, name, startLine, endLine }: CoveringRegion): string => `${kind}\0${name}\0${startLine}\0${endLine}`;
   for (const region of regions) if (!seats.has(seatOf(region))) seats.set(seatOf(region), { region, nested: [] });
@@ -64,6 +65,6 @@ function closed(open: Seat[], line: number): void {
 }
 
 /** Whether a changed run of `lines` holds a line of the seat's region outside every function in it. */
-function landsIn({ region, nested }: Seat, lines: readonly LineRange[]): boolean {
-  return outside(regionLines(region), merged(nested)).some((own) => meets(own, lines));
+function landsIn({ region, nested }: Seat, lines: LineRuns): boolean {
+  return lineRuns(nested).outside(regionLines(region)).some((own) => lines.meet(own));
 }

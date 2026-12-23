@@ -8,7 +8,8 @@
 
 import { BLOCK_KINDS } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
-import { lastHeld, meets, merged, regionLines, type LineRange } from './diff-lines.js';
+import { regionLines, type LineRange } from './diff-lines.js';
+import { lineRuns, type LineRuns } from './line-runs.js';
 import { NO_LINE } from './written-lines.js';
 
 /** The `region` reason for one recorded block of the module held under `file`. */
@@ -47,14 +48,14 @@ export function gapInside(coverage: TestCoverageView, first: number, end: number
   return false;
 }
 
-/** The lines the rows from `first` to `end` hold, as runs in order. A region without an origin holds none. */
-export function heldLines(rows: RegionSpans, first: number, end: number): readonly LineRange[] {
+/** The lines the rows from `first` to `end` hold. A region without an origin holds none. */
+export function heldLines(rows: RegionSpans, first: number, end: number): LineRuns {
   const held: LineRange[] = [];
   for (let row = first; row < end; row += 1) {
     const start = rows.start(row);
     if (start !== NO_LINE) held.push(regionLines({ startLine: start, endLine: rows.end(row) }));
   }
-  return merged(held);
+  return lineRuns(held);
 }
 
 /**
@@ -68,7 +69,7 @@ export function heldLines(rows: RegionSpans, first: number, end: number): readon
  */
 export function heldRanges(coverage: TestCoverageView, first: number, end: number, ranges: readonly LineRange[]): readonly LineRange[] {
   const held = heldLines(rowsOf(coverage), first, end);
-  return ranges.filter((range) => meets(range, held));
+  return ranges.filter((range) => held.meet(range));
 }
 
 /**
@@ -271,7 +272,7 @@ function chargeRange(rows: RegionRows, first: number, end: number, range: LineRa
  */
 function holds(rows: RegionSpans, block: number, from: number, to: number): boolean {
   const start = rows.start(block);
-  return start <= to && lastHeld(start, rows.end(block)) >= from;
+  return start <= to && Math.max(start, rows.end(block)) >= from;
 }
 
 /** {@link chargeLine}'s rule over `holding`, the rows that hold `line`, in row order. */

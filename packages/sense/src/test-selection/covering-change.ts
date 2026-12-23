@@ -6,7 +6,8 @@
  */
 import type { Relations } from '@variance-authority/core/relate';
 import { heldLines } from './blocks-around.js';
-import { meets, merged, outside, regionLines, type LineRange } from './diff-lines.js';
+import { regionLines, type LineRange } from './diff-lines.js';
+import { lineRuns } from './line-runs.js';
 import { regionAddresses } from './case-motion.js';
 import type { LeftOutLines } from './region-effects.js';
 import { ownedBlocks } from './shadowed.js';
@@ -128,15 +129,15 @@ export function coveringChange(
     const stopped = stoppedIn(index, module, options.relations);
     // `ownedBlocks` keeps every block in its place, so the module's addresses are read by position.
     const addresses = regionAddresses(module.blocks).map(([address]) => address);
-    const lines = merged(ranges);
-    const leftOut = (options.leftOut?.get(file) ?? []).filter(([first, last]) => meets({ start: first, end: last }, lines));
+    const lines = lineRuns(ranges);
+    const leftOut = (options.leftOut?.get(file) ?? []).filter(([first, last]) => lines.meet({ start: first, end: last }));
     const touchesLeftOut = (block: Pick<CoveringRegion, 'startLine' | 'endLine'>): boolean => leftOut.some(([first, last]) =>
       (block.startLine <= first && last <= block.endLine) || (first <= block.startLine && block.endLine <= last));
     let loaders: readonly CoveringTest[] | undefined;
     const regions = ownedBlocks(index, module, options.relations)
       .map((block, at) => ({ block, address: addresses[at] }))
       .filter(({ block }) =>
-        block.source && meets(regionLines(block), lines),
+        block.source && lines.meet(regionLines(block)),
       )
       .map(({ block, address }): CoveringRegion => {
         const record = blockRecord(index, stopped, block);
@@ -161,5 +162,5 @@ export function coveringChange(
  */
 export function unheldLines(regions: readonly Pick<CoveringRegion, 'startLine' | 'endLine'>[], ranges: readonly LineRange[]): readonly (readonly LineRange[])[] {
   const held = heldLines({ start: (row) => regions[row]!.startLine, end: (row) => regions[row]!.endLine }, 0, regions.length);
-  return ranges.map((range) => outside(range, held));
+  return ranges.map((range) => held.outside(range));
 }

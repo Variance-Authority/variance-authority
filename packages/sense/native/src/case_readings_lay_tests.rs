@@ -10,6 +10,11 @@ fn index(bounds: Vec<u32>) -> Vec<u8> {
 
 /// As [`index`], its case's visits stored as `visits`.
 fn index_visiting(bounds: Vec<u32>, visits: Vec<u8>) -> Vec<u8> {
+    index_ending(bounds, visits, 2)
+}
+
+/// As [`index_visiting`], its region ending on line `end`.
+fn index_ending(bounds: Vec<u32>, visits: Vec<u8>, end: u32) -> Vec<u8> {
     let visits_offsets = vec![0, visits.len() as u32];
     let strings = ["a.test.ts > one", "a.test.ts", "src/a.ts", "run"];
     let (mut blob, mut offsets) = (Vec::new(), vec![0]);
@@ -31,7 +36,7 @@ fn index_visiting(bounds: Vec<u32>, visits: Vec<u8>) -> Vec<u8> {
             Column::Words("blocks.name", vec![3]),
             Column::Words("blocks.path", vec![3]),
             Column::Words("blocks.start", vec![1]),
-            Column::Words("blocks.end", vec![2]),
+            Column::Words("blocks.end", vec![end]),
             Column::Blob("sets.blob", sets.bytes().to_vec(), sets.offsets().to_vec()),
             Column::Words("sets.off", sets.offsets().to_vec()),
             Column::Blob(&LAYOUT.cases.visits, visits, visits_offsets.clone()),
@@ -53,6 +58,11 @@ fn reads_the_region_a_module_holds() {
 #[test]
 fn refuses_an_index_whose_modules_leave_a_region_out() {
     assert_eq!(open(&index(vec![0, 0])).err(), Some("module columns disagree".to_owned()));
+}
+
+#[test]
+fn refuses_an_index_holding_a_region_that_ends_above_its_start() {
+    assert_eq!(open(&index_ending(vec![0, 1], Vec::new(), 0)).err(), Some("a region ends above its start".to_owned()));
 }
 
 /// The visits of the case's one region, whose value is `value`, on the one path `/`, with `sets` sets of it.

@@ -7,6 +7,7 @@ import { endpointsFrom } from './case-endpoints.js';
 import { checkedRows, invalid, LINES_COLUMN, LINES_OFFSETS, type RowsTable } from './case-lines.js';
 import { TIMES_COLUMN, TIMES_OFFSETS, timesFrom } from './case-times.js';
 import type { ExecutionTest } from './reverse.js';
+import { endsAbove } from './format-validation.js';
 import { LAYOUT } from './record-layout.js';
 
 /** The version that recorded the set of cases that loaded each region, read as the flag its set implies. */
@@ -181,6 +182,7 @@ export function setColumns(opened: OpenedSections): SetColumns {
   const blockCount = blockKind.length;
   if ([blockName, blockPath, blockStart, blockEnd, blockSource, blockCalled, stored]
     .some((column) => column.length !== blockCount)) throw invalid();
+  if (endsAbove(blockEnd, (block) => blockStart[block]!)) throw invalid();
   for (let module = 0; module < moduleFile.length; module += 1) {
     if (moduleBlocks[module + 1]! < moduleBlocks[module]! || moduleBlocks[module + 1]! > blockCount) throw invalid();
   }

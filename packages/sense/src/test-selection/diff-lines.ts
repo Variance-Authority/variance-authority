@@ -6,8 +6,6 @@
  * reader gets wrong is spelled out on `changedLines`.
  */
 
-import { firstAt } from './first-at.js';
-
 export interface LineRange {
   readonly start: number;
   readonly end: number;
@@ -21,40 +19,8 @@ export interface LineRange {
   readonly added?: string;
 }
 
-/** Ranges in order, those that overlap or touch made one. */
-export function merged(ranges: readonly LineRange[]): readonly LineRange[] {
-  const out: { start: number; end: number }[] = [];
-  for (const range of [...ranges].sort((one, other) => one.start - other.start || one.end - other.end)) {
-    const last = out.at(-1);
-    if (last !== undefined && range.start <= last.end + 1) last.end = Math.max(last.end, range.end);
-    else out.push({ ...range });
-  }
-  return out;
-}
-
-/** The lines of `range` outside every one of `runs`, which {@link merged} gave. */
-export function outside(range: LineRange, runs: readonly LineRange[]): readonly LineRange[] {
-  const rest: LineRange[] = [];
-  let line = range.start;
-  for (let at = firstAt(runs.length, (one) => runs[one]!.end >= range.start); at < runs.length && runs[at]!.start <= range.end; at += 1) {
-    if (runs[at]!.start > line) rest.push({ start: line, end: runs[at]!.start - 1 });
-    line = runs[at]!.end + 1;
-  }
-  if (line <= range.end) rest.push({ start: line, end: range.end });
-  return rest;
-}
-
-/** Whether `range` holds a line of one of `runs`, which {@link merged} gave. */
-export function meets(range: LineRange, runs: readonly LineRange[]): boolean {
-  const next = runs[firstAt(runs.length, (at) => runs[at]!.end >= range.start)];
-  return next !== undefined && next.start <= range.end;
-}
-
-/** The last line a recorded region holds: its first when it ends above its start. */
-export const lastHeld = (startLine: number, endLine: number): number => Math.max(startLine, endLine);
-
 /** The lines a recorded region holds. */
-export const regionLines = ({ startLine, endLine }: { readonly startLine: number; readonly endLine: number }): LineRange => ({ start: startLine, end: lastHeld(startLine, endLine) });
+export const regionLines = ({ startLine, endLine }: { readonly startLine: number; readonly endLine: number }): LineRange => ({ start: startLine, end: endLine });
 
 /** The lines either side of a gap opened after `line`: the first line alone when no line stands above it. */
 export const gapAfter = (line: number): LineRange => ({ start: Math.max(line, 1), end: Math.max(line + 1, 1) });
