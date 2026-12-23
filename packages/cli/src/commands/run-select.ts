@@ -270,7 +270,9 @@ export async function selectionFor(
   const journey =
     journal === undefined
       ? undefined
-      : unenteredSubjects({ planned: surviving, whole: journal.whole, entered: journal.entered });
+      : journal.refused !== undefined
+        ? { skipped: [], whole: journal.refused }
+        : unenteredSubjects({ planned: surviving, whole: journal.whole, entered: journal.entered });
 
   const because = (entry: { readonly because: string }): string =>
     `not affected by the diff against ${ref}: ${entry.because}`;
@@ -361,7 +363,7 @@ async function journalOf(
   relations: Relations | undefined,
   install: Extract<InstallDiff, { readonly moved: unknown }> | undefined,
   dirs: readonly string[],
-): Promise<(ExecutionNarrowing & { readonly probes?: string }) | undefined> {
+): Promise<(ExecutionNarrowing & { readonly probes?: string; readonly refused?: string }) | undefined> {
   const read = async (graph?: Relations) => {
     const beyond = beyondOf(graph, install);
     const narrowing = await deps.readJourney?.(withWhole(diff, beyond.files), graph);

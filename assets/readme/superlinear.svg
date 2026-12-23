@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" role="img" aria-labelledby="title desc">
+  <title id="title">Work that grows faster than its input</title>
+  <desc id="desc">With 4 items the code does 16 checks. With 25 items it does 625.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif; fill: #F3F4F6; }
+    .quiet { fill: #b3aaa4; }
+    .orange { fill: #FF4A19; }
+    .mid { text-anchor: middle; }
+    .end { text-anchor: end; }
+    .curve { stroke-dasharray: 1; animation: draw 8s ease-in infinite -3s; }
+    .last { animation: show 8s infinite -3s; }
+    @keyframes draw { 0%, 4% { stroke-dashoffset: 1; } 30%, 100% { stroke-dashoffset: 0; } }
+    @keyframes show { 0%, 29% { opacity: 0; } 33%, 100% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="480" height="300" rx="12" fill="#181B1D"/>
+  <text x="30" y="42" font-size="24" font-weight="600">Work that outgrows its input</text>
+  <path d="M50 70V250H350" fill="none" stroke="#756d67" stroke-width="2"/>
+  <path d="M50 250L350.0 243.2" fill="none" stroke="#7fa28c" stroke-width="3"/>
+  <path class="curve" pathLength="1" d="M50.0 250.0L56.0 249.9L62.0 249.7L68.0 249.4L74.0 248.9L80.0 248.3L86.0 247.6L92.0 246.7L98.0 245.6L104.0 244.5L110.0 243.2L116.0 241.8L122.0 240.2L128.0 238.5L134.0 236.7L140.0 234.7L146.0 232.6L152.0 230.3L158.0 228.0L164.0 225.5L170.0 222.8L176.0 220.0L182.0 217.1L188.0 214.0L194.0 210.8L200.0 207.5L206.0 204.0L212.0 200.4L218.0 196.7L224.0 192.8L230.0 188.8L236.0 184.7L242.0 180.4L248.0 175.9L254.0 171.4L260.0 166.7L266.0 161.9L272.0 156.9L278.0 151.8L284.0 146.6L290.0 141.2L296.0 135.7L302.0 130.0L308.0 124.3L314.0 118.4L320.0 112.3L326.0 106.1L332.0 99.8L338.0 93.3L344.0 86.7L350.0 80.0" fill="none" stroke="#FF4A19" stroke-width="4"/>
+  <circle cx="98.0" cy="245.6" r="6" fill="#FF4A19"/>
+  <circle cx="350.0" cy="80.0" r="6" fill="#FF4A19" class="last"/>
+  <text x="364" y="88" font-size="26" font-weight="600" class="orange last">625</text>
+  <text x="364" y="110" font-size="18" font-weight="400" class="quiet">checks</text>
+  <text x="364" y="228" font-size="26" font-weight="600">25</text>
+  <text x="364" y="250" font-size="18" font-weight="400" class="quiet">items</text>
+  <text x="90.0" y="278" font-size="18" font-weight="400" class="quiet">4 items, 16 checks</text>
+</svg>
