@@ -16,6 +16,7 @@
 
 import { runsOfLines } from './covering-at.js';
 import type { HoldsLine } from './covering-ran.js';
+import { linesIn } from './covering-unplaced.js';
 import type { Covering } from './covering.js';
 
 /** The lines a question asks, as the case index reads them, before the texts the cases ran over are read. */
@@ -50,13 +51,14 @@ export function lineStatus(asked: AskedLines, ranOver?: (held: number) => HoldsL
   const written: number[] = [];
   const unknown: number[] = [];
   const why = new Set<string>();
-  for (const line of asked.placed) if (line.flagged() && !line.called()) overwritten.push(line.held);
+  const unsure = new Set((asked.unsure?.lines ?? []).flatMap(linesIn));
+  for (const line of asked.placed) if (!unsure.has(line.held) && line.flagged() && !line.called()) overwritten.push(line.held);
   for (const held of asked.unplaced) {
     const holds = asked.unread === undefined ? (ranOver?.(held) ?? false) : { unknown: asked.unread };
     if (typeof holds === 'object') why.add(holds.unknown);
     (holds === true ? overwritten : holds === false ? written : unknown).push(held);
   }
-  for (const run of asked.unsure?.lines ?? []) for (let line = run.startLine; line <= run.endLine; line += 1) unknown.push(line);
+  unknown.push(...unsure);
   if (asked.unsure !== undefined) why.add(asked.unsure.why);
   const ascending = (lines: number[]) => runsOfLines([...new Set(lines)].sort((left, right) => left - right));
   return {

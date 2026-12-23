@@ -803,8 +803,8 @@ line or a function checks your text against the record first, and names the
 - `mapped`: the text changed, and every range was carried to where its lines
   stand now. A range an edit touched is marked `moved`. With `--function`, the parts
   no case ran are named at the function's own lines, never at those of one
-  written against it, and not at all when your text does not say which lines
-  are its own.
+  written against it. Where your text does not say which lines are a part's
+  own, they are listed as not known.
 - `stale`: the text changed, and the text the lines are numbered in could not
   be found. No ranges are printed, because ranges at the wrong numbers would be
   read as real. The answer names the cases that ran code in the file, and says

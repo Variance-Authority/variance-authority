@@ -287,4 +287,21 @@ describe('a review of a change its record was cut before', () => {
     expect(answer.unplaced).toBeUndefined();
     expect(formatReview(answer, 'text')).not.toContain('could not be found');
   });
+  it('says a part of an edited function no case ran could not be placed, and does not sum the function up as reached', async () => {
+    const guard = '  if (price < 0) {\n    return 0;\n  }\n';
+    const text = AFTER.replace('  return Math.round', `${guard}  return Math.round`);
+    const blocks = [BLOCKS[0]!, block('round', 5, 10, [1]), { ...block('round', 6, 8, []), kind: 'branch' as const, path: 'if' }];
+    const over = (tree: string) => editedSince(tree, text, { ...AFTER_LINES, round: [5, 10] }, undefined, text, { blocks, kept: true });
+
+    const { answer } = await over(text.replace(`${guard}  return Math.round(price);`, '  return price < 0 ? 0 : Math.round(price);'));
+    expect(regions(answer)).toEqual([['round', 5, 7, 'modified', 1]]);
+    expect(formatReview(answer, 'text')).toContain('an edit reached a part of `round` no case in the record is known to have run');
+    const handed = formatHandover([{ review: answer }]);
+    expect(handed).toContain('1 with code no case in the record is known to have run');
+    expect(handed).toContain('`round` in `src/total.ts` — a part no case in the record is known to have run; the rest 1 case, near');
+
+    const beside = (await over(text.replace('Math.round', 'Math.ceil'))).answer;
+    expect(beside.unplaced).toBeUndefined();
+    expect(formatHandover([{ review: beside }])).toContain('Every one reached by a case');
+  });
 });

@@ -51,6 +51,7 @@ import { outermostReachOf } from './covering-frame.js';
 import { relationsFor } from './source-graph.js';
 import type { Covering, CoveringTarget } from './covering.js';
 import type { AskedLines } from './covering-lines.js';
+import { unplacedIn, whyUnplaced, within } from './covering-unplaced.js';
 import type { Graph } from './gap-selection.js';
 
 /** What the command already read before the question narrowed past the file. */
@@ -87,6 +88,7 @@ export async function coveringAt(
   let grain: Pick<Covering, 'grain' | 'fileGrain' | 'outside'> = {};
   let onRecord: readonly RecordedLine[];
   let unplaced: readonly number[] = [];
+  let unsure: readonly number[] = [];
   if (request.line !== undefined || request.lines !== undefined) {
     const held = request.lines ?? { startLine: request.line!, endLine: request.line! };
     const lines = recordedLines(held, module, placement);
@@ -120,6 +122,10 @@ export async function coveringAt(
     target = { file, function: named };
     asked = { function: named };
     onRecord = functionLines(module, named, placement);
+    if (placement?.frame === 'mapped') {
+      const asks = functionsUnder(module.blocks, named);
+      unsure = unplacedIn(module, placeRegions(module, placement), placement, (block) => asks.some((one) => within(block, one)));
+    }
   } else {
     return undefined;
   }
@@ -135,6 +141,7 @@ export async function coveringAt(
       flagged: () => overwrittenOn(before ?? index, line(recorded), graph) !== undefined,
     })),
     unplaced,
+    ...(unsure.length === 0 ? {} : { unsure: { lines: runsOfLines(unsure), why: whyUnplaced(file) } }),
   };
   const found = coveringTests(index, target, graph);
   const kept = near.whole ? found : found.filter(near.keep);
@@ -208,7 +215,7 @@ function unrunParts(
     // A part a case ran in another text, or one a comment leaves out of the recording, is not one no case ran.
     if (reach === 'entered' || reach === 'loaded' || reach === 'overwritten' || reach === 'left-out') continue;
     const where = placed === undefined ? { lines: region, moved: false } : placed.get(blockKey(region));
-    // A part an edit removed, or whose own lines are not known, has nowhere in the held text to be named.
+    // A part whose own lines are not known is said in the answer's `unknown` lines, and one an edit removed has none.
     if (where?.lines === undefined) continue;
     parts.push({
       kind: region.kind,

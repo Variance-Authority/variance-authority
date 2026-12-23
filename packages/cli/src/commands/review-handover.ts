@@ -77,7 +77,7 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
   const pointers = byFunction(withoutTopLevel(read.flatMap(({ suite, review: answer }) => answer.files.flatMap((file) => (file.regions ?? []).map((region) => ({
     file: file.file, region, ...(suite === undefined ? {} : { suite }), ran: answer.record === 'ran',
     fresh: answer.record === 'before' && region.edit === 'new' && region.cases === 0,
-  }))))));
+  }))))).flatMap(withUnplacedPart));
   pointers.sort((left, right) => rank(left.worst) - rank(right.worst) || (left.reached?.region.cases ?? 0) - (right.reached?.region.cases ?? 0) ||
     codeUnitOrder(left.file, right.file) || left.worst.region.startLine - right.worst.region.startLine);
   const named = pointers.filter(({ worst }) => !(isReached(worst) && worst.region.reach === 'near'));
@@ -166,6 +166,12 @@ function gapOf(part: Part): string {
 /** Each changed region once, by {@link nearestOfEach}, without a module's own top level, which runs on any import: a near or loading one says nothing about the change. */
 function withoutTopLevel(parts: readonly Part[]): Part[] {
   return nearestOfEach(parts, rank).filter(({ region }) => !(region.kind === 'module' && (region.reach === 'near' || region.reach === 'loaded')));
+}
+
+/** `part`, and beside it the part of it whose lines could not be placed: no case is known to have run that one. */
+function withUnplacedPart(part: Part): Part[] {
+  if (part.region.partUnplaced !== true) return [part];
+  return [part, { ...part, region: { ...part.region, reach: 'overwritten', cases: 0, changedLineCases: 0, tests: [], called: [] } }];
 }
 
 /** A function's branches and closures on one line: the icon is its worst part, the test file its nearest reached one. */

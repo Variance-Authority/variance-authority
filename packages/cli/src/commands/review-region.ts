@@ -26,6 +26,7 @@ import { caseHeard } from '@variance-authority/sense/case-said';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder as order } from '@variance-authority/core/segment';
+import { unplacedIn, within } from './covering-unplaced.js';
 import { unrunOf } from './covering-frame.js';
 import { readExecutionFor } from './execution-input.js';
 import { leftOutFunctions } from './left-out.js';
@@ -149,7 +150,8 @@ export function editOf(
  * Each changed region of one file as a review names it. `ran` is the file's
  * covering ranges, `coveringTestsInFile`'s answer over the review's recording:
  * the cases charged with each line, the reading `variance covering --line`
- * gives, read in one pass.
+ * gives, read in one pass. `parted` is where the functions of
+ * {@link unrunPartsLost} stand.
  */
 export function regionsOf(
   regions: readonly CoveringRegion[],
@@ -159,6 +161,7 @@ export function regionsOf(
   file: string,
   removed: Removed,
   ran: readonly SourceTestRange[],
+  parted: readonly Lines[] = [],
 ): ReviewRegion[] {
   return regions.map((region) => {
     const called = region.tests.filter((test) => test.loaded !== true);
@@ -183,6 +186,7 @@ export function regionsOf(
       startLine: region.startLine, endLine: region.endLine,
       reach,
       ...editOf(region, ranges, lines, file, removed),
+      ...(region.kind === 'function' && parted.some((one) => one.startLine === region.startLine && one.endLine === region.endLine) ? { partUnplaced: true as const } : {}),
       cases: called.length,
       changedLineCases: changedLines.size,
       tests: [...new Set(called.map((test) => test.file))].sort(order),
@@ -264,12 +268,12 @@ export async function recordedRegions(
   const at = await recordedCommit(record);
   const known = new Set(read.modules.map((module) => module.file));
   const recorded = leftOutFunctions(root, [...now.keys()].filter((file) => known.has(file)), { snapshot: record, ...(at === undefined ? {} : { cut: at }) });
-  const { cases, index, leftOut, unplaced } = await placedIn(texts, record, read, now, recorded, root, based);
+  const { cases, index, leftOut, unplaced, parted } = await placedIn(texts, record, read, now, recorded, root, based);
   const covered = coveringChange(index, now, { relations, leftOut });
   const near = await nearTests(record, covered.filter((file) => file.recorded).map((file) => file.file), relations);
   const regions = new Map(covered.map((change): [string, RecordedRegions] => [change.file, {
     recorded: change.recorded,
-    regions: regionsOf(change.regions, near.get(change.file), now.get(change.file) ?? [], texts.get(change.file)?.split(/\r?\n/), change.file, removed, coveringTestsInFile(index, change.file)),
+    regions: regionsOf(change.regions, near.get(change.file), now.get(change.file) ?? [], texts.get(change.file)?.split(/\r?\n/), change.file, removed, coveringTestsInFile(index, change.file), parted.get(change.file)),
   }]));
   return { cases, regions, unplaced };
 }
@@ -285,7 +289,8 @@ async function placedIn(texts: ReadonlyMap<string, string>, record: string, read
   const drifted = new Map(held.size === 0 ? [] : [...placeInTexts(record, root, held)]
     .filter(([, { frame }]) => frame !== 'recorded'));
   const unplaced = new Map<string, string>();
-  if (drifted.size === 0) return { cases: read, index: read, leftOut: recorded, unplaced };
+  const parted = new Map<string, readonly Lines[]>();
+  if (drifted.size === 0) return { cases: read, index: read, leftOut: recorded, unplaced, parted };
   const leftOut = new Map(recorded);
 
   for (const [file, { frame, at }] of drifted) {
@@ -314,8 +319,11 @@ async function placedIn(texts: ReadonlyMap<string, string>, record: string, read
     leftOut.set(module.file, [...stand, ...around.map(({ near }): [number, number] => [near.startLine, near.endLine])]);
     const unsaid = edited.some((one) => !around.includes(one) && meets(one.near, written)
       && ![...unseen.keys()].some((block) => one.held[0] <= block.startLine && block.endLine <= one.held[1]));
+    const parts = unrunPartsLost(module, placed, placement, written, (block) => !unseen.has(block));
+    parted.set(module.file, parts.map((block) => placed.get(block)!.lines!));
     const notes = [
       editedNote(lostFunctions(new Map([...placed].filter(([block]) => !unseen.has(block))), placement, written)),
+      partNote(parts),
       leftOutNote(lostFunctions(unseen, placement, written), unsaid),
       goneNote((gone.get(module) ?? []).filter((block) => !unseen.has(block))),
     ].filter((note) => note !== undefined);
@@ -323,7 +331,7 @@ async function placedIn(texts: ReadonlyMap<string, string>, record: string, read
     if (notes.length > 0 && !unplaced.has(module.file)) unplaced.set(module.file, notes.join('; '));
     return placedModule(module, placed);
   });
-  return { cases, index: { ...cases, modules }, leftOut, unplaced };
+  return { cases, index: { ...cases, modules }, leftOut, unplaced, parted };
 }
 
 type LeftOut = ReturnType<typeof leftOutFunctions>;
@@ -363,6 +371,29 @@ function editedNote(lost: readonly string[]): string | undefined {
   if (lost.length === 0) return undefined;
   const one = lost.length === 1;
   return `an edit reached the lines where the record saw ${namedList(lost)}, and which lines are ${one ? 'its' : 'their'} own now is not known, so ${one ? 'it is' : 'they are'} not named`;
+}
+
+/**
+ * The functions of `module` that a case entered and that stand in the tree,
+ * holding a part the record names no case for whose lines the change wrote and
+ * the tree does not say: named alone, each would read as run throughout.
+ */
+function unrunPartsLost(module: ExecutionModule, placed: ReturnType<typeof placeRegions>, placement: Placement, written: readonly LineRange[], counts: (block: ExecutionBlock) => boolean): readonly ExecutionBlock[] {
+  const functions = module.blocks.filter(({ kind, source }) => kind === 'function' && source);
+  return [...new Set(module.blocks.flatMap((block) => {
+    if (block.kind === 'function' || block.crossings.length > 0 || placed.get(block)?.lines !== undefined || !counts(block)) return [];
+    const holder = functions.filter((one) => within(block, one))
+      .reduce<ExecutionBlock | undefined>((inner, one) => (inner === undefined || within(one, inner) ? one : inner), undefined);
+    if (holder === undefined || holder.crossings.length === 0 || placed.get(holder)?.lines === undefined) return [];
+    const lines = unplacedIn(module, placed, placement, (one) => one === block);
+    return lines.some((line) => meets({ startLine: line, endLine: line }, written)) ? [holder] : [];
+  }))];
+}
+
+/** What is said of {@link unrunPartsLost}. */
+function partNote(functions: readonly ExecutionBlock[]): string | undefined {
+  if (functions.length === 0) return undefined;
+  return `an edit reached a part of ${namedList([...new Set(functions.map(({ name }) => name))])} no case in the record is known to have run, and which lines are that part's now is not known`;
 }
 
 /**

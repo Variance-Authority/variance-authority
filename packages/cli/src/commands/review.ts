@@ -81,6 +81,8 @@ export interface ReviewRegion {
    * function renamed or declared again over its old body is `modified`.
    */
   readonly edit: 'new' | 'moved' | 'modified';
+  /** An edit reached a part of it the record holds no case for, and which lines are that part's now is not known. */
+  readonly partUnplaced?: true;
   /** The file the text of a `moved` region was removed from: its own, when it moved within the file. */
   readonly movedFrom?: string;
   /** How many cases called into it. */

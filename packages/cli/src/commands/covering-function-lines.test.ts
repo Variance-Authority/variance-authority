@@ -70,6 +70,9 @@ async function unrunOver(tree: string) {
   return answer.unrun?.map(({ startLine, endLine, moved }) => ({ lines: [startLine, endLine], moved: moved === true })) ?? [];
 }
 
+const linesOf = (runs: readonly { readonly startLine: number; readonly endLine: number }[]) =>
+  runs.flatMap(({ startLine, endLine }) => Array.from({ length: endLine - startLine + 1 }, (_, at) => startLine + at));
+
 describe('`covering --function`, of a function edited since its recording', () => {
   const cwd = process.cwd();
   afterEach(() => process.chdir(cwd));
@@ -86,14 +89,23 @@ describe('`covering --function`, of a function edited since its recording', () =
     expect(renamed).toContain(BRANCH);
     expect(await unrunOver(renamed)).toEqual([]);
   });
+
+  it('says the run of a part no case took is not known when the edit leaves its lines unknown', async () => {
+    const guarded = RECORDED.replace('  if (rate <= 0) {', '  if (amount < 0) {\n    return 0;\n  }\n  if (rate <= 0 || rate > 1) {');
+    const ternary = RECORDED.replace(`${BRANCH}  return amount - amount * rate;`, '  return rate <= 0 ? amount : amount - amount * rate;');
+    const renamed = RECORDED.replace('function round(', 'function lowered(');
+    const notKnown = async (tree: string) => linesOf((await askedOver(tree, '--function', 'round')).unknown?.lines ?? []);
+
+    expect(await notKnown(guarded)).toEqual([10, 11, 12, 13, 14, 15]);
+    expect(await notKnown(ternary)).toEqual([10]);
+    expect(await notKnown(renamed)).toEqual([9, 10, 11, 12, 13, 14]);
+    expect(await notKnown(RECORDED.replace('let sum = 0;', 'let sum = 1;'))).toEqual([]);
+  });
 });
 
 describe('`covering --file`, of a function edited since its recording', () => {
   const cwd = process.cwd();
   afterEach(() => process.chdir(cwd));
-
-  const linesOf = (runs: readonly { readonly startLine: number; readonly endLine: number }[]) =>
-    runs.flatMap(({ startLine, endLine }) => Array.from({ length: endLine - startLine + 1 }, (_, at) => startLine + at));
 
   it('credits the cases of an edited function with no line of one written above it, and starts its unrun branch where `--function` does', async () => {
     const { ranges } = await askedOver(EDITED);
@@ -124,5 +136,11 @@ describe('`covering --file`, of a function edited since its recording', () => {
 
     expect(answer.unknown).toBeUndefined();
     expect(linesOf(answer.ranges!)).toContain(7);
+  });
+  it('lists a function written since the recording in no range, not as code the module ran while loading', async () => {
+    const answer = await askedOver(RECORDED.replace('\nexport function round', `\n${HALF}\nexport function round`));
+
+    expect(linesOf(answer.ranges!).filter((line) => line >= 9 && line <= 11)).toEqual([]);
+    expect(linesOf([...answer.written ?? [], ...answer.unknown?.lines ?? []])).toEqual(expect.arrayContaining([9, 10, 11]));
   });
 });
