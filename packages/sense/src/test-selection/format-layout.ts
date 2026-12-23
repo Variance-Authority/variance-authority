@@ -18,19 +18,16 @@ import { LAYOUT } from './record-layout.js';
 export const MODEL = LAYOUT.coverage.model;
 
 /**
- * The byte layout's version, which moves when the model does not. Every added
- * section moves it: a reader that finds a section missing fails where it
- * addresses it, so an older file would read as corrupt rather than as old. Runs
- * stored as zstd, the sections of what loaded a region, and the pooled sets of
- * tests each moved it and left the layout before unreadable.
+ * The byte layout's version. Every added section moves it, or an older file
+ * would read as corrupt rather than as old.
  *
- * A section whose absence is a fact nobody reported keeps the layout before it
- * readable, opened with that fact absent: `tests.duration` (the JVM agent still
- * writes that layout), the cases of spec 0094 (a record that kept none),
- * `tests.phases` (a runner that reported none), and `modules.blob` (rows that
- * name no text by its git blob, so which text they ran is not known).
+ * Where a missing section means only that nobody reported the fact, the layout
+ * before it stays readable, opened with that fact absent: the versions below.
  */
 export const FORMAT = LAYOUT.coverage.format;
+
+/** The layout before `tests.watch`, read as one whose run watched no test file start a program. */
+export const UNWATCHED_FORMAT = LAYOUT.coverage.unwatched;
 
 /** The layout before `tests.lane`, read as one whose runner gave no worker lane. */
 export const UNLANED_FORMAT = LAYOUT.coverage.unlaned;
@@ -52,7 +49,7 @@ export const UNTIMED_FORMAT = LAYOUT.coverage.untimed;
 
 /** The layouts a reader opens. */
 export function readableFormat(version: unknown): version is number {
-  return version === FORMAT || version === UNLANED_FORMAT || version === UNSTARTED_FORMAT || version === UNKEYED_FORMAT || version === UNPHASED_FORMAT || version === UNCASED_FORMAT || version === UNTIMED_FORMAT;
+  return version === FORMAT || version === UNWATCHED_FORMAT || version === UNLANED_FORMAT || version === UNSTARTED_FORMAT || version === UNKEYED_FORMAT || version === UNPHASED_FORMAT || version === UNCASED_FORMAT || version === UNTIMED_FORMAT;
 }
 
 const ALIGNMENT = LAYOUT.alignment;
@@ -93,7 +90,7 @@ const PACK_ABOVE = LAYOUT.packAbove;
 
 /** Every section the file holds, in the order it holds them. */
 export const NAMES: readonly string[] = LAYOUT.coverage.sections.filter((name) =>
-  name !== LAYOUT.coverage.duration && name !== LAYOUT.coverage.phases && name !== LAYOUT.coverage.start && name !== LAYOUT.coverage.lane && name !== LAYOUT.coverage.blob);
+  name !== LAYOUT.coverage.duration && name !== LAYOUT.coverage.phases && name !== LAYOUT.coverage.start && name !== LAYOUT.coverage.lane && name !== LAYOUT.coverage.blob && !Object.values(LAYOUT.coverage.started).includes(name));
 
 /** The section the layouts after `UNTIMED_FORMAT` added: one word a test, see {@link NO_DURATION}. */
 export const DURATION = LAYOUT.coverage.duration;

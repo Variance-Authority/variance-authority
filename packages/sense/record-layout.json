@@ -13,7 +13,8 @@
   },
   "coverage": {
     "model": 3,
-    "format": 14,
+    "format": 15,
+    "unwatched": 14,
     "unlaned": 13,
     "unstarted": 12,
     "unkeyed": 11,
@@ -22,6 +23,7 @@
     "untimed": 8,
     "noOwner": 4294967295,
     "noBlob": 4294967295,
+    "noProgram": 4294967295,
     "noDuration": 4294967295,
     "noLine": 0,
     "sections": [
@@ -36,6 +38,10 @@
       "tests.phases",
       "tests.start",
       "tests.lane",
+      "tests.watch",
+      "tests.started",
+      "started.caller",
+      "started.program",
       "preconditions.name",
       "preconditions.digest",
       "modules.path",
@@ -62,6 +68,17 @@
     "start": "tests.start",
     "lane": "tests.lane",
     "blob": "modules.blob",
+    "started": {
+      "watch": "tests.watch",
+      "offsets": "tests.started",
+      "caller": "started.caller",
+      "program": "started.program"
+    },
+    "watches": [
+      "unwatched",
+      "watched",
+      "unwatchable"
+    ],
     "phaseNames": [
       "prepare",
       "environment",

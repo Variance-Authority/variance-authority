@@ -64,6 +64,11 @@ describe('a Cargo suite recorded one test per process', () => {
     expect(rows.filter((test) => !test.complete).map((test) => test.file).sort()).toEqual([custom]);
   });
 
+  it('says of every test file that the Node programs it starts cannot be seen', async () => {
+    const rows = decodeTestCoverage(await readFile(coverageFile)).tests;
+    expect(new Set(rows.map((test) => test.startedPrograms))).toEqual(new Set(['unwatchable']));
+  });
+
   it('leaves no profile behind in the crate, from building, listing or running the tests', async () => {
     const left = await readdir(fixture, { recursive: true });
     expect(left.filter((path) => path.endsWith('.profraw'))).toEqual([]);

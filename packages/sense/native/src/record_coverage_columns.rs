@@ -12,6 +12,7 @@ use rustc_hash::FxHashMap;
 use crate::journey_columns::Column;
 use crate::crossing_sets::SetPool;
 use crate::record_coverage::{Lane, Phases, Start, PHASES, START};
+use crate::record_coverage_started::{Started, StartedColumns};
 use crate::record_layout::LAYOUT;
 
 /// One region row as it is written.
@@ -37,6 +38,7 @@ pub(crate) struct Columns {
     test_phases: Vec<u32>,
     test_start: Vec<u32>,
     test_lane: Vec<u32>,
+    test_started: StartedColumns,
     precondition_name: Vec<u32>,
     precondition_digest: Vec<u32>,
     module_path: Vec<u32>,
@@ -68,6 +70,7 @@ impl Columns {
             test_phases: Vec::with_capacity(tests * PHASES),
             test_start: Vec::with_capacity(tests * START),
             test_lane: Vec::with_capacity(tests),
+            test_started: StartedColumns::sized(tests),
             precondition_name: Vec::with_capacity(inputs),
             precondition_digest: Vec::with_capacity(inputs),
             module_path: Vec::with_capacity(modules),
@@ -89,14 +92,15 @@ impl Columns {
         }
     }
 
-    /// The next test, its preconditions as `(name, digest)` ids in the order written.
-    pub fn test(&mut self, path: u32, complete: u8, duration: u32, phases: Phases, start: Start, lane: Lane, preconditions: impl IntoIterator<Item = (u32, u32)>) {
+    /// The next test, what it started, and its preconditions as `(name, digest)` ids in the order written.
+    pub fn test(&mut self, path: u32, complete: u8, duration: u32, phases: Phases, start: Start, lane: Lane, started: Started, preconditions: impl IntoIterator<Item = (u32, u32)>) {
         self.test_path.push(path);
         self.test_complete.push(complete);
         self.test_duration.push(duration);
         self.test_phases.extend_from_slice(&phases);
         self.test_start.extend_from_slice(&start);
         self.test_lane.push(lane);
+        self.test_started.push(started);
         self.test_preconditions.push(self.precondition_name.len() as u32);
         for (name, digest) in preconditions {
             self.precondition_name.push(name);
@@ -139,7 +143,7 @@ impl Columns {
                 used[*id as usize] = true;
             }
         }
-        for id in self.module_blob.iter().filter(|id| **id != LAYOUT.coverage.no_blob) {
+        for id in self.module_blob.iter().filter(|id| **id != LAYOUT.coverage.no_blob).chain(self.test_started.strings()) {
             used[*id as usize] = true;
         }
     }
@@ -151,7 +155,7 @@ impl Columns {
                 *id = rank[*id as usize];
             }
         }
-        for id in self.module_blob.iter_mut().filter(|id| **id != LAYOUT.coverage.no_blob) {
+        for id in self.module_blob.iter_mut().filter(|id| **id != LAYOUT.coverage.no_blob).chain(self.test_started.strings_mut()) {
             *id = rank[*id as usize];
         }
     }
@@ -227,6 +231,7 @@ impl Columns {
         ];
         let mut columns: FxHashMap<&str, Column> = columns
             .into_iter()
+            .chain(self.test_started.encoded())
             .map(|column| match &column {
                 Column::Bytes(name, _) | Column::Words(name, _) | Column::Blob(name, _, _) | Column::Plain(name, _) => (*name, column),
             })

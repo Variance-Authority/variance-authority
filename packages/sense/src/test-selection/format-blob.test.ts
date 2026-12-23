@@ -8,7 +8,7 @@ import { landRun } from './commit-runs.js';
 import { coverageModule } from './coverage-rows.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { layCoverage } from './format-layer.js';
-import { BLOB, FORMAT, NO_BLOB, LANE, PHASES, START, UNKEYED_FORMAT, UNLANED_FORMAT, UNSTARTED_FORMAT, sections, type Header, type Stored } from './format-layout.js';
+import { BLOB, FORMAT, NO_BLOB, LANE, PHASES, START, UNKEYED_FORMAT, UNLANED_FORMAT, UNWATCHED_FORMAT, UNSTARTED_FORMAT, sections, type Header, type Stored } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
 import type { CoverageModule, TestCoverage } from './coverage.js';
 
@@ -184,7 +184,8 @@ describe('the git name of the text a module row was cut from', () => {
   it('lets the unphased layout keep lacking both', () => {
     expect(UNKEYED_FORMAT).toBe(UNSTARTED_FORMAT - 1);
     expect(UNSTARTED_FORMAT).toBe(UNLANED_FORMAT - 1);
-    expect(UNLANED_FORMAT).toBe(FORMAT - 1);
+    expect(UNLANED_FORMAT).toBe(UNWATCHED_FORMAT - 1);
+    expect(UNWATCHED_FORMAT).toBe(FORMAT - 1);
     expect(PHASES).not.toBe(BLOB);
   });
 });

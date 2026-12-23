@@ -9,6 +9,7 @@ import { invalid } from './format-validation.js';
 import { BLOB, DURATION, FORMAT, framedHeader, NAMES, LANE, PHASES, START, sections, UNCASED_FORMAT, validSections, type Header, type Section, type Stored } from './format-layout.js';
 import type { Bytes } from './columns.js';
 import { LAYOUT } from './record-layout.js';
+import { STARTED_SECTIONS } from './started-programs.js';
 
 /**
  * What a run recorded about its cases, one section a part inside the record its
@@ -80,7 +81,7 @@ export function recordStorageAt(file: string): RecordStorage {
 
 const PARTS = Object.fromEntries(LAYOUT.coverage.parts) as Readonly<Record<keyof CaseSections, string>>;
 const ALL = Object.keys(PARTS) as readonly (keyof CaseSections)[];
-const KNOWN: ReadonlySet<string> = new Set<string>([...NAMES, DURATION, PHASES, START, LANE, BLOB, ...Object.values(PARTS)]);
+const KNOWN: ReadonlySet<string> = new Set<string>([...NAMES, DURATION, PHASES, START, LANE, ...STARTED_SECTIONS, BLOB, ...Object.values(PARTS)]);
 
 /**
  * The case sections of a record held in memory.
