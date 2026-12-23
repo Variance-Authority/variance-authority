@@ -1,4 +1,4 @@
-import { wordsOf } from '@variance-authority/help';
+import { wordsOf } from '@variance-authority/core/words';
 import { verbOf } from '@variance-authority/mcp/tools';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';

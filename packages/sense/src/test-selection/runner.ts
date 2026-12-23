@@ -49,6 +49,8 @@ import { repositoryRoot } from './repository-root.js';
 import { reportedDuration } from './reported-time.js';
 import { finishedCase } from './case-durations.js';
 import { foldRun } from './selection-fold.js';
+import startedCommand from './started-command.cjs';
+import startedWatch from './started-watch.cjs';
 import storyRuns from './story-run.cjs';
 import { newRun, prepareStoryRun } from './selection-run.js';
 
@@ -369,6 +371,7 @@ export function observeTestFile(file: string): TestFileObserver | undefined {
     )
     : collectors.flat(globalThis as { __VA__?: unknown });
   observing = testFile;
+  startedWatch.install(recording.runDirectory, startedCommand.programOf);
   let loaded: ReadonlyMap<ModuleId, Uint32Array> | undefined;
   let ordinal = 0;
   let finished = false;
@@ -420,6 +423,7 @@ function writeJournal(
   const { modules, frames } = collector.finish(testFile);
   mkdirSync(recording.runDirectory, { recursive: true });
   writeFileSync(`${recording.runDirectory}/${stamp}.va`, journalFormat.encodeJournal(testFile, modules, loaded));
+  startedWatch.handOver(recording.runDirectory, stamp, testFile);
   const outlived = collector.runaways();
   if (outlived.length > 0) {
     console.warn(

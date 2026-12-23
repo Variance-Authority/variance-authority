@@ -12,11 +12,12 @@ import type { StackFrame } from './provenance.js';
  * V8: `    at App (http://host/src/probe.jsx:23:26)` — and the same without a
  * name for top-level code, which is why the parenthesised half is optional.
  *
- * `async`, `new` and `Object.<anonymous>` all land in the name, which is fine:
+ * `async`, `new` and `Object.<anonymous>` all land in the name, or `async` before
+ * the URL where there is no name. That is fine:
  * nothing here reads the name, and a name that is slightly wrong costs nothing
  * where a *position* that is slightly wrong costs a reviewer an open file.
  */
-const V8_FRAME = /^\s*at\s+(?:(.+?)\s+\()?(.+?):(\d+):(\d+)\)?$/;
+const V8_FRAME = /^\s*at\s+(?:(.+?)\s+\()?(?:async\s+)?(.+?):(\d+):(\d+)\)?$/;
 
 /** SpiderMonkey and JavaScriptCore: `App@http://host/src/probe.jsx:23:26`. */
 const AT_FRAME = /^\s*(?:(.*?)@)(.+?):(\d+):(\d+)$/;

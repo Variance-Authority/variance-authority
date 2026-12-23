@@ -26,6 +26,7 @@ import { foldCases, freshCases } from './case-fold.js';
 import { caseAttempts } from './case-attempts.js';
 import { jestAttempts, type JestAttempts } from './jest-attempts.js';
 import concurrentCases from './jest-concurrent.cjs';
+import { removeRunDirectory, startedByPath, withStarted } from './started-run.js';
 import { caseDurations, everyTestSkipped, finishedCase, isSkip } from './case-durations.js';
 import { stageJestJourneys } from './jest-journey-artifact.js';
 import { commitOf } from './commit.js';
@@ -241,7 +242,7 @@ class JestCoverageReporter {
       governing: [...(selection.declared ?? []), ...(this.#governing.get(result.testFilePath) ?? selection.preconditions)],
     }));
     const texts = runTexts(governed.map(({ result, governing }) => ({ test: result.testFilePath, governing })), run.startedAt);
-    const tests = oneTestPerFile(governed.map(({ result, governing }) => coverageTest(
+    const tests = withStarted(oneTestPerFile(governed.map(({ result, governing }) => coverageTest(
       result,
       cut.has(result.testFilePath) || texts.moved(result.testFilePath, governing),
       this.#named,
@@ -251,7 +252,7 @@ class JestCoverageReporter {
       journalsOf(crossings.journalsOf(projectPath(root, result.testFilePath)), projects, projectNamed(result.displayName)),
       crossings,
       numbered,
-    )));
+    ))), await startedByPath(runDirectory, root, results.testResults.map((result) => result.testFilePath)));
     const commit = await commitOf(root);
     const current: RunCoverage = {
       version: 3,
@@ -304,7 +305,7 @@ class JestCoverageReporter {
     if (merged.held) noteAnEmptyRecord(results.testResults.length, modules.size, UNREACHED);
     else noteABusyIndex(coverageFile);
     if (caseDirectory !== undefined) await rm(caseDirectory, { recursive: true, force: true });
-    await rm(runDirectory, { recursive: true, force: true });
+    await removeRunDirectory(runDirectory);
     await rm(concurrentCases.concurrentDirectory(runDirectory), { recursive: true, force: true });
   }
 }

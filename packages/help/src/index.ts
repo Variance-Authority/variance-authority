@@ -39,7 +39,6 @@ export type { SearchIndex } from './search-index.js';
 export type { StoreHead } from './store-layout.js';
 export { serveWorkspace } from './server.js';
 export type { WorkspaceOptions } from './server.js';
-export { wordsOf } from './words.js';
 export { remoteOf } from './tools/remote-url.js';
 export { readHelp } from './walk.js';
 export { writePages } from './write.js';

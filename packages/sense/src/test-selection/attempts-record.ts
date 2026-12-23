@@ -7,9 +7,12 @@
  * the digest of the whole record file covers it.
  */
 
+import { isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isVendorPath, parseStackFrames } from '@variance-authority/core/format';
+import { physical } from '../physical.js';
 import { AMBIENT, caseIds, caseKey, type CaseCoordinate } from './cases.js';
+import { insideRoot, projectPath } from './instrumented-modules.js';
 import { META_KEY } from './meta-key.js';
 
 /** How one attempt of one case ended. */
@@ -114,25 +117,33 @@ const MESSAGE = 500;
 
 /**
  * The first frame of `stack` inside the checkout at `root` that is neither a
- * dependency's nor the seam's own, as `path:line` from the root — the line a
- * reader opens. `undefined` when the stack names no such frame.
+ * dependency's nor the seam's own, by its path from the root. Links are
+ * resolved on both sides. `undefined` when the stack names no such frame.
  */
-export function frameIn(stack: string | undefined, root: string | undefined): string | undefined {
-  if (stack === undefined || root === undefined) return undefined;
-  const prefix = `${root.replaceAll('\\', '/').replace(/\/$/u, '')}/`;
-  for (const frame of parseStackFrames(stack)) {
-    const path = onDisk(frame.url).replaceAll('\\', '/');
-    const inside = path.startsWith(prefix) ? path.slice(prefix.length) : undefined;
+export function repositoryFrame(stack: string, root: string): { readonly file: string; readonly line: number } | undefined {
+  const from = physical(root);
+  for (const { url, line } of parseStackFrames(stack)) {
+    const disk = onDisk(url);
+    // Node's own modules are frames too, and no file.
+    if (!isAbsolute(disk)) continue;
+    const path = physical(disk);
+    if (!insideRoot(from, path)) continue;
+    const file = projectPath(from, path);
     // The seam's own wrapper around a case is written under `.variance-authority/`: nobody opens it.
-    if (inside === undefined || isVendorPath(`/${inside}`) || inside.split('/').includes('.variance-authority')) continue;
-    return `${inside}:${frame.line}`;
+    if (!isVendorPath(`/${file}`) && !file.split('/').includes('.variance-authority')) return { file, line };
   }
   return undefined;
 }
 
-/** A frame's file as the disk spells it: a `file:` URL escapes what a path does not, a space among them. */
+/** That frame as `path:line`, the line a reader opens. */
+export function frameIn(stack: string | undefined, root: string | undefined): string | undefined {
+  const frame = stack === undefined || root === undefined ? undefined : repositoryFrame(stack, root);
+  return frame && `${frame.file}:${frame.line}`;
+}
+
+/** A frame's file as the disk spells it: a `file:` URL escapes what a path does not, and a runner may load a path by a query. */
 function onDisk(url: string): string {
-  if (!url.startsWith('file://')) return url;
+  if (!url.startsWith('file://')) return url.replace(/\?.*$/su, '');
   try {
     return fileURLToPath(url);
   } catch {

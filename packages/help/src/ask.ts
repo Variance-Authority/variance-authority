@@ -2,6 +2,7 @@ import { HELP_TOOLS } from './tools.js';
 import type { Tool, ToolInvocation, Tree } from '@variance-authority/mcp/tools';
 import { spellingOf, verbOf } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
+import { wordsOf } from '@variance-authority/core/words';
 import { asOneQuestion } from '@variance-authority/sense/help-question';
 import { snapshotLine } from './caught-up.js';
 import { workspaceGeneration } from './snapshot.js';
@@ -10,7 +11,6 @@ import { unopenedLine, type Unopened } from './search-read.js';
 import { searchNames } from './tools/search-answer.js';
 import { answerSearch, search, searchQuestionOf } from './tools/search.js';
 import type { ImportingOf } from './tools/published-match.js';
-import { wordsOf } from './words.js';
 
 /**
  * The answers as shell verbs, so asking costs nothing to arrange.
