@@ -283,7 +283,8 @@ It takes the tree's layout from Git, so a config Git ignores is not read. A
 package under `node_modules` is never read this way, because its source is not
 in your repository.
 
-The excluded directories apply to resolved targets as well as to traversal, so
+The excluded directories apply to resolved targets as well as to traversal, and
+to the files an `import.meta.glob` is given, so
 built output the scan cannot map to a source produces no edge when it sits under
 one of them, such as `dist/`, or a `build/` Git does not track. That covers a
 package whose bundler writes the code while its `tsconfig` sets `noEmit` or

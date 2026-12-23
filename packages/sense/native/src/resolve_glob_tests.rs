@@ -25,7 +25,7 @@ const PATHS: [&str; 8] = [
 
 #[test]
 fn a_pattern_gives_the_files_below_what_it_names_that_end_as_it_does() {
-    let below = &["src/.hidden.ts", "src/node_modules/p/a.ts", "src/parts/a.ts", "src/parts/b.ts", "src/parts/deep/c.ts"][..];
+    let below = &["src/.hidden.ts", "src/parts/a.ts", "src/parts/b.ts", "src/parts/deep/c.ts"][..];
     let parts = &["src/parts/a.ts", "src/parts/b.ts", "src/parts/deep/c.ts"][..];
     let all = &["src/parts/a.css", "src/parts/a.ts", "src/parts/b.ts", "src/parts/deep/c.ts"][..];
     for (patterns, found) in [
@@ -58,6 +58,17 @@ fn a_module_below_a_directory_spelled_with_brackets_reads_it_as_a_name() {
     assert_eq!(over(&paths, "app/[slug]/registry.ts", &["./*.ts"]).0, ["app/[slug]/a.ts"]);
     // Written in a pattern, it is a wildcard whether or not it is escaped.
     assert_eq!(over(&paths, "app/registry.ts", &["./\\(docs\\)/*.tsx"]).0, paths);
+}
+
+/// The scan declines these directories for every import, so a file in one would
+/// be a record whose own imports resolve to nothing.
+#[test]
+fn gives_no_file_in_a_directory_an_import_is_not_resolved_into() {
+    let paths = ["app/build/a.ts", "app/coverage/route.ts", "app/dist/deep/a.ts", "app/page.ts", "app/registry.ts"];
+    let (found, witnessed) = over(&paths, "app/registry.ts", &["./**/*.ts"]);
+    assert_eq!(found, ["app/build/a.ts", "app/page.ts"]);
+    assert_eq!(witnessed, ["app", "app/build"]);
+    assert!(over(&paths, "app/registry.ts", &["./coverage/*.ts"]).0.is_empty());
 }
 
 #[test]

@@ -237,7 +237,8 @@ trace a record or a file graph can read:
 - **A load the file graph does not list.** A test reached a changed module
   through a path the graph has no edge for: a computed `import()`, a plugin
   loaded by name, a module a runner config injects, an `import.meta.glob` whose
-  pattern does not start with `./` or `../`. The record saw the module
+  pattern does not start with `./` or `../`, or one of its files in a directory
+  the scan excludes, such as `dist/`. The record saw the module
   run, but the change travels by use, and the use is not on the graph. Such a
   test is printed by name and not selected:
 

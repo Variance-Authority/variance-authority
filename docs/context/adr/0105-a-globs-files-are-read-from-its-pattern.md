@@ -38,6 +38,9 @@ no second reading of Vite's syntax that could disagree with Vite's.
 - The directory is what the pattern writes before its first wildcard, and the
   ending is what it writes after its last one. Every file the pattern loads has
   both. `./parts/*.ts` gives every `.ts` file below `parts/`, at any depth.
+- A file in a directory the scan declines, such as `dist/` or `coverage/`, gets
+  no edge, as it gets none from an `import()` that names it. Given one, it would
+  enter the index with its own imports resolving to nothing.
 - A pattern with a group or a `|` has no ending: Vite loads `a.css` for
   `./parts/!(a).ts`.
 - An exclusion only takes files out, so it is not read.
@@ -79,6 +82,8 @@ pattern: 99 from the project root, 48 through an alias spelled with `@`, `~` or
 - A test behind one of those 165 is still skipped when a file is added, or
   when a lazy part the recording never loaded is edited, and `select` does not
   say so.
+- A file a glob loads from a declined directory is missed, tracked or not. The
+  same file imported by name is missed too.
 - A file reached through a linked directory is missed: Vite follows the link,
   and git lists the file only where it really is.
 - An added file that a pattern excludes, or that lies deeper than the pattern

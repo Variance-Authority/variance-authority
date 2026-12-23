@@ -5,10 +5,11 @@
 //! pattern is read only where it writes a path out: the names before its first
 //! wildcard and the text after its last one. A file it loads has both, so none
 //! is missed but one Vite reaches through a linked directory, which git lists
-//! elsewhere. A file it does not load runs a test that need not run. An
-//! exclusion only takes files out, so none is read. ADR-0105 holds the choice
-//! and what it costs, and `glob-vite.integration.test.ts` asks Vite whether a
-//! file is missed.
+//! elsewhere, and one in a directory no import is resolved into, such as
+//! `dist/` or `coverage/`. A file it does not load runs a test that need not
+//! run. An exclusion only takes files out, so none is read. ADR-0105 holds the
+//! choice and what it costs, and `glob-vite.integration.test.ts` asks Vite
+//! whether a file is missed.
 
 // compass: variance-authority.reach.source-scan
 
@@ -34,7 +35,7 @@ pub(crate) fn bounded(world: &World, file: &str, value: &str, candidates: &mut V
         let Some(Bound { directory, ending }) = Bound::of(file, pattern) else { continue };
         let mut directories = BTreeSet::from([directory.as_str()]);
         let from = if directory.is_empty() { 0 } else { directory.len() + 1 };
-        for &path in world.below(&directory) {
+        for &path in world.below(&directory).iter().filter(|path| world.importer(path).is_some()) {
             directories.extend(path[from..].match_indices('/').map(|(at, _)| &path[..from + at]));
             if path != file && format!("/{}", &path[from..]).ends_with(&ending) {
                 found.insert(path.to_owned());
