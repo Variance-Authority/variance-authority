@@ -144,25 +144,23 @@ export function blocksAround(
   end: number,
   range: LineRange,
 ): readonly number[] {
-  const found = new Set<number>();
-  addBlocksAround(coverage, first, end, range, found);
-  return [...found];
+  return [...blocksAroundAny(coverage, first, end, [range])];
 }
 
-/**
- * Add {@link blocksAround}'s answer to `found`. False when a line of the range
- * is in no region: every region with a line is then in `found`, so no other
- * range of the module adds one.
- */
-export function addBlocksAround(coverage: TestCoverageView, first: number, end: number, range: LineRange, found: Set<number>): boolean {
-  if (chargeRange(rowsOf(coverage), first, end, range, found)) return true;
-  // Nothing recorded covers a line of it, so nothing about the module can be
-  // ruled out from it. The module root, which every loader crossed, stands
-  // for the regions with no line.
-  for (let block = first; block < end; block += 1) {
-    if (coverage.blockStart.at(block) !== NO_LINE) found.add(block);
+/** {@link blocksAround} of every range together, each region once. */
+export function blocksAroundAny(coverage: TestCoverageView, first: number, end: number, ranges: readonly LineRange[]): ReadonlySet<number> {
+  const found = new Set<number>();
+  for (const range of ranges) {
+    if (chargeRange(rowsOf(coverage), first, end, range, found)) continue;
+    // Nothing recorded covers a line of it, so nothing about the module can be
+    // ruled out from it. The module root, which every loader crossed, stands
+    // for the regions with no line. No other range can add a region.
+    for (let block = first; block < end; block += 1) {
+      if (coverage.blockStart.at(block) !== NO_LINE) found.add(block);
+    }
+    break;
   }
-  return false;
+  return found;
 }
 
 /**
@@ -192,9 +190,7 @@ export interface RegionSpans {
 }
 
 /**
- * What the walk reads of one module's regions, by row: the snapshot's columns
- * or a journey file's blocks, so a line lands on the same regions whichever is
- * asked.
+ * What laying one module's regions reads of them, by row.
  */
 export interface RegionRows extends RegionSpans {
   source(row: number): boolean;

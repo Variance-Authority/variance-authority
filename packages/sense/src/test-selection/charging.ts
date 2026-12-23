@@ -9,7 +9,7 @@
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { addBlocksAround, regionOf } from './blocks-around.js';
+import { blocksAroundAny, regionOf } from './blocks-around.js';
 import type { LineRange } from './diff-lines.js';
 import type { TestCoverageView } from './format-view.js';
 import { bindsOnly } from './inert.js';
@@ -80,21 +80,16 @@ export function chargeLines(
   ranges: readonly LineRange[],
   charge: Charge,
 ): void {
+  const whole = ranges.length === 0;
+  // Text that only binds a name changed nothing that already ran, and the gap
+  // it opens would otherwise be charged to the module itself — every test that
+  // ever imported the file, for a function nobody calls yet.
+  const ran = ranges.filter((range) => range.added === undefined || !bindsOnly(range.added));
   for (const [name, rows] of rowsOf) {
     for (const module of rows) {
       const first = coverage.moduleBlocks.at(module);
       const end = coverage.moduleBlocks.at(module + 1);
-      const blocks = new Set<number>();
-      if (ranges.length === 0) for (let block = first; block < end; block += 1) blocks.add(block);
-      for (const range of ranges) {
-        // Text that only binds a name changed nothing that already ran, and
-        // the gap it opens would otherwise be charged to the module itself —
-        // every test that ever imported the file, for a function nobody calls
-        // yet.
-        if (range.added !== undefined && bindsOnly(range.added)) continue;
-        // Past the first line in no region, every region with a line is charged.
-        if (!addBlocksAround(coverage, first, end, range, blocks)) break;
-      }
+      const blocks = whole ? Array.from({ length: end - first }, (_, at) => first + at) : blocksAroundAny(coverage, first, end, ran);
       for (const block of blocks) charge(file, block, regionOf(coverage, name, block));
     }
   }

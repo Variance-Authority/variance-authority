@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksAround, blocksChargedAt, chargeLine, gapInside, rowsOf } from './blocks-around.js';
+import { blocksAround, blocksAroundAny, blocksChargedAt, chargeLine, gapInside, rowsOf } from './blocks-around.js';
 import { kindId, type BlockKind } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import { NO_LINE } from './written-lines.js';
@@ -79,6 +79,18 @@ describe('blocksAround', () => {
       const regions = moduleOf(count);
       const { coverage, reads } = viewOf(regions);
       for (let index = 1; index <= count; index += 1) ask(coverage, regions.length, index * 3);
+      return reads();
+    };
+
+    expect(readsFor(1600) / readsFor(200)).toBeLessThan(16);
+  });
+
+  it('lists the regions of a module once however many ranges meet only regions without source', () => {
+    const readsFor = (count: number): number => {
+      const regions: Region[] = Array.from({ length: count }, (_, at) => ({ kind: 'branch', start: at + 1, end: at + 1, source: false }));
+      const { coverage, reads } = viewOf(regions);
+      const ranges = regions.map(({ start, end }) => ({ start, end }));
+      expect(blocksAroundAny(coverage, 0, count, ranges).size).toBe(count);
       return reads();
     };
 
