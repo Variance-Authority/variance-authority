@@ -21,7 +21,7 @@ same time*, and the code has since answered that question three different ways
 without anyone choosing between them:
 
 - `recordExecution` takes `<coverage>.lock` before its read-modify-write
-  (`packages/sense/src/test-selection/journal.ts:364`).
+  (`packages/sense/src/test-selection/record-execution.ts:312`).
 - The shared runner fold reads the index, layers onto it and renames under one
   lock it does not wait for — it notes a busy index and drops the merge
   (`packages/sense/src/test-selection/selection-fold.ts:110-119`). The Jest

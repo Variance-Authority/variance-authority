@@ -2638,12 +2638,6 @@
   "packages/sense/src/test-selection/journal.test.ts block": [
     6
   ],
-  "packages/sense/src/test-selection/journal.ts block": [
-    9,
-    8,
-    7,
-    6
-  ],
   "packages/sense/src/test-selection/journal.ts overview": [
     36
   ],
