@@ -45,6 +45,8 @@ pub(crate) struct Recordings {
 struct Suite {
     journey: Journey,
     commit: String,
+    /// Why the checkout does not hold `commit`, when it does not.
+    absent: OnceCell<Option<String>>,
     recording: String,
     /// The text of each module the recording holds, `None` where it keeps cases alone.
     texts: OnceCell<Result<Option<Texts>, String>>,
@@ -59,7 +61,7 @@ impl Recordings {
             let of_suite = |why: String| crate::recordings::of_suite(record.suite.as_deref(), &why);
             match (record.unread, record.commit) {
                 (None, Some(commit)) => match Journey::open(&record.recording) {
-                    Ok(journey) => suites.push(Suite { journey, commit, recording: record.recording, texts: OnceCell::new(), rows: OnceCell::new() }),
+                    Ok(journey) => suites.push(Suite { journey, commit, absent: OnceCell::new(), recording: record.recording, texts: OnceCell::new(), rows: OnceCell::new() }),
                     Err(why) => unread.push(of_suite(why)),
                 },
                 (why, _) => unread.extend(why.map(of_suite)),
@@ -138,12 +140,14 @@ impl Suite {
 
     /// The text of `file` at the commit that was recorded. None when the commit does not hold it.
     fn committed(&self, root: &str, file: &str) -> Result<Option<String>, String> {
-        if let Some(why) = crate::commit_text::absent(root, &self.commit) { return Err(why) }
+        if let Some(why) = self.absent.get_or_init(|| crate::commit_text::absent(root, &self.commit)) { return Err(why.clone()) }
         crate::commit_text::text_at(root.to_owned(), self.commit.clone(), file.to_owned()).map_err(|why| why.reason.to_string())
     }
 
     /// Each of `lines` of `file`, whose text is now `text`, beside its number in the text that was recorded.
     /// A line written since has none.
+    // FIXME: `frameOf` and `placeInTexts` in `test-selection` are this step for `covering --line`;
+    // they should ask the addon for it, as this answers without Node.
     fn placed(&self, root: &str, file: &str, text: &str, lines: &[u32]) -> Result<BTreeMap<u32, u32>, String> {
         let commit = short(&self.commit);
         let texts = self.texts()?;

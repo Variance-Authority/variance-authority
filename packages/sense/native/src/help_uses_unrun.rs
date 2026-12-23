@@ -19,6 +19,8 @@ pub(crate) struct Unrun {
     recordings: OnceCell<Result<Recordings, String>>,
     /// Why a printed line was not looked up.
     unknown: RefCell<BTreeSet<String>>,
+    /// The files of printed lines that no recording holds.
+    unrecorded: RefCell<BTreeSet<String>>,
     /// Whether a printed line is marked, which a recording that was not read could contradict.
     marked: Cell<bool>,
 }
@@ -92,10 +94,11 @@ fn held<'l>(asking: &Asking<'_>, rows: &[(&'l str, Vec<u32>)]) -> HashMap<(&'l s
             let mut since: BTreeMap<&str, BTreeSet<u32>> = BTreeMap::new();
             for (&(at, line), state) in &held {
                 match state {
+                    Held::Unrecorded => { asking.unrun.unrecorded.borrow_mut().insert(at.to_owned()); }
                     Held::Since => { since.entry(at).or_default().insert(line); }
                     Held::Unknown(why) => unknown(why),
                     Held::Unrun | Held::Hole => asking.unrun.marked.set(true),
-                    _ => {}
+                    Held::Uncounted | Held::Ran => {}
                 }
             }
             for (at, lines) in since {
@@ -112,6 +115,20 @@ fn held<'l>(asking: &Asking<'_>, rows: &[(&'l str, Vec<u32>)]) -> HashMap<(&'l s
     }
 }
 
+/// The files a closing sentence names before it counts the rest.
+const NAMED: usize = 3;
+
+/// Which files no recording holds, the first of them by name.
+fn unheld(files: &BTreeSet<String>) -> Option<String> {
+    let named = files.iter().take(NAMED).map(String::as_str).collect::<Vec<_>>().join(", ");
+    let more = match files.len().saturating_sub(NAMED) {
+        0 => String::new(),
+        1 => " and 1 more file".to_owned(),
+        more => format!(" and {more} more files"),
+    };
+    (!files.is_empty()).then(|| format!("no recording holds {named}{more}"))
+}
+
 /// What closes the answer: why a use line was not looked up, and why a recording was not read.
 pub(super) fn closing(asking: &Asking<'_>) -> String {
     let unmarked = "so no line is marked as unrun";
@@ -126,7 +143,8 @@ pub(super) fn closing(asking: &Asking<'_>) -> String {
         return format!("\nNo recording was read, {unmarked}{why}.");
     }
     let mut closing = String::new();
-    let unknown = asking.unrun.unknown.take();
+    let mut unknown = asking.unrun.unknown.take();
+    unknown.extend(unheld(&asking.unrun.unrecorded.take()));
     if !unknown.is_empty() {
         closing.push_str(&format!("\nNot every use line was looked up: {}.", unknown.into_iter().collect::<Vec<_>>().join("; ")));
     }
@@ -134,4 +152,18 @@ pub(super) fn closing(asking: &Asking<'_>) -> String {
         closing.push_str(&format!("\nNot every recording was read: {unread}."));
     }
     closing
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn files_no_recording_holds_are_named_up_to_three_and_counted_past_them() {
+        let of = |names: &[&str]| unheld(&names.iter().map(|&name| name.to_owned()).collect());
+        assert_eq!(of(&[]), None);
+        assert_eq!(of(&["c", "a", "b"]).as_deref(), Some("no recording holds a, b, c"));
+        assert_eq!(of(&["d", "c", "a", "b"]).as_deref(), Some("no recording holds a, b, c and 1 more file"));
+        assert_eq!(of(&["e", "d", "c", "a", "b"]).as_deref(), Some("no recording holds a, b, c and 2 more files"));
+    }
 }

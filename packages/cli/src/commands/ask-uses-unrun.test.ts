@@ -150,15 +150,14 @@ describe('variance ask uses beside a recording', () => {
     expect(covering.out).toContain('No named test covered line 2');
   });
 
-  it('leaves unmarked a line of a file no recording holds, and does not say so', async () => {
+  it('leaves unmarked a line of a file no recording holds, and closes with that file', async () => {
     await record(await used());
 
     const answered = await run(['ask', 'uses', '--name', 'format']);
 
     expect(rowOf(answered.out, 'src/idle.ts')).toBe('src/idle.ts:1; used on line 3');
     expect(rowOf(answered.out, 'src/page.ts')).toContain('no case ran line 7');
-    expect(answered.out).not.toContain('src/idle.ts:3');
-    expect(answered.out).not.toContain('ecording');
+    expect(answered.out).toContain('\nNot every use line was looked up: no recording holds src/idle.ts.');
   });
 
   it('places a line by the text the cases ran over, though that text was never committed', async () => {
@@ -202,7 +201,7 @@ describe('variance ask uses beside a recording', () => {
     const answered = await run(['ask', 'uses', '--name', 'format']);
 
     expect(rowOf(answered.out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10; no case ran line 10');
-    expect(answered.out).not.toContain('Not every use line was looked up');
+    expect(answered.out).toContain('\nNot every use line was looked up: no recording holds src/idle.ts.');
     const covering = await run(['covering', '--file', 'src/page.ts', '--line', '10']);
     expect(covering.out).toContain('No named test covered line 10');
   });
@@ -236,7 +235,7 @@ describe('variance ask uses beside a recording', () => {
     const answered = await run(['ask', 'uses', '--name', 'format']);
 
     expect(rowOf(answered.out, 'src/page.ts')).toMatch(/^src\/page\.ts:1; used on lines 3, 7, \d+; no case ran line 7$/u);
-    expect(answered.out).toMatch(/\nNot every use line was looked up: src\/page\.ts:\d+ was written since the file was recorded\./u);
+    expect(answered.out).toMatch(/\nNot every use line was looked up: no recording holds src\/idle\.ts; src\/page\.ts:\d+ was written since the file was recorded\./u);
   });
 
   it('marks no line of a file edited since the index was built', async () => {
