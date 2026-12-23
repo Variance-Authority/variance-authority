@@ -111,7 +111,7 @@ export interface RunnerContext extends RunnerProject {
   readonly projects?: readonly RunnerProject[];
   /**
    * The resolved configuration, command line merged in: `watch` says whether it
-   * runs again, `testNamePattern` is the `-t` it started with, `shard` is
+   * runs again, `testNamePattern` is the `-t` it started with, and `shard` is
    * set under `--shard`.
    */
   readonly config?: { readonly watch?: boolean; readonly testNamePattern?: unknown; readonly shard?: unknown; readonly maxWorkers?: unknown };
