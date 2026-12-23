@@ -1,6 +1,6 @@
 # Edit, commit, fix, run, undo
 
-After an edit, we would like to run only the tests that can give a new answer, and skip the rest. The function that chooses them can be a dozen lines long, and the one in this post has tests that pass, run every line of it, and notice every way in which a tool damages it. It still skips a failing test if you edit a file, commit it, fix it, run the tests and undo the fix, in that order.
+After an edit, we would like to run only the tests that can give a new answer, and skip the rest. The function that chooses them can be a dozen lines long, and the one in this post has tests that pass, run every line of it, and complain whenever a tool breaks one of those lines on purpose. It still skips a failing test if you edit a file, commit it, fix it, run the tests and undo the fix, in that order.
 
 We wrote it for this post, but the mistake in it is real, because our own product made it until 23 December. So let us ask everybody who is supposed to know, which means the code, the tests, the coverage, the mutants and a written specification, what each of them says about these dozen lines. After that we describe the same lines in TLA+, a language for saying what a program remembers and what can happen to it, so that a computer can try every order for us.
 
@@ -79,7 +79,7 @@ If the trouble is in what we meant, perhaps we should write down what we mean be
 - **FR-002**: System MUST run a test that failed in the last run.
 ```
 
-None of the others could tell us what the function is *for*, and this one can, in words that a person who doesn't read JavaScript can argue with. And FR-001 is right. The trouble is that our function looks right beside it. "Changed since the last run" is in the sentence, and in the code there is a comparison with the commit of the last run, and you have to stop and wonder whether those are the same thing.
+The code, the tests and the mutants couldn't tell us what the function is *for*, and this can, in words that a person who doesn't read JavaScript can argue with. And FR-001 is right. The trouble is that our function looks right beside it. "Changed since the last run" is in the sentence, and in the code there is a comparison with the commit of the last run, and you have to stop and wonder whether those are the same thing.
 
 They are not, and the sentence can't tell you, because it is text. Nothing happens when you save it. Whether it gets questioned depends on who reads it, a colleague or an agent, and Spec Kit does have a step in which the agent looks for unclear places. We haven't given it this one, so we don't know if it would have asked. What we would like is a specification that a machine can hold against every possible history, and that is where TLA+ comes in.
 
@@ -87,7 +87,17 @@ They are not, and the sentence can't tell you, because it is text. Nothing happe
 
 [TLA+](https://lamport.azurewebsites.net/tla/tla.html) was made by Leslie Lamport for thinking about programs above the level of code. It looks more like mathematics than like JavaScript, but what it asks you is quite down to earth. What does your thing remember? How does it begin? What can happen next? And what must be true, whatever has happened?
 
-For our dozen lines, one file and its one test are enough. We also don't need the text of the file, only whether it is good or broken, where broken means that the test fails on it. There are only a few signs to learn. `\*` starts a comment, `/\` is "and", `\/` is "or", `#` is "not equal", and a name with a little mark, `file'`, is the value *after* the step. `file' \in {"good", "broken"} \ {file}` means that afterwards the file is one of the two, but not the one it is now, and `UNCHANGED <<…>>` lists what stays as it was. This is the whole description:
+For our dozen lines, one file and its one test are enough. We also don't need the text of the file, only whether it is good or broken, where broken means that the test fails on it. Here is one thing that can happen, a commit:
+
+```text
+Commit == /\ head # file
+          /\ head' = file
+          /\ UNCHANGED <<file, dated, failed>>
+```
+
+`file` is the text in the folder and `head` is the text in the last commit. `/\` is "and", `#` is "not equal", and `head'` with the little mark is the value of `head` *after* the step. So it reads: a commit can happen when the last commit is different from the folder, afterwards the last commit is the same as the folder, and everything else stays as it was.
+
+The rest is written in the same way, with `\/` for "or" and `\*` in front of a comment. This is the whole description:
 
 ```text
 ---- MODULE Select ----
@@ -118,9 +128,7 @@ GreenMeansGood == Selected \/ file = "good"
 ====
 ```
 
-Take `Commit`. It can happen when the last commit is different from the folder, afterwards the last commit is the same as the folder, and everything else stays as it was.
-
-`Selected` is our `select`, with the same two reasons. `Run` is our `remember`: it writes down the last commit, and if the test was selected, it writes down how it ended. `Next` says that at any moment you may edit, commit or run, and doesn't say in which order, because we don't know what you will do.
+`Edit` says that the file becomes good or broken, whichever it wasn't before. `Selected` is our `select`, with the same two reasons. `Run` is our `remember`: it writes down the last commit, and if the test was selected, it writes down how it ended. `Next` says that at any moment you may edit, commit or run, and doesn't say in which order, because we don't know what you will do.
 
 The last line is the promise. Either the test is selected, or its file is good. In other words, when we skip a test, it would have passed.
 
@@ -156,7 +164,7 @@ Below this line TLC prints how it got there, step by step, and since it tries al
 | run | good | broken | **broken** |
 | undo | **broken** | broken | broken |
 
-Look at the run. The folder is good again, just like the commit we wrote down at the beginning, so the function selects nothing, and it is right, because the test has already passed on this text. Then it writes down where we are, which is the latest commit, and that commit is broken. From now on we believe that everything passed on that commit, although no test has ever run on the text in it.
+Look at the run. The folder is good again, just like the commit we wrote down at the beginning, so `select` chooses nothing, and it is right, because the test has already passed on this text. Then `remember` writes down where we are, which is the latest commit, and that commit is broken. From now on we believe that everything passed on that commit, although no test has ever run on the text in it.
 
 Then you undo the fix. With git it can be as simple as `git restore price.js`, which throws away the edit you haven't committed. The file is now the same as in the commit we wrote down, so nothing seems to have changed, and the failing test is skipped. We took the same five steps with the JavaScript function, and it did the same.
 
@@ -196,7 +204,7 @@ Model checking completed. No error has been found.
 21 states generated, 8 distinct states found, 0 states left on queue.
 ```
 
-The most interesting part is the zero at the end. We could have written a loop in JavaScript that tries every order of edits, commits and runs, and in fact we did. Five steps can be put in 243 orders, 70 of them are possible, since you can't commit when there is nothing to commit, and exactly one breaks the first function. The repaired one survives all 5,741 possible orders of ten steps. For something this small, such a loop is a perfectly good tool.
+The most interesting part is the zero at the end, which says that there is nowhere left to look. To see why that matters, compare it with a loop. We could have written a loop in JavaScript that tries every order of edits, commits and runs, and in fact we did. Five steps can be put in 243 orders, 70 of them are possible, since you can't commit when there is nothing to commit, and exactly one breaks the first function. The repaired one survives all 5,741 possible orders of ten steps. For something this small, such a loop is a perfectly good tool.
 
 What the loop can't say is anything about the eleventh step. TLC can, because it doesn't count orders, it collects *states*, which are the different things that our four variables can hold together. There are only eight that can be reached, and from each of them every step leads back to one of the eight. So it doesn't matter if you make ten steps or ten thousand, because there is nowhere else to go.
 
@@ -204,15 +212,15 @@ What the loop can't say is anything about the eleventh step. TLC can, because it
 
 [Variance Authority](../README.md) records which code each test ran, so that the next run can leave out the tests your edit doesn't touch. It's our dozen lines with a much better memory, and [the same promise](../selection-safety.md#some-of-the-safeguards-are-model-checked): a test may be skipped if it would pass. We had described that memory in TLA+ as well, with two files, four tests, commits, branches, pulls and runs that somebody stops halfway.
 
-While TLC walks through a description, it can also write down each history together with the right answer, which gives us test cases that nobody had to think of. We took all 643 in which the developer does three things and played them on the real code, and in four of them [it skipped a test that fails](https://github.com/Variance-Authority/variance-authority/issues/3059). It happens when the broken text is committed, somebody edits the fix in, and the test runs and passes. Then the fix is committed too, and the next run is about another file, so it leaves this test out. After that, somebody undoes the fix.
+While TLC walks through a description, it can also write down each history together with the right answer, which gives us test cases that nobody had to think of. We took all 643 in which the developer does three things and played them on the real code, and in four of them it left out a test that it had to run. Those four would have done no harm, because the text that the developer went back to was a good one. With a broken text, the same mistake [skips a test that fails](https://github.com/Variance-Authority/variance-authority/issues/3059). The broken text is committed, somebody edits the fix in, and the test runs and passes. Then the fix is committed too, and the next run is about another file, so it leaves this test out. After that, somebody undoes the fix.
 
 The way there is longer than ours, but the reason is the same. The test had run over an edit that wasn't committed yet, and we had written down the commit under it. The [repair](https://github.com/Variance-Authority/variance-authority/pull/3074) is the same too: a test is now compared with the text it last ran over.
 
 So this is how we use TLA+, and there are three parts to it.
 
-First, TLC checks that the rule we chose keeps the promise, which takes about six seconds together with the second part.
+First, TLC checks that the rule we chose keeps the promise, in every history that fits in twelve states, where a run takes two.
 
-Second, we give it rules that are wrong on purpose, such as "a commit counts as a run" or "forget what failed". There are eleven of them today, TLC has to find a history that breaks each one, and if it can't, the check fails. You may recognise it, because it is mutation testing again, except that now we damage the idea and not the line. Our old mistake has become one of the eleven, and the shortest history that breaks it has seven steps, one of which is a run that was stopped halfway.
+Second, we give it rules that are wrong on purpose, such as "a commit counts as a run" or "forget what failed". There are eleven of them today, TLC has to find a history that breaks each one, and if it can't, the check fails. Together with the first part this takes about six seconds. You may recognise it, because it is mutation testing again, except that now we damage the idea and not the line. Our old mistake has become one of the eleven, and there the shortest history that breaks it has seven steps and not five, because there the wrong date is written only by a second run, one that leaves the test out.
 
 Third, since TLC has never seen our code, we play some of the histories on it and compare the answers. Engineers at Amazon, who have used TLA+ since 2011, were asked how they know that the code does what the checked design says, and [their answer](https://lamport.azurewebsites.net/tla/amazon-excerpt.html) was "we do not know". They use it anyway, and in DynamoDB it found a way to lose data that takes 35 steps. Playing the histories doesn't settle the question either, but it does answer it for the ones we play.
 
@@ -233,8 +241,8 @@ It isn't a ladder on which the last one makes the first unnecessary. The four te
 ## Where it stops working
 
 - **Nobody checks a promise that nobody wrote.** Sometimes there is time for only a part of the tests, and we have a description of how to choose that part. At first it promised that the time would be well used, and TLC agreed. But the tests of your own edit could be left out, because we had never said that they must run, so TLC had no reason to mention it. We added [that promise](https://github.com/Variance-Authority/variance-authority/pull/2864) the same day, and the old rule broke it.
-- **The description isn't the code.** If both are wrong in the same way, everything agrees. The comparison can be wrong too: when we tried 53 wrong rules on our replays, four got through, because a replay could overlook an answer. [Now it has to compare them all](https://github.com/Variance-Authority/variance-authority/pull/2977).
-- **The world has to be small.** One file and two texts gave us eight states. Each thing you add can multiply them, so in our larger description a history ends after twelve steps, and there the word "every" has that limit.
+- **The description isn't the code.** If both are wrong in the same way, everything agrees. The comparison can be wrong too: when we played histories against 53 rules that were wrong on purpose, four of them passed, because a replay could overlook an answer that differed. [Now it has to compare them all](https://github.com/Variance-Authority/variance-authority/pull/2977).
+- **The world has to be small.** One file and two texts gave us eight states. Each thing you add can multiply them, so in our larger description a history ends after twelve states, and there the word "every" has that limit.
 - **Some code has no memory.** If the answer depends only on what you pass in, there is no order to get wrong, and a few tests, or [a rule and random inputs](the-missing-line.md), will serve you better.
 
 ## Try it
