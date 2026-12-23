@@ -55,6 +55,12 @@ describe('what of a test’s started programs no declaration answers for', () =>
     expect(asked(PLAIN, { caller: HELPER, program: CLI })).toEqual([]);
   });
 
+  it('is a program started by an installed module, until the test names it', () => {
+    const start = { caller: 'node_modules/tool/start.js', program: WORKER };
+    expect(asked(PLAIN, start)).toEqual([{ ...start, why: 'undeclared' }]);
+    expect(asked(OWN, start)).toEqual([]);
+  });
+
   it('reads built output as the source it was built from', () => {
     expect(asked(PLAIN, { caller: HELPER, program: 'dist/cli.js' })).toEqual([]);
     expect(asked(PLAIN, { caller: PLAIN, program: 'dist/cli.js' })).toEqual([{ caller: PLAIN, program: CLI, why: 'undeclared' }]);

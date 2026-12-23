@@ -49,15 +49,15 @@ export function unfollowedIn(
 ): (test: string, started: StartedPrograms | undefined) => UnfollowedStarts {
   const built = root === undefined ? undefined : sourceNamed(root);
   const sourceOf = (file: string): string => built?.(file) ?? file;
-  const follows = (file: string): boolean =>
-    CODE.has(extname(file)) && relations !== undefined && idOf(relations, 'file', file) !== undefined;
+  const follows = (graph: Relations, file: string): boolean =>
+    CODE.has(extname(file)) && idOf(graph, 'file', file) !== undefined;
 
   return (test, started) => {
     if (started === undefined) return 'unwatched';
     if (started === 'unwatchable') return [];
     return startsIn(started, sourceOf).flatMap((start): readonly UnfollowedProgram[] => {
       const { caller, program } = start;
-      if (program === null || !follows(program)) return [{ ...start, why: 'unread' }];
+      if (program === null || relations === undefined || !follows(relations, program)) return [{ ...start, why: 'unread' }];
       return [test, caller].some((file) => declaredBy(relations, file).includes(program)) ? [] : [{ ...start, why: 'undeclared' }];
     });
   };
@@ -74,9 +74,9 @@ function startsIn(started: readonly StartedProgram[], sourceOf: (file: string) =
 }
 
 /** The files `file` names with a `/// <depends>`. */
-function declaredBy(relations: Relations | undefined, file: string): readonly string[] {
-  const id = relations === undefined ? undefined : idOf(relations, 'file', file);
-  if (relations === undefined || id === undefined) return [];
+function declaredBy(relations: Relations, file: string): readonly string[] {
+  const id = idOf(relations, 'file', file);
+  if (id === undefined) return [];
   const { offset, target, kind } = relations.depends;
   const named: string[] = [];
   for (let edge = offset[id]!; edge < offset[id + 1]!; edge += 1) {

@@ -26,7 +26,7 @@ async function startedIn(walk: Walk): Promise<Readonly<Record<string, StartedPro
 async function keptFor(walk: Walk): Promise<Readonly<Record<string, unknown>>> {
   const { unfollowed = [], entered } = await narrowedFromTree(walk, effects({ note: false }));
   check(walk, 'the comment entered', entered.filter((test) => [A, B].includes(test)), []);
-  return Object.fromEntries(unfollowed.flatMap(({ test, started }) => ([A, B].includes(test) ? [[test, started]] : [])));
+  return Object.fromEntries(unfollowed.filter(({ test }) => [A, B].includes(test)).map(({ test, started }) => [test, started]));
 }
 
 /**
