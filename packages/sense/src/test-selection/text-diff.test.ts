@@ -1,11 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { resolve } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { wholeEntry } from './diff-files.js';
 import { changedLines } from './diff-lines.js';
 import { hunksOf } from './patch.js';
-import { rebasedChange, textChanges } from './text-diff.js';
+import { diffTexts, rebasedChange, textChanges } from './text-diff.js';
 
 const BINARY = 'one\0\ntwo\n';
 const TREE = 'one\nTWO\n';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('the change from a text a run read to the text the tree holds', () => {
   it('is nothing for the same text, and absent where git writes no hunks for two that differ', () => {
@@ -24,6 +29,16 @@ describe('the change from a text a run read to the text the tree holds', () => {
   it('is not read as no change at the snapshot\'s own commit either', () => {
     expect(rebasedChange('a.ts', BINARY, TREE, [])).toBeUndefined();
     expect(rebasedChange('a.ts', TREE, TREE, [])).toEqual({ ranges: [], hunks: [] });
+  });
+
+  it('is absent, never no change, when the texts could not be compared at all', () => {
+    vi.stubEnv('TMPDIR', resolve(import.meta.dirname, 'no-such-directory'));
+
+    expect(() => diffTexts('one\n', TREE)).toThrow('no scratch directory');
+    expect(textChanges([
+      { file: 'a.ts', ran: 'one\n', tree: TREE },
+      { file: 'b.ts', ran: TREE, tree: TREE },
+    ])).toEqual([undefined, '']);
   });
 
   it.each(['a\tb.ts', 'a\nb.ts', 'a"b.ts', 'a\\b.ts', 'é\t.ts', 'a😀\tb.ts', 'a b.ts'])('names %j as the readers of a diff read it', (file) => {
