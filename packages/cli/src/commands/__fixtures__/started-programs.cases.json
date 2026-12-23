@@ -1,0 +1,283 @@
+[
+  {
+    "question": {
+      "change": "cli",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watched": false,
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "a recording nobody watched",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unwatched",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "cli",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watched": true,
+          "whole": true
+        },
+        {
+          "started": [],
+          "watched": true,
+          "whole": false
+        }
+      ],
+      "now": [],
+      "scenario": "a run in part that started nothing",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "cli"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "cli",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watched": true,
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a declared program changed",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "reached",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "cli",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watched": true,
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "a declaration removed after the recording",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "cli"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "cli",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watched": true,
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "an undeclared program changed",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "cli"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "cli",
+            "inline"
+          ],
+          "watched": true,
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a program with no file, and a declaration of another",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "inline"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watched": true,
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a declared program, and a change elsewhere",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": false,
+      "decision": "not reached",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watched": true,
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "an undeclared program, and a change elsewhere",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "cli"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "inline"
+          ],
+          "watched": true,
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a program with no file, and a declaration for it",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": false,
+      "decision": "not reached",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [],
+          "watched": true,
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "no Node program, and a change elsewhere",
+      "then": []
+    },
+    "answers": {
+      "admits": false,
+      "decision": "not reached",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "worker",
+      "history": [
+        {
+          "started": [
+            "cli",
+            "worker"
+          ],
+          "watched": true,
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "one program of two declared, and the other changed",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "worker"
+      ]
+    }
+  }
+]
