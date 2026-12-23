@@ -115,14 +115,14 @@ There is also a difference that is not a gap. From the source code, SpannerCG dr
 
 ## Try it
 
-You can see how old a shared answer may be with git alone. These two commands list the files that you changed since you left the main branch, and then the new files that git doesn't follow yet:
+You can see how old a shared answer may be with git alone. You need to know which commit the map was made from. Here it is the main branch as you last fetched it, `origin/main`; if your map was made from another commit, put that one in its place. The first command lists the files that differ between that commit and your folder, whoever changed them. The second lists the new files that git doesn't follow yet:
 
 ```bash
-git diff --name-only $(git merge-base origin/main HEAD)
+git diff --name-only origin/main
 git ls-files --others --exclude-standard
 ```
 
-An answer from a map of the main branch is in doubt for these files, and also for every link that *leads* into them. To see the second group, take a function that you moved this week, and list the files that mention it, the new ones too:
+An answer from that map is in doubt for these files, and also for every link that *leads* into them. To see the second group, take a function that you moved this week, and list the files that mention it, the new ones too:
 
 ```bash
 git grep --untracked -lw isNonNegativeNumber
