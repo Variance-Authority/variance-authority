@@ -3,11 +3,12 @@ import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
 import { landRun } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { kept } from '@variance-authority/sense/suites';
+import { expect } from 'vitest';
 import { git } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
-import { recordOfRun } from './select-evidence.fixture.js';
-import { DEV, kindsOf, written } from './select-tested.fixture.js';
+import { indexedAt, recordOfRun } from './select-evidence.fixture.js';
+import { answered } from './select-replay.fixture.js';
+import { DEV, written } from './select-tested.fixture.js';
 
 /** The two files a developer edits: one the record measures, and one it cannot. */
 const CODE = 'src/code.ts';
@@ -51,14 +52,9 @@ export type Step = readonly string[];
 
 /** A checkout at `root` whose first run of every test is over. The mainline has one commit that the branch lacks. */
 export async function begun(root: string): Promise<void> {
-  await written(root, FILES);
-  await git(root, 'init', '--quiet', '--initial-branch', 'theirs');
-  await git(root, 'add', '-A');
-  await git(root, ...DEV, 'commit', '--quiet', '-m', 'first');
-  await git(root, 'branch', 'mine');
-  await written(root, { [DATA]: TEXT.data('second') });
-  await git(root, ...DEV, 'commit', '--quiet', '-am', 'theirs');
-  await git(root, 'checkout', '--quiet', 'mine');
+  // `none` leaves the index to the first selection, as in a checkout that never built one.
+  await indexedAt(root, 'none', FILES, { [DATA]: TEXT.data('second') });
+  await git(root, 'checkout', '--quiet', '-b', 'mine', 'HEAD~1');
   await finished(root, NAMES);
 }
 
@@ -67,8 +63,8 @@ const DOES: Readonly<Record<string, (root: string, piece: Piece, text: string) =
   edit: (root, piece, text) => written(root, { [FILE[piece]]: TEXT[piece](text) }),
   undo: (root, piece) => git(root, 'checkout', '--quiet', '--', FILE[piece]),
   commit: (root) => git(root, ...DEV, 'commit', '--quiet', '-am', 'mine'),
-  switch: async (root) => git(root, 'checkout', '--quiet', await git(root, 'branch', '--show-current') === 'mine' ? 'theirs' : 'mine'),
-  pull: (root) => git(root, ...DEV, 'merge', '--quiet', '--no-edit', 'theirs'),
+  switch: async (root) => git(root, 'checkout', '--quiet', await git(root, 'branch', '--show-current') === 'mine' ? 'main' : 'mine'),
+  pull: (root) => git(root, ...DEV, 'merge', '--quiet', '--no-edit', 'main'),
 };
 
 /** Does what a developer does between two runs. */
@@ -78,7 +74,10 @@ export async function did(root: string, [step, piece, text]: Step): Promise<void
 
 /** The tests the next run selects. */
 export async function selected(root: string): Promise<ReadonlySet<Test>> {
-  return kindsOf(TESTS, kept(await selectSuite({ root, suite: 'unit' }), Object.values(TESTS)));
+  const { everything, runs } = answered(await selectSuite({ root, suite: 'unit' }), TESTS, {});
+  // Every test named because the selection declined is not an answer about any of them.
+  expect(everything).toBe(false);
+  return runs;
 }
 
 /**
