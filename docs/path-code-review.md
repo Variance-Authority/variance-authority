@@ -28,7 +28,7 @@ file and that function, and it names the part no case ran, in each suite, and
 the cases on the rest.
 
 [Ask the record what covered the change](agent-code-review.md#ask-the-record-what-covered-the-change),
-then [which tests covered this line](../packages/cli/README.md#covering-which-tests-covered-this-line)
+then [which tests covered this line](cli-reference.md#covering-which-tests-covered-this-line)
 for one file in full.
 
 ## 3. Read what CI's run did
@@ -38,7 +38,7 @@ that counts the changed regions first: which new code no case covered, which
 code only a test further than one import away covered, and which cases were
 added or removed.
 
-[Review what a change did](../packages/cli/README.md#review-what-a-change-did-for-the-person-merging-it)
+[Review what a change did](cli-reference.md#review-what-a-change-did-for-the-person-merging-it)
 
 ## 4. See what the change did to the layering
 

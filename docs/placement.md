@@ -292,7 +292,7 @@ branch on a `pull_request` event, or to the dispatched branch on a
 `workflow_dispatch`, and refuses any other run, such as a dispatch on a tag.
 The push needs a token whose push starts a workflow. With a review service, a
 `variance push` step after the action sends the run there. The
-[CLI reference](../packages/cli/README.md#run-it-in-ci) has the step.
+[CLI reference](cli-reference.md#run-it-in-ci) has the step.
 
 ### The CI cache
 

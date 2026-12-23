@@ -26,7 +26,7 @@ application, or a rendered interface, depending on your task.
   or [investigate one test](distill.md).
 - [Turn a reported bug into a regression test](own-fewer-tests.md#turn-a-reported-bug-into-a-regression-test)
   with a reproducible example.
-- [List the regions a change leaves unguarded](../packages/cli/README.md#commands)
+- [List the regions a change leaves unguarded](cli-reference.md#commands)
   with `variance grow`, and check which breaks of a region a test notices with
   `variance proves`.
 - [Run the old tests on the new code](janus.md) with `variance janus`, when a
@@ -36,7 +36,7 @@ application, or a rendered interface, depending on your task.
 
 - [Find out why a test failed or hangs](path-test-failure.md) using a recorded
   run or a live watcher.
-- [Find why a branch went red](../packages/cli/README.md#culprit-why-a-run-on-a-branch-went-red)
+- [Find why a branch went red](cli-reference.md#culprit-why-a-run-on-a-branch-went-red)
   with `variance culprit`: a flake, the order of the tests, the environment, or
   the commit that broke them.
 - [Watch an application by hand](vantage.md#watch-an-application-you-use-by-hand)
@@ -75,4 +75,4 @@ application, or a rendered interface, depending on your task.
 ## Find a question or command
 
 Look up [questions and the evidence each needs](agent-questions.md), or find
-[CLI commands and options](../packages/cli/README.md#commands).
+[CLI commands and options](cli-reference.md#commands).

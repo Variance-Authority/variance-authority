@@ -279,7 +279,7 @@ by name; the bundle reads only in a clone that holds `origin/<base>`, so check
 out with `fetch-depth: 0`. `take` removes the suites it left from the directory and names the
 ones it took; a later `take` over that directory exits 2 when it leaves one of
 them. `carry save` and `carry restore` print the cache path and key, as
-[What the next job reads](https://variance-authority.dev/reference/packages/cli#what-the-next-job-reads) shows.
+[What the next job reads](https://variance-authority.dev/docs/cli-reference#what-the-next-job-reads) shows.
 
 ## What selection refuses to narrow
 
