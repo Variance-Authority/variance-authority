@@ -7,6 +7,7 @@ import { digestString } from '@variance-authority/core/format';
 import { landRun } from '@variance-authority/sense/landing';
 import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexOutput } from './index-command.js';
+import { landJourneys } from './land.js';
 import { selectOutput } from './select-command.js';
 import { recordOfRun } from './select-evidence.fixture.js';
 import { diffSince, diffToTree } from './since.js';
@@ -213,7 +214,25 @@ describe('what changed after a test last ran is read region by region', () => {
 
     expect(said.out).toBe('test/near.test.ts\n');
     expect(said.err).toContain(`charged what changed from ${P.slice(0, 12)} to the tree`);
-    expect(said.err).toContain('The runs record does not say which uncommitted edits it ran over, so one taken back since is not seen');
+    expect(said.err).toContain('The runs record does not say which uncommitted edits it ran over, so one taken back since is not seen: test/far.test.ts');
+  });
+
+  it('runs a test whose shard ran over an edit the other shard did not, once the edit is committed, another run lands and the edit is taken back', async () => {
+    const repo = checkout();
+    const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2'), 'src/near.ts': NEAR }, 'P');
+    const shards = ['near', 'far'].map((name) => join(dirname(repo.file), 'shards', `${name}.bin`));
+    await landRun(shards[0]!, run(repo.root, P, ['near'], { near: 'src/near.ts' }), repo.root);
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 2', 'n * 2'));
+    await landRun(shards[1]!, run(repo.root, P, ['far']), repo.root);
+    await landJourneys(repo.root, shards, repo.file);
+    const C = repo.commit({}, 'C');
+    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 1', 'n * 2'));
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.err).toContain(`1 test file last ran at ${P.slice(0, 12)} over uncommitted edits`);
   });
 
   it.each([
@@ -236,7 +255,7 @@ describe('what changed after a test last ran is read region by region', () => {
     expect(said.err.includes(note)).toBe(forgotten);
   });
 
-  it('runs a test that ran with its own file edited, once a run at a later commit landed and the edit is taken back', async () => {
+  it('runs a test that ran with its own file edited, once the edit is committed, another run lands and the edit is taken back', async () => {
     const repo = checkout();
     const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2') }, 'P');
     await landRun(repo.file, run(repo.root, P, ['far', 'near'], {}, true), repo.root);

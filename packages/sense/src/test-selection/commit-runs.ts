@@ -62,7 +62,7 @@ import { openTestCoverage } from './format-view.js';
 import type { CoverageTest, TestCoverage } from './coverage.js';
 import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
-import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
+import { landingsAfter, observedBy, whatLanded, type Landing, type RanOver, type RanTests } from './landings.js';
 import { unlessLeftOut, type HeldTests } from './left-out.js';
 import type { Machine } from './machine.js';
 import { recordOwnCases, recordOwnRun } from './own-layer.js';
@@ -406,15 +406,15 @@ function coveredRecord(coverageFile: string, bytes: Buffer | undefined): Buffer 
  *
  * `installed` is the install `current` ran on, which {@link landRun} keeps,
  * and `texts` the texts it ran over (`ranOverTexts`); a landing of shards
- * passes the ones their own landings named, when they agree (`shardsInstall`,
- * `shardsTexts`).
+ * passes the install their own landings agree on (`shardsInstall`) and the texts
+ * each file's own landing named (`shardsTexts`).
  */
 export function commitRunsAfter(
   before: RecordedTests | undefined,
   held: CommitRuns | undefined,
   current: RanTests,
   installed?: KeptInstall,
-  texts?: KeptTexts,
+  texts?: RanOver,
 ): CommitRuns {
   const prior = before?.instrumentation === current.instrumentation ? before : undefined;
   const stood = prior?.commit;

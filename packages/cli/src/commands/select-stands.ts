@@ -54,31 +54,37 @@ export async function standsOf(
  * What the journal says about where its tests last ran, as notes after the
  * verdict: one per commit, whose tests that ran over uncommitted texts there
  * are counted apart from the ones that ran over its own, and so are the ones
- * whose run named no texts.
+ * whose run named no texts, which are named: an edit they ran over that is gone
+ * from the tree leaves them out, and the reader is who can still run them.
  */
 export function standingNotes(reading: StandReading, commit: string): readonly string[] {
-  const ran = new Map<string, { readonly at: string; readonly over: boolean; readonly named: boolean; count: number }>();
+  const ran = new Map<string, { readonly at: string; readonly over: boolean; readonly named: boolean; readonly files: string[] }>();
   for (const { commit: at, texts, tests } of reading.stands) {
     const named = texts !== undefined;
     const over = Object.keys(texts ?? {}).length > 0;
     const key = `${at} ${over} ${named}`;
-    const one = ran.get(key) ?? { at: at.slice(0, 12), over, named, count: 0 };
-    one.count += tests.length;
+    const one = ran.get(key) ?? { at: at.slice(0, 12), over, named, files: [] };
+    for (const test of tests) one.files.push(test);
     ran.set(key, one);
   }
   const notes = [...ran.values()].map(
-    ({ at, over, named, count }) =>
-      `${many(count, 'test file')} last ran at ${at}${over ? ' over uncommitted edits' : ''}, before the journal's commit ` +
-      `${commit.slice(0, 12)}, so ${count === 1 ? 'it is' : 'they are'} ` +
-      `charged what changed from ${over ? `the text ${count === 1 ? 'it' : 'they'} ran over` : at} to the tree, read in the journal's lines` +
-      (named ? '' : `. The runs record does not say which uncommitted edits ${count === 1 ? 'it' : 'they'} ran over, so one taken back since is not seen`),
+    ({ at, over, named, files }) =>
+      `${many(files.length, 'test file')} last ran at ${at}${over ? ' over uncommitted edits' : ''}, before the journal's commit ` +
+      `${commit.slice(0, 12)}, so ${files.length === 1 ? 'it is' : 'they are'} ` +
+      `charged what changed from ${over ? `the text ${files.length === 1 ? 'it' : 'they'} ran over` : at} to the tree, read in the journal's lines` +
+      (named ? '' : `. The runs record does not say which uncommitted edits ${files.length === 1 ? 'it' : 'they'} ran over, so one taken back since is not seen: ${firstOf(files)}`),
   );
   if (reading.widened !== undefined) notes.push(reading.widened);
   if (reading.assumed !== undefined) notes.push(reading.assumed);
   const gone = reading.gone ?? [];
-  const [is, it, more] = gone.length === 1 ? ['is', 'it', ''] : ['are', 'them', gone.length > 5 ? `, and ${gone.length - 5} more` : ''];
-  if (gone.length > 0) notes.push(`${many(gone.length, 'test file')} the runs record places before the journal's commit ${commit.slice(0, 12)} ${is} not on disk, so no stand is read for ${it}: ${gone.slice(0, 5).join(', ')}${more}`);
+  const [is, it] = gone.length === 1 ? ['is', 'it'] : ['are', 'them'];
+  if (gone.length > 0) notes.push(`${many(gone.length, 'test file')} the runs record places before the journal's commit ${commit.slice(0, 12)} ${is} not on disk, so no stand is read for ${it}: ${firstOf(gone)}`);
   return notes;
+}
+
+/** The first five of `files`, and how many more there are. */
+function firstOf(files: readonly string[]): string {
+  return `${files.slice(0, 5).join(', ')}${files.length > 5 ? `, and ${files.length - 5} more` : ''}`;
 }
 
 /**

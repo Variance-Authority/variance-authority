@@ -188,18 +188,47 @@ describe('the install a fold of shards ran on', () => {
       expect(shardsInstall([fine, other])).toBeUndefined();
     }
   });
+});
 
-  it('reads the texts the shards ran over as it reads the install', () => {
-    const edited = { 'src/a.ts': 'digest:edited' };
-    // A shard's own landing names its texts; its record names none of its own.
-    const ran = (files: readonly string[], texts?: typeof edited) => ({
-      ...shard(files, {}),
-      runs: { ...shard(files, {}).runs, landings: [{ files, first: '', latest: '', runs: 1, ...(texts === undefined ? {} : { texts }) }] },
-    });
-    expect(shardsTexts([ran(['a.test.ts'], edited), ran(['b.test.ts'], { ...edited })])).toEqual(edited);
-    expect(shardsTexts([ran(['a.test.ts'], {}), ran(['b.test.ts'], {})])).toEqual({});
-    expect(shardsTexts([ran(['a.test.ts'], edited), ran(['b.test.ts'], {})])).toBeUndefined();
-    expect(shardsTexts([ran(['a.test.ts'], edited), ran(['b.test.ts'])])).toBeUndefined();
+describe('the texts a fold of shards ran over', () => {
+  const edited = { 'src/a.ts': 'digest:edited' };
+  type Ran = { files: readonly string[]; partly?: readonly string[]; texts?: Record<string, string> };
+  /** A shard whose snapshot holds `held` and whose own record, at `at`, holds `landings`. */
+  const shard = (held: readonly string[], landings: readonly Ran[], at: { commit?: string; runs?: number } = {}) => ({
+    tests: { commit: 'head', tests: held.map((file) => ({ file })) },
+    runs: { commit: 'head', runs: 1, ...at, landings },
+  });
+  const named = (shards: Parameters<typeof shardsTexts>[0], ...files: string[]) => files.map(shardsTexts(shards));
+
+  it('are each file\'s own shard\'s, when the shards ran over different edits', () => {
+    const shards = [
+      shard(['a.test.ts', 'b.test.ts'], [{ files: ['a.test.ts'], texts: edited }, { files: [], partly: ['b.test.ts'], texts: {} }]),
+      shard(['c.test.ts'], [{ files: ['c.test.ts'], texts: {} }]),
+    ];
+    expect(named(shards, 'a.test.ts', 'b.test.ts', 'c.test.ts')).toEqual([edited, {}, {}]);
+  });
+
+  it('are unknown for the files alone that a shard\'s own record does not speak for', () => {
+    const fine = shard(['a.test.ts'], [{ files: ['a.test.ts'], texts: edited }]);
+    const b = { files: ['b.test.ts'], texts: {} };
+    for (const other of [
+      shard(['b.test.ts'], [b], { commit: 'base' }),
+      shard(['b.test.ts'], [b], { runs: 0 }),
+      shard(['b.test.ts'], []),
+      shard(['b.test.ts'], [{ files: ['b.test.ts'] }]),
+      { ...shard(['b.test.ts'], [b]), runs: undefined },
+    ]) {
+      expect(named([fine, other], 'a.test.ts', 'b.test.ts')).toEqual([edited, undefined]);
+    }
+  });
+
+  it('are unknown for a file two runs, or two shards, ran over different texts', () => {
+    const over = (texts: Record<string, string>) => ({ files: ['a.test.ts'], texts });
+    const one = shard(['a.test.ts'], [over(edited)]);
+    expect(named([one, shard(['a.test.ts'], [over({ ...edited })])], 'a.test.ts')).toEqual([edited]);
+    expect(named([one, shard(['a.test.ts'], [over({})])], 'a.test.ts')).toEqual([undefined]);
+    expect(named([one, shard(['a.test.ts'], [over({})]), one], 'a.test.ts')).toEqual([undefined]);
+    expect(named([shard(['a.test.ts'], [over({}), { files: [], partly: ['a.test.ts'], texts: edited }])], 'a.test.ts')).toEqual([undefined]);
   });
 });
 
