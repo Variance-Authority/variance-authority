@@ -35,6 +35,7 @@ import type {
 } from './native-journey.js';
 import type { AskedLine, FileDeclarations, LineHeld } from './orient.js';
 import type { NativeCasesEntered, NativeDependencyLexicon, NativeExternalOrientation, NativeOrientation, NativeOrientMapListing, NativeOrientMaps } from './native-orient.js';
+import type { NativeCommitChanges } from './native-commit-changes.js';
 import type { NativeCommitTexts } from './native-commit-text.js';
 import type { NativeMainlineKept } from './native-mainline-kept.js';
 import type { NativeMemoryCeiling } from './memory-ceiling.js';
@@ -153,7 +154,7 @@ export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
   readonly records?: string;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCargo, NativeCaseMotion, NativeProductSources, NativeCaseAttempts, NativeChangeNames {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitChanges, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCargo, NativeCaseMotion, NativeProductSources, NativeCaseAttempts, NativeChangeNames {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**

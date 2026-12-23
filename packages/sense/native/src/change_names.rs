@@ -88,7 +88,7 @@ fn each<T: Sync, R: Send + Default>(asked: &[T], read: impl Fn(&T) -> R + Sync) 
 }
 
 /// Configuration a name is read under, whatever the operator's own says: `GIT_PLAIN` in `git-plain.ts`, and no optional lock.
-const PLAIN: [&str; 7] = ["--no-optional-locks", "-c", "core.quotePath=false", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false"];
+pub(crate) const PLAIN: [&str; 7] = ["--no-optional-locks", "-c", "core.quotePath=false", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false"];
 
 fn run(at: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Option<Vec<u8>> {
     let all: Vec<&str> = PLAIN.iter().copied().chain(args.iter().copied()).collect();
