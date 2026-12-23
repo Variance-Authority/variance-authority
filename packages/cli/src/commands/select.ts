@@ -323,7 +323,7 @@ export function skippableTests(input: SelectInput): TestSelection {
     return {
       ...base,
       widened: input.ground.whole,
-      because: 'the reach of the install change is unknown, so every test file runs',
+      because: 'the reach of the change is unknown, so every test file runs',
     };
   }
 
