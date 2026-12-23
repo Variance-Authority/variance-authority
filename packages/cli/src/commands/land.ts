@@ -100,8 +100,9 @@ async function landCombined(
 
   // Each shard's own landing kept the install it ran on in the runs record
   // beside its snapshot, where that shard ran, and named the texts it ran over;
-  // the fold ran on them only when every shard names the same ones. A record
-  // that cannot be read names none. A shard that recorded no test file ran no
+  // the fold ran on the install only when every shard names the same one, and
+  // over a text not known where they name different ones. A record that cannot
+  // be read names none. A shard that recorded no test file ran no
   // test they could speak for, so it names nothing either way and is left out.
   // FIXME: the texts a shard's install names are kept in the cache of the
   // machine it ran on, and nothing carries them here, so a shard that ran over
