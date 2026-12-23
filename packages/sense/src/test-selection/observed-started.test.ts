@@ -21,6 +21,11 @@ describe('a joined subject says which programs its test file started', () => {
     expect(joined?.startedPrograms).toEqual([CLI, INLINE]);
   });
 
+  it('says nobody watched a file one source could not, whichever is joined first, whatever the others saw', () => {
+    const [seen, unwatched] = [[subject({ startedPrograms: [CLI] })], [subject({ startedPrograms: 'unwatched' })]];
+    expect([joinObservations([seen, unwatched]), joinObservations([unwatched, seen])].map(([joined]) => joined?.startedPrograms)).toEqual(['unwatched', 'unwatched']);
+  });
+
   it('says a watched file started none, and says nothing of one nobody watched', () => {
     expect(joinObservations([[subject({ startedPrograms: [] })]])[0]?.startedPrograms).toEqual([]);
     expect(joinObservations([[subject({})]])[0]).not.toHaveProperty('startedPrograms');

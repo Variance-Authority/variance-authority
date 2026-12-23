@@ -53,7 +53,7 @@ import type { ExecutionRecording } from './execution-recording.js';
 import { doubtOf } from './journey-verdict.js';
 import { quietly } from './quiet.js';
 import { reachedLines } from './reached-lines.js';
-import type { StartedBySpec } from './started.js';
+import { besideTheFixture, type StartedBySpec } from './started.js';
 import { attemptKey, caseKey, ownerOf, type ObservedTest } from './test-coordinate.js';
 import { visitedPaths } from './visited-paths.js';
 import { askedEndpoints } from './asked-endpoints.js';
@@ -64,8 +64,8 @@ import { askedEndpoints } from './asked-endpoints.js';
  * Workers are processes, and each one writes the shared index at teardown under
  * the lock `recordExecution` takes. Accumulating first is what keeps that
  * to one contended write per worker instead of one per assertion. `landing`
- * decides what that write may retire. Without `startedIn` the record says
- * nobody watched which programs a spec started.
+ * decides what that write may retire. Without `startedIn` it leaves to
+ * the worker's fixture which programs a spec started.
  */
 export function createExecutionRecorder(
   recording: ExecutionRecording,
@@ -414,7 +414,7 @@ export function createExecutionRecorder(
     // wrote. They are joined here and written once, against every inventory
     // the run drove.
     const timed = timedSubjects(joinObservations([subjects, ...stitched.heads.values()]), spent, began, laned);
-    const joined = started?.on(timed) ?? timed;
+    const joined = started?.on(timed) ?? besideTheFixture(timed);
     if (joined.length === 0) return stage([], []);
 
     // A merge retires what earlier runs recorded for every spec whose row says

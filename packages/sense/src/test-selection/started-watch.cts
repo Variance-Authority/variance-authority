@@ -95,6 +95,11 @@ function end(watcher: Watcher): void {
   if (open?.watches.size === 0) open.close();
 }
 
+/** Whether `watcher` watches this process now. */
+function watches(watcher: Watcher): boolean {
+  return host[OPEN]?.watches.has(watcher) ?? false;
+}
+
 function wrapStarts(programOf: ProgramOf): Open {
   const watches: Open['watches'] = new Map();
   const restores = [
@@ -153,13 +158,14 @@ function note(from: Starter, owner: unknown, read: () => [string, readonly strin
 }
 
 /**
- * What was started since the last answer. None where nobody watched.
+ * What was started since the last answer; no answer where `watcher` does not watch.
  *
  * A process still running is answered again next time: a worker's next spec may
  * be the one that asks it something.
  */
-function drain(watcher: Watcher): readonly SeenStart[] {
-  const starts = host[OPEN]?.watches.get(watcher)?.starts ?? new Map<string, Start>();
+function drain(watcher: Watcher): readonly SeenStart[] | undefined {
+  const starts = host[OPEN]?.watches.get(watcher)?.starts;
+  if (starts === undefined) return undefined;
   const seen = [...starts.values()];
   for (const [key, { children }] of starts) {
     for (const child of children) if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) children.delete(child);
@@ -298,4 +304,4 @@ function headOf(file: string): string {
   }
 }
 
-export = { install, end, drain, handOver, startedDirectory };
+export = { install, end, watches, drain, handOver, startedDirectory };

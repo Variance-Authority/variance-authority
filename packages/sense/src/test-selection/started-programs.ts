@@ -29,6 +29,25 @@ export interface StartedProgram {
  */
 export type StartedPrograms = readonly StartedProgram[] | 'unwatchable';
 
+/** What one recorder says of a test file's starts: `unwatched` where it ran the file and nobody watched. */
+export type SaidStarts = StartedPrograms | 'unwatched';
+
+/**
+ * What two recorders of one test file's runs say together. One that did not
+ * watch may have missed a start, so nothing the other saw makes the list whole.
+ * The addon joins two records of a file the same way.
+ */
+export function joinedStarts(one: SaidStarts, other: SaidStarts): SaidStarts {
+  if (one === 'unwatched' || other === 'unwatched') return 'unwatched';
+  if (typeof one === 'string' || typeof other === 'string') return 'unwatchable';
+  return [...one, ...other];
+}
+
+/** As a field of a record's test to spread: absent where nobody watched. */
+export function heldStarts(started: SaidStarts | undefined): { readonly startedPrograms?: StartedPrograms } {
+  return started === undefined || started === 'unwatched' ? {} : { startedPrograms: started };
+}
+
 /** The sections of the layouts after `UNWATCHED_FORMAT`. */
 export const STARTED = LAYOUT.coverage.started;
 

@@ -584,11 +584,12 @@ A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Vitest, Rstest, Jest, `node:test` and Playwright
 files are watched. A pytest or Cargo test runs in no Node process, so what it starts
 cannot be seen, and its file says so. The [JVM](jvm.md) agent does not say it,
-and its files read as unwatched. A recorded job is not watched either: its trace
+and its files read as unwatched. So does a file whose tests run in a page, since
+the runner's server may start a program for it. A recorded job is not watched either: its trace
 follows every process it starts, so what those read is already among its
 preconditions. A record written before starts were kept
 opens with every file unwatched. When parts of one run are joined, their starts are
-added together.
+added together, and a file that any of them ran unwatched reads as unwatched.
 
 The watch sees the process the test file runs in, from when the recorder's setup
 loads there, through the file's last hook. A module loaded before it that took

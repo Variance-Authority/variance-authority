@@ -16,7 +16,7 @@ import type { ObservedAttempt } from './attempts-record.js';
 import type { ObservedEyes } from './eyes-record.js';
 import type { CoveragePrecondition } from './coverage.js';
 import type { ExecutedModule, ExecutionJournal } from './probes.js';
-import type { StartedProgram } from './started-programs.js';
+import { joinedStarts, type SaidStarts } from './started-programs.js';
 import { summedPhases, type FilePhases } from './reported-time.js';
 
 /** One subject's window in the page, as the driver observed it. */
@@ -69,10 +69,11 @@ export interface ObservedSubject {
    */
   readonly lane?: number;
   /**
-   * The Node programs this owner's tests started, as `CoverageTest` holds them:
-   * absent from a source that saw no test process, a head. A join adds them up.
+   * The Node programs this owner's tests started, as `CoverageTest` holds them,
+   * or `unwatched` from a process that ran them and was not watched. Absent from
+   * a source with nothing to say: a head, or a session beside a watching fixture.
    */
-  readonly startedPrograms?: readonly StartedProgram[];
+  readonly startedPrograms?: SaidStarts;
 }
 
 /**
@@ -227,7 +228,7 @@ export function joinObservations(
     phases?: FilePhases;
     start?: number;
     lane?: number;
-    startedPrograms?: readonly StartedProgram[];
+    startedPrograms?: SaidStarts;
   }
   const byOwner = new Map<string, Held>();
 
@@ -250,8 +251,10 @@ export function joinObservations(
         // The lane travels with the start it was read beside.
         if (subject.lane !== undefined) held.lane = subject.lane;
       } else if (subject.lane !== undefined && held.lane === undefined) held.lane = subject.lane;
-      // A server's head watches nothing and leaves what the worker's watch saw standing. The addon writes each start once.
-      if (subject.startedPrograms !== undefined) held.startedPrograms = [...held.startedPrograms ?? [], ...subject.startedPrograms];
+      // The addon writes each start once.
+      if (subject.startedPrograms !== undefined) {
+        held.startedPrograms = held.startedPrograms === undefined ? subject.startedPrograms : joinedStarts(held.startedPrograms, subject.startedPrograms);
+      }
       // Summed like the duration where two sources timed the owner; a source
       // that timed nothing — a head — leaves the other's phases standing.
       if (subject.phases !== undefined) {

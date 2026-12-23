@@ -177,8 +177,6 @@ export function createSubjectRecorder(
         owner: subjectId,
         journal,
         complete,
-        // A story runs in the page, which can start no program.
-        startedPrograms: [],
         ...(noted.preconditions === undefined ? {} : { preconditions: noted.preconditions }),
         ...(noted.phases === undefined ? {} : { phases: noted.phases }),
       });

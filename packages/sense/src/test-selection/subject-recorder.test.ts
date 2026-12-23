@@ -53,7 +53,7 @@ describe('a run of subjects whose server reports what each ran', () => {
     });
   });
 
-  it('says a page that reported started no program, and leaves one only its server reported unwatched', async () => {
+  it('says nobody watched what a page starts, whether the page or only its server reported', async () => {
     await inRoot(async (root) => {
       const coverageFile = resolve(root, 'coverage.bin');
       const recorder = createSubjectRecorder(surface, { root, coverageFile, heads: ['api'] });
@@ -71,7 +71,7 @@ describe('a run of subjects whose server reports what each ran', () => {
 
       const { tests } = await readTestCoverage(coverageFile);
       expect(Object.fromEntries(tests.map(({ file, startedPrograms }) => [file, startedPrograms])))
-        .toEqual({ 'page:euros': [], 'page:dollars': undefined });
+        .toEqual({ 'page:euros': undefined, 'page:dollars': undefined });
     });
   });
 

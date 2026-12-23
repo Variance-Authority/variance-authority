@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync,
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startedByPath } from './started-run.js';
+import { startedByPath, writeUnwatchable } from './started-run.js';
 import commands from './started-command.cjs';
 import started from './started-watch.cjs';
 
@@ -60,6 +60,24 @@ describe('the watch over one test file', () => {
     rmSync(join(root, 'bin'), { recursive: true });
     started.handOver(run('files'), 'one', join(root, 'one.test.js'));
     expect(startedByPath(run('files'), root).get('one.test.js')?.map(({ program }) => program)).toEqual(['cli.js', 'late.js', null]);
+  });
+
+  it('has no answer once it does not watch, and not that nothing was started', () => {
+    watchRun(run('ended'));
+    expect([started.watches(run('ended')), started.drain(run('ended'))]).toEqual([true, []]);
+    started.end(run('ended'));
+    expect([started.watches(run('ended')), started.drain(run('ended'))]).toEqual([false, undefined]);
+  });
+
+  it('joins every run of a file, and nothing one run saw is the whole of it where another could not be watched', () => {
+    watchRun(run('joined'));
+    node();
+    started.handOver(run('joined'), 'b', join(root, 'one.test.js'));
+    started.handOver(run('joined'), 'c', join(root, 'one.test.js'));
+    expect(written('joined')).toEqual({ 'one.test.js': 2 });
+    writeUnwatchable(run('joined'), 'a', join(root, 'one.test.js'));
+    expect(startedByPath(run('joined'), root).get('one.test.js')).toBe('unwatchable');
+    expect(startedByPath(run('joined'), root, ['one.test.js']).get('one.test.js')).toBe('unwatched');
   });
 
   it('keeps what it saw while a run inside the test file watches its own', () => {

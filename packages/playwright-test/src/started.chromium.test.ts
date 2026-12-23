@@ -42,6 +42,10 @@ describe.runIf(BROWSER_AVAILABLE)('the Node programs a Playwright spec started, 
     expect(started).toHaveProperty([at('tests/f-late.spec.ts')], undefined);
   });
 
+  it('says nobody watched a spec that a second project ran unwatched, whatever the first one saw', () => {
+    expect(started).toHaveProperty([at('tests/g-both.spec.ts')], undefined);
+  });
+
   it('says nobody watched a spec whose project records nothing, and not that it started none', () => {
     expect(started).toHaveProperty([at('tests/e-off.spec.ts')], undefined);
   });
