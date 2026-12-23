@@ -2395,8 +2395,8 @@ keeps none, and `journeys` names a test file the shards did not run to the end.
 A shard keeps no cases when its seam recorded none, and one that kept cases
 beside one that kept none is refused, because their combined record could
 answer for the cases of only some of its files. A Vitest, Jest or Rstest shard whose
-every test was skipped is not such a shard: its record says the run had no case there, and it
-combines with the others. If another run is writing
+every test was skipped before it started is not such a shard: its record says
+the run had no case there, and it combines with the others. If another run is writing
 the record when you land, nothing is written and `journeys` exits non-zero; land
 again once that run ends.
 
