@@ -156,7 +156,7 @@ describe('a line written since the recording', () => {
     expect(answer.gap).toEqual({
       question: 'which tests run it now',
       scope: 'lines 19-20 of src/ledger.ts',
-      known: 'line 20 is of a text the record cannot say a case ran over',
+      known: 'line 20 is of code the record cannot say a case ran',
       reason: 'stale',
       remedy: 'record',
       run: { files: ['book.test.ts', 'ledger.test.ts', 'load.test.ts'] },

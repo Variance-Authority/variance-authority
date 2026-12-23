@@ -24,6 +24,8 @@ export interface AskedLines {
   readonly placed: readonly PlacedLine[];
   /** In the held text: the asked lines the record has no place for. */
   readonly unplaced: readonly number[];
+  /** In the held text: the lines of a region the record holds and the text does not place, with why. */
+  readonly unsure?: NonNullable<Covering['unknown']>;
   /** Why the file-level evidence for the unplaced lines could not be read. */
   readonly unread?: string;
 }
@@ -54,6 +56,8 @@ export function lineStatus(asked: AskedLines, ranOver?: (held: number) => HoldsL
     if (typeof holds === 'object') why.add(holds.unknown);
     (holds === true ? overwritten : holds === false ? written : unknown).push(held);
   }
+  for (const run of asked.unsure?.lines ?? []) for (let line = run.startLine; line <= run.endLine; line += 1) unknown.push(line);
+  if (asked.unsure !== undefined) why.add(asked.unsure.why);
   const ascending = (lines: number[]) => runsOfLines([...new Set(lines)].sort((left, right) => left - right));
   return {
     ...(written.length === 0 ? {} : { written: ascending(written) }),

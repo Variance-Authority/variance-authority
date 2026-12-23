@@ -471,7 +471,10 @@ variance covering --file src/checkout/total.ts --function applyDiscount --format
 ```
 
 Each test file is named once, with its cases under it. Over a whole file, a
-range walked by the same cases as the one before is folded into one line.
+range walked by the same cases as the one before is folded into one line. In a
+file edited since the run, the ranges stand where `--function` puts each
+function: at its own lines, without those of one written against it. The lines
+of a function the edit renamed are in no range. They are listed as not known.
 
 `--line 40-60` asks a run of lines, and `--function Cart` a class: every case
 that entered one of its recorded methods. A line whose edit charges the

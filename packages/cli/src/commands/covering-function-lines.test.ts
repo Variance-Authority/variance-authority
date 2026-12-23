@@ -29,6 +29,9 @@ export function round(amount: number, rate: number): number {
 `;
 /** A function no run has seen, written with no blank line between it and its neighbour. */
 const HALF = 'export function half(price: number): number {\n  return price / 2;\n}\n';
+/** `round` edited, with {@link HALF} directly above it: git joins the two into one hunk. */
+const EDITED = RECORDED.replace('export function round(amount: number, rate: number): number {\n  if (rate <= 0) {',
+  `${HALF}export function round(amount: number, rate = 0): number {\n  if (rate <= 0 || amount === 0) {`);
 const BRANCH = '  if (rate <= 0) {\n    return amount;\n  }\n';
 
 /** The regions the recorder cuts {@link RECORDED} into: one case entered each function, and none the branch. */
@@ -40,8 +43,8 @@ function recordedBlocks(): readonly ExecutionBlock[] {
   });
 }
 
-/** The parts of `round` no case ran, the rest of its body after the early return one of them, from {@link RECORDED}'s record asked over `tree`, which no run has seen. */
-async function unrunOver(tree: string) {
+/** What `covering` says of the file, or of one function of it, from {@link RECORDED}'s record asked over `tree`, which no run has seen. */
+async function askedOver(tree: string, ...question: string[]) {
   const { root } = await changed({ suites: ['unit'] });
   await writeFile(join(root, FILE), RECORDED);
   git(root, ['commit', '--quiet', '-am', 'recorded']);
@@ -55,9 +58,14 @@ async function unrunOver(tree: string) {
   });
   await writeFile(join(root, FILE), tree);
   await updateSourceIndex(root);
-  const answer = await covering(parseCoveringArgs(readFlags(
-    ['--file', FILE, '--function', 'round', '--suite', 'unit', '--root', root], 'covering', flagsFor('covering'), synopsisFor('covering'),
+  return covering(parseCoveringArgs(readFlags(
+    ['--file', FILE, ...question, '--suite', 'unit', '--root', root], 'covering', flagsFor('covering'), synopsisFor('covering'),
   )));
+}
+
+/** The parts of `round` no case ran, the rest of its body after the early return one of them. */
+async function unrunOver(tree: string) {
+  const answer = await askedOver(tree, '--function', 'round');
   expect(answer.tests?.map(({ name }) => name)).toEqual(['rounds']);
   return answer.unrun?.map(({ startLine, endLine, moved }) => ({ lines: [startLine, endLine], moved: moved === true })) ?? [];
 }
@@ -67,10 +75,7 @@ describe('`covering --function`, of a function edited since its recording', () =
   afterEach(() => process.chdir(cwd));
 
   it('starts a branch no case took at its own first line, not at a function written above the edit', async () => {
-    const edited = RECORDED.replace('export function round(amount: number, rate: number): number {\n  if (rate <= 0) {',
-      `${HALF}export function round(amount: number, rate = 0): number {\n  if (rate <= 0 || amount === 0) {`);
-
-    expect(await unrunOver(edited)).toEqual([{ lines: [13, 15], moved: true }, { lines: [16, 16], moved: false }]);
+    expect(await unrunOver(EDITED)).toEqual([{ lines: [13, 15], moved: true }, { lines: [16, 16], moved: false }]);
   });
 
   it('places a branch the edit left alone in its function, and no part of a function renamed', async () => {
@@ -80,5 +85,44 @@ describe('`covering --function`, of a function edited since its recording', () =
     const renamed = RECORDED.replace('function round(', 'function lowered(');
     expect(renamed).toContain(BRANCH);
     expect(await unrunOver(renamed)).toEqual([]);
+  });
+});
+
+describe('`covering --file`, of a function edited since its recording', () => {
+  const cwd = process.cwd();
+  afterEach(() => process.chdir(cwd));
+
+  const linesOf = (runs: readonly { readonly startLine: number; readonly endLine: number }[]) =>
+    runs.flatMap(({ startLine, endLine }) => Array.from({ length: endLine - startLine + 1 }, (_, at) => startLine + at));
+
+  it('credits the cases of an edited function with no line of one written above it, and starts its unrun branch where `--function` does', async () => {
+    const { ranges } = await askedOver(EDITED);
+    const rounds = ranges!.filter(({ tests }) => tests.some(({ name, loaded }) => name === 'rounds' && loaded !== true));
+
+    expect(rounds[0]).toMatchObject({ startLine: 12, moved: true });
+    expect(ranges!.flatMap(({ unentered }) => unentered ?? []).map(({ startLine, endLine }) => [startLine, endLine])).toContainEqual([13, 15]);
+  });
+
+  it('says whether a case ran a renamed function is not known, and lists none of its lines', async () => {
+    const answer = await askedOver(RECORDED.replace('function round(', 'function lowered('));
+
+    expect(linesOf(answer.unknown!.lines)).toEqual([9, 10, 11, 12, 13, 14]);
+    expect(answer.unknown!.why).toContain('the record does not say which code of src/total.ts as it is now is the recorded one');
+    expect(linesOf(answer.ranges!).filter((line) => line >= 9)).toEqual([]);
+    expect(linesOf(answer.ranges!.filter(({ tests }) => tests.some(({ name }) => name === 'discounts')))).toContain(3);
+  });
+
+  it('credits no case with the body of a branch whose condition the edit removed', async () => {
+    const answer = await askedOver(RECORDED.replace(BRANCH, '    return amount;\n'));
+
+    expect(linesOf(answer.unknown!.lines)).toEqual([10]);
+    expect(linesOf(answer.ranges!)).not.toContain(10);
+  });
+
+  it('keeps a case on the last line of its function when the edit removed the next one', async () => {
+    const answer = await askedOver(RECORDED.slice(0, RECORDED.indexOf('\nexport function round')));
+
+    expect(answer.unknown).toBeUndefined();
+    expect(linesOf(answer.ranges!)).toContain(7);
   });
 });

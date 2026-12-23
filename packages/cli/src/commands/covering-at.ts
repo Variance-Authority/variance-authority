@@ -185,7 +185,7 @@ export interface UnrunPart {
 }
 
 /** What tells one recorded region of a file from another. */
-const blockKey = ({ kind, name, startLine, endLine }: Pick<ExecutionBlock, 'kind' | 'name' | 'startLine' | 'endLine'>): string =>
+export const blockKey = ({ kind, name, startLine, endLine }: Pick<ExecutionBlock, 'kind' | 'name' | 'startLine' | 'endLine'>): string =>
   `${kind}\0${name}\0${startLine}\0${endLine}`;
 
 /**
