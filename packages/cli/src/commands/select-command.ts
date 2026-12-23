@@ -46,7 +46,7 @@ import { budgetedSuite } from './select-budget.js';
 import { explainedOutput } from './select-explain.js';
 import { journeyAgainst, recordAgainst, recordPerStand } from './resources.js';
 import { commitPoint, diffPoint, diffSince, diffToTree, topLevel } from './since.js';
-import { everyTest, groupsOf, hitNote, suiteHit, unreadHits, unknownNote, type Group } from './select-groups.js';
+import { everyTest, groupsOf, hitNote, suiteHit, undoneNote, unreadHits, unknownNote, type Group } from './select-groups.js';
 import { restingOf } from './select-before.js';
 import { withCases } from './select-cases.js';
 import { handedChange, isHanded, journeyReading } from './select-journey.js';
@@ -299,7 +299,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           ? await diffSince(request.since ?? base, [], undefined, { cwd: here, unified: 0 })
           : await diffToTree(commit!, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env });
       if (diff === undefined) return undefined;
-      const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, { here, commit: commit!, kept: keptTexts(request.root) });
+      const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, { here, commit: commit!, kept: keptTexts(request.root), edited: reading?.edited });
       return { diff, groups, ...(snapshot === undefined ? {} : { markdown: await markdownOnly(here, commit!, snapshot, groups[0]!.changed) }) };
     } finally {
       snapshot?.close();
@@ -415,7 +415,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       : await recordAgainst(
           here,
           withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]),
-          handed ? { ...options, undone: false } : options,
+          // A test whose texts are known is asked of them (`undoneNote`); only one whose texts are not falls back to the rows.
+          handed || (reading !== undefined && reading.unsaid === undefined) ? { ...options, undone: false } : options,
         );
     return hit === undefined || answer === undefined ? answer : everyTest([], hit, answer);
   };
@@ -429,7 +430,10 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // made between the legs leaves the far leg cut by hops alone, and the near
   // tests its wider reading finds run in neither leg.
   const later = mainline === undefined && request.atDistance !== undefined && stands.length > 0 && commit === (await headOf(here));
-  const unrunAtHead = later ? stands.flatMap((stand) => stand.tests).sort() : [];
+  const unrunAtHead = later ? stands.flatMap((stand) => (stand.commit === commit ? [] : stand.tests)).sort() : [];
+  // An undone edit of a file nothing recorded holds, such as a new file since removed, is no change to name.
+  const unheld = new Set(narrowing?.unread);
+  const gone = new Set(groups.flatMap((group) => group.undone ?? []));
   const ground: SelectGround =
     narrowing === undefined
       ? { kind: 'no-journal' }
@@ -441,11 +445,13 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           ...(request.atDistance === undefined || stale === undefined ? {} : { stale }),
           narrowing: withEveryReading({
             ...narrowing,
-            unread: [...new Set([...withoutManifests(narrowing.unread, manifests), ...unplaced])].sort(),
+            unread: [...new Set([...withoutManifests(narrowing.unread, manifests).filter((file) => !gone.has(file)), ...unplaced])].sort(),
           }),
         };
 
-  const answer = await said(withEdits({ ...rested, ground }, moved, groups[0]!.changed), relations);
+  const undone = groups.flatMap((group) => undoneNote(group, unheld));
+  const says = undone.length === 0 ? rested : { ...rested, standing: [...undone, ...notes] };
+  const answer = await said(withEdits({ ...says, ground }, moved, groups[0]!.changed), relations);
   // FIXME: a stand's tests were read against their own diff, and the case cut
   // reads the journal's alone, so a selection with stands runs its files whole.
   if (request.grain !== 'case' || ground.kind !== 'read' || stands.length > 0) return answer;

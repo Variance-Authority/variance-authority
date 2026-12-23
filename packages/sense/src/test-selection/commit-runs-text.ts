@@ -67,12 +67,14 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
   }
   // An install, texts or a machine that are not one are left out, where they
   // stand and on a landing: an install not known compares from the record's
-  // commit, which runs more and skips nothing, and texts not known say so.
+  // commit, which runs more and skips nothing, and texts not known say so. The
+  // `texts` a build before `dirtyTexts` wrote named the measured files alone, so
+  // it cannot say no other was edited, and is not known either.
   const storySnapshot = typeof parsed.storySnapshot === 'string' ? parsed.storySnapshot : undefined;
   const known = (of: Fields): Fields => {
-    const { installed, texts, machine, storyRun, ...rest } = of;
+    const { installed, texts: _, dirtyTexts, machine, storyRun, ...rest } = of;
     const install = keptTextsOf(installed);
-    const ranOver = keptTextsOf(texts);
+    const ranOver = keptTextsOf(dirtyTexts);
     const ranOn = machineOf(machine);
     return {
       ...rest,
@@ -106,10 +108,18 @@ function listsLanded(files: readonly unknown[], landings: readonly Landing[]): b
  * landings reads as the files that ran at the record's commit and fails
  * without. A file its landings ran only in part is not among them, so such a
  * build places it where `standing` does. `commitRunsIn` reads the list only to
- * know whether the landings are still the ones written with it.
+ * know whether the landings are still the ones written with it. The texts a
+ * landing or a stand ran over are written as `dirtyTexts`.
  */
 export function commitRunsText(record: CommitRuns): string {
-  return `${JSON.stringify({ ...record, files: whatLanded(record.landings).files }, null, 2)}\n`;
+  const written = <At extends Pick<StandingEntry, 'texts'>>({ texts, ...at }: At) => ({ ...at, ...(texts === undefined ? {} : { dirtyTexts: texts }) });
+  const { landings, standing, ...rest } = record;
+  return `${JSON.stringify({
+    ...rest,
+    ...(standing === undefined ? {} : { standing: standing.map(written) }),
+    landings: landings.map(written),
+    files: whatLanded(landings).files,
+  }, null, 2)}\n`;
 }
 
 /** The runs record after its snapshot and the cases it placed can no longer be paired. */

@@ -40,6 +40,8 @@ export interface Group {
   readonly changed: readonly string[];
   /** The files the group ran over a text of that nobody kept, charged whole (`sinceTexts`). */
   readonly unknown?: readonly string[];
+  /** Of a stand at the journal's own commit: the files it ran over an edit of that the tree no longer holds. */
+  readonly undone?: readonly string[];
 }
 
 /** Why a group runs whole: its change unread, its install or a file not placed, or what the suite rests on moved by it. */
@@ -51,23 +53,31 @@ export type Hit =
 /**
  * The journal's group first, charged `diff`, the change from `commit`, then
  * one per stand, read from what its tests ran over to the snapshot's tree
- * (`sinceTexts`).
+ * (`sinceTexts`). `edited` are the stands at `commit` itself: one is a group
+ * only where it ran over an edit of a file `diff` does not name, which was
+ * undone. The rest are read with the journal's group.
  */
 export async function groupsOf(
   stands: readonly Stand[],
   diff: string,
   snapshot: Extract<Snapshot, { tree: string }> | undefined,
-  { here, commit, kept }: { readonly here: string; readonly commit: string; readonly kept: (digest: string) => string | undefined },
+  { here, commit, kept, edited = [] }: { readonly here: string; readonly commit: string; readonly edited?: readonly Stand[] | undefined; readonly kept: (digest: string) => string | undefined },
 ): Promise<readonly Group[]> {
   const { changedLines } = await import('@variance-authority/sense/change');
   const names = (change: string) => [...changedLines(change).keys()];
   const own = { diff, changed: names(diff) };
-  if (stands.length === 0) return [own];
+  const named = new Set(own.changed);
+  const undone = new Map(edited.flatMap((stand) => {
+    const files = Object.keys(stand.texts ?? {}).filter((file) => !named.has(file));
+    return files.length === 0 ? [] : [[stand.texts, files] as const];
+  }));
+  const apart = [...stands, ...edited.filter((stand) => undone.has(stand.texts))];
+  if (apart.length === 0) return [own];
   const { sinceTexts } = await import('@variance-authority/sense/stands');
-  const since = new Map(await Promise.all([...new Set(stands.map((stand) => stand.commit))].map(async (at) =>
-    [at, snapshot === undefined ? undefined : await diffToTree(at, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env })] as const,
+  const since = new Map(await Promise.all([...new Set(apart.map((stand) => stand.commit))].map(async (at) =>
+    [at, at === commit ? diff : snapshot === undefined ? undefined : await diffToTree(at, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env })] as const,
   )));
-  const written = stands.flatMap((stand) => {
+  const written = apart.flatMap((stand) => {
     const one = since.get(stand.commit);
     return one === undefined ? [] : [{ stand, diff: one }];
   });
@@ -78,7 +88,16 @@ export async function groupsOf(
   return [
     own,
     ...stands.filter((stand) => since.get(stand.commit) === undefined).map((stand): Group => ({ stand, changed: [] })),
-    ...read.map((one): Group => ({ stand: one.stand, diff: one.diff, changed: names(one.diff), ...(one.unknown.length === 0 ? {} : { unknown: one.unknown }) })),
+    ...read.map((one): Group => {
+      const back = undone.get(one.stand.texts);
+      return {
+        stand: one.stand,
+        diff: one.diff,
+        changed: names(one.diff),
+        ...(one.unknown.length === 0 ? {} : { unknown: one.unknown }),
+        ...(back === undefined ? {} : { undone: back }),
+      };
+    }),
   ];
 }
 
@@ -136,11 +155,23 @@ export function suiteHit(groups: readonly Group[], hits: ReadonlyMap<Group, Hit>
 }
 
 /** The note for the texts `group` ran over that are not known: nobody kept one, or folded shards did not name one. */
-export function unknownNote({ stand, unknown }: Group): readonly string[] {
-  if (stand === undefined || unknown === undefined) return [];
+export function unknownNote({ stand, unknown: all, undone = [] }: Group): readonly string[] {
+  const unknown = all?.filter((file) => !undone.includes(file)) ?? [];
+  if (stand === undefined || unknown.length === 0) return [];
   return [
     `${many(stand.tests.length, 'test file')} last ran at ${stand.commit.slice(0, 12)} over ${many(unknown.length, 'uncommitted text')} not known here, ` +
       `so ${unknown.length === 1 ? 'the file is' : 'the files are'} read as changed whole: ${listed(unknown)}`,
+  ];
+}
+
+/** The note for the edits `group` ran over at the journal's own commit that the tree no longer holds, without those of `unread`. */
+export function undoneNote({ stand, undone: all }: Group, unread: ReadonlySet<string>): readonly string[] {
+  const undone = all?.filter((file) => !unread.has(file)) ?? [];
+  if (stand === undefined || undone.length === 0) return [];
+  const [it, one] = [stand.tests.length === 1 ? 'it' : 'they', undone.length === 1];
+  return [
+    `${many(stand.tests.length, 'test file')} last ran over ${one ? 'a text' : 'texts'} the tree no longer holds, ` +
+      `so ${it} ${it === 'it' ? 'is' : 'are'} charged what changed from the ${one ? 'text' : 'texts'} ${it} ran over: ${listed(undone)}`,
   ];
 }
 

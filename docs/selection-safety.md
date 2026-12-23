@@ -114,6 +114,8 @@ against that text before it is compared with your diff.
 | Some test files last ran at an earlier commit, over edits that were not committed | those files are charged what changed from the text they ran over to the tree | `N test files last ran at <commit> over uncommitted edits, before the journal's commit <commit>, so they are charged what changed from the text they ran over to the tree, read in the journal's lines` |
 | The run of those test files did not record which edits were not committed | those files are charged what changed from their commit to the tree | the first note above, then `The runs record does not say which uncommitted edits they ran over, so one taken back since is not seen:` and up to three of those files, with a count of the rest |
 | The text one of those edits held is not in this cache, or folded shards ran over different texts of the file | every test of that run that ran any region of the file | `N test files last ran at <commit> over N uncommitted texts not known here, so the files are read as changed whole: <files>` |
+| Some test files last ran at the journal's commit, over edits that are gone from the tree | those files are charged what changed from the text they ran over to the tree | `N test files last ran over texts the tree no longer holds, so they are charged what changed from the texts they ran over: <files>` |
+| The run of some test files at the journal's commit did not record which edits were not committed | the tests that entered a changed region of an edited module whose text was kept | `the runs record does not say which uncommitted edits N test files ran over at the journal's commit, so an edit undone since may not be seen: <files>` |
 | git cannot write the diff from an earlier commit to the tree | the test files that last ran at that commit | `git could not write the diff from <commit>, where N test files last ran, to the tree, so they run` |
 
 When the lockfile comparison finds a package version changed, the current
@@ -318,16 +320,14 @@ trace a record or a file graph can read:
 - **A change inside a git submodule.** The diff shows a submodule as one
   `Subproject commit` line, so no test that entered a file inside it is
   charged.
-- **An edit you undid.** The record knows a test ran over an edit that is now
-  gone only when it kept that edit's text. An undone edit to a test file or a
-  setup file, whose text the record does not keep, selects nothing while the
-  test last ran at the commit the record names. Once another run lands at a
-  later commit, the test that ran over the edit is selected. An undone edit to
-  a file the record holds no text of, such as a JSON file the code imports,
-  selects nothing in either case. Nor does one made over a run that did not
-  record which edits it ran over: a run outside a git checkout, or one recorded
-  before the record kept them. `variance select` names those test files in a
-  note, so you can run them yourself.
+- **An edit you undid, where the record does not say what a test ran over.** A
+  run records every file that differed from the commit it ran at, so a test that
+  ran over an edit is selected once the edit is gone, in a test file, a setup
+  file or a JSON file the code imports too. A run outside a git checkout records
+  none of this, and neither did a run before the record kept it. `variance
+  select` names those test files in a note, so you can run them yourself. A file
+  you edited before the run and put back while it ran is not recorded either,
+  and no note names it.
 - **A branch no run has taken.** A changed line no test executed charges no
   test. That is correct for selection — no test exercised it — and it is a
   coverage gap, which [the record also shows](selecting.md#a-branch-no-run-has-taken).

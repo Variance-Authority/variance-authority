@@ -356,7 +356,7 @@ fn standing(file: &Path, commit: &str, coverage: &Coverage, text: &Text<'_>, han
             if entry.get("commit")?.as_str()? != commit
                 || entry.get("assumed").is_some_and(|value| value != false)
                 || !no_retained_text(entry, "installed")
-                || !no_retained_text(entry, "texts")
+                || !ran_over_commit(entry)
                 || entry.get("partly").is_some()
             {
                 return None;
@@ -370,7 +370,7 @@ fn standing(file: &Path, commit: &str, coverage: &Coverage, text: &Text<'_>, han
         let mut landed_files = HashSet::new();
         for landed in landings.as_array()? {
             if !no_retained_text(landed, "installed")
-                || !no_retained_text(landed, "texts")
+                || !ran_over_commit(landed)
                 || landed.get("partly").is_some()
             {
                 return None;
@@ -393,8 +393,15 @@ fn standing(file: &Path, commit: &str, coverage: &Coverage, text: &Text<'_>, han
     coverage.test_path.iter().all(|id| files.contains(text.at(*id))).then(Vec::new)
 }
 
-/// Whether `value` names no install or texts under `field`: a run that kept
-/// either ran against something other than its commit's own, so the record
+/// Whether the runs of `value` say they ran over their commit's own texts.
+/// One that says nothing, as every record an older build wrote, may have run
+/// over an edit since undone, and only the Node selector says so.
+fn ran_over_commit(value: &Value) -> bool {
+    value.get("dirtyTexts").is_some() && no_retained(value, "dirtyTexts")
+}
+
+/// Whether `value` names nothing under `field`: runs that kept an install or a
+/// text ran against something other than their commit's own, so the record
 /// cannot be read as a clean stand and the Node selector reads it instead.
 fn no_retained(value: &Value, field: &str) -> bool {
     value.get(field).is_none_or(|named| named.as_object().is_some_and(|object| object.is_empty()))
@@ -406,15 +413,15 @@ fn parse_files(value: &Value) -> Option<HashSet<&str>> {
 
 #[cfg(test)]
 mod tests {
-    use super::no_retained;
+    use super::{no_retained, ran_over_commit};
     use serde_json::json;
 
     #[test]
     fn a_standing_entry_that_kept_texts_or_an_install_is_not_clean() {
-        assert!(no_retained(&json!({"files": []}), "texts"));
-        assert!(no_retained(&json!({"texts": {}}), "texts"));
-        assert!(!no_retained(&json!({"texts": {"a.ts": "abc"}}), "texts"));
-        assert!(!no_retained(&json!({"texts": {"a.ts": null}}), "texts"));
+        assert!(ran_over_commit(&json!({"dirtyTexts": {}})));
+        assert!(!ran_over_commit(&json!({"dirtyTexts": {"a.ts": "abc"}})));
+        assert!(!ran_over_commit(&json!({"dirtyTexts": {"a.ts": null}})));
+        assert!(!ran_over_commit(&json!({"texts": {}})));
         assert!(!no_retained(&json!({"installed": {"lock": "x"}}), "installed"));
     }
 }

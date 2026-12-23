@@ -44,10 +44,10 @@ export function textDigests(paths: Iterable<string>): ReadonlyMap<string, Digest
 // `startedAt` and reads as ran over. So does a copy that keeps the source's
 // write time (`cp -p`, `rsync -t`, an unpacked archive). Digesting each text as
 // its test starts and comparing it here would not depend on the clock.
-function movedSince(
+export function movedSince(
   tests: Iterable<string>,
   startedAt: number,
-  declared: Iterable<string>,
+  declared: Iterable<string> = [],
 ): ReadonlySet<string> {
   const moved = new Set<string>();
   const since = (paths: Iterable<string>, start: number): void => {

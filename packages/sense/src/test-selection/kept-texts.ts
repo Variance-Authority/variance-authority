@@ -32,6 +32,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native, nativeRefusal } from '../addon.js';
 import { digestString } from '../digest.js';
 import type { NativeCommitTexts } from '../native-commit-text.js';
+import { movedSince } from '../text-digests.js';
 import { namesOnDisk } from '../tree.js';
 import { workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
 import { layeredFiles, repositoryLayers } from './cache-layers.js';
@@ -60,14 +61,17 @@ export interface LandedTree {
   readonly repository: string;
   readonly top: string;
   readonly changes: WorkingTreeChanges;
+  /** When the run that lands began, from `Date.now()`: a file written after it holds a text its tests may not have read. */
+  readonly startedAt: number;
 }
 
 /**
  * The checkout `root` is in, asked once per landing for every text it keeps.
  * `undefined` outside a checkout or when git does not answer, which keeps
- * nothing. Never throws.
+ * nothing. Never throws. A caller that does not know when its run began is
+ * taken to have run since its process did.
  */
-export async function landedTree(root: string, cacheRoot?: string): Promise<LandedTree | undefined> {
+export async function landedTree(root: string, cacheRoot?: string, startedAt = Math.floor(performance.timeOrigin)): Promise<LandedTree | undefined> {
   let repository: string;
   let top: string;
   try {
@@ -78,7 +82,7 @@ export async function landedTree(root: string, cacheRoot?: string): Promise<Land
   }
   // Asked as the scan asks it, so a checkout's untracked cache answers it.
   const changes = await workingTreeChanges(repository, '');
-  return changes === undefined ? undefined : { repository, top, changes };
+  return changes === undefined ? undefined : { repository, top, changes, startedAt };
 }
 
 /**
@@ -156,23 +160,24 @@ export async function landedNames(
  * the module's path, by the digest of that text. A runs record carries it with
  * the tests the run observed (`commit-runs.ts`), so a reader knows which text
  * each test ran over long after the tree has moved on. `null` is a text that
- * differed or may have and is not known, which a landing of shards writes
- * (`shardsTexts`); a reader charges that file whole.
+ * differed or may have and is not known: a file written while the suite ran,
+ * one deleted or unreadable, or one a landing of shards could not settle
+ * (`shardsTexts`). A reader charges that file whole.
  */
 export type KeptTexts = Readonly<Record<string, string | null>>;
 
 /**
- * The texts `current` ran over where its commit does not hold them: every
- * module it read and every precondition its tests named that git says differs
- * from `HEAD`, by the digest the run recorded for it, in code-unit order. A
- * module the run recorded as clean ran over the commit's text, and is not
- * named. A path that is both a module and a precondition is named by the
- * module's digest; one the tests named by two digests, by the first test's.
+ * The texts `current` ran over where its commit does not hold them: every file
+ * git says differs from `HEAD`, in code-unit order. No run says which data
+ * files its tests read, so a file the run did not measure is named as well,
+ * and whoever reads the record asks which tests import it.
  *
- * The digest is the run's own, not the disk's: a module edited again while the
- * suite ran is named by the text the tests ran over, which `keepRecordedTexts`
- * then has no text for. `undefined` with no tree to ask, which is outside a
- * checkout or git not answering.
+ * A module, then a precondition, is named by the digest the run recorded, not
+ * the disk's: one edited again while the suite ran is named by the text the
+ * tests ran over, which `keepRecordedTexts` then has no text for. One the tests
+ * named by two digests is named by the first test's. Any other file is digested
+ * here, and is `null` when it was written after the run began. `undefined` with
+ * no tree to ask, which is outside a checkout or git not answering.
  */
 export function ranOverTexts(
   tree: LandedTree | undefined,
@@ -180,7 +185,7 @@ export function ranOverTexts(
 ): KeptTexts | undefined {
   if (tree === undefined) return undefined;
   const moved = new Set([...tree.changes.changed, ...tree.changes.gone]);
-  const texts = new Map<string, string>();
+  const texts = new Map<string, string | null>();
   for (const module of current.modules) {
     if (moved.has(module.file)) texts.set(module.file, module.sourceDigest);
   }
@@ -189,7 +194,24 @@ export function ranOverTexts(
       if (moved.has(name) && !texts.has(name)) texts.set(name, digest);
     }
   }
+  const unmeasured = [...moved].filter((file) => !texts.has(file));
+  const read = new Map(unmeasured.map((file) => [resolve(tree.repository, file), textOnDisk(resolve(tree.repository, file))]));
+  // Asked after the digests are read, so a write that lands during the read is counted too.
+  const written = movedSince(read.keys(), tree.startedAt);
+  for (const file of unmeasured) {
+    const path = resolve(tree.repository, file);
+    texts.set(file, written.has(path) ? null : read.get(path) ?? null);
+  }
   return Object.fromEntries([...texts].sort(([a], [b]) => codeUnitOrder(a, b)));
+}
+
+/** The digest of the text at `path`; `null` when there is none to read, as at a deleted file or a submodule's folder. */
+function textOnDisk(path: string): string | null {
+  try {
+    return native()?.readDigests?.([path])[0] ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -18,25 +18,25 @@ vi.mock('./since.js', async (original) => {
   return { ...actual, diffSince: vi.fn(actual.diffSince), diffToTree: vi.fn(actual.diffToTree) };
 });
 
+const cwd = process.cwd();
+
+beforeEach(() => {
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-select-regions-cache-')));
+});
+
+afterEach(() => {
+  process.chdir(cwd);
+  vi.unstubAllEnvs();
+  vi.mocked(diffSince).mockReset();
+  vi.mocked(diffToTree).mockReset();
+});
+
 /**
  * A test a partial run left out is charged what changed from the text it last
  * ran to the tree, region by region. Regions are recorded through `landRun`
  * and read through `variance select`.
  */
 describe('what changed after a test last ran is read region by region', () => {
-  const cwd = process.cwd();
-
-  beforeEach(() => {
-    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-select-regions-cache-')));
-  });
-
-  afterEach(() => {
-    process.chdir(cwd);
-    vi.unstubAllEnvs();
-    vi.mocked(diffSince).mockReset();
-    vi.mocked(diffToTree).mockReset();
-  });
-
   it('skips a test for an edit, committed after it ran, to a function only another test runs', async () => {
     // Both tests load `shared.ts`; `far` runs `forFar`, `near` runs `forNear`.
     // C edits `forNear` and runs `near` alone, a commit follows, and the tree edits it again.
@@ -271,6 +271,97 @@ describe('what changed after a test last ran is read region by region', () => {
   });
 });
 
+describe('an edit undone while the record still stands at the commit it ran at', () => {
+  const PRICED = { ...TESTS, 'test/far.test.ts': "import '../src/shared.js';\nimport '../src/rate.json';\n", 'src/rate.json': '{ "rate": 1 }\n', 'src/shared.ts': shared('n + 1', 'n * 2') };
+
+  it('runs a test that ran with its own file edited', async () => {
+    const { repo } = await ranOver('test/far.test.ts', "import '../src/shared.js';\n// an assertion dropped\n");
+    repo.git('checkout', '--', 'test/far.test.ts');
+
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
+  });
+
+  it('runs a test that ran over an edit to the JSON it imports', async () => {
+    const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
+    repo.git('checkout', '--', 'src/rate.json');
+
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
+  });
+
+  it('runs that test once another run lands at a later commit', async () => {
+    const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
+    repo.git('checkout', '--', 'src/rate.json');
+    await landRun(repo.file, run(repo.root, repo.commit({ 'notes.txt': 'unrelated\n' }, 'C'), ['near'], {}, true), repo.root);
+
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
+  });
+
+  it('runs a test when the JSON it imports is edited after it ran', async () => {
+    const { repo } = await ranOver();
+    writeFileSync(join(repo.root, 'src/rate.json'), '{ "rate": 2 }\n');
+
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
+  });
+
+  it('skips every test when the edit was made and undone after the run', async () => {
+    const { repo } = await ranOver();
+    writeFileSync(join(repo.root, 'src/rate.json'), '{ "rate": 2 }\n');
+    repo.git('checkout', '--', 'src/rate.json');
+
+    expect((await repo.select()).out).toBe('test/far.test.ts\ntest/near.test.ts\n');
+  });
+
+  it('says the test ran over a text the tree no longer holds', async () => {
+    const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
+    repo.git('checkout', '--', 'src/rate.json');
+
+    expect((await repo.select()).err).toContain('1 test file last ran over a text the tree no longer holds, so it is charged what changed from the text it ran over: src/rate.json');
+  });
+
+  it('runs a test whose function is back at the commit while another in its file is edited', async () => {
+    const { repo } = await ranOver('src/shared.ts', shared('n + 2', 'n * 2'));
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 1', 'n * 3'));
+
+    expect((await repo.select()).out).toBe('');
+  });
+
+  it('runs that test when the text it ran over is not kept', async () => {
+    const { repo } = await ranOver('src/shared.ts', shared('n + 2', 'n * 2'));
+    rmSync(join(repositoryLayers(repo.root).top, '.texts'), { recursive: true });
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 1', 'n * 3'));
+
+    expect((await repo.select()).out).toBe('');
+  });
+
+  it('names no file that was new when a test ran and is gone since, when nothing read it', async () => {
+    const { repo } = await ranOver('src/new.json', '{}\n');
+    rmSync(join(repo.root, 'src/new.json'));
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
+    expect(said.err).not.toContain('src/new.json');
+  });
+
+  it('says it does not know which edits a test ran over, on a record that does not name them', async () => {
+    const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
+    forgetTexts(repo.file);
+    repo.git('checkout', '--', 'src/rate.json');
+
+    expect((await repo.select()).err).toContain("the runs record does not say which uncommitted edits 2 test files ran over at the journal's commit");
+  });
+
+  /** `far` and `near` ran at P, then `far` again with `file`, when one is named, holding `text`. */
+  async function ranOver(file?: string, text = '') {
+    const repo = checkout();
+    const P = repo.commit(PRICED, 'P');
+    await landRun(repo.file, run(repo.root, P, ['far', 'near'], {}, true), repo.root);
+    if (file !== undefined) writeFileSync(join(repo.root, file), text);
+    await landRun(repo.file, run(repo.root, P, ['far'], {}, true), repo.root);
+    return { repo, P };
+  }
+});
+
 /** `far` ran at P over `forFar` edited to `n + 2`, then `near` alone at the commit that holds `committed` and `near`. */
 async function ranOverAnEdit(committed: string, between: (file: string) => void = () => undefined, near = 'n * 2') {
   const repo = checkout();
@@ -288,8 +379,8 @@ async function ranOverAnEdit(committed: string, between: (file: string) => void 
 function forgetTexts(file: string): void {
   const runs = join(dirname(file), 'coverage.runs.json');
   const held = readFileSync(runs, 'utf8');
-  expect(held).toContain('"texts"');
-  writeFileSync(runs, JSON.stringify(JSON.parse(held, (key, value: unknown) => (key === 'texts' ? undefined : value))));
+  expect(held).toContain('"dirtyTexts"');
+  writeFileSync(runs, JSON.stringify(JSON.parse(held, (key, value: unknown) => (key === 'dirtyTexts' ? undefined : value))));
 }
 
 const TESTS = {
@@ -330,9 +421,6 @@ function checkout(root = mkdtempSync(join(tmpdir(), 'va-select-regions-'))) {
     },
   };
 }
-
-// The histories that `SelectionLoop.tla` leaves out of its replay (`Missed`) are put back with this.
-it.todo('a test that ran over an uncommitted JSON edit is selected once the edit is undone — needs the record to say which text of a file it cannot measure a test ran over (#769)');
 
 /**
  * What a run of `names` records. A test enters the function named for it: `far` enters `forFar`.
