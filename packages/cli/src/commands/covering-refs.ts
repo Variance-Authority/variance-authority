@@ -127,7 +127,7 @@ function regionLine(region: StatedRegion, table: Table): string {
     : region.passengers.length === 0 ? '' : `; carried ${table.refs(region.passengers)}`;
   return `${region.startLine}-${region.endLine} ${regionKind(region)}${
     region.state === undefined ? '' : ` ${region.state}`
-  }${region.stood === 'overwritten' ? ' overwritten' : ''}: ${region.leftOut === true && region.tests.length === 0 ? 'left out of the recording' : witnesses(region.tests, region.stopped, table, region.overwritten !== undefined)}${
+  }${region.stood === 'overwritten' ? ' overwritten' : ''}: ${witnesses(region.tests, region.stopped, table, region.overwritten !== undefined)}${
     region.overwritten === undefined ? '' : `; ${unknownCase(region.tests)} not known`
   }${carried}`;
 }

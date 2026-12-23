@@ -142,13 +142,8 @@ pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
         (record, None)
     };
     let nested = coverage.is_some();
-    // A comment that leaves code out of the recording is evidence no renderer here speaks yet. A nested record may
-    // still find the text of a file that is not on disk, so the caller reads that one.
-    let leaves_out = match std::fs::read(request.root.join(&request.file)) {
-        Ok(text) => crate::left_out::asks(&String::from_utf8_lossy(&text)),
-        Err(_) => nested,
-    };
-    if leaves_out {
+    // A nested record may still find the text of a file that is not on disk, so the caller reads that one.
+    if nested && std::fs::File::open(request.root.join(&request.file)).is_err() {
         return None;
     }
     if cases.version != LAYOUT.cases.format || !cases.columns.iter().any(|column| column.name == "blocks.calledSet") {

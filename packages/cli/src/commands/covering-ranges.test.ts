@@ -5,18 +5,6 @@ import { placeAcross, type Placement } from '@variance-authority/sense/change';
 import { expect, it } from 'vitest';
 import { placedRanges } from './covering-ranges.js';
 
-it('calls a case the only one to run a range, unless a comment leaves code of the range out of the recording', () => {
-  const FILE = 'src/scan.ts';
-  const spans = [[1, 4], [5, 9], [10, 12]] as const;
-  const blocks = spans.map(([startLine, endLine], test): ExecutionBlock =>
-    ({ kind: 'function', name: `scan${test}`, path: '', source: true, startLine, endLine, crossings: [{ test, distance: 0 }] }));
-  const tests = spans.map((_, at) => ({ id: `t${at}`, file: 'test/scan.test.ts', name: `t${at}`, stopped: false }));
-  const index = { tests, modules: [{ file: FILE, blocks }] };
-  const { ranges } = placedRanges(index, FILE, {}, coveringTestsInFile(index, FILE), undefined, [[4, 5]]);
-
-  expect(ranges.map(({ state }) => state)).toEqual(['walked', 'walked', 'alone']);
-});
-
 it('leaves a function the only one its case ran when git joins its edit to one beside code a comment leaves out', () => {
   const FILE = 'src/scan.ts';
   const recorded = `export let scan: ((price: number) => number) | undefined;
@@ -40,10 +28,11 @@ export function round(price: number): number {
     recordedLine: (line) => (line === 6 || line === 7 ? undefined : line),
     unplacedLines: () => [6, 7],
   };
-  const { ranges } = placedRanges(index, FILE, {}, coveringTestsInFile(index, FILE), placement, [[4, 4]]);
+  const { ranges } = placedRanges(index, FILE, {}, coveringTestsInFile(index, FILE), placement);
 
   const round = ranges.filter(({ tests: ran }) => ran.some(({ name }) => name === 't1'));
   expect(round[0]?.startLine).toBe(7);
   expect(new Set(round.map(({ state }) => state))).toEqual(new Set(['alone']));
-  expect(ranges.find(({ startLine, endLine }) => startLine <= 4 && 4 <= endLine)?.state).toBe('walked');
+  const around = ranges.filter(({ startLine, endLine }) => startLine <= 4 && 4 <= endLine);
+  expect(around.flatMap(({ tests: ran }) => ran.map(({ name }) => name))).toEqual(['t0']);
 });

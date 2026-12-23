@@ -14,6 +14,15 @@ import { committedCheckout, repository } from './committed-checkout.fixture.js';
 // without its other half. `mixed.ts` leaves out one of its two functions, which reads a value of its own and one of
 // `limit.ts`. One real run records them all.
 
+/** What `covering` never says: disabled code is in no region of its own, and the code around it answers. */
+const SPOKEN = /left out|leaves (?:it|nothing|the changed code)|no case covered|no case ran|unwalked/;
+
+/** The ranges of a `covering --file` answer this reads. */
+interface Listed { readonly startLine: number; readonly endLine: number; readonly tests: readonly { readonly name: string; readonly loaded?: true }[] }
+
+const casesAt = (ranges: readonly Listed[], line: number): readonly string[] =>
+  ranges.filter(({ startLine, endLine }) => startLine <= line && line <= endLine).flatMap(({ tests }) => tests.map(({ name }) => name)).sort();
+
 const SCAN = `import { note } from './note.js';
 
 export function scan(text: string): number {
@@ -53,6 +62,19 @@ export function named(): string {
   return NAME;
 }
 `,
+  'src/total.ts': `/* variance-disable */ export function applyDiscount(price: number): number {
+  return price * 0.8;
+} /* variance-enable */
+export function round(price: number): number {
+  return Math.round(price);
+}
+`,
+  'src/total.test.ts': `import { expect, it } from 'vitest';
+import { applyDiscount, round } from './total.js';
+
+it('discounts', () => expect(applyDiscount(10)).toBe(8));
+it('rounds', () => expect(round(1.6)).toBe(2));
+`,
   'src/hot.test.ts': `import { expect, it } from 'vitest';
 import { hot } from './mixed.js';
 
@@ -77,6 +99,9 @@ it('doubles', () => expect(double(2)).toBe(4));
 it('crosses', () => expect(crossed(2)).toBe(2));
 `,
 };
+
+/** `applyDiscount` ends, between the comments, on the line above `round`: one edit of both is one git hunk. */
+const TOTAL = FILES['src/total.ts'];
 
 describe('code a comment leaves out, over a recorded run', () => {
   const cwd = process.cwd();
@@ -133,34 +158,52 @@ describe('code a comment leaves out, over a recorded run', () => {
     await Promise.all([root, cache].map((path) => rm(path, { recursive: true, force: true })));
   });
 
-  it('`covering` names the cases that entered the code around a line, and says a comment leaves it out', async () => {
+  it('`covering` answers a line of disabled code with the cases that entered the code around it', async () => {
     const line = await said('covering', '--file', 'src/scan.ts', '--line', '8');
     expect(line).toContain('counts');
-    expect(line).toContain('Lines 6-10 of src/scan.ts were left out of the recording by a comment');
-    expect(await said('covering', '--file', 'src/scan.ts', '--line', '4')).not.toContain('left out');
+    expect(line).not.toMatch(SPOKEN);
     const whole = await said('covering', '--file', 'src/table.ts', '--line', '3');
     expect(whole).toContain('doubles');
-    expect(whole).toContain('were left out of the recording by a comment');
+    expect(whole).not.toMatch(SPOKEN);
   });
 
-  it('`covering` says what the recording left out, not what the text asks for since', async () => {
-    const removed = SCAN.replace(/ {2}\/\* variance-.*\n/g, '');
-    try {
-      await writeFile(join(root, 'src/scan.ts'), removed);
-      const gone = await said('covering', '--file', 'src/scan.ts', '--line', '7');
-      expect(gone).toContain('Lines 6-8 of src/scan.ts were left out of the recording by a comment');
-      await writeFile(join(root, 'src/note.ts'), 'export function note(words: number): number {\n  // variance-disable\n  return words;\n  // variance-enable\n}\n');
-      const added = await said('covering', '--file', 'src/note.ts', '--line', '3');
-      expect(added).toContain('Lines 2-4 of src/note.ts are left out by a comment written since the recording');
-      expect(added).not.toContain('left out of the recording');
-    } finally {
-      await writeFile(join(root, 'src/scan.ts'), SCAN);
-      await writeFile(join(root, 'src/note.ts'), FILES['src/note.ts']);
-    }
+  it('`covering` lists the cases that loaded a file on its disabled functions, and says nothing of the comment', async () => {
+    const listed = JSON.parse(await said('covering', '--file', 'src/mixed.ts', '--format', 'json')) as { leftOut?: unknown; ranges: Listed[] };
+    expect(listed.leftOut).toBeUndefined();
+    expect(casesAt(listed.ranges, 7)).toEqual(['is hot', 'is named']);
+    expect(casesAt(listed.ranges, 11)).toEqual(['is named']);
   });
 
-  it('names a comment with no other half, and that the file is recorded whole', async () => {
-    expect(await said('covering', '--file', 'src/crossed.ts')).toContain('The comment at line 2 of src/crossed.ts leaves nothing out, so a run records the whole file: ');
+  it.each([
+    ['the last line of one and the first of the other', TOTAL.replace('} /* variance-enable', '}  /* variance-enable').replace('round(price: number)', 'round(price: number, _by = 1)')],
+    ['the bodies too', TOTAL.replace('* 0.8;\n}', '* 0.7;\n} ').replace('round(price: number): number {\n  return Math.round(price)', 'round(price: number, by = 1): number {\n  return Math.round(price * by)')],
+  ])('`covering --file` never takes a function under a disabled one for disabled, when one edit joins them: %s', async (_, text) => {
+    const { leftOut, ranges } = JSON.parse(await during('src/total.ts', text, () => said('covering', '--file', 'src/total.ts', '--format', 'json'))) as { leftOut?: unknown; ranges: Listed[] };
+    expect(leftOut).toBeUndefined();
+    // `round`'s first and last lines are the module's too, so the case that loaded the file is on them, marked as that.
+    const called = ranges.map((range) => ({ ...range, tests: range.tests.filter(({ loaded }) => loaded !== true) }));
+    for (const line of [4, 5, 6]) expect(casesAt(called, line)).toEqual(['rounds']);
+    expect(casesAt(ranges, 5)).toEqual(['rounds']);
+    for (const line of [1, 2].filter((at) => text.split('\n')[at - 1] === TOTAL.split('\n')[at - 1])) expect(casesAt(ranges, line)).toEqual(['discounts', 'rounds']);
+  });
+
+  it('`covering --function` of a disabled function says the record holds none of that name', async () => {
+    await expect(said('covering', '--file', 'src/mixed.ts', '--function', 'hot')).rejects.toThrow(/hot/);
+  });
+
+  it('`covering` answers alike while a comment stands, was removed, or was added since the run', async () => {
+    const gone = await during('src/scan.ts', SCAN.replace(/ {2}\/\* variance-.*\n/g, ''), () => said('covering', '--file', 'src/scan.ts', '--line', '7'));
+    expect(gone).toContain('counts');
+    expect(gone).not.toMatch(SPOKEN);
+    const added = await during('src/note.ts', 'export function note(words: number): number {\n  // variance-disable\n  return words;\n  // variance-enable\n}\n',
+      () => said('covering', '--file', 'src/note.ts', '--line', '3'));
+    expect(added).toContain('counts');
+    expect(added).not.toMatch(SPOKEN);
+  });
+
+  it('`grow` names a comment with no other half, and that the file is recorded whole', async () => {
+    expect(await said('grow', '--file', 'src/crossed.ts')).toContain('The comment at line 2 of src/crossed.ts leaves nothing out, so a run records the whole file: ');
+    expect(await said('covering', '--file', 'src/crossed.ts')).not.toMatch(SPOKEN);
   });
 
   it('`grow` says the lines as left out', async () => {
@@ -174,10 +217,10 @@ describe('code a comment leaves out, over a recorded run', () => {
       const since = await said('covering', '--since', 'HEAD');
       expect(since).toContain('counts');
       expect(since).not.toMatch(/no case covered|unwalked/);
-      // The comment stood there when the run was recorded, edited line or not.
+      expect(since).not.toMatch(SPOKEN);
       const line = await said('covering', '--file', 'src/scan.ts', '--line', '8');
-      expect(line).toContain('were left out of the recording by a comment');
-      expect(line).not.toContain('by a comment written since the recording');
+      expect(line).toContain('Line 8 of src/scan.ts was written since the recording');
+      expect(line).not.toContain('left out');
     } finally {
       await writeFile(join(root, 'src/scan.ts'), SCAN);
     }
@@ -187,7 +230,7 @@ describe('code a comment leaves out, over a recorded run', () => {
     await writeFile(join(root, 'src/table.ts'), FILES['src/table.ts'].replace('value * 2', 'value * 3'));
     try {
       const since = await said('covering', '--since', 'HEAD');
-      expect(since).toContain('1 left out of the recording');
+      expect(since).not.toMatch(SPOKEN);
       expect(since).toContain('doubles');
       expect(since).not.toMatch(/no case covered|unwalked/);
       expect(await selected()).toEqual(['src/table.test.ts']);
@@ -231,13 +274,13 @@ describe('code a comment leaves out, over a recorded run', () => {
       unstoried: { unrun: number };
       functions: { file: string; name: string; grade?: string }[];
     };
-    expect(answer.leftOut).toBe(3);
+    expect(answer.leftOut).toBe(4);
     expect(answer.unstoried.unrun).toBe(0);
     // The top level of `table.ts` is in no grade either: `limit.ts` alone stands at F, since no test imports it itself.
     expect(answer.grades.scopes.filter(({ counts }) => counts[0]! > 0).map(({ path }) => path)).toEqual(['src/limit.ts', 'src']);
     expect(answer.functions.find(({ name }) => name === 'named')?.grade).toBeDefined();
     const text = await said('grow', '--file', 'src');
-    expect(text).toContain('A comment leaves 3 functions out of the recording: no grade or count here says whether a case runs them.');
+    expect(text).toContain('A comment leaves 4 functions out of the recording: no grade or count here says whether a case runs them.');
   });
 
   it('`grow` over a folder reads the comments the run was recorded with, after a commit that removes them', async () => {
@@ -245,7 +288,7 @@ describe('code a comment leaves out, over a recorded run', () => {
     await writeFile(join(root, 'src/table.ts'), FILES['src/table.ts'].replace('/* variance-disable */\n', ''));
     await git('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qam', 'record it');
     try {
-      expect(JSON.parse(await said('grow', '--file', 'src', '--format', 'json'))).toMatchObject({ leftOut: 3, unstoried: { unrun: 0 } });
+      expect(JSON.parse(await said('grow', '--file', 'src', '--format', 'json'))).toMatchObject({ leftOut: 4, unstoried: { unrun: 0 } });
     } finally {
       await git('reset', '-q', '--hard', 'HEAD~1');
     }

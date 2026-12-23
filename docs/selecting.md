@@ -1165,7 +1165,8 @@ What you give up is which of those lines a test reached. A change to one of them
 runs every test that entered the block or function the loop stands in, or, at
 the top level of a file, every test that loaded the file. A story goes from the
 step before the loop to the step after it. Ask `variance covering` about one of
-the lines and it says the line is left out, not that no test runs it.
+the lines and it names those same tests. `variance grow --file` names the lines
+themselves.
 
 Keep the comments around the loop, not around a function that is kept and called
 later. A function written between them has no probe of its own. If test files
@@ -1174,7 +1175,7 @@ another can call it, and a change to it then runs only the first.
 
 Both comments stand between statements of the same block. If one is missing its
 partner, or stands inside a statement, nothing is left out: the whole file is
-recorded, and `variance covering --file` says why.
+recorded, and `variance grow --file` says why.
 
 To leave out a whole file, write `// variance-disable` above its first statement
 and no `variance-enable`. A change anywhere in that file runs every test that

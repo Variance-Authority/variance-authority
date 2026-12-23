@@ -180,7 +180,7 @@ pub(crate) fn no_case_ran(what: &str) -> String { format!("no case ran {what}") 
 pub(crate) fn stopped_first(who: &str, it: &str) -> String { format!("{who} that could have reached {it} stopped first") }
 
 /// What is held of each of `lines` of `file`, numbered as they were recorded: the state `covering --line` gives each.
-/// `left_out` holds the functions a comment leaves out of the recording.
+/// `left_out` holds the functions a comment leaves out of the recording: a line of one is never said to be unrun.
 /// `tree` and `loaders` are read only where no case entered a line and its state rests on them.
 pub(crate) fn seen<'t>(
     journey: &Journey,

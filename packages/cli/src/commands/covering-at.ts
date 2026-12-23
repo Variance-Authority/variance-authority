@@ -43,7 +43,6 @@ import {
   type CoveringChangeOptions,
 } from '@variance-authority/sense/covering';
 import type { HeldLines, Placement } from '@variance-authority/sense/change';
-import { meetsLeftOut, type LeftOutLines } from '@variance-authority/sense/grow-area';
 import type { Relations } from '@variance-authority/core/relate';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt } from '../covering-args.js';
@@ -67,8 +66,6 @@ export interface ReadForTarget {
   readonly near: Narrowing;
   /** The module's loaders, shared with the whole-file reading. */
   readonly loaders: ReturnType<typeof loadersOf>;
-  /** The file's functions a comment leaves out of the recording, by their lines in the record's text. */
-  readonly leftOut: LeftOutLines['functions'];
 }
 
 /**
@@ -83,7 +80,7 @@ export async function coveringAt(
   read: ReadForTarget,
   reach?: (tests: readonly ExecutionTest[]) => void,
 ): Promise<{ readonly answer: Covering; readonly lines: AskedLines } | undefined> {
-  const { index, before, module, from, placement, near, leftOut } = read;
+  const { index, before, module, from, placement, near } = read;
   const file = request.file;
   const placed = placement === undefined ? undefined : placedRecord(module, placement);
   let target: SourceTestTarget;
@@ -164,12 +161,11 @@ export async function coveringAt(
   const entered = (): boolean => (before === undefined ? found : coveringTests(cases, target, graph)).length > 0;
   // Under a stale frame no recorded line is a place in the held text, so no part of the function is one either.
   const unrun = 'function' in asked && placement?.frame !== 'stale' && (entered() || unknown !== undefined)
-    ? unrunParts(every, module, asked.function, { ...graph, leftOut: new Map([[file, leftOut]]) }, placed)
+    ? unrunParts(every, module, asked.function, graph, placed)
     : [];
-  const unseen = meetsLeftOut(leftOut, onRecord.map(({ recorded }) => ({ startLine: recorded, endLine: recorded }))).includes(true);
   // Only a mapped frame tells an edit apart from none: a recorded one holds no edit, and under a stale one no line is placed.
   const moved = 'function' in asked && placement?.frame === 'mapped' &&
-    functionsUnder(module.blocks, asked.function).some((block) => placement.place(block)?.moved !== false);
+    functionsUnder(module.blocks, asked.function).some((block) => placed?.regions.get(block)?.moved !== false);
   const answer: Covering = {
     file,
     target: asked,
@@ -177,7 +173,7 @@ export async function coveringAt(
     ...(stopped === undefined ? {} : { stopped }),
     ...(unrun.length === 0 ? {} : { unrun }),
     ...(moved ? { moved: true as const } : {}),
-    ...stateFor(reached, ranWhileLoading(cases, target, graph), stopped, unknown?.tests, unseen),
+    ...stateFor(reached, ranWhileLoading(cases, target, graph), stopped, unknown?.tests),
     ...grain,
     ...(placement === undefined ? {} : { frame: placement.frame }),
     from,
@@ -211,7 +207,7 @@ function unrunParts(
   index: ExecutionIndex,
   module: ExecutionModule,
   scope: string,
-  graph: Pick<CoveringChangeOptions, 'relations' | 'leftOut'>,
+  graph: Pick<CoveringChangeOptions, 'relations'>,
   record: PlacedRecord | undefined,
 ): readonly UnrunPart[] {
   const spans = functionsUnder(module.blocks, scope).map((block) => ({ start: block.startLine, end: block.endLine }));
@@ -220,8 +216,8 @@ function unrunParts(
   const placed = record === undefined ? undefined : new Map(regionAddresses(module.blocks).map(([address, block]) => [address, record.regions.get(block)]));
   const parts: UnrunPart[] = [];
   for (const { region, reach } of outermostReachOf(regions)) {
-    // A part a case ran in another text, or one a comment leaves out of the recording, is not one no case ran.
-    if (reach === 'entered' || reach === 'loaded' || reach === 'overwritten' || reach === 'left-out') continue;
+    // A part a case ran in another text is not one no case ran.
+    if (reach !== 'hole' && reach !== 'unwalked' && reach !== 'unknown') continue;
     const where = placed === undefined ? { lines: region, moved: false } : placed.get(region.address!);
     // A part whose own lines are not known is said in the answer's `unknown` lines, and one an edit removed has none.
     if (where?.lines === undefined) continue;
@@ -353,22 +349,19 @@ export function runsOfLines(lines: readonly number[]): readonly HeldLines[] {
 /**
  * The state of one place, from the cases that entered it, whether it ran while
  * its module evaluated, the cases that stopped, and the cases whose run of it is
- * not known, before `--where`. A place a comment leaves code of out of the
- * recording (`leftOut`) never reads as one case's alone.
+ * not known, before `--where`.
  */
 function stateFor(
   tests: readonly CoveringTest[],
   loaded: boolean,
   stopped: readonly ExecutionTest[] | undefined,
   overwritten: readonly ExecutionTest[] | undefined,
-  leftOut: boolean,
 ): Pick<Covering, 'state'> {
   const state = stateOf({
     tests,
     ...(loaded ? { loaded: true as const } : {}),
     ...(stopped === undefined ? {} : { stopped }),
     ...(overwritten === undefined ? {} : { overwritten }),
-    ...(leftOut ? { leftOut: true as const } : {}),
   });
   return state === undefined ? {} : { state };
 }
