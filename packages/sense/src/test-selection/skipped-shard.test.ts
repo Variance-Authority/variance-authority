@@ -74,7 +74,7 @@ const runners: Readonly<Record<string, EndRun>> = {
     },
   }))),
   Jest: async (at, into, files, testNamePattern) => {
-    const reporter = new SelectionReporter({ ...(testNamePattern === undefined ? {} : { testNamePattern }) }, { root: at, coverageFile: into, preconditions: [] });
+    const reporter = new SelectionReporter(testNamePattern === undefined ? {} : { testNamePattern }, { root: at, coverageFile: into, preconditions: [] });
     reporter.onRunStart({ numTotalTestSuites: files.length });
     await reporter.onRunComplete([], {
       testResults: files.map(({ file, tests, threw }) => ({
