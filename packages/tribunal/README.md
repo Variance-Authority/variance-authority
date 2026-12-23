@@ -2,9 +2,9 @@
 
 # @variance-authority/tribunal
 
-**Tribunal is a review app for visual changes that you host yourself.** A run
-sends it the screens that changed, and a person on your team approves or rejects
-each one. An approved image becomes the baseline that Tribunal gives the next
+**Tribunal is a review app for visual changes that you host yourself.** A test
+run sends it the screens that changed, and a person on your team approves or
+rejects each one. An approved image becomes the baseline that Tribunal gives the next
 run to compare with.
 
 <p align="center">
@@ -13,7 +13,8 @@ run to compare with.
 
 Tribunal takes no screenshots.
 [`@variance-authority/cli`](https://variance-authority.dev/reference/packages/cli)
-takes and compares them, then sends the result here.
+does that and sends the result here, so set it up first. It takes screens from
+[Storybook, Playwright, Vitest, Jest, Rstest or your app's own routes](https://variance-authority.dev/start).
 
 ## Get started
 
@@ -25,9 +26,11 @@ export VARIANCE_TRIBUNAL_INGEST_TOKEN="$(openssl rand -hex 32)"
 VARIANCE_TRIBUNAL_PROJECT=shop npx variance-authority-tribunal
 ```
 
-Open `http://127.0.0.1:7789`. The page is empty until a run arrives, so next
-[connect your suite](https://variance-authority.dev/docs/tribunal-reference#run-it-on-your-own-machine),
-which sends its runs with the same token.
+`shop` is a name you choose for the project, and the token is a secret your test
+runs use to send results. Open `http://127.0.0.1:7789`. It is empty until a run
+arrives, so next
+[connect your suite](https://variance-authority.dev/docs/tribunal-reference#run-it-on-your-own-machine)
+with the same name and token.
 
 ## Review a change
 
@@ -43,10 +46,10 @@ which sends its runs with the same token.
 | Page | What it shows |
 | --- | --- |
 | [Catalog](https://variance-authority.dev/docs/tribunal-reference#the-catalog) | Every screen in the project with its latest kept picture, changed or not |
-| [Compare](https://variance-authority.dev/docs/tribunal-reference#comparing-two-pictures) | Any two kept pictures of a screen, across builds, widths and variants |
+| [Compare](https://variance-authority.dev/docs/tribunal-reference#comparing-two-pictures) | Any two kept pictures of a screen, from different builds, screen widths or themes |
 | [Changelog](https://variance-authority.dev/docs/tribunal-reference#the-changelog) | What was approved, by whom, with one edit across forty screens as one entry |
 | [Notes](https://variance-authority.dev/docs/tribunal-reference#notes) | Every note and concern, searchable |
-| [Map](https://variance-authority.dev/docs/tribunal-reference#the-map) | Your packages by layer, once CI publishes them |
+| [Map](https://variance-authority.dev/docs/tribunal-reference#the-map) | Which of your packages depend on which, once CI publishes them |
 
 ## Choose where it runs
 
@@ -55,7 +58,7 @@ which sends its runs with the same token.
 | [Your own machine](https://variance-authority.dev/docs/tribunal-reference#run-it-on-your-own-machine) | Node | Whoever is at that machine |
 | [Your own server](https://variance-authority.dev/docs/tribunal-reference#what-the-environment-sets) | Node, and a proxy that serves HTTPS | People who sign in with GitHub and can write to your repository |
 | [Cloudflare](https://variance-authority.dev/docs/tribunal-reference#deploy-it-on-cloudflare) | A Cloudflare account. One command sets it up | The same GitHub sign-in, or [your company's SSO](https://variance-authority.dev/docs/tribunal-reference#your-companys-sso) |
-| [Your Next.js app](https://variance-authority.dev/docs/tribunal-reference#mounting-the-review-surface-in-nextjs) | The App Router, with D1 and R2 for storage | People your app has signed in |
+| [Your Next.js app](https://variance-authority.dev/docs/tribunal-reference#mounting-the-review-surface-in-nextjs) | The App Router, and Cloudflare D1 and R2 for storage | People your app has signed in |
 
 One deployment serves one project. GitHub Actions can send runs
 [without a stored secret](https://variance-authority.dev/docs/tribunal-reference#deploy-it-on-cloudflare);

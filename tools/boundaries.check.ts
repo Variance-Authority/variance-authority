@@ -1,7 +1,8 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { packageDocs } from './markdown.js';
 import { MODULES } from './modules.js';
 import {
   ALL,
@@ -33,7 +34,7 @@ import {
  * 2. a third-party runtime requirement has exactly one owner
  * 3. the production graph is acyclic
  * 4. every entrypoint a package advertises resolves to something built
- * 5. every package has a README that states its requirement and its entrypoints
+ * 5. every package has a README that states its requirement, and documents its entrypoints
  *
  * Rule 1 is what rots first and rots invisibly: a package that imports what it
  * does not declare works fine in the workspace, where a hoisted `node_modules`
@@ -346,7 +347,7 @@ describe('every package says what it is', () => {
       const entries = Object.keys(workspace.manifest.exports ?? {}).filter((entry) => entry !== '.');
       if (entries.length === 0) return;
 
-      const text = readFileSync(join(workspace.dir, 'README.md'), 'utf8');
+      const text = packageDocs(relative(ROOT, workspace.dir));
       const undocumented = entries.filter(
         (entry) => !text.includes(`/${entry.replace(/^\.\//, '')}`),
       );
