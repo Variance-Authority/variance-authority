@@ -29,7 +29,8 @@ import { SCHEMA_VERSION } from './schema.js';
 /**
  * The wire contract, not the package version: bumped when what a client may send or
  * expect changes. A mismatch either way works, and is worth a line, never an error.
- * `docs/tribunal-reference.md` says what a client misses on a deployment older than a number.
+ * https://variance-authority.dev/docs/tribunal-reference says what a client misses on a
+ * deployment older than a number.
  */
 export const TRIBUNAL_API = 11;
 

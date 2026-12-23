@@ -1,8 +1,8 @@
 # Tribunal reference
 
 [Tribunal](../packages/tribunal/README.md) is the review service you host
-yourself: a run sends it the screens that changed, and a person approves or
-rejects each one. This page covers deploying it, every setting, the HTTP API,
+yourself: a run sends it the result, and a person approves or rejects each screen
+that changed. This page covers deploying it, every setting, the HTTP API,
 what each page shows and how long records are kept.
 
 ## Run it on your own machine
@@ -756,11 +756,12 @@ variance index
 variance share --publish
 ```
 
-The map goes with a visual run's report or a suite's
-[execution record](execution-record.md), so the build must have one of those to publish. A branch's build does not replace it. The page opens on
-the mainline whose build published last, and names it; a project that publishes several
-opens another with `/map?line=release/2.0`. With nothing published, the page says so and
-how to publish one.
+The map goes with a visual run's report or a suite's [execution
+record](execution-record.md), so the build must have one of those to publish. A
+branch's build does not replace it. The page opens on the mainline whose build
+published last, and names it; a project that publishes several opens another
+with `/map?line=release/2.0`. With nothing published, the page says so and how
+to publish one.
 
 Only data is published, and the deployment's own page draws it, so a build cannot put
 a script on this origin. What the tests entered is not published:

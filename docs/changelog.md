@@ -288,7 +288,7 @@ halves of the same complaint: no single review ever sees the total.
 
 **Further:** [`@variance-authority/cli`](https://variance-authority.dev/reference/packages/cli)
 for the command and its refusals ·
-[`@variance-authority/tribunal`](https://variance-authority.dev/reference/packages/tribunal)
+[Tribunal reference](tribunal-reference.md#the-changelog)
 for the route and the table ·
 [`history.md`](history.md) for what accumulates across runs ·
 [`flows.md`](flows.md) for where baseline updates sit in the adoption ladder.

@@ -2,10 +2,11 @@
 
 # @variance-authority/tribunal
 
-**Tribunal is a review app for visual changes that you host yourself.** A test
-run sends it the screens that changed, and a person on your team approves or
-rejects each one. An approved image becomes the baseline that Tribunal gives the next
-run to compare with.
+**Tribunal is a review app for visual changes that you host yourself.** After a
+test run, a person on your team approves or rejects each screen that changed. The
+approved images are kept as baselines, and with
+[one setting](https://variance-authority.dev/docs/tribunal-reference#run-it-on-your-own-machine)
+the next run compares with them.
 
 <p align="center">
   <img src="https://variance-authority.dev/readme/tribunal.svg" alt="A test run sends a changed screen, a person compares before with after and approves it, and the approved image becomes the baseline for the next run" width="780">
@@ -23,12 +24,13 @@ Try it on your own machine, with Node 22.15 or newer and no account:
 ```bash
 npm install @variance-authority/tribunal
 export VARIANCE_TRIBUNAL_INGEST_TOKEN="$(openssl rand -hex 32)"
+echo "$VARIANCE_TRIBUNAL_INGEST_TOKEN"
 VARIANCE_TRIBUNAL_PROJECT=shop npx variance-authority-tribunal
 ```
 
-`shop` is a name you choose for the project, and the token is a secret your test
-runs use to send results. Open `http://127.0.0.1:7789`. It is empty until a run
-arrives, so next
+`shop` is a name you choose for the project. The token is a secret your test
+runs use to send results: keep the printed value. Open `http://127.0.0.1:7789`.
+It is empty until a run arrives, so leave it running and, in a second terminal,
 [connect your suite](https://variance-authority.dev/docs/tribunal-reference#run-it-on-your-own-machine)
 with the same name and token.
 
@@ -37,8 +39,8 @@ with the same name and token.
 | What you can do | How it helps |
 | --- | --- |
 | [Start from the cause](https://variance-authority.dev/docs/tribunal-reference#what-a-reviewer-sees) | Components that caused a change come first, with their files. Pixels that only moved because of them are counted apart |
-| See it on the screen | Changed regions are outlined on the image. Compare by swipe, overlay, side by side or difference |
-| Ask whether it is new | See how often this screen has changed or flickered, and whether an earlier build rejected the same image |
+| See it on the screen | Changed regions are outlined on the image. Compare with wipe, blend, blink, side by side or difference |
+| Ask whether it is new | See how often this screen flickers, how often the component behind the change has changed before, and whether an earlier build rejected the same image |
 | [Raise a concern](https://variance-authority.dev/docs/tribunal-reference#notes) | Mark a screen that looks suspicious without deciding yet. The concern stays with it until somebody resolves it |
 
 ## Look things up
@@ -46,8 +48,8 @@ with the same name and token.
 | Page | What it shows |
 | --- | --- |
 | [Catalog](https://variance-authority.dev/docs/tribunal-reference#the-catalog) | Every screen in the project with its latest kept picture, changed or not |
-| [Compare](https://variance-authority.dev/docs/tribunal-reference#comparing-two-pictures) | Any two kept pictures of a screen, from different builds, screen widths or themes |
-| [Changelog](https://variance-authority.dev/docs/tribunal-reference#the-changelog) | What was approved, by whom, with one edit across forty screens as one entry |
+| [Compare](https://variance-authority.dev/docs/tribunal-reference#comparing-two-pictures) | Any two kept pictures of a screen, from different builds or screen widths |
+| [Changelog](https://variance-authority.dev/docs/tribunal-reference#the-changelog) | What was approved, by whom, with approvals that look the same grouped as one entry |
 | [Notes](https://variance-authority.dev/docs/tribunal-reference#notes) | Every note and concern, searchable |
 | [Map](https://variance-authority.dev/docs/tribunal-reference#the-map) | Which of your packages depend on which, once CI publishes them |
 
@@ -56,9 +58,9 @@ with the same name and token.
 | Where | What you need | Who can approve |
 | --- | --- | --- |
 | [Your own machine](https://variance-authority.dev/docs/tribunal-reference#run-it-on-your-own-machine) | Node | Whoever is at that machine |
-| [Your own server](https://variance-authority.dev/docs/tribunal-reference#what-the-environment-sets) | Node, and a proxy that serves HTTPS | People who sign in with GitHub and can write to your repository |
-| [Cloudflare](https://variance-authority.dev/docs/tribunal-reference#deploy-it-on-cloudflare) | A Cloudflare account. One command sets it up | The same GitHub sign-in, or [your company's SSO](https://variance-authority.dev/docs/tribunal-reference#your-companys-sso) |
-| [Your Next.js app](https://variance-authority.dev/docs/tribunal-reference#mounting-the-review-surface-in-nextjs) | The App Router, and Cloudflare D1 and R2 for storage | People your app has signed in |
+| [Your own server](https://variance-authority.dev/docs/tribunal-reference#what-the-environment-sets) | Node, a proxy that serves HTTPS, and a GitHub App for sign-in | People who sign in with GitHub and can write to your repository |
+| [Cloudflare](https://variance-authority.dev/docs/tribunal-reference#deploy-it-on-cloudflare) | A Cloudflare account with R2 turned on, and the GitHub CLI. One command walks you through it | The same GitHub sign-in, or [your company's SSO](https://variance-authority.dev/docs/tribunal-reference#your-companys-sso) |
+| [Your Next.js app](https://variance-authority.dev/docs/tribunal-reference#mounting-the-review-surface-in-nextjs) | The App Router, and storage: Cloudflare D1 and R2, or a SQLite file and a directory | People your app has signed in |
 
 One deployment serves one project. GitHub Actions can send runs
 [without a stored secret](https://variance-authority.dev/docs/tribunal-reference#deploy-it-on-cloudflare);
@@ -68,11 +70,11 @@ any other CI uses a token.
 
 | Promise | What it means |
 | --- | --- |
-| [Only a person decides](https://variance-authority.dev/docs/tribunal-reference#review-invariants) | A CI token can send runs but cannot approve one. Each decision keeps a name |
+| [Only a person approves](https://variance-authority.dev/docs/tribunal-reference#review-invariants) | A run's token cannot approve or reject, and each decision keeps a name. The token can still store a baseline directly, so keep it secret |
 | Decisions stay on record | The database refuses to edit or delete them |
-| Approvals do not overwrite each other unseen | If the baseline changed in the same place while you were reading, your approval is refused and you are asked to reload |
+| An approval is checked against the baseline you read | If the same place on the screen was approved differently while you were reading, yours is refused and you are asked to reload |
 | Your images stay with you | They live in your storage, and the service sends no telemetry |
-| [Old builds are cleared](https://variance-authority.dev/docs/tribunal-reference#retention) | After 30 days unless you change it: nightly on Cloudflare, on request elsewhere. Baselines, decisions, concerns and the changelog stay |
+| [Old builds are cleared](https://variance-authority.dev/docs/tribunal-reference#retention) | After 30 days unless you change it: nightly on Cloudflare, on request elsewhere. A build still waiting for a decision stays, and so do baselines, decisions, concerns and the changelog |
 
 The [Tribunal reference](https://variance-authority.dev/docs/tribunal-reference)
 has every setting, route and library entrypoint. A coding agent can start from

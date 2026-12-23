@@ -215,9 +215,7 @@ npm exec -- variance push --config variance.config.json --branch "$GITHUB_REF_NA
 `push` stays separate from `run`, so several shard reports can become one build
 and an upload can retry without rerunning the browser.
 
-The [`@variance-authority/tribunal`
-reference](https://variance-authority.dev/reference/packages/tribunal)
-documents the Worker, Node, and Next.js deployment paths and their authorization
+The [Tribunal reference](tribunal-reference.md) documents the Worker, Node, and Next.js deployment paths and their authorization
 contracts.
 
 ## Level 5 — history: recurrence, and drift across runs
