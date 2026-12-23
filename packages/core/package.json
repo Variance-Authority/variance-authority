@@ -27,6 +27,10 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./append": {
+      "types": "./dist/append.d.ts",
+      "default": "./dist/append.js"
+    },
     "./nearest": {
       "types": "./dist/nearest.d.ts",
       "default": "./dist/nearest.js"

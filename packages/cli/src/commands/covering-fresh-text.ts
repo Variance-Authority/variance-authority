@@ -11,6 +11,7 @@
  * where a run stood, carried in the JSON, and never leads a sentence.
  */
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { ago } from '@variance-authority/sense/record-upkeep';
 import { staleFile, staleLines } from './covering-stale.js';
@@ -59,12 +60,12 @@ export function ranText(answer: Covering, now: number): readonly string[] {
   // A test file whose named cases last ran in different runs is said part by part, in a line of its own.
   const whole = stands.filter((stand) => stand.cases === undefined);
   const parted = new Map<string, RanStand[]>();
-  for (const stand of stands) if (stand.cases !== undefined) parted.set(stand.tests[0]!, [...(parted.get(stand.tests[0]!) ?? []), stand]);
+  for (const stand of stands) if (stand.cases !== undefined) append(parted, stand.tests[0]!, stand);
   const all = new Set(stands.flatMap((stand) => stand.tests)).size;
   const held = whole.filter((stand) => stand.text === 'held' && stand.files === undefined);
   // Test files judged on fewer than every asked file are said by name, with the files they read.
   const read = new Map<string, RanStand[]>();
-  for (const stand of whole) if (stand.text === 'held' && stand.files !== undefined) read.set(stand.files.join('\n'), [...(read.get(stand.files.join('\n')) ?? []), stand]);
+  for (const stand of whole) if (stand.text === 'held' && stand.files !== undefined) append(read, stand.files.join('\n'), stand);
   const uncompared = whole.filter((stand) => stand.text === undefined && stand.unknown === undefined);
   const lines: { readonly at: string; readonly said: string }[] = [];
   const counted = (group: readonly RanStand[]): { count: number; others: boolean } => {

@@ -146,13 +146,17 @@ export function asksOrder(text: string): boolean {
 
 /** Every spelling of the mapped packages and of what the reading publishes, keyed by how a word is compared with it. */
 function dictionaryOf(help: Help, packages: Iterable<string>): { readonly folded: ReadonlyMap<string, Named[]>; readonly exact: ReadonlyMap<string, Named[]> } {
-  const folded = new Map<string, Named[]>();
-  const exact = new Map<string, Named[]>();
-  const add = (into: Map<string, Named[]>, key: string, named: Named): void => {
-    const held = into.get(key) ?? [];
-    if (!held.some((one) => one.kind === named.kind && one.specifier === named.specifier)) held.push(named);
+  // Under each spelling, the first of a kind and specifier.
+  type Spellings = Map<string, Map<string, Named>>;
+  const folded: Spellings = new Map();
+  const exact: Spellings = new Map();
+  const add = (into: Spellings, key: string, named: Named): void => {
+    const held = into.get(key) ?? new Map<string, Named>();
+    const identity = `${named.kind}\0${named.specifier}`;
+    if (!held.has(identity)) held.set(identity, named);
     into.set(key, held);
   };
+  const listed = (from: Spellings): ReadonlyMap<string, Named[]> => new Map([...from].map(([key, held]) => [key, [...held.values()]]));
   const publishing = new Set(help.packages.map((published) => published.name));
   for (const owner of packages) {
     const named: Named = { kind: 'package', specifier: owner, package: owner, published: publishing.has(owner) };
@@ -170,7 +174,7 @@ function dictionaryOf(help: Help, packages: Iterable<string>): { readonly folded
   for (const [published, opening, entry] of everyEntry(help)) {
     add(exact, entry.name, { kind: 'export', specifier: specifierOf(published, opening), file: entry.at, package: published.name, published: true });
   }
-  return { folded, exact };
+  return { folded: listed(folded), exact: listed(exact) };
 }
 
 /**

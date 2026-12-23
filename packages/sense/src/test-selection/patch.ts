@@ -12,6 +12,7 @@
  * something else, and the reading that depends on it is not made.
  */
 
+import { append } from '@variance-authority/core/append';
 import { diffPath } from './diff-lines.js';
 
 export interface Patched {
@@ -84,7 +85,7 @@ export function hunksOf(diff: string): ReadonlyMap<string, readonly Hunk[]> {
       hunk = { at: Number(match[1]), count, lines: [], ...(added ? { added: true as const } : {}) };
       oldLeft = count;
       newLeft = Number(match[3] ?? '1');
-      byFile.set(file, [...(byFile.get(file) ?? []), hunk]);
+      append(byFile, file, hunk);
     }
   }
 

@@ -6,6 +6,7 @@
 
 // compass: variance-authority.reach
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { CommitRuns, StandingEntry } from './commit-runs.js';
 import type { KeptTexts } from './kept-texts.js';
@@ -103,7 +104,7 @@ function placesOf(of: TestsAt<string | undefined>): Places<TestPlace> {
         };
     ids.set(its, ids.size);
     for (const file of files) listed.set(file, its);
-    for (const file of stand.partly ?? []) parts.set(file, [...(parts.get(file) ?? []), its]);
+    for (const file of stand.partly ?? []) append(parts, file, its);
   };
   for (const entry of runs.standing ?? []) place(entry, entry.files);
   for (const landing of runs.landings) place({ ...landing, ...(commit === undefined ? {} : { commit }) }, landing.files);

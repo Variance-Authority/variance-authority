@@ -1,3 +1,4 @@
+import { append } from '@variance-authority/core/append';
 import { hashComponents, type SourceIndex } from '@variance-authority/core/attribute';
 import type { SemanticSnapshot } from '@variance-authority/core/format';
 import {
@@ -276,11 +277,7 @@ export async function recordRun(input: RecordRunInput): Promise<RecordedRun> {
   }
 
   const bySubject = new Map<string, Observation[]>();
-  for (const row of previous.observations) {
-    const held = bySubject.get(row.subject);
-    if (held === undefined) bySubject.set(row.subject, [row]);
-    else held.push(row);
-  }
+  for (const row of previous.observations) append(bySubject, row.subject, row);
 
   const observations: Observation[] = [];
   const instabilities: Instability[] = [];
@@ -430,7 +427,7 @@ class Failures {
   add(error: string, question: 'flakiness' | 'drift' | 'churn', name: string): void {
     const questions = this.byError.get(error) ?? new Map<'flakiness' | 'drift' | 'churn', string[]>();
     this.byError.set(error, questions);
-    questions.set(question, [...(questions.get(question) ?? []), name]);
+    append(questions, question, name);
   }
 
   lines(): readonly string[] {

@@ -10,6 +10,7 @@
  * and calls the same stage. Neither holds a second copy of what a stage does.
  */
 
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { builtNamesOf } from './built-names.js';
 import { chargeAt, chargeLines, chargeLoaded, entering, selector, type Charge } from './charging.js';
@@ -66,7 +67,7 @@ export function runOf(coverage: TestCoverageView, asked: ExecutionNarrowingOptio
     charge: chargeAt(coverage, options.precision, entering(coverage, disowned, select)),
     pick: select,
     whole: (file, reason) => {
-      wholes.set(file, [...(wholes.get(file) ?? []), reason]);
+      append(wholes, file, reason);
     },
     disowned,
     selected,
@@ -231,7 +232,7 @@ export function selectAnswered(run: Run, answered: ImporterAnswer): ReadonlySet<
   for (const [test, reasons] of answered.selected) for (const reason of reasons) run.pick(test, reason);
   const through = new Set<string>();
   for (const [test, files] of answered.wholes) {
-    for (const reason of files.flatMap((file) => run.wholes.get(file) ?? [])) {
+    for (const reason of [...files].flatMap((file) => run.wholes.get(file) ?? [])) {
       run.pick(test, reason);
       through.add(`${reason.file}\0${testPathOf(run.coverage, test)}`);
     }
