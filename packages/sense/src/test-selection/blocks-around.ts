@@ -10,7 +10,7 @@ import { BLOCK_KINDS } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import { regionLines, type LineRange } from './diff-lines.js';
 import { lineRuns, type LineRuns } from './line-runs.js';
-import { regionLayout, type RegionLines } from './region-layout.js';
+import { regionLayout, type RanLines, type RegionLines } from './region-layout.js';
 import { NO_LINE } from './written-lines.js';
 import type { NativeRegionLayoutHeld } from '../native-region-layout.js';
 
@@ -173,10 +173,21 @@ export function blocksAroundAny(coverage: TestCoverageView, first: number, end: 
  */
 export function blocksChargedAt<Block extends RegionLines>(blocks: readonly Block[], line: number): readonly Block[] {
   if (!Number.isInteger(line) || line < 1) return [];
+  const { rows, held } = layoutOfBlocks(blocks).chargeRange(line, line);
+  return held ? [...rows].sort((left, right) => left - right).map((row) => blocks[row]!) : [];
+}
+
+/** Where one test stands on `line` of a module, by its blocks: {@link NativeRegionLayoutHeld.ranOn}. */
+export function blocksRanOn<Block extends RanLines>(blocks: readonly Block[], line: number) {
+  const { entered, unowned, passed, partly } = layoutOfBlocks(blocks).ranOn(line);
+  const at = (row: number | null | undefined): Block | undefined => (row == null ? undefined : blocks[row]);
+  return { entered: at(entered), unowned: at(unowned), passed: at(passed), partly };
+}
+
+function layoutOfBlocks(blocks: readonly RegionLines[]): NativeRegionLayoutHeld {
   let layout = layoutPerBlocks.get(blocks);
   if (layout === undefined) layoutPerBlocks.set(blocks, layout = regionLayout(blocks));
-  const { rows, held } = layout.chargeRange(line, line);
-  return held ? [...rows].sort((left, right) => left - right).map((row) => blocks[row]!) : [];
+  return layout;
 }
 
 /** One layout per list of blocks, so a caller asking line by line lays them once. */

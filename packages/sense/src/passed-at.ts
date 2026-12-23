@@ -6,8 +6,8 @@
 // compass: variance-authority.reach.relations
 
 import type { NativeRanModule, NativeRanRegion } from './native-journeys.js';
-import { blocksChargedAt } from './test-selection/blocks-around.js';
-import type { RegionLines } from './test-selection/region-layout.js';
+import { blocksRanOn } from './test-selection/blocks-around.js';
+import type { RanLines } from './test-selection/region-layout.js';
 
 /**
  * Where a test stands on one line: `undefined` when it ran the line; the
@@ -27,43 +27,25 @@ export type PassedAt =
  * otherwise, in the outermost region holding it that it did not enter.
  */
 export function passedAt(module: NativeRanModule, line: number): PassedAt {
-  const holding = module.regions.filter((region) => region.kind !== 'module' && region.source && region.line <= line && line <= region.end);
-  const span = (region: NativeRanRegion): number => region.end - region.line;
-  // Lines cannot nest two regions of one span: a function holds a branch of its
-  // own on it, its one-line guard; two functions or two branches sit side by side.
-  const holds = (outer: NativeRanRegion) => (inner: NativeRanRegion): boolean =>
-    outer.line <= inner.line && inner.end <= outer.end &&
-    (span(inner) < span(outer) || (outer.kind === 'function' && inner.kind !== 'function' && inner.function === outer.function));
-  const innermost = holding.filter((region) => !holding.some(holds(region)));
-  if (innermost.length === 0) return undefined;
-  const ran = innermost.filter((region) => region.entered);
-  const [beside] = ran;
-  if (beside !== undefined) {
-    if (module.ownersNamed) return undefined;
-    // Without owners a region of a function's own lines is in no function, so
-    // whether it is that function's guard or its neighbour is not known.
-    const unowned = innermost.find((inner) => inner.kind !== 'function' && !inner.entered &&
-      ran.every((outer) => outer.kind === 'function' && outer.line === inner.line && outer.end === inner.end));
-    return unowned === undefined ? undefined : { unowned, beside };
-  }
-  // `covering --line` charges a line that opens a region to the enclosing one
-  // too: safe for choosing tests, wrong here, so it only says the rest ran.
-  const charged = blocksChargedAt(blocksOf(module), line);
-  const region = holding
-    .filter((region) => !region.entered)
-    .reduce((best, region) => (span(region) > span(best) ? region : best));
-  return { region, partly: charged.some(({ region }) => region.entered) };
+  const { entered, unowned, passed, partly } = blocksRanOn(blocksOf(module), line);
+  if (entered === undefined) return passed && { region: passed.region, partly };
+  // Without owners a region of a function's own lines is in no function, so
+  // whether it is that function's guard or its neighbour is not known.
+  return module.ownersNamed || unowned === undefined ? undefined : { unowned: unowned.region, beside: entered.region };
 }
 
-interface RanBlock extends RegionLines {
+interface RanBlock extends RanLines {
   readonly region: NativeRanRegion;
 }
 
-/** The regions of `module` as blocks: one list per module, by which `blocksChargedAt` keeps their layout. */
+/** The regions of `module` as blocks: one list per module, by which its layout is kept. */
 function blocksOf(module: NativeRanModule): readonly RanBlock[] {
   let blocks = blocksPerModule.get(module);
   if (blocks === undefined) {
-    blocks = module.regions.map((region) => ({ region, kind: region.kind, startLine: region.line, endLine: region.end, source: region.source }));
+    blocks = module.regions.map((region) => ({
+      region, kind: region.kind, startLine: region.line, endLine: region.end, source: region.source,
+      function: region.function ?? undefined, entered: region.entered,
+    }));
     blocksPerModule.set(module, blocks);
   }
   return blocks;

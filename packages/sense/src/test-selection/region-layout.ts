@@ -18,6 +18,13 @@ export interface RegionLines {
   readonly source: boolean;
 }
 
+/** A region of a module one test entered, as a question of what ran on a line reads it. */
+export interface RanLines extends RegionLines {
+  /** The function it is written in, when one is recorded. */
+  readonly function: string | undefined;
+  readonly entered: boolean;
+}
+
 /** The regions of one module, by their place in `regions`. */
 export function regionLayout(regions: readonly RegionLines[]): NativeRegionLayoutHeld {
   const Laid = native()?.RegionLayout;
