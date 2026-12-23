@@ -11,6 +11,6 @@
 
 `variance covering --file <path> --format refs` names the lines written since the run, as the other formats do. Before, it left them out.
 
-`variance coverage` and `variance grow` read a region as the same one when an edit only wrote a line against its first or last line. Before, they read it as one region deleted and another written.
+`variance coverage`, `variance grow` and `covering`'s comparison with another record read a region as the same one when an edit only wrote a line against its first or last line. Before, they read it as one region deleted and another written.
 
 `@variance-authority/sense/change` exports `placeRegions`, with its answer's type `PlacedRegions`, and `placedModule`, which put a file's recorded regions at their lines in its text now. A mapped `Placement` holds that text and the hunks that lead to it, as `edit`. `@variance-authority/sense/cases` exports `regionAddresses`, the address a record names each region of a module by. `@variance-authority/sense/grow-area` no longer exports `meetsLeftOut`.
