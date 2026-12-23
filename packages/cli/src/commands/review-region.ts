@@ -230,12 +230,42 @@ export interface RecordedRegions {
   readonly ran?: true;
 }
 
+/** One record's cases for a change, and what places its lines in the tree. */
+export interface PlacedCases {
+  /** The case index as the record numbers it, with each drifted file whole. */
+  readonly cases: ExecutionIndex;
+  /** The tree's text of each changed file. */
+  readonly texts: ReadonlyMap<string, string>;
+  /** Where the recorded lines stand of each file the record ran as another text. */
+  readonly drifted: ReadonlyMap<string, Placement>;
+}
+
+/** The tree's text of each of `files` it holds. */
+export async function treeTexts(root: string, files: Iterable<string>): Promise<ReadonlyMap<string, string>> {
+  const texts = new Map<string, string>();
+  for (const file of files) {
+    const text = await readFile(resolve(root, file), 'utf8').catch(() => undefined);
+    if (text !== undefined) texts.set(file, text);
+  }
+  return texts;
+}
+
+/**
+ * The cases `record` holds for `now`, the tree's changed lines. Which text each
+ * file ran over is settled before the cases are read, so they are read once: a
+ * file that ran as another text is asked for whole, since `now` does not number it.
+ */
+export async function placedCases(record: string, now: ReadonlyMap<string, readonly LineRange[]>, root: string): Promise<PlacedCases> {
+  const texts = await treeTexts(root, now.keys());
+  const drifted = new Map(texts.size === 0 ? [] : [...placeInTexts(record, root, texts)].filter(([, { frame }]) => frame !== 'recorded'));
+  const { index: cases } = await readExecutionFor(record, new Map([...now].map(([file, ranges]) => [file, drifted.has(file) ? [] : ranges])));
+  return { cases, texts, drifted };
+}
+
 /** One record's answer for a change. */
 export interface RecordAnswer {
-  /** The case index as the record numbers it, with a file whose lines are not the tree's whole. */
-  readonly cases: ExecutionIndex;
   readonly regions: ReadonlyMap<string, RecordedRegions>;
-  /** The files holding a recorded region with no place in the tree, all of them or an edited function, each with why. */
+  /** The files holding a recorded region with no place in the tree, each with why. */
   readonly unplaced: ReadonlyMap<string, string>;
 }
 
@@ -243,8 +273,8 @@ export interface RecordAnswer {
  * Each changed file's regions as one record names them, at the tree's lines.
  * `now` is the tree's changed lines in the record's names, `record` the
  * coverage record whose tests the distances are measured for, and `read` its
- * case index for `now`, as the record numbers it. `based` is each file's text
- * at the base, so a function that was already gone there is not laid to the change.
+ * {@link placedCases}. `based` is each file's text at the base, so a function
+ * already gone there is not laid to the change.
  *
  * The record can be older than the change, and then its lines are not the
  * tree's: a line written above a function would read as written in whichever
@@ -253,58 +283,50 @@ export interface RecordAnswer {
  */
 export async function recordedRegions(
   record: string,
-  read: ExecutionIndex,
+  read: PlacedCases,
   now: ReadonlyMap<string, readonly LineRange[]>,
   relations: Relations,
   root: string,
   removed: Removed,
   based?: ReadonlyMap<string, string>,
 ): Promise<RecordAnswer> {
-  const texts = new Map<string, string>();
-  for (const file of now.keys()) {
-    const text = await readFile(resolve(root, file), 'utf8').catch(() => undefined);
-    if (text !== undefined) texts.set(file, text);
-  }
+  const { cases, texts } = read;
   const at = await recordedCommit(record);
-  const known = new Set(read.modules.map((module) => module.file));
+  const known = new Set(cases.modules.map((module) => module.file));
   const recorded = leftOutFunctions(root, [...now.keys()].filter((file) => known.has(file)), { snapshot: record, ...(at === undefined ? {} : { cut: at }) });
-  const { cases, index, leftOut, unplaced, parted } = await placedIn(texts, record, read, now, recorded, root, based);
+  const { index, leftOut, unplaced, parted } = placedIn(record, read, now, recorded, root, based);
   const covered = coveringChange(index, now, { relations, leftOut });
   const near = await nearTests(record, covered.filter((file) => file.recorded).map((file) => file.file), relations);
   const regions = new Map(covered.map((change): [string, RecordedRegions] => [change.file, {
     recorded: change.recorded,
     regions: regionsOf(change.regions, near.get(change.file), now.get(change.file) ?? [], texts.get(change.file)?.split(/\r?\n/), change.file, removed, coveringTestsInFile(index, change.file), parted.get(change.file)),
   }]));
-  return { cases, regions, unplaced };
+  return { regions, unplaced };
 }
 
 /**
- * `read` with the regions of each file whose recorded lines are not the tree's
- * put where they stand in `texts`, less those no lines there are known for,
- * and what comments left out of them, `recorded`, where it stands there.
- * Such a file is asked for whole, spelled as no line, since `now` does not number it.
+ * The cases with the regions of each `drifted` file put where they stand in the
+ * tree, less those no lines there are known for, and what comments left out of
+ * them, `recorded`, where it stands there.
  */
-async function placedIn(texts: ReadonlyMap<string, string>, record: string, read: ExecutionIndex, now: ReadonlyMap<string, readonly LineRange[]>, recorded: LeftOut, root: string, based?: ReadonlyMap<string, string>) {
-  const held = new Map(read.modules.flatMap(({ file }) => now.has(file) && texts.has(file) ? [[file, texts.get(file)!] as const] : []));
-  const drifted = new Map(held.size === 0 ? [] : [...placeInTexts(record, root, held)]
-    .filter(([, { frame }]) => frame !== 'recorded'));
+function placedIn(record: string, { cases, drifted }: PlacedCases, now: ReadonlyMap<string, readonly LineRange[]>, recorded: LeftOut, root: string, based?: ReadonlyMap<string, string>) {
   const unplaced = new Map<string, string>();
   const parted = new Map<string, readonly Parted[]>();
-  if (drifted.size === 0) return { cases: read, index: read, leftOut: recorded, unplaced, parted };
+  if (drifted.size === 0) return { index: cases, leftOut: recorded, unplaced, parted };
   const leftOut = new Map(recorded);
 
+  const known = new Set(cases.modules.map(({ file }) => file));
   for (const [file, { frame, at }] of drifted) {
-    if (frame !== 'mapped') {
+    if (frame !== 'mapped' && known.has(file)) {
       const made = at === undefined ? '' : ` (the record was made at \`${at.slice(0, 12)}\`: fetch that commit if this clone lacks it)`;
       unplaced.set(file, `the text the record's lines are numbered in could not be found${made}, so none of the regions recorded there is named`);
     }
   }
-  const { index: cases } = await readExecutionFor(record, new Map([...now].map(([file, ranges]) => [file, drifted.has(file) ? [] : ranges])));
   const placings = new Map(cases.modules.flatMap((module) => {
     const placement = drifted.get(module.file);
     return placement === undefined ? [] : [[module, placeRegions(module, placement)] as const];
   }));
-  const gone = goneSince(placings, record, root, based);
+  const gone = goneSince(placings, drifted, record, root, based);
   const modules = cases.modules.map((module) => {
     const placement = drifted.get(module.file);
     if (placement === undefined) return module;
@@ -331,7 +353,7 @@ async function placedIn(texts: ReadonlyMap<string, string>, record: string, read
     if (notes.length > 0 && !unplaced.has(module.file)) unplaced.set(module.file, notes.join('; '));
     return placedModule(module, placed);
   });
-  return { cases, index: { ...cases, modules }, leftOut, unplaced, parted };
+  return { index: { ...cases, modules }, leftOut, unplaced, parted };
 }
 
 type LeftOut = ReturnType<typeof leftOutFunctions>;
@@ -413,14 +435,18 @@ function leftOutNote(names: readonly string[], unnamed: boolean): string | undef
 /**
  * The recorded functions of each module the tree has no place for in `placed`,
  * less those the text the change started from, in `based`, had none for either:
- * what the base had lost is not the change's.
+ * what the base had lost is not the change's. A base that is the text the
+ * record ran over, in `drifted`, had lost nothing, and is not placed.
  */
-function goneSince(placed: ReadonlyMap<ExecutionModule, ReturnType<typeof placeRegions>>, record: string, root: string, based: ReadonlyMap<string, string> = new Map()) {
+function goneSince(placed: ReadonlyMap<ExecutionModule, ReturnType<typeof placeRegions>>, drifted: ReadonlyMap<string, Placement>, record: string, root: string, based: ReadonlyMap<string, string> = new Map()) {
   const lost = new Map([...placed].flatMap(([module, now]) => {
     const blocks = module.blocks.filter((block) => block.kind === 'function' && block.source && !now.has(block));
     return blocks.length === 0 ? [] : [[module, blocks] as const];
   }));
-  const texts = new Map([...lost.keys()].flatMap(({ file }) => based.has(file) ? [[file, based.get(file)!] as const] : []));
+  const texts = new Map([...lost.keys()].flatMap(({ file }) => {
+    const text = based.get(file);
+    return text === undefined || text === drifted.get(file)?.recorded ? [] : [[file, text] as const];
+  }));
   const before = texts.size === 0 ? undefined : placeInTexts(record, root, texts);
   return new Map([...lost].map(([module, blocks]) => {
     const placement = before?.get(module.file);

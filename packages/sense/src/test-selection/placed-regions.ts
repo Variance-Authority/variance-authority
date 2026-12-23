@@ -31,16 +31,13 @@ export function placeRegions(
   }));
   const { edit } = placement;
   if (edit === undefined || ![...placed.values()].some(({ moved }) => moved)) return placed;
+  // A text the cut does not read pairs nothing, so no edited region's own lines are known.
   const cut = sourceCut(edit.held, module.file, 'presence')?.rows;
-  if (cut === undefined) {
-    return withinPlaced(module, new Map([...placed].map(([block, now]) => [block, now.moved && block.source && block.kind !== 'module' ? { moved: true } : now])));
-  }
-
-  const { pairs, unplaced } = matchedThrough(module, moduleOf(module.file, cut), edit.hunks);
-  const own = new Map(pairs);
-  const unsure = new Set(unplaced.flatMap(({ rows }) => rows));
+  const paired = cut === undefined ? undefined : matchedThrough(module, moduleOf(module.file, cut), edit.hunks);
+  const own = new Map(paired?.pairs);
+  const unsure = new Set(paired === undefined ? module.blocks : paired.unplaced.flatMap(({ rows }) => rows));
   for (const [block, { moved }] of placed) {
-    if (!moved || !block.source) continue;
+    if (!moved || !block.source || (paired === undefined && block.kind === 'module')) continue;
     const now = own.get(block);
     if (now !== undefined) placed.set(block, { lines: { startLine: now.startLine, endLine: now.endLine }, moved });
     else if (unsure.has(block)) placed.set(block, { moved });

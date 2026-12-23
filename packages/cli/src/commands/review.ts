@@ -30,7 +30,7 @@ import { OperatorError } from '../exit.js';
 import { ownRecord, recordedSuite } from './suite-record.js';
 import type { ParsedReview } from '../review-args.js';
 import { motionAgainst, motionOfRuns, runsWrote, type CoveringMotion } from './covering-motion.js';
-import { readExecutionFor, recordedExecutionFile } from './execution-input.js';
+import { recordedExecutionFile } from './execution-input.js';
 import { heldAsPrecondition, type HeldAsPrecondition } from './held-as-precondition.js';
 import { askedOnce, installDiff, type DiffPoint, type InstallDiff } from './installed.js';
 import { mainlineBase, mainlineMissed, type MainlineRecord } from './mainline-base.js';
@@ -39,7 +39,7 @@ import { reviewedCommit } from './review-head.js';
 import { baseCases, casesMoved, namesByFile } from './review-base-cases.js';
 import { everySuiteRegions } from './review-suites.js';
 import { rowBlobs } from './record-rows-text.js';
-import { ranAsTree, recordedRegions, removedText, writtenLines } from './review-region.js';
+import { placedCases, ranAsTree, recordedRegions, removedText, writtenLines } from './review-region.js';
 import { packagesReachedIn, type PackageReach } from './review-install.js';
 import { changedPackagesOf } from './review-changed-packages.js';
 import { diffPoint, diffSince } from './since.js';
@@ -325,8 +325,9 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const from = await recordedExecutionFile(root, request.suite, recorded.file);
   const now = inTreeLines(changed.keys(), writtenLines(forward), root, readings);
   const removed = removedText(forward, based);
-  const { cases: changedCases, regions: suiteRegions, unplaced: notPlaced } =
-    await recordedRegions(from, (await readExecutionFor(from, now)).index, now, relations, root, removed, based);
+  const read = await placedCases(from, now, root);
+  const changedCases = read.cases;
+  const { regions: suiteRegions, unplaced: notPlaced } = await recordedRegions(from, read, now, relations, root, removed, based);
   const covered = request.coverage === true
     ? await everySuiteRegions(root, { ...(recorded.declared === undefined ? {} : { suite: recorded.declared.name }), record: from, index: changedCases }, suiteRegions, now, relations, removed, names)
     : suiteRegions;

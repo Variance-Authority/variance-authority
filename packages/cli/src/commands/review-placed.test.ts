@@ -2,9 +2,8 @@ import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterEach, describe, expect, it } from 'vitest';
-import { readExecutionFor } from './execution-input.js';
 import { AFTER, AFTER_LINES, changed } from './review-fixture.js';
-import { recordedRegions, removedText } from './review-region.js';
+import { placedCases, recordedRegions, removedText, type RecordAnswer } from './review-region.js';
 import { sourceGraphFor } from './source-graph.js';
 
 /** What the run ran over: the comment on line 4 leaves `round`, below it, out of the recording. */
@@ -21,12 +20,12 @@ describe('the regions of a record made before two lines were written at the top 
     const { relations } = await sourceGraphFor(root, ['.']);
     const ask = async (file: string, start: number, end = start) => {
       const now = new Map([[file, [{ start, end }]]]);
-      const { index } = await readExecutionFor(record, now);
-      return recordedRegions(record, index, now, relations, root, removedText(''));
+      const read = await placedCases(record, now, root);
+      return { cases: read.cases, ...(await recordedRegions(record, read, now, relations, root, removedText(''))) };
     };
     return { root, ask };
   };
-  const named = ({ regions }: Awaited<ReturnType<typeof recordedRegions>>) =>
+  const named = ({ regions }: Pick<RecordAnswer, 'regions'>) =>
     regions.get('src/total.ts')?.regions.map(({ name, startLine, endLine }) => [name, startLine, endLine]);
 
   it('names the function a written line stands in now, and none for the lines above it', async () => {
@@ -86,8 +85,8 @@ describe('a function written directly under one a comment leaves out, both edite
     const record = testCoverageFile(root, { suite: 'unit' });
     const { relations } = await sourceGraphFor(root, ['.']);
     const now = new Map([['src/total.ts', [{ start: 3, end: 4 }]]]);
-    const { index } = await readExecutionFor(record, now);
-    const { regions } = await recordedRegions(record, index, now, relations, root, removedText(''));
+    const read = await placedCases(record, now, root);
+    const { regions } = await recordedRegions(record, read, now, relations, root, removedText(''));
     expect(regions.get('src/total.ts')?.regions.filter(({ name }) => name === 'round').map(({ startLine, endLine, reach }) => [startLine, endLine, reach]))
       .toEqual([[4, 4, 'unwalked']]);
   });
@@ -97,8 +96,8 @@ describe('a function written directly under one a comment leaves out, both edite
     const record = testCoverageFile(root, { suite: 'unit' });
     const { relations } = await sourceGraphFor(root, ['.']);
     const now = new Map([['src/total.ts', [{ start: 3, end: 4 }]]]);
-    const { index } = await readExecutionFor(record, now);
-    const { unplaced } = await recordedRegions(record, index, now, relations, root, removedText(''));
+    const read = await placedCases(record, now, root);
+    const { unplaced } = await recordedRegions(record, read, now, relations, root, removedText(''));
     expect(unplaced.get('src/total.ts')).toContain('a comment left code the record has no name for out of the recording and an edit reached it, so what ran there is not known');
   });
 });

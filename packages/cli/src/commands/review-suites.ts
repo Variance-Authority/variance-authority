@@ -6,7 +6,7 @@ import type { Relations } from '@variance-authority/core/relate';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { readExecutionFor, recordedExecutionFile } from './execution-input.js';
-import { ranAsTree, recordedRegions, type RecordedRegions, type Removed } from './review-region.js';
+import { ranAsTree, recordedRegions, treeTexts, type RecordedRegions, type Removed } from './review-region.js';
 import type { Reach, ReviewRegion } from './review.js';
 import type { IndexNames } from './source-graph.js';
 
@@ -112,7 +112,7 @@ export async function everySuiteRegions(
     const ran = ranAsTree(record, files, index, names);
     if (ran.size === 0) return undefined;
     const lines = new Map([...now].filter(([file]) => ran.has(file)));
-    const { regions } = await recordedRegions(record, index, lines, relations, root, removed);
+    const { regions } = await recordedRegions(record, { cases: index, texts: await treeTexts(root, ran), drifted: new Map() }, lines, relations, root, removed);
     return { ran, regions };
   });
   const others = readings.flatMap((reading) => reading === undefined || 'missed' in reading ? [] : [reading]);
