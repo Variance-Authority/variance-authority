@@ -22,7 +22,7 @@ export {
   type SourceTestRange,
 } from '../test-selection/reverse.js';
 export {
-  blocksOfTarget, functionsUnder, innermostAt, lineGrain, marksLoadTime, regionsUnder, type SourceTestTarget,
+  blocksOfTarget, functionsUnder, lineGrain, marksLoadTime, regionsUnder, type SourceTestTarget,
 } from '../test-selection/source-target.js';
 export { anyStopped } from '../test-selection/stopped.js';
 export { unenteredSaid, whyUnentered, type Unentered, type UnenteredSaid } from '../test-selection/unentered.js';

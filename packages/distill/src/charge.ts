@@ -1,7 +1,6 @@
 // compass: variance-authority/runtime/attention
-import { innermostAt } from '@variance-authority/sense/execution';
 import type { FileReferences } from '@variance-authority/sense/narrowing';
-import type { NativeDistillRegion } from '@variance-authority/sense/distill';
+import type { NativeDistillPlaces, NativeDistillRegion } from '@variance-authority/sense/distill';
 import type { ImportReach } from './own.js';
 
 /**
@@ -46,11 +45,12 @@ export interface ChargeInput {
   readonly references: (file: string) => FileReferences | undefined;
   /** How many test files load a file: its coverage row's loaders. */
   readonly loading: (file: string) => number;
-  /** The regions the record keeps for a file, read against the test file's cases. */
-  readonly regions: (file: string) => readonly NativeDistillRegion[];
+  /** The regions the record keeps for a file that `lines` of it are placed in, read against the test file's cases. */
+  readonly places: (file: string, lines: readonly number[]) => NativeDistillPlaces;
 }
 
 type Block = NativeDistillRegion;
+type Reference = FileReferences['references'][number];
 
 /**
  * The charge of each import `importer` → `imported`, read once per import
@@ -61,29 +61,54 @@ type Block = NativeDistillRegion;
 export function chargesOf(input: ChargeInput): (importer: string, imported: string) => ImportCharge | undefined {
   const read = new Map<string, FileReferences | undefined>();
   const charged = new Map<string, ImportCharge | undefined>();
+  const used = new Map<string, ReturnType<typeof usesOf>>();
 
   const referencesOf = (file: string) => {
     if (!read.has(file)) read.set(file, input.references(file));
     return read.get(file);
   };
 
+  /** What an importer says of the files it imports, by file, and the regions its references are placed in: read once, however many of its imports are charged. */
+  const usesOf = (importer: string, { references, passed, effects, imported }: FileReferences) => {
+    const to = new Map<string, Reference[]>();
+    for (const reference of references) {
+      const held = to.get(reference.file);
+      if (held === undefined) to.set(reference.file, [reference]);
+      else held.push(reference);
+    }
+    const lines = [...new Set(references.map(({ line }) => line))];
+    const { regions, on } = lines.length === 0 ? { regions: [], on: [] } : input.places(importer, lines);
+    return {
+      to,
+      at: new Map(lines.map((line, at) => [line, on[at]!.map((place) => regions[place]!)])),
+      passed: new Set(passed),
+      effects: new Set(effects),
+      imported: new Set(imported),
+    };
+  };
+
   const charge = (importer: string, imported: string): ImportCharge | undefined => {
     const found = referencesOf(importer);
     if (found === undefined) return undefined;
-    const references = found.references.filter(({ file }) => file === imported);
+    if (!used.has(importer)) used.set(importer, usesOf(importer, found));
+    const uses = used.get(importer)!;
+    const references = uses.to.get(imported) ?? [];
     if (references.length === 0) {
-      if (found.passed.includes(imported)) return { kind: 'handed' };
-      if (found.effects.includes(imported)) return { kind: 'effect' };
+      if (uses.passed.has(imported)) return { kind: 'handed' };
+      if (uses.effects.has(imported)) return { kind: 'effect' };
       if (found.untraced) return { kind: 'unmeasured' };
-      return found.imported.includes(imported) ? { kind: 'never' } : undefined;
+      return uses.imported.has(imported) ? { kind: 'never' } : undefined;
     }
     const load = references.find((reference) => reference.load);
 
-    const blocks = input.regions(importer);
-    const regions = new Map<Block, (typeof references)[number]>();
+    const regions = new Map<Block, Reference>();
     let unmeasured: number | undefined;
+    const placed = new Set<number>();
     for (const reference of references) {
-      const at = innermostAt(blocks, reference.line).filter((block) => block.kind !== 'module');
+      // A line's first use stands for it: a bundled module holds thousands on one.
+      if (placed.has(reference.line)) continue;
+      placed.add(reference.line);
+      const at = uses.at.get(reference.line)!;
       if (at.length === 0) unmeasured ??= reference.line;
       for (const block of at) if (!regions.has(block)) regions.set(block, reference);
     }
@@ -93,7 +118,7 @@ export function chargesOf(input: ChargeInput): (importer: string, imported: stri
     // The case index names no case for a run at load, so any test file's reads as this one's: a load is never mocked.
     const atLoad = [...regions].find(([block]) => block.loaded);
     if (atLoad !== undefined) return { kind: 'load', line: atLoad[1].line, name: atLoad[1].name };
-    if (found.passed.includes(imported)) return { kind: 'handed' };
+    if (uses.passed.has(imported)) return { kind: 'handed' };
     if (ran.length > 0) return { kind: 'ran', functions: ran.map(named) };
     if (unmeasured !== undefined) return { kind: 'unmeasured', line: unmeasured };
     const union = new Set<number>();

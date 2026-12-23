@@ -1,6 +1,7 @@
-//! What one case ran of a module, by line, for `ask grep --test`, and the two
-//! rules it shares with `innermost_at`: which regions hold a line, and which of
-//! those are innermost.
+//! What one case ran of a module, by line, for `ask grep --test`; the smallest
+//! regions around each of a few lines, for `distill`; and the two rules both
+//! share with `innermost_at`: which regions hold a line, and which of those are
+//! innermost.
 
 use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashSet};
@@ -56,6 +57,79 @@ impl RanLayout {
     }
 }
 
+/// Per line of `lines`, the rows of the smallest regions holding it, in row
+/// order: every one of a span several share, so a function and its own one-line
+/// guard are both. The lines are walked in order beside the regions, so each
+/// costs the regions it is placed in and not the ones around those.
+pub(crate) fn smallest_on(regions: &[LaidRegion], lines: &[u32]) -> Vec<Vec<usize>> {
+    let mut starting: Vec<(u32, u32, usize)> =
+        regions.iter().enumerate().filter_map(|(row, region)| region.lines().map(|(start, end)| (start, end, row))).collect();
+    starting.sort_unstable();
+    let spans: Vec<&[(u32, u32, usize)]> = starting.chunk_by(|left, right| (left.0, left.1) == (right.0, right.1)).collect();
+    let mut asked: Vec<usize> = (0..lines.len()).collect();
+    asked.sort_unstable_by_key(|at| lines[*at]);
+
+    let mut on = vec![Vec::new(); lines.len()];
+    let (mut open, mut opened) = (OpenLines::default(), 0);
+    for at in asked {
+        while let Some((start, end, _)) = spans.get(opened).map(|span| span[0]).filter(|(start, ..)| *start <= lines[at]) {
+            if end >= lines[at] {
+                open.enter(start, end, opened);
+            }
+            opened += 1;
+        }
+        while open.close_before(lines[at]).is_some() {}
+        on[at] = open.innermost().into_iter().flat_map(|span| spans[span]).map(|(.., row)| *row).collect();
+        on[at].sort_unstable();
+    }
+    on
+}
+
+/// The first and last lines, no two alike, that hold the line a walk has come to.
+#[derive(Default)]
+struct OpenLines {
+    /// By first line from the last, then last line: which span.
+    inwards: BTreeSet<(Reverse<u32>, u32, usize)>,
+    /// By last line, with the first: which span.
+    ending: BTreeSet<(u32, u32, usize)>,
+}
+
+impl OpenLines {
+    fn enter(&mut self, start: u32, end: u32, span: usize) {
+        self.inwards.insert((Reverse(start), end, span));
+        self.ending.insert((end, start, span));
+    }
+
+    /// Closes one span that ends before `line`, and says which.
+    fn close_before(&mut self, line: u32) -> Option<usize> {
+        let (end, start, span) = self.ending.first().copied().filter(|(end, ..)| *end < line)?;
+        self.ending.pop_first();
+        self.inwards.remove(&(Reverse(start), end, span));
+        Some(span)
+    }
+
+    /// The spans that hold no other. They are the shortest from each first line,
+    /// and none starts before the one that ends first: every span from there
+    /// outwards holds it. Syntax nests, so that is one span, or the few that
+    /// meet on a line.
+    fn innermost(&self) -> Vec<usize> {
+        let Some((first_end, ..)) = self.ending.first() else { return Vec::new() };
+        let (mut spans, mut nearest) = (Vec::new(), None);
+        let mut from = (Reverse(u32::MAX), 0, 0);
+        while let Some((start, end, span)) = self.inwards.range(from..).next() {
+            if nearest.is_none_or(|nearest| nearest > end) {
+                spans.push(*span);
+                nearest = Some(end);
+            }
+            if end == first_end || start.0 == 0 {
+                break;
+            }
+            from = (Reverse(start.0 - 1), 0, 0);
+        }
+        spans
+    }
+}
+
 /// The regions of one first and last line, which open and close together, as a
 /// case left them. Read once, so a line costs no more where many share a span.
 struct Span {
@@ -95,10 +169,8 @@ impl Span {
 #[derive(Default)]
 struct OpenSpans {
     spans: Vec<Span>,
-    /// By first line from the last, then last line: which of `spans`.
-    inwards: BTreeSet<(Reverse<u32>, u32, usize)>,
-    /// By last line: which of `spans`.
-    ending: BTreeSet<(u32, usize)>,
+    /// Which of `spans`, by their lines.
+    lines: OpenLines,
     /// The row not entered of each that has one, widest first.
     passed: BTreeSet<(Reverse<u32>, usize)>,
 }
@@ -112,40 +184,23 @@ impl OpenSpans {
         for alike in rows.chunk_by(|left, right| left.0 == right.0) {
             let (end, start, _) = alike[0];
             let span = Span::of(start, end, &alike.iter().map(|(.., row)| *row).collect::<Vec<_>>(), regions);
-            self.inwards.insert((Reverse(start), end, self.spans.len()));
-            self.ending.insert((end, self.spans.len()));
+            self.lines.enter(start, end, self.spans.len());
             self.passed.extend(span.widest());
             self.spans.push(span);
         }
     }
 
     fn close_before(&mut self, line: u32) {
-        while let Some((end, at)) = self.ending.first().copied().filter(|(end, _)| *end < line) {
-            self.ending.pop_first();
-            self.inwards.remove(&(Reverse(self.spans[at].start), end, at));
+        while let Some(at) = self.lines.close_before(line) {
             if let Some(widest) = self.spans[at].widest() {
                 self.passed.remove(&widest);
             }
         }
     }
 
-    /// What the innermost regions say. They are in the shortest spans from each
-    /// first line, and in none that starts before the one that ends first: every
-    /// span from there outwards holds it. Syntax nests, so that is one span, or
-    /// the few that meet on a line.
+    /// What the innermost regions say.
     fn innermost(&self) -> Ran {
-        let Some((first_end, _)) = self.ending.first() else { return Ran::default() };
-        let mut spans = Vec::new();
-        let mut from = (Reverse(u32::MAX), 0, 0);
-        while let Some((start, end, at)) = self.inwards.range(from..).next() {
-            spans.push(&self.spans[*at]);
-            if end == first_end || start.0 == 0 {
-                break;
-            }
-            from = (Reverse(start.0 - 1), 0, 0);
-        }
-        let inner = innermost(&spans.iter().map(|span| Holder { start: span.start, end: span.end, is_function: false, function: () }).collect::<Vec<_>>());
-        let ran: Vec<&Span> = spans.into_iter().zip(inner).filter_map(|(span, inner)| (inner && span.entered.is_some()).then_some(span)).collect();
+        let ran: Vec<&Span> = self.lines.innermost().into_iter().map(|at| &self.spans[at]).filter(|span| span.entered.is_some()).collect();
         let unowned = match ran[..] {
             [only] if !only.beyond_functions => only.unowned,
             _ => None,

@@ -180,10 +180,6 @@
     "count": 1
   },
   {
-    "at": "packages/sense/native/src/distill_gather.rs DistillRecords.regions",
-    "count": 1
-  },
-  {
     "at": "packages/sense/native/src/distill_gather.rs DistillRecords.scope",
     "count": 1
   },

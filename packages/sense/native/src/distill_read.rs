@@ -14,7 +14,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::coverage_rows::{CoverageRows, FUNCTION, MODULE, NO_LINE};
-use crate::distill_cases::{CaseIndex, Cases, DistillRegion};
+use crate::distill_cases::{CaseIndex, Cases, DistillPlaces};
 
 /// Every path a distillation names, once.
 #[derive(Default)]
@@ -219,8 +219,8 @@ impl Record {
         self.index.entered(paths, module, test)
     }
 
-    /// The regions the case index keeps for `importer`, read against the cases of `file`.
-    pub fn regions(&self, importer: &str, file: u32) -> Result<Vec<DistillRegion>, String> {
-        self.index.regions(importer, file)
+    /// The regions of `importer` that `lines` are placed in, read against the cases of `file`.
+    pub fn places(&self, importer: &str, file: u32, lines: &[u32]) -> Result<DistillPlaces, String> {
+        self.index.places(importer, file, lines)
     }
 }
