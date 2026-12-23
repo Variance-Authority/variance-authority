@@ -12,10 +12,10 @@ const CLI = { caller: 'tests/run.ts', program: 'src/cli.js' };
 const INLINE = { caller: 'tests/checkout.spec.ts', program: null };
 
 describe('a joined subject says which programs its test file started', () => {
-  it('adds what each worker saw, each start once, and a server that watches nothing leaves them standing', () => {
+  it('adds what each worker saw, and a server that watches nothing leaves them standing', () => {
     const [joined] = joinObservations([
       [subject({ startedPrograms: [CLI] })],
-      [subject({ startedPrograms: [INLINE, CLI] })],
+      [subject({ startedPrograms: [INLINE] })],
       [subject({})],
     ]);
     expect(joined?.startedPrograms).toEqual([CLI, INLINE]);

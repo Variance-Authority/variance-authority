@@ -1,10 +1,10 @@
 // compass: variance-authority.acquisition.suite-observation
-import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { isAbsolute, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { parseStackFrames } from '@variance-authority/core/format';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { sep } from 'node:path';
+import { physical } from '../physical.js';
+import { repositoryFrame } from './attempts-record.js';
 import type { CoverageTest } from './coverage.js';
-import { projectPath } from './instrumented-modules.js';
+import { insideRoot, projectPath } from './instrumented-modules.js';
 import type { StartedProgram, StartedPrograms } from './started-programs.js';
 import startedWatch from './started-watch.cjs';
 
@@ -39,44 +39,19 @@ export function startedByPath(runDirectory: string, root: string, pages: readonl
  * the stack holds none.
  */
 function startNames(root: string): (start: SeenStart, testFile: string) => StartedProgram {
-  const from = realPath(root);
-  return ({ stack, program }, testFile) => {
-    const caller = parseStackFrames(stack)
-      .flatMap(({ url }) => inside(from, realPath(fileOf(url))) ?? [])
-      .find((file) => !file.split('/').includes('node_modules'));
-    return {
-      caller: caller ?? inside(from, realPath(testFile)) ?? testFile,
-      program: program === null ? null : programName(from, program),
-    };
-  };
+  const from = physical(root);
+  const named = (file: string): string | undefined => insideRoot(from, file) ? projectPath(from, file) : undefined;
+  return ({ stack, program }, testFile) => ({
+    caller: repositoryFrame(stack, from)?.file ?? named(physical(testFile)) ?? testFile,
+    program: program === null ? null : installedName(program) ?? named(physical(program)) ?? null,
+  });
 }
 
-/** The file a frame names: a runner may leave `async` before it and a query after it. */
-function fileOf(url: string): string {
-  const file = url.replace(/^async /, '').replace(/\?.*$/s, '');
-  return file.startsWith('file:') ? fileURLToPath(file) : file;
-}
-
-function programName(root: string, file: string): string | null {
-  const spelled = file.split(sep).join('/');
+/** An installed program by its path from the innermost `node_modules`, wherever that is on this machine. */
+function installedName(program: string): string | undefined {
+  const spelled = program.split(sep).join('/');
   const installed = spelled.lastIndexOf('/node_modules/');
-  return installed === -1 ? inside(root, file) ?? null : spelled.slice(installed + 1);
-}
-
-function inside(root: string, file: string): string | undefined {
-  if (!isAbsolute(file)) return undefined;
-  const named = relative(root, file);
-  return named === '' || named === '..' || named.startsWith(`..${sep}`) || isAbsolute(named)
-    ? undefined
-    : named.split(sep).join('/');
-}
-
-function realPath(file: string): string {
-  try {
-    return realpathSync(file);
-  } catch {
-    return file;
-  }
+  return installed === -1 ? undefined : spelled.slice(installed + 1);
 }
 
 /** Each test with what it started, or with one answer for all; one nobody watched stays without. */

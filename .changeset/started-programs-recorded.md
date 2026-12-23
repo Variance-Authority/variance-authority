@@ -1,6 +1,7 @@
 ---
 '@variance-authority/sense': minor
 '@variance-authority/playwright-test': minor
+'@variance-authority/core': patch
 ---
 
 The coverage record names the Node programs each test file started
@@ -12,3 +13,6 @@ keep, per test file, each Node program started and the module that started it, i
 Cargo file says it cannot be watched, and a record of format 14 opens with every
 file unwatched. A command that may run Node without saying which program, such as a
 shell line, is kept with no program named. No selection reads the columns yet.
+
+The frame a failed attempt names is now found in a checkout reached through a link, and
+at a module's top level after an `await`, and leaves out the query a runner loaded the file by.

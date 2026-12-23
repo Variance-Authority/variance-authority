@@ -11,8 +11,8 @@
  *
  * Not seen: a start before the watch (a global setup's, a configuration's), one
  * from another worker thread, and Node started by a program of another kind.
- * One file, because the fold loads it from source under Vitest, where one
- * CommonJS source cannot require another.
+ * One file, because this repository's Vitest runs it from source, where Node
+ * answers its `require` and finds no `./x.cjs` beside an `x.cts`.
  */
 
 import childProcess = require('node:child_process');
