@@ -5596,6 +5596,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@variance-authority/package@workspace:packages/package"
   dependencies:
+    "@variance-authority/core": "workspace:^"
     "@variance-authority/sense": "workspace:^"
     oxc-parser: "npm:^0.157.0"
     oxc-resolver: "npm:^11.24.2"

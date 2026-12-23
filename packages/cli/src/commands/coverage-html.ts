@@ -10,6 +10,7 @@
  * opened from a browser with nothing beside it.
  */
 
+import { append } from '@variance-authority/core/append';
 import type { FanInFile, OwnedFile } from '@variance-authority/sense/coverage-count';
 import { kindRows } from './coverage-fan-in-text.js';
 import { banded, coverageParts, files, grouped, leading, paired, ratio, short, sourceWhere, unparsed } from './coverage-summary.js';
@@ -163,7 +164,7 @@ function flatFiles(answer: Coverage): string {
   const drawn: string[] = [];
   if (answer.entries !== undefined) {
     const byOwner = new Map<string, OwnedFile[]>();
-    for (const file of owned) byOwner.set(file.owner, [...(byOwner.get(file.owner) ?? []), file]);
+    for (const file of owned) append(byOwner, file.owner, file);
     // Without `--packages` no file has an owner, so a package is its figure alone.
     const listOf = (from: string): readonly OwnedFile[] | undefined => (answer.ownership === undefined ? undefined : byOwner.get(from) ?? []);
     const blocks = [...answer.entries].sort((a, b) => unrun(b) - unrun(a)).map((entry) => {

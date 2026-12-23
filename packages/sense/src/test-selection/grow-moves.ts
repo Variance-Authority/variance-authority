@@ -66,7 +66,7 @@ export function movesOf(reached: readonly StateOutcomes[], stories: readonly Sta
   const whole = reached.filter((outcomes) => !outcomes.includes(null) && stood.has(JSON.stringify(outcomes)));
   if (whole.length < 2) return { unread: calls };
 
-  const made = new Map<string, StateMove & { readonly cases: string[] }>();
+  const made = new Map<string, StateMove & { readonly cases: Set<string> }>();
   const unclear = new Map<string, StateMove>();
   const doubt = (from: StateOutcomes, to: StateOutcomes): void => void unclear.set(pair(from, to), { from, to });
   const any = reached[0]!.map(() => null);
@@ -91,8 +91,8 @@ export function movesOf(reached: readonly StateOutcomes[], stories: readonly Sta
       // An object whose own paths stayed where they were may not be what moved: a config handed beside the state.
       else if (own !== undefined && own.every((axis) => from[axis] === to[axis])) doubt(from, to);
       else if (key !== pair(to, from)) {
-        const move = made.get(key) ?? made.set(key, { from, to, cases: [] }).get(key)!;
-        if (!move.cases.includes(story.case)) move.cases.push(story.case);
+        const move = made.get(key) ?? made.set(key, { from, to, cases: new Set() }).get(key)!;
+        move.cases.add(story.case);
       }
     }
   }
@@ -109,7 +109,7 @@ export function movesOf(reached: readonly StateOutcomes[], stories: readonly Sta
       else if (missing.length < limit) missing.push({ from, to });
     }
   }
-  return { made: [...made.values()], missing, unmade: whole.length * (whole.length - 1) - made.size - undecided, undecided, unread };
+  return { made: [...made.values()].map((move) => ({ ...move, cases: [...move.cases] })), missing, unmade: whole.length * (whole.length - 1) - made.size - undecided, undecided, unread };
 }
 
 /**

@@ -9,6 +9,7 @@
  * millions of them (#1748).
  */
 
+import { append } from '@variance-authority/core/append';
 import { native } from '../addon.js';
 import type { ModuleId } from '../instrument/index.js';
 import type { NativeCarriedJournal, NativeRunCrossed, NativeRunCrossings } from '../native-run-crossings.js';
@@ -96,7 +97,7 @@ function read(said: NativeRunCrossings): RunCrossings {
     at += 2 + count;
   }
   const byTest = new Map<string, RunJournal[]>();
-  for (const journal of journals) byTest.set(journal.test, [...byTest.get(journal.test) ?? [], journal]);
+  for (const journal of journals) append(byTest, journal.test, journal);
   return {
     ids,
     observed: lookup(said.hits, ids, tests),

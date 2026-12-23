@@ -19,6 +19,7 @@
  */
 
 import { resolve } from 'node:path';
+import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { InstrumentMode, ModuleId } from '../instrument/index.js';
 import { native, nativeRefusal } from '../addon.js';
@@ -61,7 +62,7 @@ export type OwnCut = (files: readonly string[]) => readonly (CapturedModule | un
  */
 export function joinReadings(modules: ReadonlyMap<ModuleId, CapturedModule>, cut: OwnCut): JoinedReadings {
   const byFile = new Map<string, ModuleId[]>();
-  for (const [id, module] of modules) byFile.set(module.file, [...byFile.get(module.file) ?? [], id]);
+  for (const [id, module] of modules) append(byFile, module.file, id);
   const itself = (file: string, ids: readonly ModuleId[]) => ids.length === 1 && pathOf(ids[0]!) === file;
   const held = [...byFile].filter(([file, ids]) => !itself(file, ids)).map(([file]) => file);
   const cuts = cut(held);
