@@ -1,4 +1,3 @@
-import { append } from '@variance-authority/core/append';
 import { OperatorError } from './exit.js';
 import { didYouMean } from '@variance-authority/core/nearest';
 import { quoted } from './direct-call.js';
@@ -232,7 +231,8 @@ export function readFlags(
     if (inline === undefined) index += 1;
     if (twice) throw new OperatorError(givenTwice(name, patterns.has(name) ? [values.get(name) ?? '', value] : []));
     values.set(name, value);
-    if (repeatable) append(repeated, name, value);
+    // Not core's `append`: every command loads this file, and `--version` loads no more of core than it calls.
+    if (repeatable && repeated.get(name)?.push(value) === undefined) repeated.set(name, [value]);
   }
 
   return { values, present, positionals, repeated, unknown };
