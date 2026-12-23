@@ -35,6 +35,9 @@ function write(path: string, text: string): void {
 
 const call = (name: string | null, file: string | null, line: number | null, end: number | null, cases: number, known = 'observed'): JourneysCall => ({ name, file, line, end, cases, known });
 
+/** `linesThen`, answering each file it is asked of. */
+const answering = (one: (file: string) => object) => (_root: string, _commit: string, asked: readonly { readonly file: string }[]) => asked.map(({ file }) => one(file));
+
 const FLOWS = { through: 0, placed: 0, distinct: 0, top: [] } as const;
 
 function asked(callers: readonly JourneysCall[], goes: readonly JourneysCall[]): JourneysFile {
@@ -63,7 +66,7 @@ beforeEach(() => {
   write('src/b.ts', "import { c } from './c.js';\n\nexport function b() {\n  const inner = () => c();\n  return inner();\n}\n");
   write('src/c.ts', 'export function c() {\n  return 1;\n}\n');
   write('test/b.test.ts', "import { a } from '../src/a.js';\n\nit('runs a', () => {\n  a();\n});\n");
-  sense.linesThen.mockImplementation((_root: string, _commit: string, file: string) => ({ changed: file === 'src/c.ts', lines: [] }));
+  sense.linesThen.mockImplementation(answering((file) => ({ changed: file === 'src/c.ts', lines: [] })));
   sense.caseBody.mockReturnValue({ line: 3, end: 5 });
   sense.pathsThrough.mockReturnValue({
     cases: 9,
@@ -148,11 +151,12 @@ describe('the items packed around a line', () => {
       { file: 'test/b.test.ts', line: 3, end: 5, role: 'case `runs a`, which ran the line', text: ["it('runs a', () => {", '  a();', '});'] },
     ]);
     expect(sense.pathsThrough).toHaveBeenCalledWith(root, { file: 'src/b.ts', line: 4 }, undefined);
+    expect(sense.linesThen.mock.calls.map(([, , asked]) => asked.map(({ file }: { file: string }) => file))).toEqual([['src/a.ts', 'src/c.ts', 'src/b.ts'], ['test/b.test.ts']]);
     expect(sense.caseBody).toHaveBeenCalledWith(root, 'test/b.test.ts', 'runs a');
   });
 
   it('name a case whose test file changed since the recording instead of packing its body, which may not be the one that ran', () => {
-    sense.linesThen.mockImplementation((_root: string, _commit: string, file: string) => ({ changed: file === 'test/b.test.ts', lines: [] }));
+    sense.linesThen.mockImplementation(answering((file) => ({ changed: file === 'test/b.test.ts', lines: [] })));
     const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, commit: 'abcdef0123456', files: [asked([], [])] } }];
 
     const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);
@@ -172,7 +176,7 @@ describe('the items packed around a line', () => {
   });
 
   it('give a neighbour whose file is not in the checkout, or whose recorded lines git could not place, no text, and say why', () => {
-    sense.linesThen.mockImplementation((_root: string, _commit: string, file: string) => ({ changed: false, lines: [], ...(file === 'src/c.ts' ? { unplaced: 'the file was renamed' } : {}) }));
+    sense.linesThen.mockImplementation(answering((file) => ({ changed: false, lines: [], ...(file === 'src/c.ts' ? { unplaced: 'the file was renamed' } : {}) })));
     const journeys: readonly JourneysAround[] = [{ answer: { cases: 9, commit: 'abcdef0123456', files: [asked([call('gone', 'src/gone.ts', 1, 2, 4)], [call('c', 'src/c.ts', 1, 3, 7)])] } }];
 
     const [ask] = budgetAsks(root, [{ said: 'src/b.ts:4', file: 'src/b.ts', line: 4 }], HELD, journeys);

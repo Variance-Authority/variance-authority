@@ -12,6 +12,7 @@ import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { askSource } from './ask.js';
+import { gitStarted } from './mainline-fixture.js';
 
 /** `variance ask grep --test`, through the command a person types. */
 
@@ -194,6 +195,14 @@ describe('variance ask grep --test', () => {
       'note: files no recording instruments were not searched.',
       'note: src/order.ts changed since the recorded commit: each line is read where it stood then, and a region is named by its lines then.',
     ]);
+  });
+
+  it('asks git once for the edits of every file that matches', async () => {
+    const root = await recorded();
+
+    const started = await gitStarted(root, () => run(['ask', 'grep', '--query', 'give up', '--test', 'test/refund.test.ts']));
+
+    expect(started.filter((argv) => argv.includes('diff'))).toHaveLength(1);
   });
 
   it('refuses a test the recording does not hold, with what it holds', async () => {

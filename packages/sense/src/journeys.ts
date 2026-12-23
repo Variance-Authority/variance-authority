@@ -18,7 +18,7 @@ import { existsSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { checkoutListing, checkoutPath, existedAt, type CheckoutListing } from './checkout-path.js';
 import { native, nativeRefusal } from './addon.js';
-import type { NativeForksBetween, NativeJourneyEnd, NativeJourneyMap, NativeJourneyMapFile, NativePathsThrough, NativeJourneysAmong, NativeJourneysAnswer, NativeJourneysAsk, NativeJourneysCommit, NativeJourneysPrepared, NativeLinesThen, NativeTestComposition, NativeTestRan } from './native-journeys.js';
+import type { NativeForksBetween, NativeJourneyEnd, NativeJourneyMap, NativeJourneyMapFile, NativePathsThrough, NativeJourneysAmong, NativeJourneysAnswer, NativeJourneysAsk, NativeJourneysCommit, NativeJourneysPrepared, NativeLinesAsked, NativeLinesThen, NativeTestComposition, NativeTestRan } from './native-journeys.js';
 import type { NativeCasesReached, NativeTestFileEntered, NativeTestGroups } from './native-test-groups.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
@@ -437,12 +437,12 @@ export function* eachTestRan(
 }
 
 /**
- * Where each of `lines` of `file`, as the checkout under `root` has it, stood
- * at `commit`: `null` for a line written since, which no recording made there
- * can have run.
+ * Where each line of each file `asked`, as the checkout under `root` has it, stood at `commit`: one answer to a file, in order.
+ * A `git diff` answers a few hundred files, so ask for every file in one call.
  */
-export function linesThen(root: string, commit: string, file: string, lines: readonly number[]): NativeLinesThen {
-  return entry('linesThen')(root, commit, file, [...lines]);
+export function linesThen(root: string, commit: string, asked: readonly NativeLinesAsked[]): readonly NativeLinesThen[] {
+  // bound: the files the caller names
+  return entry('linesThen')(root, commit, asked);
 }
 
 /** The lines of a case's `it`, or why the file that declares it is not read. */

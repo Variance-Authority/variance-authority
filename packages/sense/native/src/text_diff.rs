@@ -30,16 +30,11 @@ pub(crate) fn diff_pairs(pairs: &[(&str, &str)]) -> Result<Vec<String>, String> 
     });
     written.map_err(|why| format!("a text to compare was not written: {why}"))?;
     let printed = crate::git::unindexed_diff(&scratch.path().to_string_lossy(), "before", "after")?;
-    // Each pair's section opens with a header naming its file, and its hunks with the first `@@`.
-    let (mut pair, mut in_hunks) = (None, false);
-    for line in String::from_utf8_lossy(&printed).split_inclusive('\n') {
-        if line.starts_with("diff --git ") {
-            let named = line.strip_prefix("diff --git a/before/").and_then(|named| named.split(' ').next()?.parse::<usize>().ok());
-            pair = Some(named.ok_or_else(|| format!("git's diff of two texts opens with a header this reading does not follow: {}", line.trim_end()))?);
-            in_hunks = false;
-        }
-        in_hunks |= line.starts_with("@@ ");
-        if let Some(hunks) = pair.filter(|_| in_hunks).and_then(|at| hunks.get_mut(at)) { hunks.push_str(line); }
+    // Each pair's section opens with a header naming its file.
+    for (header, section) in crate::edits_since::sections(&String::from_utf8_lossy(&printed)) {
+        let named = header.strip_prefix("diff --git a/before/").and_then(|named| named.split(' ').next()?.parse::<usize>().ok());
+        let pair = named.ok_or_else(|| format!("git's diff of two texts opens with a header this reading does not follow: {header}"))?;
+        if let Some(hunks) = hunks.get_mut(pair) { hunks.push_str(section); }
     }
     Ok(hunks)
 }
