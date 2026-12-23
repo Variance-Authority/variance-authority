@@ -14,6 +14,7 @@
  * says where each cited case is declared once this answers.
  */
 
+import { append, include } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { declaredCaseKey, outermostOf, reachOf, type Reach, type ReachRecord } from './range-state.js';
 import { functionsUnder, regionsUnder } from './source-target.js';
@@ -259,7 +260,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
     ...inFile.filter((row) => row.region.kind === 'module'),
     ...outermostOf(
       inFile.filter((row) => row.region.kind !== 'module').map((row) => ({ row, kind: row.region.kind, startLine: row.region.startLine, endLine: row.region.endLine, reach: [row.kind!, row.reach!, row.region.name, ...(row.kind === 'to-read' ? [] : unsettledOf(row))].join('\0') })),
-      (part, scope) => into.set(scope.row, [...(into.get(scope.row) ?? []), part.row]),
+      (part, scope) => append(into, scope.row, part.row),
     ).map(({ row }) => row),
   ]);
   const touchedRow = (row: Row) => row.touched || (into.get(row) ?? []).some((part) => part.touched);
@@ -342,9 +343,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
   for (const { changes } of readings) {
     for (const change of changes) {
       for (const test of change.cases) {
-        let named = cased.get(change.file);
-        if (named === undefined) cased.set(change.file, (named = new Set()));
-        named.add(`${test.file}\0${test.name}`);
+        include(cased, change.file, `${test.file}\0${test.name}`);
       }
     }
   }
@@ -398,7 +397,7 @@ export function regionCaseFiles(region: CoveringRegion): readonly string[] {
 function unplacedOf(readings: readonly GrowReading[], frames: ReadonlyMap<string, number>): GrowArea['unplaced'] {
   return [...frames].sort(([a], [b]) => codeUnitOrder(a, b)).flatMap(([file, at]) => {
     const reading = readings[at]!;
-    const lines = unheldLines(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []);
+    const lines = unheldLines(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []).flat();
     return lines.length === 0 ? [] : [{ file, lines }];
   });
 }
@@ -442,9 +441,7 @@ function takersFirst(cases: readonly CoveringTest[], parts: readonly Row[]): rea
 function byNearestFile(cases: readonly CoveringTest[]): readonly CoveringTest[] {
   const files = new Map<string, CoveringTest[]>();
   for (const test of [...cases].sort(nearerTest)) {
-    const file = files.get(test.file);
-    if (file === undefined) files.set(test.file, [test]);
-    else file.push(test);
+    append(files, test.file, test);
   }
   return [...files.values()]
     .sort((left, right) => left[0]!.distance - right[0]!.distance || right.length - left.length || codeUnitOrder(left[0]!.file, right[0]!.file))
@@ -476,7 +473,7 @@ function groupBy<Item>(items: readonly Item[], keyOf: (item: Item) => string): M
   const groups = new Map<string, Item[]>();
   for (const item of items) {
     const key = keyOf(item);
-    groups.set(key, [...(groups.get(key) ?? []), item]);
+    append(groups, key, item);
   }
   return groups;
 }

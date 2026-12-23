@@ -38,6 +38,7 @@
  * identical between them is the reading, not the markup.
  */
 
+import { append } from '@variance-authority/core/append';
 import type { Band } from '@variance-authority/core/compare';
 import type { FindingRecord } from './finding-record.js';
 
@@ -134,7 +135,7 @@ export function byBand(findings: readonly FindingRecord[]): readonly Grouped[] {
   const groups = new Map<string | undefined, FindingRecord[]>();
   for (const finding of findings) {
     const key = finding.band ?? undefined;
-    groups.set(key, [...(groups.get(key) ?? []), finding]);
+    append(groups, key, finding);
   }
 
   const known = ORDER.filter((band) => groups.has(band)).map(

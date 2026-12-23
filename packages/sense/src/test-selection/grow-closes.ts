@@ -22,6 +22,7 @@ import { nearest } from '@variance-authority/core/nearest';
 import type { CaseBody } from '../journeys.js';
 import { failedAttempt, unpassedAttempt } from '../recorded-attempts.js';
 import { areaOf, growCounts, type GrowAreaOf, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
+import { editLines } from './edit-lines.js';
 import { framesOf } from './grow-rows.js';
 import type { CoveringRegion } from './covering-change.js';
 import { declaredCaseKey } from './range-state.js';
@@ -172,8 +173,7 @@ function written(readings: readonly GrowReading[], base: GrowBase, before: GrowA
       if (ran === true) return { unplaced: `${suite}: the change leaves unsaid which region a case ran on the base is \`${region.name}\` at ${file}:${lines.start}-${lines.end}` };
       // No case ran any region it may have been, so none entered it there.
       if (ran === false) continue;
-      const hunks = reading.toFrame?.get(file) ?? [];
-      if (!hunks.some((hunk) => hunk.newStart <= lines.start && lines.end < hunk.newStart + hunk.newCount)) {
+      if (!editLines(reading.toFrame?.get(file) ?? []).wrote(region)) {
         return { unplaced: `${suite}: the base's record of ${file} holds no region \`${region.name}\` joins, and the change did not write it` };
       }
       continue;

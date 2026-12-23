@@ -8,7 +8,8 @@
 
 import { BLOCK_KINDS } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
-import type { LineRange } from './diff-lines.js';
+import { regionLines, type LineRange } from './diff-lines.js';
+import { lineRuns, type LineRuns } from './line-runs.js';
 import { NO_LINE } from './written-lines.js';
 
 /** The `region` reason for one recorded block of the module held under `file`. */
@@ -47,66 +48,28 @@ export function gapInside(coverage: TestCoverageView, first: number, end: number
   return false;
 }
 
+/** The lines the rows from `first` to `end` hold. A region without an origin holds none. */
+export function heldLines(rows: RegionSpans, first: number, end: number): LineRuns {
+  const held: LineRange[] = [];
+  for (let row = first; row < end; row += 1) {
+    const start = rows.start(row);
+    if (start !== NO_LINE) held.push(regionLines({ startLine: start, endLine: rows.end(row) }));
+  }
+  return lineRuns(held);
+}
+
 /**
- * Whether no recorded region, the module's own included, holds a line of the
- * range: text above the module's first statement or below its last.
+ * The ranges a recorded region, the module's own included, holds a line of.
+ * The rest are text above the module's first statement or below its last.
  *
  * `blocksAround` answers such a line with the whole module, because in a text
  * the snapshot never saw it is a line the file grew. In the recorded text it is
  * a line the recording placed nowhere: a comment or a blank line the transform
  * gave no origin, which nothing ran.
  */
-export function outsideRegions(coverage: TestCoverageView, first: number, end: number, range: LineRange): boolean {
-  return nextHeld(rowsOf(coverage), first, end, range.start, range.end) > range.end;
-}
-
-/**
- * The lines of `range` no region among rows `first` to `end` holds, as ranges:
- * the range less every region's lines, so a range a region only partly holds
- * keeps the rest. A region without an origin, at `NO_LINE`, holds no line, and
- * one whose end is above its start holds its first line.
- *
- * The one answer to "which changed lines did the recording place nowhere", over
- * the snapshot's columns or a journey's regions alike.
- */
-export function unheldIn(rows: RegionSpans, first: number, end: number, range: LineRange): readonly LineRange[] {
-  const rest: LineRange[] = [];
-  let line = range.start;
-  while (line <= range.end) {
-    const held = nextHeld(rows, first, end, line, range.end);
-    if (held > line) rest.push({ start: line, end: held - 1 });
-    if (held > range.end) break;
-    line = heldThrough(rows, first, end, held) + 1;
-  }
-  return rest;
-}
-
-/** The first line from `from` to `to` some region holds, or `to + 1`; it allocates nothing. */
-function nextHeld(rows: RegionSpans, first: number, end: number, from: number, to: number): number {
-  let found = to + 1;
-  for (let block = first; block < end; block += 1) {
-    const start = rows.start(block);
-    if (start === NO_LINE || start >= found || Math.max(start, rows.end(block)) < from) continue;
-    if (start <= from) return from;
-    found = start;
-  }
-  return found;
-}
-
-/** The last line of the run of held lines that starts at `line`, a line some region holds. */
-function heldThrough(rows: RegionSpans, first: number, end: number, line: number): number {
-  let through = line;
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (let block = first; block < end; block += 1) {
-      const start = rows.start(block);
-      const last = Math.max(start, rows.end(block));
-      if (start === NO_LINE || start > through + 1 || last <= through) continue;
-      through = last;
-      grew = true;
-    }
-  }
-  return through;
+export function heldRanges(coverage: TestCoverageView, first: number, end: number, ranges: readonly LineRange[]): readonly LineRange[] {
+  const held = heldLines(rowsOf(coverage), first, end);
+  return ranges.filter((range) => held.meet(range));
 }
 
 /**

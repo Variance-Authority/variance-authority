@@ -13,101 +13,50 @@ use std::cmp::Reverse;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::journey_record::{Block, NO_OWNER};
+use crate::line_map::LineMap;
 use crate::record_coverage_address::{addressed_alike, same_numbering};
 use crate::record_coverage_recut::spares;
 
 /// A region with no line of any file.
 const NO_LINE: u32 = 0;
 
-/// One `-U0` hunk: the old lines it replaced and the new lines it wrote.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Hunk {
-    pub old_start: i64,
-    pub old_count: i64,
-    pub new_start: i64,
-    pub new_count: i64,
-}
-
-/// What an edit did to a module: its hunks, and the selector's reading of the
+/// What an edit did to a module: its line map, and the selector's reading of the
 /// two texts, absent where no module reader claims the file.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Edit {
-    pub hunks: Vec<Hunk>,
+    pub lines: LineMap,
     pub reading: Option<String>,
 }
 
-/// Where the hunks place `start..=end`, and whether they touched it; `None`
-/// where they removed every line of it and wrote nothing in its place.
-// FIXME: `placeThrough` in `placed.ts` and `regionTouched` in `region-edit.ts`
-// run this step again in JavaScript for selection over an edit; selection
-// should ask the addon instead.
-pub(crate) fn place_through(hunks: &[Hunk], start_line: i64, end_line: i64) -> Option<(i64, i64, bool)> {
-    let (mut shift, mut moved, mut start, mut end, mut removed) = (0, false, None, None, 0);
-    for hunk in hunks {
-        let old_end = hunk.old_start + hunk.old_count - 1;
-        if hunk.old_count == 0 {
-            if hunk.old_start < start_line {
-                shift += hunk.new_count;
-            } else if hunk.old_start < end_line {
-                moved = true;
-            }
-            continue;
-        }
-        if old_end < start_line {
-            shift += hunk.new_count - hunk.old_count;
-            continue;
-        }
-        if hunk.old_start > end_line {
-            break;
-        }
-        moved = true;
-        let new_end = hunk.new_start + hunk.new_count.max(1) - 1;
-        if hunk.old_start <= start_line {
-            start = Some(if hunk.new_count == 0 { hunk.new_start + 1 } else { hunk.new_start });
-        }
-        if old_end >= end_line {
-            end = Some(if hunk.new_count == 0 { hunk.new_start } else { new_end });
-        }
-        removed += old_end.min(end_line) - hunk.old_start.max(start_line) + 1;
-    }
-    let rewritten = hunks.iter().any(|hunk| hunk.new_count > 0 && hunk.old_start <= end_line && hunk.old_start + hunk.old_count - 1 >= start_line);
-    if removed == end_line - start_line + 1 && !rewritten {
-        return None;
-    }
-    if !moved {
-        return Some((start_line + shift, end_line + shift, false));
-    }
-    let placed_start = start.unwrap_or(start_line + shift);
-    let placed_end = end.unwrap_or(end_line + shift_before(hunks, end_line));
-    Some((placed_start, placed_end.max(placed_start), true))
+/// Whether an edit of `lines` read as `reading` reaches a region of `kind` it
+/// did not leave whole; a text the edit left whole runs as it did.
+fn edit_reaches(lines: &LineMap, reading: Option<&str>, kind: &str) -> bool {
+    !spares(if lines.is_unchanged() { Some("none") } else { reading }, kind)
 }
 
-/// How far the edit moved an old line nothing touched.
-fn shift_before(hunks: &[Hunk], line: i64) -> i64 {
-    hunks
-        .iter()
-        .filter(|hunk| if hunk.old_count == 0 { hunk.old_start < line } else { hunk.old_start + hunk.old_count - 1 < line })
-        .map(|hunk| hunk.new_count - hunk.old_count)
-        .sum()
-}
-
-/// Whether `edit` reaches a region of `kind` it did not leave whole; a text
-/// the edit left whole runs as it did.
-fn edit_reaches(edit: &Edit, kind: &str) -> bool {
-    !spares(if edit.hunks.is_empty() { Some("none") } else { edit.reading.as_deref() }, kind)
-}
-
-/// The lines `edit` leaves a region at when it stays whole there, or `None`
+/// The lines an edit leaves a region at when it stays whole there, or `None`
 /// when the edit touched it.
-fn stays(edit: &Edit, block: &Block) -> Option<(i64, i64)> {
-    let (start, end) = (i64::from(block.start_line), i64::from(block.end_line));
-    if block.start_line == NO_LINE {
+fn stays(lines: &LineMap, start: i64, end: i64) -> Option<(i64, i64)> {
+    if start == i64::from(NO_LINE) {
         return Some((start, end));
     }
-    match place_through(&edit.hunks, start, end) {
+    match lines.place(start, end) {
         Some((start, end, false)) => Some((start, end)),
         _ => None,
     }
+}
+
+/// The lines a region of `kind` stands at after an edit that left it running
+/// as it did: whole, or touched where the reading spares its kind. `None` when
+/// the edit reached it. A spared region whose every line is gone keeps its own.
+pub(crate) fn runs_on(lines: &LineMap, reading: Option<&str>, kind: &str, start: i64, end: i64) -> Option<(i64, i64)> {
+    if let Some(whole) = stays(lines, start, end) {
+        return Some(whole);
+    }
+    if edit_reaches(lines, reading, kind) {
+        return None;
+    }
+    Some(lines.place(start, end).map_or((start, end), |(start, end, _)| (start, end)))
 }
 
 /// Where the cases a held cut held land in a recorded cut of it.
@@ -157,7 +106,7 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
     let Some(change) = change else { return Pairing { lands, inherits, overwrote, displaced: Vec::new(), unread: true } };
     let mut seats: FxHashMap<(&str, i64, i64), Vec<i32>> = FxHashMap::default();
     for (at, block) in held.iter().enumerate() {
-        if let Some((start, end)) = stays(change, block) {
+        if let Some((start, end)) = stays(&change.lines, i64::from(block.start_line), i64::from(block.end_line)) {
             seats.entry((block.kind.as_str(), start, end)).or_default().push(at as i32);
         }
     }
@@ -212,7 +161,7 @@ pub(crate) fn landed_through(held: &[Block], recorded: &[Block], owners: Option<
                 decided.get(owner as usize).copied().unwrap_or(-1)
             }
         };
-        if edit_reaches(change, &block.kind) {
+        if edit_reaches(&change.lines, change.reading.as_deref(), &block.kind) {
             overwrote[at] = decided[at];
         } else {
             lands[at] = decided[at];

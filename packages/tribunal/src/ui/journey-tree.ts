@@ -35,6 +35,7 @@
  * story, and the rest leave it above and below.
  */
 
+import { append } from '@variance-authority/core/append';
 import type { FamilyColumn } from '../family.js';
 import type { JourneyCell, JourneyFamily, JourneyRow } from './journeys.js';
 
@@ -101,7 +102,7 @@ class Grower {
     const groups = new Map<string, FamilyColumn[]>();
     for (const story of stories) {
       const key = at.map((row) => this.answer(row, story)).join(' ');
-      groups.set(key, [...(groups.get(key) ?? []), story]);
+      append(groups, key, story);
     }
     return [...groups.values()];
   }

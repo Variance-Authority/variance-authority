@@ -13,21 +13,14 @@ use crate::case_readings_lay::{self, Announced, Run};
 use crate::off_thread::{off_thread_on_libuv, OffThread};
 
 use crate::journey_record::Block;
+use crate::line_map_napi::{line_map_of, EditHunk};
 
 use super::case_layer::{follow_cuts, layer, layer_before, Edits, Files, Present, RowCut};
-use super::case_layer_landing::{cut_apart, Edit, Hunk};
-
-#[napi(object)]
-pub struct CaseHunk {
-    pub old_start: i64,
-    pub old_count: i64,
-    pub new_start: i64,
-    pub new_count: i64,
-}
+use super::case_layer_landing::{cut_apart, Edit};
 
 #[napi(object)]
 pub struct CaseEdit {
-    pub hunks: Vec<CaseHunk>,
+    pub hunks: Vec<EditHunk>,
     /// The selector's reading of the two texts; absent where no module reader claims the file.
     pub reading: Option<String>,
 }
@@ -73,7 +66,7 @@ pub struct CaseCut {
 
 fn edit_of(edit: CaseEdit) -> Edit {
     Edit {
-        hunks: edit.hunks.into_iter().map(|hunk| Hunk { old_start: hunk.old_start, old_count: hunk.old_count, new_start: hunk.new_start, new_count: hunk.new_count }).collect(),
+        lines: line_map_of(edit.hunks),
         reading: edit.reading,
     }
 }

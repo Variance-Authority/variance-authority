@@ -17,6 +17,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { join, relative, resolve, sep } from 'node:path';
+import { append } from '@variance-authority/core/append';
 import {
   changedAndNew,
   changedFiles,
@@ -420,7 +421,7 @@ function filesAt(repository: string, revision: string): (path: string) => Promis
       }
       const paths = turn.get(revision) ?? new Map<string, Answer[]>();
       turn.set(revision, paths);
-      paths.set(path, [...(paths.get(path) ?? []), { answer, fail }]);
+      append(paths, path, { answer, fail });
     });
 }
 

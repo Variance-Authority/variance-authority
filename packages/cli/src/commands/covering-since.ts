@@ -126,7 +126,7 @@ function entered(region: StatedRegion): boolean {
 function unplaced(file: StatedChange, ranges: readonly LineRange[]): number {
   const loaders = file.regions.filter((region) => region.passengers === undefined && !entered(region) && (region.overwritten?.length ?? 0) === 0).length;
   // A change is one changed range, however many pieces of it the regions leave.
-  return loaders + ranges.filter((range) => unheldLines(file.regions, [range]).length > 0).length;
+  return loaders + unheldLines(file.regions, ranges).filter((lines) => lines.length > 0).length;
 }
 
 /** Each changed file's commits, read once per invocation however many suites ask. */

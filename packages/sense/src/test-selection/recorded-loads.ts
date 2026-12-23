@@ -16,6 +16,7 @@
 
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { append } from '@variance-authority/core/append';
 import { askCoverageFile } from './coverage-file.js';
 import { projectPath } from './instrumented-modules.js';
 
@@ -66,7 +67,7 @@ export function lateLoads(recording: string, root: string, tests: readonly strin
       if (!existsSync(file)) return;
       for (const row of loading) {
         const test = selected.get(row)!;
-        late.set(test, [...(late.get(test) ?? []), file]);
+        append(late, test, file);
       }
     });
     return late;

@@ -16,6 +16,7 @@
  * file is what gets selected.
  */
 
+import { append, include } from '@variance-authority/core/append';
 import {
   drainExecution,
   driveJourneys,
@@ -129,7 +130,7 @@ export function createExecutionRecorder(
   const doubts = new Map<string | undefined, Set<string>>();
   const doubt: ExecutionRecorder['doubt'] = (owner, why) => {
     if (owner !== undefined) retire(owner);
-    doubts.set(owner, (doubts.get(owner) ?? new Set()).add(why));
+    include(doubts, owner, why);
   };
   let saidUnaddressable = false;
   // The cases whose story is missing a document, until it is written.
@@ -153,12 +154,13 @@ export function createExecutionRecorder(
     eyes: (owner, subject, attempt, journal) => {
       caseOf(owner, subject);
       const key = caseKey(owner, subject.id);
-      looked.set(key, [...(looked.get(key) ?? []), ...(journal === undefined ? [] : [{ attempt, journal }])]);
+      if (journal !== undefined) append(looked, key, { attempt, journal });
+      else if (!looked.has(key)) looked.set(key, []);
     },
     ended: (owner, subject, attempt) => {
       caseOf(owner, subject);
       const key = caseKey(owner, subject.id);
-      tried.set(key, [...(tried.get(key) ?? []), attempt]);
+      append(tried, key, attempt);
     },
     follow: (context, owner, subject) => {
       const key = caseKey(owner, subject.id);

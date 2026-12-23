@@ -263,3 +263,14 @@ fn refuses_an_index_at_another_version() {
         assert!(refused.contains(&format!("it is written at version {version}, and this build reads version 3")), "{refused}");
     }
 }
+
+#[test]
+fn refuses_a_shard_holding_a_region_that_ends_above_its_start() {
+    let mut module = regions("src/a.ts", 1);
+    (module.blocks[0].start_line, module.blocks[0].end_line) = (5, 4);
+    let mut sets = SetPool::new(1);
+    let called = [sets.intern(&[0])];
+    let modules = [EncodedModule { module: &module, called: &called, loaded: &[false], overwritten: &[] }];
+    let shard = journey_format::encode(&[case("a.test.ts", "one", "vitest", FINISHED)], &CaseExtras::default(), &modules, &mut sets, None).unwrap();
+    assert_eq!(case_shard::read_shard(&shard, &mut HashMap::new()).err(), Some("a region ends above its start".to_owned()));
+}

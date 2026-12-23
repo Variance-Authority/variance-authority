@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { meeting, merged, sharingOf, together, type UnmergedPlace } from './unmerged-sharing.js';
+import { lineRuns } from './test-selection/line-runs.js';
+import { meeting, sharingOf, together, type UnmergedPlace } from './unmerged-sharing.js';
 
 const place: UnmergedPlace = { kind: 'branch', ref: 'origin/seven', branch: 'seven' };
 const at = (start: number, end = start) => ({ start, end });
@@ -18,9 +19,9 @@ describe('meeting', () => {
   });
 });
 
-describe('merged', () => {
+describe('lineRuns', () => {
   it('makes one of ranges that overlap or touch, in order', () => {
-    expect(merged([at(9, 10), at(1, 3), at(4), at(2, 3)])).toEqual([at(1, 4), at(9, 10)]);
+    expect(lineRuns([at(9, 10), at(1, 3), at(4), at(2, 3)]).mergedRuns()).toEqual([at(1, 4), at(9, 10)]);
   });
 });
 

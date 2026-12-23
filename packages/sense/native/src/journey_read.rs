@@ -24,6 +24,7 @@ use crate::crossing_sets::decode_set;
 use crate::journey_format::{OVERWRITTEN, OWNER};
 use crate::journey_record::NO_OWNER;
 use crate::order;
+use crate::line_runs::{in_order, LineRuns};
 use crate::record_layout::LAYOUT;
 
 
@@ -49,6 +50,14 @@ pub(crate) struct Region {
     /// always before it. `None` on the module root, and on every region of a
     /// file written before regions named their owners.
     pub owner: Option<u32>,
+}
+
+impl Region {
+    /// Whether the region, with source or without, holds one of `lines`. One
+    /// written without an origin has `no_line` at both ends, so it holds none.
+    pub fn holds_any(&self, lines: &LineRuns) -> bool {
+        lines.meet(self.start, self.end)
+    }
 }
 
 struct Columns {
@@ -290,13 +299,15 @@ impl Journey {
         let to = self.lazy.word(c.module_blocks, module + 1)? as usize;
         (from..to)
             .map(|at| {
+                let (start, end) = (self.lazy.word(c.starts, at)?, self.lazy.word(c.ends, at)?);
+                in_order(&[start], &[end])?;
                 Ok(Region {
                     at,
                     kind: self.lazy.word(c.kinds, at)?,
                     name: self.lazy.word(c.names, at)?,
                     path: self.lazy.word(c.paths, at)?,
-                    start: self.lazy.word(c.starts, at)?,
-                    end: self.lazy.word(c.ends, at)?,
+                    start,
+                    end,
                     source: self.lazy.byte(c.sources, at)? == 1,
                     loaded: self.lazy.byte(c.loaded, at)? == 1,
                     called: self.lazy.word(c.called, at)?,
@@ -321,19 +332,6 @@ impl Journey {
             .map_err(|_| format!("journey set id {set} is out of bounds"))?;
         decode_set(bytes, self.tests)
     }
-}
-
-/// Whether a region is source and overlaps one of the inclusive `ranges`.
-pub(crate) fn overlaps(region: &Region, ranges: &[(u32, u32)]) -> bool {
-    region.source && ranges.iter().any(|(start, end)| region.start <= *end && *start <= region.end)
-}
-
-/// Whether a region, with source or without, holds a line of one of the
-/// inclusive `ranges`: the regions `charge_line` may charge for them. A region
-/// written without an origin holds no line at both ends, so it holds none.
-pub(crate) fn holds_any(region: &Region, ranges: &[(u32, u32)]) -> bool {
-    let to = region.start.max(region.end);
-    ranges.iter().any(|(start, end)| region.start <= *end && *start <= to)
 }
 
 /// Add to `into` the regions among `candidates` an edit to `line` charges, by
@@ -361,7 +359,7 @@ pub(crate) fn charged_line(candidates: &[Region], kinds: &[&str], line: u32, int
     let mut found: Vec<usize> = Vec::new();
     let mut around: Vec<usize> = Vec::new();
     for (at, region) in candidates.iter().enumerate() {
-        if region.start > line || region.start.max(region.end) < line {
+        if region.start > line || region.end < line {
             continue;
         }
         if region.source {

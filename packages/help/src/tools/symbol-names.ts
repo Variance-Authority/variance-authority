@@ -1,3 +1,4 @@
+import { include } from '@variance-authority/core/append';
 import type { FileSet } from '@variance-authority/mcp/tools';
 import { listArg } from './discover-operands.js';
 import { FoundNothing } from './find.js';
@@ -55,14 +56,13 @@ function missedAll(answers: readonly ({ value: unknown } | { missed: FoundNothin
 
 /** The files of every set, each with the lines any names and the coverage any could not read. */
 export function joinedFiles(sets: readonly FileSet[]): FileSet {
-  const files = new Map<string, number[]>();
+  const files = new Map<string, Set<number>>();
   const unread = [...new Set(sets.flatMap((set) => set.unread ?? []))];
   for (const set of sets) {
     for (const [file, lines] of set.files) {
-      const held = files.get(file) ?? [];
-      held.push(...lines.filter((line) => !held.includes(line)));
-      files.set(file, held);
+      if (!files.has(file)) files.set(file, new Set());
+      for (const line of lines) include(files, file, line);
     }
   }
-  return { files, ...(unread.length === 0 ? {} : { unread }) };
+  return { files: new Map([...files].map(([file, lines]) => [file, [...lines]])), ...(unread.length === 0 ? {} : { unread }) };
 }

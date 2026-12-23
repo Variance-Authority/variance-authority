@@ -18,6 +18,7 @@
 
 import type { Help, Named } from '@variance-authority/package/help';
 import { aliasesOf, declarationExported, importersOf, type ExportedDeclaration } from '@variance-authority/sense/names';
+import { include } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { exportedAmong, exportedIn } from './rows.js';
 import type { DeclarationLookups } from './exported-matches.js';
@@ -67,15 +68,13 @@ function fileKeys(help: Help, keys: Keys, at: string): FileKeys {
   let held = keys.files.get(at);
   if (held === undefined) {
     const binds = new Map<string, string>();
-    const names = new Map<string, string[]>();
+    const spelled = new Map<string, Set<string>>();
     for (const one of exportedIn(help, at)) {
       if (one.bound === undefined) continue;
       binds.set(one.name, one.bound);
-      const spelled = names.get(one.bound) ?? [];
-      names.set(one.bound, spelled);
-      if (!spelled.includes(one.name)) spelled.push(one.name);
+      include(spelled, one.bound, one.name);
     }
-    for (const spelled of names.values()) spelled.sort(codeUnitOrder);
+    const names = new Map([...spelled].map(([bound, under]) => [bound, [...under].sort(codeUnitOrder)]));
     keys.files.set(at, (held = { binds, names }));
   }
   return held;
