@@ -56,7 +56,7 @@ export type RanTests = Pick<TestCoverage, 'instrumentation' | 'commit'> & {
 };
 
 /** The texts a run ran over: one set for every file of it, or each file's own. */
-export type RanOver = KeptTexts | ((file: string) => KeptTexts | undefined);
+export type TextsOfRun = KeptTexts | ((file: string) => KeptTexts | undefined);
 
 /** What a run observed: the files it finished, and the ones it ran in part with the cases it laid of them. */
 export interface Observed extends Pick<Landing, 'cases'>, Pick<RanTests, 'machines' | 'storyRun'> {
@@ -130,7 +130,7 @@ export function landingsAfter(
   { observed, machines, storyRun, ...ranPart }: Observed,
   at: string,
   installed: KeptInstall | undefined,
-  texts: RanOver | undefined,
+  texts: TextsOfRun | undefined,
 ): Landing[] {
   const seen = new Set(observed);
   const unseen = (file: string): boolean => !seen.has(file);

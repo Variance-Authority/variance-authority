@@ -62,7 +62,7 @@ import { openTestCoverage } from './format-view.js';
 import type { CoverageTest, TestCoverage } from './coverage.js';
 import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
-import { landingsAfter, observedBy, whatLanded, type Landing, type RanOver, type RanTests } from './landings.js';
+import { landingsAfter, observedBy, whatLanded, type Landing, type TextsOfRun, type RanTests } from './landings.js';
 import { unlessLeftOut, type HeldTests } from './left-out.js';
 import type { Machine } from './machine.js';
 import { recordOwnCases, recordOwnRun } from './own-layer.js';
@@ -414,7 +414,7 @@ export function commitRunsAfter(
   held: CommitRuns | undefined,
   current: RanTests,
   installed?: KeptInstall,
-  texts?: RanOver,
+  texts?: TextsOfRun,
 ): CommitRuns {
   const prior = before?.instrumentation === current.instrumentation ? before : undefined;
   const stood = prior?.commit;

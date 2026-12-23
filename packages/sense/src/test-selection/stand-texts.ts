@@ -13,7 +13,7 @@
 
 import { digestString } from '../digest.js';
 import { cutFiles, wholeEntry } from './diff-files.js';
-import { textNamed } from './kept-texts.js';
+import { ranOverNamed } from './place-text.js';
 import { readTextsAt } from './recorded-text.js';
 import type { Stand } from './stands.js';
 import { textChanges, type TextPair } from './text-diff.js';
@@ -57,7 +57,7 @@ export function sinceTexts(since: readonly { readonly stand: Stand; readonly dif
     asked.set(stand.commit, at);
   }
   const { texts } = readTextsAt(against.root, asked);
-  const held = new Map([...named].map((file) => [file, decoded(against.tree(file))]));
+  const held = new Map([...named].map((file) => [file, digested(against.tree(file))]));
 
   // Every pair is written by one git process, however many stands name it.
   const pairs = new Map<string, TextPair>();
@@ -70,19 +70,20 @@ export function sinceTexts(since: readonly { readonly stand: Stand; readonly dif
     const unknown: string[] = [];
     for (const [file, digest] of ran) {
       const recorded = texts.get(against.commit)?.get(file);
-      if (recorded !== undefined && digestString(recorded) === digest) changed.delete(file);
-      else changed.add(file);
       const tree = held.get(file);
+      const over = ranOverNamed(digest, [tree?.digest], against.kept, [recorded, texts.get(stand.commit)?.get(file)]);
+      const text = over === 'held' ? tree?.text : over.text;
+      if (text !== undefined && text === recorded) changed.delete(file);
+      else changed.add(file);
       const more = MORE.test(cut.get(file) ?? '');
-      if (!more && tree !== undefined && digestString(tree) === digest) continue;
-      const text = textNamed(digest, against.kept, [recorded, texts.get(stand.commit)?.get(file)]);
+      if (!more && over === 'held') continue;
       if (text === undefined) unknown.push(file);
       if (more || tree === undefined || text === undefined) {
         sections.push(wholeEntry(file));
         continue;
       }
       const key = `${file}\0${digest}`;
-      const pair = pairs.get(key) ?? { file, ran: text, tree };
+      const pair = pairs.get(key) ?? { file, ran: text, tree: tree.text };
       pairs.set(key, pair);
       sections.push(pair);
     }
@@ -97,9 +98,9 @@ export function sinceTexts(since: readonly { readonly stand: Stand; readonly dif
 }
 
 /**
- * `text`, unless it holds U+FFFD: bytes that are not UTF-8 are all read as
- * that, so such a text can equal another it is not, and is not known.
+ * `text` with its digest, unless it holds U+FFFD: bytes that are not UTF-8 are
+ * all read as that, so such a text can equal another it is not, and is not known.
  */
-function decoded(text: string | undefined): string | undefined {
-  return text?.includes('\uFFFD') === true ? undefined : text;
+function digested(text: string | undefined): { readonly text: string; readonly digest: string } | undefined {
+  return text === undefined || text.includes('\uFFFD') ? undefined : { text, digest: digestString(text) };
 }

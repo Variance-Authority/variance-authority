@@ -233,22 +233,6 @@ export function keptTexts(root: string, cacheRoot?: string): (digest: string) =>
 }
 
 /**
- * The text a run named by `digest`: the one a landing kept, or, where none
- * kept it, the first of `committed` that is the text named. Never read from
- * disk, and `undefined` when none is it, so what the run read is not known.
- */
-export function textNamed(
-  digest: string,
-  kept: (digest: string) => string | undefined,
-  committed: Iterable<string | undefined>,
-): string | undefined {
-  const text = kept(digest);
-  if (text !== undefined) return text;
-  for (const one of committed) if (one !== undefined && digestString(one) === digest) return one;
-  return undefined;
-}
-
-/**
  * A lister of every digest a landing kept a text for, in the {@link keptLayers}
  * of `root`: one directory read per layer, and no text read.
  *
