@@ -18,6 +18,7 @@
 // project without a name and a Vitest run under a project filter for a file held
 // without a case, such as one that ran in a page. Issue 2961.
 
+import { include } from '@variance-authority/core/append';
 import { idPrefix } from './cases.js';
 import type { CoverageTest } from './coverage.js';
 
@@ -81,7 +82,7 @@ export function withHeldProjects(kept: readonly ConfiguredProject[], cases: Held
   const held = new Map<string, Set<string>>();
   for (const { id, file } of cases) {
     const name = projectOf(id, file);
-    if (!names.has(name)) held.set(name, (held.get(name) ?? new Set()).add(file));
+    if (!names.has(name)) include(held, name, file);
   }
   return [...kept, ...[...held].map(([name, files]) => ({ name, takes: (file: string) => files.has(file) }))];
 }
