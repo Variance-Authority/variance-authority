@@ -115,6 +115,13 @@ export function recordingNotes(
 ): readonly string[] {
   const notes: string[] = [];
 
+  if (given) {
+    notes.push(
+      'a journey file does not hold which Node programs a test started, ' +
+        'so a change to what such a program loads selects the test only by its other evidence',
+    );
+  }
+
   if (commit === undefined && !given) {
     notes.push(
       'the journal names no commit, so none of its line ranges could be checked against the ' +
