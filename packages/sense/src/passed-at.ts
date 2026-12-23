@@ -7,6 +7,7 @@
 
 import type { NativeRanModule, NativeRanRegion } from './native-journeys.js';
 import { blocksChargedAt } from './test-selection/blocks-around.js';
+import type { RegionLines } from './test-selection/region-layout.js';
 
 /**
  * Where a test stands on one line: `undefined` when it ran the line; the
@@ -47,12 +48,25 @@ export function passedAt(module: NativeRanModule, line: number): PassedAt {
   }
   // `covering --line` charges a line that opens a region to the enclosing one
   // too: safe for choosing tests, wrong here, so it only says the rest ran.
-  const charged = blocksChargedAt(
-    module.regions.map((region) => ({ region, kind: region.kind, startLine: region.line, endLine: region.end, source: region.source })),
-    line,
-  );
+  const charged = blocksChargedAt(blocksOf(module), line);
   const region = holding
     .filter((region) => !region.entered)
     .reduce((best, region) => (span(region) > span(best) ? region : best));
   return { region, partly: charged.some(({ region }) => region.entered) };
 }
+
+interface RanBlock extends RegionLines {
+  readonly region: NativeRanRegion;
+}
+
+/** The regions of `module` as blocks: one list per module, by which `blocksChargedAt` keeps their layout. */
+function blocksOf(module: NativeRanModule): readonly RanBlock[] {
+  let blocks = blocksPerModule.get(module);
+  if (blocks === undefined) {
+    blocks = module.regions.map((region) => ({ region, kind: region.kind, startLine: region.line, endLine: region.end, source: region.source }));
+    blocksPerModule.set(module, blocks);
+  }
+  return blocks;
+}
+
+const blocksPerModule = new WeakMap<NativeRanModule, readonly RanBlock[]>();

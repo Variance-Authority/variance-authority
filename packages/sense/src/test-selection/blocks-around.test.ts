@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { blocksAround, chargeLine, rowsOf } from './blocks-around.js';
+import { blocksAround, blocksAroundAny, blocksChargedAt, chargeLine, gapInside, rowsOf } from './blocks-around.js';
 import { kindId, type BlockKind } from './format-layout.js';
 import type { TestCoverageView } from './format-view.js';
 import { NO_LINE } from './written-lines.js';
@@ -69,6 +69,34 @@ describe('blocksAround', () => {
     expect(large / small).toBeLessThan(6);
   });
 
+  it.each([
+    ['a changed line', (coverage: TestCoverageView, end: number, line: number) => blocksAround(coverage, 0, end, { start: line, end: line })],
+    ['a gap', (coverage: TestCoverageView, end: number, line: number) => gapInside(coverage, 0, end, { start: line, end: line + 1 })],
+  ])('reads each region a bounded number of times however many ranges ask of %s', (_, ask) => {
+    // One range per region read every region for every range, so eight times
+    // the regions read the columns sixty-four times as often.
+    const readsFor = (count: number): number => {
+      const regions = moduleOf(count);
+      const { coverage, reads } = viewOf(regions);
+      for (let index = 1; index <= count; index += 1) ask(coverage, regions.length, index * 3);
+      return reads();
+    };
+
+    expect(readsFor(1600) / readsFor(200)).toBeLessThan(16);
+  });
+
+  it('lists the regions of a module once however many ranges meet only regions without source', () => {
+    const readsFor = (count: number): number => {
+      const regions: Region[] = Array.from({ length: count }, (_, at) => ({ kind: 'branch', start: at + 1, end: at + 1, source: false }));
+      const { coverage, reads } = viewOf(regions);
+      const ranges = regions.map(({ start, end }) => ({ start, end }));
+      expect(blocksAroundAny(coverage, 0, count, ranges).size).toBe(count);
+      return reads();
+    };
+
+    expect(readsFor(1600) / readsFor(200)).toBeLessThan(16);
+  });
+
   it('charges a range as the union of its lines, line by line', () => {
     const regions: Region[] = [
       { kind: 'module', start: 1, end: 20, source: true },
@@ -92,6 +120,22 @@ describe('blocksAround', () => {
         );
       }
     }
+  });
+
+  it('keeps a module without regions apart from the module whose first row it shares', () => {
+    const regions: Region[] = [
+      { kind: 'module', start: 1, end: 9, source: true },
+      { kind: 'function', start: 4, end: 6, source: true },
+    ];
+    const { coverage } = viewOf(regions);
+
+    expect([...blocksAround(coverage, 0, 0, { start: 5, end: 5 })]).toEqual([]);
+    expect([...blocksAround(coverage, 0, regions.length, { start: 5, end: 5 })]).toEqual([1]);
+  });
+
+  it('charges nothing for a line past the last a region can end on', () => {
+    // One more than 32 bits count: cut to them, it would be line 1.
+    expect(blocksChargedAt([{ kind: 'module', startLine: 1, endLine: 9, source: true }], 2 ** 32 + 1)).toEqual([]);
   });
 
   it('answers a range reaching a line no region holds with every region that has a line', () => {

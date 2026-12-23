@@ -192,6 +192,8 @@ mod block_owner;
 mod region_effects;
 mod left_out;
 mod region_guards;
+mod region_layout;
+mod region_layout_napi;
 mod region_parts;
 mod region_pattern;
 mod region_possible;
