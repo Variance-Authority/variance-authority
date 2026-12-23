@@ -20,6 +20,8 @@ const FILES: Record<string, { head?: string; real?: string; executable?: false }
   '/repo/bin/quoted': { head: '#!/bin/sh\nexec node "$basedir_win"/\'../../tool/cli.js\' "$@"\n' },
   '/repo/bin/wrapped': { head: '#!/usr/bin/env bash\ncd tool\nnode cli.js\n' },
   '/repo/steps.sh': { head: 'cd tool\nnode cli.js\n', executable: false },
+  '/repo/bin/variable': { head: '#!/bin/sh\n${NODE:-/opt/tool} cli.js\n' },
+  '/repo/bin/renamed': { head: '#!/bin/sh\nnodejs cli.js\n' },
   '/repo/bin/native': { head: '#!/bin/sh\nexport NODE_PATH="/a/node_modules"\nexec "$basedir/../tool/built" "$@"\n' },
   '/repo/bin/launched': { head: '#!/usr/bin/env linked\n' },
   '/repo/bin/script': { head: '#!/bin/sh\necho done\n' },
@@ -76,7 +78,7 @@ describe('the Node programs a command starts', () => {
     expect(programs('batch.cmd')).toBe('/repo/tool/cli.js');
   });
 
-  it.each(['quoted', 'wrapped'])('says a shell script that calls Node may start it, where %s does not say on what', (file) => {
+  it.each(['quoted', 'wrapped', 'variable', 'renamed'])('says a shell script that calls Node may start it, where %s does not say on what', (file) => {
     expect(programs(file)).toBeNull();
     expect(programs('/bin/sh', '-c', `${file} --flag`)).toBeNull();
   });
@@ -96,12 +98,13 @@ describe('the Node programs a command starts', () => {
   });
 
   it.each([
-    ['git', 'main.js'], ['git', 'commit', '-m', 'bump node'], ['absent', 'main.js'], ['script'], ['./bin/script'], ['sh', './bin/script'], ['sh'], ['native'], ['git', 'add', './steps.sh'], ['sh', '-c', 'git add ./steps.sh'],
+    ['git', 'main.js'], ['git', 'commit', '-m', 'bump node'], ['absent', 'main.js'], ['script'], ['./bin/script'], ['sh', './bin/script'], ['native'], ['git', 'add', './steps.sh'], ['sh', '-c', 'git add ./steps.sh'],
   ])('keeps no start of %s %s', (file, ...args) => {
     expect(programs(file, ...args)).toBeUndefined();
   });
 
   it.each([
+    ['sh'], ['sh', '-s'], ['sh', '-es', './bin/script'], ['sh', '-c', 'sh'], ['sh', './gone.sh'],
     ['env', 'node', 'main.js'], ['timeout', '5', 'node', 'main.js'], ['sh', './bin/script', 'node', 'main.js'],
     ['nice', NODE, 'main.js'], ['nice', '/other/node.exe', 'main.js'], ['git', 'checkout', 'node'],
   ])('says %s handed %s may start Node, and never which program', (file, ...args) => {
@@ -127,9 +130,13 @@ describe('the Node programs a command starts', () => {
     expect(programs('/bin/sh', '-c', line)).toBeNull();
   });
 
-  it.each(['git status', 'cd tool && git log --format="it\'s" 2>&1 >> out.txt', 'echo done; exit 1', './bin/script', '',
-    'git log $BRANCH', 'git log --grep="end$"', 'MODE=$HOME git status', 'cd tool && git add ./gone',
-    'MODE=1; git status', 'if [ -f main.js ]; then git log; fi', 'for one in a b; do git add $one; done', 'git log &> out.txt', '>out.txt git log &'])(
+  it.each([
+    'cd tool && git log', 'git log --format="end"', 'git log $BRANCH', 'MODE=1 git status', 'git log > out.txt', 'git add *', 'git status; git log', 'git log\ngit status',
+  ])('says the shell line %j may start Node, for only a shell can read it', (line) => {
+    expect(programs('/bin/sh', '-c', line)).toBeNull();
+  });
+
+  it.each(['git status', 'git log --format=%H -n 1', './bin/script', '', 'git add ./gone', 'git commit -m bump'])(
     'keeps no start of the shell line %s', (line) => {
       expect(programs('/bin/sh', '-c', line)).toBeUndefined();
     });

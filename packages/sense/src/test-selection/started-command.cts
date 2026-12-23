@@ -94,14 +94,17 @@ function nodeProgram(command: Command, look: Look): Program | undefined {
   if (isShell(file)) {
     const line = shellLine(args);
     if (line !== undefined) return lineProgram(line, command, look);
-    return args.map((arg) => shellScript(path.resolve(command.cwd, arg), look)).find((program) => program !== undefined);
+    const scripts = args.map((arg) => path.resolve(command.cwd, arg)).filter(look);
+    // With no script, or told so by `-s`, it reads its commands from its input.
+    if (scripts.length === 0 || args.some((arg) => /^-[a-z]*s[a-z]*$/.test(arg))) return null;
+    return scripts.map((script) => shellScript(script, look)).find((program) => program !== undefined);
   }
   if (NODE.test(path.basename(file)) || realPath(file, look) === realPath(node, look)) return mainOf(command, look);
   return scriptProgram(file, command, look);
 }
 
-/** A call of Node in a shell's script, by name or by a path to it. */
-const CALLS_NODE = /(?:^|[\s"'`/\\(;&|])node(?:\.exe)?["']?(?=\s)/im;
+/** A call of Node in a shell's script: by name, by a path to it, or by a variable named for it. */
+const CALLS_NODE = /(?:^|[\s"'`/\\(;&|${])node(?:js)?(?:\.exe)?["'}]*(?=[\s:;&|)`]|$)/im;
 
 /** What a package manager's launcher hands its own arguments to, from the launcher's directory. */
 const LAUNCHED = /(?:\$basedir|%~?dp0%?)[\\/]([^"\s]+)"\s+(?:"\$@"|%\*)/;
@@ -124,34 +127,20 @@ function scriptProgram(file: string, command: Command, look: Look): Program | un
   return nodeProgram({ ...command, file: runner, args: [] }, look) === undefined ? undefined : real;
 }
 
-/**
- * The first word of each command in a shell line, past what may stand before it: keywords, variables set
- * for it, redirections, and the commands that run another.
- */
-const CALLED = /(?:^|[;|(`\n]|(?<![<>])&(?!>))\s*(?:(?:if|then|elif|else|while|until|do|exec|command|env|nohup|time|xargs|!|\{|\w+=\S*|\d*[<>]+&?\s*[^\s;&|]+)\s+)*["']?([^\s;&|()<>`"']+)/g;
-
-/** What a shell does itself that starts nothing. `eval`, `.`, `source` and `trap` run a text of their own, and are not here. */
-const SHELL_ITSELF = /^(?:\w+=.*|:|\[\[?|\]\]?|\}|break|cd|continue|do|done|echo|else|esac|exit|export|false|fi|for|popd|printf|pushd|pwd|read|return|set|shift|test|then|true|ulimit|umask|unset|wait)$/;
+/** A line that is one command and its words: nothing in it is a shell's to expand, assign, quote, redirect or join. */
+const PLAIN = /^(?!.*(?:^|[ \t])\w+=)(?!.*%\w+%)[\w@%+=:,./\\ \t-]*$/;
 
 /**
- * Whether a shell line may start Node: `null`, for it is never said which
- * program, as only the shell can read its own line. It may unless each command
- * in it is the shell's own or a file found here that Node does not run, and no
- * word of it starts Node. A line that sets `PATH` or changes directory finds
- * its files elsewhere.
+ * Whether a shell line may start Node: `null`, never which program, for only
+ * the shell can read its own line. It may unless it is one plain command, a
+ * file found here that Node does not run, and no word of it starts Node.
  */
 function lineProgram(line: string, command: Command, look: Look): null | undefined {
-  if (/\bPATH=/i.test(line)) return null;
-  const called = [...line.matchAll(CALLED)].map((match) => match[1]!);
-  const moves = called.some((file) => file === 'cd' || file === 'pushd' || file === 'popd');
-  const shell = called.some(isShell);
-  if (shell && moves) return null;
-  const known = (file: string): boolean => SHELL_ITSELF.test(file)
-    || (!(moves && /[\\/]/.test(file) && !path.isAbsolute(file)) && found({ ...command, file }, look) !== undefined);
-  const starts = (file: string): boolean => nodeProgram({ ...command, file, args: [] }, look) !== undefined
-    || (shell && shellScript(path.resolve(command.cwd, file), look) !== undefined);
-  const words = new Set(line.split(/[\s;&|()<>"'`{}]+/).filter((word) => word !== ''));
-  return called.every(known) && ![...words].some(starts) ? undefined : null;
+  const [file, ...args] = line.split(/\s+/).filter((word) => word !== '');
+  if (file === undefined) return undefined;
+  const called = { ...command, file, args };
+  if (!PLAIN.test(line) || found(called, look) === undefined || nodeProgram(called, look) !== undefined) return null;
+  return args.some((word) => nodeProgram({ ...command, file: word, args: [] }, look) !== undefined) ? null : undefined;
 }
 
 /** The program among Node's own arguments: the first that is neither an option nor may be an option's value. */

@@ -51,13 +51,15 @@ describe('the watch over one test file', () => {
     writeFileSync(join(root, 'bin/script'), '#!/bin/sh\necho done\n', { mode: 0o755 });
     writeFileSync(join(root, 'bin/sealed'), '#!/bin/sh\n', { mode: 0o111 });
     writeFileSync(join(root, 'bin/long'), `#!/bin/sh\nexport NODE_PATH="${'/a'.repeat(4000)}"\nexec node "$basedir/../late.js" "$@"\n`, { mode: 0o755 });
+    writeFileSync(join(root, 'bin/steps'), `# ${'a'.repeat(4000)}\nnode late.js\n`);
     symlinkSync('../cli.js', join(root, 'bin/linked'));
     const options = { cwd: root, env: { PATH: `${join(root, 'bin')}:${process.env['PATH']}` } };
     watchRun(run('files'));
     for (const command of ['linked', 'script', 'sealed', 'long', 'git', 'gone']) spawnSync(command, [], options);
+    spawnSync('sh', ['bin/steps'], options);
     rmSync(join(root, 'bin'), { recursive: true });
     started.handOver(run('files'), 'one', join(root, 'one.test.js'));
-    expect(startedByPath(run('files'), root).get('one.test.js')?.map(({ program }) => program)).toEqual(['cli.js', 'late.js']);
+    expect(startedByPath(run('files'), root).get('one.test.js')?.map(({ program }) => program)).toEqual(['cli.js', 'late.js', null]);
   });
 
   it('keeps what it saw while a run inside the test file watches its own', () => {

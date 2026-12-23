@@ -571,13 +571,14 @@ twice is one row.
 
 A start is kept with no program named where no file holds the code, as with
 `node -e`, where the file is outside the repository, and where the command does not say which program it runs. A shell
-line is one: it is kept unless each command in it is the shell's own or a file
-known not to start Node, and the program is not read out of it. So are a directory
+line is one: it is kept unless it is a single command with nothing for the shell
+to expand, quote or join, and that command is known not to start Node
+(`git status`). So is a shell that reads its commands from its input. So are a directory
 that holds a `package.json`, and a Node option the recorder does not know
 followed by a word that may be its value. So is a program of another kind that is
 handed Node as an argument (`timeout 5 node main.js`): it may run it. Handed
 anything else, it is not kept (`git add main.js`). A shell script is kept when its
-own text calls `node`, and not when it reaches Node through another program.
+own text calls `node`, by name or as `$NODE`, and not when it reaches Node through another program.
 
 A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Vitest, Rstest, Jest, `node:test` and Playwright
