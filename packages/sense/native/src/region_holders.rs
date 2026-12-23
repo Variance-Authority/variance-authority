@@ -1,5 +1,9 @@
 //! Which of one module's regions hold a line, asked of a tree over their lines
-//! so that a question reads what it answers with and not the whole module.
+//! so that a question reads what it answers with and not the whole module; and
+//! which of those are innermost, for every reader of what ran on a line.
+
+use std::collections::HashSet;
+use std::hash::Hash;
 
 use crate::region_layout::LaidRegion;
 
@@ -46,6 +50,38 @@ impl RegionHolders {
         }
         self.gather(root + 1, end, line, rows);
     }
+}
+
+/// A region holding the line asked about.
+pub(crate) struct Holder<Function> {
+    pub start: u32,
+    pub end: u32,
+    pub is_function: bool,
+    /// The function it is written in, and for a function itself.
+    pub function: Function,
+}
+
+/// Whether each of `holding`, which all hold one line, holds no other of them:
+/// what a case entered when it ran the line. Two regions of one span do not
+/// nest, save a function and its own one-line guard; two that meet on the line
+/// are both innermost, and so are a function and a guard a record naming no
+/// owners leaves in no function.
+pub(crate) fn innermost<Function: Copy + Eq + Hash>(holding: &[Holder<Function>]) -> Vec<bool> {
+    // From the last to start: a region holds one before it that ends no later.
+    let mut inwards: Vec<usize> = (0..holding.len()).collect();
+    inwards.sort_unstable_by_key(|&at| (std::cmp::Reverse(holding[at].start), holding[at].end));
+    let mut innermost = vec![true; holding.len()];
+    let mut nearest = u32::MAX;
+    for alike in inwards.chunk_by(|&a, &b| (holding[a].start, holding[a].end) == (holding[b].start, holding[b].end)) {
+        let end = holding[alike[0]].end;
+        let regions = || alike.iter().map(|&at| (at, &holding[at]));
+        let guarded: HashSet<Function> = regions().filter(|(_, held)| !held.is_function).map(|(_, held)| held.function).collect();
+        for (at, held) in regions() {
+            innermost[at] = nearest > end && !(held.is_function && guarded.contains(&held.function));
+        }
+        nearest = nearest.min(end);
+    }
+    innermost
 }
 
 /// Writes the reach of every root of `regions`, and answers the whole slice's.

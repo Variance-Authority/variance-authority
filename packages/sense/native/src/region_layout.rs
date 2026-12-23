@@ -45,6 +45,10 @@ impl LaidRegion {
         (self.source && !self.module && self.start != LAYOUT.coverage.no_line).then_some((self.start, self.end))
     }
 
+    pub fn is_function(&self) -> bool {
+        self.meets == Meets::Function
+    }
+
     /// The last line it holds: its first, when its end is written before it.
     fn last(&self) -> u32 {
         self.end.max(self.start)
@@ -98,7 +102,7 @@ struct Stretch {
 }
 
 impl RegionLayout {
-    pub fn of(regions: Vec<LaidRegion>) -> Self {
+    pub fn of(regions: &[LaidRegion]) -> Self {
         let mut starting: Vec<usize> =
             (0..regions.len()).filter(|row| regions[*row].start != LAYOUT.coverage.no_line).collect();
         let mut ending = starting.clone();
@@ -128,17 +132,17 @@ impl RegionLayout {
         let mut stretches = Vec::with_capacity(cuts.len());
         for from in cuts {
             while ended < ending.len() && regions[ending[ended]].last() < from {
-                open.close(ending[ended], &regions);
+                open.close(ending[ended], regions);
                 ended += 1;
             }
             let first = started;
             while started < starting.len() && regions[starting[started]].start == from {
-                open.enter(starting[started], &regions);
+                open.enter(starting[started], regions);
                 started += 1;
             }
             let closing = ending[ended..].iter().take_while(|row| regions[**row].last() == from);
             let edge = starting[first..started].iter().chain(closing).copied();
-            let held = open.charge(from, edge, &regions, &mut charged);
+            let held = open.charge(from, edge, regions, &mut charged);
             stretches.push(Stretch { from, end: charged.len(), held });
         }
         Self { regions: regions.len(), stretches, charged, inner }

@@ -28,9 +28,9 @@ export type PassedAt =
  */
 export function passedAt(module: NativeRanModule, line: number): PassedAt {
   const blocks = blocksOf(module);
-  const holding = blocksHolding(blocks, line).map(({ region }) => region);
+  const held = blocksHolding(blocks, line);
   const span = (region: NativeRanRegion): number => region.end - region.line;
-  const innermost = innermostOf(holding);
+  const innermost = held.innermost.map(({ region }) => region);
   if (innermost.length === 0) return undefined;
   const ran = innermost.filter((region) => region.entered);
   const [beside] = ran;
@@ -45,32 +45,11 @@ export function passedAt(module: NativeRanModule, line: number): PassedAt {
   // `covering --line` charges a line that opens a region to the enclosing one
   // too: safe for choosing tests, wrong here, so it only says the rest ran.
   const charged = blocksChargedAt(blocks, line);
-  const region = holding
+  const region = held.holding
+    .map(({ region }) => region)
     .filter((region) => !region.entered)
     .reduce((best, region) => (span(region) > span(best) ? region : best));
   return { region, partly: charged.some(({ region }) => region.entered) };
-}
-
-/** Those of `holding`, which all hold one line, with no other of them inside, in the order given. */
-function innermostOf(holding: readonly NativeRanRegion[]): readonly NativeRanRegion[] {
-  // From the last to start: a region holds one before it that ends no later.
-  const inwards = [...holding].sort((left, right) => right.line - left.line || left.end - right.end);
-  const around = new Set<NativeRanRegion>();
-  let nearest = Infinity;
-  for (let first = 0, next = 0; first < inwards.length; first = next) {
-    const { line, end } = inwards[first]!;
-    while (next < inwards.length && inwards[next]!.line === line && inwards[next]!.end === end) next += 1;
-    // Lines cannot nest two regions of the same lines: a function holds a branch
-    // of its own on them, its one-line guard; two functions or two branches sit
-    // side by side.
-    const alike = inwards.slice(first, next);
-    const guarded = new Set(alike.filter((region) => region.kind !== 'function').map((region) => region.function));
-    for (const region of alike) {
-      if (nearest <= end || (region.kind === 'function' && guarded.has(region.function))) around.add(region);
-    }
-    nearest = Math.min(nearest, end);
-  }
-  return holding.filter((region) => !around.has(region));
 }
 
 interface RanBlock extends RegionLines {
@@ -81,7 +60,9 @@ interface RanBlock extends RegionLines {
 function blocksOf(module: NativeRanModule): readonly RanBlock[] {
   let blocks = blocksPerModule.get(module);
   if (blocks === undefined) {
-    blocks = module.regions.map((region) => ({ region, kind: region.kind, startLine: region.line, endLine: region.end, source: region.source }));
+    blocks = module.regions.map((region) => ({
+      region, kind: region.kind, startLine: region.line, endLine: region.end, source: region.source, function: region.function ?? undefined,
+    }));
     blocksPerModule.set(module, blocks);
   }
   return blocks;

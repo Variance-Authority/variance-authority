@@ -16,6 +16,8 @@ export interface RegionLines {
   readonly startLine: number;
   readonly endLine: number;
   readonly source: boolean;
+  /** The function it is written in: read only where the regions holding a line are asked. */
+  readonly function?: string | undefined;
 }
 
 /** The regions of one module, by their place in `regions`. */

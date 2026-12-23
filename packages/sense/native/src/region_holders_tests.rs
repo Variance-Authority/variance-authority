@@ -1,4 +1,4 @@
-use super::RegionHolders;
+use super::{innermost, Holder, RegionHolders};
 use crate::record_layout::LAYOUT;
 use crate::region_layout::LaidRegion;
 
@@ -33,4 +33,30 @@ fn holds_a_line_as_a_scan_of_the_regions_does() {
         }
     }
     assert!(held > 100_000, "{held}");
+}
+
+/// Regions of one line, many of them alike, against each compared with every other.
+#[test]
+fn finds_the_innermost_as_comparing_every_pair_does() {
+    let mut seed = 11_u32;
+    let mut below = |bound: u32| {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 16) % bound
+    };
+    let (mut kept, mut left) = (0, 0);
+    for count in 0..4_000 {
+        let holding: Vec<Holder<Option<u32>>> = (0..count % 9)
+            .map(|_| Holder { start: 10 - below(4), end: 10 + below(4), is_function: below(2) == 0, function: below(4).checked_sub(1) })
+            .collect();
+        let holds = |outer: &Holder<Option<u32>>, inner: &Holder<Option<u32>>| {
+            let around = outer.start <= inner.start && inner.end <= outer.end;
+            let wider = (outer.start, outer.end) != (inner.start, inner.end);
+            around && (wider || (outer.is_function && !inner.is_function && outer.function == inner.function))
+        };
+        let expected: Vec<bool> = holding.iter().map(|outer| !holding.iter().any(|inner| holds(outer, inner))).collect();
+        kept += expected.iter().filter(|inner| **inner).count();
+        left += expected.iter().filter(|inner| !**inner).count();
+        assert_eq!(innermost(&holding), expected);
+    }
+    assert!(kept > 1_000 && left > 1_000, "{kept} {left}");
 }

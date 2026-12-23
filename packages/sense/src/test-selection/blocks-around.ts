@@ -177,9 +177,13 @@ export function blocksChargedAt<Block extends RegionLines>(blocks: readonly Bloc
   return held ? [...rows].sort((left, right) => left - right).map((row) => blocks[row]!) : [];
 }
 
-/** The blocks with source of one module that hold `line`, but for the module's own, in the order given. */
-export function blocksHolding<Block extends RegionLines>(blocks: readonly Block[], line: number): readonly Block[] {
-  return layoutOfBlocks(blocks).holding(line).map((row) => blocks[row]!);
+/**
+ * The blocks with source of one module that hold `line`, but for the module's
+ * own, in the order given, and those of them that hold no other.
+ */
+export function blocksHolding<Block extends RegionLines>(blocks: readonly Block[], line: number): { readonly holding: readonly Block[]; readonly innermost: readonly Block[] } {
+  const { rows, innermost } = layoutOfBlocks(blocks).holding(line);
+  return { holding: rows.map((row) => blocks[row]!), innermost: innermost.map((row) => blocks[row]!) };
 }
 
 function layoutOfBlocks(blocks: readonly RegionLines[]): NativeRegionLayoutHeld {
