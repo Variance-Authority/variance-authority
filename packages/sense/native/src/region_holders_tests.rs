@@ -1,6 +1,6 @@
-use super::{innermost, Holder, RanRegion, RegionHolders};
+use super::{innermost, Holder, Ran, RanLayout, RanRegion};
 use crate::record_layout::LAYOUT;
-use crate::region_layout::LaidRegion;
+use crate::region_layout::{LaidRegion, RegionLayout};
 
 fn numbers(mut seed: u32) -> impl FnMut(u32) -> u32 {
     move |bound| {
@@ -24,16 +24,18 @@ fn by_pairs<Function: PartialEq>(holding: &[Holder<Function>]) -> Vec<bool> {
 #[test]
 fn answers_a_line_as_a_scan_of_the_regions_does() {
     let mut below = numbers(7);
-    let (mut inner, mut passed_by) = (0, 0);
+    let (mut entered, mut unowned, mut passed_by, mut partly) = (0, 0, 0, 0);
     for module in 0..2_000 {
-        let regions: Vec<(&str, u32, u32, bool)> = (0..module % 40)
-            .map(|_| {
-                let start = if below(20) == 0 { LAYOUT.coverage.no_line } else { 1 + below(40) };
-                let kind = ["function", "branch", "resume", "module"][below(4) as usize];
-                // One in thirty-odd is written with its end before its start, and holds nothing.
-                (kind, start, (start.saturating_add(below(30))).saturating_sub(1), below(5) > 0)
-            })
-            .collect();
+        let mut regions: Vec<(&str, u32, u32, bool)> = Vec::new();
+        for _ in 0..module % 40 {
+            let start = if below(20) == 0 { LAYOUT.coverage.no_line } else { 1 + below(40) };
+            let kind = ["function", "branch", "resume", "module", "continuation"][below(5) as usize];
+            // One in thirty-odd is written with its end before its start, and holds nothing.
+            let lines = (start, start.saturating_add(below(30)).saturating_sub(1));
+            // One in three is on the lines of the one before it, as a guard is on its function's.
+            let (start, end) = regions.last().filter(|_| below(3) == 0).map_or(lines, |last| (last.1, last.2));
+            regions.push((kind, start, end, below(5) > 0));
+        }
         let ran: Vec<RanRegion> = regions
             .iter()
             .map(|(kind, start, end, source)| RanRegion {
@@ -42,7 +44,8 @@ fn answers_a_line_as_a_scan_of_the_regions_does() {
                 entered: below(2) == 0,
             })
             .collect();
-        let holders = RegionHolders::of(&ran);
+        let layout = RanLayout::of(&ran);
+        let charged = RegionLayout::of(&ran.iter().map(|region| region.laid).collect::<Vec<_>>());
         for line in 0..=70 {
             let holds = |(kind, start, end, source): &(&str, u32, u32, bool)| {
                 *start != LAYOUT.coverage.no_line && *kind != "module" && *source && *start <= line && line <= *end
@@ -52,15 +55,25 @@ fn answers_a_line_as_a_scan_of_the_regions_does() {
                 .iter()
                 .map(|row| Holder { start: regions[*row].1, end: regions[*row].2, is_function: regions[*row].0 == "function", function: ran[*row].function })
                 .collect();
-            let expected: Vec<usize> = holding.iter().zip(by_pairs(&held)).filter_map(|(row, inner)| inner.then_some(*row)).collect();
+            let inner: Vec<usize> = holding.iter().zip(by_pairs(&held)).filter_map(|(row, inner)| inner.then_some(*row)).collect();
             let widest = holding.iter().filter(|row| !ran[**row].entered).copied();
             let widest = widest.reduce(|best, row| if regions[row].2 - regions[row].1 > regions[best].2 - regions[best].1 { row } else { best });
-            inner += expected.len();
-            passed_by += usize::from(widest.is_some());
-            assert_eq!(holders.of_line(line), (expected.as_slice(), widest), "{regions:?} at {line}");
+            let ran_on: Vec<usize> = inner.iter().copied().filter(|row| ran[*row].entered).collect();
+            let alike = |row: usize| ran_on.iter().all(|on| regions[*on].0 == "function" && regions[*on].1 == regions[row].1 && regions[*on].2 == regions[row].2);
+            let expected = Ran {
+                entered: ran_on.first().copied(),
+                unowned: inner.iter().copied().find(|row| !ran_on.is_empty() && !ran[*row].entered && regions[*row].0 != "function" && alike(*row)),
+                passed: widest,
+                partly: ran_on.is_empty() && widest.is_some() && charged.charge_line(line).iter().any(|row| ran[*row].entered),
+            };
+            entered += usize::from(expected.entered.is_some());
+            unowned += usize::from(expected.unowned.is_some());
+            passed_by += usize::from(expected.passed.is_some());
+            partly += usize::from(expected.partly);
+            assert_eq!(layout.of_line(line), expected, "{regions:?} at {line}");
         }
     }
-    assert!(inner > 50_000 && passed_by > 50_000, "{inner} {passed_by}");
+    assert!(entered > 30_000 && unowned > 500 && passed_by > 50_000 && partly > 5_000, "{entered} {unowned} {passed_by} {partly}");
 }
 
 /// Regions of one line, many of them alike, against each compared with every other.
@@ -81,12 +94,8 @@ fn finds_the_innermost_as_comparing_every_pair_does() {
 }
 
 #[test]
-fn regions_nested_in_one_another_are_not_kept_for_every_line() {
-    let regions: Vec<RanRegion> = (1..=1_000)
-        .map(|line| RanRegion { laid: LaidRegion::new("continuation", line, 1_000, true), function: None, entered: false })
-        .collect();
-    let holders = RegionHolders::of(&regions);
+fn a_region_that_ends_at_the_last_line_there_can_be_is_innermost() {
+    let regions = [RanRegion { laid: LaidRegion::new("function", 7, u32::MAX, true), function: None, entered: true }];
 
-    assert_eq!(holders.of_line(500), (&[499][..], Some(0)));
-    assert_eq!(holders.innermost.len(), 1_000);
+    assert_eq!(RanLayout::of(&regions).of_line(u32::MAX).entered, Some(0));
 }

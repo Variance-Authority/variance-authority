@@ -177,14 +177,11 @@ export function blocksChargedAt<Block extends RegionLines>(blocks: readonly Bloc
   return held ? [...rows].sort((left, right) => left - right).map((row) => blocks[row]!) : [];
 }
 
-/**
- * Of the blocks with source of one module that hold `line`, but for the
- * module's own: the innermost, in the order given, and the widest one that was
- * not entered.
- */
-export function blocksRanOn<Block extends RanLines>(blocks: readonly Block[], line: number): { readonly innermost: readonly Block[]; readonly passed: Block | undefined } {
-  const { innermost, passed } = layoutOfBlocks(blocks).ranOn(line);
-  return { innermost: innermost.map((row) => blocks[row]!), passed: passed == null ? undefined : blocks[passed] };
+/** Where one test stands on `line` of a module, by its blocks: {@link NativeRegionLayoutHeld.ranOn}. */
+export function blocksRanOn<Block extends RanLines>(blocks: readonly Block[], line: number) {
+  const { entered, unowned, passed, partly } = layoutOfBlocks(blocks).ranOn(line);
+  const at = (row: number | null | undefined): Block | undefined => (row == null ? undefined : blocks[row]);
+  return { entered: at(entered), unowned: at(unowned), passed: at(passed), partly };
 }
 
 function layoutOfBlocks(blocks: readonly RegionLines[]): NativeRegionLayoutHeld {

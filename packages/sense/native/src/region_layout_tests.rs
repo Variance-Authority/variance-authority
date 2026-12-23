@@ -81,7 +81,7 @@ fn awaits_of_one_line_are_asked_about_once() {
     regions.extend((0..2_000).map(|_| LaidRegion::new("resume", 5, 5, true)));
 
     let mut open = Open::default();
-    (0..regions.len()).for_each(|row| open.enter(row, &regions));
+    (0..regions.len()).for_each(|row| open.enter(row, &regions, false));
     assert_eq!(open.resumes.len(), 1);
 
     let layout = RegionLayout::of(&regions);

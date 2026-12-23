@@ -109,48 +109,18 @@ struct Stretch {
 
 impl RegionLayout {
     pub fn of(regions: &[LaidRegion]) -> Self {
-        let mut starting: Vec<usize> =
-            (0..regions.len()).filter(|row| regions[*row].start != LAYOUT.coverage.no_line).collect();
-        let mut ending = starting.clone();
-        starting.sort_by_key(|row| regions[*row].start);
-        ending.sort_by_key(|row| regions[*row].last());
-
         let mut reach = 0;
-        let inner = starting.iter().map(|row| &regions[*row]).filter(|region| !region.module).map(|region| {
+        let inner = by_first_line(regions).into_iter().map(|row| &regions[row]).filter(|region| !region.module).map(|region| {
             reach = reach.max(region.last());
             (region.start, reach)
         });
         let inner = inner.collect();
 
-        // A first and a last line stand alone: text of the region around may be on them.
-        let mut cuts: Vec<u32> = starting
-            .iter()
-            .flat_map(|row| [regions[*row].start, regions[*row].last()])
-            .flat_map(|line| [Some(line), line.checked_add(1)])
-            .flatten()
-            .collect();
-        cuts.sort_unstable();
-        cuts.dedup();
-
-        let mut open = Open::default();
-        let mut charged = Vec::new();
-        let (mut started, mut ended) = (0, 0);
-        let mut stretches = Vec::with_capacity(cuts.len());
-        for from in cuts {
-            while ended < ending.len() && regions[ending[ended]].last() < from {
-                open.close(ending[ended], regions);
-                ended += 1;
-            }
-            let first = started;
-            while started < starting.len() && regions[starting[started]].start == from {
-                open.enter(starting[started], regions);
-                started += 1;
-            }
-            let closing = ending[ended..].iter().take_while(|row| regions[**row].last() == from);
-            let edge = starting[first..started].iter().chain(closing).copied();
-            let held = open.charge(from, edge, regions, &mut charged);
-            stretches.push(Stretch { from, end: charged.len(), held });
-        }
+        let (mut stretches, mut charged) = (Vec::new(), Vec::new());
+        sweep(regions, |_| false, |stop| {
+            let held = stop.charge(&mut charged);
+            stretches.push(Stretch { from: stop.from, end: charged.len(), held });
+        });
         Self { regions: regions.len(), stretches, charged, inner }
     }
 
@@ -195,26 +165,129 @@ impl RegionLayout {
     }
 }
 
-/// The regions that hold the line the layout has come to.
+/// The rows that have a line, by their first.
+fn by_first_line(regions: &[LaidRegion]) -> Vec<usize> {
+    let mut starting: Vec<usize> =
+        (0..regions.len()).filter(|row| regions[*row].start != LAYOUT.coverage.no_line).collect();
+    starting.sort_by_key(|row| regions[*row].start);
+    starting
+}
+
+/// Stops at the first line of each stretch that the same regions hold in the
+/// same way, in order: every answer about a line changes only there. `entered`:
+/// the rows `Stop::charges_entered` asks after.
+pub(crate) fn sweep(regions: &[LaidRegion], entered: impl Fn(usize) -> bool, mut visit: impl FnMut(&Stop)) {
+    let starting = by_first_line(regions);
+    let mut ending = starting.clone();
+    ending.sort_by_key(|row| regions[*row].last());
+
+    // A first and a last line stand alone: text of the region around may be on them.
+    let mut cuts: Vec<u32> = starting
+        .iter()
+        .flat_map(|row| [regions[*row].start, regions[*row].last()])
+        .flat_map(|line| [Some(line), line.checked_add(1)])
+        .flatten()
+        .collect();
+    cuts.sort_unstable();
+    cuts.dedup();
+
+    let mut open = Open::default();
+    let (mut started, mut ended) = (0, 0);
+    for from in cuts {
+        while ended < ending.len() && regions[ending[ended]].last() < from {
+            let row = ending[ended];
+            open.close(row, regions, entered(row));
+            ended += 1;
+        }
+        let first = started;
+        while started < starting.len() && regions[starting[started]].start == from {
+            let row = starting[started];
+            open.enter(row, regions, entered(row));
+            started += 1;
+        }
+        visit(&Stop { from, opening: &starting[first..started], ending: &ending[ended..], open: &open, regions });
+    }
+}
+
+/// The line the sweep has come to.
+pub(crate) struct Stop<'a> {
+    pub from: u32,
+    /// The rows whose first line it is.
+    pub opening: &'a [usize],
+    /// The rows still open or to come, by last line.
+    ending: &'a [usize],
+    open: &'a Open,
+    regions: &'a [LaidRegion],
+}
+
+impl Stop<'_> {
+    /// The spans the line charges, but for those of `Open::resumes` and around
+    /// them, which it always does: none when no region with source holds it.
+    fn spans(&self) -> Option<BTreeSet<i64>> {
+        let (narrowest, _) = self.open.around.first()?;
+        // Regions of one span over one line are the same lines: all are charged.
+        let mut spans = BTreeSet::from([*narrowest]);
+        let closing = self.ending.iter().take_while(|row| self.regions[**row].last() == self.from);
+        let edge = self.opening.iter().chain(closing).map(|row| &self.regions[*row]);
+        for region in edge.filter(|region| region.source && region.shares(self.from)) {
+            // Its own text is on the line, whether or not the chain reached it: the
+            // region a line closes does not reach the sibling the line opens.
+            spans.insert(region.span());
+            spans.extend(self.open.wider(region.span()));
+        }
+        Some(spans)
+    }
+
+    /// Adds what the line charges to `charged`: false when no region with source holds it.
+    fn charge(&self, charged: &mut Vec<usize>) -> bool {
+        charged.extend(&self.open.without_source);
+        let Some(mut spans) = self.spans() else { return false };
+        for span in &self.open.resumes {
+            spans.insert(*span);
+            spans.extend(self.open.wider(*span));
+        }
+        charged.extend(spans.into_iter().flat_map(|span| self.open.of_span(span)));
+        true
+    }
+
+    /// Whether a row the line charges was entered, read without listing them:
+    /// where awaits nest, a line charges every one around it.
+    pub fn charges_entered(&self) -> bool {
+        let open = self.open;
+        self.spans().is_some_and(|spans| {
+            open.entered_without_source > 0
+                || !open.entered_resumed.is_empty()
+                || spans.iter().any(|span| open.entered.contains_key(span))
+        })
+    }
+}
+
+/// The regions that hold the line the sweep has come to.
 #[derive(Default)]
 struct Open {
     /// Those with source, narrowest first. Regions that hold one line mostly
     /// nest, so this is the chain from the line outwards, except where two meet.
     around: BTreeSet<(i64, usize)>,
-    /// The spans of `around` that only resumes have: the text before the `await`
-    /// is the wider region's. The awaited expression is evaluated before it
-    /// settles, so that holds on every line of the resume.
+    /// The spans of `around` that only resumes have, charged on every line with the
+    /// next wider of each: the text before the `await` is the wider region's, and
+    /// the awaited expression is evaluated before it settles.
     resumes: BTreeSet<i64>,
     /// How many regions of `around` that are no resume each other span has.
     others: HashMap<i64, usize>,
     without_source: BTreeSet<usize>,
+    /// How many regions of `around` that were entered each span has, if any.
+    entered: HashMap<i64, usize>,
+    /// Those of `entered` that `resumes` charges: its own, and the next wider of each.
+    entered_resumed: BTreeSet<i64>,
+    entered_without_source: usize,
 }
 
 impl Open {
-    fn enter(&mut self, row: usize, regions: &[LaidRegion]) {
+    fn enter(&mut self, row: usize, regions: &[LaidRegion], entered: bool) {
         let region = &regions[row];
         if !region.source {
             self.without_source.insert(row);
+            self.entered_without_source += usize::from(entered);
             return;
         }
         let span = region.span();
@@ -222,52 +295,66 @@ impl Open {
         if region.meets != Meets::Resume {
             *self.others.entry(span).or_default() += 1;
         }
+        if entered {
+            *self.entered.entry(span).or_default() += 1;
+        }
         self.settle(span);
     }
 
-    fn close(&mut self, row: usize, regions: &[LaidRegion]) {
+    fn close(&mut self, row: usize, regions: &[LaidRegion], entered: bool) {
         let region = &regions[row];
         if !region.source {
             self.without_source.remove(&row);
+            self.entered_without_source -= usize::from(entered);
             return;
         }
         let span = region.span();
         self.around.remove(&(span, row));
-        if let Some(others) = self.others.get_mut(&span).filter(|_| region.meets != Meets::Resume) {
-            *others -= 1;
+        if region.meets != Meets::Resume {
+            one_fewer(&mut self.others, span);
+        }
+        if entered {
+            one_fewer(&mut self.entered, span);
         }
         self.settle(span);
     }
 
-    /// Puts `span` in `resumes`, or out of it, by the regions it has now.
+    /// Puts `span` in `resumes`, or out of it, by the regions it has now, and in
+    /// `entered_resumed` with the next wider, the one other it is charged with.
     fn settle(&mut self, span: i64) {
-        if self.others.get(&span).is_none_or(|others| *others == 0) && self.of_span(span).next().is_some() {
-            self.resumes.insert(span);
-        } else {
-            self.resumes.remove(&span);
+        let resumes = !self.others.contains_key(&span) && self.of_span(span).next().is_some();
+        place(&mut self.resumes, span, resumes);
+        for span in [Some(span), self.wider(span)].into_iter().flatten() {
+            let narrower = self.around.range(..(span, 0)).next_back().map(|(narrower, _)| *narrower);
+            let charged = self.resumes.contains(&span) || narrower.is_some_and(|narrower| self.resumes.contains(&narrower));
+            place(&mut self.entered_resumed, span, charged && self.entered.contains_key(&span));
         }
     }
 
-    /// Adds what `line` charges to `charged`: false when no region with source
-    /// holds it. `edge`: the regions whose first or last line it is.
-    fn charge(&self, line: u32, edge: impl Iterator<Item = usize>, regions: &[LaidRegion], charged: &mut Vec<usize>) -> bool {
-        charged.extend(&self.without_source);
-        let Some((narrowest, _)) = self.around.first() else { return false };
-        // Regions of one span over one line are the same lines: all are charged.
-        let mut spans = BTreeSet::from([*narrowest]);
-        let edge = edge.map(|row| &regions[row]).filter(|region| region.source && region.shares(line)).map(LaidRegion::span);
-        for span in edge.chain(self.resumes.iter().copied()) {
-            // Its own text is on the line, whether or not the chain reached it: the
-            // region a line closes does not reach the sibling the line opens.
-            spans.insert(span);
-            spans.extend(self.around.range((span + 1, 0)..).next().map(|(wider, _)| *wider));
-        }
-        charged.extend(spans.into_iter().flat_map(|span| self.of_span(span)));
-        true
+    fn wider(&self, span: i64) -> Option<i64> {
+        self.around.range((span + 1, 0)..).next().map(|(wider, _)| *wider)
     }
 
     fn of_span(&self, span: i64) -> impl Iterator<Item = usize> + '_ {
         self.around.range((span, 0)..=(span, usize::MAX)).map(|(_, row)| *row)
+    }
+}
+
+/// Counts one less of `span`, which is left out once it has none.
+fn one_fewer(counts: &mut HashMap<i64, usize>, span: i64) {
+    if let Some(count) = counts.get_mut(&span) {
+        *count -= 1;
+        if *count == 0 {
+            counts.remove(&span);
+        }
+    }
+}
+
+fn place(spans: &mut BTreeSet<i64>, span: i64, belongs: bool) {
+    if belongs {
+        spans.insert(span);
+    } else {
+        spans.remove(&span);
     }
 }
 

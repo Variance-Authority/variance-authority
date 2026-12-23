@@ -6,7 +6,7 @@
 // compass: variance-authority.reach.relations
 
 import type { NativeRanModule, NativeRanRegion } from './native-journeys.js';
-import { blocksChargedAt, blocksRanOn } from './test-selection/blocks-around.js';
+import { blocksRanOn } from './test-selection/blocks-around.js';
 import type { RanLines } from './test-selection/region-layout.js';
 
 /**
@@ -27,25 +27,11 @@ export type PassedAt =
  * otherwise, in the outermost region holding it that it did not enter.
  */
 export function passedAt(module: NativeRanModule, line: number): PassedAt {
-  const blocks = blocksOf(module);
-  const { innermost: inner, passed } = blocksRanOn(blocks, line);
-  const innermost = inner.map(({ region }) => region);
-  if (innermost.length === 0) return undefined;
-  const ran = innermost.filter((region) => region.entered);
-  const [beside] = ran;
-  if (beside !== undefined) {
-    if (module.ownersNamed) return undefined;
-    // Without owners a region of a function's own lines is in no function, so
-    // whether it is that function's guard or its neighbour is not known.
-    const unowned = innermost.find((inner) => inner.kind !== 'function' && !inner.entered &&
-      ran.every((outer) => outer.kind === 'function' && outer.line === inner.line && outer.end === inner.end));
-    return unowned === undefined ? undefined : { unowned, beside };
-  }
-  // An innermost region was passed by, so one is.
-  const { region } = passed!;
-  // `covering --line` charges a line that opens a region to the enclosing one
-  // too: safe for choosing tests, wrong here, so it only says the rest ran.
-  return { region, partly: blocksChargedAt(blocks, line).some((block) => block.entered) };
+  const { entered, unowned, passed, partly } = blocksRanOn(blocksOf(module), line);
+  if (entered === undefined) return passed && { region: passed.region, partly };
+  // Without owners a region of a function's own lines is in no function, so
+  // whether it is that function's guard or its neighbour is not known.
+  return module.ownersNamed || unowned === undefined ? undefined : { unowned: unowned.region, beside: entered.region };
 }
 
 interface RanBlock extends RanLines {

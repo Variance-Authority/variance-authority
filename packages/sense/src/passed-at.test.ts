@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import type { NativeRanModule, NativeRanRegion } from './native-journeys.js';
 import { passedAt } from './passed-at.js';
+import { regionLayout } from './test-selection/region-layout.js';
 
 /** A module of these regions, none of them entered, counting every read of what a region is and whether it was entered. */
 function moduleWith(last: number, regions: readonly (readonly [kind: string, line: number, end: number])[]): { module: NativeRanModule; reads: () => number } {
@@ -57,4 +58,10 @@ it('reads what a mark answers with, not every region around the line, where regi
   };
 
   expect(readsPerLine(400)).toBe(readsPerLine(100));
+});
+
+it('refuses what ran on a line of regions that do not say whether they were entered', () => {
+  const layout = regionLayout([{ kind: 'function', startLine: 1, endLine: 3, source: true }]);
+
+  expect(() => layout.ranOn(2)).toThrow('what ran on a line is asked of regions that say whether each was entered');
 });
