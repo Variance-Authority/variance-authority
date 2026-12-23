@@ -398,7 +398,7 @@ export function regionCaseFiles(region: CoveringRegion): readonly string[] {
 function unplacedOf(readings: readonly GrowReading[], frames: ReadonlyMap<string, number>): GrowArea['unplaced'] {
   return [...frames].sort(([a], [b]) => codeUnitOrder(a, b)).flatMap(([file, at]) => {
     const reading = readings[at]!;
-    const lines = unheldLines(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []);
+    const lines = unheldLines(reading.changes.find((change) => change.file === file)!.regions, reading.touched?.get(file) ?? []).flat();
     return lines.length === 0 ? [] : [{ file, lines }];
   });
 }

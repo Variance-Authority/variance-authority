@@ -1,6 +1,6 @@
 // compass: variance-authority.reach
 import type { CoveringRegion } from './covering-change.js';
-import { merged, type LineRange } from './diff-lines.js';
+import { merged, outside, type LineRange } from './diff-lines.js';
 import { firstAt } from './first-at.js';
 
 /** Regions of one kind and name on the same lines, which a change lands in together, and the lines of the functions nested in them. */
@@ -69,9 +69,7 @@ function landsIn({ region, nested }: Seat, lines: readonly LineRange[]): boolean
   const inside = merged(nested);
   for (let at = firstAt(lines.length, (one) => lines[one]!.end >= region.startLine); at < lines.length && lines[at]!.start <= region.endLine; at += 1) {
     const [start, end] = [Math.max(lines[at]!.start, region.startLine), Math.min(lines[at]!.end, region.endLine)];
-    // Merged runs never touch, so a range is all inside functions only when one run holds it.
-    const run = inside[firstAt(inside.length, (one) => inside[one]!.end >= start)];
-    if (run === undefined || start < run.start || end > run.end) return true;
+    if (outside({ start, end }, inside).length > 0) return true;
   }
   return false;
 }

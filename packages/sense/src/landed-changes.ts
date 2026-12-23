@@ -76,11 +76,7 @@ export interface LandedChanges {
 /** Whether a later hunk replaced only lines the commit wrote, one for one: then the checkout lines its credit gives are the commit's own. */
 function pairs(later: Hunk, own: EditLines): boolean {
   if (later.oldCount === 0) return true;
-  if (later.oldCount !== later.newCount) return false;
-  for (let line = later.newStart; line < later.newStart + later.newCount; line++) {
-    if (own.back(line) !== undefined) return false;
-  }
-  return true;
+  return later.oldCount === later.newCount && own.wrote({ startLine: later.newStart, endLine: later.newStart + later.newCount - 1 });
 }
 
 /** Where a hunk that only removed lines stood in the checkout, carried line by line as a written line is; a later hunk at its gap leaves it unplaced. */

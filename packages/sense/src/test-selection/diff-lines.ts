@@ -6,6 +6,8 @@
  * reader gets wrong is spelled out on `changedLines`.
  */
 
+import { firstAt } from './first-at.js';
+
 export interface LineRange {
   readonly start: number;
   readonly end: number;
@@ -28,6 +30,18 @@ export function merged(ranges: readonly LineRange[]): readonly LineRange[] {
     else out.push({ ...range });
   }
   return out;
+}
+
+/** The lines of `range` outside every one of `runs`, which {@link merged} gave. */
+export function outside(range: LineRange, runs: readonly LineRange[]): readonly LineRange[] {
+  const rest: LineRange[] = [];
+  let line = range.start;
+  for (let at = firstAt(runs.length, (one) => runs[one]!.end >= range.start); at < runs.length && runs[at]!.start <= range.end; at += 1) {
+    if (runs[at]!.start > line) rest.push({ start: line, end: runs[at]!.start - 1 });
+    line = runs[at]!.end + 1;
+  }
+  if (line <= range.end) rest.push({ start: line, end: range.end });
+  return rest;
 }
 
 /** The lines either side of a gap opened after `line`: the first line alone when no line stands above it. */

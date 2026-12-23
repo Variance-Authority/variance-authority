@@ -1,6 +1,6 @@
 import { askCoverageFile } from './coverage-file.js';
 import { changedLines, diffPath, gapAfter, type LineRange } from './diff-lines.js';
-import { editLines, type EditLines } from './edit-lines.js';
+import { editLines, type EditLines, type PlacedLines } from './edit-lines.js';
 import { frameOf } from './frame.js';
 import { keptTexts } from './kept-texts.js';
 import { findModules } from './lookup.js';
@@ -34,7 +34,7 @@ export interface Placement {
    * A recorded range in the held text. `moved` when an edit touched it, with
    * the lines it spans now; absent when the edit removed every line of it.
    */
-  place(range: HeldLines): { readonly lines: HeldLines; readonly moved: boolean } | undefined;
+  place(range: HeldLines): PlacedLines | undefined;
   /** The recorded line a held line was, or absent when an edit wrote it. */
   recordedLine(line: number): number | undefined;
   /** The lines an edit wrote in the held text, when both texts were available. */

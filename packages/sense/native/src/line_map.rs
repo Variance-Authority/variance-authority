@@ -1,10 +1,11 @@
 //! Where an edit leaves the lines of a text: the one reading of git's `-U0`
-//! hunks as a line map, for the case layer and, through [`LineMap`]'s class in
-//! `line_map_napi.rs`, for selection.
+//! hunks as a line map, for the case layer, the journeys reader and, through
+//! the class in `line_map_napi.rs`, selection.
 //!
 //! Git lists hunks in order with an unchanged line between any two, so one pass
 //! counts how far the hunks before each move a line, and every question is a
-//! binary search.
+//! binary search. Hunks that touch are read too, but `wrote` and `meets` take
+//! each for its own.
 
 /// One `-U0` hunk: the old lines it replaced and the new lines it wrote.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
