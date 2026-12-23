@@ -38,7 +38,9 @@ export function viewNavigation(main: HTMLElement, primary: HTMLElement): (panes:
   const local = html('div', 'view-navigation');
   main.before(local);
   return (panes, id, timed) => {
-    const parent = DETAIL_PARENT[id] ?? id;
+    const above = DETAIL_PARENT[id] ?? id;
+    // A page over every suite lists no files, and what opens one there is Run evidence.
+    const parent = (id === 'module' || id === 'test') && !panes.tabs.some(({ id: tab }) => tab === above) ? 'evidence' : above;
     const section = sectionOf(parent);
     const tabs = panes.tabs;
     primary.replaceChildren(...SECTIONS.flatMap(([key, text]) => {

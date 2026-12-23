@@ -170,7 +170,7 @@ fn project(file: &str, changed: &[JourneyChange], section: Option<&str>) -> Resu
         let regions = journey.regions(module)?;
         // FIXME: only a region with source is asked, so an unwritten
         // `else` on a changed line projects no cases here while
-        // `select --execution` (`charge_line`) selects them.
+        // `select --execution` (`RegionLayout::charge_line`) selects them.
         let overlaps = |region: &Region| region.source && region.holds_any(&lines);
         let every = ranges.is_empty() || regions.iter().any(|region| region.loaded && overlaps(region));
         for region in &regions {

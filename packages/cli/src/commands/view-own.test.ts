@@ -86,7 +86,10 @@ describe('what the own tests of each package entered', () => {
     const whole = readFileSync(recordings[0]!.recording);
     // Its header still reads and lists its cases; what follows does not.
     writeFileSync(recordings[0]!.recording, Buffer.from(whole).fill(0xff, Math.floor(whole.length / 2)));
-    expect(await readOwn(root, recordings, map)).toEqual({ unread: expect.stringMatching(/./u) });
+    const why = expect.stringMatching(/^unit: its record could not be read, so record the suite again: ./u);
+    expect(await readOwn(root, recordings.slice(0, 1), map)).toEqual({ unread: why });
+    // The other suite is still counted.
+    expect(await readOwn(root, recordings, map)).toMatchObject({ packages: expect.anything(), left: [why] });
   });
 
   it('says why where no suite recorded cases', async () => {

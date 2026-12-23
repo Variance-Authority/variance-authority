@@ -23,7 +23,8 @@
  * `/` would spell a path it is not under; nothing else does.
  */
 
-import { blocksChargedAt, type RegionLines } from './blocks-around.js';
+import { blocksChargedAt } from './blocks-around.js';
+import type { RegionLines } from './region-layout.js';
 import type { ExecutionBlock } from './reverse.js';
 
 /** One piece of source a question names: a line, lines, or a scope, of one file. */

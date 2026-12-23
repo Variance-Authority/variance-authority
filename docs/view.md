@@ -11,8 +11,8 @@ from disk to find:
   the [Map](#the-map);
 - how large and how slow your tests are, across every recorded suite, in the
   [distribution of cases](#the-distribution-of-cases);
-- every test file, case, source file and region the run recorded, with nothing
-  cut, under [Tests, History and Record](#what-each-section-shows).
+- every test file, case, source file and region one suite's run recorded, with
+  nothing cut, under [Tests and Record](#what-each-section-shows).
 
 The page needs no network and no server, so you can attach it to a CI run as an
 artifact or link it from a pull request. The Map of imports needs no recorded
@@ -32,8 +32,56 @@ prints its path. Opening the file is yours: the command starts no browser.
 
 With no recorded run yet, the page holds [the Map](#the-map) alone.
 [Make a record](#if-you-have-no-record-yet) and run `variance view` again for
-everything about your tests. Where the repository declares several suites,
-`--suite <name>` picks the one whose record the page holds.
+everything about your tests.
+
+## If you have no record yet
+
+The record lives in your [cache](cache.md) and holds, per test file, its time
+and which source files its tests ran. To make one, install
+`@variance-authority/sense` beside the CLI (Playwright also takes
+`@variance-authority/playwright-test`), wrap your runner's configuration with
+[the seam supported frameworks names for it](supported-frameworks.md#record-which-tests-ran-each-line),
+and run the suite as you already do:
+
+```bash
+npx vitest run
+npx jest
+npx rstest run
+npx playwright test
+```
+
+[Run the tests an edit needs](test-an-edit.md#wrap-once-then-set-one-variable)
+covers the install and the wrap for these four, and
+[Record a run](trace.md#record-a-run) says how to keep the record at a path you
+name in CI.
+
+## Every suite, or one
+
+To tell your unit, integration and browser tests apart, name each as a suite in
+the `variance.config.json` at the repository root:
+
+```json
+{
+  "suites": {
+    "unit": { "kind": "unit" },
+    "api": { "kind": "integration" },
+    "browser": { "kind": "e2e" }
+  }
+}
+```
+
+Give each runner's integration [the name of its
+suite](execution-record.md#one-record-for-each-suite), and each suite keeps its
+own record. A repository that declares no suites keeps one record, and the page
+reports that one.
+
+| Command | The page holds |
+| --- | --- |
+| `variance view` | the figures of every recorded suite together: code that only your browser tests entered counts as entered |
+| `variance view --suite <name>` | the whole record of one suite, such as `browser`: its test files, cases, source files and regions, one by one |
+
+Take the first to see what your tests leave unentered, and the second to find
+the test behind a figure. With one suite recorded, both give the same page.
 
 ## Overview
 
@@ -48,10 +96,16 @@ holds links to the rows behind it:
   files and the imports. It counts only files whose runner timed these phases.
 - **Highest-cost test files** and **Source files with the most unentered
   regions**: the first three of each.
-- **Recorded suite**: the suite the page reports, its test files and cases, and
-  the commit it was recorded at. Where your repository recorded other suites,
-  the card names them, because the figures on this page leave them out. Run
-  `variance view --suite <name>` to report another one.
+- **Recorded suites**: each suite the page reports, with its kind, its test
+  files and cases, the commit it was recorded at, and the share of the regions
+  it entered. A region several suites entered counts once in the total, so the
+  shares do not add up to it. The total is what
+  [`variance coverage`](cli-reference.md#coverage-how-much-each-kind-of-suite-runs-and-what-changed-it)
+  prints as `ran in any text`: a region counts even where its file was edited
+  after the run. A declared suite with no record, or with a damaged one, is
+  named as not counted, with the reason. With one suite recorded, or with
+  `--suite <name>`, the card is **Recorded suite**; `--suite <name>` names the
+  other recorded suites its figures leave out.
 
 A figure the record does not have reads **Unavailable**, never zero.
 
@@ -80,6 +134,12 @@ which reads as blank and not as zero.
 
 Each table has a filter box that keeps the rows with a cell containing what you
 type. Each column header sorts the table, the first click largest first.
+
+A page over [every suite](#every-suite-or-one) has **Overview**, **Map**,
+**History** and the **Distribution** view of **Tests**. Opening a file there says
+how much of it was entered, or what it cost, by which suites, and the command
+that opens it in one of them. **Record** and the other views of **Tests** read
+one suite's record, so they need `--suite <name>` where several are recorded.
 
 **Tests** has four views:
 
@@ -357,34 +417,14 @@ Before you attach this page to a CI run or send it to somebody, know what it
 carries: the paths of the worktrees on your machine, and the names of branches
 and files you have not pushed.
 
-## If you have no record yet
-
-The record lives in your [cache](cache.md) and holds, per test file, its time
-and which source files its tests ran. To make one, install
-`@variance-authority/sense` beside the CLI (Playwright also takes
-`@variance-authority/playwright-test`), wrap your runner's configuration with
-[the seam supported frameworks names for it](supported-frameworks.md#record-which-tests-ran-each-line),
-and run the suite as you already do:
-
-```bash
-npx vitest run
-npx jest
-npx rstest run
-npx playwright test
-```
-
-[Run the tests an edit needs](test-an-edit.md#wrap-once-then-set-one-variable)
-covers the install and the wrap for these four, and
-[Record a run](trace.md#record-a-run) says how to keep the record at a path you
-name in CI.
-
 ## Limits
 
-- One page holds the record of one suite, and the
-  [distribution of cases](#the-distribution-of-cases) alone draws the cases of
-  the others. A case of another suite is listed there,
-  and does not open. `--suite <name>` picks it when the repository declares
-  more than one; without it, the first declared suite that has a record is read.
+- With `--suite <name>`, the
+  [distribution of cases](#the-distribution-of-cases) still draws the other
+  suites. Their cases are listed and do not open.
+- When two suites' records cut one source file into different regions, a region
+  only one of them holds counts for that suite alone. **Overview** says how many
+  there are.
 - The **Machines** table on **Record → Run metadata** comes from
   [`coverage.runs.json`](information.md#sense-runtime-information), which the same
   run writes. A file whose runs name no one machine is counted as `(none named)`.

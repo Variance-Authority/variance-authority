@@ -6,6 +6,7 @@
 
 import { mapPane, type Beside, type Detail, type Panes, type PlacedModules, type Tab, type Table, type ViewMap } from '@variance-authority/report/map';
 import type { evidencePane } from './view-evidence.js';
+import { everyDetail, everyModules, everyOverview, type EveryRead } from './view-every.js';
 import { runOverview } from './view-overview.js';
 import { testsPane } from './view-tests-pane.js';
 import type { ViewTests } from './view-tests.js';
@@ -17,6 +18,8 @@ import { openSections, type Sections } from './view-raw.js';
 export interface PageRead extends Pick<Beside, 'own' | 'grades' | 'change' | 'landed' | 'concurrent'> {
   /** The mainline series. */
   readonly history?: History | undefined;
+  /** The figures of every recorded suite, where the page holds them in place of one record. */
+  readonly every?: EveryRead | undefined;
   /** The drill-down over the record's regions and test cost; every redraw shares it, so it keeps its place. */
   readonly evidence?: ReturnType<typeof evidencePane> | undefined;
   readonly recording?: string | undefined;
@@ -27,6 +30,8 @@ export interface PageRead extends Pick<Beside, 'own' | 'grades' | 'change' | 'la
   readonly under?: PlacedModules['under'] | undefined;
   /** The cases of every suite. */
   readonly tests?: ViewTests | undefined;
+  /** Each suite one suite's page leaves out for want of a usable record, and why. */
+  readonly left?: readonly string[] | undefined;
 }
 
 const scopedMap = (map: ViewMap | undefined) => map !== undefined && 'scope' in map && map.scope !== undefined ? map : undefined;
@@ -37,12 +42,30 @@ export function viewAddress(hash: string, map: ViewMap | undefined): string {
 }
 
 /** The panes of `record`, recorded for `suite`, with what else the page read. */
-export function panesOf(record: ViewRecord | undefined, suite: string, { history, map, under, tests, own, grades, change, landed, concurrent, evidence, recording, recordSize }: PageRead = {}): Panes {
+export function panesOf(record: ViewRecord | undefined, suite: string, { history, every, map, under, tests, own, grades, change, landed, concurrent, evidence, recording, recordSize, left }: PageRead = {}): Panes {
   const scope = scopedMap(map);
   const shaped = tests === undefined ? undefined : testsPane(tests, suite, record?.cases,
     scope === undefined ? undefined : new Set(scope.packages.map((one) => one.package)));
-  const modules = record?.coverage?.modules;
+  const modules = every === undefined ? record?.coverage?.modules : everyModules(every);
   const mapped = map === undefined ? undefined : mapPane(map, { held: modules === undefined || under === undefined ? undefined : { modules, under }, testsOf: shaped?.ofPackage, own, grades, change, landed, concurrent });
+  const folder = (key: string): Detail | undefined => {
+    const separator = key.indexOf('/');
+    const measure = key.slice(0, separator);
+    return evidence === undefined || separator < 0 || (measure !== 'coverage' && measure !== 'cost') ? undefined : {
+      title: evidence.tab.label, facts: [], tables: [], element: () => evidence.showFolder(key.slice(separator + 1), measure),
+    };
+  };
+  if (every !== undefined) {
+    const overview: Tab = { id: 'overview', label: 'Overview', facts: () => [], tables: () => [], element: () => everyOverview(every) };
+    return {
+      tabs: [overview, mapped?.tab, evidence?.tab, shaped?.tab, history === undefined ? undefined : historyTab(history)].filter((one) => one !== undefined),
+      detail: (kind, key) => {
+        if (kind === 'evidence-folder') return folder(key);
+        if (kind === 'tier') return shaped?.detail(key);
+        return kind === 'module' || kind === 'test' ? everyDetail(every, kind, key) : mapped?.detail(kind, key);
+      },
+    };
+  }
   if (record === undefined) return { tabs: mapped === undefined ? [] : [mapped.tab], detail: (kind, key) => mapped?.detail(kind, key) };
   const { coverage, cases, before, parts } = record;
   let sections: Sections | undefined;
@@ -69,7 +92,7 @@ export function panesOf(record: ViewRecord | undefined, suite: string, { history
     ...tab('overview', 'Overview', () => []),
     element: () => runOverview(coverage?.evidence(), {
       suite, commit: coverage?.commit, testFiles: coverage?.tests.count, cases: cases?.count,
-      suites: tests?.suites ?? [],
+      suites: tests?.suites ?? [], left,
     }),
   });
   if (mapped !== undefined) tabs.push(mapped.tab);
@@ -92,13 +115,8 @@ export function panesOf(record: ViewRecord | undefined, suite: string, { history
     detail: (kind, key) => {
       const row = Number(key);
       switch (kind) {
-        case 'evidence-folder': {
-          const separator = key.indexOf('/');
-          const measure = key.slice(0, separator);
-          return evidence === undefined || separator < 0 || (measure !== 'coverage' && measure !== 'cost') ? undefined : {
-            title: evidence.tab.label, facts: [], tables: [], element: () => evidence.showFolder(key.slice(separator + 1), measure),
-          };
-        }
+        case 'evidence-folder':
+          return folder(key);
         case 'area':
         case 'package':
         case 'folder':

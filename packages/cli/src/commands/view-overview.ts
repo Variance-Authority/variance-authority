@@ -16,6 +16,8 @@ export interface OverviewScope {
   readonly cases?: number | undefined;
   /** Every recorded suite; no figure here counts any but `suite`. */
   readonly suites: readonly TestSuite[];
+  /** Each suite whose record could not be used, and why. */
+  readonly left?: readonly string[] | undefined;
 }
 
 function link(text: string, to: string): HTMLAnchorElement {
@@ -24,24 +26,28 @@ function link(text: string, to: string): HTMLAnchorElement {
   return item;
 }
 
-function finding(label: string, figure: string, reading: string): HTMLElement {
+export function finding(label: string, figure: string, reading: string): HTMLElement {
   const card = html('section', 'overview-card');
   card.append(html('h2', '', label), html('strong', 'overview-figure', figure), html('p', '', reading));
   return card;
 }
 
-function scopeCard({ suite, commit, testFiles, cases, suites }: OverviewScope): HTMLElement {
+/** Each suite the figures leave out, and why. */
+export const leftOut = (left: readonly string[]): HTMLElement => html('p', '', `Not counted: ${left.join('; ')}.`);
+
+function scopeCard({ suite, commit, testFiles, cases, suites, left = [] }: OverviewScope): HTMLElement {
   const others = suites.flatMap(({ name, cases: held }) => name === undefined || name === suite || held === 0 ? [] : [{ name, held }]);
   const counts = [...(testFiles === undefined ? [] : [many(testFiles, 'test file', NUMBER.format)]), ...(cases === undefined ? [] : [many(cases, 'case', NUMBER.format)])];
   const recorded = [counts.join(', '), ...(commit === undefined ? [] : [`recorded at commit ${commit}`])].filter((part) => part !== '').join(', ');
   const card = finding('Recorded suite', suite, recorded === '' ? '' : `${recorded}.`);
   card.classList.add('overview-scope');
   if (others.length > 0) {
-    const left = new Intl.ListFormat('en-US').format(others.map(({ name, held }) => `${name} (${many(held, 'case', NUMBER.format)})`));
-    const note = html('p', '', `The figures on this page leave out ${left}. To report another suite, run `);
+    const named = new Intl.ListFormat('en-US').format(others.map(({ name, held }) => `${name} (${many(held, 'case', NUMBER.format)})`));
+    const note = html('p', '', `The figures on this page leave out ${named}. To report another suite, run `);
     note.append(html('code', '', `variance view --suite ${others[0]!.name}`), '.');
     card.append(note);
   }
+  if (left.length > 0) card.append(leftOut(left));
   card.append(link('Run metadata', '#run-metadata'));
   return card;
 }
@@ -63,8 +69,11 @@ function ranking(title: string, rows: readonly EvidenceFile[], valueOf: (row: Ev
   return card;
 }
 
-/** Findings from the same recorded regions and file costs the evidence view uses. */
-export function runOverview(rows: EvidenceRows | undefined, scope: OverviewScope): HTMLElement {
+/** The findings of one suite's record. */
+export const runOverview = (rows: EvidenceRows | undefined, scope: OverviewScope): HTMLElement => overviewOf(rows, scopeCard(scope));
+
+/** Findings from the same recorded regions and file costs the evidence view uses, closed by `from`: what they were recorded from. */
+export function overviewOf(rows: EvidenceRows | undefined, from: HTMLElement): HTMLElement {
   const root = html('div', 'run-overview');
   const { weight: regions = 0, entered = 0, share } = evidenceFigures(rows?.coverage ?? []);
   const spend = (rows?.cost ?? []).filter(({ before, weight }) => before !== undefined && weight !== undefined);
@@ -82,7 +91,7 @@ export function runOverview(rows: EvidenceRows | undefined, scope: OverviewScope
   }
   const slow = ranking('Highest-cost test files', rows?.cost ?? [], ({ weight }) => weight ?? 0, milliseconds, 'test');
   const gaps = ranking('Source files with the most unentered regions', rows?.coverage ?? [], ({ weight, entered }) => (weight ?? 0) - (entered ?? 0), NUMBER.format, 'module');
-  root.append(coverage, timing, ...[slow, gaps].filter((card) => card !== undefined), scopeCard(scope));
+  root.append(coverage, timing, ...[slow, gaps].filter((card) => card !== undefined), from);
   return root;
 }
 
