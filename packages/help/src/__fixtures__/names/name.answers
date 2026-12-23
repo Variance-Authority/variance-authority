@@ -20,6 +20,7 @@ Source, from other packages:
 packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
+No recording was read, so no line is marked as unrun.
 Snapshot <masked>
 
 ## symbol --name Clock
@@ -73,6 +74,7 @@ Source, from other packages:
 packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
+No recording was read, so no line is marked as unrun.
 Snapshot <masked>
 
 ## symbol --name tally
@@ -97,6 +99,7 @@ Source, from other packages:
 packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
+No recording was read, so no line is marked as unrun.
 Snapshot <masked>
 
 ## symbol --name Shape
@@ -121,6 +124,7 @@ Source, from other packages:
 packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
+No recording was read, so no line is marked as unrun.
 Snapshot <masked>
 
 ## symbol --name units
@@ -145,6 +149,7 @@ Source, from other packages:
 packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
+No recording was read, so no line is marked as unrun.
 Snapshot <masked>
 
 ## symbol --name Clock.now
@@ -231,6 +236,7 @@ Source, from other packages:
 packages/app/src/main.ts:1 — app; used on line 6
 
 A namespace imported by name that goes somewhere whole and, outside Rust, a call through a qualified path are not counted.
+No recording was read, so no line is marked as unrun.
 Snapshot <masked>
 
 ## symbol --name nothing

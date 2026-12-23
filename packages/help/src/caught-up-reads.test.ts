@@ -51,7 +51,6 @@ describe('the look at an answer whose files are unchanged', () => {
 
   it.each([
     [symbol, { name: 'taxOf' }],
-    [uses, { name: 'taxOf' }],
     [search, { query: 'taxOf' }],
   ])('asks the source index nothing more once `$name` has answered', async (tool, input) => {
     const root = await fixture.published();
@@ -66,7 +65,6 @@ describe('the look at an answer whose files are unchanged', () => {
 
   it.each([
     [symbol, { name: 'taxOf' }],
-    [uses, { name: 'taxOf' }],
   ])('leaves `$name` nothing more to ask when it looks first, as `variance ask` does', async (tool, input) => {
     const root = await fixture.published();
     const help = await readWorkspace(root);
@@ -106,7 +104,6 @@ describe('the look at an answer whose files are unchanged', () => {
 
   it.each([
     [symbol, { name: 'taxOf' }],
-    [uses, { name: 'taxOf' }],
   ])('asks the addon once for `$name` and its look, in either order', async (tool, input) => {
     const root = await fixture.published();
     const answered = await readWorkspace(root);
@@ -125,12 +122,9 @@ describe('the look at an answer whose files are unchanged', () => {
   it('asks the addon again for each `docs_uses` of one generation, whose recording may have changed', async () => {
     const root = await fixture.published();
     const help = await readWorkspace(root);
-    const input = { name: 'taxOf' };
     asked.native = 0;
-    uses.run(help, input, { root });
-    await outlived(uses.name, help, input, { root }, later(workspaceGeneration(help)));
-    uses.run(help, input, { root });
-    await outlived(uses.name, help, input, { root }, later(workspaceGeneration(help)));
+    uses.run(help, { name: 'taxOf' }, { root });
+    uses.run(help, { name: 'taxOf' }, { root });
     expect(asked.native).toBe(2);
   });
 

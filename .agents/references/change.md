@@ -253,6 +253,11 @@ these.
   is a signal — an event, a promise, `aria-busy`, the harness hook — and a timer
   is only a deadline that names what never answered. A deadline lands the way
   any recorded site does: its reason at the site, then `yarn owners --write`.
+- **A kept answer rests only on what its key names.** Before an answer that is
+  already kept gains an input, ask whether that input can change while the key
+  stays the same. If it can, the answer is no longer kept. A mode that says when
+  to forget it is a second cache rule for every later reader to know, and
+  `ask uses` had one until it stopped keeping an answer that reads the recording.
 - **No magic, and not alone.** Nothing performs an operation the user did not
   ask for, in a place they would not look for it. We never keep the user blind,
   and we never fix an edge case behind their back. Across a boundary we ride what

@@ -4,14 +4,13 @@ import { limitOf, spellingOf, startPointArg, stringArg, type FileSet, type ToolI
 import type { Help } from '@variance-authority/package/help';
 import { answerSymbol, answerUses, type NameAnswer, type NameAsked } from '@variance-authority/sense/names';
 import { storeRowsOf, type StoreRows } from '../snapshot.js';
-import { askedOnce, askedPerRun } from './asked-once.js';
+import { askedOnce } from './asked-once.js';
 import { FoundNothing } from './find.js';
 
 /**
  * `symbol`'s or `uses`'s answer as the addon reads it, the one reading the
  * standalone executable answers with too. Refused when the host named no
- * checkout or holds no snapshot, and when no source index is published. A tool
- * that prints the answer asks as a `run`, and one that reads its files as a `look`.
+ * checkout or holds no snapshot, and when no source index is published.
  */
 export function nativeAnswer(
   question: 'symbol' | 'uses',
@@ -19,7 +18,6 @@ export function nativeAnswer(
   invocation: ToolInvocation<Help> | undefined,
   input: Readonly<Record<string, unknown>>,
   limit: number | undefined,
-  asking: 'run' | 'look' = 'look',
 ): NameAnswer {
   const tool = `\`docs_${question}\``;
   const root = invocation?.root;
@@ -39,9 +37,7 @@ export function nativeAnswer(
   };
   // A line and a use read the recording, which changes without a new generation. Neither belongs in a per-generation cache.
   const answer =
-    question === 'uses' ? usesPerRun(asking === 'run', help, root, JSON.stringify(asked))
-    : line === undefined ? symbolOnce(help, root, JSON.stringify(asked))
-    : answeredNow(question, root, store, asked);
+    question === 'symbol' && line === undefined ? symbolOnce(help, root, JSON.stringify(asked)) : answeredNow(question, root, store, asked);
   if (answer === undefined) throw new Error(`${tool} reads the source index, and no source index is published; run \`variance index\``);
   return answer;
 }
@@ -53,9 +49,6 @@ function answeredNow(question: 'symbol' | 'uses', root: string, store: StoreRows
 
 /** The addon's answer to `symbol`, once per generation: a tool's `run`, its `files` and the look at what it rests on ask it the same, in any order. */
 const symbolOnce = askedOnce((help: Help, root: string, asked: string) => answeredNow('symbol', root, storeRowsOf(help)!, JSON.parse(asked) as NameAsked));
-
-/** The addon's answer to `uses`, once per run: it marks lines from the recording and reads a consumer's current text. */
-const usesPerRun = askedPerRun((help: Help, root: string, asked: string) => answeredNow('uses', root, storeRowsOf(help)!, JSON.parse(asked) as NameAsked));
 
 /**
  * The `limit` the question says, refused before any name is read, so a bad one

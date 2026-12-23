@@ -10,31 +10,15 @@ const KEPT = 64;
  * another value, so nothing kept here outlives it.
  */
 export function askedOnce<Args extends readonly (string | undefined)[], Answer>(read: (help: Help, ...args: Args) => Answer): (help: Help, ...args: Args) => Answer {
-  const asked = askedPerRun(read);
-  return (help, ...args) => asked(false, help, ...args);
-}
-
-/**
- * `read`, for an answer that rests on what changes within a generation, as the
- * recording does. Each run reads it anew, and the looks beside that run share
- * its answer, in either order.
- */
-export function askedPerRun<Args extends readonly (string | undefined)[], Answer>(
-  read: (help: Help, ...args: Args) => Answer,
-): (run: boolean, help: Help, ...args: Args) => Answer {
-  const generations = new WeakMap<Help, Map<string, { readonly answer: Answer; run: boolean }>>();
-  return (run, help, ...args) => {
-    const kept = generations.get(help) ?? new Map<string, { readonly answer: Answer; run: boolean }>();
+  const generations = new WeakMap<Help, Map<string, Answer>>();
+  return (help, ...args) => {
+    const kept = generations.get(help) ?? new Map<string, Answer>();
     generations.set(help, kept);
     const key = JSON.stringify(args);
-    const held = kept.get(key);
-    if (held !== undefined && !(run && held.run)) {
-      held.run ||= run;
-      return held.answer;
-    }
+    if (kept.has(key)) return kept.get(key)!;
     const answer = read(help, ...args);
     if (kept.size >= KEPT) kept.clear();
-    kept.set(key, { answer, run });
+    kept.set(key, answer);
     return answer;
   };
 }
