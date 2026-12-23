@@ -1,0 +1,42 @@
+{
+  "model": "tools/tla-test-plans/evidence/QueueChain.tla",
+  "replays": [
+    "packages/cli/src/commands/queue-chain.tla.integration.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted Export"
+  ],
+  "checks": [
+    {
+      "name": "queue chain",
+      "config": ["CONSTANT Policy = \"contract\""],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/queue-chain.cases.json",
+        "count": 3
+      }
+    },
+    {
+      "name": "place-recorded-files",
+      "config": ["CONSTANT Policy = \"place-recorded-files\""],
+      "violates": "Accounted"
+    },
+    {
+      "name": "forget-refused-shard",
+      "config": ["CONSTANT Policy = \"forget-refused-shard\""],
+      "violates": "Accounted"
+    },
+    {
+      "name": "forget-unrun-files",
+      "config": ["CONSTANT Policy = \"forget-unrun-files\""],
+      "violates": "Accounted"
+    },
+    {
+      "name": "record-assigned-files",
+      "config": ["CONSTANT Policy = \"record-assigned-files\""],
+      "violates": "Grounded"
+    }
+  ]
+}

@@ -17,23 +17,31 @@ afterAll(async () => {
   await Promise.all(directories.map((directory) => rm(directory, { recursive: true, force: true })));
 });
 
-const at = 'packages/sense/test/fixtures/env-projects-jest';
-const only = (names: readonly string[]) => (names.length === 0 ? [] : ['--selectProjects', ...names]);
+const RUNNERS = [
+  { runner: 'Vitest', fixture: 'env-projects-vitest', bin: 'vitest/vitest.mjs', args: ['run', '--config', 'vitest.config.ts'], only: (names: readonly string[]) => names.flatMap((name) => ['--project', name]) },
+  { runner: 'Jest', fixture: 'env-projects-jest', bin: 'jest/bin/jest.js', args: ['--config', 'jest.config.mjs', '--watchman=false'], only: (names: readonly string[]) => (names.length === 0 ? [] : ['--selectProjects', ...names]) },
+] as const;
 
-describe('a file two Jest projects run', () => {
+describe.each(RUNNERS)('a file two $runner projects run', ({ runner, fixture, bin, args, only }) => {
+  const at = `packages/sense/test/fixtures/${fixture}`;
+
   /** The record the runs of `chosen` left, one after another; a run of no names takes every project. */
-  async function recordAfter(...chosen: readonly (readonly string[])[]): Promise<string> {
+  const recordAfter = (...chosen: readonly (readonly string[])[]): Promise<string> => recordOf(chosen.map(only));
+
+  /** The record left by runs under these arguments, one after another. */
+  async function recordOf(runs: readonly (readonly string[])[], projects = 'flat'): Promise<string> {
     const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-left-out-'));
     directories.push(directory);
     const coverageFile = resolve(directory, 'coverage.bin');
-    for (const names of chosen) {
+    for (const own of runs) {
       await promisify(execFile)(
         process.execPath,
-        [resolve(repository, 'node_modules/jest/bin/jest.js'), '--config', 'jest.config.mjs', '--watchman=false', ...only(names)],
+        [resolve(repository, 'node_modules', bin), ...(own[0] === 'related' ? [...own, '--run', ...args.slice(1)] : [...args, ...own])],
         {
           cwd: resolve(repository, at),
           env: {
             ...process.env,
+            FIXTURE_PROJECTS: projects,
             VARIANCE_AUTHORITY_COVERAGE: coverageFile,
             VARIANCE_AUTHORITY_CACHE: directory,
             VARIANCE_AUTHORITY_JEST_CACHE: resolve(directory, 'cache'),
@@ -77,5 +85,34 @@ describe('a file two Jest projects run', () => {
     const coverageFile = await recordAfter(['mobile'], ['mobile']);
     expect(await selectedBy(coverageFile, DESKTOP)).toEqual([]);
     expect(await selectedBy(coverageFile, MOBILE)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
+  // A command-line reporter replaces the seam's own, and the worker says which project ran.
+  it.runIf(runner === 'Vitest')('keeps what a left-out project entered under a reporter of the command line', async () => {
+    const coverageFile = await recordOf([[...only(['desktop']), '--reporter=dot'], [...only(['mobile']), '--reporter=dot']]);
+    expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
+  // Vitest cuts file and project pairs here, as `--changed` and `--last-failed`
+  // do, and no project filter is on.
+  it.runIf(runner === 'Vitest')('keeps what a project entered that `related` left out', async () => {
+    const coverageFile = await recordOf([[], ['related', 'src/for-mobile.ts']]);
+    expect(await whole(coverageFile)).toBe(false);
+    expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
+  it.runIf(runner === 'Vitest')('keeps what a nested project entered that a filter left out by the project around it', async () => {
+    const coverageFile = await recordOf([[], ['--project', '!app']], 'nested');
+    expect(await selectedBy(coverageFile, MOBILE)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
+  it.runIf(runner === 'Vitest')('still narrows in a record one nested project alone feeds', async () => {
+    const coverageFile = await recordOf([['--project', 'app'], ['--project', 'app']], 'nested');
+    expect(await whole(coverageFile)).toBe(true);
+  }, 120_000);
+
+  // Without a case in the record, a project that takes the file is all there is to go by.
+  it.runIf(runner === 'Vitest')('is whole beside a project that only checks types', async () => {
+    expect(await whole(await recordOf([[], []], 'types'))).toBe(true);
   }, 120_000);
 });
