@@ -361,7 +361,9 @@ sum, which is why the head says how many of the files were timed.
 
 A test file whose loading took longer than its cases spends most of its time
 before it tests anything, and usually in what it imports. Each one is named, the longest loading first, the line
-before the names sums them, and the next reading says which imports those are.
+before the names sums them, and [the folder's reading of its
+imports](#imports-a-folder-a-suite-or-the-repository-loads-for-nothing) says
+which imports those are.
 Files that load side by side wait on one another's imports, so in a parallel
 run their `collect` times come out close together, as they do above.
 
@@ -381,7 +383,7 @@ Loading took longer than the cases in 243 test file(s): 154.2 s against 52.6 s.
 
 243 files spend longer loading than testing, yet the four loading phases
 together are 20% of the time. If every import, setup file and environment cost
-nothing, the other 80% would remain. That share is the ceiling for anything
+nothing, the other 80% would remain. That 20% is the ceiling for anything
 that only makes loading cheaper: removing an import, keeping modules loaded
 between test files, or caching compiled code. Many suites are like this,
 integration and browser suites above all, and for them no import is worth
