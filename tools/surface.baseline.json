@@ -4167,6 +4167,7 @@
         "startedSince": "function",
         "testSelectionProbes": "function",
         "testSelectionRule": "function",
+        "unwatchStarted": "function",
         "watchStarted": "function"
       },
       "./journey": {
