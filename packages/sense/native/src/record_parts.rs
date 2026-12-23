@@ -2,8 +2,9 @@
 //! Eyes journals. Each is the part one run of every shard would have written,
 //! with every case named by the id the folded index gives it.
 //!
-//! Both are JSON, written as `case-landing.ts` and `eyes-record.ts` write them,
-//! so a record the fold writes reads exactly as one a landing wrote. A part
+//! Both are JSON. `written` here spells the last-run section for a landing too,
+//! and the journals are spelled as `eyes-record.ts` writes them, so a record the
+//! fold writes reads exactly as one a landing wrote. A part
 //! that does not parse is refused: the fold says what the shards said, or
 //! nothing.
 
@@ -19,39 +20,47 @@ use crate::record_start::{last_started, LastStart};
 /// The last-run layer, its fields in the order `LastCaseRun` spells them.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Last {
+pub(crate) struct Last {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    commit: Option<String>,
+    pub commit: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    before: Option<String>,
-    at: String,
-    files: Vec<String>,
+    pub before: Option<String>,
+    pub at: String,
+    pub files: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    unbased: Option<Vec<String>>,
+    pub unbased: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none", serialize_with = "texts_in_order")]
-    before_texts: Option<BTreeMap<String, String>>,
+    pub before_texts: Option<BTreeMap<String, String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    began: Option<bool>,
-    cases: Cases,
+    pub began: Option<bool>,
+    pub cases: Cases,
 }
 
 /// Legacy identities, or references into the case index beside this layer.
 /// The object spelling refuses in older readers instead of looking like ids.
 #[derive(Deserialize, Serialize)]
 #[serde(untagged)]
-enum Cases {
+pub(crate) enum Cases {
     Ids(Vec<String>),
     Rows { references: Vec<Reference> },
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(untagged)]
-enum Reference {
+pub(crate) enum Reference {
     Row(u32),
     Id(String),
 }
 
 impl Cases {
+    /// The highest row of the index named, if any is.
+    pub(crate) fn last_row(&self) -> Option<u32> {
+        match self {
+            Self::Ids(_) => None,
+            Self::Rows { references } => references.iter().filter_map(|reference| if let Reference::Row(row) = reference { Some(*row) } else { None }).max(),
+        }
+    }
+
     fn resolved(&self, rows: Option<&Vec<String>>) -> Result<Vec<String>, String> {
         match self {
             Self::Ids(ids) => Ok(ids.clone()),
@@ -81,7 +90,8 @@ fn renamed<'a>(renamed: &'a HashMap<String, String>, id: &'a str) -> &'a str {
     renamed.get(id).map_or(id, String::as_str)
 }
 
-fn sorted(values: impl IntoIterator<Item = String>) -> Vec<String> {
+/// The values once each, in code-unit order.
+pub(crate) fn sorted(values: impl IntoIterator<Item = String>) -> Vec<String> {
     let mut values: Vec<String> = values.into_iter().collect::<BTreeSet<_>>().into_iter().collect();
     values.sort_by(|left, right| order::code_unit(left, right));
     values
@@ -93,7 +103,7 @@ pub(crate) fn last_run(bytes: &[u8]) -> Result<(Option<String>, Vec<String>), St
     Ok((last.commit, last.files))
 }
 
-fn read_last(bytes: &[u8]) -> Result<Last, String> {
+pub(crate) fn read_last(bytes: &[u8]) -> Result<Last, String> {
     serde_json::from_slice(bytes).map_err(|error| format!("its last-run layer is not one this build reads: {error}"))
 }
 
@@ -130,10 +140,7 @@ pub(crate) fn fold_last(
         last.cases.resolved(rows.get(*name)).map(|ids| ids.into_iter().map(|id| renamed(renames, &id).to_owned()).collect::<Vec<_>>())
             .map_err(|error| format!("{name}: {error}"))
     }).collect::<Result<Vec<_>, _>>()?;
-    let positions: HashMap<&str, u32> = combined.iter().enumerate().map(|(at, id)| (id.as_str(), at as u32)).collect();
-    let references = sorted(recorded.into_iter().flatten()).into_iter().map(|id| {
-        positions.get(id.as_str()).map_or_else(|| Reference::Id(id.clone()), |row| Reference::Row(*row))
-    }).collect();
+    let recorded = sorted(recorded.into_iter().flatten());
     let folded = Last {
         commit: started.commit,
         before: started.before,
@@ -142,9 +149,22 @@ pub(crate) fn fold_last(
         unbased: (!unbased.is_empty()).then_some(unbased),
         before_texts: (!started.texts.is_empty()).then_some(started.texts),
         began: started.began.then_some(true),
-        cases: Cases::Rows { references },
+        cases: named_in(combined, recorded.iter()),
     };
-    let mut bytes = serde_json::to_vec_pretty(&folded).map_err(|error| error.to_string())?;
+    written(&folded)
+}
+
+/// `ids` as rows of the index whose cases are `rows`. A case the index does not
+/// hold, one it retired, keeps its id.
+pub(crate) fn named_in<'a>(rows: &[String], ids: impl Iterator<Item = &'a String>) -> Cases {
+    let positions: HashMap<&str, u32> = rows.iter().enumerate().map(|(row, id)| (id.as_str(), row as u32)).collect();
+    let references = ids.map(|id| positions.get(id.as_str()).map_or_else(|| Reference::Id(id.clone()), |row| Reference::Row(*row))).collect();
+    Cases::Rows { references }
+}
+
+/// The last-run section, spelled as every writer of one spells it.
+pub(crate) fn written(last: &Last) -> Result<Vec<u8>, String> {
+    let mut bytes = serde_json::to_vec_pretty(last).map_err(|error| error.to_string())?;
     bytes.push(b'\n');
     Ok(bytes)
 }

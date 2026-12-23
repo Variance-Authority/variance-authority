@@ -11,7 +11,7 @@
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { layCaseRun, layerBefore } from './case-layer.js';
+import { layCaseRun } from './case-layer.js';
 import type { RecordedAttempt } from './attempts-record.js';
 import { layAttempts } from './attempts-kept.js';
 import { inputsIn } from './case-readings.js';
@@ -133,94 +133,35 @@ export async function layCases(
       return [[file, error instanceof Error ? error : new Error(String(error))]];
     }
   }));
-  // The prior run is read from `previous` alone, while the lay runs off this thread.
-  const laying = layCaseRun(previous.index, fresh, {
+  const { cases, announced, ...laid } = await layCaseRun(previous.index, fresh, {
     ran: [...ran],
     finished: [...new Set(run.tests.filter((test) => test.complete).map((test) => test.file))],
     ...(run.cases === undefined ? {} : { cases: run.cases }),
     presentUnder: root,
     sameText,
     before: true,
-  }, given, previous.readings, run.inputs, run.retried);
-  const prior = lastCaseRunOf(previous);
-  const { merged, cases, last, announced, before: retired, beforeModules, unlined, readings } = await laying;
-  const again = run.commit !== undefined && prior?.commit === run.commit;
-  // FIXME: a run at the same commit — a second local invocation, or a second
-  // landing — has only the index the earlier run laid, whose modules that run
-  // recorded are cut to this commit's text, so its before of them is not the
-  // base's. `beforeTexts` names that text, and a reader leaves those modules
-  // unmeasured rather than compare them; keeping the base's cut of every
-  // module would keep a second index.
-  const before = again ? layerBefore(previous.before, retired, ran) : retired;
-  const beforeTexts = textsOfBefore(
-    again && before !== undefined ? openSetExecutionIndex(before)?.modules.map((module) => module.file) : beforeModules,
-    beforeModules,
-    held,
-    again ? prior.beforeTexts : undefined,
-    new Set(unlined),
-  );
-  const at = again ? (prior.files.some((test) => ran.has(test)) ? undefined : prior.before) : prior === undefined ? stands : prior.commit;
-  const files = [...ran].sort(codeUnitOrder);
-  // A file laid over no index has no base; running it again at this commit
-  // retires this commit's own cases of it, which are then its base. When the
-  // index began at this commit, a file none of its runs ran before — the next
-  // shard's — has none either, however many of the others have run again.
-  const began = again && prior.began === true;
-  const unbased = [
-    ...(again ? (prior.unbased ?? []).filter((test) => !ran.has(test)) : []),
-    ...(retired === undefined ? files : began ? files.filter((test) => !prior.files.includes(test)) : []),
-  ].sort(codeUnitOrder);
-  const named: LastCaseRun = {
-    ...(run.commit === undefined ? {} : { commit: run.commit }),
-    ...(before === undefined || at === undefined ? {} : { before: at }),
+  }, {
+    prior: previous.last,
+    before: previous.before,
+    commit: run.commit,
+    stands,
     at: new Date().toISOString(),
-    files: again ? [...new Set([...prior.files, ...files])].sort(codeUnitOrder) : files,
-    ...(unbased.length === 0 ? {} : { unbased }),
-    ...(beforeTexts === undefined ? {} : { beforeTexts }),
-    ...(retired === undefined || began ? { began: true } : {}),
-    cases: last,
-  };
+    texts: held,
+  }, given, previous.readings, run.inputs, run.retried);
   const journals = layEyes(previous.eyes, eyes, () => cases, announced);
   // A run that kept no attempts lays none: absent is not "none retried".
   const attempts = run.attempts === undefined
     ? undefined
-    : layAttempts(previous.attempts, previous.index, [{ attempts: run.attempts, ran: [...announced] }], merged);
+    : layAttempts(previous.attempts, previous.index, [{ attempts: run.attempts, ran: [...announced] }], laid.merged);
   return {
-    index: merged,
-    last: spelledLast(named, cases),
+    index: laid.merged,
+    last: laid.last,
     // Absent is not empty: with no index to take them from, there is no before.
-    ...(before === undefined ? {} : { before }),
+    ...(laid.before === undefined ? {} : { before: laid.before }),
     ...(journals === undefined ? {} : { eyes: journals }),
     ...(attempts === undefined ? {} : { attempts }),
-    ...(readings === undefined ? {} : { readings }),
+    ...(laid.readings === undefined ? {} : { readings: laid.readings }),
   };
-}
-
-/**
- * The text each module of `before` was cut from: `cut`'s for the modules this
- * run retired, since `before` takes their regions from `retired`, and `kept`'s,
- * what the earlier runs at this commit named, for the rest. `undefined` when
- * neither names a text, or `before` is not spelled as sets, which only a
- * layer older than these texts is. A module `unlined` holds names none,
- * whichever run retired it: the landing's index cut it at another text than
- * `cut` names, and its lines could not be carried, so an earlier run at this
- * commit that kept it at those lines named a text they do not stand at.
- */
-function textsOfBefore(
-  before: readonly string[] | undefined,
-  retired: readonly string[] | undefined,
-  cut: ModuleTexts | undefined,
-  kept: Readonly<Record<string, string>> | undefined,
-  unlined: ReadonlySet<string>,
-): Record<string, string> | undefined {
-  if (before === undefined || (cut === undefined && kept === undefined)) return undefined;
-  const ownRegions = new Set(retired);
-  const texts: Record<string, string> = {};
-  for (const file of before) {
-    const text = unlined.has(file) ? undefined : ownRegions.has(file) ? cut?.get(file) : kept?.[file];
-    if (text !== undefined) texts[file] = text;
-  }
-  return texts;
 }
 
 /**
@@ -298,7 +239,7 @@ export function unansweredOver(
  * passes over the record it lands in once, however many shards the run had.
  * It is laid over the sections the record held but its last run's checks,
  * which a landing never carries, as the run it was; its attempts are laid over
- * the cases its last-run layer names ({@link casesRanBy}): a record that names
+ * the cases its last-run layer names: a record that names
  * no last run is credited with none, so its attempts are not kept and its
  * cases are not named. Nothing is written here: the landing writes the
  * sections under the record's lock.
@@ -319,11 +260,16 @@ export async function landCases(
   // index's files; one with neither holds nothing to lay.
   const kept = caseSectionsAt(shard.path);
   const fresh = layableIndex(kept.index);
-  const named = shard.coverage ?? lastRunOf(kept) ?? (fresh === undefined ? undefined : indexRunOf(fresh.tests));
+  const last = lastCaseRunOf(kept);
+  const named = shard.coverage ?? lastRunOf(last) ?? (fresh === undefined ? undefined : indexRunOf(fresh.tests));
   if (named === undefined) return { landing: { laid: record, shards: 0 }, sections: previous };
   // The shard's own landing named what each of its files ran over, off the coverage it measured.
   const inputs = named.modules === undefined ? undefined : inputsIn(kept.readings);
-  const ran = casesRanBy(kept);
+  // The run ran the cases its own last-run section names, never every case of
+  // its files, which its shards may have split. A record that names no last run
+  // ran none: crediting cases it only carried would let a carried attempt beat
+  // the record's.
+  const ran = last?.cases ?? [];
   const run = { ...named, cases: ran, ...(inputs === undefined || named.inputs !== undefined ? {} : { inputs }) };
   if (fresh === undefined) {
     // It finished a file and kept no cases, as a seam not asked for them does.
@@ -340,45 +286,8 @@ export async function landCases(
   // `stands`, the commit the snapshot stands at, names the before layer when
   // `previous` names no last run, and is where a text not kept is looked for.
   const laid = await layCases(previous, fresh.bytes, root, run, readableEyes(kept.eyes), held, stands, cacheRoot);
-  // The last-run layer and the attempts are laid over the cases the run ran.
-  const whole = lastOfTheRun(laid, new Set(ran));
-  const attempts = layAttempts(previous.attempts, previous.index, [{ section: kept.attempts, index: fresh.bytes, ran }], whole.index!);
-  return { landing: { laid: record, shards: 1 }, sections: attempts === undefined ? whole : { ...whole, attempts } };
-}
-
-/**
- * The cases the landed record's run ran: those its own last-run layer names,
- * never every case of its files, since its shards may have split one file's
- * cases between them. A record that names no last run, as one that crossed a
- * checkout does, ran none that the landing can name, as the combine reads it:
- * its index may hold cases it only carried, and crediting them would let a
- * carried attempt beat the record's and name in the last-run layer a case
- * nobody ran.
- */
-function casesRanBy(kept: CaseSections): readonly string[] {
-  return lastCaseRunOf(kept)?.cases ?? [];
-}
-
-/**
- * The sections with the last-run layer naming every case the landed run ran
- * ({@link casesRanBy}), and not the cases it only carried, so `covering
- * --cases last` answers from what ran. The sections are what `layCases` wrote,
- * which always holds a last-run layer and an index it opened.
- */
-function lastOfTheRun(sections: CaseSections, ran: ReadonlySet<string>): CaseSections {
-  const last = lastCaseRunOf(sections)!;
-  const index = openSetExecutionIndex(sections.index!)!;
-  const cases = index.tests.flatMap((test) => (ran.has(test.id) ? [test.id] : []));
-  return { ...sections, last: spelledLast({ ...last, cases }, index.tests.map((test) => test.id)) };
-}
-
-/** The last-run section: references into its index, whose case ids are `ids` in row order, with an exact identity for a case the index no longer holds. */
-function spelledLast(named: LastCaseRun, ids: readonly string[]): Buffer {
-  const rows = new Map(ids.map((id, at) => [id, at]));
-  // References name this index's case rows, never files inferred from them.
-  // An identity the index retired remains exact rather than disappearing.
-  const references = named.cases.map((id) => rows.get(id) ?? id);
-  return Buffer.from(`${JSON.stringify({ ...named, cases: { references } }, null, 2)}\n`);
+  const attempts = layAttempts(previous.attempts, previous.index, [{ section: kept.attempts, index: fresh.bytes, ran }], laid.index!);
+  return { landing: { laid: record, shards: 1 }, sections: attempts === undefined ? laid : { ...laid, attempts } };
 }
 
 /**
@@ -387,8 +296,7 @@ function spelledLast(named: LastCaseRun, ids: readonly string[]): Buffer {
  * finished every file it was handed: one it could not finish records that
  * file's row as coverage.
  */
-function lastRunOf(kept: CaseSections): LaidRun | undefined {
-  const last = lastCaseRunOf(kept);
+function lastRunOf(last: LastCaseRun | undefined): LaidRun | undefined {
   if (last === undefined) return undefined;
   return {
     tests: last.files.map((file) => ({ file, complete: true })),
