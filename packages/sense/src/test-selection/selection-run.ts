@@ -57,7 +57,7 @@ export interface SelectionRun {
    */
   readonly configs: Map<string, Set<string>>;
   /** The run's projects, asked at each end of it; absent until a runner that names them has started. */
-  projects: (() => RunProjects) | undefined;
+  projects: (() => Promise<RunProjects>) | undefined;
   /** The configuration that describes the run, once the runner has said which. */
   runConfig: string | undefined;
   readonly mode: InstrumentMode;

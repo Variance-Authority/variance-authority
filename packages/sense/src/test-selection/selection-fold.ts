@@ -175,11 +175,12 @@ export function foldRun(
     // Asked of every run whose files name their projects, not only of one under a
     // filter: Vitest's `related`, `--changed` and `--last-failed` leave out a
     // file's projects too.
-    const projects = run.projects?.();
+    const projects = await run.projects?.();
     const ran = finished.filter((file): file is FinishedFile & RanFile => file.project !== undefined);
     const leftOut = projects && new Map(
       [...projectsLeftOut(projects.live, ran)].map(([file, names]) => [projectPath(root, file), names]),
     );
+    const live = projects?.filtered ? new Set(projects.live.map(({ name }) => name)) : undefined;
     const merged = await withIndexLock(coverageFile, async (lock) => {
       // The repository's snapshot becomes this checkout's before the first run
       // lands on it, so a worktree layers onto months of recording rather than
@@ -187,7 +188,7 @@ export function foldRun(
       // and not asked by a shard that is a part of one whole run. A cached record
       // under other probes goes first, whichever run this is.
       await prepareRecord(lock, root, laidProbes(current), { alone: run.alone });
-      const held = await heldToLeftOut(coverageFile, current, cases, leftOut, projects?.filteredOut);
+      const held = await heldToLeftOut(coverageFile, current, cases, leftOut, live);
       await landRun(coverageFile, held.current, root, undefined, held.cases, undefined, landing);
       markCheckout(repositoryRoot(root));
     });

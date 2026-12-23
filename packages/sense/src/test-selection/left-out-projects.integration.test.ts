@@ -29,7 +29,7 @@ describe.each(RUNNERS)('a file two $runner projects run', ({ runner, fixture, bi
   const recordAfter = (...chosen: readonly (readonly string[])[]): Promise<string> => recordOf(chosen.map(only));
 
   /** The record left by runs under these arguments, one after another. */
-  async function recordOf(runs: readonly (readonly string[])[]): Promise<string> {
+  async function recordOf(runs: readonly (readonly string[])[], projects = 'flat'): Promise<string> {
     const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-left-out-'));
     directories.push(directory);
     const coverageFile = resolve(directory, 'coverage.bin');
@@ -41,6 +41,7 @@ describe.each(RUNNERS)('a file two $runner projects run', ({ runner, fixture, bi
           cwd: resolve(repository, at),
           env: {
             ...process.env,
+            FIXTURE_PROJECTS: projects,
             VARIANCE_AUTHORITY_COVERAGE: coverageFile,
             VARIANCE_AUTHORITY_CACHE: directory,
             VARIANCE_AUTHORITY_JEST_CACHE: resolve(directory, 'cache'),
@@ -98,5 +99,20 @@ describe.each(RUNNERS)('a file two $runner projects run', ({ runner, fixture, bi
     const coverageFile = await recordOf([[], ['related', 'src/for-mobile.ts']]);
     expect(await whole(coverageFile)).toBe(false);
     expect(await selectedBy(coverageFile, DESKTOP)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
+  it.runIf(runner === 'Vitest')('keeps what a nested project entered that a filter left out by the project around it', async () => {
+    const coverageFile = await recordOf([[], ['--project', '!app']], 'nested');
+    expect(await selectedBy(coverageFile, MOBILE)).toEqual([`${at}/test/which.case.ts`]);
+  }, 120_000);
+
+  it.runIf(runner === 'Vitest')('still narrows in a record one nested project alone feeds', async () => {
+    const coverageFile = await recordOf([['--project', 'app'], ['--project', 'app']], 'nested');
+    expect(await whole(coverageFile)).toBe(true);
+  }, 120_000);
+
+  // Without a case in the record, a project that takes the file is all there is to go by.
+  it.runIf(runner === 'Vitest')('is whole beside a project that only checks types', async () => {
+    expect(await whole(await recordOf([[], []], 'types'))).toBe(true);
   }, 120_000);
 });

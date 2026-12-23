@@ -124,13 +124,13 @@ describe('the projects a run left out', () => {
   });
 });
 
-describe('a run under a filter its runner answers for', () => {
+describe('a run under a filter that kept one project', () => {
   const file = 'a.test.ts';
   const whole = [{ file, complete: true, preconditions: [] }];
-  const filteredOut = (name: string) => name === 'mobile' || name === '';
+  const live = new Set(['desktop']);
   const held = (...ids: readonly string[]) => ({ files: [{ file }], cases: ids.map((id) => ({ id, file })) });
   const after = (...ids: readonly string[]) =>
-    unlessLeftOut(whole as never, new Map(), held(...ids) as never, filteredOut).map(({ complete }) => complete);
+    unlessLeftOut(whole as never, new Map(), held(...ids) as never, live).map(({ complete }) => complete);
 
   it('keeps the case of a project the filter left out', () => {
     expect(after('|desktop| a.test.ts > pays', '|mobile| a.test.ts > pays')).toEqual([false]);
@@ -140,7 +140,7 @@ describe('a run under a filter its runner answers for', () => {
     expect(after('a.test.ts > pays')).toEqual([false]);
   });
 
-  it('lets go of the case of a project the filter takes, which the configuration no longer has', () => {
-    expect(after('|removed| a.test.ts > pays')).toEqual([true]);
+  it('lets go of the cases of the project it kept', () => {
+    expect(after('|desktop| a.test.ts > pays')).toEqual([true]);
   });
 });

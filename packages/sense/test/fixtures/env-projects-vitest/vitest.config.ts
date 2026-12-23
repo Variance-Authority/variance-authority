@@ -1,21 +1,12 @@
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { withTestSelection } from '@variance-authority/sense/vitest';
+import { project, wrapped } from './wrapped.js';
 
-// Two projects over one test file, told apart by an environment variable and a module of its own, and
-// a third that takes other files.
-const root = fileURLToPath(new URL('.', import.meta.url));
-const source = resolve(root, 'src');
-const coverageFile = process.env['VARIANCE_AUTHORITY_COVERAGE'];
-if (coverageFile === undefined) throw new Error('VARIANCE_AUTHORITY_COVERAGE is required');
+const PROJECTS = {
+  // Two projects over one test file, and a third that takes other files.
+  flat: [project('mobile'), project('desktop'), wrapped({ name: 'elsewhere', include: ['elsewhere/*.case.ts'] })],
+  // Vitest 5 names the nested project `app (mobile)`, and filters it by the name of `app` too.
+  nested: [project('desktop'), './app/vitest.config.ts'],
+  // The second checks types alone, so it runs no test file its patterns match.
+  types: [project('desktop'), wrapped({ name: 'types', include: ['test/*.case.ts'], typecheck: { enabled: true, only: true } })],
+};
 
-const wrapped = (test: object, config: object = {}) =>
-  withTestSelection({ root, test, ...config }, { coverageFile, include: (file) => file.startsWith(source) });
-const project = (name: string) => wrapped(
-  { name, include: ['test/*.case.ts'], env: { WHICH: name } },
-  { resolve: { alias: { '#own': resolve(source, `for-${name}.ts`) } } },
-);
-
-export default wrapped({
-  projects: [project('mobile'), project('desktop'), wrapped({ name: 'elsewhere', include: ['elsewhere/*.case.ts'] })],
-});
+export default wrapped({ projects: PROJECTS[(process.env['FIXTURE_PROJECTS'] ?? 'flat') as keyof typeof PROJECTS] });

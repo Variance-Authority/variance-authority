@@ -69,8 +69,7 @@ interface VitestContext {
   readonly vitest: BannerContext & {
     readonly config: { readonly reporters: unknown[]; readonly project: readonly string[] };
     /** The projects a filter kept, those that ran nothing included. */
-    readonly projects: readonly { readonly name: string; readonly matchesTestGlob: (file: string) => boolean }[];
-    readonly matchesProjectFilter: (name: string) => boolean;
+    readonly projects: readonly { readonly name: string; readonly globTestFiles: () => Promise<{ readonly testFiles: readonly string[] }> }[];
   };
   /** The project this hook is called for, which a test file's specification names. */
   readonly project: { readonly config: { readonly globalSetup: readonly string[] } };
@@ -216,9 +215,13 @@ export function selectionPlugin(
       seedInBanner(context.vitest);
       // Here and not in the reporter, which a command-line `--reporter` drops.
       const { vitest } = context;
-      run.projects = () => ({
-        live: vitest.projects.map((project) => ({ name: project.name, takes: (file) => project.matchesTestGlob(file) })),
-        ...(vitest.config.project.length === 0 ? {} : { filteredOut: (name) => !vitest.matchesProjectFilter(name) }),
+      run.projects = async () => ({
+        // The files it runs, which its patterns alone do not say: one that only checks types runs none.
+        live: await Promise.all(vitest.projects.map(async (project) => {
+          const files = new Set((await project.globTestFiles()).testFiles);
+          return { name: project.name, takes: (file: string) => files.has(file) };
+        })),
+        filtered: vitest.config.project.length > 0,
       });
       // At the start and not at `configResolved`, which a project `--project`
       // left out still reaches: a project none of whose files run reads nothing.

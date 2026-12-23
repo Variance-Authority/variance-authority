@@ -63,7 +63,7 @@ import type { CoverageTest, TestCoverage } from './coverage.js';
 import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
 import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
-import { unlessLeftOut, type HeldTests, type RunProjects } from './left-out.js';
+import { unlessLeftOut, type HeldTests } from './left-out.js';
 import type { Machine } from './machine.js';
 import { recordOwnCases, recordOwnRun } from './own-layer.js';
 import { recordBase, takeReadFor } from './record-base.js';
@@ -208,7 +208,7 @@ async function heldTests(coverageFile: string, asked: ReadonlyMap<string, unknow
 /**
  * A run and its cases as they may land on the record at `coverageFile`, each
  * file `leftOut` names a project for held to {@link unlessLeftOut}, and every
- * file of the run where a filter can say `filteredOut` of a project. The caller
+ * file of the run where a filter kept the `live` projects alone. The caller
  * holds the record's lock and has prepared it: which record a run lands on is
  * certain only then.
  */
@@ -217,11 +217,11 @@ export async function heldToLeftOut<Cases extends FreshCases | undefined>(
   current: RunCoverage,
   cases: Cases,
   leftOut: ReadonlyMap<string, readonly string[]> | undefined,
-  filteredOut?: RunProjects['filteredOut'],
+  live?: ReadonlySet<string>,
 ): Promise<{ readonly current: RunCoverage; readonly cases: Cases }> {
-  if (leftOut === undefined || (leftOut.size === 0 && filteredOut === undefined)) return { current, cases };
-  const asked = filteredOut === undefined ? leftOut : new Map(current.tests.map((test) => [test.file, test]));
-  const tests = unlessLeftOut(current.tests, leftOut, await heldTests(coverageFile, asked), filteredOut);
+  if (leftOut === undefined || (leftOut.size === 0 && live === undefined)) return { current, cases };
+  const asked = live === undefined ? leftOut : new Map(current.tests.map((test) => [test.file, test]));
+  const tests = unlessLeftOut(current.tests, leftOut, await heldTests(coverageFile, asked), live);
   return {
     // A run that laid no module lands its cases alone and retires no row.
     current: laidProbes(current) === undefined ? current : { ...current, tests },

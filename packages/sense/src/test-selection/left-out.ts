@@ -45,8 +45,8 @@ export interface RanFile {
 export interface RunProjects {
   /** The projects the runner kept. */
   readonly live: readonly ConfiguredProject[];
-  /** Whether the filter left out a project of this name; absent where the run has no filter. */
-  readonly filteredOut?: (project: string) => boolean;
+  /** Whether a filter may have dropped others. */
+  readonly filtered: boolean;
 }
 
 /**
@@ -80,9 +80,9 @@ function projectOf(id: string, file: string): string {
 /**
  * The run's rows, each incomplete where the record it lands on holds its file
  * and may hold it in a project that `leftOut` names for that file: `cases` has
- * one there, or `files` has the file and `cases` has none of it. A case of a
- * project `filteredOut` takes counts the same: the runner says that much of a
- * project whose files it can no longer name.
+ * one there, or `files` has the file and `cases` has none of it. Under a filter
+ * `live` names the projects it kept, and a case of any other counts the same:
+ * one the configuration no longer has cannot be told from one the filter dropped.
  *
  * Such a row also keeps the held preconditions the run did not name: a setup
  * file only the left-out project has. Without them the row would stand on other
@@ -92,7 +92,7 @@ export function unlessLeftOut(
   tests: readonly CoverageTest[],
   leftOut: ReadonlyMap<string, readonly string[]>,
   held: HeldTests,
-  filteredOut: RunProjects['filteredOut'] = () => false,
+  live?: ReadonlySet<string>,
 ): readonly CoverageTest[] {
   const named = new Set(held.cases.map(({ file }) => file));
   // A case's id starts with its project, the only place the index names one.
@@ -100,7 +100,7 @@ export function unlessLeftOut(
     leftOut.get(file)?.some((project) => id.startsWith(idPrefix(file, project === '' ? undefined : project))) === true;
   const kept = new Set([
     ...held.files.filter(({ file }) => leftOut.has(file) && !named.has(file)),
-    ...held.cases.filter(({ id, file }) => inLeftOut(id, file) || filteredOut(projectOf(id, file))),
+    ...held.cases.filter(({ id, file }) => inLeftOut(id, file) || live?.has(projectOf(id, file)) === false),
   ].map(({ file }) => file));
   const inputs = new Map(held.files.map(({ file, preconditions }) => [file, preconditions]));
   return tests.map((test) => {
