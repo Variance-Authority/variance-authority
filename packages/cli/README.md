@@ -64,7 +64,7 @@ stylesheets. [What each one supports](https://variance-authority.dev/docs/polygl
 
 | What you want to know | Command |
 | --- | --- |
-| Why did this GitHub Actions run fail? | [`variance culprit`](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red) |
+| Why did this GitHub Actions run fail? | [`variance culprit`](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red), with the GitHub CLI signed in |
 | What did this test do, step by step? | [`variance story`](https://variance-authority.dev/docs/test-stories) |
 | Which code slows down faster than its input grows? | [`variance story --growth`](https://variance-authority.dev/docs/quadratic-complexity) |
 
