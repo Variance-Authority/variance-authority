@@ -48,6 +48,12 @@ describe('reading a stack an engine wrote', () => {
     ]);
   });
 
+  it('reads the file of a module awaited at its top level, which V8 names no function for', () => {
+    expect(parseStackFrames('    at async file:///repo/a.mjs:12:3')).toEqual([
+      { url: 'file:///repo/a.mjs', line: 12, column: 3 },
+    ]);
+  });
+
   it('reads the SpiderMonkey and JavaScriptCore form', () => {
     expect(parseStackFrames('App@http://host/src/app.jsx:23:26')).toEqual([
       { url: 'http://host/src/app.jsx', line: 23, column: 26, function: 'App' },

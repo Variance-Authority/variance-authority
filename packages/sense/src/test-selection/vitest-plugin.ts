@@ -18,6 +18,7 @@ import { configKey, declareConfig, governingPreconditions, observedSetupInputs, 
 import { refuseUnreadable } from './precondition-entries.js';
 import { removeSeamModules, writeSeamModule, type SelectionRun } from './selection-run.js';
 import { handedTexts, namesItsMap } from './source-lines.js';
+import { removeRunDirectory } from './started-run.js';
 import { type UnmappedNotes, type UnmappedStep, refuseTransformsAfter, unmappedSteps, watchUnmapped } from './unmapped-transforms.js';
 import { readCommandLine, seedInBanner, type BannerContext } from './vitest-sequencer.js';
 
@@ -411,7 +412,7 @@ async function foldUnfolded(
       'reporter that writes the record, and the configured `runner` is the project\'s own, so no ' +
       'worker reported which files passed. The record is as it was before this run.',
   );
-  rmSync(run.runDirectory, { recursive: true, force: true });
+  await removeRunDirectory(run.runDirectory);
   rmSync(run.caseDirectory, { recursive: true, force: true });
 }
 

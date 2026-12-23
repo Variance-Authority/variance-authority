@@ -93,6 +93,8 @@ const collector = ${shim.cases === false ? `senseRequire('./collectors.cjs').fla
   globalThis, ${shim.continuations === true}, ${shim.story === undefined
     ? 'undefined'
     : `senseRequire('../story/format.cjs').storyWriter(${JSON.stringify(shim.story)}, undefined, senseRequire('./story-run.cjs').storyRunOf(${JSON.stringify(runDirectory)}))`}, ${shim.root === undefined ? 'undefined' : JSON.stringify(shim.root)})`};
+const watch = senseRequire('./started-watch.cjs');
+watch.install(${JSON.stringify(runDirectory)}, senseRequire('./started-command.cjs').programOf, ${shim.root === undefined ? 'undefined' : JSON.stringify(shim.root)});
 const seal = (testFile) => collector.seal(testFile);
 const finish = (testFile) => collector.finish(testFile);
 const runaways = () => collector.runaways();
@@ -118,6 +120,7 @@ afterAll(async () => {
     ${JSON.stringify(`${runDirectory}/`)} + stamp + '.va',
     journalFormat.encodeJournal(testFile, modules, loaded),
   );
+  watch.handOver(${JSON.stringify(runDirectory)}, stamp, testFile);
   const outlived = runaways();
   if (outlived.length > 0) {
     console.warn(
