@@ -27,7 +27,7 @@ import type { Snapshot } from '@variance-authority/sense/record-location';
 import type { Stand } from '@variance-authority/sense/stands';
 import type { InstallDiff } from './installed.js';
 import { blobs } from './patch-blobs.js';
-import { many } from './prose-counts.js';
+import { firstOf, many } from './prose-counts.js';
 import { diffToTree } from './since.js';
 
 /** The tests that last ran at one commit over the same texts, and what changed from those to the tree. */
@@ -135,13 +135,12 @@ export function suiteHit(groups: readonly Group[], hits: ReadonlyMap<Group, Hit>
   return { kind: 'before', says, rests: [...new Set(befores.flatMap((hit) => hit.rests))].sort() };
 }
 
-/** The note for the texts `group` ran over that nobody kept; none when every one is known. */
+/** The note for the texts `group` ran over that are not known: nobody kept one, or folded shards did not name one. */
 export function unknownNote({ stand, unknown }: Group): readonly string[] {
   if (stand === undefined || unknown === undefined) return [];
-  const more = unknown.length > 5 ? `, and ${unknown.length - 5} more` : '';
   return [
-    `${many(stand.tests.length, 'test file')} last ran at ${stand.commit.slice(0, 12)} over ${many(unknown.length, 'uncommitted text')} not kept here, ` +
-      `so ${unknown.length === 1 ? 'the file is' : 'the files are'} read as changed whole: ${unknown.slice(0, 5).join(', ')}${more}`,
+    `${many(stand.tests.length, 'test file')} last ran at ${stand.commit.slice(0, 12)} over ${many(unknown.length, 'uncommitted text')} not known here, ` +
+      `so ${unknown.length === 1 ? 'the file is' : 'the files are'} read as changed whole: ${firstOf(unknown)}`,
   ];
 }
 

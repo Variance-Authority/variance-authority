@@ -17,7 +17,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { RecordedTests, StandingEntry } from './commit-runs.js';
 import type { CoverageTest, TestCoverage } from './coverage.js';
-import { installKey, sameInstall, type KeptInstall } from './kept-install.js';
+import { sameInstall, type KeptInstall } from './kept-install.js';
 import type { KeptTexts } from './kept-texts.js';
 import { classKey, type Machine } from './machine.js';
 
@@ -54,9 +54,6 @@ export type RanTests = Pick<TestCoverage, 'instrumentation' | 'commit'> & {
   readonly machines?: (file: string) => Machine | undefined;
   readonly storyRun?: string;
 };
-
-/** The texts a run ran over: one set for every file of it, or each file's own. */
-export type TextsOfRun = KeptTexts | ((file: string) => KeptTexts | undefined);
 
 /** What a run observed: the files it finished, and the ones it ran in part with the cases it laid of them. */
 export interface Observed extends Pick<Landing, 'cases'>, Pick<RanTests, 'machines' | 'storyRun'> {
@@ -120,17 +117,14 @@ export function partlyIn(of: Pick<Landing, 'partly' | 'cases'>, keep: (file: str
  * The landings once a run at `at` lands over `earlier`, the ones at its
  * commit: what it observed leaves every earlier landing, and one with nothing
  * left to answer for is gone. The run lands once for each class of machine its
- * files ran on and each set of texts they ran over, so a file's figures name
- * the machine that took them, and its evidence the texts it is of. `texts` is
- * the whole run's, or a function from a file to its own: a fold of shards can
- * name several.
+ * files ran on, so a file's figures name the machine that took them.
  */
 export function landingsAfter(
   earlier: readonly Landing[],
   { observed, machines, storyRun, ...ranPart }: Observed,
   at: string,
   installed: KeptInstall | undefined,
-  texts: TextsOfRun | undefined,
+  texts: KeptTexts | undefined,
 ): Landing[] {
   const seen = new Set(observed);
   const unseen = (file: string): boolean => !seen.has(file);
@@ -143,45 +137,41 @@ export function landingsAfter(
   });
   const part = partlyIn(ranPart, () => true);
   if (observed.length === 0 && part.partly === undefined) return kept;
-  const pieces = new Map<string, { readonly machine: Machine | undefined; readonly texts: KeptTexts | undefined; readonly files: string[]; readonly partly: Set<string> }>();
-  // Every file of a shard names the one object, so its key is made once.
-  const textKeys = new Map<KeptTexts | undefined, string>([[undefined, '']]);
+  const pieces = new Map<string, { readonly machine: Machine | undefined; readonly files: string[]; readonly partly: Set<string> }>();
   const pieceOf = (file: string) => {
     const machine = machines?.(file);
-    const its = typeof texts === 'function' ? texts(file) : texts;
-    const textKey = textKeys.get(its) ?? installKey(its ?? {});
-    textKeys.set(its, textKey);
-    const key = `${textKey}\n${classKey(machine)}`;
-    const piece = pieces.get(key) ?? { machine, texts: its, files: [], partly: new Set<string>() };
+    const key = classKey(machine);
+    const piece = pieces.get(key) ?? { machine, files: [], partly: new Set<string>() };
     pieces.set(key, piece);
     return piece;
   };
   for (const file of observed) pieceOf(file).files.push(file);
   for (const file of part.partly ?? []) pieceOf(file).partly.add(file);
-  return [...kept, ...[...pieces.values()].map(({ machine, texts: its, files, partly }) => ({
+  return [...kept, ...[...pieces.values()].map(({ machine, files, partly }) => ({
     files,
     ...partlyIn(part, (file) => partly.has(file)),
     first: at,
     latest: at,
     runs: 1,
     ...(installed === undefined ? {} : { installed }),
-    ...(its === undefined ? {} : { texts: its }),
+    ...(texts === undefined ? {} : { texts }),
     ...(machine === undefined ? {} : { machine }),
     ...(storyRun === undefined ? {} : { storyRun }),
   }))];
 }
 
 /**
- * The install every landing that finished a file names, when they all name one;
- * `undefined` when one does not know or two differ, which a reader compares
- * from the commit.
+ * What every landing that finished a file says of `of`, the install or the
+ * texts, when they all say one thing; `undefined` when one does not know or
+ * two differ, which a reader compares from the commit.
  */
-function agreedInstall(landings: readonly Landing[]): KeptInstall | undefined {
-  let kept: KeptInstall | undefined;
-  for (const { files, installed } of landings) {
-    if (files.length === 0) continue;
-    if (installed === undefined || (kept !== undefined && !sameInstall(kept, installed))) return undefined;
-    kept = installed;
+export function agreed<Kept extends KeptInstall>(landings: readonly Landing[], of: (landing: Landing) => Kept | undefined): Kept | undefined {
+  let kept: Kept | undefined;
+  for (const landing of landings) {
+    if (landing.files.length === 0) continue;
+    const its = of(landing);
+    if (its === undefined || (kept !== undefined && !sameInstall(kept, its))) return undefined;
+    kept = its;
   }
   return kept;
 }
@@ -190,14 +180,14 @@ function agreedInstall(landings: readonly Landing[]): KeptInstall | undefined {
 export interface WhatLanded {
   /** Every test file a landing finished, in code-unit order. */
   readonly files: readonly string[];
-  /** The install every landing that finished a file names, when they all name one (`agreedInstall`). */
+  /** The install every landing that finished a file names, when they all name one (`agreed`). */
   readonly installed?: KeptInstall;
 }
 
 /** What `landings` say together, read off them rather than stored beside them. */
 export function whatLanded(landings: readonly Landing[]): WhatLanded {
   const files = [...new Set(landings.flatMap((landing) => landing.files))].sort(codeUnitOrder);
-  const installed = agreedInstall(landings);
+  const installed = agreed(landings, (landing) => landing.installed);
   return { files, ...(installed === undefined ? {} : { installed }) };
 }
 

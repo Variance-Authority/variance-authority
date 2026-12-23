@@ -255,7 +255,7 @@ export function diffPath(value: string): string | undefined {
  * every other byte, in octal. The bytes are UTF-8 once unescaped, and a reader
  * that took the quoted form as the name would match nothing the snapshot holds.
  */
-function quoted(value: string): readonly [string, string] {
+export function quoted(value: string): readonly [string, string] {
   const bytes: number[] = [];
   const encoder = new TextEncoder();
   let at = 1;

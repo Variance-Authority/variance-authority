@@ -120,14 +120,16 @@ export function ranOver(run: TestPlace, test: string, file: string, held: HeldNa
  * What a run whose record names the text `named` ran over: the held text when
  * one of its digests, `held`, is the one named; else the text a landing kept,
  * or, where none kept it, the first of `committed` that is the one named. Never
- * read from disk, and with no text when none is it, so it is not known.
+ * read from disk, and with no text when none is it or the record names `null`,
+ * so it is not known.
  */
 export function ranOverNamed(
-  named: string,
+  named: string | null,
   held: readonly (string | undefined)[],
   kept: (digest: string) => string | undefined,
   committed: readonly (string | undefined)[],
 ): 'held' | { readonly text: string | undefined; readonly name?: string } {
+  if (named === null) return { text: undefined };
   if (held.includes(named)) return 'held';
   const text = kept(named) ?? committed.find((one) => one !== undefined && digestString(one) === named);
   return text === undefined ? { text: undefined } : { text, name: named };

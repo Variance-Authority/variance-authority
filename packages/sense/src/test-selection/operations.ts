@@ -49,10 +49,10 @@ type UsePrecision = Exclude<Precision, 'file' | 'symbol'>;
 /**
  * The options of the whole narrowing a stage reads, at a precision the record
  * answers alone. `ignore` is its own stage (`ignoredChange`), and the undone
- * pass over `keptDigests`, with its `readFromRun`, asks for files the change does
- * not name, so none of them is taken here.
+ * pass over `keptDigests` asks for files the change does not name, so neither
+ * is taken here.
  */
-type StageOptions = Omit<ExecutionNarrowingOptions, 'precision' | 'ignore' | 'keptDigests' | 'readFromRun'> & { readonly precision?: UsePrecision };
+type StageOptions = Omit<ExecutionNarrowingOptions, 'precision' | 'ignore' | 'keptDigests'> & { readonly precision?: UsePrecision };
 
 /** What a stage reads to know a file's names: `knownAs`, or the layouts under `root`. */
 type Names = Pick<ExecutionNarrowingOptions, 'knownAs' | 'root'>;

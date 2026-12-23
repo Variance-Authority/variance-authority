@@ -411,7 +411,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     if (hit !== undefined && group.stand !== undefined) return everyTest(group.stand.tests, hit);
     const files = beyondFiles(group);
     const answer = question.read === 'stand'
-      ? await recordAgainst(here, standDiff(group, files), { ...options, readFromRun: new Set(Object.keys(group.stand?.texts ?? {})) })
+      ? await recordAgainst(here, standDiff(group, files), group.stand?.texts === undefined ? options : { ...options, undone: false })
       : await recordAgainst(
           here,
           withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]),

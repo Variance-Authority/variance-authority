@@ -99,9 +99,8 @@ async function landCombined(
   const unmeasured = combined.shards.flatMap((shard) => (shard.measured ? [] : shard.files));
 
   // Each shard's own landing kept the install it ran on in the runs record
-  // beside its snapshot, where that shard ran, and named the texts it ran over.
-  // The fold ran on that install only when every shard names the same one, and
-  // each of its files over the texts its own shard names. A record
+  // beside its snapshot, where that shard ran, and named the texts it ran over;
+  // the fold ran on them only when every shard names the same ones. A record
   // that cannot be read names none. A shard that recorded no test file ran no
   // test they could speak for, so it names nothing either way and is left out.
   // FIXME: the texts a shard's install names are kept in the cache of the
@@ -117,7 +116,7 @@ async function landCombined(
       );
   const installed = ran === undefined ? undefined : shardsInstall(ran);
   const ranOver = ran === undefined ? undefined : shardsTexts(ran);
-  // Each shard's landing named the machine it ran on, so the fold lands once per class of machine and set of texts.
+  // Each shard's landing named the machine it ran on, so the fold lands once per class of machine.
   const machines = ran === undefined ? {} : { machines: shardsMachines(ran) };
 
   // The snapshot is read, merged and written, its cases laid into it, under

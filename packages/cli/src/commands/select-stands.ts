@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { CommitRuns } from '@variance-authority/sense/commit-runs';
 import type { Stand, StandReading } from '@variance-authority/sense/stands';
 import { OperatorError } from '../exit.js';
-import { many } from './prose-counts.js';
+import { firstOf, many } from './prose-counts.js';
 import { gitIn } from './since.js';
 
 /**
@@ -80,11 +80,6 @@ export function standingNotes(reading: StandReading, commit: string): readonly s
   const [is, it] = gone.length === 1 ? ['is', 'it'] : ['are', 'them'];
   if (gone.length > 0) notes.push(`${many(gone.length, 'test file')} the runs record places before the journal's commit ${commit.slice(0, 12)} ${is} not on disk, so no stand is read for ${it}: ${firstOf(gone)}`);
   return notes;
-}
-
-/** The first five of `files`, and how many more there are. */
-function firstOf(files: readonly string[]): string {
-  return `${files.slice(0, 5).join(', ')}${files.length > 5 ? `, and ${files.length - 5} more` : ''}`;
 }
 
 /**

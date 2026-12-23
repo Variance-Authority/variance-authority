@@ -232,7 +232,7 @@ describe('what changed after a test last ran is read region by region', () => {
     const said = await repo.select();
 
     expect(said.out).toBe('test/near.test.ts\n');
-    expect(said.err).toContain(`1 test file last ran at ${P.slice(0, 12)} over uncommitted edits`);
+    expect(said.err).toContain(`last ran at ${P.slice(0, 12)} over 1 uncommitted text not known here, so the file is read as changed whole: src/shared.ts`);
   });
 
   it.each([
@@ -251,7 +251,7 @@ describe('what changed after a test last ran is read region by region', () => {
     const said = await repo.select();
 
     expect(said.out).toBe(forgotten ? 'test/near.test.ts\n' : 'test/far.test.ts\ntest/near.test.ts\n');
-    const note = `last ran at ${P.slice(0, 12)} over 1 uncommitted text not kept here, so the file is read as changed whole: src/shared.ts`;
+    const note = `last ran at ${P.slice(0, 12)} over 1 uncommitted text not known here, so the file is read as changed whole: src/shared.ts`;
     expect(said.err.includes(note)).toBe(forgotten);
   });
 

@@ -2,25 +2,11 @@
 
 // compass: variance-authority.reach
 
+import { quoted } from './diff-lines.js';
+
 /** A path as a `diff --git` header spells it, unquoted where git quoted it. */
 function headerPath(rest: string): string {
-  if (!rest.startsWith('"')) return rest.slice(2, 2 + (rest.length - 5) / 2);
-  const bytes: number[] = [];
-  const escapes: Record<string, number> = { a: 7, b: 8, f: 12, n: 10, r: 13, t: 9, v: 11, '"': 34, '\\': 92 };
-  for (let at = 1; at < rest.length && rest[at] !== '"'; at += 1) {
-    if (rest[at] !== '\\') {
-      const character = String.fromCodePoint(rest.codePointAt(at)!);
-      bytes.push(...Buffer.from(character));
-      at += character.length - 1;
-    } else if (/[0-7]/.test(rest[at + 1] ?? '')) {
-      bytes.push(Number.parseInt(rest.slice(at + 1, at + 4), 8));
-      at += 3;
-    } else {
-      bytes.push(escapes[rest[at + 1]!] ?? rest.charCodeAt(at + 1));
-      at += 1;
-    }
-  }
-  return Buffer.from(bytes).toString('utf8').slice(2);
+  return rest.startsWith('"') ? quoted(rest)[0].slice(2) : rest.slice(2, 2 + (rest.length - 5) / 2);
 }
 
 /**
