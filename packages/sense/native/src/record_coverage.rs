@@ -226,7 +226,7 @@ impl Strings {
     }
 }
 
-fn text_of<'a>(blob: &'a [u8], offsets: &'a [u32]) -> Result<Text<'a>, String> {
+pub(crate) fn text_of<'a>(blob: &'a [u8], offsets: &'a [u32]) -> Result<Text<'a>, String> {
     let text = std::str::from_utf8(blob).map_err(|_| "a record string is not UTF-8".to_owned())?;
     if !offsets.iter().all(|at| text.is_char_boundary(*at as usize)) {
         return Err("a record string is not UTF-8".to_owned());

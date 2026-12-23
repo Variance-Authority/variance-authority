@@ -7,15 +7,20 @@ use std::path::Path;
 use crate::journey_columns::FileFrame;
 use crate::record_layout::LAYOUT;
 
-pub(crate) fn case_names(path: &Path) -> Result<Option<Vec<(String, String)>>, String> {
-    let Some(file) = FileFrame::open(path)? else { return Ok(None) };
-    if !LAYOUT.coverage.readable(file.version) { return Err(format!("unsupported record version: {}", file.version)) }
-    let Some(mut cases) = file.frame(LAYOUT.coverage.part("index"))? else { return Ok(None) };
-    let version = cases.version;
+/// Refuses a case index of a version this build does not read.
+pub(crate) fn readable(version: u8) -> Result<(), String> {
     let versions = &LAYOUT.cases;
     if version != versions.format && version != versions.loaded_sets && ![5, 4, 1].contains(&version) {
         return Err(format!("unsupported execution index version: {version}"));
     }
+    Ok(())
+}
+
+pub(crate) fn case_names(path: &Path) -> Result<Option<Vec<(String, String)>>, String> {
+    let Some(file) = FileFrame::open(path)? else { return Ok(None) };
+    if !LAYOUT.coverage.readable(file.version) { return Err(format!("unsupported record version: {}", file.version)) }
+    let Some(mut cases) = file.frame(LAYOUT.coverage.part("index"))? else { return Ok(None) };
+    readable(cases.version)?;
     let mut columns = cases.selected(&["strings.blob", "strings.off", "tests.file", "tests.name"])?;
     let files = columns.take_words("tests.file")?;
     let names = columns.take_words("tests.name")?;
