@@ -4151,6 +4151,7 @@
         "modulesEntered": "function",
         "openStage": "function",
         "preconditionOf": "function",
+        "projectsLeftOut": "function",
         "recordChecks": "function",
         "recordExecution": "function",
         "stageExecution": "function",

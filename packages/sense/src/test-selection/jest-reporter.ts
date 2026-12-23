@@ -31,9 +31,9 @@ import { stageJestJourneys } from './jest-journey-artifact.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord, statusesComplete } from './finished-files.js';
 import { jestPhases, reportedDuration, type JestPerfStats } from './reported-time.js';
-import { journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
+import { configuredProjects, journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
 import { noteABusyIndex, withIndexLock } from './index-lock.js';
-import { laidProbes, landRun } from './commit-runs.js';
+import { heldToLeftOut, laidProbes, landRun } from './commit-runs.js';
 import { configuredWorkers } from './machine.js';
 import { readMachine } from './machine-read.js';
 import { markCheckout } from './cache-layers.js';
@@ -53,6 +53,7 @@ import {
   type SelectionReporterConfig,
 } from './jest.js';
 import type { CoveragePrecondition, CoverageTest } from './coverage.js';
+import { projectsLeftOut } from './left-out.js';
 import { prepareRecord } from './replaced-record.js';
 import { recordsAlone } from './mainline-layer.js';
 import { handedRecord } from './nearest-record.js';
@@ -133,11 +134,15 @@ class JestCoverageReporter {
   /** The workers Jest ran test files in, as its `maxWorkers` resolved. */
   readonly #workers: number | undefined;
 
+  /** Where Jest runs from, so where its own packages are found. */
+  readonly #rootDir: string | undefined;
+
   constructor(
-    globalConfig: { readonly shard?: unknown; readonly testNamePattern?: string; readonly maxWorkers?: unknown } | undefined,
+    globalConfig: { readonly rootDir?: string; readonly shard?: unknown; readonly testNamePattern?: string; readonly maxWorkers?: unknown } | undefined,
     config: JestReporterConfig,
   ) {
     this.#config = config;
+    this.#rootDir = globalConfig?.rootDir;
     this.#workers = configuredWorkers(globalConfig?.maxWorkers);
     this.#named = (globalConfig?.testNamePattern ?? '') !== '';
     const selected = 'selected' in config && config.selected === true;
@@ -274,13 +279,19 @@ class JestCoverageReporter {
           foldCases(caseDirectory, root, modules, { durations: caseDurations(reported, root), tried: caseAttempts(reported, root) }),
           { tests, ...(commit === undefined ? {} : { commit }) },
         );
+    const leftOutByPath = projectsLeftOut(await configuredProjects(this.#rootDir ?? root, selection.projects ?? []), results.testResults.map((result) => ({
+      filepath: result.testFilePath,
+      project: projectNamed(result.displayName) ?? '',
+    })));
+    const leftOut = new Map([...leftOutByPath].map(([file, projects]) => [projectPath(root, file), projects]));
     const merged = await withIndexLock(coverageFile, async (lock) => {
       // The repository's snapshot becomes this checkout's before the first run
       // lands on it, so a worktree layers onto months of recording rather than
       // onto nothing. A no-op in the primary checkout and after the first run,
       // and not asked by a shard that is a part of one whole run.
       await prepareRecord(lock, root, laidProbes(current), { alone: this.#alone });
-      await landRun(coverageFile, current, root, undefined, cases);
+      const laid = await heldToLeftOut(coverageFile, current, cases, leftOut);
+      await landRun(coverageFile, laid.current, root, undefined, laid.cases);
       markCheckout(repositoryRoot(root));
     });
     // A run that finished test files and placed no module at all failed before

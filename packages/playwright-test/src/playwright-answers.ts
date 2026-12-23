@@ -2,7 +2,7 @@
 /**
  * What Playwright answers about a run: the tests it reports, and which of them
  * a project takes. Whether a run reached a whole spec is decided from
- * these answers in `reached.ts` and `left-out.ts`, and neither reads Playwright.
+ * these answers in `reached.ts` and `whole-specs.ts`, and neither reads Playwright.
  */
 
 import type { FullProject, Suite, TestCase } from '@playwright/test/reporter';
