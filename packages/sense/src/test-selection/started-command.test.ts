@@ -150,6 +150,11 @@ describe('the Node programs a command starts', () => {
     expect(programs(file, ...args)).toBeNull();
   });
 
+  it('reads a command Node hands to a shell as one line with its arguments', () => {
+    const command = { args: ['main.js'], shell: true, cwd: root, path: '', node: NODE };
+    expect(started.programOf({ ...command, file: 'cd tool && node' }, new Map())).toEqual({ program: null });
+  });
+
   it.each([[['sh']], [['bash', '-i']]])('says a shell that reads its input may start Node: %j', ([file, ...args]) => {
     expect(programs(file!, ...args)).toBeNull();
   });

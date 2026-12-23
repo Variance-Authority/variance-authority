@@ -47,17 +47,19 @@ describe('the watch over one test file', () => {
 
   it('reads the files a command names as they are at the start', async () => {
     mkdirSync(join(root, 'bin'));
+    mkdirSync(join(root, 'node_modules/.bin'), { recursive: true });
     writeFileSync(join(root, 'cli.js'), '#!/usr/bin/env node\n', { mode: 0o755 });
     writeFileSync(join(root, 'bin/script'), '#!/bin/sh\necho done\n', { mode: 0o755 });
     writeFileSync(join(root, 'bin/sealed'), '#!/bin/sh\n', { mode: 0o111 });
-    writeFileSync(join(root, 'bin/long'), `#!/bin/sh\nexport NODE_PATH="${'/a'.repeat(4000)}"\nexec node "$basedir/../late.js" "$@"\n`, { mode: 0o755 });
+    writeFileSync(join(root, 'node_modules/.bin/long'), `#!/bin/sh\nexport NODE_PATH="${'/a'.repeat(4000)}"\nexec node "$basedir/../../late.js" "$@"\n`, { mode: 0o755 });
     writeFileSync(join(root, 'bin/steps'), `# ${'a'.repeat(4000)}\nnode late.js\n`);
     symlinkSync('../cli.js', join(root, 'bin/linked'));
-    const options = { cwd: root, env: { PATH: `${join(root, 'bin')}:${process.env['PATH']}` } };
+    const options = { cwd: root, env: { PATH: `${join(root, 'bin')}:${join(root, 'node_modules/.bin')}:${process.env['PATH']}` } };
     watchRun(run('files'));
     for (const command of ['linked', 'script', 'sealed', 'long', 'git', 'gone']) spawnSync(command, [], options);
     spawnSync('sh', ['bin/steps'], options);
     rmSync(join(root, 'bin'), { recursive: true });
+    rmSync(join(root, 'node_modules'), { recursive: true });
     started.handOver(run('files'), 'one', join(root, 'one.test.js'));
     expect((await startedByPath(run('files'), root)).get('one.test.js')?.map(({ program }) => program)).toEqual(['cli.js', 'late.js', null]);
   });
