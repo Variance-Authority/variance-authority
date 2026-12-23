@@ -11,7 +11,7 @@ can open; **What** and **Solve**, which may only open once it is built, are
 otherwise named as unknown with what building it will show. A word that opens
 against the problem stops it; one that cannot open yet does not.
 
-- **What** becomes something that opens to show the problem: an ask quoted, a
+- **What** becomes something that opens to show the problem: an ask, a
   failing run or a reproduction in the Evidence, and the Impact it carries, or,
   before it is built, what building it will show. A claim that somebody was hurt
   opens to where they were.
@@ -126,9 +126,11 @@ section to a heading:
 - **Expected**: `Then` what they should get, in Gherkin lines. A `Then` is
   something a reader can observe, never the mechanism that produces it.
 - **Evidence**: who has the problem, each item something a reader can open —
-  the owner's ask quoted, an issue, a failing run, a measurement, a spec in
-  `docs/specs/`. Where anything can, at least one item shows the problem outside
-  the code that causes it: an ask quoted, a failing run or a reproduction; one
+  what the owner asked for, stated and dated but
+  [never quoted](../../AGENTS.md#record-the-ask-not-the-wording), an issue, a
+  failing run, a measurement, a spec in `docs/specs/`. Where anything can, at
+  least one item shows the problem outside the code that causes it: an ask, a
+  failing run or a reproduction; one
   missing is named in the verdict, not bounced. A claim that
   somebody hit it — misled, blocked, wasting a run — names the run or the
   transcript's path and line where they did, or is not made. A code line shows

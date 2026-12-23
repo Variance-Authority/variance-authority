@@ -49,11 +49,11 @@ without them, and print only the first part:
 gh issue view <n> --json title,body --jq '.title, .body' | awk '/^```/ { fence = !fence } !fence && tolower($0) ~ /^#+ +root cause[[:space:]]*$/ { exit } { print }'
 ```
 
-Open every item of Evidence — the quote, the issue, the run, the measurement —
+Open every item of Evidence — the ask, the issue, the run, the measurement —
 and every claim that somebody was hurt, wherever it sits: Perceived, Evidence or,
-once you print it, Impact. Evidence that does not open — other than the owner's
-words quoted from a session you cannot open, which are read as quoted — or does
-not say what the issue claims, is struck from the case and named in your
+once you print it, Impact. Evidence that does not open — other than an ask the
+owner made in a session you cannot open, which is read as stated — or does not
+say what the issue claims, is struck from the case and named in your
 verdict, and so is a harm claim with nothing to open, or one that only an
 agent's own report of its trouble carries; what it leaves is unknown, not
 disproved. Code lines show the mechanism, not the problem: when nothing else
@@ -141,7 +141,7 @@ next:
    a record, time in a run. For each addition, ask whether the task needs it or
    only the author wanted it.
 3. **The author's case.** Now read the body. It answers you only with evidence:
-   an ask, quoted and weighed as evidence of a need; a failing case; a measurement; a decision in
+   an ask, stated and weighed as evidence of a need; a failing case; a measurement; a decision in
    `docs/context/`. "It is cleaner", "for completeness", "users may want",
    "while I was here" and "it was easy" are not evidence, and the part they
    defend is yours to reject.
