@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { TestCoverage } from './coverage.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { layCoverage } from './format-layer.js';
-import { FORMAT, STARTED_SECTIONS, UNWATCHED_FORMAT, sections, type Header, type Stored } from './format-layout.js';
+import { FORMAT, STARTED, STARTED_SECTIONS, UNWATCHED_FORMAT, sections, type Header, type Stored } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
 import type { StartedPrograms } from './started-programs.js';
 
@@ -59,6 +59,16 @@ describe('which programs a test file started', () => {
 
     expect(openTestCoverage(before).testStarted).toBeUndefined();
     expect(started(before)).toEqual([undefined]);
+  });
+
+  it('refuses starts whose bounds run backwards, rather than read a test as one that started none', () => {
+    const bytes = encodeTestCoverage(coverage(['test/a.test.ts', CLI], ['test/b.test.ts', CLI]));
+    const { header, base } = headerOf(bytes);
+    const offsets = header.sections.find((section) => section.name === STARTED.offsets)!;
+    bytes.writeUInt32LE(2, base + offsets.offset + 4);
+    bytes.writeUInt32LE(1, base + offsets.offset + 8);
+
+    expect(() => started(bytes)).toThrow(/not a variance-authority test coverage artifact/u);
   });
 
   it('replaces what was held after a whole run, and adds to it after a run of some cases', () => {

@@ -72,7 +72,9 @@ export function startedAt(view: StartedView | undefined, string: (id: number) =>
   if (view === undefined || state === 'unwatched') return {};
   if (state === 'unwatchable') return { startedPrograms: state };
   const started: StartedProgram[] = [];
-  for (let row = view.offsets.at(test); row < view.offsets.at(test + 1); row += 1) {
+  // Whole, so the bounds are checked: a pair that ran backwards would read as a test that started none.
+  const offsets = view.offsets.all();
+  for (let row = offsets[test]!; row < offsets[test + 1]!; row += 1) {
     const program = view.program.at(row);
     started.push({ caller: string(view.caller.at(row)), program: program === NO_PROGRAM ? null : string(program) });
   }
