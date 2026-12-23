@@ -9,7 +9,7 @@ import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { covering } from './covering.js';
-import { DISCOUNTS, ROUNDS, changed, git, recordTotal } from './review-fixture.js';
+import { DISCOUNTS, ROUNDS, changed, git, recordTotal, type TotalLines } from './review-fixture.js';
 
 const FILE = 'src/total.ts';
 const RECORDED = `export function applyDiscount(prices: number[]): number {
@@ -34,27 +34,37 @@ const EDITED = RECORDED.replace('export function round(amount: number, rate: num
   `${HALF}export function round(amount: number, rate = 0): number {\n  if (rate <= 0 || amount === 0) {`);
 const BRANCH = '  if (rate <= 0) {\n    return amount;\n  }\n';
 
-/** The regions the recorder cuts {@link RECORDED} into: one case entered each function, and none the branch. */
-function recordedBlocks(): readonly ExecutionBlock[] {
-  return sourceCut(RECORDED, FILE, 'presence')!.rows.flatMap(({ kind, name, path, source, startLine, endLine }) => {
+/** A function of three lines, to stand above another. */
+const FIRST = 'export function applyDiscount(price: number): number {\n  return price;\n}\n';
+
+/** The regions the recorder cuts `text` into, each called by the cases `ran` numbers. */
+function blocksOf(text: string, ran: (block: Pick<ExecutionBlock, 'kind' | 'path' | 'endLine'>) => readonly number[]): readonly ExecutionBlock[] {
+  return sourceCut(text, FILE, 'presence')!.rows.flatMap(({ kind, name, path, source, startLine, endLine }) => {
     if (startLine === undefined || endLine === undefined) return [];
-    const test = kind === 'module' ? [] : endLine <= 7 ? [0] : kind === 'function' ? [1] : [];
+    const test = kind === 'module' ? [] : ran({ kind, path, endLine });
     return [{ kind, name, path, source, startLine, endLine, crossings: test.map((at) => ({ test: at, distance: 0 })), ...(kind === 'module' ? { loaded: true as const } : {}) }];
   });
 }
 
+/** {@link RECORDED}'s regions: one case entered each function, and none the branch. */
+const recordedBlocks = () => blocksOf(RECORDED, ({ kind, endLine }) => (endLine <= 7 ? [0] : kind === 'function' ? [1] : []));
+
 /** What `covering` says of the file, or of one function of it, from {@link RECORDED}'s record asked over `tree`, which no run has seen. */
-async function askedOver(tree: string, ...question: string[]) {
+const askedOver = (tree: string, ...question: string[]) =>
+  askedOf(RECORDED, { applyDiscount: [1, 7], round: [9, 14] }, recordedBlocks(), tree, ...question);
+
+/** The same, from a record of `text` holding `blocks`. */
+async function askedOf(text: string, lines: TotalLines, blocks: readonly ExecutionBlock[], tree: string, ...question: string[]) {
   const { root } = await changed({ suites: ['unit'] });
-  await writeFile(join(root, FILE), RECORDED);
+  await writeFile(join(root, FILE), text);
   git(root, ['commit', '--quiet', '-am', 'recorded']);
   await recordTotal(testCoverageFile(root, { suite: 'unit' }), {
     commit: git(root, ['rev-parse', 'HEAD']),
-    text: RECORDED,
-    lines: { applyDiscount: [1, 7], round: [9, 14] },
+    text,
+    lines,
     tests: [{ file: 'test/total.test.ts', complete: true, preconditions: [] }],
-    entered: { applyDiscount: ['test/total.test.ts'], round: ['test/total.test.ts'] },
-    index: { tests: [DISCOUNTS, ROUNDS], modules: [{ file: FILE, blocks: recordedBlocks() }] },
+    entered: Object.fromEntries(Object.keys(lines).map((name) => [name, ['test/total.test.ts']])),
+    index: { tests: [DISCOUNTS, ROUNDS], modules: [{ file: FILE, blocks }] },
   });
   await writeFile(join(root, FILE), tree);
   await updateSourceIndex(root);
@@ -90,6 +100,19 @@ describe('`covering --function`, of a function edited since its recording', () =
     expect(await unrunOver(renamed)).toEqual([]);
   });
 
+  it('gives the arm no case took its own lines when both arms were recorded on one line', async () => {
+    const arms = (then: string, otherwise: string) => `${FIRST}export function round(amount: number, rate: number): number {\n${then}${otherwise}}\n`;
+    const recorded = arms('  if (rate <= 0) { return amount; } ', 'else { return amount - amount * rate; }\n');
+    const split = arms('  if (rate <= 0) {\n    return amount;\n  } ', 'else {\n    return amount - amount * rate;\n  }\n');
+    const branches = blocksOf(recorded, () => []).filter(({ kind }) => kind === 'branch');
+    expect(branches).toHaveLength(2);
+    const unrunWhen = async (ran: string) => (await askedOf(recorded, { applyDiscount: [1, 3], round: [4, 6] },
+      blocksOf(recorded, ({ kind, path }) => (kind === 'function' || (kind === 'branch' && path === ran) ? [1] : [])), split, '--function', 'round')).unrun?.map(({ startLine, endLine }) => [startLine, endLine]);
+
+    expect(await unrunWhen(branches[1]!.path)).toEqual([[5, 7]]);
+    expect(await unrunWhen(branches[0]!.path)).toEqual([[7, 9]]);
+  });
+
   it('says the run of a part no case took is not known when the edit leaves its lines unknown', async () => {
     const guarded = RECORDED.replace('  if (rate <= 0) {', '  if (amount < 0) {\n    return 0;\n  }\n  if (rate <= 0 || rate > 1) {');
     const ternary = RECORDED.replace(`${BRANCH}  return amount - amount * rate;`, '  return rate <= 0 ? amount : amount - amount * rate;');
@@ -100,6 +123,25 @@ describe('`covering --function`, of a function edited since its recording', () =
     expect(await notKnown(ternary)).toEqual([10]);
     expect(await notKnown(renamed)).toEqual([9, 10, 11, 12, 13, 14]);
     expect(await notKnown(RECORDED.replace('let sum = 0;', 'let sum = 1;'))).toEqual([]);
+  });
+});
+
+describe('`covering --line`, of a function edited since its recording', () => {
+  const cwd = process.cwd();
+  afterEach(() => process.chdir(cwd));
+
+  it('credits no case with a line of a renamed function, as `--file` and `--function` do not', async () => {
+    const renamed = RECORDED.replace('function round(', 'function lowered(');
+    for (const line of [10, 13]) {
+      const answer = await askedOver(renamed, '--line', String(line));
+      expect(answer.tests).toEqual([]);
+      expect(answer.state).toBeUndefined();
+      expect(answer.unknown?.lines).toEqual([{ startLine: line, endLine: line }]);
+    }
+    const across = await askedOver(renamed, '--line', '3-13');
+    // The blank line between the two is the module's, which both cases loaded.
+    expect(across.tests?.map(({ name, loaded }) => [name, loaded === true])).toEqual([['discounts', false], ['rounds', true]]);
+    expect(across.unknown?.lines).toEqual([{ startLine: 9, endLine: 13 }]);
   });
 });
 

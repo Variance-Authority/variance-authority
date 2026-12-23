@@ -77,7 +77,7 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
   const pointers = byFunction(withoutTopLevel(read.flatMap(({ suite, review: answer }) => answer.files.flatMap((file) => (file.regions ?? []).map((region) => ({
     file: file.file, region, ...(suite === undefined ? {} : { suite }), ran: answer.record === 'ran',
     fresh: answer.record === 'before' && region.edit === 'new' && region.cases === 0,
-  }))))).flatMap(withUnplacedPart));
+  }))))));
   pointers.sort((left, right) => rank(left.worst) - rank(right.worst) || (left.reached?.region.cases ?? 0) - (right.reached?.region.cases ?? 0) ||
     codeUnitOrder(left.file, right.file) || left.worst.region.startLine - right.worst.region.startLine);
   const named = pointers.filter(({ worst }) => !(isReached(worst) && worst.region.reach === 'near'));
@@ -163,9 +163,9 @@ function gapOf(part: Part): string {
   return part.ran ? 'with code no case ran' : 'with code the record holds no case for';
 }
 
-/** Each changed region once, by {@link nearestOfEach}, without a module's own top level, which runs on any import: a near or loading one says nothing about the change. */
+/** Each changed region once, by {@link nearestOfEach}, without a module's own top level, which runs on any import: a near or loading one says nothing about the change, but the part of it no case is known to have run does. */
 function withoutTopLevel(parts: readonly Part[]): Part[] {
-  return nearestOfEach(parts, rank).filter(({ region }) => !(region.kind === 'module' && (region.reach === 'near' || region.reach === 'loaded')));
+  return nearestOfEach(parts, rank).flatMap(withUnplacedPart).filter(({ region }) => !(region.kind === 'module' && (region.reach === 'near' || region.reach === 'loaded')));
 }
 
 /** `part`, and beside it the part of it whose lines could not be placed: no case is known to have run that one. */
@@ -229,7 +229,7 @@ function pointerLine({ file, name, worst, reached }: Pointer, tagged: boolean, m
   const known = notKnown(worst.ran);
   const gap = worst.fresh
     ? (reached === undefined ? 'new, not run yet' : 'a new part not run yet')
-    : overwritten(worst.region) ? (reached === undefined ? `${known} it` : `a part ${known}`)
+    : overwritten(worst.region) ? (reached === undefined && worst.region.partUnplaced !== true ? `${known} it` : `a part ${known}`)
       : worst.ran ? (reached === undefined ? 'no case' : 'a part no case ran') : reached === undefined ? 'no case in the record' : 'a part the record holds no case for';
   return `- ${worst.fresh ? FRESH_MARK : MARK[worst.region.reach]} ${where} — ${gap}${tag}${reach === '' ? '' : `; the rest ${reach}`}`;
 }

@@ -304,4 +304,37 @@ describe('a review of a change its record was cut before', () => {
     expect(beside.unplaced).toBeUndefined();
     expect(formatHandover([{ review: beside }])).toContain('Every one reached by a case');
   });
+
+  it('sums a function up by the older record whose cases ran the part it cannot place, whichever suite is read first', async () => {
+    const guard = '  if (price < 0) {\n    return 0;\n  }\n';
+    const text = AFTER.replace('  return Math.round', `${guard}  return Math.round`);
+    const tree = text.replace(`${guard}  return Math.round(price);`, '  return price < 0 ? 0 : Math.round(price);');
+    const by = async (suite: string, ran: readonly number[]) => ({
+      suite,
+      review: (await editedSince(tree, text, { ...AFTER_LINES, round: [5, 10] }, undefined, text, {
+        blocks: [BLOCKS[0]!, block('round', 5, 10, [1]), { ...block('round', 6, 8, ran), kind: 'branch' as const, path: 'if' }], kept: true,
+      })).answer,
+    });
+    const [ran, missed] = [await by('unit', [1]), await by('web', [])];
+
+    for (const sections of [[ran, missed], [missed, ran]]) expect(formatHandover(sections)).toContain('1 changed function, reached by a case');
+    for (const sections of [[missed], [missed, { ...missed, suite: 'other' }]]) expect(formatHandover(sections)).toContain('1 with code no case in the record is known to have run');
+  });
+
+  it('says a part of the top level no case ran could not be placed', async () => {
+    const branch = "if (limit > 20) {\n  mode = 'b';\n}\n";
+    const text = `${AFTER}export const limit = 10;\nexport let mode = 'a';\n${branch}`;
+    const at = AFTER.split('\n').length + 2;
+    const blocks = [{ ...block('', 1, at + 2, []), kind: 'module' as const, path: 'module', loaded: true as const }, ...BLOCKS, { ...block('', at, at + 2, []), kind: 'branch' as const, path: 'if#0/then' }];
+    const { answer } = await editedSince(text.replace(branch, "mode = limit > 20 ? 'b' : mode;\n"), text, AFTER_LINES, undefined, text, { blocks, kept: true });
+
+    expect(formatReview(answer, 'text')).toContain('an edit reached a part of the top level no case in the record is known to have run');
+    expect(formatHandover([{ review: answer }])).toContain('❔ the top level in `src/total.ts` — a part no case in the record is known to have run');
+
+    const ran = (await editedSince(text.replace(branch, "mode = limit > 20 ? 'b' : mode;\n"), text, AFTER_LINES, undefined, text, {
+      blocks: blocks.map((one) => (one.kind === 'branch' ? { ...one, crossings: [{ test: 0, distance: 0 }] } : one)), kept: true,
+    })).answer;
+    const [missed, walked] = [{ suite: 'unit', review: answer }, { suite: 'web', review: ran }];
+    for (const sections of [[missed, walked], [walked, missed]]) expect(formatHandover(sections)).not.toContain('❔');
+  });
 });

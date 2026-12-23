@@ -244,8 +244,8 @@ checkout does not say which lines are a function's own now, as in a Java file or
 one that does not parse, and the change wrote where the function stood, the file
 has a line that names it as left out. The function itself may be unedited, when
 another was moved past it. When the edit rewrote a part of a
-function that no case ran, such as a branch, the line says so and the function
-is not counted as reached. A function a comment leaves out of the recording has
+function or of the file's top level that no case ran, such as a branch, the
+line says so and the function is not counted as reached. A function a comment leaves out of the recording has
 such a line too once an edit reaches it: what ran there is not known, so it is
 called neither left out nor untested. A record made with the comment in place
 has no name for it, so the code around it is called left out, or, where the

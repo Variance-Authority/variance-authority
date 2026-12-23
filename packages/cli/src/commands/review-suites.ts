@@ -58,19 +58,27 @@ export interface SuitePart {
  * Each changed region once, answered for by the suite whose cases came nearest,
  * and between two as near by the one with more cases. A file a suite ran on the
  * change is answered by the runs on the change alone: the cases of a record from
- * before the change reached the old code.
+ * before the change reached the old code. A part of it that could not be placed
+ * is said only when every suite whose cases ran it holds one: a suite that holds
+ * none ran every part.
  */
 export function nearestOfEach<P extends SuitePart>(parts: readonly P[], rank: (part: P) => number = (part) => NEAREST.indexOf(part.region.reach)): P[] {
   const keyOf = (part: P) => `${part.file}\0${part.region.startLine}\0${part.region.endLine}\0${part.region.name}`;
   const ran = new Set(parts.filter((part) => part.ran).map((part) => part.file));
   const nearest = new Map<string, P>();
+  const whole = new Set<string>();
   for (const part of parts) {
     const key = keyOf(part);
     if (!part.ran && ran.has(part.file)) continue;
+    if (part.region.partUnplaced !== true && (part.region.cases > 0 || part.region.reach === 'loaded')) whole.add(key);
     const held = nearest.get(key);
     if (held === undefined || rank(part) > rank(held) || (rank(part) === rank(held) && part.region.cases > held.region.cases)) nearest.set(key, part);
   }
-  return [...nearest.values()];
+  return [...nearest].map(([key, part]) => {
+    if (part.region.partUnplaced !== true || !whole.has(key)) return part;
+    const { partUnplaced: _, ...region } = part.region;
+    return { ...part, region };
+  });
 }
 
 /**
