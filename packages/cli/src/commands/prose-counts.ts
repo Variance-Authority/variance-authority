@@ -22,8 +22,3 @@ export function listed(names: readonly string[]): string {
   }
   return `${names.slice(0, 3).join(', ')} and ${names.length - 3} more`;
 }
-
-/** The first five of `files`, and how many more there are. */
-export function firstOf(files: readonly string[]): string {
-  return `${files.slice(0, 5).join(', ')}${files.length > 5 ? `, and ${files.length - 5} more` : ''}`;
-}

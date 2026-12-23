@@ -2,12 +2,7 @@
 
 // compass: variance-authority.reach
 
-import { quoted } from './diff-lines.js';
-
-/** A path as a `diff --git` header spells it, unquoted where git quoted it. */
-function headerPath(rest: string): string {
-  return rest.startsWith('"') ? quoted(rest)[0].slice(2) : rest.slice(2, 2 + (rest.length - 5) / 2);
-}
+import { gitPaths } from './diff-lines.js';
 
 /**
  * The diff with every section for one of `files` left out, so none of them is
@@ -29,9 +24,9 @@ export function cutFiles(diff: string, files: ReadonlySet<string>): { readonly r
   let into = rest;
   for (const line of diff.split('\n')) {
     if (line.startsWith('diff --git ')) {
-      const file = headerPath(line.slice('diff --git '.length));
-      into = files.has(file) ? (sections.get(file) ?? []) : rest;
-      if (into !== rest) sections.set(file, into);
+      const file = gitPaths(line.slice('diff --git '.length)).find((path) => files.has(path));
+      into = file === undefined ? rest : (sections.get(file) ?? []);
+      if (file !== undefined) sections.set(file, into);
     }
     into.push(line);
   }

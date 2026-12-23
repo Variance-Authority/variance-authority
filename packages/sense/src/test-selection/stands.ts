@@ -41,7 +41,7 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { changeOfDiff, type Change } from './change.js';
 import type { CommitRuns } from './commit-runs.js';
-import { sameInstall, type KeptInstall } from './kept-install.js';
+import { installKey, sameInstall, type KeptInstall } from './kept-install.js';
 import type { KeptTexts } from './kept-texts.js';
 import { whatLanded } from './landings.js';
 import { testPlaces } from './test-places.js';
@@ -148,7 +148,7 @@ function standsOf(of: { readonly commit: string; readonly runs: CommitRuns | und
 
 /** One name for each commit and the texts run over there, so tests that ran over the same are one stand; texts the record does not name are not the commit's own. */
 function standName({ commit, texts }: Stood): string {
-  return JSON.stringify(texts === undefined ? [commit] : [commit, Object.entries(texts).sort(([a], [b]) => codeUnitOrder(a, b))]);
+  return texts === undefined ? commit : `${commit} ${installKey(texts)}`;
 }
 
 /** The install every test of a stand ran on, when the entries `runs` observed them in at `stand` say one alike. */

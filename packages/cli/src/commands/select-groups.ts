@@ -27,7 +27,7 @@ import type { Snapshot } from '@variance-authority/sense/record-location';
 import type { Stand } from '@variance-authority/sense/stands';
 import type { InstallDiff } from './installed.js';
 import { blobs } from './patch-blobs.js';
-import { firstOf, many } from './prose-counts.js';
+import { listed, many } from './prose-counts.js';
 import { diffToTree } from './since.js';
 
 /** The tests that last ran at one commit over the same texts, and what changed from those to the tree. */
@@ -140,7 +140,7 @@ export function unknownNote({ stand, unknown }: Group): readonly string[] {
   if (stand === undefined || unknown === undefined) return [];
   return [
     `${many(stand.tests.length, 'test file')} last ran at ${stand.commit.slice(0, 12)} over ${many(unknown.length, 'uncommitted text')} not known here, ` +
-      `so ${unknown.length === 1 ? 'the file is' : 'the files are'} read as changed whole: ${firstOf(unknown)}`,
+      `so ${unknown.length === 1 ? 'the file is' : 'the files are'} read as changed whole: ${listed(unknown)}`,
   ];
 }
 

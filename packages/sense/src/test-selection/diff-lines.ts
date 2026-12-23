@@ -202,7 +202,7 @@ export function changedLines(diff: string): ReadonlyMap<string, readonly LineRan
  * ambiguous; the split that names one file twice is the ordinary case and is
  * preferred, and the first split otherwise.
  */
-function gitPaths(rest: string): readonly string[] {
+export function gitPaths(rest: string): readonly string[] {
   if (rest.startsWith('"')) {
     const [left, remainder] = quoted(rest);
     const right = remainder.startsWith(' "') ? quoted(remainder.slice(1))[0] : remainder.slice(1);
@@ -255,7 +255,7 @@ export function diffPath(value: string): string | undefined {
  * every other byte, in octal. The bytes are UTF-8 once unescaped, and a reader
  * that took the quoted form as the name would match nothing the snapshot holds.
  */
-export function quoted(value: string): readonly [string, string] {
+function quoted(value: string): readonly [string, string] {
   const bytes: number[] = [];
   const encoder = new TextEncoder();
   let at = 1;
