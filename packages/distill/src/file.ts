@@ -156,7 +156,7 @@ export function distillFile(input: FileDistillInput): FileDistillation {
   const charge = references === undefined || input.relations === undefined ? undefined : chargesOf({
     references,
     loading: (importer) => loading.get(importer) ?? 0,
-    regions: once((importer) => record.regions(file, importer)),
+    places: (importer, lines) => record.places(file, importer, lines),
   });
   const subjects = new Set(Array.from(found.subjects, name));
   const charged = (cause: LoadCause): LoadCause => {

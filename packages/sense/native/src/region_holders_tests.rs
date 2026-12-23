@@ -1,4 +1,4 @@
-use super::{innermost, Holder, Ran, RanLayout, RanRegion};
+use super::{innermost, smallest_on, Holder, Ran, RanLayout, RanRegion};
 use crate::record_layout::LAYOUT;
 use crate::region_layout::{LaidRegion, RegionLayout};
 
@@ -98,4 +98,36 @@ fn a_region_that_ends_at_the_last_line_there_can_be_is_innermost() {
     let regions = [RanRegion { laid: LaidRegion::new("function", 7, u32::MAX, true), function: None, entered: true }];
 
     assert_eq!(RanLayout::of(&regions).of_line(u32::MAX).entered, Some(0));
+}
+
+/// Regions of every arrangement a small module can hold, against a scan of them per line.
+#[test]
+fn places_lines_as_a_scan_of_the_regions_does() {
+    let mut below = numbers(11);
+    let (mut shared, mut nested, mut unheld) = (0, 0, 0);
+    for module in 0..2_000 {
+        let regions: Vec<(&str, u32, u32, bool)> = (0..module % 20)
+            .map(|_| {
+                let start = below(30);
+                (["module", "function", "branch"][below(3) as usize], start, start + below(12), below(8) > 0)
+            })
+            .collect();
+        let laid: Vec<LaidRegion> = regions.iter().map(|(kind, start, end, source)| LaidRegion::new(kind, *start, *end, *source)).collect();
+        // Not in order, and one of them twice.
+        let lines: Vec<u32> = (0..12).map(|_| below(45)).chain([5, 5]).collect();
+        for (line, found) in lines.iter().zip(smallest_on(&laid, &lines)) {
+            let holds = |(kind, start, end, source): &(&str, u32, u32, bool)| *kind != "module" && *source && *start > 0 && start <= line && line <= end;
+            let holding: Vec<usize> = (0..regions.len()).filter(|row| holds(&regions[*row])).collect();
+            let within = |inner: usize, outer: usize| {
+                let ((_, from, to, _), (_, start, end, _)) = (regions[inner], regions[outer]);
+                start <= from && to <= end && (from, to) != (start, end)
+            };
+            let smallest: Vec<usize> = holding.iter().copied().filter(|row| !holding.iter().any(|other| within(*other, *row))).collect();
+            shared += usize::from(smallest.len() > 1);
+            nested += usize::from(smallest.len() < holding.len());
+            unheld += usize::from(holding.is_empty());
+            assert_eq!(found, smallest, "{regions:?} at {line}");
+        }
+    }
+    assert!(shared > 1_000 && nested > 1_000 && unheld > 1_000, "{shared} {nested} {unheld}");
 }

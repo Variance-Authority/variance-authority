@@ -5,6 +5,6 @@
 // compass: variance-authority.reach
 
 export type {
-  NativeDistillCause, NativeDistillFile, NativeDistillRegion, NativeDistillScope,
+  NativeDistillCause, NativeDistillFile, NativeDistillPlaces, NativeDistillRegion, NativeDistillScope,
 } from '../native-distill.js';
 export { rankDistillCauses, readDistillRecords, type DistillRecords } from '../test-selection/distill-native.js';
