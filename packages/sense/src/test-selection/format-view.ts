@@ -214,8 +214,9 @@ export function openTestCoverage(input: Uint8Array | Bytes): TestCoverageView {
     return { length: section.length, read: (first, last) => file.read(from + first, from + last) };
   };
 
+  const starts = watched || found.has(STARTED.watch);
   const rows: Record<string, number> = {};
-  for (const name of [...NAMES, ...(timed ? [DURATION] : []), ...(phased ? [PHASES] : []), ...(started ? [START] : []), ...(laned ? [LANE] : []), ...(watched ? STARTED_SECTIONS : []), ...(keyed ? [BLOB] : [])]) {
+  for (const name of [...NAMES, ...(timed ? [DURATION] : []), ...(phased ? [PHASES] : []), ...(started ? [START] : []), ...(laned ? [LANE] : []), ...(starts ? STARTED_SECTIONS : []), ...(keyed ? [BLOB] : [])]) {
     const section = at(name);
     if (section.rows !== undefined) rows[name] = section.rows;
     else {
@@ -366,7 +367,7 @@ export function openTestCoverage(input: Uint8Array | Bytes): TestCoverageView {
     testPhases: phased ? words(PHASES) : undefined,
     testStart: started ? words(START) : undefined,
     testLane: laned ? words(LANE) : undefined,
-    testStarted: watched || header.sections.some(({ name }) => name === STARTED.watch) ? {
+    testStarted: starts ? {
       watch: flags(STARTED.watch, (values) => kinds(values, WATCHES.length)),
       offsets: settled(words(STARTED.offsets), (values) => csr(values, rows[STARTED.caller]!)),
       caller: words(STARTED.caller, (values) => ids(values, strings)),

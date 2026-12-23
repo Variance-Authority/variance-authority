@@ -25,7 +25,7 @@ async function startedIn(walk: Walk): Promise<Readonly<Record<string, StartedPro
 /** The files a change of a comment, which enters neither, cannot be ruled out of for what they started. */
 async function keptFor(walk: Walk): Promise<Readonly<Record<string, unknown>>> {
   const { unfollowed, entered } = await narrowedFromTree(walk, effects({ note: false }));
-  check(walk, 'the comment entered', entered.filter((test) => [A, B].includes(test)), []);
+  check(walk, 'the comment entered', entered, []);
   return Object.fromEntries(unfollowed!.filter(({ test }) => [A, B].includes(test)).map(({ test, started }) => [test, started]));
 }
 

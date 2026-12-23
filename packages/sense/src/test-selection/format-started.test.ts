@@ -72,6 +72,12 @@ describe('which programs a test file started', () => {
     expect(started(untimed(STARTED_SECTIONS))).toEqual([undefined]);
   });
 
+  it('reads the list of a watched test wherever a record holds one, whatever its layout', () => {
+    const bytes = encodeTestCoverage(coverage(['test/a.test.ts', CLI]));
+
+    expect(started(relaid(bytes, UNTIMED_FORMAT, [DURATION, PHASES, START, LANE]))).toEqual(started(bytes));
+  });
+
   it('refuses starts whose bounds run backwards, rather than read a test as one that started none', () => {
     const bytes = encodeTestCoverage(coverage(['test/a.test.ts', CLI], ['test/b.test.ts', CLI]));
     const { header, base } = headerOf(bytes);

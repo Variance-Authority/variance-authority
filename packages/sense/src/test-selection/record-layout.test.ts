@@ -36,7 +36,7 @@ describe('the record layout both sides read', () => {
       levels: { numbers: true, text: true },
       coverage: {
         model: true, format: true, unwatched: true, unlaned: true, unstarted: true, unkeyed: true, unphased: true, uncased: true, untimed: true, noOwner: true, noDuration: true, noBlob: true, noProgram: true, noLine: true,
-        sections: true, duration: true, phases: true, start: true, lane: true, started: true, watches: true, blob: true, jvm: true, phaseNames: true, parts: true, blockKinds: true, spared: true,
+        sections: true, duration: true, phases: true, start: true, lane: true, started: true, watches: true, blob: true, phaseNames: true, parts: true, blockKinds: true, spared: true,
       },
       sets: { list: true, bits: true, runs: true, narrow: true },
       cases: { format: true, loadedSets: true, readings: true, attemptText: true, duration: true, limit: true, lines: true, linesOffsets: true, times: true, timesOffsets: true, visits: true, visitsOffsets: true, endpoints: true, endpointsOffsets: true },

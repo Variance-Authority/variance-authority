@@ -47,8 +47,6 @@ export interface RecordLayout {
     readonly started: { readonly watch: string; readonly offsets: string; readonly caller: string; readonly program: string };
     /** What is known of a test file's starts; a position is the byte `started.watch` holds, so the list is append-only. */
     readonly watches: readonly ('unwatched' | 'watched' | 'unwatchable')[];
-    /** The section only the JVM agent's records hold in the untimed layout: no watch sits in a JVM. */
-    readonly jvm: string;
     /** The section the unkeyed layout lacks: one word a module, the git blob name of its text. */
     readonly blob: string;
     /** The phases a runner spends on a test file, its cases last, in the order `phases` holds them. */
