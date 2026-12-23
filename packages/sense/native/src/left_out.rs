@@ -58,7 +58,21 @@ pub fn left_out(source: String, file: String) -> Option<LeftOutLines> {
 /// bound: the ranges of the one file asked about, and the functions its comments leave out
 #[napi]
 pub fn meets_left_out(functions: Vec<(u32, u32)>, ranges: Vec<(u32, u32)>) -> Vec<bool> {
-    ranges.iter().map(|range| functions.iter().any(|left| left.0 <= range.1 && range.0 <= left.1)).collect()
+    ranges.iter().map(|&range| meets(&functions, range)).collect()
+}
+
+/// [`meets_left_out`] for one range.
+pub(crate) fn meets(functions: &[(u32, u32)], range: (u32, u32)) -> bool {
+    functions.iter().any(|left| left.0 <= range.1 && range.0 <= left.1)
+}
+
+/// Whether a comment of `source` asks for code to be left out of the recording.
+pub(crate) fn asks(source: &str) -> bool { LeftOut::asked(source) }
+
+/// [`LeftOutLines::functions`] of `source`: none where no comment asks, or it does not parse.
+pub(crate) fn functions(source: &str, file: &str) -> Vec<(u32, u32)> {
+    if !asks(source) { return Vec::new() }
+    left_out(source.to_owned(), file.to_owned()).map_or_else(Vec::new, |left| left.functions)
 }
 
 fn read<T>(source: &str, file: &str, of: impl FnOnce(&Program, LeftOut) -> T) -> Option<T> {

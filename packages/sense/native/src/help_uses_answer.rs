@@ -37,6 +37,8 @@ mod kept;
 mod own;
 #[path = "help_uses_published.rs"]
 mod published;
+#[path = "help_uses_unrun.rs"]
+mod unrun;
 
 /// What an exported name's answer says beside its imports: the kept and member declarations it names under the headline, what follows the imports, and their files.
 struct Beside<'a> {
@@ -64,6 +66,9 @@ pub(crate) struct Asking<'q> {
     pub surface: Surface<'q>,
     /// What the answer read, collected as it is said: [`Listed`].
     pub listed: RefCell<Listed>,
+    /// What the recordings hold of the source uses it prints.
+    pub recordings: &'q unrun::Opened,
+    pub unrun: unrun::Unrun<'q>,
 }
 
 /// Sites of one kind shown when the question says no limit: how many are worth naming before the list stops being read.
@@ -118,6 +123,10 @@ fn narrow(surface: Surface<'_>) -> String {
 /// index layers it carries: `Err` inside when the answer is that nothing
 /// declares it, and `Err` outside, saying why, when the answer did not read.
 pub(crate) fn uses(asking: &Asking<'_>, store: &mut impl crate::help_symbol_rows::Source) -> Result<Result<String, String>, String> {
+    Ok(uses_named(asking, store)?.map(|answer| answer + &unrun::closing(asking)))
+}
+
+fn uses_named(asking: &Asking<'_>, store: &mut impl crate::help_symbol_rows::Source) -> Result<Result<String, String>, String> {
     let &Asking { owners, layers, name, wanted, from, file, .. } = asking;
     let mut rows = Rows::read(store).said(STORE)?;
     let published = rows.published(name).said(STORE)?;
@@ -315,11 +324,10 @@ pub(crate) fn stray_heading(name: &str, count: usize, how: &str) -> String {
 fn stray_sites(lines: &mut Vec<String>, asking: &Asking<'_>, mut sites: Vec<Site<'_>>, how: &str) {
     if sites.is_empty() { return }
     let &Asking { name, from, .. } = asking;
-    let limit = asking.shown();
     asking.listed.borrow_mut().sites.extend(sites.iter().map(|site| (site.at.to_owned(), site.line)));
     sites.sort_by(|a, b| nearest(from, a.at, a.line, b.at, b.line));
     let heading = stray_heading(name, sites.len(), how);
-    list(lines, asking, &heading, sites.iter().map(|site| site_line(site, name, false, limit)));
+    unrun::list_sites(lines, asking, &heading, &sites.iter().collect::<Vec<_>>(), false);
 }
 
 /// `uses` for a name only imports by path name, which no file here exports:
@@ -433,20 +441,19 @@ impl Counts {
 }
 
 fn list_kinds(lines: &mut Vec<String>, asking: &Asking<'_>, home: Option<&str>, mut sites: Vec<Site<'_>>) {
-    let &Asking { name, from, .. } = asking;
-    let limit = asking.shown();
+    let from = asking.from;
     asking.listed.borrow_mut().sites.extend(sites.iter().map(|site| (site.at.to_owned(), site.line)));
     sites.sort_by(|a, b| nearest(from, a.at, a.line, b.at, b.line));
     for (kind, heading) in [("story", "Stories"), ("test", "Tests"), ("source", "Source")] {
         let of = sites.iter().filter(|site| site.kind == kind);
         let Some(home) = home else {
             let rows: Vec<_> = of.collect();
-            list(lines, asking, &format!("{heading}:"), rows.iter().map(|site| site_line(site, name, false, limit)));
+            unrun::list_sites(lines, asking, &format!("{heading}:"), &rows, false);
             continue;
         };
         let (outside, inside): (Vec<_>, Vec<_>) = of.partition(|site| site.by != home);
-        list(lines, asking, &format!("{heading}, from other packages:"), outside.iter().map(|site| site_line(site, name, false, limit)));
-        list(lines, asking, &format!("{heading}, inside {home}:"), inside.iter().map(|site| site_line(site, name, true, limit)));
+        unrun::list_sites(lines, asking, &format!("{heading}, from other packages:"), &outside, false);
+        unrun::list_sites(lines, asking, &format!("{heading}, inside {home}:"), &inside, true);
     }
 }
 

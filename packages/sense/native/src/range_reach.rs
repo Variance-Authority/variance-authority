@@ -1,5 +1,5 @@
 //! How far a record's cases got into a range, and the one word it is painted
-//! with: the rule `covering` and the review share.
+//! with: the rule `covering`, the review and the marks of `ask uses` share.
 
 // compass: variance-authority.reach
 

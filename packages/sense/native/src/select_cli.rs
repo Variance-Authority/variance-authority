@@ -77,7 +77,7 @@ pub(super) fn answer(args: &[&str], root: &Path, waiting: &mut impl FnMut(&str))
         return None;
     }
     let (changes, readings) = read_patch(root.to_str()?, files)?;
-    super::follow_ups::source_readied(&super::source_index(root)?, waiting)?;
+    super::follow_ups::source_readied(&crate::published_index::source_index(root)?, waiting)?;
     let tree = source::refresh(root, no_git, crate::resolve::Tsconfig::Auto)?;
     let declared = tree.declared_readers(changes.iter().map(|change| change.file.as_str()));
     let selected = journey_select::select_lines(at, record.whole().ok()?, &changes, &tree, &declared).ok()?;

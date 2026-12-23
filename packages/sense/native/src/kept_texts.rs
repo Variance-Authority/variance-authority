@@ -17,9 +17,19 @@ fn directory(layer: &Path) -> PathBuf { layer.join(".texts") }
 /// The name `digest`'s text has there: the digest without its version.
 fn name(digest: &str) -> &str { digest.split_once(':').map_or(digest, |(_, name)| name) }
 
+/// The layers a checkout looks for a kept text in: its own before its primary's.
+fn nearest(layers: &Layers) -> impl Iterator<Item = &PathBuf> {
+    std::iter::once(&layers.top).chain((layers.base != layers.top).then_some(&layers.base))
+}
+
 /// Where each layer keeps its texts, this checkout's before its primary's.
 fn directories(layers: &Layers) -> impl Iterator<Item = PathBuf> + '_ {
-    std::iter::once(&layers.top).chain((layers.base != layers.top).then_some(&layers.base)).map(|layer| directory(layer))
+    nearest(layers).map(|layer| directory(layer))
+}
+
+/// The layers [`kept`] reads for this checkout: `keptLayers` in TypeScript.
+pub(crate) fn layers(layers: &Layers) -> Vec<String> {
+    nearest(layers).map(|layer| layer.to_string_lossy().into_owned()).collect()
 }
 
 /// The text `digest` names in the first of `directories` that holds it. None when

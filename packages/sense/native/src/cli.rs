@@ -3,22 +3,20 @@
 // compass: variance-authority.report.agent-surface
 
 use std::ffi::OsString;
-use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 
 use crate::help_grep_answer::{self, Roots, Said};
 use crate::help_page::Page;
 use crate::help_package_answer;
 use crate::help_search_answer::search;
-use crate::help_store::{graph_digest, read_head};
 use crate::help_surface::{CLI, Surface};
-use crate::help_unread::{node_said, symbol_not_answered, uses_not_answered, SymbolAsked};
+use crate::help_unread::{symbol_not_answered, uses_not_answered, SymbolAsked};
 use crate::help_symbol_answer::{self, exact_symbols};
 use crate::help_symbol_line;
 use crate::help_uses_answer::{self, uses};
 use crate::index_chain::OpenedChain;
-use crate::source_query::SourceTree;
+use crate::published_index::{publication, published_tree};
 use crate::text_cut::blank;
 
 #[path = "cli_cache.rs"]
@@ -126,7 +124,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
             let owners = crate::package_owners::Ownership::indexed(root_text, index.to_str()?, chain.layers());
             let asking = help_uses_answer::Asking {
                 root: root_text, owners: &owners, layers: chain.layers(), name: request.name, wanted: request.package,
-                from: request.from, file: request.file, consumer: request.consumer, limit: request.limit, surface: Surface(Some(CLI)), listed: Default::default(),
+                from: request.from, file: request.file, consumer: request.consumer, limit: request.limit, surface: Surface(Some(CLI)), listed: Default::default(), recordings: &Default::default(), unrun: Default::default(),
             };
             uses(&asking, &mut file).map(|answer| answer.unwrap_or_else(|nothing| nothing)).map_err(|why| uses_not_answered(&asking, &why))
         }
@@ -309,51 +307,6 @@ fn push_point(points: &mut Vec<String>, said: &str) {
     }
 }
 
-struct Publication {
-    graph_root: PathBuf,
-    graph_digest: String,
-    generated_at: String,
-}
-
-/// The published head of the help store beside `index`, with its rows opened, or why it is not this
-/// checkout's readable publication, said as a name question prints it.
-fn publication(root: &str, index: &Path) -> Result<(crate::help_store_files::Rows, Publication), String> {
-    let index = index.to_str().ok_or_else(|| format!("variance: the source index path {} is not UTF-8\n", index.display()))?;
-    let at = format!("{index}.help.bin");
-    let unread = |why: &str| format!("The workspace snapshot at {at} does not read: {why}. Run `variance index` to publish it again.\n");
-    let (_, mut head, file) = match crate::help_store_files::StoreFiles::opened(&at) {
-        Err(error) if error.kind() == io::ErrorKind::InvalidData => return Err(unread(&error.to_string())),
-        held => held.map_err(|error| unopened(&at, &error))?,
-    };
-    let head = read_head(&mut head).map_err(|why| unread(&why))?;
-    let [Some(owner), Some(graph_root), Some(digest), Some(generated_at), Some(_), Some(_), ..] = head else { return Err(unread("its head is cut short")) };
-    if owner != root {
-        return Err(format!("The workspace snapshot at {at} was published for another checkout, {owner}. Run `variance index` here to publish this one's.\n"));
-    }
-    if digest.len() != 64 || !digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        return Err(unread("its source tree digest is not one"));
-    }
-    Ok((file, Publication { graph_root: PathBuf::from(graph_root), graph_digest: digest, generated_at }))
-}
-
-/// Why the help store at `at` did not open.
-fn unopened(at: &str, error: &io::Error) -> String {
-    format!("no readable workspace snapshot at {at}: {}. Run `variance index` to publish one.\n", node_said(at, error))
-}
-
-fn published_tree(root: &Path, index: &Path, head: &Publication) -> Option<SourceTree> {
-    let workspace = root.strip_prefix(&head.graph_root).ok()?.to_str()?.replace(std::path::MAIN_SEPARATOR, "/");
-    let graph = std::fs::read(format!("{}.help-tree.{}.bin", index.to_str()?, head.graph_digest)).ok()?;
-    if graph_digest(&graph) != head.graph_digest {
-        return None;
-    }
-    SourceTree::read(&graph, &workspace).ok()
-}
-
-pub(crate) fn source_index(root: &Path) -> Option<PathBuf> {
-    Some(cache::Layers::at(root)?.top.join("source-index.bin"))
-}
-
 /// The chain a name question reads, or what it prints when there is none: no
 /// index published, said apart from an index that does not read.
 fn name_chain(index: &Path) -> Result<OpenedChain, String> {
@@ -363,21 +316,6 @@ fn name_chain(index: &Path) -> Result<OpenedChain, String> {
         Ok(None) => Err("No source index is published for this checkout; run `variance index`.\n".to_owned()),
         Err(why) => Err(format!("The source index at {at} does not read: {why}\n")),
     }
-}
-
-pub(crate) fn runtime_tree(root: &Path) -> Option<crate::source_query::RuntimeTree> {
-    use crate::index_chain::OpenedChain;
-
-    let root = physical(root);
-    let index = source_index(&root)?;
-    let (_, published) = publication(root.to_str()?, &index).ok()?;
-    if root != published.graph_root { return None }
-    let chain = OpenedChain::read(index.to_str()?).ok()??;
-    let tree = published_tree(&root, &index, &published)?;
-    let config = root_config(&root)?;
-    let tsconfig = source::tsconfig(&root, config.as_ref())?;
-    let cuts = crate::source_tree::mock_cuts(chain.layers(), root.to_str()?, tsconfig);
-    Some(crate::source_query::RuntimeTree::new(tree, &cuts))
 }
 
 pub(crate) use crate::checkout_layers::{physical, root_config, seen_from};

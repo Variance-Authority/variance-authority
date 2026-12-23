@@ -12,24 +12,6 @@ use crate::source_update::{UpdateOptions, Updated};
 use crate::GitTree;
 use serde_json::Value;
 
-pub(super) fn tsconfig(root: &Path, config: Option<&Value>) -> Option<Tsconfig> {
-    let Some(raw) = config.and_then(|value| value.get("typescript")) else { return Some(Tsconfig::Auto) };
-    let object = raw.as_object()?;
-    if object.keys().any(|key| key != "tsconfig") {
-        return None;
-    }
-    match object.get("tsconfig") {
-        None => Some(Tsconfig::Auto),
-        Some(Value::Bool(false)) => Some(Tsconfig::Off),
-        Some(Value::String(value)) if value == "auto" => Some(Tsconfig::Auto),
-        Some(Value::String(value)) if !value.is_empty() && !Path::new(value).is_absolute() => {
-            let path = crate::conditions::normalize(&root.join(value));
-            (path.starts_with(root) && path.is_file()).then_some(Tsconfig::Named(path))
-        }
-        _ => None,
-    }
-}
-
 /// The root config's `entrypoints`, read by the one reader: none when it
 /// declares none, `None` for a value it refuses, which the JavaScript path is
 /// left to word.
