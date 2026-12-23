@@ -39,6 +39,7 @@ import crypto = require('node:crypto');
 import install = require('./jest-globals.cjs');
 import journalNames = require('./jest-journal-name.cjs');
 import concurrentCases = require('./jest-concurrent.cjs');
+import startedWatch = require('./started-watch.cjs');
 import thrown = require('./jest-thrown.cjs');
 import standalone = require('./jest-standalone-ends.cjs');
 import caseOwner = require('./case-owner.cjs');
@@ -113,6 +114,7 @@ afterAll(() => {
   fs.mkdirSync(runDirectory, { recursive: true });
   fs.writeFileSync(`${runDirectory}/${journalNames.journalName(stamp, project)}`, journals.encodeJournal(testFile, modules, loaded, collected.at));
   concurrentCases.writeConcurrent(runDirectory, stamp, testFile, concurrent);
+  startedWatch.handOver(runDirectory, stamp, testFile);
 
   const outlived = collector.runaways();
   if (outlived.length > 0) {

@@ -36,6 +36,7 @@ import {
 } from './finished-files.js';
 import { noteABusyIndex, withIndexLock } from './index-lock.js';
 import { removeSeamModules, takeStoryRunField, type SelectionRun } from './selection-run.js';
+import { removeRunDirectory, startedByPath, withStarted } from './started-run.js';
 import { governingPreconditions } from './governing-config.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
@@ -97,11 +98,14 @@ export function foldRun(
     const landing = landedTree(root);
     landing.catch(() => {});
     const written = await readWritten(runDirectory);
+    // Asked for here because `cleared` removes what it reads. Files that ran in
+    // a page, a Playwright worker or a JVM get no answer: nothing watched them.
+    const started = await startedByPath(runDirectory, root, finished.map((file) => file.filepath));
     // Each remaining scratch tree stays until its last reader is done. The
     // journals and finished files are in memory, and the case fold reads its
     // own tree. The fold resolves after they are gone.
     const cleared: Array<Promise<void>> = [
-      rm(runDirectory, { recursive: true, force: true }),
+      removeRunDirectory(runDirectory),
       rm(run.finishedDirectory, { recursive: true, force: true }),
       rm(run.cutFile, { force: true }),
     ];
@@ -152,14 +156,14 @@ export function foldRun(
     const perFile = oneRowPerFile(files, root).map((file) => ({ file, governing: governingPreconditions(run, file.configs) }));
     const texts = runTexts(perFile.map(({ file, governing }) => ({ test: file.filepath, governing })), run.startedAt);
     const { startedPrograms } = destination;
-    const tests = perFile.map(({ file, governing }) => ({ ...coverageTest(
+    const tests = withStarted(perFile.map(({ file, governing }) => ({ ...coverageTest(
       texts.moved(file.filepath, governing) ? { ...file, complete: false } : file,
       root,
       governing,
       texts.digests,
       crossings,
       numbered,
-    ), ...(startedPrograms === undefined ? {} : { startedPrograms }) }));
+    ), ...(startedPrograms === undefined ? {} : { startedPrograms }) })), started);
     const commit = await commitOf(root);
     const current: RunCoverage = {
       version: 3,

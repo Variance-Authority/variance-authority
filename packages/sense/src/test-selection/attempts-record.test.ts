@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { keptAttemptsOf } from './attempts-kept.js';
 import { attemptsOfCases, endedDifferently, frameIn, observedAttempt, type RecordedAttempt } from './attempts-record.js';
 import { attemptsSection } from './__fixtures__/attempts.js';
@@ -57,6 +60,25 @@ describe('the frame a failure names', () => {
     const wrapped = 'Error: timed out\n    at wrap (/repo/.variance-authority/test-selection-setup-1.mjs:50:3)';
     expect(frameIn(wrapped, '/repo')).toBeUndefined();
     expect(frameIn(`${wrapped}\n    at /repo/test/a.test.ts:7:22`, '/repo')).toBe('test/a.test.ts:7');
+  });
+});
+
+describe('the frame of a file a runner names by another spelling', () => {
+  let home: string;
+  beforeAll(() => {
+    home = mkdtempSync(join(tmpdir(), 'frame-'));
+    mkdirSync(join(home, 'checkout'));
+    writeFileSync(join(home, 'checkout', 'a.test.ts'), '');
+    symlinkSync(join(home, 'checkout'), join(home, 'link'), 'junction');
+  });
+  afterAll(() => rmSync(home, { recursive: true, force: true }));
+
+  it('is found where the root is a link to the checkout the frame names', () => {
+    expect(frameIn(`Error\n    at ${join(realpathSync(home), 'checkout', 'a.test.ts')}:7:22`, join(home, 'link'))).toBe('a.test.ts:7');
+  });
+
+  it('is named without the query a runner loaded it by', () => {
+    expect(frameIn('Error\n    at /repo/a.test.ts?v=1:7:22', '/repo')).toBe('a.test.ts:7');
   });
 });
 

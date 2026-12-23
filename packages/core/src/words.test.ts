@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { wordsOf } from './words.js';
+import words from './words.cjs';
+
+const { lineWordsOf, wordsOf } = words;
 
 /**
  * A question handed to `intersection` is one argument on the command line and
@@ -39,5 +41,14 @@ describe('a question typed as one argument is split as a shell splits it', () =>
 
   it('refuses a quote left open', () => {
     expect(() => wordsOf("discover --declares '^Theme")).toThrow("`discover --declares '^Theme` opens a ' quote and never closes it");
+  });
+
+  it('joins a line that ends in a backslash with the next', () => {
+    expect(wordsOf('ask \\\n symbol --na\\\nme x')).toEqual(['ask', 'symbol', '--name', 'x']);
+  });
+
+  it('keeps an operator in a word of one command, and ends a word at it in a shell line', () => {
+    expect(wordsOf(`a;b|'c;d'`)).toEqual(['a;b|c;d']);
+    expect(lineWordsOf(`a;b|'c;d'`)).toEqual(['a', 'b', 'c;d']);
   });
 });

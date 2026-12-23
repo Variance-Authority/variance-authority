@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { wordsOf } from '../words.js';
+import { wordsOf } from '@variance-authority/core/words';
 import { formatClassified, type StartPoint } from './classify-words.js';
 
 const places = { current: true, packages: new Map() };

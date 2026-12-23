@@ -185,6 +185,7 @@
           "types": "./dist/share/index.d.ts",
           "default": "./dist/share/index.js"
         },
+        "./words": "./dist/words.cjs",
         "./segment": {
           "types": "./dist/segment/index.d.ts",
           "default": "./dist/segment/index.js"
@@ -427,6 +428,7 @@
         "sameSlot": "function",
         "sharedPath": "function"
       },
+      "./words": {},
       "./segment": {
         "Column": "type",
         "NONE": "const",
@@ -1129,7 +1131,6 @@
         "serveWorkspace": "function",
         "snapshotLine": "function",
         "unopenedLine": "function",
-        "wordsOf": "function",
         "workspaceGeneration": "function",
         "workspaceSnapshotPath": "function",
         "writePages": "function"

@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { wordsOf } from '@variance-authority/help';
+import { wordsOf } from '@variance-authority/core/words';
 import * as sense from '@variance-authority/sense/names';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
