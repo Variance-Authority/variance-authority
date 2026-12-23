@@ -11,7 +11,7 @@ use crate::case_shard;
 use crate::journey_columns;
 use crate::record_attempts::case_count;
 use crate::record_layout::LAYOUT;
-use crate::record_parts::{self, Cases, Last, Reference};
+use crate::record_parts::{self, Cases, Last};
 
 /// The run, and what the record held of the runs before it.
 pub(crate) struct Given {
@@ -72,15 +72,12 @@ fn texts_of(before: Vec<String>, layers: &Layers, cut: Option<&HashMap<String, S
 
 /// The cases the run ran, as rows of the index laid: `ran`'s where the caller
 /// names them, since the run's index may hold ones it only carried, and every
-/// case of the run otherwise. A case the index retired keeps its id.
+/// case of the run otherwise.
 fn cases_of(layers: &Layers, ran: Option<&FxHashSet<String>>) -> Cases {
-    let rows: HashMap<&str, u32> = layers.cases.iter().enumerate().map(|(row, id)| (id.as_str(), row as u32)).collect();
-    let reference = |id: &String| rows.get(id.as_str()).map_or_else(|| Reference::Id(id.clone()), |row| Reference::Row(*row));
-    let references = match ran {
-        Some(ran) => layers.cases.iter().filter(|id| ran.contains(*id)).map(reference).collect(),
-        None => layers.last.iter().map(reference).collect(),
-    };
-    Cases::Rows { references }
+    match ran {
+        Some(ran) => record_parts::named_in(&layers.cases, layers.cases.iter().filter(|id| ran.contains(*id))),
+        None => record_parts::named_in(&layers.cases, layers.last.iter()),
+    }
 }
 
 /// The sections `layers`, a run of the files `ran` laid over the index

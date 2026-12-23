@@ -30,8 +30,6 @@ export interface CaseLayers {
    * before it. Absent when there was no index to take them from.
    */
   readonly before?: Buffer;
-  /** The file of every module `before` holds, in its order. Absent with `before`. */
-  readonly beforeModules?: readonly string[];
   /** The modules of `before` cut at another text than the one they are named at, whose lines nothing could carry onto it. */
   readonly unlined?: readonly string[];
 }
@@ -47,13 +45,13 @@ export interface CaseLayers {
 export function layerCaseIndex(previous: Uint8Array | undefined, fresh: Uint8Array, files: CaseRunFiles, edit?: EditOf): CaseLayers {
   const layer = native()?.layerCaseIndex;
   if (layer === undefined) throw new Error(`the case layering requires the Sense native addon: ${whyAbsent('layerCaseIndex')}`);
-  const { merged, cases, last, announced, before, beforeModules, unlined } = layer(previous, fresh, files, edit === undefined ? undefined : (file) => nativeEdit(edit(file)));
+  const { merged, cases, last, announced, before, unlined } = layer(previous, fresh, files, edit === undefined ? undefined : (file) => nativeEdit(edit(file)));
   return {
     merged,
     cases,
     last,
     announced,
-    ...(before == null ? {} : { before, beforeModules }),
+    ...(before == null ? {} : { before }),
     ...(unlined.length === 0 ? {} : { unlined }),
   };
 }

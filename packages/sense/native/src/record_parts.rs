@@ -2,8 +2,9 @@
 //! Eyes journals. Each is the part one run of every shard would have written,
 //! with every case named by the id the folded index gives it.
 //!
-//! Both are JSON, written as `case-landing.ts` and `eyes-record.ts` write them,
-//! so a record the fold writes reads exactly as one a landing wrote. A part
+//! Both are JSON. `written` here spells the last-run section for a landing too,
+//! and the journals are spelled as `eyes-record.ts` writes them, so a record the
+//! fold writes reads exactly as one a landing wrote. A part
 //! that does not parse is refused: the fold says what the shards said, or
 //! nothing.
 
@@ -139,10 +140,7 @@ pub(crate) fn fold_last(
         last.cases.resolved(rows.get(*name)).map(|ids| ids.into_iter().map(|id| renamed(renames, &id).to_owned()).collect::<Vec<_>>())
             .map_err(|error| format!("{name}: {error}"))
     }).collect::<Result<Vec<_>, _>>()?;
-    let positions: HashMap<&str, u32> = combined.iter().enumerate().map(|(at, id)| (id.as_str(), at as u32)).collect();
-    let references = sorted(recorded.into_iter().flatten()).into_iter().map(|id| {
-        positions.get(id.as_str()).map_or_else(|| Reference::Id(id.clone()), |row| Reference::Row(*row))
-    }).collect();
+    let recorded = sorted(recorded.into_iter().flatten());
     let folded = Last {
         commit: started.commit,
         before: started.before,
@@ -151,9 +149,17 @@ pub(crate) fn fold_last(
         unbased: (!unbased.is_empty()).then_some(unbased),
         before_texts: (!started.texts.is_empty()).then_some(started.texts),
         began: started.began.then_some(true),
-        cases: Cases::Rows { references },
+        cases: named_in(combined, recorded.iter()),
     };
     written(&folded)
+}
+
+/// `ids` as rows of the index whose cases are `rows`. A case the index does not
+/// hold, one it retired, keeps its id.
+pub(crate) fn named_in<'a>(rows: &[String], ids: impl Iterator<Item = &'a String>) -> Cases {
+    let positions: HashMap<&str, u32> = rows.iter().enumerate().map(|(row, id)| (id.as_str(), row as u32)).collect();
+    let references = ids.map(|id| positions.get(id.as_str()).map_or_else(|| Reference::Id(id.clone()), |row| Reference::Row(*row))).collect();
+    Cases::Rows { references }
 }
 
 /// The last-run section, spelled as every writer of one spells it.
