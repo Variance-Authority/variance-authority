@@ -406,6 +406,7 @@
         "LineManifest": "interface",
         "PublishOptions": "interface",
         "Published": "interface",
+        "SHARE_TIMEOUT_MS": "const",
         "ShareEntry": "interface",
         "ShareLine": "interface",
         "ShareMiss": "type",
@@ -426,7 +427,9 @@
         "purgeKept": "function",
         "readLine": "function",
         "sameSlot": "function",
-        "sharedPath": "function"
+        "sharedPath": "function",
+        "statusMiss": "function",
+        "thrownMiss": "function"
       },
       "./words": {},
       "./segment": {
