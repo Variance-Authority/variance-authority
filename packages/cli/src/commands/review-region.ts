@@ -305,14 +305,18 @@ async function placedIn(texts: ReadonlyMap<string, string>, record: string, read
     if (placement === undefined) return module;
     const placed = new Map(placings.get(module));
     const { stand, edited } = placedLeftOut(recorded.get(module.file) ?? [], placement);
-    leftOut.set(module.file, stand);
     // The present cut leaves these out too, so an edited one has no place there, which is not to say it is gone.
     const unseen = new Map(module.blocks.filter((block) => block.crossings.length === 0
-      && edited.some(([first, last]) => first <= block.startLine && block.endLine <= last)).map((block) => [block, { moved: true }]));
+      && edited.some(({ held: [first, last] }) => first <= block.startLine && block.endLine <= last)).map((block) => [block, { moved: true }]));
     const written = now.get(module.file) ?? [];
+    const known = [...placed].flatMap(([block, { lines }]) => block.source && !unseen.has(block) && lines !== undefined ? [lines] : []);
+    const around = edited.filter(({ near }) => standsInside(near, known));
+    leftOut.set(module.file, [...stand, ...around.map(({ near }): [number, number] => [near.startLine, near.endLine])]);
+    const unsaid = edited.some((one) => !around.includes(one) && meets(one.near, written)
+      && ![...unseen.keys()].some((block) => one.held[0] <= block.startLine && block.endLine <= one.held[1]));
     const notes = [
       editedNote(lostFunctions(new Map([...placed].filter(([block]) => !unseen.has(block))), placement, written)),
-      leftOutNote(lostFunctions(unseen, placement, written)),
+      leftOutNote(lostFunctions(unseen, placement, written), unsaid),
       goneNote((gone.get(module) ?? []).filter((block) => !unseen.has(block))),
     ].filter((note) => note !== undefined);
     for (const [block, unknown] of unseen) placed.set(block, unknown);
@@ -326,19 +330,32 @@ type LeftOut = ReturnType<typeof leftOutFunctions>;
 
 /**
  * The functions a comment left out, at the lines each stands on now, apart from
- * those an edit reached. An edited one keeps its recorded lines: the diff alone
- * does not say where it ends, and a function written against it would read as
- * left out too.
+ * those an edit reached. An edited one is given its recorded lines, `held`, and
+ * where it stands roughly, `near`: the diff alone does not say where it ends,
+ * and a function written against it would read as left out too.
  */
 function placedLeftOut(functions: readonly (readonly [number, number])[], placement: Placement) {
   const stand: (readonly [number, number])[] = [];
-  const edited: (readonly [number, number])[] = [];
+  const edited: { readonly held: readonly [number, number]; readonly near: Lines }[] = [];
   for (const [startLine, endLine] of functions) {
     const now = placement.place({ startLine, endLine });
-    if (now?.moved === true) edited.push([startLine, endLine]);
+    if (now?.moved === true) edited.push({ held: [startLine, endLine], near: now.lines });
     else if (now !== undefined) stand.push([now.lines.startLine, now.lines.endLine]);
   }
   return { stand, edited };
+}
+
+type Lines = Pick<ExecutionBlock, 'startLine' | 'endLine'>;
+
+/** Whether a region of `known` holds `near` and none lies in it, so calling `near` left out marks what holds it and no neighbour. */
+function standsInside(near: Lines, known: readonly Lines[]): boolean {
+  return known.some((one) => one.startLine <= near.startLine && near.endLine <= one.endLine)
+    && !known.some((one) => near.startLine <= one.startLine && one.endLine <= near.endLine);
+}
+
+/** Whether the change wrote a line of `near`; `written` with no range is the whole file. */
+function meets(near: Lines, written: readonly LineRange[]): boolean {
+  return written.length === 0 || written.some(({ start, end }) => start <= near.endLine && end >= near.startLine);
 }
 
 /** What is said of {@link lostFunctions}: that an edit met where each stood, not that it was edited, since another function moved past it does the same. */
@@ -348,10 +365,14 @@ function editedNote(lost: readonly string[]): string | undefined {
   return `an edit reached the lines where the record saw ${namedList(lost)}, and which lines are ${one ? 'its' : 'their'} own now is not known, so ${one ? 'it is' : 'they are'} not named`;
 }
 
-/** What is said of the functions a comment left out of the recording and an edit reached. */
-function leftOutNote(names: readonly string[]): string | undefined {
-  if (names.length === 0) return undefined;
-  return `a comment left ${namedList(names)} out of the recording and an edit reached ${names.length === 1 ? 'it' : 'them'}, so what ran there is not known`;
+/**
+ * What is said of the functions a comment left out of the recording and an edit
+ * reached. A record made with the comment there holds no name for one: `unnamed`.
+ */
+function leftOutNote(names: readonly string[], unnamed: boolean): string | undefined {
+  if (names.length === 0 && !unnamed) return undefined;
+  const which = [...(names.length === 0 ? [] : [namedList(names)]), ...(unnamed ? ['code the record has no name for'] : [])].join(' and ');
+  return `a comment left ${which} out of the recording and an edit reached ${names.length > 1 || (unnamed && names.length > 0) ? 'them' : 'it'}, so what ran there is not known`;
 }
 
 /**
@@ -387,13 +408,12 @@ function goneNote(blocks: readonly ExecutionBlock[]): string | undefined {
 /**
  * The recorded functions the change wrote where they stood, and whose own lines
  * the tree does not say, by name. Where one stands is still known roughly, so one edited only
- * before the change is not listed; `written` with no range is the whole file.
+ * before the change is not listed.
  */
 function lostFunctions(placed: ReturnType<typeof placeRegions>, placement: Placement, written: readonly LineRange[]): readonly string[] {
   return [...new Set([...placed].flatMap(([block, { lines }]) => {
     const near = lines === undefined && block.kind === 'function' ? placement.place(block)?.lines : undefined;
-    const met = near !== undefined && (written.length === 0 || written.some(({ start, end }) => start <= near.endLine && end >= near.startLine));
-    return met ? [block.name] : [];
+    return near !== undefined && meets(near, written) ? [block.name] : [];
   }))];
 }
 

@@ -91,4 +91,14 @@ describe('a function written directly under one a comment leaves out, both edite
     expect(regions.get('src/total.ts')?.regions.filter(({ name }) => name === 'round').map(({ startLine, endLine, reach }) => [startLine, endLine, reach]))
       .toEqual([[4, 4, 'unwalked']]);
   });
+
+  it('says so of left-out code the record has no name for', async () => {
+    const { root } = await changed({ suites: ['unit'], text: page('', 'round'), tree: page(' // here', 'ceil'), lines: { applyDiscount: [4, 4], round: [4, 4] } });
+    const record = testCoverageFile(root, { suite: 'unit' });
+    const { relations } = await sourceGraphFor(root, ['.']);
+    const now = new Map([['src/total.ts', [{ start: 3, end: 4 }]]]);
+    const { index } = await readExecutionFor(record, now);
+    const { unplaced } = await recordedRegions(record, index, now, relations, root, removedText(''));
+    expect(unplaced.get('src/total.ts')).toContain('a comment left code the record has no name for out of the recording and an edit reached it, so what ran there is not known');
+  });
 });
