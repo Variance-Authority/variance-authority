@@ -6,10 +6,9 @@ import { isMissing } from './instrumented-modules.js';
 import { descriptor } from './coverage-file.js';
 import { decodeRecordedEyes, readableEyes, type EyesSection } from './eyes-record.js';
 import { invalid } from './format-validation.js';
-import { BLOB, DURATION, FORMAT, framedHeader, NAMES, LANE, PHASES, START, sections, UNCASED_FORMAT, validSections, type Header, type Section, type Stored } from './format-layout.js';
+import { BLOB, DURATION, FORMAT, framedHeader, NAMES, LANE, PHASES, START, STARTED_SECTIONS, sections, UNCASED_FORMAT, validSections, type Header, type Section, type Stored } from './format-layout.js';
 import type { Bytes } from './columns.js';
 import { LAYOUT } from './record-layout.js';
-import { STARTED_SECTIONS } from './started-programs.js';
 
 /**
  * What a run recorded about its cases, one section a part inside the record its

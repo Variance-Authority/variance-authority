@@ -1,5 +1,6 @@
 // compass: variance-authority.reach.crossings
 import type { WordColumn, ByteColumn } from './columns.js';
+import { NO_PROGRAM } from './format-layout.js';
 import { LAYOUT } from './record-layout.js';
 import { stringTable } from './native-modules.js';
 
@@ -29,14 +30,6 @@ export interface StartedProgram {
  * Of an incomplete test the list is what was seen so far: only a complete one started nothing.
  */
 export type StartedPrograms = readonly StartedProgram[] | 'unwatchable';
-
-/** The sections of the layouts after `UNWATCHED_FORMAT`. */
-export const STARTED = LAYOUT.coverage.started;
-
-export const STARTED_SECTIONS: readonly string[] = Object.values(STARTED);
-
-/** The word a start holds for a program no file names. */
-export const NO_PROGRAM = LAYOUT.coverage.noProgram;
 
 /** What is known of a test file's starts, by the byte its row holds. */
 export const WATCHES = LAYOUT.coverage.watches;

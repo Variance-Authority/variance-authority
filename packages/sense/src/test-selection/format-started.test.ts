@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { TestCoverage } from './coverage.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { layCoverage } from './format-layer.js';
-import { FORMAT, UNWATCHED_FORMAT, sections, type Header, type Stored } from './format-layout.js';
+import { FORMAT, STARTED_SECTIONS, UNWATCHED_FORMAT, sections, type Header, type Stored } from './format-layout.js';
 import { openTestCoverage } from './format-view.js';
-import { STARTED_SECTIONS, type StartedPrograms } from './started-programs.js';
+import type { StartedPrograms } from './started-programs.js';
 
 const CLI: StartedPrograms = [{ caller: 'test/run.ts', program: 'dist/cli.js' }];
 const INLINE: StartedPrograms = [{ caller: 'test/b.test.ts', program: null }, { caller: 'test/run.ts', program: 'node_modules/tool/cli.js' }];

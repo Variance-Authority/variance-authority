@@ -15,8 +15,7 @@
  * than an error, and an empty list is what a selector reads as "nothing to run".
  */
 
-import { BLOB, PHASE_NAMES } from './format-layout.js';
-import { STARTED } from './started-programs.js';
+import { BLOB, PHASE_NAMES, STARTED } from './format-layout.js';
 
 /** Rows per section, keyed by the section's own name. */
 export type CoverageRows = Readonly<Record<string, number>>;

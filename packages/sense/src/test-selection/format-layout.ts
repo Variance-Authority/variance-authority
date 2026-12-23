@@ -18,11 +18,17 @@ import { LAYOUT } from './record-layout.js';
 export const MODEL = LAYOUT.coverage.model;
 
 /**
- * The byte layout's version. Every added section moves it, or an older file
- * would read as corrupt rather than as old.
+ * The byte layout's version, which moves when the model does not. Every added
+ * section moves it: a reader that finds a section missing fails where it
+ * addresses it, so an older file would read as corrupt rather than as old. Runs
+ * stored as zstd, the sections of what loaded a region, and the pooled sets of
+ * tests each moved it and left the layout before unreadable.
  *
- * Where a missing section means only that nobody reported the fact, the layout
- * before it stays readable, opened with that fact absent: the versions below.
+ * A section whose absence is a fact nobody reported keeps the layout before it
+ * readable, opened with that fact absent: `tests.duration` (the JVM agent still
+ * writes that layout), the cases of spec 0094 (a record that kept none),
+ * `tests.phases` (a runner that reported none), and `modules.blob` (rows that
+ * name no text by its git blob, so which text they ran is not known).
  */
 export const FORMAT = LAYOUT.coverage.format;
 
@@ -88,9 +94,16 @@ export function startWords(start: number | undefined): readonly [number, number]
  */
 const PACK_ABOVE = LAYOUT.packAbove;
 
+/** The sections of the layouts after `UNWATCHED_FORMAT`: what each test file started. */
+export const STARTED = LAYOUT.coverage.started;
+export const STARTED_SECTIONS: readonly string[] = Object.values(STARTED);
+
+/** The word a start holds for a program no file names. */
+export const NO_PROGRAM = LAYOUT.coverage.noProgram;
+
 /** Every section the file holds, in the order it holds them. */
 export const NAMES: readonly string[] = LAYOUT.coverage.sections.filter((name) =>
-  name !== LAYOUT.coverage.duration && name !== LAYOUT.coverage.phases && name !== LAYOUT.coverage.start && name !== LAYOUT.coverage.lane && name !== LAYOUT.coverage.blob && !Object.values(LAYOUT.coverage.started).includes(name));
+  name !== LAYOUT.coverage.duration && name !== LAYOUT.coverage.phases && name !== LAYOUT.coverage.start && name !== LAYOUT.coverage.lane && name !== LAYOUT.coverage.blob && !STARTED_SECTIONS.includes(name));
 
 /** The section the layouts after `UNTIMED_FORMAT` added: one word a test, see {@link NO_DURATION}. */
 export const DURATION = LAYOUT.coverage.duration;

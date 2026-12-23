@@ -41,8 +41,11 @@ impl Started {
 
     /// What is known after a run of some cases saw `seen`, both numbered by one rank.
     pub fn joined(self, seen: Self) -> Self {
-        let state = joined_watch(self.state(), seen.state());
-        Started::held(state, || [self, seen].into_iter().flat_map(Started::starts).collect()).ranked(|id| id)
+        match (self, seen) {
+            (Started::Unwatched, _) | (_, Started::Unwatched) => Started::Unwatched,
+            (Started::Unwatchable, _) | (_, Started::Unwatchable) => Started::Unwatchable,
+            (Started::Watched(held), Started::Watched(seen)) => Started::Watched([held, seen].concat()).ranked(|id| id),
+        }
     }
 
     /// What a row of state `state` holds, its starts read only where it was watched.
@@ -156,14 +159,6 @@ impl StartedColumns {
             Column::Words(&names.program, self.program),
         ]
     }
-}
-
-/// What two recorders of one test file's runs know together, each a place in
-/// `coverage.watches`. One that did not watch may have missed a start, so
-/// nothing the other saw makes the list whole.
-fn joined_watch(one: u8, other: u8) -> u8 {
-    let either = |state: &str| [one, other].contains(&code(state));
-    code(["unwatched", "unwatchable"].into_iter().find(|state| either(state)).unwrap_or("watched"))
 }
 
 fn code(state: &str) -> u8 {

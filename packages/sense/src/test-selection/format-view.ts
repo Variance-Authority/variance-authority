@@ -43,8 +43,11 @@ import {
   validSections,
   type Header,
   type Section,
+  NO_PROGRAM,
+  STARTED,
+  STARTED_SECTIONS,
 } from './format-layout.js';
-import { NO_PROGRAM, STARTED, STARTED_SECTIONS, WATCHES, type StartedView } from './started-programs.js';
+import { WATCHES, type StartedView } from './started-programs.js';
 
 /**
  * Opening a snapshot: the section index is parsed, and nothing else is.

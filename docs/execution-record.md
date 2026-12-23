@@ -566,8 +566,7 @@ watched. A pytest or Cargo test runs in no Node process, so what it starts
 cannot be seen, and its file says so. Every other file reads as unwatched, as
 does every file of a record written before `tests.watch`.
 
-When two parts of one run are joined, their lists are added together, and a file
-that either ran unwatched reads as unwatched. Starting nothing is an answer only
+Starting nothing is an answer only
 for a complete file: in an incomplete one, a case that did not run may have
 started a program.
 

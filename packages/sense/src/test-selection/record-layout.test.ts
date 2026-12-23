@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import type { BlockKind } from '../instrument/index.js';
-import { BLOB, BLOCK_KINDS, DURATION, FORMAT, NAMES, NO_BLOB, NO_DURATION, NO_OWNER, PHASES, START, LANE } from './format-layout.js';
+import { BLOB, BLOCK_KINDS, DURATION, FORMAT, NAMES, NO_BLOB, NO_DURATION, NO_OWNER, PHASES, START, STARTED_SECTIONS, LANE } from './format-layout.js';
 import { LAYOUT, type RecordLayout } from './record-layout.js';
-import { STARTED_SECTIONS } from './started-programs.js';
 
 describe('the record layout both sides read', () => {
   it('numbers every block kind the instrumenter names, and nothing else', () => {
