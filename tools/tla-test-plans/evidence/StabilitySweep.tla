@@ -1,5 +1,5 @@
 -------------------------- MODULE StabilitySweep --------------------------
-\* Part: visual checks. `variance run` compares a story with its baseline, and with `--flakes`
+\* Part: visual review. `variance run` compares a story with its baseline, and with `--flakes`
 \*   it captures the story again to see whether it paints the same twice. SweepHistory then
 \*   keeps the result.
 \* Question: did the picture match, and was it really captured twice before anybody says that

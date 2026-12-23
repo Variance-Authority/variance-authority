@@ -20,7 +20,8 @@ EXTENDS Naturals, Sequences, TLC, Json
 \*   `keeps-no-text`: the record keeps no uncommitted text at all, not even of code.
 \*   `unknown-runs-all`: one text that is not known runs every test.
 \*   `charges-the-file`: an edit runs every test of the file, not of the function edited.
-\*   `dated-by-commit`: a later run re-dates the evidence of tests it did not run.
+\*   `dated-by-commit`: a test that a later run left out is taken to have run over its old
+\*     commit, and the uncommitted text it really ran over is lost.
 CONSTANTS Policy, Depth
 VARIABLES tree, mine, on, pulled, last, held, landed, phase, spoiled, history
 vars == <<tree, mine, on, pulled, last, held, landed, phase, spoiled, history>>

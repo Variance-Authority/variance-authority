@@ -1,6 +1,7 @@
 ---------------------------- MODULE RecordMove -----------------------------
-\* Part: the record of what each test ran, when a checkout moves onto a newer mainline (a pull
-\*   or a rebase). Between a local run and the next selection; TopUp asks the same of CI.
+\* Part: the local loop, when a checkout moves onto a newer mainline (a pull or a rebase) and
+\*   its record of what each test ran moves with it. It comes between a run here and the next
+\*   selection; TopUp asks the same of CI.
 \* Question: a test file was run here, whole or in part, over a mainline that has since moved.
 \*   Is each of its cases now read from the run here or from mainline's, and as of when?
 \* If wrong: a case is judged by a run that no longer describes it. The change it covers skips
@@ -9,7 +10,7 @@
 \*   says of a function (RunInPart), and parts from several machines (ShardFold).
 \* Held by: `suiteBase` in `packages/cli/src/commands/suite-base.ts` and `markCarriedOwnStates`
 \*   in `packages/sense/src/test-selection/own-layer.ts`, through `record-move.tla.test.ts`
-\*   beside the first. Ten histories are replayed; the rest of up to four steps are not.
+\*   beside the first. Only some of the histories checked here are replayed.
 EXTENDS Sequences, Naturals, FiniteSets, TLC, Json
 
 \* `contract` is the right one. A run "counts" when it was made over the mainline moved to, or

@@ -8,10 +8,10 @@
 \* Leaves out: which files need no run (QueueReuse), several parts folded together
 \*   (ShardFold), the steps joined (QueueChain), and the later pushes (TopUpLifecycle).
 \* Held by: `handBase` and `receiveBase` in `packages/cli/src/commands/carry-handed.ts` and
-\*   `shardsOutput` in `shards-command.ts`. `queue-placement.tla.integration.test.ts` replays
-\*   the split up to what each shard ran, and `carry-lifecycle.tla.integration.test.ts` the
-\*   one partial file. Neither compares the rows after the base moves, or the next selection,
-\*   with an exported case.
+\*   `shardsOutput` in `shards-command.ts`, and `landSuite` in `journeys-command.ts`.
+\*   `queue-placement.tla.integration.test.ts` replays the split up to what each shard ran, and
+\*   `carry-lifecycle.tla.integration.test.ts` the one partial file. The rows after the base
+\*   moves, and the next selection, are held there by the cases of TopUpLifecycle, not of this.
 EXTENDS Sequences, TLC, Json
 
 \* `contract` is the right one. The wrong ones:
@@ -24,7 +24,7 @@ EXTENDS Sequences, TLC, Json
 CONSTANTS Policy, Scenarios
 VARIABLE state
 
-\* The queue scenarios follow four test files; the carry scenario follows cases of two.
+\* The queue scenarios follow four test files; the carry scenario follows single cases.
 QueueCases == {"a", "b", "c", "d"}
 \* A stands for the last whole-file alpha run. B1 and B2 stand for two cases.
 CarryCases == {"A", "B1", "B2", "main"}

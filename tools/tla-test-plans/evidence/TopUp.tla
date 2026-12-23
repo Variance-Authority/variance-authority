@@ -9,7 +9,7 @@
 \*   record that moves in a developer's checkout (RecordMove).
 \* Held by: `takePushed` and `keepPushed` in `packages/cli/src/commands/carry-pushed.ts`,
 \*   `suiteBase` in `suite-base.ts` and `selectSuite` in `select-command.ts`, through
-\*   `carry-top-up.tla.test.ts` beside them. Three cases are replayed, all after `main` moved.
+\*   `carry-top-up.tla.test.ts` beside them. The replay always has `main` moved.
 \*   A rebase, missing commits and a record that cannot be read are the model's alone.
 EXTENDS Sequences, TLC, Json
 

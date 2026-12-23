@@ -1,6 +1,6 @@
 ------------------------ MODULE SourceGraphSelection ------------------------
-\* Part: choosing tests for a change that updates an npm package, in `variance select`, before
-\*   anything runs.
+\* Part: choosing tests in `variance select`, before anything runs, when a change updates an npm
+\*   package or the record of a test is missing or incomplete.
 \* Question: the record says what a test ran, and only the import graph can say that it uses the
 \*   updated package. May this one test be skipped?
 \* If wrong: a package update that breaks a test passes CI, because the graph was read before

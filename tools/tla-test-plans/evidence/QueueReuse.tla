@@ -14,7 +14,7 @@ EXTENDS FiniteSets, Sequences, TLC, Json
 
 \* `contract` is the right one. The wrong ones:
 \*   `trust-matching-tree`: the same files on disk mean the same result, though the run may
-\*     have been judged against another mainline or with uncommitted edits.
+\*     have been judged against another mainline, or this checkout may hold uncommitted edits.
 \*   `endpoint-only`: compares mainline then with mainline now, and misses what came and went.
 \*   `trust-recorded-inventory`: a test file the record has never seen is left out unnamed.
 CONSTANT Policy
@@ -29,7 +29,7 @@ Scenarios == {"checked-tree", "disjoint", "historical-revert", "wrong-mainline",
 \* The merged commit has the same files as the one that was tested.
 EqualTree(scenario) ==
   scenario \in {"checked-tree", "wrong-mainline", "dirty-tree", "unrecorded-file"}
-\* The mainline the pull request was tested on is part of the one it lands on.
+\* The tested commit already contained the mainline that it lands on.
 PassedBaseIncluded(scenario) == scenario \in {"checked-tree", "dirty-tree", "unrecorded-file"}
 WholeTreeProof(scenario) ==
   EqualTree(scenario) /\ PassedBaseIncluded(scenario) /\ scenario # "dirty-tree"

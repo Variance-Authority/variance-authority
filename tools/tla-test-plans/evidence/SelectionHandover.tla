@@ -15,8 +15,9 @@
 EXTENDS Sequences, TLC, Json
 
 \* `each-in-turn` is the right one: the record where it has the file, else the imports, else the
-\* piece is named. "gate" is CI, where a doubt runs everything; "local" is the edit loop, where it
-\* does not. Some wrong ones are explained where they act. The others:
+\* piece is named. "gate" is CI, where a missing record, or a graph too old to place the piece,
+\* runs everything; "local" is the edit loop, where neither does. Some wrong ones are explained
+\* where they act. The others:
 \*   `stale-by-line`: lines are looked up in a record made of an older text of the file.
 \*   `partial-cleared`: a test that ran in part is cleared by what the part did not enter.
 \*   `open-unnamed`: a piece nobody can answer for is not mentioned.

@@ -9,10 +9,10 @@
 \*   incomplete file (SelectionLoop), and parts recorded on several shards (ShardFold).
 \* Held by: `packages/playwright-test/src/reporter.ts`, through `partial-spec.tla.test.ts`
 \*   beside it. The replay hands the reporter what Playwright would, and starts no browser.
-\*   Histories of two runs are replayed; histories of three are checked in the model only.
+\*   Histories of up to two runs are replayed; histories of three are checked in the model only.
 EXTENDS Naturals, Sequences, TLC, Json
 
-\* Each wrong policy takes one signal as proof that the whole file ran:
+\* Each wrong policy misreads one signal of whether the whole file ran:
 \*   `silence is whole`: nobody reported a miss, so there was none.
 \*   `a filter is the only gap`: every declared case was planned, so every one ran.
 \*   `the plan is the file`: what was planned ran, and nobody asks what a filter left out.

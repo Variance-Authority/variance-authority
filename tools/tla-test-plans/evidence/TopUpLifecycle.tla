@@ -9,8 +9,8 @@
 \*   (ShardFold), and the merge queue (QueueChain).
 \* Held by: `takePushed` and `keepPushed` in `packages/cli/src/commands/carry-pushed.ts` and
 \*   `landSuite` in `journeys-command.ts`, through `carry-lifecycle.tla.integration.test.ts`
-\*   beside them, with real Vitest runs. Two histories are replayed, both with one of the two
-\*   "B" cases run and the first edit taken back.
+\*   beside them, with real Vitest runs. The replay always has one of the two "B" cases
+\*   run and the first edit taken back; the other histories are the model's alone.
 EXTENDS Sequences, TLC, Json
 
 \* `persist` is the right one. The wrong ones:

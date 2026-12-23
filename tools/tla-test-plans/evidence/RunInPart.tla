@@ -1,5 +1,5 @@
 ----------------------------- MODULE RunInPart -----------------------------
-\* Part: comparing two records, which `variance covering --against` and `variance review` do to
+\* Part: reading the record. `variance covering --against` and `variance review` compare two to
 \*   say that a function lost tests. It comes after a test file was run again, often only one
 \*   case of it, and before somebody acts on the loss.
 \* Question: fewer cases are seen to enter this function than before. Did a case stop entering
@@ -10,8 +10,8 @@
 \*   entered function is also checked (TestGrowth).
 \* Held by: `motionAgainst`, `motionOfLast` and `motionOfRuns` in
 \*   `packages/cli/src/commands/covering-motion.ts`, through
-\*   `covering-landing-motion.tla.test.ts` beside it. Six comparisons are replayed over
-\*   records written by the test; no runner runs.
+\*   `covering-landing-motion.tla.test.ts` beside it. The records compared are
+\*   written by the test; no runner runs.
 EXTENDS Sequences, FiniteSets, Naturals, TLC, Json
 
 \* `contract` is the right one. The wrong ones:

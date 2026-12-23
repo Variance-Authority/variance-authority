@@ -43,7 +43,7 @@ Ask == /\ ~pending
        /\ claims' = {}
        /\ gaps' = {}
 
-\* Evidence arrives while nobody is answering; a standing answer has to stay true.
+\* Evidence arrives, before or after an answer; a standing answer has to stay true.
 Observe == /\ UNCHANGED <<claims, requested, gaps, pending, published>>
            /\ Grounded'
            /\ Accounted'

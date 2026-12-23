@@ -8,8 +8,8 @@
 \* Leaves out: how one run decides that a story disagreed (StabilitySweep), and a run that is
 \*   written while the page is read (SweepHistoryRead).
 \* Held by: `packages/server/src/http.ts` over `backend-sqlite.ts`, through
-\*   `sweep-history.tla.test.ts` beside them. One history of nine entries is replayed, in one
-\*   order. Every other order and subset is the model's alone.
+\*   `sweep-history.tla.test.ts` beside them. One order of the runs is replayed. The
+\*   others, and the histories that hold fewer runs, are the model's alone.
 EXTENDS Naturals, Sequences, FiniteSets, TLC, Json
 
 \* `measured` is the right one. The wrong ones, but for those explained where they act:

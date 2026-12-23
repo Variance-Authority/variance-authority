@@ -6,7 +6,7 @@
 \* If wrong: every pull request runs the whole suite though the record was there, the test step
 \*   fails on a missing index, or `main` is recorded in part and later selections lack rows.
 \* Leaves out: which files are affected (SelectionHandover), a pull request's second push
-\*   (TopUp), and the review that is written afterwards (CoverageReport).
+\*   (TopUp), and the review that is written afterwards, which no model covers.
 \* Held by: the steps of `.github/actions/variance/review/action.yml`, through
 \*   `packages/cli/src/commands/review-action-selection.tla.integration.test.ts`, which runs
 \*   their shell with Vitest and with Jest. It compares what the test command ran. The review

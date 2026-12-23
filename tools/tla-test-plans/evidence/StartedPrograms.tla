@@ -1,12 +1,12 @@
 -------------------------- MODULE StartedPrograms --------------------------
 \* Part: choosing tests in `variance select`, for a test that starts other Node programs, such
-\*   as a command line tool or a worker. It adds to SourceGraphSelection, which reads what the
+\*   as a command line tool or a worker. It adds to SelectionHandover, which reads what the
 \*   test's own process ran.
 \* Question: may the test be skipped, when what those programs load is not in its record, and
 \*   when is a `/// <depends>` comment enough to tell?
 \* If wrong: a tool breaks, the only test that runs it is skipped, and the failure lands on
 \*   `main`; or every test that starts a program runs on every change.
-\* Leaves out: what the test's own process entered (SourceGraphSelection), and a program that
+\* Leaves out: what the test's own process entered (SelectionHandover), and a program that
 \*   one of the started programs starts in turn.
 \* Held by: `selectOutput` in `packages/cli/src/commands/select-command.ts`, through
 \*   `started-programs.tla.integration.test.ts` beside it, recorded with Vitest. A runner that
@@ -31,7 +31,7 @@ VARIABLE state
 \* own process. It is recorded once or twice, a `/// <depends>` may be added or
 \* removed, and somebody changes a file. May the test be left out of the run?
 \* The test's own process entered nothing the change touches: that row is
-\* `SourceGraphSelection`'s to read.
+\* `SelectionHandover`'s to read.
 \*
 \* `cli` and `worker` are source files, whose imports selection reads. It reads
 \* none of `tool`, a repository file nothing parses, or of `inline`, a program
