@@ -114,15 +114,12 @@ export function applied(record: FileRecord, plus: Reached): FileRecord {
   };
 }
 
-/** Each edge once by its kind and target, in code-unit order of target, then kind: `dedupe` in `record.rs`. */
+/**
+ * Each edge once by its kind and target, in code-unit order of target, then
+ * kind, one that is not merely `possible` first: `dedupe` in `record.rs`.
+ */
 function dedupe<Edge extends FileEdge>(edges: readonly Edge[]): readonly Edge[] {
-  const seen = new Set<string>();
-  return edges
-    .filter((edge) => {
-      const key = `${edge.kind} ${edge.to}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    })
-    .sort((a, b) => codeUnitOrder(a.to, b.to) || codeUnitOrder(a.kind, b.kind));
+  return [...edges]
+    .sort((a, b) => codeUnitOrder(a.to, b.to) || codeUnitOrder(a.kind, b.kind) || Number(a.possible ?? false) - Number(b.possible ?? false))
+    .filter((edge, at, sorted) => at === 0 || edge.to !== sorted[at - 1]!.to || edge.kind !== sorted[at - 1]!.kind);
 }

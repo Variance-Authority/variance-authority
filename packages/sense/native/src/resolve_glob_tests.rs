@@ -31,6 +31,9 @@ fn a_pattern_gives_the_files_below_what_it_names_that_end_as_it_does() {
     for (patterns, found) in [
         (&["./parts/*.ts"][..], parts),
         (&["./parts/[!a]?.ts"], parts),
+        (&["./parts/[ab]+.ts"], parts),
+        (&["./parts/{a,b}+.ts"], parts),
+        (&["./parts/a+.ts"], &[]),
         (&["./parts/a.ts"], &["src/parts/a.ts"]),
         (&["./parts/**/a.ts"], &["src/parts/a.ts"]),
         (&["./parts/*/c.ts"], &["src/parts/deep/c.ts"]),

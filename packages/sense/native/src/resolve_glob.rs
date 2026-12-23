@@ -65,7 +65,8 @@ impl Bound {
         let directory = if above { String::new() } else { directory };
         let below = format!("/{}", segments[named..].join("/"));
         // A group can end otherwise than it is written: Vite loads `a.css` for `!(a).ts`.
-        let ending = if below.contains(['(', '|']) { "" } else { below.rfind(MAGIC).map_or(below.as_str(), |at| &below[at + 1..]) };
+        // A `+` after a wildcard repeats it, and is no text: Vite loads `ab.ts` for `[ab]+.ts`.
+        let ending = if below.contains(['(', '|']) { "" } else { below.rfind(MAGIC).map_or(below.as_str(), |at| below[at + 1..].trim_start_matches('+')) };
         (!directory.starts_with("../")).then(|| Self { directory, ending: ending.to_owned() })
     }
 }

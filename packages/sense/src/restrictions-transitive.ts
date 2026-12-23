@@ -16,8 +16,9 @@
  * carries the shortest chain to it and how many seeds reach it, which is a
  * second walk per finding, never one per seed.
  *
- * Every edge kind is walked, types included: a declaration that names a module
- * makes a consumer's type check rest on it whether or not anything loads it.
+ * Every kind of written import is walked, types included: a declaration that
+ * names a module makes a consumer's type check rest on it whether or not
+ * anything loads it. An edge a pattern only could load is not.
  * It performs no I/O.
  */
 
@@ -37,7 +38,7 @@ import {
   type Relations,
 } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { chainBetween, holds, inside, type Decision, type RuleFile } from './restrictions.js';
+import { chainBetween, holds, inside, writtenImports, type Decision, type RuleFile } from './restrictions.js';
 
 /** One import that carries a chain from a seed into a file a transitive rule restricts. */
 export interface ChainViolation {
@@ -92,7 +93,7 @@ function seedsBehind(relations: Relations, group: readonly NodeId[], restricted:
  */
 export function restrictedChains(records: readonly FileRecord[], files: readonly RuleFile[], seeds: readonly string[]): ChainViolation[] {
   if (!files.some((file) => file.rules.some((rule) => rule.transitive === true))) return [];
-  const relations = relationsOfFiles(records);
+  const relations = relationsOfFiles(writtenImports(records));
   const everyFile = nodesOfKind(relations, 'file');
 
   const groups = new Map<string, NodeId[]>();

@@ -35,7 +35,7 @@ it('gives a stylesheet a glob matches one edge, an asset, whether the index stil
   const changed = await withChangedMatches(index, records, ['src/parts/a.css', 'src/parts/gone.css']);
 
   expect(changed.find((record) => record.file === 'src/registry.ts')?.edges).toEqual([
-    { to: 'src/parts/a.css', kind: 'asset' },
-    { to: 'src/parts/gone.css', kind: 'asset' },
+    { to: 'src/parts/a.css', kind: 'asset', possible: true },
+    { to: 'src/parts/gone.css', kind: 'asset', possible: true },
   ]);
 });

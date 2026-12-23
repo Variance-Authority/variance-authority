@@ -51,7 +51,8 @@ next, so the design can be read apart from what the diff made of it:
    one caller. A mark our own code writes inside a value is such a flag: ask of
    every string, number or list the diff writes whether a reader tests how it is
    spelled to choose between two behaviours, or cuts it back into the parts one
-   string packs, where a field or an input of its own would say it. How an
+   string packs, where a field or an input of its own would say it. How a
+   storage format encodes its own columns is not a finding, and how an
    adopter spelled a path or a specifier is theirs, and reading it is not one.
    Whether the change should happen at all is the `occam` reviewer's question, not
    yours. What `tools/owners.check.ts` and `yarn restrictions` already fail is not

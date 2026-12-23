@@ -35,6 +35,6 @@ export async function withChangedMatches(
     if (more === undefined) return record;
     const held = record.edges ?? [];
     const lost = more.filter((edge) => !held.some((it) => it.to === edge.to && it.kind === edge.kind));
-    return { ...record, edges: [...held, ...lost.map(({ to, kind }) => ({ to, kind }))] };
+    return { ...record, edges: [...held, ...lost.map(({ to, kind }) => ({ to, kind, possible: true as const }))] };
   });
 }

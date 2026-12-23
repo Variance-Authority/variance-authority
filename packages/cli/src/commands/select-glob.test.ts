@@ -40,6 +40,7 @@ describe('a changed file an `import.meta.glob` pattern matches', () => {
     { name: 'edited, loaded eagerly', glob: PATTERNS.eager, change: edit },
     { name: 'edited, loaded lazily', glob: PATTERNS.lazy, change: edit },
     { name: 'edited, one of several patterns', glob: PATTERNS.excluding, change: edit },
+    { name: 'edited, a wildcard repeated by a `+`', glob: "import.meta.glob('./parts/[ab]+.ts')", change: edit },
     { name: 'added', glob: PATTERNS.eager, change: add },
     { name: 'added, loaded lazily', glob: PATTERNS.lazy, change: add },
     { name: 'removed', glob: PATTERNS.eager, change: remove },

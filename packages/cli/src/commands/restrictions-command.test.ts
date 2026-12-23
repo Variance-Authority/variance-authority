@@ -20,7 +20,7 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-function checkout(rules: string | undefined): string {
+function checkout(rules: string | undefined, more: Readonly<Record<string, string>> = {}): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-restrict-')));
   const files: Record<string, string> = {
     '.gitignore': 'node_modules\n',
@@ -29,6 +29,7 @@ function checkout(rules: string | undefined): string {
     'core/inner.ts': "import { core } from './index';\nexport const inner = core;\n",
     'app/main.ts': "import { core } from '../core/index';\nexport const main = core;\n",
     'app/other.ts': "import { main } from './main';\nexport const other = main;\n",
+    ...more,
   };
   if (rules !== undefined) files['core/.relations.json'] = rules;
   for (const [path, text] of Object.entries(files)) {
@@ -68,6 +69,28 @@ describe('variance restrictions', () => {
 
     expect(found.code).toBe(EXIT_REVIEW);
     expect(found.out).toBe('app/main.ts → core/index.ts: core is internal (core/.relations.json)\n1 restricted import.\n');
+  });
+
+  it('judges what a file imports, and not what its `import.meta.glob` could load', async () => {
+    checkout(undefined, {
+      '.relations.json': JSON.stringify([
+        { from: 'app', to: 'app/parts/*.test.ts', type: 'restricted' },
+        { from: 'app', to: 'app/parts/deep', type: 'restricted' },
+      ]),
+      'app/parts/a.ts': 'export const a = 1;\n',
+      'app/parts/a.test.ts': 'export const tested = 1;\n',
+      'app/parts/deep/b.ts': 'export const b = 1;\n',
+      // Vite loads `a.ts` alone here. The index gives the call all three.
+      'app/registry.ts': "export const parts = import.meta.glob(['./parts/*.ts', '!./parts/*.test.ts'], { eager: true });\n",
+      // The import by name stands beside a pattern that could load the same file.
+      'app/named.ts': "import { b } from './parts/deep/b';\nexport const parts = [b, import.meta.glob('./parts/**/b.ts', { eager: true })];\n",
+    });
+    await run(['index']);
+
+    const found = await run(['restrictions']);
+
+    expect(found.out).toBe('app/named.ts → app/parts/deep/b.ts (.relations.json)\n1 restricted import.\n');
+    expect(found.code).toBe(EXIT_REVIEW);
   });
 
   it('exits 0 and says how many rule files it read when no import breaks one', async () => {

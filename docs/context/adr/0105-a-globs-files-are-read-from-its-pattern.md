@@ -45,6 +45,10 @@ no second reading of Vite's syntax that could disagree with Vite's.
   enter the index with its own imports resolving to nothing.
 - A pattern with a group or a `|` has no ending: Vite loads `a.css` for
   `./parts/!(a).ts`.
+- A `+` right after a wildcard is part of it, not of the ending: Vite loads
+  `ab.ts` for `./parts/[ab]+.ts`.
+- Such an edge says it is only possible, and the call has no resolved target:
+  the pattern names no one file.
 - An exclusion only takes files out, so it is not read.
 - A pattern that writes no relative path, such as `/src/*.ts`, `**/*.ts` or an
   alias, depends on the configuration and is counted unread. So is a call with
@@ -90,6 +94,9 @@ pattern: 99 from the project root, 48 through an alias spelled with `@`, `~` or
   and git lists the file only where it really is.
 - An added file that a pattern excludes, or that lies deeper than the pattern
   goes, selects the test that loaded the glob.
+- `variance restrictions` judges written imports only, so a glob that crosses a
+  fence is not reported. A rule fails a build, and an edge the bundler may never
+  make is no ground to fail one.
 - A Vite release that loads more than the index gives fails the comparison in
   the pull request that raises the version.
 - This covers `import.meta.glob`. Another bundler answer the index would give

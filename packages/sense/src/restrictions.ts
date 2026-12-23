@@ -142,11 +142,21 @@ function decide(files: readonly RuleFile[], from: string, to: string, transitive
   return undefined;
 }
 
-/** Every import between files a `restricted` rule decides, in code-unit order of importer and then target. */
+/**
+ * `records` with the imports they write and no edge a pattern only could load
+ * (`FileEdge.possible`): a rule fails a build, so it is broken by an import that
+ * is there, never by one a bundler may not make.
+ */
+export function writtenImports(records: readonly FileRecord[]): readonly FileRecord[] {
+  return records.map((record) =>
+    record.edges?.some((edge) => edge.possible) ? { ...record, edges: record.edges.filter((edge) => !edge.possible) } : record);
+}
+
+/** Every written import between files a `restricted` rule decides, in code-unit order of importer and then target. */
 export function restrictedImports(records: readonly FileRecord[], files: readonly RuleFile[]): Violation[] {
   if (files.length === 0) return [];
   const found: Violation[] = [];
-  for (const record of records) {
+  for (const record of writtenImports(records)) {
     const seen = new Set<string>();
     for (const edge of record.edges ?? []) {
       if (seen.has(edge.to)) continue;
