@@ -14,6 +14,24 @@ import { OperatorError } from './exit.js';
 /** A token this close to its expiry could lapse on the wire, so it is replaced first. */
 const EXPIRY_MARGIN_MS = 60_000;
 
+/** How long the runner is waited for: as long as the share itself is. */
+const ANSWER_MS = 60_000;
+
+/**
+ * No token, and which way it was missed. `unconfigured` is the job's own
+ * permissions, so every job of the workflow reads it alike; the others are one
+ * request's outcome, and the next job may be given a token.
+ */
+export class TokenMiss extends OperatorError {
+  readonly miss: 'unconfigured' | 'refused' | 'unreachable' | 'unreadable';
+
+  constructor(miss: TokenMiss['miss'], said: string, options?: ErrorOptions) {
+    super(said, options);
+    this.name = 'TokenMiss';
+    this.miss = miss;
+  }
+}
+
 export interface GithubActionsTokenOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly fetch?: typeof globalThis.fetch;
@@ -34,7 +52,8 @@ export function githubActionsToken(
     const address = env['ACTIONS_ID_TOKEN_REQUEST_URL'];
     const bearer = env['ACTIONS_ID_TOKEN_REQUEST_TOKEN'];
     if (address === undefined || bearer === undefined) {
-      throw new OperatorError(
+      throw new TokenMiss(
+        'unconfigured',
         `\`${field}\` is a GitHub Actions credential and this job has none to ask for. ` +
           "Add `id-token: write` to the workflow's `permissions`",
       );
@@ -42,14 +61,28 @@ export function githubActionsToken(
 
     const url = new URL(address);
     url.searchParams.set('audience', audience);
-    const response = await fetch(url, { headers: { authorization: `Bearer ${bearer}` } });
+    let response: Response;
+    let body: string;
+    try {
+      response = await fetch(url, { headers: { authorization: `Bearer ${bearer}` }, signal: AbortSignal.timeout(ANSWER_MS) });
+      body = await response.text();
+    } catch (error) {
+      throw new TokenMiss('unreachable', `\`${field}\`: the runner did not answer when asked for a token: ${(error as Error).message}`, { cause: error });
+    }
     if (!response.ok) {
-      throw new OperatorError(`\`${field}\`: the runner answered ${response.status} when asked for a token`);
+      throw new TokenMiss(
+        response.status >= 500 ? 'unreachable' : 'refused',
+        `\`${field}\`: the runner answered ${response.status} when asked for a token`,
+      );
     }
 
-    const { value } = (await response.json()) as { readonly value: string };
-    held = { value, until: expiryOf(value) };
-    return value;
+    try {
+      const { value } = JSON.parse(body) as { readonly value: string };
+      held = { value, until: expiryOf(value) };
+    } catch (error) {
+      throw new TokenMiss('unreadable', `\`${field}\`: the runner answered with no token that reads`, { cause: error });
+    }
+    return held.value;
   };
 }
 

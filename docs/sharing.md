@@ -738,7 +738,8 @@ the suite and nothing more, and prints which miss it met:
   not write;
 - a token variable that is not set, or is empty;
 - a job that GitHub Actions gives no token, such as one without
-  `id-token: write` or a pull request from a fork;
+  `id-token: write` or a pull request from a fork, or asks for one and gets no
+  answer;
 - an entry in a format this version does not read;
 - bytes that do not decode;
 - a line with nothing published on it.

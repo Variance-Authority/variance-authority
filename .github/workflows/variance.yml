@@ -737,8 +737,9 @@ jobs:
   publish:
     needs: project
     # A row that found a change is red and has uploaded its report. One that
-    # died before reporting left nothing to send, and this job fails with it.
-    if: ${{ !cancelled() && github.event_name == 'push' }}
+    # died before reporting left nothing to send, and this job fails with it. A
+    # row still queued when a newer push replaced it is that push's to publish.
+    if: ${{ !cancelled() && needs.project.result != 'cancelled' && github.event_name == 'push' }}
     permissions:
       actions: read
       contents: read

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,23 @@ import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { cloneOf, git, published } from './mainline-fixture.js';
 import { changeStart, suiteTimes } from './suite-times.js';
 
+/** A clone whose share takes its token from the GitHub Actions runner. */
+async function withActionsToken(): Promise<string> {
+  const home = await realpath(mkdtempSync(join(tmpdir(), 'va-times-token-')));
+  const { origin } = await published(home);
+  const clone = await cloneOf(home, origin);
+  writeFileSync(join(clone, 'variance.config.json'), JSON.stringify({
+    suites: { unit: { kind: 'unit', carry: 'share' } },
+    share: {
+      kind: 'http',
+      endpoint: 'https://share.invalid',
+      token: { 'github-actions': { audience: 'https://share.invalid' } },
+      mainlines: ['main'],
+    },
+  }));
+  return clone;
+}
+
 describe('the times a sharded run places its files by', () => {
   beforeEach(() => {
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-times-cache-')));
@@ -16,6 +33,7 @@ describe('the times a sharded run places its files by', () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
   it('reads them from the record a selection reads', async () => {
@@ -59,6 +77,28 @@ describe('the times a sharded run places its files by', () => {
     expect(await suiteTimes({ root: clone, suite: 'unit', fetch: 'never' })).toMatchObject({ unread: 'nothing is recorded there' });
     await suiteTimes({ root: clone, suite: 'unit' });
     expect(await suiteTimes({ root: clone, suite: 'unit', fetch: 'never' })).not.toHaveProperty('unread');
+  });
+
+  it.each([
+    ['refuses', async () => new Response('nope', { status: 403 }), /answered 403/],
+    ['fails', async () => new Response('down', { status: 503 }), /answered 503/],
+    ['cannot be reached', async () => { throw new TypeError('fetch failed'); }, /fetch failed/],
+    ['answers with no token', async () => Response.json({}), /no token that reads/],
+  ])('throws when the runner %s for the share token, since the next shard may be given one', async (_when, runner, why) => {
+    const clone = await withActionsToken();
+    vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', 'https://runner.invalid/token');
+    vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_TOKEN', 'runner-held');
+    vi.spyOn(globalThis, 'fetch').mockImplementation(runner);
+
+    await expect(suiteTimes({ root: clone, suite: 'unit' })).rejects.toThrow(why);
+  });
+
+  it('places by count when the job has no permission for a share token, which every shard reads alike', async () => {
+    const clone = await withActionsToken();
+    vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', undefined);
+    vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_TOKEN', undefined);
+
+    expect(await suiteTimes({ root: clone, suite: 'unit' })).toMatchObject({ unread: 'nothing is recorded there' });
   });
 
   it('starts the change where the branch left the mainline, for a record a run on the branch took', async () => {

@@ -294,10 +294,10 @@ describe('what a run and `variance share` say', () => {
   });
 
   it.each([
-    ['the job lacks the permission', undefined, /`id-token: write`/],
-    ['the runner refuses', async () => new Response('nope', { status: 403 }), /answered 403/],
-    ['the runner cannot be reached', async () => { throw new TypeError('fetch failed'); }, /fetch failed/],
-  ])('says a GitHub Actions share token is missing when %s', async (_when, runner, why) => {
+    ['the job lacks the permission', undefined, 'unconfigured', /`id-token: write`/],
+    ['the runner refuses', async () => new Response('nope', { status: 403 }), 'refused', /answered 403/],
+    ['the runner cannot be reached', async () => { throw new TypeError('fetch failed'); }, 'unreachable', /fetch failed/],
+  ])('says a GitHub Actions share token is missing when %s', async (_when, runner, kind, why) => {
     vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', runner && 'https://runner.invalid/token');
     vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_TOKEN', runner && 'runner-held');
     if (runner !== undefined) vi.spyOn(globalThis, 'fetch').mockImplementation(runner);
@@ -308,7 +308,7 @@ describe('what a run and `variance share` say', () => {
     );
 
     expect(await mainlineIndex({ ...configOf({}), share } as Config, { env: LOCAL, cwd: home }))
-      .toMatchObject({ mainline: 'main', miss: { kind: 'unconfigured', detail: expect.stringMatching(why) as string } });
+      .toMatchObject({ mainline: 'main', miss: { kind, detail: expect.stringMatching(why) as string } });
   });
 });
 
