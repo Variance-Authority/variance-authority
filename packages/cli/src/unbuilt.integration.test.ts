@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, parse, relative } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { unbuiltOf } from './unbuilt.js';
@@ -62,6 +62,18 @@ describe('a module the build never wrote', () => {
       'variance could not load: `@example/png` is only partly built, and its `dist/mask.js` does not exist. ' +
         'Reinstall `@example/png`, then run the command again.',
     );
+  });
+
+  it('names a package whose manifest has no name by its folder', () => {
+    const error = loadFailure(
+      {
+        'png/package.json': JSON.stringify({ type: 'module' }),
+        'png/dist/index.js': "export { mask } from './mask.js';\n",
+      },
+      'png/dist/index.js',
+    );
+    const folder = join(made.at(-1)!, 'png');
+    expect(unbuiltOf(error)).toContain(`\`${relative(parse(folder).root, folder)}\` is only partly built`);
   });
 
   it('is not said of an error that is not a missing module', () => {

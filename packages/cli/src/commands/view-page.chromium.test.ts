@@ -107,6 +107,12 @@ describe.runIf(BROWSER_AVAILABLE)('the view page in a browser', () => {
     }
   });
 
+  it('sets the overview\'s cards as far apart down as across', async () => {
+    await go('#overview');
+    const [first, beside, below] = await page!.locator('.overview-card').evaluateAll((cards) => cards.map((card) => card.getBoundingClientRect().toJSON() as DOMRect));
+    expect(below!.top - Math.max(first!.bottom, beside!.bottom)).toBeCloseTo(beside!.left - first!.right, 1);
+  });
+
   it('opens the requested evidence measure from the overview', async () => {
     const chooser = page!.getByRole('combobox', { name: 'Measure' });
     for (const [label, expected] of [['Explore test cost', 'cost'], ['Explore coverage', 'coverage']]) {

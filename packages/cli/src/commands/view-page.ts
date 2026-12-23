@@ -19,6 +19,8 @@ import type { MachinesBeside } from '@variance-authority/sense/recorded';
 
 /** What a page carries: the record, what is known of it outside its own bytes, and the map of the checkout. */
 export interface Carried {
+  /** What the root manifest calls the project; absent where it gives no name. */
+  readonly project?: string | undefined;
   readonly suite?: string;
   /** Absent where nothing is recorded, and the page is the map alone. */
   readonly record?: {
@@ -64,16 +66,17 @@ export interface Carried {
 /** The record and the map as one self-contained page. */
 export function viewPage(carried: Carried): string {
   const { record } = carried;
+  const named = carried.project === undefined ? '' : `${text(carried.project)} · `;
   const suite = carried.suite === undefined ? '' : chip('suite', carried.suite);
   return [
     '<!doctype html>',
     '<html lang="en"><head><meta charset="utf-8">',
     '<meta name="viewport" content="width=device-width,initial-scale=1">',
-    '<title>variance view</title>',
+    `<title>${named}variance view</title>`,
     `<style>${PAGE}${STYLE}${PANE_STYLE}${MAP_STYLE}${EVIDENCE_STYLE}${VIEW_NAV_STYLE}${OVERVIEW_STYLE}${TESTS_STYLE}${carried.live === undefined ? '' : LIVE_MAP_STYLE}</style>`,
     `</head><body data-suite="${text(carried.suite ?? '')}"${record === undefined ? '' : ` data-record-path="${text(record.recording)}" data-record-size="${record.size}"`}${record?.attempts === true ? ' data-attempts="kept"' : ''}>`,
     `<header><div class="brand">${MARK}<span>variance</span></div>` +
-      `<h1>${record === undefined && carried.every === undefined ? 'Map' : 'Run report'}</h1><div class="chips">${suite}</div></header>`,
+      `<h1>${named}${record === undefined && carried.every === undefined ? 'Map' : 'Run report'}</h1><div class="chips">${suite}</div></header>`,
     '<nav class="tabs" aria-label="views"></nav>',
     '<main><p class="empty">Opening the page…</p></main>',
     ...(record === undefined ? [] : [packed('recording', record.packed)]),
