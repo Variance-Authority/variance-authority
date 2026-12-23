@@ -26,12 +26,14 @@
 
 // compass: variance-authority.reach
 
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { digestOfSha256 } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { native, nativeRefusal } from '../addon.js';
 import { digestString } from '../digest.js';
+import type { NativeCommitTexts } from '../native-commit-text.js';
 import { namesOnDisk } from '../tree.js';
 import { workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
 import { layeredFiles, repositoryLayers } from './cache-layers.js';
@@ -42,14 +44,15 @@ import { blobsAt } from './recorded-text.js';
 import { writeCoverageBytes } from './record-bytes.js';
 import { repositoryRoot } from './repository-root.js';
 
-/** The directory inside a layer the kept texts are written to. */
+/** The addon's `kept_texts.rs`, which names where a layer keeps its texts and reads one back by its digest. */
 // TODO: nothing prunes `.texts`; a text no recording's row names any more is
 // dead weight, and removing it needs prune to ask every record in the layer.
-export const KEPT_TEXTS = '.texts';
-
-/** Where one digest's text sits inside a layer. */
-function keptName(digest: string): string {
-  return `${KEPT_TEXTS}/${digest.replace(/^[^:]+:/u, '')}`;
+function keptByAddon(): Required<Pick<NativeCommitTexts, 'keptText' | 'keptTextPath'>> {
+  const addon = native();
+  if (addon?.keptText === undefined || addon.keptTextPath === undefined) {
+    throw new Error(`the texts a landing kept are read by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return { keptText: addon.keptText, keptTextPath: addon.keptTextPath };
 }
 
 /** The checkout a landing keeps texts for: its top, the layer they go to, and what git says differs from `HEAD`. */
@@ -202,7 +205,12 @@ export function keptTextsOf(value: unknown): KeptTexts | undefined {
  * it is there already. `false` when it could not be written.
  */
 export async function keepText(top: string, digest: string, text: string): Promise<boolean> {
-  const at = resolve(top, keptName(digest));
+  let at: string;
+  try {
+    at = keptByAddon().keptTextPath(top, digest);
+  } catch {
+    return false;
+  }
   try {
     // The name is the content, so a text already there is this text.
     await access(at);
@@ -230,16 +238,7 @@ export function keptTexts(root: string, cacheRoot?: string): (digest: string) =>
     } catch {
       return undefined;
     }
-    for (const file of layeredFiles(layers, keptName(digest))) {
-      let text: string;
-      try {
-        text = readFileSync(file, 'utf8');
-      } catch {
-        continue;
-      }
-      if (digestString(text) === digest) return text;
-    }
-    return undefined;
+    return keptByAddon().keptText([...layeredFiles(layers, '')], digest) ?? undefined;
   };
 }
 
@@ -259,10 +258,11 @@ export function keptDigests(root: string, cacheRoot?: string): () => readonly st
       return [];
     }
     const digests = new Set<string>();
-    for (const directory of layeredFiles(layers, KEPT_TEXTS)) {
+    const { keptTextPath } = keptByAddon();
+    for (const layer of layeredFiles(layers, '')) {
       let names: string[];
       try {
-        names = readdirSync(directory);
+        names = readdirSync(keptTextPath(layer));
       } catch {
         continue;
       }

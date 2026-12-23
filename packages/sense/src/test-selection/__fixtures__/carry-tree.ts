@@ -13,13 +13,13 @@ import { readPublishedSources, updateSourceIndex } from '../../published.js';
 import { layeredFiles, repositoryLayers } from '../cache-layers.js';
 import { changedLines } from '../diff-lines.js';
 import { narrowByExecution } from '../file-readers.js';
-import { KEPT_TEXTS, keptDigests, keptTexts } from '../kept-texts.js';
+import { keptDigests, keptTexts } from '../kept-texts.js';
 import { textAtRecording } from '../recorded-text.js';
 import { ELSEWHERE_TEST, patchTo, type Walk } from './carry-contract.js';
 
 /** Removes every text the walk's landings kept, as a cleared cache or a record laid before landings kept texts leaves it. */
 export async function forgetKept(walk: Walk): Promise<void> {
-  for (const directory of layeredFiles(repositoryLayers(walk.root, walk.cacheRoot), KEPT_TEXTS)) {
+  for (const directory of layeredFiles(repositoryLayers(walk.root, walk.cacheRoot), '.texts')) {
     await rm(directory, { recursive: true, force: true });
   }
   walk.actions.push({ action: 'forget kept texts' });
