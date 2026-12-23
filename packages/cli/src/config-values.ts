@@ -217,7 +217,20 @@ function issuedCredential(
   if (typeof audience !== 'string' || audience.trim() === '') {
     fail(`${field}.github-actions.audience`, `must name the deployment's audience, not ${quote(audience)}`, options);
   }
-  return githubActionsToken(audience, field, (said) => new ConfigError(options.source, field, said));
+  const token = githubActionsToken(audience, field);
+  return () => {
+    const address = process.env['ACTIONS_ID_TOKEN_REQUEST_URL'];
+    const bearer = process.env['ACTIONS_ID_TOKEN_REQUEST_TOKEN'];
+    if (address === undefined || bearer === undefined) {
+      fail(
+        field,
+        'is a GitHub Actions credential and this job has none to ask for. ' +
+          "Add `id-token: write` to the workflow's `permissions`",
+        options,
+      );
+    }
+    return token({ address, bearer });
+  };
 }
 
 /** The one step {@link secret} and {@link declaredSecret} disagree about when to take. */
