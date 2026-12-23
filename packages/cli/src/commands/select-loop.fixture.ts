@@ -1,0 +1,111 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { digestString } from '@variance-authority/core/format';
+import { sourceCut } from '@variance-authority/sense/coverage';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
+import { landRun } from '@variance-authority/sense/landing';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { kept } from '@variance-authority/sense/suites';
+import { selectSuite } from './select-command.js';
+import { written } from './select-tested.fixture.js';
+
+/** The two files a developer edits: one the record measures, and one it cannot. */
+const CODE = 'src/code.ts';
+const DATA = 'src/rate.json';
+const FEED = 'src/feed.ts';
+
+/** What each file reads as at a value of the model. */
+const TEXT = {
+  code: (value: string) => `export function price(n: number): number {\n  return n + '${value}'.length;\n}\nexport function spare(n: number): number {\n  return n;\n}\n`,
+  data: (value: string) => `{ "rate": "${value}" }\n`,
+} as const;
+const FILE = { code: CODE, data: DATA } as const;
+type Piece = keyof typeof FILE;
+
+/** The test files, by the part each plays, with what each one enters and can fail by. */
+export const TESTS = { coder: 'test/coder.test.ts', spare: 'test/spare.test.ts', feeder: 'test/feeder.test.ts', both: 'test/both.test.ts' } as const;
+export type Test = keyof typeof TESTS;
+export const NAMES = Object.keys(TESTS) as Test[];
+const ENTERS: Readonly<Record<Test, Readonly<Record<string, readonly string[]>>>> = {
+  coder: { [CODE]: ['price'] },
+  spare: { [CODE]: ['spare'] },
+  feeder: { [FEED]: ['fed'] },
+  both: { [CODE]: ['price'], [FEED]: ['fed'] },
+};
+const RESTS: Readonly<Record<Test, readonly Piece[]>> = { coder: ['code'], spare: [], feeder: ['data'], both: ['code', 'data'] };
+
+const FILES = {
+  'package.json': '{"name":"root"}\n',
+  'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit' } } }),
+  [FEED]: "import rate from './rate.json';\nexport function fed(): string {\n  return rate.rate;\n}\n",
+  [CODE]: TEXT.code('first'),
+  [DATA]: TEXT.data('first'),
+  [TESTS.coder]: "import { price } from '../src/code';\nit('reads', () => price(1));\n",
+  [TESTS.spare]: "import { spare } from '../src/code';\nit('reads', () => spare(1));\n",
+  [TESTS.feeder]: "import { fed } from '../src/feed';\nit('reads', () => fed());\n",
+  [TESTS.both]: "import { price } from '../src/code';\nimport { fed } from '../src/feed';\nit('reads', () => [price(1), fed()]);\n",
+};
+
+/** One step of a history: an edit of a piece to a text, an undo of a piece, or a step that takes nothing. */
+export type Step = readonly string[];
+
+const git = (root: string, ...args: string[]): string =>
+  execFileSync('git', ['-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', ...args], { cwd: root, encoding: 'utf8' }).trim();
+
+/** A checkout at `root` whose first run of every test is over. The mainline has one commit that the branch lacks. */
+export async function begun(root: string): Promise<void> {
+  await written(root, FILES);
+  git(root, 'init', '--quiet', '--initial-branch', 'theirs');
+  git(root, 'add', '-A');
+  git(root, 'commit', '--quiet', '-m', 'first');
+  git(root, 'branch', 'mine');
+  await written(root, { [DATA]: TEXT.data('second') });
+  git(root, 'commit', '--quiet', '-am', 'theirs');
+  git(root, 'checkout', '--quiet', 'mine');
+  await landed(root, NAMES, NAMES);
+}
+
+/** Does what a developer does between two runs. */
+export async function did(root: string, [step, piece, text]: Step): Promise<void> {
+  if (step === 'edit') await written(root, { [FILE[piece as Piece]]: TEXT[piece as Piece](text!) });
+  else if (step === 'undo') git(root, 'checkout', '--quiet', '--', FILE[piece as Piece]);
+  else if (step === 'commit') git(root, 'commit', '--quiet', '-am', 'mine');
+  else if (step === 'switch') git(root, 'checkout', '--quiet', git(root, 'branch', '--show-current') === 'mine' ? 'theirs' : 'mine');
+  else if (step === 'pull') git(root, 'merge', '--quiet', '--no-edit', 'theirs');
+  else throw new Error(`no such step: ${step}`);
+}
+
+/** The tests the next run selects. */
+export async function selected(root: string): Promise<readonly Test[]> {
+  const files = kept(await selectSuite({ root, suite: 'unit' }), Object.values(TESTS));
+  return NAMES.filter((test) => files.includes(TESTS[test]));
+}
+
+/**
+ * Lands a run of `ran` as a runner's seam does. A test is recorded whole where it finished and
+ * passed: it fails on a broken text that it rests on, and one outside `finished` was stopped.
+ */
+export async function landed(root: string, ran: readonly Test[], finished: readonly Test[]): Promise<void> {
+  const read = (file: string): string => readFileSync(join(root, file), 'utf8');
+  const passed = (test: Test): boolean => !RESTS[test].some((piece) => read(FILE[piece]) === TEXT[piece]('broken'));
+  await landRun(testCoverageFile(root, { suite: 'unit' }), {
+    version: 3,
+    instrumentation: INSTRUMENTATION_ID,
+    commit: git(root, 'rev-parse', 'HEAD'),
+    tests: ran.map((test) => ({ file: TESTS[test], complete: finished.includes(test) && passed(test), preconditions: [] })),
+    modules: [CODE, FEED].filter((file) => ran.some((test) => file in ENTERS[test])).map((file) => {
+      const text = read(file);
+      return {
+        file,
+        sourceDigest: digestString(text),
+        instrumented: true,
+        blocks: sourceCut(text, file, 'presence')!.rows.map((block) => ({
+          ...block,
+          testFiles: ran.filter((test) => block.kind === 'module' ? file in ENTERS[test] : ENTERS[test][file]?.includes(block.name))
+            .map((test) => TESTS[test]).sort(),
+        })),
+      };
+    }),
+  }, root);
+}
