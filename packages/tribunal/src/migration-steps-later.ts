@@ -309,4 +309,11 @@ export const LATER_MIGRATIONS: readonly (readonly string[])[] = [
     ...sweepExaminations.schema,
     `UPDATE schema_version SET version = 25`,
   ],
+  // 25 → 26: where a build came from.
+  [
+    // JSON, as the push sent it. NULL is *the push did not say*, which every
+    // build before this step did not.
+    `ALTER TABLE builds ADD COLUMN source TEXT`,
+    `UPDATE schema_version SET version = 26`,
+  ],
 ];

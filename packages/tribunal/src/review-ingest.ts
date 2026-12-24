@@ -100,15 +100,16 @@ export async function ingestBuild(
     db
       .prepare(
         `INSERT OR REPLACE INTO builds
-           (project, build, "commit", branch, intent, at, at_ms, identity, identity_digest,
+           (project, build, "commit", branch, source, intent, at, at_ms, identity, identity_digest,
             retention, run_version, says_not_observed, ignores, sensitivities)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .bind(
         project,
         build.build,
         build.commit,
         build.branch ?? null,
+        build.source === undefined ? null : JSON.stringify(build.source),
         report.intent ?? null,
         at,
         atMs,

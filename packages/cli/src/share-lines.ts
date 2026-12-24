@@ -429,6 +429,7 @@ function gitDirOf(config: Pick<Config, 'cacheRoot'>, url: string): string {
 interface GitHubEvent {
   readonly repository?: { readonly default_branch?: unknown };
   readonly pull_request?: {
+    readonly number?: unknown;
     readonly head?: { readonly sha?: unknown; readonly repo?: { readonly full_name?: string } };
     readonly base?: { readonly repo?: { readonly full_name?: string } };
   };
@@ -451,6 +452,12 @@ export async function pullRequestHead(env: Env = process.env): Promise<string | 
   return pullHeadIn((await eventOf(env))?.pull_request);
 }
 
+/** The number of the pull request the event is about, or absent when it is about none. */
+export async function pullRequestNumber(env: Env): Promise<number | undefined> {
+  const number = (await eventOf(env))?.pull_request?.number;
+  return typeof number === 'number' ? number : undefined;
+}
+
 function pullHeadIn(pull: GitHubEvent['pull_request']): string | undefined {
   const head = pull?.head?.sha;
   return typeof head === 'string' ? head : undefined;
@@ -471,6 +478,11 @@ async function eventOf(env: Env): Promise<GitHubEvent | undefined> {
 /** The checkout's HEAD commit, or nothing outside git or before a first commit. */
 export async function headOf(cwd: string): Promise<string | undefined> {
   return (await git(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd))?.trim();
+}
+
+/** The first line of a commit's message, or nothing where this checkout does not hold the commit. */
+export async function commitTitle(commit: string, cwd: string): Promise<string | undefined> {
+  return (await git(['log', '-1', '--format=%s', '--end-of-options', commit], cwd))?.trim() || undefined;
 }
 
 function git(args: readonly string[], cwd: string): Promise<string | undefined> {

@@ -28,6 +28,7 @@ import {
   record,
   string,
 } from './worker-http.js';
+import { asSource } from './worker-source.js';
 
 /**
  * Every request body and query string this deployment accepts, checked before any
@@ -155,12 +156,14 @@ export async function asBuildIngest(request: Request): Promise<BuildIngest> {
 
   const branch = body['branch'];
   const images = body['images'];
+  const source = body['source'];
 
   return {
     build: string(body, 'build', 'the build'),
     commit: string(body, 'commit', 'the build'),
     report: report as unknown as RunReport,
     ...(typeof branch === 'string' && branch !== '' ? { branch } : {}),
+    ...(source === undefined ? {} : { source: asSource(source) }),
     ...(images === undefined || images === null
       ? {}
       : { images: record(images, '`images`') as Readonly<Record<string, SubjectImages>> }),

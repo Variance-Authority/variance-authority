@@ -1,6 +1,7 @@
 import { identityFrom } from '@variance-authority/raster';
 import type { D1Like, D1PreparedLike, D1ResultLike, D1Value } from './bindings.js';
 import { ReviewError, number, optionalText, text, type Row } from './review-rows.js';
+import type { BuildSource } from './review-ingest-types.js';
 import type { ObservationRecord } from '@variance-authority/report';
 import type {
   BuildSummary,
@@ -170,6 +171,7 @@ export function summarize(project: string, row: Row, counts: SummaryCounts): Bui
   };
 
   const branch = optionalText(row, 'branch', 'a build');
+  const source = optionalText(row, 'source', 'a build');
   const intent = optionalText(row, 'intent', 'a build');
 
   return {
@@ -184,6 +186,7 @@ export function summarize(project: string, row: Row, counts: SummaryCounts): Bui
     pending: totalOf(counts.pending, build),
     coverage,
     ...(branch !== undefined ? { branch } : {}),
+    ...(source !== undefined ? { source: JSON.parse(source) as BuildSource } : {}),
     ...(intent !== undefined ? { intent } : {}),
   };
 }

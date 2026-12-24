@@ -210,11 +210,12 @@ export async function dispatch(
         );
       }
 
-      const [{ identityOf }, { push }, { formatPush, pushTicker }, { reportsFor }] = await Promise.all([
+      const [{ identityOf }, { push }, { formatPush, pushTicker }, { reportsFor }, { sourceOf }] = await Promise.all([
         import('./commands/history.js'),
         import('./commands/push.js'),
         import('./commands/push-progress.js'),
         import('./commands/report-read.js'),
+        import('./commands/push-source.js'),
       ]);
 
       // The same resolution `run` uses, and deliberately the same one: a build
@@ -236,6 +237,7 @@ export async function dispatch(
       // Progress on stderr, and cleared before anything is written to stdout.
       // Reading and encoding a suite's images is where a push spends its time,
       // and a command that prints nothing for a minute is one an operator kills.
+      const source = await sourceOf(process.env, identity.commit, process.cwd());
       const ticker = pushTicker(streams.err, process.stderr.isTTY === true);
       let pushed;
       try {
@@ -246,6 +248,7 @@ export async function dispatch(
           build: identity.run,
           commit: identity.commit,
           ...(parsed.branch !== undefined ? { branch: parsed.branch } : {}),
+          ...(source !== undefined ? { source } : {}),
           ...(config.share !== undefined ? { share: config.share } : {}),
           ...(config.baselines !== undefined ? { baselines: config.baselines } : {}),
           onProgress: ticker.on,

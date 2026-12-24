@@ -14,6 +14,7 @@ import { OperatorError } from '../exit.js';
 import { messageOf } from '../config-values.js';
 import type { CliRunReport } from './run-report.js';
 import { alreadyHeld, endpointOf } from './push-have.js';
+import type { BuildSource } from './push-source.js';
 import type { ShareConfig } from '../config-share.js';
 import type { BaselinesConfig } from '../config-baselines.js';
 import { type Reached, baselinesAt, reach, shareAt, versionNote } from '../version.js';
@@ -95,6 +96,7 @@ export interface PushOptions {
   readonly build: string;
   readonly commit: string;
   readonly branch?: string;
+  readonly source?: BuildSource;
   /**
    * The project's share, read only to say whether it is stored at this
    * deployment: a deployment older than API 3 costs a project its share only
@@ -341,6 +343,7 @@ export async function push(options: PushOptions): Promise<PushResult> {
     build: options.build,
     commit: options.commit,
     ...(options.branch !== undefined ? { branch: options.branch } : {}),
+    ...(options.source !== undefined ? { source: options.source } : {}),
     report: options.report,
     ...(Object.keys(images).length > 0 ? { images } : {}),
   });

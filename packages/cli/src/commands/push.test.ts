@@ -27,6 +27,18 @@ describe('putting a finished run in front of a reviewer', () => {
     expect(service.sent()).toMatchObject({ build: 'github-9-1', commit: 'abc123', branch: 'main' });
   });
 
+  it('sends where the build came from, and no empty claim when nothing is known', async () => {
+    const service = surface();
+    const source = { title: 'Round the corners', pull: 95 };
+
+    await push(options({ deps: { fetch: service.fetch, read: disk({}) }, source }));
+    expect(service.sent()).toMatchObject({ source });
+
+    const silent = surface();
+    await push(options({ deps: { fetch: silent.fetch, read: disk({}) } }));
+    expect(silent.sent()).not.toHaveProperty('source');
+  });
+
   it('joins the endpoint to the route without doubling the slash', async () => {
     const service = surface();
 

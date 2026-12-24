@@ -110,7 +110,7 @@ export const REVIEW_STYLES = `
 .va-page { flex: 1; margin: 0 auto; max-width: 72rem; min-width: 0; padding: 1.5rem 1.75rem 4rem; }
 
 .va-topbar { align-items: center; background: var(--va-surface); border-bottom: 1px solid var(--va-line); display: flex; flex: none; flex-wrap: wrap; gap: 0.5rem 0.75rem; padding: 0.7rem 1rem; }
-.va-topbar-title { display: flex; flex-direction: column; line-height: 1.2; }
+.va-topbar-title { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; overflow-wrap: anywhere; }
 .va-topbar-title strong { font-size: 0.95rem; }
 .va-topbar-sub { color: var(--va-ink-3); font-size: 0.78rem; }
 .va-topbar-meta { align-items: center; color: var(--va-ink-3); display: flex; flex-wrap: wrap; font-size: 0.8rem; gap: 0.5rem; justify-content: flex-start; margin-left: auto; overflow-wrap: anywhere; }
@@ -153,8 +153,8 @@ export const REVIEW_STYLES = `
 .va-build { background: var(--va-surface); border: 1px solid var(--va-line); border-radius: 12px; padding: 0.9rem 1.1rem; }
 .va-build-head { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.45rem; }
 .va-build-open { align-items: baseline; background: none; border: 0; border-radius: 0; color: var(--va-ink); display: flex; gap: 0.5rem; padding: 0; text-decoration: none; }
-.va-build-id { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; }
-.va-build-go { color: var(--va-accent); font-size: 0.82rem; font-weight: 600; }
+.va-build-id { font-size: 1.05rem; font-weight: 650; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.va-build-go { color: var(--va-accent); flex: none; font-size: 0.82rem; font-weight: 600; }
 .va-commit { background: var(--va-sunken); border-radius: 5px; color: var(--va-ink-2); padding: 0.1rem 0.35rem; }
 .va-branch { color: var(--va-ink-2); font-size: 0.82rem; }
 .va-when { color: var(--va-ink-3); font-size: 0.78rem; margin-left: auto; }

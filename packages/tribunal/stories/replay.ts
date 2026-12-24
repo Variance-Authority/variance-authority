@@ -21,6 +21,7 @@ import { createReviewClient, type ReviewClient } from '../src/ui/client.js';
 import type { CatalogPage } from '../src/catalog.js';
 import type { CatalogVersions } from '../src/catalog-versions.js';
 import type { ConcernPage } from '../src/concern-types.js';
+import type { BuildSource } from '../src/review-ingest-types.js';
 import type { BuildDetail, BuildSummary, SubjectView } from '../src/review-types.js';
 import recording from './recorded/answers.json' with { type: 'json' };
 
@@ -167,6 +168,14 @@ export const CHANGED = 'ci-102';
 
 export const buildOf = (build: string): BuildDetail => recorded<BuildDetail>(`/review/builds/${build}`);
 export const summaries = (): readonly BuildSummary[] => recorded<{ builds: BuildSummary[] }>('/review/builds').builds;
+
+/** Where a build came from, in full. The recording was pushed from a directory with no CI around it, so it says none of this. */
+export const SOURCE: BuildSource = {
+  title: 'Round the corners of the button, and give the card it sits on the same radius at every width',
+  repository: 'https://github.invalid/snkr/shop',
+  pull: 95,
+  run: 'https://github.invalid/snkr/shop/actions/runs/9',
+};
 
 /** One subject of a recorded build, by its id. */
 export function subjectOf(build: string, subject: string): SubjectView {

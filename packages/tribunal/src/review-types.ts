@@ -13,7 +13,7 @@ import type {
 } from '@variance-authority/report';
 import type { TribunalBindings } from './bindings.js';
 import type { TribunalChangelog, TribunalChangelogQuery } from './changelog.js';
-import type { BuildIngest } from './review-ingest-types.js';
+import type { BuildIngest, BuildSource } from './review-ingest-types.js';
 import type { SweepReport } from './review-sweep.js';
 import type { SameImage } from './same-image.js';
 
@@ -71,6 +71,7 @@ export interface BuildSummary {
   readonly build: string;
   readonly commit: string;
   readonly branch?: string;
+  readonly source?: BuildSource;
   readonly intent?: string;
   readonly at: string;
   readonly identity: RenderIdentity;
