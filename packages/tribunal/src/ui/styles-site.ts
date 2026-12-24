@@ -21,4 +21,10 @@ export const SITE_STYLES = `
   .va-site > .va-mode { font-family: inherit; letter-spacing: 0; padding: 0.25rem 0; text-transform: none; }
   .va-site-why { display: none; }
 }
+
+@media (max-width: 24rem) {
+  .va-site { gap: 0.5rem; }
+  .va-site nav { gap: 0.45rem; }
+  .va-site nav a { font-size: 0.8rem; }
+}
 `;

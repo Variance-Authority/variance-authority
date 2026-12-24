@@ -186,7 +186,7 @@ describe('ReviewApp', () => {
     expect(host.querySelector('h1')?.textContent).toBe('storefront');
   });
 
-  it('tells the reader of a link it does not know which pages it has', async () => {
+  it('gives the reader of a link it does not know the way to every page', async () => {
     window.history.replaceState(null, '', '/nowhere/at/all');
     try {
       await mount(clientThat(() => Promise.reject(new Error('no page asks for builds here'))));
@@ -194,7 +194,14 @@ describe('ReviewApp', () => {
       window.history.replaceState(null, '', '/');
     }
 
-    expect(host.textContent).toContain('the catalog, the map, the notes and the changelog');
+    expect(host.textContent).toContain('No page at this address');
+    expect([...host.querySelectorAll('.va-site nav a')].map((each) => each.textContent)).toEqual([
+      'Builds',
+      'Catalog',
+      'Map',
+      'Notes',
+      'Changelog',
+    ]);
   });
 
   it('says the list is empty only when the service said so', async () => {

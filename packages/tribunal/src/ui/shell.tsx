@@ -112,13 +112,13 @@ export function Topbar({
   readonly children?: ReactNode;
 }): ReactElement {
   return (
-    <header className="va-topbar">
+    <div className="va-topbar">
       <span className="va-topbar-title">
         <strong>{title}</strong>
         {subtitle === undefined ? null : <span className="va-topbar-sub">{subtitle}</span>}
       </span>
       {children}
-    </header>
+    </div>
   );
 }
 
@@ -205,9 +205,7 @@ export function Nowhere({ go }: { readonly go: (route: Route) => void }): ReactE
       <div className="va-body va-scroll">
         <div className="va-page">
           <p className="va-note">
-            This service answers the build list, a build, a change, a subject, a run, the
-            catalog, the map, the notes and the changelog. Whatever this link pointed at, it is not one of them — a link from a later
-            version of the surface, or one that has been edited.
+            The link may come from a later version of the surface, or have been edited.
           </p>
           <p>
             <Go to={{ page: 'builds' }} go={go} className="va-mode">

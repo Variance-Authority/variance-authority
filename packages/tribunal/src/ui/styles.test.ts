@@ -87,6 +87,14 @@ describe('REVIEW_STYLES', () => {
     expect(RULES.find((rule) => rule.selector === '.va-topbar')?.body).toContain('flex-wrap: wrap');
   });
 
+  it('holds the bar over every page to one line of one height', () => {
+    const bodyOf = (selector: string) => RULES.find((rule) => rule.selector === selector)?.body;
+
+    expect(bodyOf('.va-site')).toContain('height: 3rem');
+    expect(bodyOf('.va-site nav')).toContain('overflow-x: auto');
+    expect(bodyOf('.va-site nav')).not.toContain('flex-wrap');
+  });
+
   it('reads out on its own line rather than beside the buttons', () => {
     // The bar carries controls and a readout in the same mono face at the same
     // size. Left to wrap as one row, `this build` lands next to `4×` and reads as

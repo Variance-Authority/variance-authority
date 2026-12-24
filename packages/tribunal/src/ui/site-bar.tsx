@@ -1,4 +1,4 @@
-// compass: variance-authority/review
+// compass: variance-authority.review
 /**
  * The bar over every page: whose surface this is, every part of it, and the way in.
  *
@@ -14,14 +14,28 @@ import { Go } from './shell.js';
 
 type Page = Route['page'];
 
-/** The parts, in the order they are offered, and the pages that are filed under each. */
-const PARTS: readonly { readonly to: Route; readonly say: string; readonly under: readonly Page[] }[] = [
-  { to: { page: 'builds' }, say: 'Builds', under: ['build', 'change', 'subject', 'run'] },
-  { to: { page: 'catalog' }, say: 'Catalog', under: ['compare'] },
-  { to: { page: 'map' }, say: 'Map', under: [] },
-  { to: { page: 'notes' }, say: 'Notes', under: [] },
-  { to: { page: 'changelog' }, say: 'Changelog', under: [] },
-];
+/** The parts, in the order they are offered. */
+const PARTS = [
+  ['builds', 'Builds'],
+  ['catalog', 'Catalog'],
+  ['map', 'Map'],
+  ['notes', 'Notes'],
+  ['changelog', 'Changelog'],
+] as const satisfies readonly (readonly [Page, string])[];
+
+/** The part every page is filed under: a page left out does not compile. */
+const PART_OF: Readonly<Record<Page, (typeof PARTS)[number][0]>> = {
+  builds: 'builds',
+  build: 'builds',
+  change: 'builds',
+  subject: 'builds',
+  run: 'builds',
+  catalog: 'catalog',
+  compare: 'catalog',
+  map: 'map',
+  notes: 'notes',
+  changelog: 'changelog',
+};
 
 export function SiteBar({
   here,
@@ -32,16 +46,17 @@ export function SiteBar({
   readonly go: (route: Route) => void;
 }): ReactElement {
   const signIn = useContext(SignIn);
+  const part = here === undefined ? undefined : PART_OF[here];
   return (
     <header className="va-site">
       <Mark />
       <nav aria-label="Pages">
-        {PARTS.map(({ to, say, under }) => (
+        {PARTS.map(([page, say]) => (
           <Go
-            key={say}
-            to={to}
+            key={page}
+            to={{ page }}
             go={go}
-            current={here === to.page ? 'page' : here !== undefined && under.includes(here) ? 'true' : undefined}
+            current={here === page ? 'page' : part === page ? 'true' : undefined}
           >
             {say}
           </Go>
