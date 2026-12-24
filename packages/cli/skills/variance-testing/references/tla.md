@@ -142,6 +142,7 @@ missing, or that the bound is too small to reach the case.
 `draft.replay.test.mjs` runs each case against the real editor:
 
 ```js
+/// <depends path="./draft.cases.json" />
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -236,7 +237,9 @@ You need no temporal operators for this work.
   `cases.cfg`.
 
 Then break the code by hand in the decision you modelled and run the test. It
-must fail, and the failing case must be about that decision. Restore the code.
+must fail, and the failing case must be about that decision. Restore the code,
+and run the recorded command again if that is what you ran:
+[a broken run changes the record](../SKILL.md#see-which-regions-a-test-would-not-notice-broken).
 If it stays green, check first that the tests ran: a break can loop forever or
 crash the runner, and a script then reads the result of the run before. After
 that, the test observes the wrong thing or the cases never reach the decision.
@@ -270,9 +273,8 @@ echo "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7  tla2tool
 ```
 
 The files under that release are replaced from time to time. If the sum differs,
-do not use the file: ask the user which version to pin. A JetBrains IDE has a
-Java of its own in its `jbr` directory. The JSON module used above is inside the
-jar.
+do not use the file: ask the user which version to pin. The JSON module used
+above is inside the jar.
 
 **Without Java**, keep the method and lose the checker. Write the world, the
 events and the laws as plain functions in the test file, generate every order up

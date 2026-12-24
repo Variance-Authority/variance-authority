@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { casesFrom } from './tla-plan-explorer.mjs';
 
@@ -20,5 +21,16 @@ describe('the cases a model exports', () => {
     ['a question TLA+ wrote as a sequence', { ...one, question: [] }],
   ])('are refused with %s', (_, row) => {
     expect(() => casesFrom(printed(row), 'plan', 1)).toThrow('plan: a case is [question |-> [...], answers |-> [...]] and nothing else');
+  });
+});
+
+describe('the checker the shipped skill installs', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+
+  it('is the one the plans here are checked with', () => {
+    const { url, sha256 } = JSON.parse(read('./tla-toolchain.json')) as { url: string; sha256: string };
+    const page = read('../packages/cli/skills/variance-testing/references/tla.md');
+    expect(page).toContain(`${url}\n`);
+    expect(page).toContain(`"${sha256}  tla2tools.jar"`);
   });
 });

@@ -207,7 +207,7 @@ Each test fails when its own transition is broken, and only then. Draw none
 where there is no state to track: a pure function, a flag read in one place, or
 a state the types already make impossible.
 
-## Check a transition with an executable plan
+## Try every order of the events
 
 When a rule must stay true through events that can happen in several orders, a
 chart does not try the orders for you. A small TLA+ model does, and it writes
