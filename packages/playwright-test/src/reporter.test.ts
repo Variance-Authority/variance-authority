@@ -12,7 +12,7 @@ import { readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { readTestCoverage } from '@variance-authority/sense/coverage';
 import type { FullConfig, Suite } from '@playwright/test/reporter';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { SkippedFiles, fileSelection, selectFiles } from './file-selection.js';
+import { SetupFiles, SkippedFiles, fileSelection, selectFiles } from './file-selection.js';
 import ExecutionReporter from './reporter.js';
 import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 
@@ -189,6 +189,26 @@ describe('the verdict on a run that found no tests', () => {
     await inRoot(async (root) => {
       await selecting(root, ['tests/b.spec.ts'], ['tests/a.spec.ts', 'tests/b.spec.ts']);
       expect(await verdict(root)).toBeUndefined();
+    });
+  });
+
+  it('counts apart the setup files Playwright runs whatever was selected, as one older than 1.62 does', async () => {
+    await inRoot(async (root) => {
+      const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+      // Another project's ignore sees the setup file too, where they share a folder.
+      await selecting(root, ['tests/a.spec.ts', 'tests/login.ts'], ['tests/a.spec.ts', 'tests/login.ts']);
+      expect(new SetupFiles().test(resolve(root, 'tests/login.ts'))).toBe(false);
+      const login = { location: { file: resolve(root, 'tests/login.ts'), line: 1 }, annotations: [] };
+
+      const reporter = new ExecutionReporter({ root, cacheRoot: await instrumented(root), coverageFile: resolve(root, 'coverage.bin') });
+      reporter.onBegin(config, { allTests: () => [login], suites: [] } as unknown as Suite);
+      await reporter.onEnd();
+
+      expect(stderr.mock.calls.map(([line]) => String(line))).toEqual([
+        'variance-authority: selected none of 1, so none of them runs: the change reached none of them\n',
+        '  not selected, but left for Playwright to run as setup or teardown: tests/login.ts\n',
+      ]);
+      expect([...fileSelection()!.dropped]).toEqual(['tests/a.spec.ts']);
     });
   });
 

@@ -32,8 +32,8 @@ import type { InstrumentMode } from '@variance-authority/sense/instrument';
 import { changeHops, handedReadingFile, landingTimes, orderingTimes } from '@variance-authority/sense/selection-run';
 import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
-import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
-import { fileSelection, keptFiles, otherPasses } from './file-selection.js';
+import { runOrder, type SuiteTimes } from '@variance-authority/sense/suites';
+import { fileSelection, idleProjects, keptFiles, otherPasses, selectionLines } from './file-selection.js';
 import { attemptedFiles, reportedTests, takes } from './playwright-answers.js';
 import { settled } from './reached.js';
 import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
@@ -152,7 +152,10 @@ export default class implements Reporter {
    * this reporter without it gets Playwright's split.
    */
   async preprocess(params: Preprocess): Promise<void> {
-    this.#tellSelected(params.suite);
+    const selected = fileSelection();
+    // Not read under `--list`, which runs no global setup.
+    const idle = selected?.selection && idleProjects(selected.root, selected.selection, params.suite);
+    this.#tellSelected(params.suite, idle);
     const asked = {
       root: this.#root,
       from: this.#start,
@@ -163,9 +166,8 @@ export default class implements Reporter {
     const say = (line: string) => void process.stderr.write(`${line}\n`);
     let read: Promise<SuiteTimes> | undefined;
     const placing = () => (read ??= landingTimes(this.#snapshot, asked)());
-    const selected = fileSelection();
     const beside = () => selected === undefined ? [] : otherPasses(selected, params.config.projects);
-    const running = await placeWholeFiles(params, this.#root, placing, say, beside);
+    const running = await placeWholeFiles(params, this.#root, placing, say, beside, idle);
     // Playwright shuffles after this, whatever the order here, and puts the seed in `config` later still.
     if (runMode(process.argv, process.env) !== undefined || flagged(process.argv, '--shuffle')) return;
     if (![...running.values()].some((files) => files.length > 1)) return;
@@ -271,12 +273,17 @@ export default class implements Reporter {
    * placed, `onBegin` is where a Playwright older than 1.62 first does, and a
    * run the selection emptied reaches neither with a test, so `onEnd` says it.
    */
-  #tellSelected(suite: Suite | undefined): void {
+  #tellSelected(suite: Suite | undefined, idle: ReadonlySet<Suite> = new Set()): void {
     const asked = fileSelection();
     if (asked?.selection === undefined || asked.told) return;
-    const found = new Set((suite?.allTests() ?? []).map((test) => fileOwner(asked.root, test.location.file)));
+    const left = new Set([...idle].flatMap((project) => project.allTests()));
+    const name = (test: TestCase) => fileOwner(asked.root, test.location.file);
+    const found = new Set((suite?.allTests() ?? []).filter((test) => !left.has(test)).map(name));
+    // A project sharing a setup file's folder noted it as dropped before Playwright matched it to the project that runs it.
+    for (const test of left) asked.dropped.add(name(test));
+    for (const file of found) asked.dropped.delete(file);
     if (found.size === 0 && suite !== undefined) return;
-    for (const line of selectedLines(asked.selection, [...found, ...asked.dropped])) process.stderr.write(`${line}\n`);
+    for (const line of selectionLines(asked.selection, asked.dropped, [...found])) process.stderr.write(`${line}\n`);
     asked.told = true;
   }
 

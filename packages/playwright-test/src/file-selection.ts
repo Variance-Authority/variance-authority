@@ -20,11 +20,12 @@
 
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { FullProject } from '@playwright/test/reporter';
-import { kept, placed, type SuiteSelection } from '@variance-authority/sense/suites';
+import type { FullProject, Suite } from '@playwright/test/reporter';
+import { codeUnitOrder } from '@variance-authority/core/segment';
+import { kept, placed, selectedLines, type SuiteSelection } from '@variance-authority/sense/suites';
 import { playwrightMatchers } from './playwright-answers.js';
-import { fileOwner } from './test-coordinate.js';
-import { ranInEveryShard } from './whole-file-shard.js';
+import { fileOf, fileOwner } from './test-coordinate.js';
+import { namedByOthers } from './whole-file-shard.js';
 
 /** The `globalSetup` that reads the selection, by the path Playwright loads it from. */
 export const SELECTION_SETUP = fileURLToPath(new URL('./selection-setup.js', import.meta.url));
@@ -37,7 +38,7 @@ export interface FileSelection {
   readonly read: (sharded: boolean) => Promise<SuiteSelection>;
   /** Set when the global setup has read it. */
   selection?: SuiteSelection;
-  /** The files `testIgnore` dropped, as the selection names them. */
+  /** The files the selection kept from running, as it names them: what `testIgnore` dropped and what the reporter excluded. */
   readonly dropped: Set<string>;
   /** The files `testIgnore` let through, by absolute path: specs and the helpers beside them alike. */
   readonly passed: Set<string>;
@@ -76,9 +77,56 @@ export class SkippedFiles extends RegExp {
       asked.passed.add(file);
       return false;
     }
+    return this.skips(asked, name);
+  }
+
+  protected skips(asked: FileSelection, name: string): boolean {
     asked.dropped.add(name);
     return true;
   }
+}
+
+/**
+ * The same pattern for a setup or teardown project: it notes the files the
+ * selection kept and drops none, because a kept test may depend on the others.
+ * The reporter excludes the project when none does (`idleProjects`).
+ */
+export class SetupFiles extends SkippedFiles {
+  protected override skips(): boolean {
+    return false;
+  }
+}
+
+/**
+ * The projects of `suite` the selection leaves nothing to run for. A project with a kept file runs, with all it needs; so does
+ * a setup project no other project names here, when one it needs has a kept file.
+ */
+export function idleProjects(root: string, selection: SuiteSelection, suite: Suite): ReadonlySet<Suite> {
+  const named = new Map(suite.suites.map((project) => [project.title, project]));
+  const dependencies = namedByOthers(suite.suites.flatMap((project) => project.project() ?? []));
+  const filesOf = (project: Suite) => project.suites.filter(({ type }) => type === 'file').map((file) => fileOf(root, file));
+  const idle = new Set(suite.suites);
+  for (const project of suite.suites) {
+    if (dependencies.has(project.title)) continue;
+    // A set's walk reaches what is added to it on the way.
+    const needed = new Set([project]);
+    for (const one of needed) {
+      for (const name of namedByOthers([one.project() ?? {}])) if (named.has(name)) needed.add(named.get(name)!);
+    }
+    if (kept(selection, [...needed].flatMap(filesOf)).length > 0) for (const one of needed) idle.delete(one);
+  }
+  return idle;
+}
+
+/** What the run says of its selection when it runs `running`: setup files run for others are named apart, not counted. */
+export function selectionLines(selection: SuiteSelection, dropped: ReadonlySet<string>, running: readonly string[]): readonly string[] {
+  const runs = new Set(kept(selection, running));
+  const setup = running.filter((file) => !runs.has(file));
+  const counted = [...running, ...dropped].filter((file) => !setup.includes(file));
+  return [
+    ...selectedLines(selection, counted),
+    ...(setup.length === 0 ? [] : [`  not selected, but left for Playwright to run as setup or teardown: ${[...setup].sort(codeUnitOrder).join(', ')}`]),
+  ];
 }
 
 /**
@@ -97,7 +145,7 @@ export function keptFiles(asked: FileSelection, testMatches: readonly unknown[])
  */
 export function otherPasses(asked: FileSelection, projects: readonly FullProject[]): readonly string[] {
   if (asked.selection?.placing === undefined) return [];
-  const every = ranInEveryShard(projects);
+  const every = namedByOthers(projects);
   const collects = projects.filter(({ name }) => !every.has(name)).map(collectedBy);
   return placed(asked.selection, [...asked.dropped]).filter((name) => collects.some((takes) => takes(resolve(asked.root, name))));
 }
