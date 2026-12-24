@@ -280,6 +280,15 @@ export interface ExecutionNarrowingOptions {
    */
   readonly keptDigests?: () => readonly string[];
   /**
+   * The files the asked tests ran over another text of than the change starts
+   * from, by that text's digest, or `null` where the digest cannot place it.
+   * One with no row is charged whole: hunks from the commit do not say what
+   * moved for those tests. One the change names with no hunks is back at the
+   * commit's text, and is read by region from the text its rows were cut from
+   * where that is the text named here. Without it, the change is read as given.
+   */
+  readonly ranOver?: ReadonlyMap<string, string | null>;
+  /**
    * The checkout every name is relative to, so a package's manifest can say
    * that loading a module does something (`sideEffects`). Without it, no
    * manifest is asked, and loading a module is assumed only to declare what it

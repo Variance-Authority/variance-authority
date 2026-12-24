@@ -303,6 +303,12 @@ export function recordedOverKept(
   return [...files].sort(codeUnitOrder);
 }
 
+/** Whether every one of `rows`, a file's rows by name, was cut from the text `digest` names. */
+export function cutFromText(coverage: TestCoverageView, rows: ReadonlyMap<string, readonly number[]>, digest: string): boolean {
+  const id = findString(coverage, digest);
+  return id !== undefined && [...rows.values()].every((modules) => modules.every((module) => coverage.moduleSource.at(module) === id));
+}
+
 /** Whether some test entered or loaded a region of `module`. */
 function isEntered(coverage: TestCoverageView, module: number): boolean {
   for (let block = coverage.moduleBlocks.at(module); block < coverage.moduleBlocks.at(module + 1); block += 1) {

@@ -68,13 +68,15 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
   // An install, texts or a machine that are not one are left out, where they
   // stand and on a landing: an install not known compares from the record's
   // commit, which runs more and skips nothing, and texts not known say so. The
-  // `texts` a build before `dirtyTexts` wrote named the measured files alone, so
-  // it cannot say no other was edited, and is not known either.
+  // `texts` a build before `dirtyTexts` wrote named the measured files alone:
+  // the edits it names are read, and one that names none is not known, since it
+  // cannot say no other file was edited.
   const storySnapshot = typeof parsed.storySnapshot === 'string' ? parsed.storySnapshot : undefined;
   const known = (of: Fields): Fields => {
-    const { installed, texts: _, dirtyTexts, machine, storyRun, ...rest } = of;
+    const { installed, texts: earlier, dirtyTexts, machine, storyRun, ...rest } = of;
     const install = keptTextsOf(installed);
-    const ranOver = keptTextsOf(dirtyTexts);
+    const measured = keptTextsOf(earlier);
+    const ranOver = keptTextsOf(dirtyTexts) ?? (measured !== undefined && Object.keys(measured).length > 0 ? measured : undefined);
     const ranOn = machineOf(machine);
     return {
       ...rest,

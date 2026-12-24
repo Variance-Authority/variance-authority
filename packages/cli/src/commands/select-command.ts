@@ -289,12 +289,15 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   }
   const { declared } = await namedSuite(here, request.suite);
   const suite = declared?.name;
-  // Of the new files that are gone, the ones the record holds or the suite rests on.
-  const held = async (gone: readonly string[]): Promise<ReadonlySet<string>> => {
-    const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit, gone);
-    const own = await recordAgainst(here, changeOfFiles(gone), { relations, at, checkout: request.root, undone: false });
+  let checked: ReturnType<typeof indexUpToCheckout> | undefined;
+  const indexRefusal = () => (checked ??= indexUpToCheckout(here, undefined, !request.noGit));
+  // Of the files whose edit is gone, the ones the record holds or the suite rests on. An older commit's graph cannot show nothing reaches one.
+  const held = async (back: readonly string[]): Promise<ReadonlySet<string>> => {
+    if (request.relations === undefined && (await indexRefusal()) !== undefined) return new Set(back);
+    const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit, back);
+    const own = await recordAgainst(here, changeOfFiles(back), { relations, at, checkout: request.root, undone: false });
     const unread = new Set(own?.narrowing.unread);
-    return new Set([...gone.filter((file) => !unread.has(file)), ...(await restingOf(here, suite, gone, declared?.ignore)).whole?.rests ?? []]);
+    return new Set([...back.filter((file) => !unread.has(file)), ...(await restingOf(here, suite, back, declared?.ignore)).whole?.rests ?? []]);
   };
   // One tree for every group's diff, so no file moves between two of them; none written is no diff.
   // Its store lives until every diff is read, and no longer: nothing after them reads the tree.
@@ -351,7 +354,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const manifests = [...installs.values()].flatMap((installed) => compared(installed)?.manifests ?? []);
   // Read the index for a Markdown question or a stand still open to narrowing.
   const readIndex = changes.markdown !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
-  const stale = request.relations === undefined && readIndex ? await indexUpToCheckout(here, undefined, !request.noGit) : undefined;
+  const stale = request.relations === undefined && readIndex ? await indexRefusal() : undefined;
   const hits = unreadHits(groups, installs, stale);
   const unread = suiteHit(groups, hits);
   const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit, groups.flatMap((group) => group.changed));
@@ -411,19 +414,21 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // The tree's diff is `-U0`, so it is also the line map from the journal's commit that a stand's change is read in.
   // What the install moved is charged whole and leaves the hunks (`withWholeFiles`), so no export reading narrows it.
   const standDiff = (group: Group, installed: readonly string[]) =>
-    withWholeFiles(standChange(diff, group.diff!, group.stand!.changed), installed);
+    withWholeFiles(standChange(diff, group.diff!, group.undone ?? group.stand!.changed), installed);
   const ask = async (question: StandQuestion) => {
     const group = groups.find((one) => one.stand === question.at)!;
     const hit = hits.get(group);
     if (hit !== undefined && group.stand !== undefined) return everyTest(group.stand.tests, hit);
     const files = beyondFiles(group);
+    // A file the install moved is charged whole, whatever text of it was read.
+    const ranOver = group.ranOver && new Map([...group.ranOver].filter(([file]) => !files.includes(file)));
     const answer = question.read === 'stand'
-      ? await recordAgainst(here, standDiff(group, files), group.stand?.texts === undefined ? options : { ...options, undone: false })
+      ? await recordAgainst(here, standDiff(group, files), group.stand?.texts === undefined ? options : { ...options, undone: false, ranOver })
       : await recordAgainst(
           here,
           withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]),
           // The rows find an edit the runs record does not name: one put back while the suite ran, or one an older record leaves out.
-          handed ? { ...options, undone: false } : options,
+          handed ? { ...options, undone: false } : { ...options, ranOver },
         );
     return hit === undefined || answer === undefined ? answer : everyTest([], hit, answer);
   };

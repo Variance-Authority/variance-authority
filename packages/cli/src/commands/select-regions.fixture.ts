@@ -5,10 +5,23 @@ import { recordOfRun } from './select-evidence.fixture.js';
 
 /** The runs record as it was written before a landing named the texts it ran over. */
 export function forgetTexts(file: string): void {
+  rewriteTexts(file, () => ({}));
+}
+
+/** The runs record as an earlier build wrote it, with the texts under `texts`. */
+export function renameTexts(file: string): void {
+  rewriteTexts(file, (texts) => ({ texts }));
+}
+
+function rewriteTexts(file: string, as: (texts: unknown) => object): void {
   const runs = join(dirname(file), 'coverage.runs.json');
   const held = readFileSync(runs, 'utf8');
   if (!held.includes('"dirtyTexts"')) throw new Error(`${runs} names no text a run ran over`);
-  writeFileSync(runs, JSON.stringify(JSON.parse(held, (key, value: unknown) => (key === 'dirtyTexts' ? undefined : value))));
+  writeFileSync(runs, JSON.stringify(JSON.parse(held, (_, value: unknown) => {
+    if (typeof value !== 'object' || value === null || !('dirtyTexts' in value)) return value;
+    const { dirtyTexts, ...rest } = value;
+    return { ...rest, ...as(dirtyTexts) };
+  })));
 }
 
 export const TESTS = {

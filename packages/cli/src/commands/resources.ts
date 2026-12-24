@@ -194,6 +194,8 @@ export async function recordAgainst(
      * rather than read as an edit undone since.
      */
     readonly undone?: false;
+    /** The files the asked tests ran over another text of, by digest (`ExecutionNarrowingOptions.ranOver`). */
+    readonly ranOver?: ReadonlyMap<string, string | null> | undefined;
   },
 ): Promise<{ readonly narrowing: ExecutionNarrowing; readonly distances?: readonly TestDistance[] } | undefined> {
   const { relations, at, checkout = root, unmeasured, ignore, precision } = options;
@@ -208,6 +210,7 @@ export async function recordAgainst(
     sourceAt,
     keptText: keptTexts(checkout),
     ...(options.undone === false ? {} : { keptDigests: keptDigests(checkout) }),
+    ...(options.ranOver === undefined ? {} : { ranOver: options.ranOver }),
     root,
     ...(relations === undefined ? {} : { relations }),
     ...(unmeasured === undefined ? {} : { unmeasured }),

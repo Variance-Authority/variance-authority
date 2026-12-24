@@ -4,9 +4,18 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { landRun } from '@variance-authority/sense/landing';
 import { repositoryLayers } from '@variance-authority/sense/record-location';
-import { selectSuite } from './select-command.js';
-import { forgetTexts, run, shared, TESTS } from './select-regions.fixture.js';
+import { selectOutput, selectSuite } from './select-command.js';
+import { forgetTexts, renameTexts, run, shared, TESTS } from './select-regions.fixture.js';
 import { checkout } from './select-standing.fixture.js';
+
+// Cut so a test can refuse the update as a full disk would.
+const update = vi.hoisted(() => ({ fails: false }));
+vi.mock('@variance-authority/sense/published', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@variance-authority/sense/published')>();
+  const updateSourceIndex: typeof original.updateSourceIndex = (...args) =>
+    update.fails ? Promise.reject(new Error('ENOSPC: no space left on device, write')) : original.updateSourceIndex(...args);
+  return { ...original, updateSourceIndex };
+});
 
 const cwd = process.cwd();
 
@@ -16,6 +25,7 @@ beforeEach(() => {
 
 afterEach(() => {
   process.chdir(cwd);
+  update.fails = false;
   vi.unstubAllEnvs();
 });
 
@@ -63,7 +73,7 @@ describe('an edit undone while the record still stands at the commit it ran at',
     const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
     repo.git('checkout', '--', 'src/rate.json');
 
-    expect((await repo.select()).err).toContain('1 test file last ran while the tree held a text it no longer holds, so it is charged what changed from that text: src/rate.json');
+    expect((await repo.select()).err).toContain('1 test file last ran while the tree held a text it no longer holds, so it is charged what changed from that text: src/rate.json; no text is kept of src/rate.json, so it is read as changed whole');
   });
 
   it('runs a test whose function is back at the commit while another in its file is edited', async () => {
@@ -106,7 +116,7 @@ describe('an edit undone while the record still stands at the commit it ran at',
     const said = await repo.select();
 
     expect(said.out).toBe('test/near.test.ts\n');
-    expect(said.err).toContain('1 test file last ran while the tree held a text it no longer holds, so it is charged what changed from that text: src/shared.ts');
+    expect(said.err).toContain('1 test file last ran while the tree held a text it no longer holds, so it is charged what changed from that text: src/shared.ts.\n');
   });
 
   it('says nothing about texts when every test ran before the edit', async () => {
@@ -139,11 +149,67 @@ describe('an edit undone while the record still stands at the commit it ran at',
     expect(after.err).not.toContain('src/extra.ts');
   });
 
-  it('names a data file no test imports, when a test ran over an edit of it', async () => {
+  it('names no undone edit to a file nothing the record holds reaches', async () => {
     const { repo } = await ranOver('data/fs.json', '{ "a": 2 }\n');
     repo.git('checkout', '--', 'data/fs.json');
 
-    expect((await repo.select()).err).toMatch(/nothing about 1 changed file/u);
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
+    expect(said.err).not.toContain('data/fs.json');
+    expect(said.err).not.toMatch(/nothing about/u);
+  });
+
+  it('still names that edit when the source index could not be brought up to the checkout', async () => {
+    const { repo } = await ranOver('data/fs.json', '{ "a": 2 }\n');
+    repo.git('checkout', '--', 'data/fs.json');
+    await repo.select();
+    update.fails = true;
+
+    expect((await selectOutput({ cwd: repo.root, format: 'plain' })).err).toContain('charged what changed from that text: data/fs.json');
+  });
+
+  it('skips a test that ran over an undone edit it never entered', async () => {
+    const { repo, P } = await ranOver();
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 2', 'n * 2'));
+    await landRun(repo.file, run(repo.root, P, ['far', 'near'], {}, true), repo.root);
+    repo.git('checkout', '--', 'src/shared.ts');
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.err).not.toContain('did not keep');
+  });
+
+  it('skips that test when a second edit it did enter nothing of is still in the tree', async () => {
+    const { repo, P } = await ranOver(undefined, '', { 'src/other.ts': shared('n + 1', 'n * 2') });
+    writeFileSync(join(repo.root, 'src/other.ts'), shared('n + 2', 'n * 2'));
+    writeFileSync(join(repo.root, 'src/rate.json'), '{ "rate": 2 }\n');
+    await landRun(repo.file, run(repo.root, P, ['far', 'near'], { far: 'src/other.ts', near: 'src/other.ts' }, true), repo.root);
+    repo.git('checkout', '--', 'src/rate.json');
+    writeFileSync(join(repo.root, 'src/other.ts'), shared('n + 3', 'n * 2'));
+
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
+  });
+
+  it.each(['// a note\n', '\n', 'export type T = 1;\n'])('runs a test over an unmeasured helper put back with %j added', async (added) => {
+    const helper = 'export const one = () => 1;\n';
+    const { repo } = await ranOver('test/helper.ts', 'export const one = () => 2;\n', {
+      'test/helper.ts': helper,
+      'test/far.test.ts': "import '../src/shared.js';\nimport { one } from './helper.js';\none();\n",
+    });
+    writeFileSync(join(repo.root, 'test/helper.ts'), added + helper);
+
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
+  });
+
+  it('runs a test that ran with its own file edited, on a record whose texts an earlier build wrote', async () => {
+    const { repo } = await ranOver('test/far.test.ts', "import '../src/shared.js';\n// an assertion dropped\n");
+    renameTexts(repo.file);
+    repo.git('checkout', '--', 'test/far.test.ts');
+    await landRun(repo.file, run(repo.root, repo.commit({ 'notes.txt': 'unrelated\n' }, 'C'), ['near'], {}, true), repo.root);
+
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
   });
 
   it('names a data file that changed for one test, when another ran over an edit of it since undone', async () => {

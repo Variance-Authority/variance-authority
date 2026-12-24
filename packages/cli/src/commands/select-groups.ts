@@ -17,6 +17,7 @@
  * Only every group doing so runs the suite.
  */
 
+import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import {
   preconditionDistance,
@@ -43,6 +44,12 @@ export interface Group {
   readonly unknown?: readonly string[];
   /** Of a stand at the journal's own commit: the files it ran over an edit of that the tree no longer holds. */
   readonly undone?: readonly string[];
+  /**
+   * The files its tests ran over another text of than the journal's commit
+   * holds, for a group read in that commit's lines (`recordAgainst`). The digest is given
+   * where the tree is back at the commit's text, and `null` where it is not.
+   */
+  readonly ranOver?: ReadonlyMap<string, string | null>;
 }
 
 /** Why a group runs whole: its change unread, its install or a file not placed, or what the suite rests on moved by it. */
@@ -58,9 +65,9 @@ export type Hit =
  * only where it ran over an edit of a file `diff` does not name, which was
  * undone. The rest are read with the journal's group.
  *
- * A file that was new when a test ran and is gone from the tree is a change
- * only where `held` keeps it: a run names every new file it ran beside,
- * reports and scratch included, and one nothing recorded holds moved no test.
+ * A file whose edit is gone, the tree holding what the commit does, is a change
+ * only where `held` keeps it: a run names every edited or new file it ran
+ * beside, reports and scratch included, and one nothing recorded holds moved no test.
  */
 export async function groupsOf(
   stands: readonly Stand[],
@@ -71,7 +78,7 @@ export async function groupsOf(
     readonly commit: string;
     readonly edited?: readonly Stand[] | undefined;
     readonly kept: (digest: string) => string | undefined;
-    readonly held: (gone: readonly string[]) => Promise<ReadonlySet<string>>;
+    readonly held: (back: readonly string[]) => Promise<ReadonlySet<string>>;
   },
 ): Promise<readonly Group[]> {
   const { changedLines } = await import('@variance-authority/sense/change');
@@ -87,13 +94,13 @@ export async function groupsOf(
   const name = (file: string) => `${snapshot?.tree}:${file}`;
   const over = [...new Set([...stands, ...edited].flatMap((stand) => Object.keys(stand.texts ?? {})))];
   const tree = await blobs(over.map(name), here, snapshot?.env);
-  // Neither the stand's commit nor the tree holds one of these: it was new when the tests ran, and is gone.
-  const isGone = (stand: Stand, file: string) => since.get(stand.commit)?.named.has(file) === false && tree.get(name(file)) === undefined;
-  const gone = [...new Set([...stands, ...edited].flatMap((stand) => Object.keys(stand.texts ?? {}).filter((file) => isGone(stand, file))))];
-  const keeps = gone.length === 0 ? new Set<string>() : await held(gone);
+  // The tree holds one of these as the stand's commit does, or neither holds it.
+  const isBack = (stand: Stand, file: string) => since.get(stand.commit)?.named.has(file) === false;
+  const back = [...new Set([...stands, ...edited].flatMap((stand) => Object.keys(stand.texts ?? {}).filter((file) => isBack(stand, file))))];
+  const keeps = back.length === 0 ? new Set<string>() : await held(back);
   const settled = (stand: Stand): Stand => {
     const texts = Object.entries(stand.texts ?? {});
-    const left = texts.filter(([file]) => keeps.has(file) || !isGone(stand, file));
+    const left = texts.filter(([file]) => keeps.has(file) || !isBack(stand, file));
     return left.length === texts.length ? stand : { ...stand, texts: Object.fromEntries(left) };
   };
   const undone = new Map(edited.map(settled).flatMap((stand) => {
@@ -106,17 +113,23 @@ export async function groupsOf(
     return one === undefined ? [] : [{ stand, diff: one.diff }];
   });
   const read = sinceTexts(written, { root: here, commit, tree: (file) => tree.get(name(file)), kept });
+  // An edit made further since: read from the commit, it can look like no change for a test that ran over it.
+  const further = edited.flatMap((stand) => Object.entries(stand.texts ?? {})).filter(([file, digest]) => {
+    const text = tree.get(name(file));
+    return own.changed.includes(file) && (text === undefined || digest !== digestString(text));
+  });
   return [
-    own,
+    further.length === 0 ? own : { ...own, ranOver: new Map(further.map(([file]) => [file, null])) },
     ...placed.filter((stand) => since.get(stand.commit) === undefined).map((stand): Group => ({ stand, changed: [] })),
     ...read.map((one): Group => {
-      const back = undone.get(one.stand.texts)?.files;
+      const files = undone.get(one.stand.texts)?.files;
+      const texts = Object.entries(one.stand.texts ?? {});
       return {
         stand: one.stand,
         diff: one.diff,
         changed: names(one.diff),
         ...(one.unknown.length === 0 ? {} : { unknown: one.unknown }),
-        ...(back === undefined ? {} : { undone: back }),
+        ...(files === undefined ? {} : { undone: files, ranOver: new Map(texts.map(([file, digest]) => [file, files.includes(file) ? digest : null])) }),
       };
     }),
   ];
@@ -192,9 +205,11 @@ export function undoneNote(groups: readonly Group[]): readonly string[] {
   const files = [...new Set(back.flatMap((group) => group.undone!))].sort(codeUnitOrder);
   const tests = back.reduce((sum, group) => sum + group.stand!.tests.length, 0);
   const one = files.length === 1;
+  const unkept = files.filter((file) => back.some((group) => group.undone!.includes(file) && group.unknown?.includes(file)));
   return [
     `${many(tests, 'test file')} last ran while the tree held ${one ? 'a text' : 'texts'} it no longer holds, ` +
-      `so ${tests === 1 ? 'it is' : 'they are'} charged what changed from ${one ? 'that text' : 'those texts'}: ${listed(files)}`,
+      `so ${tests === 1 ? 'it is' : 'they are'} charged what changed from ${one ? 'that text' : 'those texts'}: ${listed(files)}` +
+      (unkept.length === 0 ? '' : `; no text is kept of ${listed(unkept)}, so ${unkept.length === 1 ? 'it is' : 'they are'} read as changed whole`),
   ];
 }
 

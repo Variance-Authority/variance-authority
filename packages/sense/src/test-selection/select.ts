@@ -5,7 +5,8 @@ import type { TestCoverageView } from './format-view.js';
 import { testPathOf } from './lookup.js';
 import { changeOfDiff, ignoredChange, type Change } from './change.js';
 import { declarable, ranOverAll, withRanOver } from './ran-over.js';
-import { recordedOverKept } from './kept-texts.js';
+import { cutFromText, recordedOverKept } from './kept-texts.js';
+import { hunksFor } from './patch.js';
 import { rowlessNames } from './reading.js';
 import { ignoreMatcher } from './route.js';
 import { byRelations } from './precision-steps.js';
@@ -155,8 +156,11 @@ function readDiff(
   // relations for to nothing but the preconditions read below.
   for (const [file, lines] of [...changed, ...[...undone].map((file) => [file, []] as const)]) {
     const { rows, route } = routes.get(file)!;
-    if (route === 'coverage') chargeMeasured(run, file, rows, lines, undone.has(file));
-    else if (route === 'relations') readUnmeasured(run, file, lines);
+    const over = options.ranOver?.get(file);
+    if (route === 'coverage') {
+      const back = over != null && hunksFor(run.hunks, file) === undefined && cutFromText(coverage, rows, over);
+      chargeMeasured(run, file, rows, back ? [] : lines, back || undone.has(file));
+    } else if (route === 'relations') readUnmeasured(run, file, over === undefined ? lines : []);
   }
 
   // A row answers for its file, and the graph is walked only for a file no
