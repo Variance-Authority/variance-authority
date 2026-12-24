@@ -66,6 +66,7 @@ import { useRoute } from './navigation.js';
 import { Reading, SignIn } from './reading.js';
 import { hrefOf, type Route } from './route.js';
 import { Nowhere } from './shell.js';
+import { SiteBar } from './site-bar.js';
 
 export interface ReviewAppProps {
   readonly client: ReviewClient;
@@ -109,76 +110,63 @@ export function ReviewApp({
 }: ReviewAppProps): ReactElement {
   const [here, go] = useRoute(route, onNavigate);
 
-  // An address nobody claims is a rotted link, and rendering the front page for
-  // it would tell the reader their link worked.
-  if (here === undefined) return <Nowhere go={go} />;
-
-  const entry = signIn === undefined ? undefined : `${signIn}?return=${encodeURIComponent(hrefOf(here))}`;
-
-  if (here.page === 'builds') {
-    return (
-      <SignIn.Provider value={entry}>
-        <BuildsPage client={client} limit={limit} go={go} />
-      </SignIn.Provider>
-    );
-  }
-
-  if (here.page === 'catalog') {
-    return (
-      <SignIn.Provider value={entry}>
-        <Reading.Provider value={reviewer === undefined}>
-          <CatalogPage key={here.query ?? ''} client={client} reviewer={reviewer ?? ''} query={here.query} go={go} />
-        </Reading.Provider>
-      </SignIn.Provider>
-    );
-  }
-
-  if (here.page === 'notes') {
-    return (
-      <SignIn.Provider value={entry}>
-        <Reading.Provider value={reviewer === undefined}>
-          <NotesPage
-            key={hrefOf(here)}
-            client={client}
-            reviewer={reviewer ?? ''}
-            query={here.query}
-            state={here.state}
-            go={go}
-          />
-        </Reading.Provider>
-      </SignIn.Provider>
-    );
-  }
-
-  if (here.page === 'compare') {
-    return (
-      <SignIn.Provider value={entry}>
-        <ComparePage client={client} a={here.a} b={here.b} go={go} />
-      </SignIn.Provider>
-    );
-  }
-
-  if (here.page === 'map') {
-    return (
-      <SignIn.Provider value={entry}>
-        <MapPage client={client} line={here.line} go={go} />
-      </SignIn.Provider>
-    );
-  }
-
-  if (here.page === 'changelog') {
-    return (
-      <div className="va-app">
-        <ChangelogPage client={client} onBack={() => go({ page: 'builds' })} />
-      </div>
-    );
-  }
+  const entry =
+    signIn === undefined || here === undefined
+      ? undefined
+      : `${signIn}?return=${encodeURIComponent(hrefOf(here))}`;
 
   return (
     <SignIn.Provider value={entry}>
       <Reading.Provider value={reviewer === undefined}>
-        <BuildPage client={client} reviewer={reviewer ?? ''} route={here} go={go} />
+        <div className="va-app">
+          <SiteBar here={here?.page} go={go} />
+          <Page client={client} reviewer={reviewer ?? ''} limit={limit} here={here} go={go} />
+        </div>
       </Reading.Provider>
     </SignIn.Provider>
   );
+}
+
+function Page({
+  client,
+  reviewer,
+  limit,
+  here,
+  go,
+}: {
+  readonly client: ReviewClient;
+  readonly reviewer: string;
+  readonly limit: number | undefined;
+  readonly here: Route | undefined;
+  readonly go: (route: Route) => void;
+}): ReactElement {
+  // An address nobody claims is a rotted link, and rendering the front page for
+  // it would tell the reader their link worked.
+  if (here === undefined) return <Nowhere go={go} />;
+
+  switch (here.page) {
+    case 'builds':
+      return <BuildsPage client={client} limit={limit} go={go} />;
+    case 'catalog':
+      return <CatalogPage key={here.query ?? ''} client={client} reviewer={reviewer} query={here.query} go={go} />;
+    case 'notes':
+      return (
+        <NotesPage
+          key={hrefOf(here)}
+          client={client}
+          reviewer={reviewer}
+          query={here.query}
+          state={here.state}
+          go={go}
+        />
+      );
+    case 'compare':
+      return <ComparePage client={client} a={here.a} b={here.b} go={go} />;
+    case 'map':
+      return <MapPage client={client} line={here.line} />;
+    case 'changelog':
+      return <ChangelogPage client={client} />;
+    default:
+      return <BuildPage client={client} reviewer={reviewer} route={here} go={go} />;
+  }
 }

@@ -19,7 +19,7 @@ import { Concerns } from './concerns.js';
 import { Rest, SearchForm, usePages } from './paged.js';
 import { useReading } from './reading.js';
 import type { Route } from './route.js';
-import { Go, Topbar } from './shell.js';
+import { Go } from './shell.js';
 import { when } from './text.js';
 
 const SAID: Readonly<Record<CatalogSection, string>> = {
@@ -48,20 +48,17 @@ export function CatalogPage({
   const { read } = pages;
 
   return (
-    <div className="va-app">
-      <Topbar crumbs={[{ at: { page: 'builds' }, say: 'Builds' }]} go={go} title="Catalog" />
-      <div className="va-body va-scroll">
-        <div className="va-page va-catalog">
-          <SearchForm
-            query={query}
-            label="Search the catalog"
-            placeholder="Name, title, address, file or component"
-            onSearch={(words) => go({ page: 'catalog', ...words })}
-          />
+    <div className="va-body va-scroll">
+      <div className="va-page va-catalog">
+        <SearchForm
+          query={query}
+          label="Search the catalog"
+          placeholder="Name, title, address, file or component"
+          onSearch={(words) => go({ page: 'catalog', ...words })}
+        />
 
-          {read === undefined ? null : <Shown page={read} query={query} client={client} reviewer={reviewer} go={go} />}
-          <Rest pages={pages} label="Loading the catalog" />
-        </div>
+        {read === undefined ? null : <Shown page={read} query={query} client={client} reviewer={reviewer} go={go} />}
+        <Rest pages={pages} label="Loading the catalog" />
       </div>
     </div>
   );
