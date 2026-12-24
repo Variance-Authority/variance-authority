@@ -45,7 +45,7 @@ test('an edit is still selected after it is committed', () => {
 })
 ```
 
-All four pass, and each of them proves something: in this one situation, the answer was this one. How much of the function did they visit on the way? That is what coverage counts:
+All four pass, and each of them proves something: in this one situation, the answer was this one. How much of the function did they visit on the way? That is what coverage counts, and this is the row it prints for our function:
 
 ```text
 file      | line % | branch % | funcs % | uncovered lines
