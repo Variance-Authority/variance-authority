@@ -1,14 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { CORNERS, type Kind } from "./drafts";
+import { CORNERS } from "./drafts";
+import { FORMS, type Kind } from "./forms";
 import { BLANK, createLab, onItsWay, type Frame, type Lab } from "./lab";
 import "./saved-lab.css";
-import { CodeInside, GraphCode, GraphMap, PhasesCode, PhasesMap, Timeline } from "./views";
+import { Timeline } from "./views";
 
-const CODE = { code: CodeInside, graph: GraphCode, phases: PhasesCode };
-/** What a machine can do in each state, for the two forms that are machines. */
-const MAP = { code: undefined, graph: GraphMap, phases: PhasesMap };
 const PLACES = [
   { name: "in a test", latency: 0 },
   { name: "on my machine", latency: 40 },
@@ -36,16 +34,16 @@ interface SavedLabProps {
 export default function SavedLab({ kind, latency: startLatency }: SavedLabProps) {
   const id = useId();
   const [frame, setFrame] = useState(BLANK);
-  const [repaired, setRepaired] = useState(false);
+  const [version, setVersion] = useState(FORMS[kind][0]);
   const [latency, setLatency] = useState(startLatency);
   const away = useRef(startLatency);
   const lab = useRef<Lab | null>(null);
 
   const restart = useCallback(() => {
     lab.current?.stop();
-    lab.current = createLab({ kind, repaired, latency: () => away.current, show: setFrame });
+    lab.current = createLab({ open: version.open, latency: () => away.current, show: setFrame });
     setFrame(BLANK);
-  }, [kind, repaired]);
+  }, [version]);
 
   useEffect(() => {
     restart();
@@ -66,17 +64,15 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
     restart();
     lab.current?.play();
   };
-  const Code = CODE[kind];
-  const Map = MAP[kind];
   const travelling = onItsWay(frame);
 
   return (
     <div className="saved-lab">
       <div className="saved-lab-controls">
         <div role="group" aria-label="Version">
-          {[false, true].map((version) => (
-            <button key={String(version)} type="button" aria-pressed={repaired === version} onClick={() => setRepaired(version)}>
-              {version ? "fixed" : "broken"}
+          {FORMS[kind].map((one) => (
+            <button key={one.name} type="button" aria-pressed={one === version} onClick={() => setVersion(one)}>
+              {one.name}
             </button>
           ))}
         </div>
@@ -115,10 +111,10 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
               <dd data-wrong={frame.wrong || undefined}>{frame.server === "" ? "nothing" : `“${frame.server}”`}</dd>
             </dl>
           </div>
-          {Map && <div className="saved-lab-inside saved-lab-map"><Map frame={frame} repaired={repaired} /></div>}
+          {version.map && <div className="saved-lab-inside saved-lab-map">{version.map(frame)}</div>}
           <div className="saved-lab-time"><Timeline frame={frame} /></div>
         </div>
-        <div className="saved-lab-inside"><Code frame={frame} repaired={repaired} /></div>
+        <div className="saved-lab-inside">{version.code(frame)}</div>
       </div>
 
       <div className="saved-lab-actions">

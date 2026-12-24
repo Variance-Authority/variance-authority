@@ -1,4 +1,4 @@
-import { createDraft, type Draft, type Kind } from "./drafts";
+import type { OpenForm } from "./drafts";
 import { createPage } from "./listings/page";
 import type { Phase } from "./listings/shapes";
 
@@ -61,8 +61,7 @@ export const BLANK: Frame = {
 };
 
 interface Options {
-  readonly kind: Kind;
-  readonly repaired: boolean;
+  readonly open: OpenForm;
   /** Read when a save leaves, so a change of latency holds for the next one. */
   readonly latency: () => number;
   readonly show: (frame: Frame) => void;
@@ -77,8 +76,8 @@ export interface Lab {
   stop(): void;
 }
 
-/** Runs one way of writing the form against a server that is `latency` away, and writes down what happens. */
-export function createLab({ kind, repaired, latency, show }: Options): Lab {
+/** Runs a form against a server that is `latency` away, and writes down what happens. */
+export function createLab({ open, latency, show }: Options): Lab {
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let script: ReturnType<typeof setTimeout>[] = [];
   let frame = BLANK;
@@ -87,6 +86,8 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
   let steps: PageStep[] = [];
   let acting = false;
 
+  // The one timer of the lab. The waits are what the figure shows: the time a save spends on its
+  // way, the pause the page makes before it saves, and the pace of the typing. Closing the tab ends them all.
   const later = (work: () => void, delay: number) => {
     const timer = setTimeout(() => {
       timers.delete(timer);
@@ -111,8 +112,7 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
     frame = { ...frame, busy: true };
   };
 
-  const draft: Draft = createDraft(kind, {
-    repaired,
+  const draft = open({
     ran: (...ids) => heard.push(...ids),
     changed: () => {
       if (!acting) changed([]);

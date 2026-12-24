@@ -2,8 +2,11 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { graphEdges, type Kind } from "./drafts";
+import { graphEdges } from "./drafts";
 import { SAVED_FIGURES } from "./figures";
+import type { Kind } from "./forms";
+import { createDraftMachine as brokenGraph } from "./listings/broken.graph.js";
+import { createDraftMachine as fixedGraph } from "./listings/fixed.graph.js";
 import SavedLab from "./SavedLab";
 
 beforeEach(() => {
@@ -187,13 +190,13 @@ it.each([
 });
 
 it.each([
-  ["broken", ["TYPE", "TYPE", "SAVE", "TYPE", "done", "failed"]],
-  ["fixed", ["TYPE", "TYPE", "SAVE", "TYPE", "done [sameText]", "done, or failed"]],
-])("draws every edge of the %s machine", async (version, labels) => {
+  ["broken", brokenGraph, 6, ["TYPE", "TYPE", "SAVE", "TYPE", "done", "failed"]],
+  ["fixed", fixedGraph, 7, ["TYPE", "TYPE", "SAVE", "TYPE", "done [sameText]", "done, or failed"]],
+])("draws every edge of the %s machine", async (version, write, edges, labels) => {
   const page = await open("graph");
   await page.press(version);
   expect(page.inside("g:has(> path)")).toEqual(labels);
-  expect(graphEdges(version === "fixed")).toHaveLength(version === "fixed" ? 7 : 6);
+  expect(graphEdges(write)).toHaveLength(edges);
   await page.leave();
 });
 

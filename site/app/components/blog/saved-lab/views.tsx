@@ -1,12 +1,11 @@
 import { useId } from "react";
 import { Drawing, GREEN, IVORY, ORANGE, QUIET, WARM, Words } from "../parts";
-import { graphEdges, handlers, PHASES, type Edge } from "./drafts";
+import { PHASES, type Edge, type Handler } from "./drafts";
 import { onItsWay, type Frame, type Moment, type Request } from "./lab";
-import { CODE, GRAPH, PAGE, PHASES_CODE, type Line } from "./listings";
+import { PAGE, type Line } from "./listings";
 
 interface InsideProps {
   readonly frame: Frame;
-  readonly repaired: boolean;
 }
 
 interface ListingProps {
@@ -17,21 +16,18 @@ interface ListingProps {
   /** The name of a line that shows the harm once the corner is wrong. */
   readonly wrong?: string;
   readonly notes?: Readonly<Record<string, string>>;
-  /** The same code in the other version, and what became of a line that is not in it. */
-  readonly other?: { readonly lines: readonly Line[]; readonly change: "added" | "removed" };
 }
 
-function Listing({ label, lines, ran, wrong, notes = {}, other }: ListingProps) {
+function Listing({ label, lines, ran, wrong, notes = {} }: ListingProps) {
   return (
     <ol className="saved-lab-code" aria-label={label}>
-      {lines.map(({ code, id = "" }, index) => {
-        const same = !other || other.lines.some((line) => line.code === code);
+      {lines.map(({ code, id = "", change }, index) => {
         const lit = ran.includes(id);
         const note = notes[id];
         return (
           <li
             key={index} data-lit={lit || undefined} data-wrong={(lit && id === wrong) || undefined}
-            data-change={same ? undefined : other.change}
+            data-change={change}
           >
             <code>{code}</code>
             {note && <span>{note}</span>}
@@ -42,26 +38,23 @@ function Listing({ label, lines, ran, wrong, notes = {}, other }: ListingProps) 
   );
 }
 
-interface FormListingProps extends InsideProps {
-  readonly code: { readonly broken: readonly Line[]; readonly fixed: readonly Line[] };
-  readonly wrong: string;
+interface CodeProps extends InsideProps {
+  readonly lines: readonly Line[];
 }
 
-/** The code of the form in the version that runs, with the lines in which it differs from the other one. */
-function FormListing({ frame, repaired, code, wrong }: FormListingProps) {
+/** The code of the form, with the lines that ran last and how many calls wait for the server. */
+export function FormCode({ frame, lines, wrong }: CodeProps & { readonly wrong: string }) {
   const waiting = onItsWay(frame).length;
   return (
     <Listing
-      label="The code of the form" lines={repaired ? code.fixed : code.broken} ran={frame.ran}
-      wrong={frame.wrong ? wrong : undefined}
+      label="The code of the form" lines={lines} ran={frame.ran} wrong={frame.wrong ? wrong : undefined}
       notes={waiting > 0 ? { put: waiting === 1 ? "waits here" : `${waiting} wait here` } : {}}
-      other={repaired ? { lines: code.broken, change: "added" } : { lines: code.fixed, change: "removed" }}
     />
   );
 }
 
-/** The lines that ran last in the page and in the form, and how many calls stand at the `await`. */
-export function CodeInside({ frame, repaired }: InsideProps) {
+/** The code of the page above the code of the form, for the form in plain code. */
+export function CodeInside({ frame, lines }: CodeProps) {
   const nothingToSave = frame.page.includes("ask") && !frame.page.includes("save");
   return (
     <>
@@ -69,19 +62,9 @@ export function CodeInside({ frame, repaired }: InsideProps) {
         label="The code of the page" lines={PAGE} ran={frame.page} wrong={frame.wrong ? "ask" : undefined}
         notes={nothingToSave ? { ask: "nothing to save" } : {}}
       />
-      <FormListing frame={frame} repaired={repaired} code={CODE} wrong="saved" />
+      <FormCode frame={frame} lines={lines} wrong="saved" />
     </>
   );
-}
-
-/** The guard and the states of the XState machine, with the lines of the transition it took last. */
-export function GraphCode({ frame, repaired }: InsideProps) {
-  return <FormListing frame={frame} repaired={repaired} code={GRAPH} wrong="saving:done" />;
-}
-
-/** The handlers of the faste machine, with those it called last. */
-export function PhasesCode({ frame, repaired }: InsideProps) {
-  return <FormListing frame={frame} repaired={repaired} code={PHASES_CODE} wrong="arrived" />;
 }
 
 const STATES = [
@@ -112,8 +95,7 @@ function edgeLabel({ event, guard }: Edge): string {
 }
 
 /** The edges of the machine, with those that share an arrow together. */
-function arrows(repaired: boolean) {
-  const all = graphEdges(repaired);
+function arrows(all: readonly Edge[]) {
   return [...new Set(all.map(({ from, to }) => `${from}:${to}`))].map((ends) => {
     const edges = all.filter(({ from, to }) => `${from}:${to}` === ends);
     return { ...ARROWS[ends], ids: edges.map(({ id }) => id), label: edges.map(edgeLabel).join(", or ") };
@@ -121,7 +103,7 @@ function arrows(repaired: boolean) {
 }
 
 /** The states and transitions of the XState machine, with the one it took last. */
-export function GraphMap({ frame, repaired }: InsideProps) {
+export function GraphMap({ frame, edges }: InsideProps & { readonly edges: readonly Edge[] }) {
   const id = useId();
   const taken = frame.wrong ? ORANGE : IVORY;
   return (
@@ -136,7 +118,7 @@ export function GraphMap({ frame, repaired }: InsideProps) {
           </marker>
         ))}
       </defs>
-      {arrows(repaired).map(({ ids, path, label, at: [x, y], anchor }) => {
+      {arrows(edges).map(({ ids, path, label, at: [x, y], anchor }) => {
         const lit = ids.some((name) => frame.ran.includes(name));
         return (
           <g key={path} data-lit={lit || undefined}>
@@ -164,11 +146,8 @@ export function GraphMap({ frame, repaired }: InsideProps) {
   );
 }
 
-/** The table of each version. It never changes, so the machines are read once. */
-const TABLES = { broken: handlers(false), fixed: handlers(true) };
-
 /** Which message each faste phase listens to, the phase it is in, and the handlers it called last. */
-export function PhasesMap({ frame, repaired }: InsideProps) {
+export function PhasesMap({ frame, table }: InsideProps & { readonly table: readonly Handler[] }) {
   return (
     <table className="saved-lab-phases" data-wrong={frame.wrong || undefined}>
       <caption className="sr-only">What each phase does with a message. The machine is in {frame.phase}.</caption>
@@ -181,7 +160,7 @@ export function PhasesMap({ frame, repaired }: InsideProps) {
         </tr>
       </thead>
       <tbody>
-        {TABLES[repaired ? "fixed" : "broken"].map(({ id, message, phases, does }) => (
+        {table.map(({ id, message, phases, does }) => (
           <tr key={id}>
             <th scope="row">{message}</th>
             {PHASES.map((phase) => (

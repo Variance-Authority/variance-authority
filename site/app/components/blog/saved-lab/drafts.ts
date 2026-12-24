@@ -1,15 +1,6 @@
 import { createActor, type AnyStateMachine } from "xstate";
 import { toDirectedGraph, type DirectedGraphEdge } from "xstate/graph";
-import { createDraft as brokenCode } from "./listings/broken.code.js";
-import { createDraftMachine as brokenGraph } from "./listings/broken.graph.js";
-import { createDraftMachine as brokenPhases } from "./listings/broken.phases.js";
-import { createDraft as fixedCode } from "./listings/fixed.code.js";
-import { createDraftMachine as fixedGraph } from "./listings/fixed.graph.js";
-import { createDraftMachine as fixedPhases } from "./listings/fixed.phases.js";
-import type { Form, Listener, Message, Phase, Server } from "./listings/shapes";
-
-/** Which way the form is written: plain code, an XState graph, or faste phases. */
-export type Kind = "code" | "graph" | "phases";
+import type { CodeListing, Form, GraphListing, Listener, Message, Phase, PhasesListing, Server } from "./listings/shapes";
 
 /** The form of the post, whichever way it is written. */
 export interface Draft {
@@ -24,11 +15,25 @@ type Ran = (...ids: readonly string[]) => void;
 
 interface Setting {
   readonly server: Server;
-  readonly repaired: boolean;
   readonly ran: Ran;
   /** Called whenever the form has changed by itself, because a save has ended. */
   readonly changed: () => void;
 }
+
+/** Starts the form of one listing. */
+export type OpenForm = (setting: Setting) => Draft;
+
+/** The form of a listing, which also says when it calls the server. */
+const telling = (open: OpenForm): OpenForm => (setting) =>
+  open({
+    ...setting,
+    server: {
+      put(sent) {
+        setting.ran("put");
+        return setting.server.put(sent);
+      },
+    },
+  });
 
 /** What the corner says in each phase. */
 export const CORNERS: Readonly<Record<Phase, string>> = {
@@ -37,9 +42,9 @@ export const CORNERS: Readonly<Record<Phase, string>> = {
   saving: "Saving…",
 };
 
-function codeDraft({ server, repaired, ran, changed }: Setting): Draft {
+export const codeForm = (write: CodeListing["createDraft"]) => telling(({ server, ran, changed }) => {
   let left = false;
-  const draft = (repaired ? fixedCode : brokenCode)({
+  const draft = write({
     put(sent) {
       left = true;
       ran("start", "sent");
@@ -65,13 +70,10 @@ function codeDraft({ server, repaired, ran, changed }: Setting): Draft {
     read: () => ({ text: draft.text, phase: draft.saved ? "saved" : "unsaved" }),
     stop: () => {},
   };
-}
+});
 
 /** For whoever only looks at a machine and never saves. */
 const NO_SERVER: Server = { put: () => Promise.resolve() };
-
-const draftGraph = (repaired: boolean, server = NO_SERVER): AnyStateMachine =>
-  (repaired ? fixedGraph : brokenGraph)(server);
 
 /** One way out of a state, as XState has it. */
 export interface Edge {
@@ -93,11 +95,12 @@ function named({ source, target, label, transition }: DirectedGraphEdge): Edge {
 
 const edgesOf = (machine: AnyStateMachine) => toDirectedGraph(machine).children.flatMap(({ edges }) => edges);
 
-/** Every edge of the machine that `createDraft` runs, read from the machine itself. */
-export const graphEdges = (repaired: boolean): readonly Edge[] => edgesOf(draftGraph(repaired)).map(named);
+/** Every edge of the machine that the listing makes, read from the machine itself. */
+export const graphEdges = (write: GraphListing["createDraftMachine"]): readonly Edge[] =>
+  edgesOf(write(NO_SERVER)).map(named);
 
-function graphDraft({ server, repaired, ran, changed }: Setting): Draft {
-  const machine = draftGraph(repaired, server);
+export const graphForm = (write: GraphListing["createDraftMachine"]) => telling(({ server, ran, changed }) => {
+  const machine = write(server);
   const edges = edgesOf(machine);
   const actor = createActor(machine, {
     inspect: (seen) => {
@@ -119,11 +122,9 @@ function graphDraft({ server, repaired, ran, changed }: Setting): Draft {
     },
     stop: () => void actor.stop(),
   };
-}
+});
 
 export const PHASES: readonly Phase[] = ["saved", "unsaved", "saving"];
-
-const draftPhases = (repaired: boolean, server: Server) => (repaired ? fixedPhases : brokenPhases)(server);
 
 /** A row of the timetable: who listens to a message, in which phases, and what comes of it. */
 export interface Handler {
@@ -152,10 +153,10 @@ function outcome(listener: Listener, sent: string, seen: string[]): string {
 
 const nameOf = (message: Message, { phases }: Listener) => (phases ? message : "write");
 
-/** Every handler of the machine that `createDraft` runs, read from the machine itself. */
-export function handlers(repaired: boolean): readonly Handler[] {
+/** Every handler of the machine that the listing makes, read from the machine itself. */
+export function handlers(write: PhasesListing["createDraftMachine"]): readonly Handler[] {
   const seen: string[] = [];
-  const machine = draftPhases(repaired, {
+  const machine = write({
     put() {
       seen.push("send");
       return new Promise(() => {});
@@ -174,8 +175,8 @@ export function handlers(repaired: boolean): readonly Handler[] {
   return found;
 }
 
-function phasesDraft({ server, repaired, ran, changed }: Setting): Draft {
-  const machine = draftPhases(repaired, server);
+export const phasesForm = (write: PhasesListing["createDraftMachine"]) => telling(({ server, ran, changed }) => {
+  const machine = write(server);
   // Faste has no public way to hear which handler it calls, so each one is told to say so.
   for (const [message, listeners] of Object.entries(machine.handlers.handlers)) {
     for (const listener of listeners) {
@@ -198,17 +199,4 @@ function phasesDraft({ server, repaired, ran, changed }: Setting): Draft {
       machine.destroy();
     },
   };
-}
-
-const WAYS = { code: codeDraft, graph: graphDraft, phases: phasesDraft };
-
-/** The form of the post, which also says when it calls the server. */
-export function createDraft(kind: Kind, setting: Setting): Draft {
-  const server: Server = {
-    put(sent) {
-      setting.ran("put");
-      return setting.server.put(sent);
-    },
-  };
-  return WAYS[kind]({ ...setting, server });
-}
+});
