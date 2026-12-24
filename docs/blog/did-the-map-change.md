@@ -89,13 +89,15 @@ SpannerCG keeps the finished links and repairs them. It read the four files, and
 
 Variance Authority writes down less, and follows a name that was passed on when you ask. It read the four files and nothing else. Both then gave the right answer, which is all three users of the moved function.
 
+With Variance Authority we also tried the third row of the table, the shared map with your edits laid over it. We made a second checkout of ky beside the first, with the edits in it. It started from the map of the first one, read 4 files out of 100, and answered for its own copy, while the first checkout went on answering for the old code.
+
 So either way works, and what decides whether you get the old answer or the new one is something much simpler: has anybody told the map to update? Here is what happened when we asked right after the edit, in different ways:
 
 | You ask | What may come back |
 | --- | --- |
-| From the command line, without an update | The old answer, from both tools. One printed a warning beside it, and it prints the same warning when nothing has changed. The other has a separate command that counts the changed files |
-| Through a server that watches your files and answers at once | The old answer, with a warning that some files have changed. Three seconds later, the right one |
-| Through a server that reads your edits before it answers | The right answer, after waiting about a third of a second |
+| From the command line, without an update | The old answer, from both tools. Variance Authority printed a warning beside it, and it prints the same warning when nothing has changed. SpannerCG printed none, and has a separate command, `status`, that counts the changed files |
+| Through a server that watches your files and answers at once (SpannerCG) | The old answer, with a warning that some files have changed. Three seconds later, the right one |
+| Through a server that reads your edits before it answers (Variance Authority) | The right answer, after waiting about a third of a second |
 
 The two servers are what a coding agent usually talks to, and they show the choice that every such tool has to make. It can be quick and tell you to be careful, or it can let you wait a moment. A warning only helps if somebody reads it, though, and one that is always there is soon not read at all.
 
@@ -106,6 +108,10 @@ The two servers are what a coding agent usually talks to, and they show the choi
 **Some edits touch every page.** Change the setting that says where imports are looked up, and any import in the project may lead somewhere else, though not one source file has changed. A new file, or a deleted one, does the same on a smaller scale, because an import that led to one place may now lead to another.
 
 **The update has to happen.** Pages that are cheap to replace are still old until somebody replaces them. Both servers did it by themselves, and neither tool did it when we asked our question from the command line.
+
+**A fresh map can be wrong too.** We also asked who calls ky's private method `#calculateDelay`. SpannerCG gave the right answer, `#calculateRetryDelay`, and Variance Authority said that no file declares such a method. That is a gap in our tool: in a small class that we wrote to check, it found a method marked `private`, and missed one whose name starts with `#`. No update repairs that.
+
+**Links don't all mean the same.** From the source, SpannerCG draws calls, from function to function, beside the imports, while Variance Authority draws only imports, from file to file. For "who could break if I change this?" the imports are often enough, but for "what happens when this runs?" you need the calls.
 
 ## Try it
 
@@ -131,7 +137,7 @@ If a coding agent uses the map for you, ask it the same thing right after an edi
 Run on 23 December 2026 with Node 26.13, on ky at commit [`1feef4d`](https://github.com/sindresorhus/ky/tree/1feef4d0774c3704a5bf1e36f3c9f4e10367b72a).
 
 - **SpannerCG** 0.1.19, built from commit `e647ecc`. We ran its indexer, its update and its `callers` and `status` commands on the copy that it keeps on the laptop, and read the links in that copy with SQLite. Its server is the one that watches the files. We asked it with `spannercg_callers`, and also with the broader `spannercg_explore`, which is the one an agent sees on its list, and both went the same way. We didn't start the Spanner database, so this post says nothing about how the shared graph behaves, beyond what the guide says.
-- **Variance Authority** 0.40.2, built from the main branch at `e468e69`, with `variance index` and `variance ask uses`. Its server is the one that reads the edits first, and there we used `docs_uses`.
+- **Variance Authority** 0.40.2, built from the main branch at `e468e69`, with `variance index` and `variance ask uses`. The second checkout was another folder on the same machine. Its server is the one that reads the edits first, and there we used `docs_uses`.
 - **The toy** is about thirty lines of JavaScript that find one name with regular expressions. It is good for this one name and nothing else.
 
 ky is small, 99 TypeScript files. The times above are from one run on a busy laptop, an Apple M4 Max, and are not a comparison of speed. One function in one project shows how a map gets old. It doesn't show which tool is right more often.

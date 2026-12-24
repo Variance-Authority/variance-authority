@@ -102,7 +102,7 @@ packages/shop/test/button.test.js
   → packages/colour/dist/index.js
 ```
 
-You edit `packages/colour/src/index.js`, and the button imports `packages/colour/dist/index.js`. These are two files with two names, and no import leads from one to the other. What connects them is the build, and the build isn't an import. We made these two packages, with one test in each, changed the source, and asked Vitest which tests were affected:
+You edit `src/index.js` in `colour`, and the button imports `dist/index.js` from the same package. These are two files with two names, and no import leads from one to the other. What connects them is the build, and the build isn't an import. We made these two packages, with one test in each, changed the source, and asked Vitest which tests were affected:
 
 ```text
 packages/colour/test/colour.test.js

@@ -130,7 +130,7 @@ This is the other half of every such tool. It can be wrong about *how* it compar
 - **Moved code.** Move a function to another file, and most fingerprints of that file change, though the function didn't. Tools that make one for each function, as sem does, can follow it.
 - **Renamed things.** We renamed an argument from `num` to `number`. For the function it is nothing, and for a caller who writes `int_to_bytes(num=5)` it is the end. Whether it matters depends on code that is somewhere else.
 - **Small and large.** Two fingerprints are equal or different, and they never tell you that the edit was tiny.
-- **One tool, two languages.** A tool that reads several languages may look at the tree in one and at the changed lines in another. One that we tried ignores comments in JavaScript, while in Python an edited comment inside a function runs the tests of that function. So if your project mixes languages, try the comment in each of them.
+- **One tool, two languages.** A tool that reads several languages may look at the tree in one and at the changed lines in another. Our own, [Variance Authority](../README.md), ignores comments in JavaScript, while in Python an edited comment inside a function runs the tests of that function. So if your project mixes languages, try the comment in each of them.
 
 ## Try it
 
@@ -153,4 +153,4 @@ Run on 16 December 2026, on itsdangerous at `672971d`, with Python 3.15.2.
 - sem 0.30.1 was built from source. "Same" in its column means that `sem diff --json` reports `structuralChange: false`. It named the right function in every row that changed one.
 - pytest-testmon 2.4.2, with pytest 9.2.0.
 - "Program" compares the instructions, the names and the constants, and leaves out the line numbers.
-- The tool that treats comments differently in two languages is [Variance Authority](../README.md) 0.39.0, which we build.
+- Variance Authority was version 0.39.0.
