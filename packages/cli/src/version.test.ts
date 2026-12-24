@@ -86,10 +86,10 @@ describe('knowing which halves are talking', () => {
   });
 
   it('says nothing to a deployment from the same release', () => {
-    // API 11 is the release that lists every kept picture of a subject; a CLI from it
+    // API 12 is the release that keeps where a build came from; a CLI from it
     // that called itself the older half sends somebody after a version number
     // that is not the problem.
-    expect(versionNote({ known: true, api: 11 }, SHARE)).toBeUndefined();
+    expect(versionNote({ known: true, api: 12 }, SHARE)).toBeUndefined();
   });
 
   it('names every capability a deployment lacks, and only those this project uses', () => {
@@ -107,7 +107,10 @@ describe('knowing which halves are talking', () => {
     // API 9 refuses the state a note is in, which only a project that reads the
     // deployment's concerns can ask for.
     expect(versionNote({ known: true, api: 9 }, SHARE)).toContain('--state noted');
-    expect(versionNote({ known: true, api: 9 }, NOTHING)).toBeUndefined();
+    expect(versionNote({ known: true, api: 9 }, NOTHING)).not.toContain('--state noted');
+
+    // API 11 drops where a build came from, which every push now states.
+    expect(versionNote({ known: true, api: 11 }, NOTHING)).toContain('commit title');
 
     // API 4 keeps concerns but predates the share token reading what review
     // settled; only a project whose share token is for this deployment would

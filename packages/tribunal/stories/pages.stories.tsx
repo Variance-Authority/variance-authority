@@ -9,7 +9,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { ReviewApp } from '../src/ui/review.js';
 import type { Compared, Route } from '../src/ui/route.js';
-import { BASE, CHANGED, replayClient, replayed, subjectOf } from './replay.js';
+import { BASE, CHANGED, SOURCE, replayClient, replayed, subjectOf } from './replay.js';
 
 const client = replayClient();
 const PRIMARY = 'story:case-surface--button-primary';
@@ -29,6 +29,12 @@ const at = (route: Route): Story => ({ args: { route } });
 
 export const Builds = at({ page: 'builds' });
 export const Docket = at({ page: 'build', build: CHANGED });
+export const DocketNamedByCommit: Story = {
+  args: {
+    route: { page: 'build', build: CHANGED },
+    client: { ...client, build: async (build) => ({ ...(await client.build(build)), source: SOURCE }) },
+  },
+};
 export const FirstRun = at({ page: 'build', build: 'ci-101' });
 export const Change = at({ page: 'change', build: CHANGED, change: 'Button' });
 export const SubjectPending = at({ page: 'subject', build: CHANGED, subject: 'story:case-surface--composed' });

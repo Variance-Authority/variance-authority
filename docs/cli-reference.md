@@ -1976,6 +1976,14 @@ somebody is deciding about — and the first two come from `--run` and `--commit
 from the CI environment, on exactly the terms `run` reads them. Neither is
 invented: a build filed under an id nobody chose cannot be found again.
 
+A push also sends where the build came from, so its page is named by the commit's
+title and links the commit, the pull request and the CI run. The title comes from
+git, and the addresses from the environment of the GitHub Actions job that
+pushes. The pull request comes from the job's event, or from the title GitHub
+gives a merge. A pull request's own run checks out a commit its author never
+wrote, so no title is sent and the build keeps its id as its name, unless
+`--commit` names another commit. What a push cannot read is left out.
+
 It is separate from `run` on purpose. A sharded suite produces N reports and one build,
 so `push` takes the same report arguments `report` and `comment` take and pushes
 the merge; a service that was down does not turn a correct run red; and a build

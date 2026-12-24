@@ -24,7 +24,7 @@ import { OutcomeMapView } from '../src/ui/outcome.js';
 import { ReachPanel } from '../src/ui/reach.js';
 import { Settled, needsReview } from '../src/ui/settled.js';
 import { Tasks, tasksOf } from '../src/ui/tasks.js';
-import { BASE, CHANGED, buildOf, recorded, replayClient, replayed, subjectOf, summaries } from './replay.js';
+import { BASE, CHANGED, SOURCE, buildOf, recorded, replayClient, replayed, subjectOf, summaries } from './replay.js';
 
 /** Widths at the gate's 1280px viewport: the page, a card on it, the subject aside, the rail. */
 const PAGE = 1096;
@@ -112,6 +112,11 @@ type Story = StoryObj<typeof meta>;
 
 export const BuildListBothBuilds: Story = {
   render: () => <BuildList builds={summaries()} go={() => {}} endpoint={client.endpoint} />,
+};
+export const BuildListNamedByCommit: Story = {
+  render: () => (
+    <BuildList builds={summaries().map((one) => ({ ...one, source: SOURCE }))} go={() => {}} endpoint={client.endpoint} />
+  ),
 };
 export const BuildListFirstRunOnly: Story = {
   render: () => <BuildList builds={summaries().filter((one) => one.build === BASE)} go={() => {}} endpoint={client.endpoint} />,

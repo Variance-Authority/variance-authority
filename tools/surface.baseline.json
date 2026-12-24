@@ -4809,6 +4809,7 @@
         "BaselineMoved": "class",
         "BuildDetail": "interface",
         "BuildIngest": "interface",
+        "BuildSource": "interface",
         "BuildSummary": "interface",
         "CandidateImage": "interface",
         "Cause": "interface",

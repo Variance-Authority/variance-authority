@@ -41,6 +41,7 @@ import { RunPage } from './run.js';
 import { Siblings } from './same-image.js';
 import { needsReview } from './settled.js';
 import { Go, Stalled, Topbar, Waiting, messageOf, type Loaded } from './shell.js';
+import { SourceLinks } from './source.js';
 import { SubjectPanel } from './subject.js';
 import { Tasks, tasksOf } from './tasks.js';
 import { number } from './text.js';
@@ -166,6 +167,7 @@ function Build({
     if (kept) go(toSubject(subject.subject, next));
     else if (first !== undefined) go(toSubject(first.subject, next));
   };
+  const title = build.source?.title;
   const place = {
     ...(at < 0 ? {} : { at }),
     of: queue.length,
@@ -175,13 +177,16 @@ function Build({
 
   return (
     <>
-      <Topbar title={`Build ${build.build}`} subtitle={build.project}>
+      <Topbar
+        title={title ?? `Build ${build.build}`}
+        subtitle={title === undefined ? build.project : `${build.project} · build ${build.build}`}
+      >
         <span className={build.pending > 0 ? 'va-pill va-warn' : 'va-pill va-good'}>
           {build.pending > 0 ? `${number(build.pending)} awaiting review` : 'settled'}
         </span>
         <ConcernTallyLine tally={concerns.tally} />
         <span className="va-topbar-meta">
-          <code className="va-commit">{build.commit.slice(0, 8)}</code>
+          <SourceLinks build={build} />
           {build.branch === undefined ? null : <span>{build.branch}</span>}
           <span>{build.identity.engine}</span>
           <Go

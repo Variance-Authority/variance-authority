@@ -103,11 +103,28 @@ export interface SubjectImages {
   readonly diff?: CandidateImage;
 }
 
+/**
+ * Where a build came from, as its push could say. A part the push did not know
+ * is absent, and the addresses are whatever the push sent: a page that links one
+ * checks it first.
+ */
+export interface BuildSource {
+  /** The subject of the commit's message. */
+  readonly title?: string;
+  /** The commit's web address. */
+  readonly commit?: string;
+  /** The pull request's number, and its web address. */
+  readonly pull?: { readonly number: number; readonly address: string };
+  /** The CI run's web address. */
+  readonly run?: string;
+}
+
 export interface BuildIngest {
   /** The operator's own id for the run — a CI job number, a workflow run id. */
   readonly build: string;
   readonly commit: string;
   readonly branch?: string;
+  readonly source?: BuildSource;
   readonly report: RunReport;
   /** Keyed by subject. A subject with no entry is recorded with no images. */
   readonly images?: Readonly<Record<string, SubjectImages>>;
