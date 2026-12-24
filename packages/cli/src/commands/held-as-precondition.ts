@@ -29,8 +29,8 @@ export interface HeldAsPrecondition {
   /**
    * The asked files the run loaded: each has a module row in the record, with
    * blocks or, loaded without instrumenting it, with none. An asked file some test file holds and that is
-   * not here is held only because the suite declares it, which is a statement
-   * about the suite rather than a load anybody measured.
+   * not here is held because the suite declares it, or because a test file
+   * imported it as text and ran none of its code.
    */
   readonly loaded: ReadonlySet<string>;
   /**

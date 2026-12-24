@@ -13,6 +13,9 @@ import { build, type BuildOptions, type Plugin } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
 import { deriveModules } from './captured-modules.js';
 import { EXECUTION_GLOBAL } from './execution-global.js';
+import { readTestCoverage } from './coverage-snapshot.js';
+import { selectTestFiles } from './file-readers.js';
+import { recordExecution } from './journal.js';
 import { type ExecutionJournal, testSelectionProbes } from './probes.js';
 
 // Comments ahead of the code, which `vite:define` drops, so every line under them moves.
@@ -179,5 +182,56 @@ describe('a step that writes a module holding none of the file, and returns an e
     const kept = REFERENCED.replace(plain, written);
 
     await expect(built(false, [replaces(kept)], LOADS)).rejects.toThrow(/`src\/flag\.js`: the transforms ahead of the probes rewrote the file and handed on a map with no mappings/);
+  });
+});
+
+describe('a page that imports a file for its text, with `?raw`', () => {
+  const TEXT = "import text from './flag.js?raw';\nglobalThis.text = text;\n";
+  const story = 'story:flag--shown';
+
+  /** The page run once and recorded as one story. */
+  async function recorded(main: string) {
+    const { root, code } = await built(false, [], main);
+    const page = createContext({ console: { log: () => undefined } });
+    runInContext(`(() => {${code}\n})()`, page);
+    const drained = JSON.parse(runInContext(`JSON.stringify(globalThis[${JSON.stringify(EXECUTION_GLOBAL)}].drain())`, page)) as ExecutionJournal;
+    const coverageFile = resolve(root, 'coverage.bin');
+    await recordExecution({ root, cacheRoot: root, coverageFile, subjects: [{ owner: story, journal: drained }] });
+    const { modules, tests } = await readTestCoverage(coverageFile);
+    const selects = (line: number) =>
+      selectTestFiles(coverageFile, `diff --git a/src/flag.js b/src/flag.js\n--- a/src/flag.js\n+++ b/src/flag.js\n@@ -${line} +${line} @@\n-old\n+new\n`);
+    return {
+      code,
+      text: runInContext('globalThis.text', page) as string,
+      rows: modules.filter(({ file }) => file === 'src/flag.js'),
+      held: tests[0]!.preconditions.map(({ name }) => name),
+      selects,
+    };
+  }
+
+  it('is one row by function where the page also runs the file, and an edit no function saw run still selects the page', async () => {
+    const { code, text, rows, held, selects } = await recorded(TEXT + CALLS);
+
+    expect(text).toBe(FLAG);
+    expect(code).not.toContain('src/flag.js@~');
+    expect(rows.map(({ instrumented, blocks }) => [instrumented, blocks.filter(({ testFiles }) => testFiles.length > 0).map(({ path }) => path)]))
+      .toEqual([[true, ['module', 'entry', 'if#0/then']]]);
+    expect(held).toContain('src/flag.js');
+    // Line 9 is the return the page never reached; the text it shows holds that line too.
+    expect(await selects(9)).toEqual([story]);
+  });
+
+  it('holds the file as what the page depends on, and no row of code, where the page only shows it', async () => {
+    const { rows, held, selects } = await recorded(TEXT);
+
+    expect(rows).toEqual([]);
+    expect(held).toContain('src/flag.js');
+    expect(await selects(9)).toEqual([story]);
+  });
+
+  it('is marked as loaded where the import asked for an address of the file rather than its text', async () => {
+    const { code } = await built(false, [], TEXT.replace('?raw', '?url'));
+
+    expect(code).toMatch(/\.m\("src\/flag\.js@~[0-9a-f]{32}"\)/);
   });
 });

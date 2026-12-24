@@ -1,4 +1,4 @@
-import { loadedUnprobed, modulePath } from '@variance-authority/sense/packages';
+import { loadedAsText, loadedUnprobed, modulePath } from '@variance-authority/sense/packages';
 import type { HeadRan, VantageState, WatchedExecution } from '@variance-authority/vantage';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
 import { cappedRows } from './capped.js';
@@ -69,8 +69,10 @@ export const ran: Tool<VantageState> = {
       .filter((one) => one.regions.length > 0);
     if (matching.length === 0 && outside.length === 0 && name !== undefined) {
       // A name is matched against named regions only, so a miss is not proof where some were not.
+      // A file imported as text ran none of its code, so it leaves no doubt.
+      const code = (head: HeadRan): HeadRan => ({ ...head, modules: head.modules.filter((module) => !loadedAsText(module.id)) });
       const unnamed = executions.filter((execution) =>
-        execution.heads.some((head) => regionsOf(head, cut).some((region) => 'unnamed' in region))).length;
+        execution.heads.some((head) => regionsOf(code(head), cut).some((region) => 'unnamed' in region))).length;
       return (
         `No execution here ran a region named ${name}. ${executions.length} execution(s) have reported.` +
         (unnamed === 0 ? '' : ` ${unnamed} of them ran regions that could not be named, so one of those may have.`)
@@ -149,8 +151,9 @@ function headsOf(state: VantageState, input: Readonly<Record<string, unknown>>):
 function regionsOf(head: HeadRan, cut: CutModules | undefined): readonly Entered[] {
   return head.modules.flatMap((module): readonly Entered[] => {
     const file = modulePath(module.id);
-    const unnamed = (why: string): readonly Entered[] => [{ file, count: module.entered.length, unnamed: why }];
+    const unnamed = (why: string, count = module.entered.length): readonly Entered[] => [{ file, count, unnamed: why }];
     if (loadedUnprobed(module.id)) return unnamed('its build placed no probe in it, so it is known only to have loaded');
+    if (loadedAsText(module.id)) return unnamed('it was imported as text, so none of its code ran', 0);
     if (cut === undefined) return unnamed('no checkout was read');
     const modules = cut.get(head.instrumentation);
     if (modules === undefined) return unnamed(`numbered by \`${head.instrumentation}\`, which this build does not read`);

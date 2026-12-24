@@ -58,6 +58,8 @@ export function encodeTestCoverage(coverage: RunCoverage): Buffer {
  */
 export type RunCoverage = TestCoverage & {
   readonly crossed?: NativeRunCrossed;
+  /** The run's probes reported a file read as text: no module of `modules` is that, and the tests that loaded it hold the file. */
+  readonly texts?: true;
   readonly machine?: Machine;
   /** The recording cycle the run's stories belong to. Kept in the runs record. */
   readonly storyRun?: string;

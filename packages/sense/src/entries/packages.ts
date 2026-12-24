@@ -7,7 +7,7 @@
 
 export { ConventionsError, parseConventions } from '../conventions.js';
 export { layerMoves, type LayerCause, type LayerHeld, type LayerMoves, type LayerPresence } from '../layer-moves.js';
-export { loadedUnprobed, modulePath } from '../module-path.js';
+export { loadedAsText, loadedUnprobed, modulePath } from '../module-path.js';
 export {
   cycleMoves, packageCycles, type CycleGone, type CycleMoves, type CycleNow, type PackageImport,
 } from '../package-cycles.js';

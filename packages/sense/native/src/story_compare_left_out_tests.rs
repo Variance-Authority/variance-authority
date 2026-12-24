@@ -100,3 +100,12 @@ fn no_file_is_left_out_when_one_reading_probed_a_text_another_only_marked_as_loa
     ]);
     assert_eq!(named["leftOut"], json!([]));
 }
+
+#[test]
+fn no_file_is_left_out_when_one_reading_loaded_the_text_another_ran_as_a_string() {
+    // A string has no regions of the file for the record to name.
+    let shown = |stopped: bool| over(&[("src/cart.ts@=0a", 1)], &["src/cart.ts"], vec![None], &[1], &[], stopped);
+    let ran = |stopped: bool| over(&[("src/cart.ts@0a", 5)], &["src/cart.ts"], vec![Some(cart())], &[1], &[], stopped);
+    let comparison = compared(vec![passed(vec![ran(false), ran(false)]), threw(vec![shown(true), shown(true)])]);
+    assert_eq!(comparison["leftOut"], json!([]));
+}

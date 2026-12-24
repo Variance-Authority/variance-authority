@@ -31,7 +31,7 @@ import {
   projectPath,
 } from './instrumented-modules.js';
 import { deriveModules } from './captured-modules.js';
-import { coverageModule } from './coverage-rows.js';
+import { coverageModule, rowed } from './coverage-rows.js';
 import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
@@ -194,7 +194,7 @@ export async function recordExecution(
   // tell a region a story walked from one it merely imported.
   const loaded = new Map<ModuleId, Set<number>>();
   // What the instrument could not see inside, by the subject that depends on it.
-  const opaque = new Map<string, Map<string, string>>();
+  const opaque = new Map<string, Map<string, CoveragePrecondition>>();
 
   for (const subject of subjects) {
     for (const module of subject.journal.modules) {
@@ -203,14 +203,14 @@ export async function recordExecution(
       const evaluating = new Set(module.shared);
       if (!known.instrumented) {
         // The file has moved on since its probes were placed, so its ordinals mean nothing
-        // now. The subject still depends on its text, whole; left unsaid, the file would be
+        // now, or the module is its text as a string. The subject still depends on its text, whole; left unsaid, the file would be
         // one no record holds, which retires the skip list of the entire run.
         const dependents = module.hits.some((ordinal) => evaluating.has(ordinal))
           ? everyOwner
           : [subject.owner];
         for (const owner of dependents) {
-          const held = opaque.get(owner) ?? new Map<string, string>();
-          held.set(known.file, known.sourceDigest);
+          const held = opaque.get(owner) ?? new Map<string, CoveragePrecondition>();
+          held.set(`${known.file}@${known.sourceDigest}`, { name: known.file, digest: known.sourceDigest });
           opaque.set(owner, held);
         }
         continue;
@@ -257,13 +257,12 @@ export async function recordExecution(
       );
       // The driver's own declaration wins: it names the text the driver
       // resolved, where this one names the text a store was cut from.
-      for (const [name, digest] of opaque.get(subject.owner) ?? []) {
-        if (!held.has(name)) held.set(name, digest);
-      }
+      // A subject shown two texts of one file depends on both.
+      const seen = [...(opaque.get(subject.owner)?.values() ?? [])].filter(({ name }) => !held.has(name));
       return {
         file: subject.owner,
         complete: whole,
-        preconditions: [...held].map(([name, digest]) => ({ name, digest })),
+        preconditions: [...[...held].map(([name, digest]) => ({ name, digest })), ...seen],
         ...(subject.duration === undefined ? {} : { duration: subject.duration }),
         ...(subject.phases === undefined ? {} : { phases: subject.phases }),
         ...(subject.start === undefined ? {} : { start: subject.start }),
@@ -273,12 +272,13 @@ export async function recordExecution(
     .sort((left, right) => codeUnitOrder(left.file, right.file)), options.started ?? new Map());
 
   const commit = options.commit ?? (await commitOf(root));
+  const { rows, ...texts } = rowed(byId);
   const current: RunCoverage = {
     version: 3,
     instrumentation,
     ...(commit === undefined ? {} : { commit }),
     tests,
-    modules: [...byId]
+    modules: rows
       .map(([id, module]) =>
         coverageModule(
           module,
@@ -287,6 +287,7 @@ export async function recordExecution(
         ),
       )
       .sort((left, right) => codeUnitOrder(left.file, right.file)),
+    ...texts,
     machine: readMachine(options.workers),
   };
 

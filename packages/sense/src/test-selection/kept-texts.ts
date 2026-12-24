@@ -167,11 +167,11 @@ export type KeptTexts = Readonly<Record<string, string | null>>;
  * files its tests read, so a file the run did not measure is named as well,
  * and whoever reads the record asks which tests import it.
  *
- * A module, then a precondition, is named by the digest the run recorded, not
+ * A module or a precondition is named by the digest the run recorded, not
  * the disk's: one edited again while the suite ran is named by the text the
- * tests ran over, which `keepRecordedTexts` then has no text for. One the tests
- * named by two digests is named by the first test's. Any other file is `null`:
- * the disk's text at the end of the run need not be the one its tests read.
+ * tests ran over, which `keepRecordedTexts` then has no text for. One named by
+ * two digests is `null`, since either would hide the tests that held the other,
+ * and so is any other file: its text at the end need not be the one tests read.
  * `undefined` with no tree to ask, which is outside a checkout or git not answering.
  */
 export function ranOverTexts(
@@ -181,14 +181,11 @@ export function ranOverTexts(
   if (tree === undefined) return undefined;
   const moved = new Set([...tree.changes.changed, ...tree.changes.gone]);
   const texts = new Map<string, string | null>();
-  for (const module of current.modules) {
-    if (moved.has(module.file)) texts.set(module.file, module.sourceDigest);
-  }
-  for (const test of current.tests) {
-    for (const { name, digest } of test.preconditions) {
-      if (moved.has(name) && !texts.has(name)) texts.set(name, digest);
-    }
-  }
+  const name = (file: string, digest: string): void => {
+    if (moved.has(file)) texts.set(file, !texts.has(file) || texts.get(file) === digest ? digest : null);
+  };
+  for (const module of current.modules) name(module.file, module.sourceDigest);
+  for (const test of current.tests) for (const held of test.preconditions) name(held.name, held.digest);
   for (const file of moved) if (!texts.has(file)) texts.set(file, null);
   return Object.fromEntries([...texts].sort(([a], [b]) => codeUnitOrder(a, b)));
 }

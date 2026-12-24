@@ -419,4 +419,21 @@ describe('the texts a run ran over, as its landing names them', () => {
       expect(ranOverTexts(await landedTree(at.root, at.cacheRoot), NONE)).toEqual({ [DATA]: null, [GONE]: null, [NEW]: null });
     });
   });
+
+  it('names a file its tests held two texts of as not known, whichever came first', async () => {
+    // One of the two would stand for both, and with that one back on disk the test that held the other is skipped.
+    await checkout(async (at) => {
+      await writeFile(resolve(at.root, DATA), '1\n', 'utf8');
+      await at.git('add', '--all');
+      await at.git('commit', '--quiet', '--message', 'data');
+      await writeFile(resolve(at.root, DATA), '2\n', 'utf8');
+      const landed = await landedTree(at.root, at.cacheRoot);
+      const held = (text: string) => ({ preconditions: [{ name: DATA, digest: digestString(text) }] });
+      const ran = (...tests: ReturnType<typeof held>[]) => ranOverTexts(landed, { modules: [], tests });
+
+      expect(ran(held('2\n'), held('2\n'))).toEqual({ [DATA]: digestString('2\n') });
+      expect(ran(held('1\n'), held('2\n'))).toEqual({ [DATA]: null });
+      expect(ran(held('2\n'), held('1\n'), held('2\n'))).toEqual({ [DATA]: null });
+    });
+  });
 });
