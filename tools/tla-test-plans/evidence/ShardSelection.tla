@@ -33,8 +33,9 @@ Selected == {"far", "fresh", "ghost", "mid", "near"}
 Collected == Selected \cup {"idle"}
 Legs == {"near", "far"}
 
-\* Shard 1 is healthy except where the scenario is about every shard. The rest is what shard 2 meets. A shard run again
-\* later starts after the mainline moved: base-received, or base-moved when it reads for itself.
+\* Shard 1 is healthy except where the scenario is about every shard. The
+\* rest is what shard 2 meets. A shard run again later starts after the
+\* mainline moved: base-received, or base-moved when it reads for itself.
 \*   git-unread       git cannot read the change
 \*   unhanded         no shard was given the plan's reading, and git cannot read the change here
 \*   base-received    the mainline published a new record, and the shard was given the plan's
