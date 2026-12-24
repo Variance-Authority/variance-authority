@@ -33,7 +33,7 @@ import { changeHops, handedReadingFile, handedRecord, landingTimes, orderingTime
 import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
-import { fileSelection, keptFiles } from './file-selection.js';
+import { fileSelection, keptFiles, otherPasses } from './file-selection.js';
 import { attemptedFiles, reportedTests, takes } from './playwright-answers.js';
 import { settled } from './reached.js';
 import { commandLineGrep, flagged, grepOf, runMode } from './run-scope.js';
@@ -164,7 +164,9 @@ export default class implements Reporter {
     // Asked under a shard alone, which places from the record its selection read.
     const beneath = handedRecord(this.#root, this.#snapshot);
     const placing = () => (read ??= landingTimes(this.#snapshot, beneath ? { ...asked, beneath } : asked)());
-    const running = await placeWholeFiles(params, this.#root, placing, say);
+    const selected = fileSelection();
+    const beside = () => selected === undefined ? [] : otherPasses(selected, params.config.projects);
+    const running = await placeWholeFiles(params, this.#root, placing, say, beside);
     // Playwright shuffles after this, whatever the order here, and puts the seed in `config` later still.
     if (runMode(process.argv, process.env) !== undefined || flagged(process.argv, '--shuffle')) return;
     if (![...running.values()].some((files) => files.length > 1)) return;

@@ -27,7 +27,7 @@
 
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import type { FullConfig, Suite, TestRun } from '@playwright/test/reporter';
+import type { FullConfig, FullProject, Suite, TestRun } from '@playwright/test/reporter';
 import { shardOf, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileOf } from './test-coordinate.js';
 
@@ -41,30 +41,28 @@ export interface Preprocess {
 /**
  * Keep this shard's files and exclude the rest; a run that asked for no shard
  * keeps them all. Answers the files that run, by project: what is left to
- * order, which a setup or teardown project's files are not.
+ * order, which a setup or teardown project's files are not. `beside` answers
+ * the files the shard's other passes run, placed with these as one.
  */
 export async function placeWholeFiles(
   { config, suite, testRun }: Preprocess,
   root: string,
   times: () => Promise<SuiteTimes>,
   say: (line: string) => void,
+  beside: () => readonly string[],
 ): Promise<ReadonlyMap<Suite, readonly Suite[]>> {
   // FIXME: a dependency project runs, and is recorded, in every shard that keeps a test
   // depending on it, so combining the shards' records refuses its files as run by two shards.
-  const dependencies = new Set(
-    suite.suites.flatMap((project) => {
-      const full = project.project();
-      return [...(full?.dependencies ?? []), ...(full?.teardown === undefined ? [] : [full.teardown])];
-    }),
-  );
+  const dependencies = ranInEveryShard(suite.suites.flatMap((project) => project.project() ?? []));
   const placed = suite.suites.filter((project) => !dependencies.has(project.project()?.name ?? project.title));
   const running = new Map(placed.map((project) => [project, project.suites.filter((child) => child.type === 'file')]));
   const shard = config.shard;
   if (shard === null || shard === undefined) return running;
   testRun.skipSharding();
   const owners = [...running.values()].flat().map((file) => fileOf(root, file));
-  const part = shardOf(owners, { index: shard.current, count: shard.total }, await times());
-  const mine = new Set(part.take.map((at) => owners[at]));
+  const placing = [...owners, ...beside()];
+  const part = shardOf(placing, { index: shard.current, count: shard.total }, await times());
+  const mine = new Set(part.take.map((at) => placing[at]));
   for (const [project, files] of running) {
     const kept = files.filter((file) => mine.has(fileOf(root, file)));
     running.set(project, kept);
@@ -73,6 +71,11 @@ export async function placeWholeFiles(
   }
   say(part.line);
   return running;
+}
+
+/** The setup and teardown projects of `projects`, by name: Playwright runs them in every shard, so none places their files. */
+export function ranInEveryShard(projects: readonly FullProject[]): ReadonlySet<string> {
+  return new Set(projects.flatMap(({ dependencies, teardown }) => [...dependencies, ...(teardown === undefined ? [] : [teardown])]));
 }
 
 /** A shard as Playwright numbers it, `current` from 1. */

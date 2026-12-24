@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import type { FullConfig, Suite, TestRun } from '@playwright/test/reporter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SuiteSelection } from '@variance-authority/sense/suites';
+import { fileSelection, selectFiles, SkippedFiles } from './file-selection.js';
 import ExecutionReporter from './reporter.js';
 import { installedPlaywright, placeWholeFiles, reporterArgument } from './whole-file-shard.js';
 
@@ -21,6 +23,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   vi.restoreAllMocks();
+  delete (globalThis as Record<symbol, unknown>)[Symbol.for('variance-authority:playwright-selection')];
   await rm(root, { recursive: true, force: true });
 });
 
@@ -28,11 +31,13 @@ interface Project {
   readonly name: string;
   readonly files: readonly string[];
   readonly dependencies?: readonly string[];
+  readonly testDir?: string;
+  readonly testIgnore?: readonly (string | RegExp)[];
 }
 
 /** A root suite as Playwright hands `preprocess` one: projects, each holding file suites. */
 function suiteOf(projects: readonly Project[]): Suite {
-  const rootSuite = { type: 'root', title: '', suites: [] as unknown[] };
+  const rootSuite = { type: 'root', title: '', suites: [] as unknown[], allTests: () => [] };
   for (const project of projects) {
     const projectSuite = {
       type: 'project',
@@ -60,12 +65,27 @@ async function shard(projects: readonly Project[], current: number | undefined, 
   const excluded = new Set<unknown>();
   const testRun = { skipSharding: vi.fn(), exclude: vi.fn((target: unknown) => excluded.add(target)) };
   const reporter = new ExecutionReporter({ root, coverageFile: resolve(root, 'coverage.bin') });
-  const config = { shard: current === undefined ? null : { current, total }, version: '1.62.1' } as unknown as FullConfig;
+  const every = projects.map(({ name, dependencies = [], testDir = '.', testIgnore = [] }) => (
+    { name, dependencies, testDir: resolve(root, testDir), testIgnore, testMatch: '**/*.spec.ts' }
+  ));
+  const config = { shard: current === undefined ? null : { current, total }, version: '1.62.1', projects: every } as unknown as FullConfig;
   await reporter.preprocess({ config, suite, testRun: testRun as unknown as TestRun });
   const kept = suite.suites.flatMap((project) =>
     excluded.has(project) ? [] : project.suites.filter((file) => !excluded.has(file)).map((file) => `${project.title}:${file.title}`),
   );
   return { kept, testRun, excluded };
+}
+
+/** What shard `current` of two keeps in a pass that runs `own` of `found`; `placing` is every pass as one, when the run named them. */
+async function pass(found: readonly string[], own: readonly string[], current: number, placing?: SuiteSelection['placing']) {
+  selectFiles(root, () => Promise.reject(new Error('the pass is set here')));
+  const skip = new Set(found.filter((file) => !own.includes(file)));
+  fileSelection()!.selection = { whole: new Set(), skip, notes: [], ...(placing === undefined ? {} : { placing }) };
+  const dropped = new SkippedFiles();
+  const run = found.filter((file) => !dropped.test(resolve(root, file)) && file.endsWith('.spec.ts'));
+  const setup = { name: 'setup', files: ['setup/login.spec.ts'], testDir: 'setup', testIgnore: [dropped] };
+  const chromium = { name: 'chromium', files: run, dependencies: ['setup'], testDir: 'tests', testIgnore: ['**/legacy/**', dropped] };
+  return (await shard([setup, chromium], current)).kept.filter((file) => file.startsWith('chromium:'));
 }
 
 const files = ['tests/a.spec.ts', 'tests/b.spec.ts', 'tests/c.spec.ts', 'tests/d.spec.ts'];
@@ -76,7 +96,7 @@ describe('the reporter that places a Playwright shard by whole files', () => {
     const testRun = { skipSharding: () => {}, exclude: () => {} } as unknown as TestRun;
     const config = { shard: { current: 1, total: 2 } } as unknown as FullConfig;
 
-    const running = await placeWholeFiles({ config, suite, testRun }, root, async () => ({ unread: 'nothing is recorded there' }), () => {});
+    const running = await placeWholeFiles({ config, suite, testRun }, root, async () => ({ unread: 'nothing is recorded there' }), () => {}, () => []);
 
     expect([...running.values()].map((kept) => kept.map((file) => file.title))).toEqual([['tests/a.spec.ts', 'tests/c.spec.ts']]);
   });
@@ -143,6 +163,29 @@ describe('the reporter that places a Playwright shard by whole files', () => {
     expect(first.kept).toContain('setup:tests/auth.setup.ts');
     expect(second.kept).toContain('setup:tests/auth.setup.ts');
     expect(said[0]).toContain('of 4 files');
+  });
+
+  // One file in each pass: placed alone, shard 1 takes both and shard 2 runs nothing. The passes also drop a helper,
+  // a setup project's spec, one the project ignores and one no pass runs, and none of them is placed.
+  describe('a shard that runs near specs in one pass and far ones in the next', () => {
+    const found = ['setup/login.spec.ts', 'tests/far.spec.ts', 'tests/helper.ts', 'tests/legacy/old.spec.ts', 'tests/near.spec.ts', 'tests/skipped.spec.ts'];
+    const runs = async (current: number, placing?: SuiteSelection['placing']) => [
+      await pass(found, ['tests/near.spec.ts'], current, placing),
+      await pass(found, ['tests/far.spec.ts'], current, placing),
+    ];
+
+    it('places the files of both as one when the run named its passes', async () => {
+      const placing = { skip: new Set(['tests/skipped.spec.ts']) };
+
+      expect(await runs(1, placing)).toEqual([[], ['chromium:tests/far.spec.ts']]);
+      expect(await runs(2, placing)).toEqual([['chromium:tests/near.spec.ts'], []]);
+      expect(said.filter((line) => line.includes('shard 1/2'))).toEqual(Array(2).fill(expect.stringContaining('by file count: 1 of 2 files')));
+    });
+
+    it('places each pass alone when it did not', async () => {
+      expect(await runs(1)).toEqual([['chromium:tests/near.spec.ts'], ['chromium:tests/far.spec.ts']]);
+      expect(await runs(2)).toEqual([[], []]);
+    });
   });
 
   it('excludes a project whole when none of its files are this shard\'s', async () => {
