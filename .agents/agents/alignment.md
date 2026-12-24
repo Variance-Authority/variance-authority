@@ -44,9 +44,7 @@ next, so the design can be read apart from what the diff made of it:
    alone**. Of the last, ask whether a later stage (a question, a read, a
    server call) derives again a fact an earlier one (the index, an update, the
    resolver) settled, or guesses past its verdict: either is blocking, as
-   [escape 15](../references/escapes.md) records. Ask it of the diff's own
-   stages too: one record read twice in one run is blocking until the body gives
-   what it costs, measured. Two questions have no
+   [escape 15](../references/escapes.md) records. Two questions have no
    rule of their own, and you ask them too: does the new code sit in the
    container its `// compass:` header names, and does the change add a flag
    between two behaviours, an option no task asked for or an abstraction with
