@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 import type { InstrumentMode } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
 import type { ProbePlacement } from './instrumented-modules.js';
-import { configuredPath, ownRoot, projectRoot, setupPaths } from './jest-config-paths.js';
+import { configuredPath, inlineProjects, ownRoot, projectRoot, setupPaths } from './jest-config-paths.js';
 import { mergedTransform } from './jest-preset.js';
 import { SELECTION_RUNTIME, selecting } from './jest-runtime-config.js';
 import { placingSequencer } from './jest-placing.js';
@@ -430,20 +430,6 @@ export function withJourneyCoverage(
     ...(projects === undefined ? {} : { projects }),
     reporters: [...(config.reporters ?? ['default']), [SELECTION_REPORTER, { ...reporter }]],
   };
-}
-
-/** The object's projects, each `rootDir` absolute as the wrap hands it to Jest. */
-function inlineProjects(config: JestConfig, rootDir: string): readonly JestConfig[] | undefined {
-  return config.projects?.map((project) => {
-    if (typeof project === 'string') {
-      throw new Error(
-        `the Jest project named by path ${JSON.stringify(project)} cannot be instrumented: ` +
-          'a project\'s `transform` and setup files are its own, and a path is read by Jest after ' +
-          'this returns. Spell the project inline in `projects`, and every one of them is instrumented.',
-      );
-    }
-    return { ...project, rootDir: projectRoot(project, rootDir) };
-  });
 }
 
 /**
