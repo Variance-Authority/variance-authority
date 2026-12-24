@@ -2,7 +2,7 @@
 
 After an edit, we would like to run only the tests that can give a new answer, and skip the rest. The function that chooses them can be a dozen lines long, and the one in this post has tests that pass, run every line of it, and complain whenever a tool breaks one of those lines on purpose. It still skips a failing test if you edit a file, commit it, fix it, run the tests and undo the fix, in that order.
 
-We wrote it for this post, but the mistake in it is real, because our own product made it until 23 December. So let us ask everybody who is supposed to know, which means the code, the tests, the coverage, the mutants and a written specification, what each of them says about these dozen lines. After that we describe the same lines in TLA+, a language for saying what a program remembers and what can happen to it, so that a computer can try every order for us.
+We wrote it for this post, but the mistake in it is real, because we have made it in our own product. So let us ask everybody who is supposed to know, which means the code, the tests, the coverage, the mutants and a written specification, what each of them says about these dozen lines. After that we describe the same lines in [TLA+](https://lamport.azurewebsites.net/tla/tla.html), a language for saying what a program remembers and what can happen to it, so that a computer can try every order for us.
 
 ## A dozen lines that choose tests
 
@@ -132,7 +132,7 @@ GreenMeansGood == Selected \/ file = "good"
 
 The last line is the promise. Either the test is selected, or its file is good. In other words, when we skip a test, it would have passed.
 
-What we have so far is still text. The difference is that a program called TLC can read it. It takes the beginning, tries every step that is possible there, then every step from each place it has reached, and after each one it checks the promise. A second little file tells it where to begin, how to go on, and what to check:
+What we have so far is still text. The difference is that a program called [TLC](https://github.com/tlaplus/tlaplus) can read it. It takes the beginning, tries every step that is possible there, then every step from each place it has reached, and after each one it checks the promise. A second little file tells it where to begin, how to go on, and what to check:
 
 ```text
 INIT Init
@@ -204,17 +204,19 @@ Model checking completed. No error has been found.
 21 states generated, 8 distinct states found, 0 states left on queue.
 ```
 
-The most interesting part is the zero at the end, which says that there is nowhere left to look. To see why that matters, compare it with a loop. We could have written a loop in JavaScript that tries every order of edits, commits and runs, and in fact we did. Five steps can be put in 243 orders, 70 of them are possible, since you can't commit when there is nothing to commit, and exactly one breaks the first function. The repaired one survives all 5,741 possible orders of ten steps. For something this small, such a loop is a perfectly good tool.
+The most interesting part is the zero at the end, which says that there is nowhere left to look. To see why that matters, compare it with a loop. We could have written a loop in JavaScript that tries every order of edits, commits and runs, and in fact we did. Five steps can be put in 243 orders, 70 of them are possible, since you can't commit when there is nothing to commit, and exactly one breaks the first function. The repaired one survives all 5,741 possible orders of ten steps. For something this small, such a loop is a perfectly good tool, and we sent one through a real library in [The chair that doesn't exist](one-more-step.md).
 
 What the loop can't say is anything about the eleventh step. TLC can, because it doesn't count orders, it collects *states*, which are the different things that our four variables can hold together. There are only eight that can be reached, and from each of them every step leads back to one of the eight. So it doesn't matter if you make ten steps or ten thousand, because there is nowhere else to go.
 
 ## The same mistake at home
 
-[Variance Authority](../README.md) records which code each test ran, so that the next run can leave out the tests your edit doesn't touch. It's our dozen lines with a much better memory, and [the same promise](../selection-safety.md#some-of-the-safeguards-are-model-checked): a test may be skipped if it would pass. We had described that memory in TLA+ as well, with two files, four tests, commits, branches, pulls and runs that somebody stops halfway.
+[Variance Authority](../README.md) records which code each test ran, so that the next run can leave out the tests your edit doesn't touch. It's our dozen lines with a much better memory, and the same promise: a test may be skipped if it would pass. We had [described that memory in TLA+](../selection-safety.md#some-of-the-safeguards-are-model-checked) as well, with two files, four tests, commits, branches, pulls and runs that somebody stops halfway.
 
 While TLC walks through a description, it can also write down each history together with the right answer, which gives us test cases that nobody had to think of. We took the 643 histories in which the developer does three things and played them on the real code. In four of them it left out a test that had to run. The developer had gone back to an older text, and since that text was good, nothing was lost. If the text is broken, the same mistake [skips a test that fails](https://github.com/Variance-Authority/variance-authority/issues/3059). The broken text is committed, somebody edits the fix in, and the test runs and passes. Then the fix is committed too, and the next run is about another file, so it leaves this test out. After that, somebody undoes the fix.
 
-The way there is longer than ours, but the reason is the same. The test had run over an edit that wasn't committed yet, and we had written down the commit under it. The [repair](https://github.com/Variance-Authority/variance-authority/pull/3074) is the same too: a test is now compared with the text it last ran over.
+The way there is longer than ours, but the reason is the same. The test had run over an edit that wasn't committed yet, and we compared it with the commit under it. The [repair](https://github.com/Variance-Authority/variance-authority/pull/3074) is the same too: a test is now compared with the text it last ran over, for every file whose text we keep.
+
+That isn't every file. If you edit a JSON file that your code imports, run the tests and undo the edit, the tests that need the file [are still left out](../selection-safety.md#what-no-record-shows). The description says that they must run, and [the issue](https://github.com/Variance-Authority/variance-authority/issues/769) is open.
 
 So this is how we use TLA+, and there are three parts to it.
 
@@ -222,7 +224,7 @@ First, TLC checks that the rule we chose keeps the promise in every history, up 
 
 Second, we give it rules that are wrong on purpose, such as "a commit counts as a run" or "forget what failed". There are eleven of them today, TLC has to find a history that breaks each one, and if it can't, the check fails. Together with the first part this takes about six seconds. You may recognise it, because it is mutation testing again, except that now we damage the idea and not the line. Our old mistake has become one of the eleven.
 
-Third, since TLC has never seen our code, we play some of the histories on it and compare the answers. Engineers at Amazon, who have used TLA+ since 2011, were asked how they know that the code does what the checked design says, and [their answer](https://lamport.azurewebsites.net/tla/amazon-excerpt.html) was "we do not know". They use it anyway, and in DynamoDB it found a way to lose data that takes 35 steps. Playing the histories doesn't settle the question either, but it does answer it for the ones we play.
+Third, since TLC has never seen our code, we play some of the histories on it and compare the answers. The ones that run into that open issue are left out, because there we already know that the answers differ. Engineers at Amazon, who have worked with such descriptions since 2011, TLA+ among them, were asked how they know that the code does what the checked design says, and [their answer](https://lamport.azurewebsites.net/tla/amazon-excerpt.html) was "we do not know". They use it anyway, and in DynamoDB it found a way to lose data that takes 35 steps. Playing the histories doesn't settle the question either, but it does answer it for the ones we play.
 
 ## What each one says
 
@@ -234,14 +236,14 @@ Third, since TLC has never seen our code, we play some of the histories on it an
 | Mutants | If this line is damaged, a test complains | An idea that is wrong with every line in order |
 | A written specification | What we want | Whether the code does it |
 | A TLA+ description | The promise holds in every order of these steps | The code, and a promise nobody wrote |
-| Histories played on the code | In these histories, the code agrees with the description | All the others |
+| Histories played on the code | In these histories, the code agrees with the description | All the others, and the ones we left out |
 
 It isn't a ladder on which the last one makes the first unnecessary. The four tests are still the ones that will tell us, in a fraction of a second, that somebody has turned `!==` around.
 
 ## Where it stops working
 
 - **Nobody checks a promise that nobody wrote.** Sometimes there is time for only a part of the tests, and we have a description of how to choose that part. At first it promised that the time would be well used, and TLC agreed. But the tests of your own edit could be left out, because we had never said that they must run, so TLC had no reason to mention it. We added [that promise](https://github.com/Variance-Authority/variance-authority/pull/2864) the same day, and the old rule broke it.
-- **The description isn't the code.** If both are wrong in the same way, everything agrees. The comparison can be wrong too: we once played histories against 53 rules that were wrong on purpose, and four of the rules passed. The replay had seen a different answer and overlooked it. [Now it has to compare them all](https://github.com/Variance-Authority/variance-authority/pull/2977).
+- **The description isn't the code.** If both are wrong in the same way, everything agrees. The comparison can be wrong too: we once played histories against 53 rules that were wrong on purpose, and [four of the rules passed](https://github.com/Variance-Authority/variance-authority/issues/2967). The replay had seen a different answer and overlooked it. [Now it has to compare them all](https://github.com/Variance-Authority/variance-authority/pull/2977).
 - **The world has to be small.** One file and two texts gave us eight states. Each thing you add can multiply them, so in our larger description a history ends after twelve states, and there the word "every" has that limit.
 - **Some code has no memory.** If the answer depends only on what you pass in, there is no order to get wrong, and a few tests, or [a rule and random inputs](the-missing-line.md), will serve you better.
 
@@ -260,5 +262,5 @@ Run on 23 December 2026, on an Apple M4 Max with macOS 27.0.1 and Node 26.13.1.
 - The tests and the coverage are Node's own test runner, and the mutants are StrykerJS 10.2.0, all fourteen from `select.js`. `repo` is an object in memory with a list of commits, not git.
 - TLC is the one in TLA+ [1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), which calls itself 2026.12.16.022133, on OpenJDK 25.0.2, with one worker. The first description stops at the mistake, after 12 distinct states.
 - For the repaired function the four tests are the same, with only the import changed, and its lines, branches and functions are all covered.
-- Variance Authority: the figures for the description and for the histories we play today are from the commit that [repaired the mistake](https://github.com/Variance-Authority/variance-authority/pull/3074), where TLC goes through 75,779 distinct states and playing the 146 histories takes 45 seconds. The 643 were played once, separately, when [the description was added](https://github.com/Variance-Authority/variance-authority/pull/3063). The 146 are the shorter ones, in which the developer does one or two things, and one more with three.
+- Variance Authority: the figures for the description and for the histories we play today are from the commit that [repaired the mistake](https://github.com/Variance-Authority/variance-authority/pull/3074), where TLC goes through 75,779 distinct states and playing the 146 histories takes 45 seconds. The 643 were played once, separately, when [the description was added](https://github.com/Variance-Authority/variance-authority/pull/3063). In the 146 the developer does at most two things, except for eight in which they do three. The repair was merged on 23 December 2026, and 0.41.0, the latest release on that day, doesn't have it.
 - We didn't run Spec Kit. The specification above is ours, written after its template.
