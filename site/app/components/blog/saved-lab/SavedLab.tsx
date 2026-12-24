@@ -84,6 +84,7 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
             </button>
           ))}
         </div>
+        <button type="button" className="saved-lab-play" onClick={play}>Type it for me</button>
         <label htmlFor={`${id}-latency`}>
           <span>the server answers after {latency} ms</span>
           <input
@@ -115,7 +116,6 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
       </div>
 
       <div className="saved-lab-actions">
-        <button type="button" onClick={play}>Type it for me</button>
         <button type="button" onClick={() => (frame.closed ? restart() : lab.current?.close())} disabled={!frame.closed && frame.letters.length === 0}>
           {frame.closed ? "Start again" : "Close the tab"}
         </button>

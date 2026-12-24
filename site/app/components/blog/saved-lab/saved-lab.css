@@ -43,6 +43,10 @@
 .saved-lab button[aria-pressed="true"] {
   background: var(--color-hairline);
 }
+.saved-lab button.saved-lab-play {
+  background: var(--color-ivory);
+  color: var(--color-deep);
+}
 .saved-lab button:disabled {
   color: var(--color-quiet);
   cursor: default;
