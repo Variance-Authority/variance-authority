@@ -83,21 +83,22 @@ function codeDraft({ server, repaired, ran, changed }: Setting): Draft {
   };
 }
 
-const draftGraph = (server: Server, repaired: boolean) =>
+const draftGraph = (repaired: boolean) =>
   setup({
     types: {
-      context: {} as { text: string },
+      context: {} as { text: string; server: Server },
+      input: {} as Server,
       events: {} as { type: "TYPE"; text: string } | { type: "SAVE" },
     },
     actors: {
-      put: fromPromise(async ({ input: sent }: { input: string }) => {
-        await server.put(sent);
-        return sent;
+      put: fromPromise(async ({ input }: { input: { text: string; server: Server } }) => {
+        await input.server.put(input.text);
+        return input.text;
       }),
     },
     guards: { sameText: ({ context }, sent: string) => context.text === sent },
   }).createMachine({
-    context: { text: "" },
+    context: ({ input: server }) => ({ text: "", server }),
     initial: "saved",
     states: {
       saved: {
@@ -110,7 +111,7 @@ const draftGraph = (server: Server, repaired: boolean) =>
         on: { TYPE: { actions: assign({ text: ({ event }) => event.text }) } },
         invoke: {
           src: "put",
-          input: ({ context }) => context.text,
+          input: ({ context }) => context,
           onDone: repaired
             ? [
                 { guard: { type: "sameText", params: ({ event }) => event.output }, target: "saved" },
@@ -149,14 +150,14 @@ function edge({ source, target, guard }: Transition, type: string): Edge {
 
 /** Every edge of the machine that `createDraft` runs, read from the machine itself. */
 export function graphEdges(repaired: boolean): readonly Edge[] {
-  const machine = draftGraph({ put: () => Promise.resolve() }, repaired);
-  return Object.values(machine.states).flatMap((state) =>
+  return Object.values(draftGraph(repaired).states).flatMap((state) =>
     [...state.transitions].flatMap(([type, ways]) => ways.map((way) => edge(way, type))),
   );
 }
 
 function graphDraft({ server, repaired, ran, changed }: Setting): Draft {
-  const actor = createActor(draftGraph(server, repaired), {
+  const actor = createActor(draftGraph(repaired), {
+    input: server,
     inspect: (seen) => {
       if (seen.type !== "@xstate.microstep") return;
       for (const way of seen._transitions) ran(edge(way, seen.event.type).id);
@@ -192,16 +193,16 @@ export interface Handler {
   readonly message: Message;
   readonly phases: readonly Phase[];
   readonly does: string;
-  readonly run: (tools: Tools, text: string) => void;
+  readonly run: (tools: Tools, text: string, server: Server) => void;
 }
 
 /** The handlers of the faste form. The figure draws this list, and `createDraft` runs it. */
-export const handlers = (server: Server, repaired: boolean): readonly Handler[] => [
+export const handlers = (repaired: boolean): readonly Handler[] => [
   { id: "write", message: "type", phases: PHASES, does: "keep the text", run: ({ setState }, text) => setState({ text }) },
   { id: "type", message: "type", phases: ["saved"], does: "→ unsaved", run: ({ transitTo }) => transitTo("unsaved") },
   {
     id: "save", message: "save", phases: ["unsaved"], does: "send, → saving",
-    run({ state, transitTo, trigger }) {
+    run({ state, transitTo, trigger }, _, server) {
       const sent = state.text;
       transitTo("saving");
       server.put(sent).then(
@@ -225,10 +226,10 @@ function phasesDraft({ server, repaired, ran, changed }: Setting): Draft {
     .withMessages<Message>(["type", "save", "arrived", "failed"])
     .withState({ text: "" })
     .withMessageArguments<Record<Message, [text?: string]>>();
-  for (const { id, message, phases, run } of handlers(server, repaired)) {
+  for (const { id, message, phases, run } of handlers(repaired)) {
     form.on(message, [...phases], (tools, text = "") => {
       ran(`${id}:${tools.phase}`);
-      run(tools, text);
+      run(tools, text, server);
     });
   }
   const machine = form.create().start("saved");

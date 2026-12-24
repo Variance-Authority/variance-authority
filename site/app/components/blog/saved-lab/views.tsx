@@ -145,9 +145,6 @@ export function GraphInside({ frame, repaired }: InsideProps) {
   );
 }
 
-/** The figure only reads the rows, so nothing is ever sent from here. */
-const NOWHERE = { put: () => Promise.resolve() };
-
 /** Which message each faste phase listens to, the phase it is in, and the handlers it called last. */
 export function PhasesInside({ frame, repaired }: InsideProps) {
   return (
@@ -162,7 +159,7 @@ export function PhasesInside({ frame, repaired }: InsideProps) {
         </tr>
       </thead>
       <tbody>
-        {handlers(NOWHERE, repaired).map(({ id, message, phases, does }) => (
+        {handlers(repaired).map(({ id, message, phases, does }) => (
           <tr key={id}>
             <th scope="row">{message}</th>
             {PHASES.map((phase) => (
