@@ -158,7 +158,7 @@ It also decided something without asking. Nothing under `saving` says what anoth
 
 ## A row for every message
 
-A state machine can also be written from the other side, starting with what happens instead of where we are. This is how it looks in [faste](https://github.com/theKashey/faste), a smaller library by Anton Korzunov, where the situations are called phases:
+Our mistake lives in the gap between sending a text and hearing that it has arrived, and so far that gap has been easy to miss: it is an `await` in the plain code, and a box to wait in when it is a graph. In the third version the two ends of it are separate messages, `save` and `arrived`, and the form has to listen for each of them. It is written in [faste](https://github.com/theKashey/faste), a smaller library by Anton Korzunov, where the situations are called phases:
 
 ```js
 import { faste } from 'faste'
@@ -198,7 +198,7 @@ Here is the same table at work. As first written, `arrived` goes straight to `sa
 
 <!-- figure: saved-phases -->
 
-The save is taken apart here, and you can see it in the table. Sending the text is what happens on `save`, and its arrival is a message of its own, which comes when it comes. An empty cell means that nobody is listening, so a second `save` is ignored in this form as well.
+You can find our lost sentence in the last column. The row for `type` is the letter that comes while a text is on its way, and the row for `arrived` is the answer that comes after it. Keep the two ends of the save in mind, because taking it apart like this is the first thing we will do in TLA+. An empty cell means that nobody is listening, so a second `save` is ignored in this form as well.
 
 ## What can happen to a form
 
@@ -348,7 +348,7 @@ SavedMeansSaved == state = "saved" => server = text
 
 ### Phases and messages
 
-In faste the save sends a message back to the form, so the description remembers that message, and each step begins by asking what phase we are in and what has come:
+For the plain code we had to cut `save` in two before we could describe it. In faste it is cut already, so every row of the table becomes a step, and there is only one more thing to remember, the message that will come back:
 
 ```text
 ---- MODULE Phases ----
@@ -394,7 +394,7 @@ SavedMeansSaved == phase = "saved" => server = text
 ====
 ```
 
-`OnSave` decides at once what will come back, a text that arrived or a failure, but not when, so you can type as much as you like in between. The answer is the same as for the graph: no error, in 27 situations, and the same four steps if `OnArrived` goes straight to `saved`.
+`OnSave` decides at once what will come back, a text that arrived or a failure, but not when, so you can type as much as you like in between. The answer is the same as for the graph, and this time we got there by copying the table: no error, in 27 situations, and the same four steps if `OnArrived` goes straight to `saved`.
 
 So the three descriptions look as different as the three programs, and the promise in the last lines is the same: when the form says "Saved", `server = text`. It is the only line that says what the form is for, and it doesn't care how we wrote it.
 
