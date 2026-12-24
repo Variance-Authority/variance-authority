@@ -207,11 +207,12 @@ export interface Export {
    * The name this file binds it under, when it binds one.
    *
    * A declaration's own name for `export const x` and `export default function
-   * Named() {}`, and the identifier written for `export default name` — which
-   * may be a name this file imports, so the default is followed through
-   * `requests[].bindings` to the module it comes from. Absent for a default
-   * that is an expression or an anonymous declaration, and for a name
-   * republished `from` another module, since neither binds a name here.
+   * Named() {}`, and the identifier written for `export default name` when this
+   * file declares it or imports it as a namespace. Absent for a default that is
+   * an expression or an anonymous declaration, and for a name republished
+   * `from` another module, since neither binds a name here. A name imported and
+   * exported as the default, `import a from 'm'; export default a`, is
+   * republished: `from` and `imported` say where it comes from.
    */
   readonly local?: string;
 

@@ -177,17 +177,17 @@ describe('reading a module', () => {
     ]);
   });
 
-  it('names the identifier behind `export default name`, imported or declared', () => {
+  it('names the identifier behind `export default name` when the file declares it, and the module it comes from when the file imports it', () => {
     const published = (source: string) =>
       readModule('index.ts', source).exports?.map(({ signature: _, doc: __, lineText: ___, ...rest }) => rest);
     const imported = "import OriginalLogger from './logger';\nexport default OriginalLogger;\nexport const logger = OriginalLogger;\n";
 
-    // `default` is already the exported name, so a `local` of `default` said
-    // nothing; the identifier is what joins the default to `./logger`'s binding.
+    // The default is `./logger`'s own, passed on as `export { default } from
+    // './logger'` passes it, so it binds no name here.
     // `logger` binds a name of its own: the const it declares, not the import
     // its initialiser names.
     expect(published(imported)).toEqual([
-      { exported: 'default', local: 'OriginalLogger', type: false, line: 2 },
+      { exported: 'default', from: './logger', imported: 'default', type: false, line: 2 },
       { exported: 'logger', local: 'logger', type: false, line: 3 },
     ]);
     expect(readModule('index.ts', imported).requests[0]?.bindings).toEqual([
