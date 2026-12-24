@@ -200,8 +200,7 @@ The fix is the same question as before: is the text still the one we sent? In a 
      actions: { write },
 +    guards: {
 +      sameText: ({ context, event }) =>
-+        context.text === event.output,
-+    },
++        context.text === event.output },
    }).createMachine({
 
    invoke: {

@@ -47,8 +47,7 @@ export const createDraftMachine = (server) => {
     //:
     guards: { //: saving:done
       sameText: ({ context, event }) => //: saving:done
-        context.text === event.output, //: saving:done
-    }, //: saving:done
+        context.text === event.output }, //: saving:done
     //:
   }).createMachine({
     context: { text: '' },

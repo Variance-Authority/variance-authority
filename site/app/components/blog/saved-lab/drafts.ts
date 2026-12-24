@@ -1,4 +1,5 @@
 import { createActor, type AnyStateMachine } from "xstate";
+import { toDirectedGraph, type DirectedGraphEdge } from "xstate/graph";
 import { createDraft as brokenCode } from "./listings/broken.code.js";
 import { createDraftMachine as brokenGraph } from "./listings/broken.graph.js";
 import { createDraftMachine as brokenPhases } from "./listings/broken.phases.js";
@@ -72,13 +73,6 @@ const NO_SERVER: Server = { put: () => Promise.resolve() };
 const draftGraph = (repaired: boolean, server = NO_SERVER): AnyStateMachine =>
   (repaired ? fixedGraph : brokenGraph)(server);
 
-/** What this form reads of a transition of XState. */
-interface Transition {
-  readonly source: { readonly key: string };
-  readonly target?: readonly { readonly key: string }[];
-  readonly guard?: unknown;
-}
-
 /** One way out of a state, as XState has it. */
 export interface Edge {
   readonly id: string;
@@ -90,26 +84,26 @@ export interface Edge {
   readonly guard?: string;
 }
 
-function edge({ source, target, guard }: Transition, type: string): Edge {
+function named({ source, target, label, transition }: DirectedGraphEdge): Edge {
   const from = source.key;
-  const to = target?.[0]?.key ?? from;
-  const event = /^xstate\.(done|error)\./.exec(type)?.[1] ?? type;
-  return { id: `${from}:${event}:${to}`, answers: `${from}:${event}`, from, to, event, guard: guard as string | undefined };
+  const to = target.key;
+  const event = /^xstate\.(done|error)\./.exec(label.text)?.[1] ?? label.text;
+  return { id: `${from}:${event}:${to}`, answers: `${from}:${event}`, from, to, event, guard: transition.guard as string | undefined };
 }
+
+const edgesOf = (machine: AnyStateMachine) => toDirectedGraph(machine).children.flatMap(({ edges }) => edges);
 
 /** Every edge of the machine that `createDraft` runs, read from the machine itself. */
-export function graphEdges(repaired: boolean): readonly Edge[] {
-  return Object.values(draftGraph(repaired).states).flatMap((state) =>
-    [...state.transitions].flatMap(([type, ways]) => ways.map((way) => edge(way, type))),
-  );
-}
+export const graphEdges = (repaired: boolean): readonly Edge[] => edgesOf(draftGraph(repaired)).map(named);
 
 function graphDraft({ server, repaired, ran, changed }: Setting): Draft {
-  const actor = createActor(draftGraph(repaired, server), {
+  const machine = draftGraph(repaired, server);
+  const edges = edgesOf(machine);
+  const actor = createActor(machine, {
     inspect: (seen) => {
       if (seen.type !== "@xstate.microstep") return;
-      for (const way of seen._transitions) {
-        const { id, answers } = edge(way, seen.event.type);
+      for (const taken of edges.filter(({ transition }) => seen._transitions.includes(transition))) {
+        const { id, answers } = named(taken);
         ran(answers, id);
       }
     },

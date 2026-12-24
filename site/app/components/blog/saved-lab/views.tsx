@@ -21,35 +21,17 @@ interface ListingProps {
   readonly other?: { readonly lines: readonly Line[]; readonly change: "added" | "removed" };
 }
 
-const longest = (runs: readonly (readonly number[])[]) =>
-  runs.reduce((best, run) => (run.length > best.length ? run : best));
-
-/** Which lines stand in the other version too, in the same order: the longest such run, and the earliest of equals. */
-function shared(lines: readonly Line[], other: readonly Line[]): readonly number[] {
-  // `runs[at]` is the run shared by the lines read so far and the first `at` lines of the other version.
-  let runs: (readonly number[])[] = [[], ...other.map(() => [])];
-  lines.forEach(({ code }, index) => {
-    const next: (readonly number[])[] = [[]];
-    other.forEach((line, at) => {
-      const without = [runs[at + 1]!, next[at]!];
-      next.push(longest(line.code === code ? [...without, [...runs[at]!, index]] : without));
-    });
-    runs = next;
-  });
-  return runs[other.length]!;
-}
-
 function Listing({ label, lines, ran, wrong, notes = {}, other }: ListingProps) {
-  const same = other && shared(lines, other.lines);
   return (
     <ol className="saved-lab-code" aria-label={label}>
       {lines.map(({ code, id = "" }, index) => {
+        const same = !other || other.lines.some((line) => line.code === code);
         const lit = ran.includes(id);
         const note = notes[id];
         return (
           <li
             key={index} data-lit={lit || undefined} data-wrong={(lit && id === wrong) || undefined}
-            data-change={same && !same.includes(index) ? other.change : undefined}
+            data-change={same ? undefined : other.change}
           >
             <code>{code}</code>
             {note && <span>{note}</span>}

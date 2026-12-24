@@ -149,7 +149,7 @@ it.each([
   ["graph", "broken", ["    onDone: 'saved',"]],
   ["graph", "fixed", [
     "    onDone: [", "      { guard: 'sameText',", "        target: 'saved' },", "      { target: 'unsaved' },", "    ],",
-    "guards: {", "  sameText: ({ context, event }) =>", "    context.text === event.output,", "},",
+    "guards: {", "  sameText: ({ context, event }) =>", "    context.text === event.output },",
   ]],
 ] as const)("marks every line of the %s that only the %s version has", async (kind, version, lines) => {
   const page = await open(kind);
@@ -160,7 +160,7 @@ it.each([
 
 it.each([
   ["graph", "broken", ["    onDone: 'saved',"]],
-  ["graph", "fixed", ["      { target: 'unsaved' },", "guards: {", "  sameText: ({ context, event }) =>", "    context.text === event.output,", "},"]],
+  ["graph", "fixed", ["      { target: 'unsaved' },", "guards: {", "  sameText: ({ context, event }) =>", "    context.text === event.output },"]],
   ["phases", "broken", [".on('arrived', ['saving'], (form) =>", "  form.transitTo('saved'))"]],
   ["phases", "fixed", [".on('arrived', ['saving'], (form, sent) =>", "  form.transitTo(", "    form.state.text === sent", "      ? 'saved' : 'unsaved'))"]],
 ] as const)("lights the line of the %s, %s, that answers when the first text arrives", async (kind, version, lines) => {
