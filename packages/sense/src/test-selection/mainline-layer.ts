@@ -235,8 +235,8 @@ export async function pinnedMainlines(root: string): Promise<readonly string[] |
 }
 
 /**
- * Whether a run records the files it ran and nothing else, on no base: a shard
- * of a whole run, or any run that reads the record it was handed
+ * Whether a Vitest or Jest run records the files it ran and nothing else, on no
+ * base: a shard of a whole run, or any run that reads the record it was handed
  * (`readsHanded`), which the fan-in folds over that read. A selected shard
  * handed none records over its base, so its later wave selects from what its
  * earlier one ran.

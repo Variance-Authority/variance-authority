@@ -171,9 +171,9 @@ export async function selectedRecordOf(
   options: { readonly beneath?: boolean } = {},
 ): Promise<{ readonly file: string; readonly origin?: RecordOrigin; readonly fetchCommand?: string }> {
   const { testCoverageFile } = await import('@variance-authority/sense/record-location');
-  const { mainlineHanded, nearestRecord } = await import('@variance-authority/sense/mainline');
+  const { readsHanded, nearestRecord } = await import('@variance-authority/sense/mainline');
   const own = testCoverageFile(root, { suite });
-  const beneath = options.beneath === true && mainlineHanded(root, suite);
+  const beneath = readsHanded(options.beneath === true, root, own);
   if (!beneath && (await recordHeld(own))) return { file: own, origin: 'own' };
   const { selected, fetchCommand } = await mainlineForRecord(root, declared);
   const nearest = nearestRecord(root, { suite, selected, beneath: options.beneath });

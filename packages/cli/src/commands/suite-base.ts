@@ -63,7 +63,7 @@ export interface SuiteBaseOptions {
 export async function suiteBase(root: string, options: SuiteBaseOptions = {}): Promise<SuiteBase> {
   const { declaredSuites, onlySuite } = await import('@variance-authority/sense/suites');
   const { testCoverageFile, readOwnLayer } = await import('@variance-authority/sense/record-location');
-  const { mainlineHanded, readableTestCoverage } = await import('@variance-authority/sense/mainline');
+  const { readsHanded, readableTestCoverage } = await import('@variance-authority/sense/mainline');
   const { repinOwnLayer } = await import('@variance-authority/sense/job-record');
   const suites = declaredSuites(root);
   const suite = options.suite ?? onlySuite(suites);
@@ -79,7 +79,7 @@ export async function suiteBase(root: string, options: SuiteBaseOptions = {}): P
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
   };
   // A shard passes over its own record only where a read was handed to it: see sense's `RecordLocationOptions.beneath`.
-  const beneath = options.beneath === true && mainlineHanded(root, suite, options.cacheRoot);
+  const beneath = readsHanded(options.beneath === true, root, own, options.cacheRoot);
   if (!beneath && (await recordHeld(own))) {
     // The milestone under the checkout moves forward when the mainline's
     // newest record is one HEAD contains: see `repinOwnLayer`. A read that
