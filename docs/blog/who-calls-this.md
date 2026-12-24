@@ -135,7 +135,7 @@ Each is good at a different question, and each is wrong in its own way:
 | Names | The text | A quick map of code you don't know | A wrong link that looks like a right one, and a missing one that you don't see |
 | A run | A program that starts, and something to ask it | What really happened | Knows nothing about what didn't happen |
 
-You can also refuse to guess. A tool can report only what is written down: `import { ring } from './bell.js'` names the file and the function, and a call to that `ring` needs no detective. Our own tool, [Variance Authority](../README.md), does this when it reads code, and leaves the rest to its record of what ran. So it makes no wrong links of this kind, and it keeps this excellent record partly by saying nothing at all about `bell.ring()`, which helps you little if that was your question.
+You can also refuse to guess. A tool can report only what is written down: `import { ring } from './bell.js'` names the file and the function, and a call to that `ring` needs no detective. Such a tool makes no wrong links of this kind, and it keeps this excellent record partly by saying nothing at all about `bell.ring()`, which helps you little if that was your question.
 
 The mistakes matter more when a tool puts links together in a chain. "Who calls this?" is one link, while "what can break if I change this?" is ten links, one after another, and if each of them is right nine times out of ten, then a chain of ten is right about one time in three. So the longer the chain, the more you want to know how each link was made.
 

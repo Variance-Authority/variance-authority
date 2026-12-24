@@ -55,7 +55,7 @@ describe('a covering answer under --since says when the test files it names last
     const { at } = await checkout({
       runs: (_, recorded) => ({
         commit: recorded, ...oneRun(iso(now - 6 * MINUTE), ['src/other.test.ts']),
-        standing: [{ commit: foreign, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, texts: { 'src/pay.ts': digestString(PAY) } }],
+        standing: [{ commit: foreign, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, dirtyTexts: { 'src/pay.ts': digestString(PAY) } }],
       }),
     });
     await writeFile(join(at, 'src/pay.ts'), PAY.replace('return amount;', 'return amount + 0;'));
@@ -91,8 +91,8 @@ describe('a covering answer under --since says when the test files it names last
       committed: now - (9 * HOUR + 30 * MINUTE),
       runs: (_, recorded) => ({
         commit: recorded, first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, files: ['src/other.test.ts'],
-        landings: [{ files: ['src/other.test.ts'], partly: ['src/pay.test.ts'], first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, texts: { 'src/pay.ts': digestString(third) } }],
-        standing: [{ commit: recorded, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, texts: {} }],
+        landings: [{ files: ['src/other.test.ts'], partly: ['src/pay.test.ts'], first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, dirtyTexts: { 'src/pay.ts': digestString(third) } }],
+        standing: [{ commit: recorded, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, dirtyTexts: {} }],
       }),
     });
     await writeFile(join(at, 'src/pay.ts'), PAY.replace('return amount;', 'return amount + 0;'));
@@ -186,7 +186,7 @@ describe('a covering answer under --since says when the test files it names last
       setup: 'export const setup = 1;\n',
       runs: (_, recorded) => ({
         commit: recorded, ...oneRun(iso(now - 6 * MINUTE), ['src/fee.test.ts']),
-        standing: [{ commit: foreign, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, texts: { 'src/pay.ts': digestString(third) } }],
+        standing: [{ commit: foreign, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, dirtyTexts: { 'src/pay.ts': digestString(third) } }],
       }),
     });
     // `src/pay.test.ts` holds `src/setup.ts` as a precondition, and `src/fee.test.ts` never loaded it.

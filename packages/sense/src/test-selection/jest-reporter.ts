@@ -57,7 +57,7 @@ import type { CoveragePrecondition, CoverageTest } from './coverage.js';
 import { projectsLeftOut } from './left-out.js';
 import { prepareRecord } from './replaced-record.js';
 import { recordsAlone } from './mainline-layer.js';
-import { handedRecord } from './nearest-record.js';
+import { readsHanded } from './nearest-record.js';
 import { refuseUnreadable } from './precondition-entries.js';
 import { newRun, prepareStoryRun, takeStoryRunField, type SelectionRun } from './selection-run.js';
 
@@ -147,7 +147,8 @@ class JestCoverageReporter {
     this.#workers = configuredWorkers(globalConfig?.maxWorkers);
     this.#named = (globalConfig?.testNamePattern ?? '') !== '';
     const selected = 'selected' in config && config.selected === true;
-    this.#alone = recordsAlone(globalConfig?.shard != null, selected, 'coverageFile' in config && handedRecord(config.root, config.coverageFile));
+    const sharded = globalConfig?.shard != null;
+    this.#alone = recordsAlone(sharded, selected, 'coverageFile' in config && readsHanded(sharded, config.root, config.coverageFile));
   }
 
   onTestFileResult(test: JestTest): void {

@@ -34,7 +34,6 @@ const CLASS: Readonly<Record<Reach, string>> = {
   unplaced: 'far',
   loaded: 'loaded',
   overwritten: 'notknown',
-  'left-out': 'notknown',
   hole: 'none',
   unwalked: 'none',
   unknown: 'none',
@@ -131,7 +130,7 @@ function functionsOf(file: ReviewFile): readonly Fn[] {
     const own = regions.find((region) => region.name === name)
       ?? [...regions].sort((a, b) => a.startLine - b.startLine || b.endLine - a.endLine)[0]!;
     const inside = (kind: string) => regions.filter((region) => region !== own && region.cases === 0 && CLASS[region.reach] === kind).length;
-    return { file: file.file, name, own, bare: inside('none'), notKnown: inside('notknown') };
+    return { file: file.file, name, own, bare: inside('none'), notKnown: inside('notknown') + regions.filter((region) => region.partUnplaced === true).length };
   });
 }
 

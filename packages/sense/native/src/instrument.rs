@@ -42,22 +42,28 @@ pub struct Instrumented {
 /// the text has only the probes, which is what the walk's golden answers hold.
 #[napi(js_name = "instrument", catch_unwind)]
 pub fn instrument_module(source: String, file: String, entries: bool, module: Option<String>) -> Option<Instrumented> {
-    // rustc counts a Rust file's regions, so its cut is the same under either
-    // mode and carries no probe and no header.
-    #[cfg(feature = "grammars")]
-    if file.ends_with(".rs") {
-        return crate::rust_cut::cut(&source).map(columns);
-    }
-    // CPython counts a Python file's lines (`sys.monitoring`), so its cut is the same under either mode too.
-    #[cfg(feature = "grammars")]
-    if file.ends_with(".py") {
-        return crate::python_cut::cut(&source).map(columns);
-    }
-    let mut out = cut(&source, &file, entries)?;
-    if let Some(module) = module {
+    let mut out = cut_of(&source, &file, entries)?;
+    if let Some(module) = module.filter(|_| !counted_by_its_runtime(&file)) {
         out.code.insert_str(out.header_byte, &header_for_blocks(&module, &out.blocks));
     }
     Some(columns(out))
+}
+
+/// Whether a file's own runtime counts what ran, so its cut is the same under
+/// either mode and carries no probe and no header: rustc counts a Rust file's
+/// regions, and CPython a Python file's lines (`sys.monitoring`).
+fn counted_by_its_runtime(file: &str) -> bool {
+    cfg!(feature = "grammars") && (file.ends_with(".rs") || file.ends_with(".py"))
+}
+
+/// The regions of `source` by the walk of the language `file` names, with a probe
+/// for each under `entries`; `None` for a source that does not parse.
+pub(crate) fn cut_of(source: &str, file: &str, entries: bool) -> Option<Cut> {
+    #[cfg(feature = "grammars")]
+    if counted_by_its_runtime(file) {
+        return if file.ends_with(".rs") { crate::rust_cut::cut(source) } else { crate::python_cut::cut(source) };
+    }
+    cut(source, file, entries)
 }
 
 /// `instrumentTransformed()` from `src/instrument/index.ts`: the regions of

@@ -25,6 +25,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { recordedTimes } from '../recorded-durations.js';
 import { distanceRange } from './at-distance.js';
+import { readsHanded } from './nearest-record.js';
 import { notingRead } from './record-base.js';
 import type { SuiteSelection, SuiteTimes } from './suite-selection.js';
 
@@ -39,12 +40,23 @@ export interface SelectionRequest {
    * it. The checkout when absent.
    */
   readonly from?: string;
-  /**
-   * One shard of a run: read the record under the checkout's own, the one the
-   * run was handed, never what this shard or an earlier wave of it ran, so
-   * every shard and wave select and place from the same record.
-   */
-  readonly beneath?: boolean;
+  /** Whether to read the record under the checkout's own, asked when the record is read. */
+  readonly beneath?: () => boolean;
+}
+
+/** What a runner's seam says of its run; which record that run reads is decided here, for every runner. */
+export interface RunRequest extends Omit<SelectionRequest, 'beneath'> {
+  /** Whether the run is one shard, asked when the record is read: a runner resolves its shard after its configuration loads. */
+  readonly sharded: () => boolean;
+}
+
+/**
+ * The record a run reads. A shard handed one reads it, never what this shard
+ * or an earlier wave of it ran, so every shard and wave select and place from
+ * the same record. Any other run reads the checkout's own.
+ */
+function readingRecord({ sharded, ...request }: RunRequest, landing: () => string): SelectionRequest {
+  return { ...request, beneath: () => readsHanded(sharded(), request.root, landing()) };
 }
 
 /** What `@variance-authority/cli` is asked for; its own types stay on its side of the cycle. */
@@ -146,7 +158,7 @@ export function selectionFrom(
       ...(leg === undefined || span === undefined ? {} : { placeAtDistance: span }),
       ...(grain === 'case' ? { grain } : {}),
       ...(local === '1' ? { local: true } : {}),
-      ...(request.beneath === true ? { beneath: true } : {}),
+      ...(request.beneath?.() === true ? { beneath: true } : {}),
       ...(ranAt === undefined || ranAt === '' ? {} : { ranAt }),
       ...(budget === undefined ? {} : { budget, ...(collected === undefined ? {} : { collected }) }),
       ...(reading === undefined ? {} : { reading }),
@@ -163,11 +175,11 @@ export function selectionFrom(
 export function askedSelection(
   handed: (() => Promise<SuiteSelection>) | undefined,
   landing: () => string,
-  request: SelectionRequest,
+  request: RunRequest,
   env: NodeJS.ProcessEnv = process.env,
   say?: (line: string) => void,
 ): ReadSelection | undefined {
-  const asked = handed === undefined ? selectionFrom(env, request, say) : () => handed();
+  const asked = handed === undefined ? selectionFrom(env, readingRecord(request, landing), say) : () => handed();
   return asked && notingRead(landing(), asked);
 }
 
@@ -195,7 +207,7 @@ export function timesFrom(request: SelectionRequest & { readonly recording?: str
       return await cli.suiteTimes({
         root: request.root,
         ...(request.suite === undefined ? {} : { suite: request.suite }),
-        ...(request.beneath === true ? { beneath: true } : {}),
+        ...(request.beneath?.() === true ? { beneath: true } : {}),
         ...(request.fetch === undefined ? {} : { fetch: request.fetch }),
       });
     } catch (error) {
@@ -264,10 +276,10 @@ async function selector(from: string): Promise<Selector> {
  */
 export function landingTimes(
   landing: string,
-  request: SelectionRequest & { readonly byFile: boolean },
+  request: RunRequest & { readonly byFile: boolean },
 ): () => Promise<SuiteTimes> {
   const { byFile, ...asked } = request;
-  return notingRead(landing, timesFrom({ ...asked, ...(byFile ? { recording: landing } : {}) }), 'placement');
+  return notingRead(landing, timesFrom({ ...readingRecord(asked, () => landing), ...(byFile ? { recording: landing } : {}) }), 'placement');
 }
 
 /**

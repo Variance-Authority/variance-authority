@@ -57,6 +57,7 @@ describe('the change since a stand, read from the texts its tests ran over', () 
     expect(one!.diff).not.toContain('a/a.ts');
     expect(one!.diff).toContain('+++ b/b.ts');
     expect(one!.stand.changed).toEqual(['b.ts']);
+    expect(one!.moved).toEqual([]);
     expect(one!.unknown).toEqual([]);
   });
 
@@ -66,6 +67,7 @@ describe('the change since a stand, read from the texts its tests ran over', () 
     const [one] = read([stand('t', { 'a.ts': digestString(EDITED) })]);
 
     expect(one!.diff).toContain('-TWO\n+two');
+    expect(one!.moved).toEqual(['a.ts']);
     expect(one!.unknown).toEqual([]);
   });
 
@@ -81,6 +83,7 @@ describe('the change since a stand, read from the texts its tests ran over', () 
     const [one] = read([stand('t', { 'a.ts': digestString(OTHER) })]);
 
     expect(one!.unknown).toEqual(['a.ts']);
+    expect(one!.moved).toEqual(['a.ts']);
     expect(cutFiles(one!.diff, new Set(['a.ts'])).cut.get('a.ts')?.trim()).toBe('diff --git a/a.ts b/a.ts');
     expect(one!.stand.changed).toContain('a.ts');
   });
@@ -136,7 +139,7 @@ describe('the change since a stand, read from the texts its tests ran over', () 
   it('leaves a stand that names no text as git wrote its change', () => {
     const [plain, over] = read([stand('t'), stand('u', { 'a.ts': digestString(EDITED) })]);
 
-    expect(plain).toEqual({ stand: stand('t'), diff: diffFrom(first), unknown: [] });
+    expect(plain).toEqual({ stand: stand('t'), diff: diffFrom(first), unknown: [], moved: [] });
     expect(over!.stand.tests).toEqual(['u']);
   });
 });

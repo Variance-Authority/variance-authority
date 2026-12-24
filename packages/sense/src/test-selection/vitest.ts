@@ -14,7 +14,7 @@ import { foldRun } from './selection-fold.js';
 import { declareConfig } from './governing-config.js';
 import { refusal, selectionPlugin, type ConfigPlugin } from './vitest-plugin.js';
 import { prepareStoryRun, runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
-import { handedRecord } from './nearest-record.js';
+import { readsHanded } from './nearest-record.js';
 import { recordFileFor } from './record-location.js';
 import { takeReadFor } from './record-base.js';
 import { recordsAlone } from './mainline-layer.js';
@@ -183,13 +183,10 @@ export function withTestSelection(
   // governs, which for the one that describes the run is every test.
   const declared = (options.preconditions ?? []).map((file) => resolve(configRoot, file));
 
-  // A shard handed a read reads it, beneath what it or its earlier wave ran.
-  // Whether the run is one is Vitest's resolved `shard`, which the sequencer is
-  // made with before anything asks for the selection.
-  const request = { root, from: configRoot, ...(options.suite === undefined ? {} : { suite: options.suite }) };
-  const own = askedSelection(options.selection, () => coverageFile, request);
-  const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
-  const selection = own && handed && ((collected?: readonly string[]) => (run.alone ? handed : own)(collected));
+  // Whether the run is one shard is Vitest's resolved `shard`, which the
+  // sequencer is made with before anything asks for the selection.
+  const request = { root, from: configRoot, sharded: () => run.sharded, ...(options.suite === undefined ? {} : { suite: options.suite }) };
+  const selection = askedSelection(options.selection, () => coverageFile, request);
   // Ahead of the project's reporters, so the banner the first of them prints
   // names the seed of a shuffled run, as Vitest's own does.
   const reporters = [{ onInit: seedInBanner }, ...(config.test?.reporters === undefined ? ['default'] : array(config.test.reporters))];
@@ -304,13 +301,14 @@ function selecting(
   const suite = options.suite === undefined ? {} : { suite: options.suite };
   const sequence = config.test?.sequence;
   const own = sequence?.sequencer as unknown as SequencerClass | undefined;
-  const asked = { root, from: configRoot, ...suite, byFile: options.coverageFile !== undefined };
-  const times = () => landingTimes(coverageFile, { ...asked, ...(run.alone ? { beneath: true } : {}) })();
+  const asked = { root, from: configRoot, sharded: () => run.sharded, ...suite, byFile: options.coverageFile !== undefined };
+  const times = landingTimes(coverageFile, asked);
   const sequencer = selectingSequencer(own, {
     root, configRoot, ...(selection === undefined ? {} : { selection }), times, ordering: orderingTimes(coverageFile, asked), hops: (times) => changeHops(root, times, configRoot, handedReadingFile()), shuffle: sequence?.shuffle,
     sharded: (asked) => {
       if (asked) refuseUnhandedShard(options.selection);
-      run.alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile));
+      run.sharded = asked;
+      run.alone = recordsAlone(asked, selection !== undefined, readsHanded(asked, root, coverageFile));
     },
     // A run that records nothing installs no case runner to read a cut, so it writes none.
     ...(options.record === false ? {} : { cut: (cases: CaseCut) => {

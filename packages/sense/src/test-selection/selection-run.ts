@@ -119,6 +119,8 @@ export interface SelectionRun {
    * not, set once the runner has said so. See `prepareRecord`.
    */
   alone: boolean;
+  /** Whether the run is one shard, which decides the record it reads. */
+  sharded: boolean;
   /**
    * The workers the runner ran test files in, set once it has said so: the
    * machine its landing names carries them (`readMachine`).
@@ -179,6 +181,7 @@ export function newRun(coverageFile: string, root: string, mode: InstrumentMode)
     settled: false,
     watching: false,
     alone: false,
+    sharded: false,
     workers: undefined,
   };
 }

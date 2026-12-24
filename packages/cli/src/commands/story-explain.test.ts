@@ -98,7 +98,7 @@ describe('explainedCase', () => {
       commit: at,
       over: ran,
       ...oneRun(landed, ['test/other.spec.ts']),
-      standing: [{ commit: ran, files: ['test/page.spec.ts'], first: landed, latest: landed, runs: 1, texts: {} }],
+      standing: [{ commit: ran, files: ['test/page.spec.ts'], first: landed, latest: landed, runs: 1, dirtyTexts: {} }],
     }));
 
     expect((await explainedCase(root, [], 'clicks', undefined))?.explained.moved).toBe(true);
