@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { expect, onTestFinished, vi } from 'vitest';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { withTestSelection } from '../../../sense/src/test-selection/vitest.js';
+import { withTestSelection } from '@variance-authority/sense/vitest';
 import { takeReadFor } from '../../../sense/src/test-selection/record-base.js';
 import { distinct, replays } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/shard-selection.cases.json' with { type: 'json' };
