@@ -454,9 +454,8 @@ export function onPullRequest(env: Env): boolean {
   return env['GITHUB_ACTIONS'] === 'true' && (event === 'pull_request' || event === 'pull_request_target');
 }
 
-/** The number of the pull request this CI run is for, or absent on any other run. */
+/** The number of the pull request the event of this CI run names, or absent where it names none. */
 export async function pullRequestNumber(env: Env): Promise<number | undefined> {
-  if (!onPullRequest(env)) return undefined;
   const number = (await eventOf(env))?.pull_request?.number;
   return typeof number === 'number' ? number : undefined;
 }

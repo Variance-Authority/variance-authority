@@ -7,10 +7,11 @@ import { Out } from './shell.js';
 /** The commit, the pull request and the CI run, each a link when the push said where it is. */
 export function SourceLinks({ build }: { readonly build: Pick<BuildSummary, 'commit' | 'source'> }): ReactElement {
   const { commit, pull, run } = build.source ?? {};
+  const name = <code className="va-commit">{build.commit.slice(0, 8)}</code>;
   return (
     <>
-      <Out to={commit}>
-        <code className="va-commit">{build.commit.slice(0, 8)}</code>
+      <Out to={commit} plain={name}>
+        {name}
       </Out>
       {pull === undefined ? null : <Out to={pull.address}>#{pull.number}</Out>}
       {run === undefined ? null : <Out to={run}>CI run</Out>}
