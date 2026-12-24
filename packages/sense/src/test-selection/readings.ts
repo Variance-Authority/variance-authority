@@ -58,10 +58,6 @@ export type OwnCut = (files: readonly string[]) => readonly (CapturedModule | un
  * record's. So is a file `cut` cannot cut, or one whose text on disk is not the
  * text a reading was cut from.
  *
- * A module that is the file's text as a string is no reading of its code: it
- * is held beside the file's record under its own id, for the test that loaded
- * it to depend on the text, and what the other readings ran stays theirs.
- *
  * A region the transform wrote without an origin has no place in the file to
  * land at, and no line of the file selects it; it is in no record.
  */
@@ -69,6 +65,8 @@ export function joinReadings(modules: ReadonlyMap<ModuleId, CapturedModule>, cut
   const byFile = new Map<string, ModuleId[]>();
   const joined = new Map<ModuleId, CapturedModule>();
   for (const [id, module] of modules) {
+    // The file's text as a string is no reading of its code. It is held under
+    // its own id, for the test that loaded it to depend on.
     if (moduleIds.isText(id)) joined.set(id, module);
     else append(byFile, module.file, id);
   }
