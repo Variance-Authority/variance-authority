@@ -8,8 +8,7 @@
 \*   onto a newer mainline (RecordMove).
 \* Held by: `selectSuite` in `packages/cli/src/commands/select-command.ts`, through
 \*   `select-loop.tla.integration.test.ts` beside it, in a real checkout. Histories of up to two
-\*   steps of the developer are replayed, and some of three. Those that issue 769 answers wrongly
-\*   are left out.
+\*   steps of the developer are replayed, and some of three.
 EXTENDS Naturals, Sequences, TLC, Json
 
 \* `each-over-its-texts` is the right one. The wrong ones, but for those explained where they act:
