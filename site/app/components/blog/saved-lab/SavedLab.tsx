@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { Kind } from "./drafts";
-import { BLANK, createLab, type Frame, type Lab } from "./lab";
+import { BLANK, createLab, onItsWay, type Frame, type Lab } from "./lab";
 import "./saved-lab.css";
 import { CodeInside, GraphInside, PhasesInside, Timeline } from "./views";
 
@@ -65,7 +65,7 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
     lab.current?.play();
   };
   const Inside = INSIDE[kind];
-  const travelling = frame.requests.filter(({ arrived }) => arrived === undefined);
+  const travelling = onItsWay(frame);
 
   return (
     <div className="saved-lab">

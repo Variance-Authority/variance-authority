@@ -45,9 +45,9 @@ In a test the latency is zero, because the server there is an object in memory. 
 
 There is your missing sentence. The answer from the server was about the old text, and we took it as an answer about the new one. The draft now counts as saved, so the page has no reason to save it again, and if you close the tab, "Anna" is gone.
 
-Nothing in the code changed between the three runs. The mistake was there at zero milliseconds too, but it needs somebody to type while a save is on its way, and at zero there is no such moment.
+Nothing in the code changed between the three runs. The mistake was there at zero milliseconds too, but it needs somebody to type while a save is on its way, and at zero there is no such moment. A slower server isn't simply worse, either. Pull the slider all the way to the right, and the corner is wrong for only about a second, because by then the page has already sent "Dear Anna" as well.
 
-Many pages go one step further and don't wait for the answer at all: you press "Post", and your comment is there. This is called an *optimistic update*, and it makes a slow server feel fast, but it is also a corner that says "Saved" before anything was saved. There is a story that Facebook stopped doing this for comments, partly because people left the page before their comment had reached the server. We couldn't find who told it, or where, so take it as a story. You can see for yourself how it would happen, though: choose "in production" in the form above, let it type, and close the tab while a text is still on its way.
+Many pages go one step further and don't wait for the answer at all: you press "Post", and your comment is there. This is called an *optimistic update*, and it makes a slow server feel fast, but it is also a corner that says "Saved" before anything was saved. There is a story that Facebook stopped doing this for comments, partly because people left the page before their comment had reached the server. We couldn't find who told it, or where, so take it as a story. The part about leaving you can see for yourself: choose "in production" in the form above, let it type, and close the tab while a text is still on its way. The text is gone, and our corner at least said "Not saved" at that moment, where an optimistic one would already have said "Saved".
 
 ## Four tests, every line, eight mutants
 
@@ -146,7 +146,7 @@ export const createDraftMachine = (server) =>
   })
 ```
 
-You can draw it as three boxes with arrows between them, and the corner says "Saved" when we are in the box called `saved`. Below, the box we are in is filled, and the arrow we came by is bright. The figure starts with the form as we first wrote it, and "repaired" is the one in the listing:
+You can draw it as three boxes with arrows between them, and the corner says "Saved" when we are in the box called `saved`, and "Saving…" while a text is on its way. Below, the box we are in is filled, and the arrow we came by is bright. The figure starts with the form as we first wrote it, and "repaired" is the one in the listing:
 
 <!-- figure: saved-graph -->
 
@@ -194,7 +194,7 @@ In XState we stood in a box and asked where we could go from it. Here we take a 
 | `arrived` | | | the same text? `saved`, otherwise `unsaved` |
 | `failed` | | | go to `unsaved` |
 
-Here is the same table at work. As first written, `arrived` goes straight to `saved`, and "repaired" asks the question first:
+Here is the same table at work. As first written, `arrived` goes straight to `saved`, and "repaired" asks the question first. The message `type` has two rows here, because two handlers listen for it: one keeps the text in every phase, and the other leaves `saved`:
 
 <!-- figure: saved-phases -->
 
@@ -274,7 +274,7 @@ All five of our tests were happy with this repair. TLC finds another way, two st
 | the *second* text arrives | Dear Anna | Dear Anna | Saved |
 | the *first* text arrives | **Dear Anna** | **Dear** | **Saved** |
 
-Two requests travel separately, and nobody has promised that they arrive in the order in which they left. You can't see this one in the form above, because there every text takes equally long.
+Two requests travel separately, and nobody has promised that they arrive in the order in which they left. The form above doesn't show it when it types for you, because then every text takes equally long, but you can make it happen by hand. Choose "as first written", pull the slider all the way to the right, type a word, and wait until it is on its way. Then pull the slider back to zero and type another one.
 
 So we also let only one save travel at a time. If one is on its way, `save` does nothing, the draft stays unsaved, and the next save takes care of it. With `let saving = false` above the draft, `save` becomes:
 
@@ -447,4 +447,4 @@ You will see the four steps. Make the two repairs, watch them go away, and then 
 
 ## How this was run
 
-Run on 24 December 2026, on an Apple M4 Max with macOS 27.0.1 and Node 26.13.1. The form was written for this post. In the tests its server is an object in memory, and on this page it is a timer, so 40 and 900 milliseconds are latencies we chose and not ones we measured. The forms on the page are the three listed here, running in your browser, and they save half a second after the last letter. "Close the tab" throws away the saves that are still on their way; a real browser may do that, or the save may still get through. The tests and the coverage are Node's own test runner, and the mutants are StrykerJS 10.2.0. TLC is the one in TLA+ [1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), on OpenJDK 25.0.2. We played both failing orders on all three versions of the JavaScript: the first version loses the text in both, the second only in the longer one, and the third in neither. TLC also found the four steps in both state machines as first written. They run on XState 5.33.5 and faste 2.0.0. We played every order of up to seven steps on both, repaired, more than nine thousand for each, with saves that arrive late or fail, and neither says "Saved" over an old text. We didn't run Spec Kit; the two requirements are ours, written after its template.
+Run on 24 December 2026, on an Apple M4 Max with macOS 27.0.1 and Node 26.13.1. The form was written for this post. In the tests its server is an object in memory, and on this page it is a timer, so 40 and 900 milliseconds are latencies we chose and not ones we measured. The forms on the page do what the three listed here do, in your browser, and they also report each line, arrow or handler as it runs, so that it can be lit. They save half a second after the last letter, and try again every half a second for as long as the corner says "Not saved". "Close the tab" throws away the saves that are still on their way; a real browser may do that, or the save may still get through. The tests and the coverage are Node's own test runner, and the mutants are StrykerJS 10.2.0. TLC is the one in TLA+ [1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), on OpenJDK 25.0.2. We played both failing orders on all three versions of the JavaScript: the first version loses the text in both, the second only in the longer one, and the third in neither. TLC also found the four steps in both state machines as first written. They run on XState 5.33.5 and faste 2.0.0. We played every order of up to seven steps on both, repaired, more than nine thousand for each, with saves that arrive late or fail, and neither says "Saved" over an old text. We didn't run Spec Kit; the two requirements are ours, written after its template.

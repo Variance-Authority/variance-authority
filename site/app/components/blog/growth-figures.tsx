@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Box, Drawing, GREEN, IVORY, ORANGE, QUIET, WARM, Words } from "./parts";
+import { Box, Drawing, GREEN, IVORY, ORANGE, Panel, QUIET, WARM, Words } from "./parts";
 import { SAVED_FIGURES } from "./saved-lab/figures";
 
 const PARENTS = [
@@ -137,15 +137,6 @@ export function Growth() {
       <Words x={306} y={193} fill={IVORY}>after</Words>
       <Words x={300} y={224} anchor="end">products</Words>
     </Drawing>
-  );
-}
-
-function Panel({ children, caption }: { readonly children: ReactNode; readonly caption: string }) {
-  return (
-    <figure className="doc-figure doc-figure-panel">
-      {children}
-      <figcaption>{caption}</figcaption>
-    </figure>
   );
 }
 

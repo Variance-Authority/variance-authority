@@ -75,7 +75,7 @@ it.each([
   draft.type("Dear");
   draft.save();
   await vi.advanceTimersByTimeAsync(0);
-  expect(draft.read().corner).toBe("Not saved");
+  expect(draft.read().phase).toBe("unsaved");
   expect(heard.at(-1)).toBe(ran);
   draft.stop();
 });

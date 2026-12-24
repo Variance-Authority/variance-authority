@@ -1,4 +1,4 @@
-import { createDraft, type Corner, type Draft, type Kind } from "./drafts";
+import { CORNERS, createDraft, type Corner, type Draft, type Kind, type Phase } from "./drafts";
 
 /** The page saves this long after the last change, while the corner doesn't say "Saved". */
 export const AUTOSAVE_AFTER = 500;
@@ -29,7 +29,7 @@ export interface Frame {
   readonly server: string;
   readonly corner: Corner;
   readonly wrong: boolean;
-  readonly phase: string;
+  readonly phase: Phase;
   /** What ran inside the form the last time anything did. */
   readonly ran: readonly string[];
   readonly letters: readonly number[];
@@ -37,6 +37,9 @@ export interface Frame {
   readonly moments: readonly Moment[];
   readonly closed: boolean;
 }
+
+/** The saves that have left and not arrived. */
+export const onItsWay = ({ requests }: Frame) => requests.filter(({ arrived }) => arrived === undefined);
 
 export const BLANK: Frame = {
   now: 0,
@@ -91,6 +94,10 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
     clearTimeout(timer);
     timers.delete(timer);
   };
+  const cancelAll = () => {
+    timers.forEach((timer) => clearTimeout(timer));
+    timers.clear();
+  };
   const time = () => (frame.busy ? performance.now() - startedAt : frame.now);
   const wake = () => {
     if (frame.busy) return;
@@ -129,7 +136,8 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
   });
 
   function changed(typed: boolean) {
-    const { text, corner, phase } = draft.read();
+    const { text, phase } = draft.read();
+    const corner = CORNERS[phase];
     const now = time();
     const wrong = corner === "Saved" && text !== frame.server;
     const last = frame.moments[frame.moments.length - 1];
@@ -141,7 +149,7 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
       cancel(autosave);
       autosave = later(() => {
         autosave = undefined;
-        if (draft.read().corner !== "Saved") draft.save();
+        if (draft.read().phase !== "saved") draft.save();
         changed(false);
       }, AUTOSAVE_AFTER);
     }
@@ -177,8 +185,7 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
       show(frame);
     },
     close() {
-      timers.forEach((timer) => clearTimeout(timer));
-      timers.clear();
+      cancelAll();
       frame = { ...frame, now: time(), busy: false, closed: true };
       show(frame);
     },
@@ -188,8 +195,7 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
       show(frame);
     },
     stop() {
-      timers.forEach((timer) => clearTimeout(timer));
-      timers.clear();
+      cancelAll();
       draft.stop();
     },
   };

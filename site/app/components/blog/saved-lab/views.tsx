@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Drawing, GREEN, IVORY, ORANGE, QUIET, WARM, Words } from "../parts";
-import type { Frame, Moment, Request } from "./lab";
+import type { Phase } from "./drafts";
+import { onItsWay, type Frame, type Moment, type Request } from "./lab";
 
 interface InsideProps {
   readonly frame: Frame;
@@ -13,11 +14,12 @@ interface Line {
   readonly id?: string;
 }
 
+/** The code as the post lists it, a line for each step. `SavedLab.test.tsx` holds the two together. */
 const TYPE: readonly Line[] = [
   { code: "type(text) {" },
   { code: "  draft.text = text", id: "write" },
   { code: "  draft.saved = false", id: "unsaved" },
-  { code: "}" },
+  { code: "}," },
 ];
 const FIRST: readonly Line[] = [
   ...TYPE,
@@ -31,17 +33,20 @@ const REPAIRED: readonly Line[] = [
   { code: "async save() {" },
   { code: "  if (saving) return", id: "busy" },
   { code: "  saving = true", id: "start" },
-  { code: "  const sent = draft.text", id: "sent" },
-  { code: "  await server.put(sent)", id: "put" },
-  { code: "  if (draft.text === sent)", id: "compare" },
-  { code: "    draft.saved = true", id: "saved" },
-  { code: "  saving = false", id: "end" },
+  { code: "  try {" },
+  { code: "    const sent = draft.text", id: "sent" },
+  { code: "    await server.put(sent)", id: "put" },
+  { code: "    if (draft.text === sent)", id: "compare" },
+  { code: "      draft.saved = true", id: "saved" },
+  { code: "  } finally {" },
+  { code: "    saving = false", id: "end" },
+  { code: "  }" },
   { code: "}" },
 ];
 
 /** The lines that ran last, and how many calls stand at the `await`. */
 export function CodeInside({ frame, repaired }: InsideProps) {
-  const waiting = frame.requests.filter(({ arrived }) => arrived === undefined).length;
+  const waiting = onItsWay(frame).length;
   return (
     <ol className="saved-lab-code" aria-label="The code of the form">
       {(repaired ? REPAIRED : FIRST).map(({ code, id }, index) => {
@@ -132,11 +137,11 @@ export function GraphInside({ frame, repaired }: InsideProps) {
   );
 }
 
-const PHASES = ["saved", "unsaved", "saving"];
+const PHASES: readonly Phase[] = ["saved", "unsaved", "saving"];
 interface Handler {
   readonly id: string;
   readonly message: string;
-  readonly phases: readonly string[];
+  readonly phases: readonly Phase[];
   readonly does: string;
 }
 const handlers = (repaired: boolean): readonly Handler[] => [

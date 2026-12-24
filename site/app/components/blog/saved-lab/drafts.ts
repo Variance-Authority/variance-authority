@@ -3,6 +3,7 @@ import { assign, createActor, fromPromise, setup } from "xstate";
 
 /** Which way the form is written: plain code, an XState graph, or faste phases. */
 export type Kind = "code" | "graph" | "phases";
+export type Phase = "saved" | "unsaved" | "saving";
 export type Corner = "Saved" | "Not saved" | "Saving…";
 
 export interface Server {
@@ -13,7 +14,7 @@ export interface Server {
 export interface Draft {
   type(text: string): void;
   save(): void;
-  read(): { readonly text: string; readonly corner: Corner; readonly phase: string };
+  read(): { readonly text: string; readonly phase: Phase };
   stop(): void;
 }
 
@@ -26,7 +27,8 @@ interface Setting {
   readonly ran: Ran;
 }
 
-const CORNERS: Readonly<Record<string, Corner>> = {
+/** What the corner says in each phase. */
+export const CORNERS: Readonly<Record<Phase, Corner>> = {
   saved: "Saved",
   unsaved: "Not saved",
   saving: "Saving…",
@@ -58,9 +60,9 @@ function codeDraft({ server, repaired, ran }: Setting): Draft {
         draft.saved = true;
         ran("saved");
       }
-      ran("end");
     } finally {
       saving = false;
+      ran("end");
     }
   }
 
@@ -71,11 +73,7 @@ function codeDraft({ server, repaired, ran }: Setting): Draft {
       ran("write", "unsaved");
     },
     save: () => void (repaired ? repairedSave() : save()),
-    read: () => ({
-      text: draft.text,
-      corner: draft.saved ? "Saved" : "Not saved",
-      phase: draft.saved ? "saved" : "unsaved",
-    }),
+    read: () => ({ text: draft.text, phase: draft.saved ? "saved" : "unsaved" }),
     stop: () => {},
   };
 }
@@ -141,7 +139,7 @@ function graphDraft({ server, repaired, ran }: Setting): Draft {
     save: () => actor.send({ type: "SAVE" }),
     read: () => {
       const { value, context } = actor.getSnapshot();
-      return { text: context.text, corner: CORNERS[value], phase: value };
+      return { text: context.text, phase: value };
     },
     stop: () => actor.stop(),
   };
@@ -184,10 +182,8 @@ function phasesDraft({ server, repaired, ran }: Setting): Draft {
   return {
     type: (text) => void machine.put("type", text),
     save: () => void machine.put("save"),
-    read: () => {
-      const phase = machine.phase();
-      return { text: machine.instance().state.text, corner: CORNERS[phase], phase };
-    },
+    // The type of `phase()` also names the phases faste keeps for itself, which this machine never enters.
+    read: () => ({ text: machine.instance().state.text, phase: machine.phase() as Phase }),
     stop: () => void machine.destroy(),
   };
 }

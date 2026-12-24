@@ -2,6 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import post from "../../../../../docs/blog/the-corner-says-saved.md?raw";
 import type { Kind } from "./drafts";
 import { SAVED_FIGURES } from "./figures";
 import SavedLab from "./SavedLab";
@@ -39,6 +40,11 @@ async function show(page: ReactNode) {
     says: () => container.querySelector('[role="status"]')!.textContent,
     inside: (selector: string) =>
       [...container.querySelectorAll(`.saved-lab-inside ${selector}`)].map((node) => node.textContent),
+    /** Which of these, counted from the top of the figure, are lit. */
+    lit: (selector: string) =>
+      [...container.querySelectorAll(`.saved-lab-inside ${selector}`)].flatMap((node, index) =>
+        node.hasAttribute("data-lit") ? [index] : [],
+      ),
     async leave() {
       await act(() => root.unmount());
       container.remove();
@@ -80,6 +86,32 @@ it.each([
   await page.press("Type it for me");
   await page.wait(900);
   expect(page.inside(selector)).toEqual(lit);
+  await page.leave();
+});
+
+it.each([
+  ["graph", "g", [0, 1, 2, 3, 4, 5]],
+  ["phases", "td", [0, 1, 2, 3, 7, 11]],
+] as const)("lights every part of the %s that a save goes through", async (kind, selector, parts) => {
+  const page = await open(kind);
+  await page.press("repaired");
+  await page.press("Type it for me");
+  const lit = new Set<number>();
+  for (let time = 0; time < 5000; time += 50) {
+    await page.wait(50);
+    page.lit(selector).forEach((part) => lit.add(part));
+  }
+  expect([...lit].sort((a, b) => a - b)).toEqual(parts);
+  await page.leave();
+});
+
+it.each(["as first written", "repaired"])("shows the code %s as the post lists it", async (version) => {
+  const inOneLine = (code: string) => code.replace(/\s+/g, " ").trim();
+  const page = await open("code");
+  await page.press(version);
+  const [type, save] = inOneLine(page.inside("code").join("\n")).split(/ (?=async save)/);
+  expect(inOneLine(post)).toContain(type);
+  expect(inOneLine(post)).toContain(save);
   await page.leave();
 });
 
