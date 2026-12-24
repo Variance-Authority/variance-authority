@@ -1,4 +1,4 @@
-import { commitTitle, onPullRequest, pullRequestNumber, type Env } from '../share-lines.js';
+import { commitTitle, onPullRequest, pullRequestHead, pullRequestNumber, type Env } from '../share-lines.js';
 
 /** Where a build came from, as far as the checkout and the CI job that push it can say. Each part is absent when neither knows it. */
 export interface BuildSource {
@@ -19,12 +19,15 @@ const MERGED = /^Merge pull request #(\d+) from /;
  * Read from git and from the environment of a GitHub Actions job. No request is made.
  *
  * A pull request's run checks out a merge nobody pushed, or the base branch, so
- * that commit's title is left out. A run told another commit has its title.
+ * that commit's title is left out. A run told another commit has its title, and
+ * the run's pull request only where that commit is its head.
  */
 export async function sourceOf(env: Env, commit: string, cwd: string): Promise<BuildSource | undefined> {
   const checkedOut = onPullRequest(env) && commit === env['GITHUB_SHA'];
   const title = checkedOut ? undefined : await commitTitle(commit, cwd);
-  const source = { ...(title === undefined ? {} : { title }), ...(await addresses(env, commit, title)) };
+  const ofTheRun = checkedOut || commit === (await pullRequestHead(env));
+  const pull = ofTheRun ? await pullRequestNumber(env) : mergedIn(title);
+  const source = { ...(title === undefined ? {} : { title }), ...addresses(env, commit, pull) };
   return Object.keys(source).length === 0 ? undefined : source;
 }
 
@@ -34,12 +37,11 @@ function mergedIn(title: string | undefined): number | undefined {
   return Number.isSafeInteger(pull) && pull > 0 ? pull : undefined;
 }
 
-async function addresses(env: Env, commit: string, title: string | undefined): Promise<Omit<BuildSource, 'title'>> {
+function addresses(env: Env, commit: string, number: number | undefined): Omit<BuildSource, 'title'> {
   const server = env['GITHUB_SERVER_URL'];
   const name = env['GITHUB_REPOSITORY'];
   if (env['GITHUB_ACTIONS'] !== 'true' || !server || !name) return {};
   const repository = `${server}/${name}`;
-  const number = onPullRequest(env) ? await pullRequestNumber(env) : mergedIn(title);
   const run = env['GITHUB_RUN_ID'];
   const attempt = env['GITHUB_RUN_ATTEMPT'];
   return {

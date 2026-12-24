@@ -77,11 +77,24 @@ describe('where a pushed build came from', () => {
     },
   );
 
-  it('on a pull request run told which commit it is of, is the title of that commit', async () => {
-    const { root, commit } = checkout('Round the corners');
+  describe('on a pull request run told which commit it is of', () => {
+    const told = (root: string, head: string) => {
+      const path = join(root, 'event.json');
+      writeFileSync(path, JSON.stringify({ pull_request: { number: 95, head: { sha: head } } }));
+      return { ...ACTIONS, GITHUB_EVENT_NAME: 'pull_request', GITHUB_EVENT_PATH: path, GITHUB_SHA: 'f'.repeat(40) };
+    };
 
-    const env = { ...ACTIONS, GITHUB_EVENT_NAME: 'pull_request', GITHUB_SHA: 'f'.repeat(40) };
-    expect((await sourceOf(env, commit, root))?.title).toBe('Round the corners');
+    it('is the title of the head commit, and its pull request', async () => {
+      const { root, commit } = checkout('Round the corners');
+
+      expect(await sourceOf(told(root, commit), commit, root)).toMatchObject({ title: 'Round the corners', pull: { number: 95 } });
+    });
+
+    it('is not the pull request of the run, when the commit is neither its head nor what CI checked out', async () => {
+      const { root, commit } = checkout('Merge pull request #94 from shop/base');
+
+      expect((await sourceOf(told(root, 'e'.repeat(40)), commit, root))?.pull?.number).toBe(94);
+    });
   });
 
   it('outside GitHub Actions, is the title alone, even of a merge', async () => {
