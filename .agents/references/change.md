@@ -239,10 +239,9 @@ these.
   [`.compass/COMPASS.md`](../../.compass/COMPASS.md#not-ours) — is asked of that
   tool, never grown here. A capability that would make variance answer its
   neighbour's question is a separate decision, not a step inside a feature.
-  When a value the change records needs such an answer before it can be trusted,
-  name the question the value answers, then record it as not known: a value whose
-  absence changes no answer to that question is not recorded, and its guard goes
-  with it.
+  Before a recorded value is guarded with such an answer, name the question the
+  value answers, mark the value as not known, and re-run the tests of that
+  question. If no answer changes, drop the value and its guard.
 - **No runner is the default.** Runner-neutral code reads no runner's
   integration: Jest, Vitest and Rstest are peers, and what two of them share
   moves into a neutral file they each call. `.relations.json` beside the
