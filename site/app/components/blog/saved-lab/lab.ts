@@ -81,6 +81,7 @@ export interface Lab {
 export function createLab({ kind, repaired, latency, show }: Options): Lab {
   const timers = new Set<ReturnType<typeof setTimeout>>();
   let autosave: ReturnType<typeof setTimeout> | undefined;
+  let script: ReturnType<typeof setTimeout>[] = [];
   let frame = BLANK;
   let startedAt = 0;
   let heard: string[] = [];
@@ -157,7 +158,7 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
     show(frame);
   }
 
-  function type(text: string) {
+  function write(text: string) {
     wake();
     draft.type(text);
     frame = { ...frame, letters: [...frame.letters, time()] };
@@ -165,7 +166,12 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
   }
 
   return {
-    type,
+    type(text) {
+      // The reader takes the pen, so what was left of the script is not typed.
+      script.forEach(cancel);
+      script = [];
+      write(text);
+    },
     play() {
       wake();
       let text = "";
@@ -173,7 +179,7 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
         [...letters].forEach((letter, index) => {
           text += letter;
           const upToHere = text;
-          later(() => type(upToHere), from + index * LETTER);
+          script.push(later(() => write(upToHere), from + index * LETTER));
         });
       }
       show(frame);

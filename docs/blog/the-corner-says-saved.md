@@ -252,6 +252,7 @@ const createDraftMachine = (server) => faste()
     form.transitTo('unsaved'))
 
   .create()
+  .start('saved')
 ```
 
 Every `.on` takes a message, the phases in which it is heard, and what to do then. If no phases are given, it is heard in all of them. The line that used to be `draft.saved = true` is now the handler of `arrived`, which goes to `saved`.

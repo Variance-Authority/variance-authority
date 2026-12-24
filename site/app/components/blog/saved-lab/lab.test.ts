@@ -62,6 +62,17 @@ it("drops a save that is still on its way when the tab closes", async () => {
   expect(frame.requests).toEqual([{ sent: "Dear", left: expect.any(Number) }]);
 });
 
+it("stops typing for the reader once the reader types", async () => {
+  let frame = BLANK;
+  const lab = createLab({ kind: "code", repaired: true, latency: () => 40, show: (next) => { frame = next; } });
+  lab.play();
+  await vi.advanceTimersByTimeAsync(200);
+  lab.type("Hello");
+  await vi.runAllTimersAsync();
+  expect(frame).toMatchObject({ text: "Hello", server: "Hello", phase: "saved" });
+  lab.stop();
+});
+
 it("stands still while nothing is going on", async () => {
   const show = vi.fn();
   const lab = createLab({ kind: "code", repaired: true, latency: () => 900, show });

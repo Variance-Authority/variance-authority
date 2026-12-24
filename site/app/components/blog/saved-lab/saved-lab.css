@@ -144,7 +144,8 @@
   background: none;
   color: inherit;
   font-size: inherit;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 /* Which lines the fix takes away, and which it adds. */
 .saved-lab-code li[data-change="removed"]::before { content: "−"; }
