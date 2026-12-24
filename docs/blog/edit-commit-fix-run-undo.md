@@ -216,15 +216,13 @@ While TLC walks through a description, it can also write down each history toget
 
 The way there is longer than ours, but the reason is the same. The test had run over an edit that wasn't committed yet, and we compared it with the commit under it. The [repair](https://github.com/Variance-Authority/variance-authority/pull/3074) is the same too: a test is now compared with the text it last ran over, for every file whose text we keep.
 
-That wasn't every file. If you edited a JSON file that your code imports, ran the tests and undid the edit, the tests that need the file were [still left out](https://github.com/Variance-Authority/variance-authority/issues/769), although the description said that they must run. That mistake needed [a repair of its own](https://github.com/Variance-Authority/variance-authority/pull/3088).
-
 So this is how we use TLA+, and there are three parts to it.
 
 First, TLC checks that the rule we chose keeps the promise in every history, up to a certain length.
 
 Second, we give it rules that are wrong on purpose, such as "a commit counts as a run" or "forget what failed". There are eleven of them today, TLC has to find a history that breaks each one, and if it can't, the check fails. Together with the first part this takes about six seconds. You may recognise it, because it is mutation testing again, except that now we damage the idea and not the line. Our old mistake has become one of the eleven.
 
-Third, since TLC has never seen our code, we play some of the histories on it and compare the answers. At first we left out the ones that run into the mistake with the JSON file, because there we already knew that the answers differ. That doesn't prove that the code does what the description says, but it does tell us so for the histories we play.
+Third, since TLC has never seen our code, we play some of the histories on it and compare the answers. That doesn't prove that the code does what the description says, but it does tell us so for the histories we play.
 
 ## What each one says
 
