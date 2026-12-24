@@ -95,11 +95,13 @@ it("stops typing for the reader once the reader types", async () => {
 });
 
 it.each([
-  ["graph", "saving:xstate.error.actor.put:unsaved"],
-  ["phases", "saving:unsaved"],
-] as const)("goes back to unsaved when a save fails in the form written as %s", async (kind, ran) => {
+  ["graph", "as first written", FIRST, "saving:xstate.error.actor.put:unsaved"],
+  ["graph", "repaired", REPAIRED, "saving:xstate.error.actor.put:unsaved"],
+  ["phases", "as first written", FIRST, "saving:unsaved"],
+  ["phases", "repaired", REPAIRED, "saving:unsaved"],
+] as const)("goes back to unsaved when a save fails in the form written as %s, %s", async (kind, _, version, ran) => {
   const heard: string[] = [];
-  const draft = FORMS[kind][REPAIRED].open({
+  const draft = FORMS[kind][version].open({
     ran: (...ids) => heard.push(...ids),
     changed: () => {},
     server: { put: () => Promise.reject(new Error("no network")) },
