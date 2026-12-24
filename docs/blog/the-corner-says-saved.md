@@ -418,7 +418,7 @@ All five of our tests were happy with this repair. TLC finds another way, two st
 | the *second* text arrives | Dear Anna | Dear Anna | Saved |
 | the *first* text arrives | **Dear Anna** | **Dear** | **Saved** |
 
-Two requests travel separately, and nobody has promised that they arrive in the order in which they left. The form above doesn't show it when it types for you, because then every text takes equally long, but you can make it happen by hand. Choose "broken", pull the slider all the way to the right, type a word, and wait until it is on its way. The answer now takes five seconds, so you have about four to pull the slider back to zero and type another one.
+Two requests travel separately, and nobody has promised that they arrive in the order in which they left. The first form on this page, the one in plain code, doesn't show it when it types for you, because then every text takes equally long, but you can make it happen by hand. Choose "broken", pull the slider all the way to the right, type a word, and wait until it is on its way. The answer now takes five seconds, so you have about four to pull the slider back to zero and type another one.
 
 So we also let only one save travel at a time. If one is on its way, `save` does nothing, the draft stays unsaved, and the next save takes care of it. With `let saving = false` above the draft, `save` becomes:
 
