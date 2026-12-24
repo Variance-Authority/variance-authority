@@ -16,27 +16,23 @@ export interface PlacedRegions {
   readonly regions: ReadonlyMap<ExecutionBlock, PlacedRegion>;
   /** By region, the held lines where it stood that are not known to be any region's now. */
   readonly unsure: ReadonlyMap<ExecutionBlock, readonly number[]>;
-  /** Why the run of a line of `unsure`, or of a region without lines, is not known. Absent when no edit was read, so there is neither. */
+  /** Why the run of a line of `unsure`, or of a region without lines, is not known. Absent when there is no text to place in, so there is neither. */
   readonly why?: string;
 }
 
 /**
  * Where each recorded region of `module` stands in the held text. One the edit
  * removed is absent; one whose own lines are not known has no `lines`, because
- * any given would credit its cases to code they never ran. The addon owns the
+ * any given would credit its cases to code they never ran. Under `stale` there
+ * is no text to place in, so every region is absent. The addon owns the
  * rule (`native/src/placed_regions.rs`), and `ask uses` places by the same one.
  */
 export function placeRegions(
   module: ExecutionModule,
-  placement: Pick<Placement, 'place' | 'edit'>,
+  placement: Pick<Placement, 'edit'>,
 ): PlacedRegions {
   const { edit } = placement;
-  if (edit === undefined || edit.hunks.length === 0) {
-    return { unsure: new Map(), regions: new Map(module.blocks.flatMap((block) => {
-      const now = placement.place(block);
-      return now === undefined ? [] : [[block, now] as const];
-    })) };
-  }
+  if (edit === undefined) return { unsure: new Map(), regions: new Map() };
   const place = native()?.placeRecordedRegions;
   if (place === undefined) throw new Error(`placing recorded regions requires the Sense native addon: ${nativeRefusal() ?? 'the loaded addon has no `placeRecordedRegions`'}`);
   const found = place(module.file, module.blocks, edit.held, edit.hunks);

@@ -111,3 +111,10 @@ which then says which question would have seen the test.
    with it the case that stopped after entering it. The `alignment` reviewer
    asks it of every diff that gives an answer a second reader, and runs one
    such region through both. #3075.
+23. **Is "nothing changed" a value the rule takes, or an absence each reader
+   answers for itself?** The placement of an unedited file carried no edit, so
+   TypeScript and Rust each placed its regions without the rule, beside the
+   rule's own answer for an edit with no hunks. Tests then stood in an edited
+   file without its edit, and passed on a path the product never takes. The
+   `alignment` reviewer asks it of every early return beside a shared rule.
+   #3075.

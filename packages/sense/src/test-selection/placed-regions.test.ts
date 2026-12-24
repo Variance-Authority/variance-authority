@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { sourceCut } from './coverage-rows.js';
-import { editLines } from './edit-lines.js';
 import { placeRegions } from './placed-regions.js';
 import { hunksOf } from './placed.js';
 import type { ExecutionBlock } from './reverse.js';
@@ -13,7 +12,7 @@ function placedIn(recorded: string, held: string, file = FILE) {
   const blocks: ExecutionBlock[] = sourceCut(recorded, file, 'presence')!.rows.flatMap(({ kind, name, path, source, startLine, endLine }) =>
     startLine === undefined || endLine === undefined ? [] : [{ kind, name, path, source, startLine, endLine, crossings: [] }]);
   const hunks = hunksOf(diffTexts(recorded, held));
-  const { regions: placed } = placeRegions({ file, blocks }, { edit: { held, hunks }, place: editLines(hunks).place });
+  const { regions: placed } = placeRegions({ file, blocks }, { edit: { held, hunks } });
   return (name: string, path = 'entry') => {
     const region = blocks.find((block) => block.name === name && block.path === path);
     if (region === undefined) throw new Error(`no region ${name} ${path} among ${blocks.map((block) => `${block.name} ${block.path}`).join(', ')}`);
@@ -150,7 +149,7 @@ describe('where a region an edit touched stands', () => {
     const whole = region('module', '', 1, 8);
     const a = region('function', 'a', 2, 4);
     const b = region('function', 'b', 5, 7);
-    const { regions: placed } = placeRegions({ file: 'src/A.java', blocks: [whole, a, b] }, { edit: { held, hunks }, place: editLines(hunks).place });
+    const { regions: placed } = placeRegions({ file: 'src/A.java', blocks: [whole, a, b] }, { edit: { held, hunks } });
 
     expect(placed.get(whole)?.lines).toEqual({ startLine: 1, endLine: 10 });
     expect(placed.get(a)).toEqual({ lines: { startLine: 2, endLine: 4 }, moved: false });

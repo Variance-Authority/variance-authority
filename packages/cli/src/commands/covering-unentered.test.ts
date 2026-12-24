@@ -4,25 +4,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { updateSourceIndex } from '@variance-authority/sense/published';
-import type { Placement } from '@variance-authority/sense/change';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
+import { editedTo } from './placement.fixture.js';
 
 /**
  * A held text the edit wrote line 3 into: held lines after it are the recorded
  * ones a line up. Framing it end to end needs a module with a line no region
  * holds, which the recorded fixture has none of, so the frame is stood in for.
  */
-const MAPPED: Placement = {
-  frame: 'mapped',
-  place: ({ startLine, endLine }) => ({
-    lines: { startLine: startLine < 3 ? startLine : startLine + 1, endLine: endLine < 3 ? endLine : endLine + 1 }, moved: startLine < 3 && endLine >= 3,
-  }),
-  recordedLine: (line) => (line === 3 ? undefined : line < 3 ? line : line - 1),
-};
+const TOTAL = 'export function total(price: number): number {\n  return price * rate;\n}\n';
+const MAPPED = editedTo(`import { rate } from './rate';\n\nexport const free = 0;\n\n${TOTAL}`, `import { rate } from './rate';\n\n\n${TOTAL}`);
 
 vi.mock('./covering-frame.js', async (original) => ({
   ...await original<typeof import('./covering-frame.js')>(),

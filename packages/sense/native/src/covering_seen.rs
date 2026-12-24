@@ -181,21 +181,21 @@ pub(crate) fn no_case_ran(what: &str) -> String { format!("no case ran {what}") 
 pub(crate) fn stopped_first(who: &str, it: &str) -> String { format!("{who} that could have reached {it} stopped first") }
 
 /// What is held of each of `lines` of `file`: the state `covering --line` gives each. `placed` is where each
-/// recorded region stands in the text the lines are numbered in, `None` where that is the recorded text.
+/// recorded region stands in the text the lines are numbered in.
 /// `tree` and `loaders` are read only where no case entered a line and its state rests on them.
 pub(crate) fn seen<'t>(
     journey: &Journey,
     cases: &Cases<'_>,
     file: &str,
     lines: &BTreeSet<u32>,
-    placed: Option<&[Option<(u32, u32)>]>,
+    placed: &[Option<(u32, u32)>],
     tree: impl FnOnce() -> Result<&'t RuntimeTree, String>,
     loaders: impl FnOnce() -> Result<Loaders, String>,
 ) -> Result<BTreeMap<u32, Seen>, String> {
     let Some(module) = journey.module_of(file)? else { return Ok(BTreeMap::new()) };
     let recorded_at = journey.regions(module)?;
     let mut regions = recorded_at.clone();
-    for (region, lines) in regions.iter_mut().zip(placed.unwrap_or_default()) {
+    for (region, lines) in regions.iter_mut().zip(placed) {
         // A region with no known lines stays, holding none: the others name their owner by its place.
         (region.start, region.end) = lines.unwrap_or((LAYOUT.coverage.no_line, LAYOUT.coverage.no_line));
     }

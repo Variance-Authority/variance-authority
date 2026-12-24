@@ -53,8 +53,8 @@ struct Placed {
     unsure: BTreeSet<u32>,
     /// Why what ran those is not known.
     why: String,
-    /// Where each recorded region stands now, `None` where the text is the recorded one.
-    regions: Option<Vec<Option<(u32, u32)>>>,
+    /// Where each recorded region stands now, `None` where its lines are not known or the edit removed it.
+    regions: Vec<Option<(u32, u32)>>,
 }
 
 impl Recordings {
@@ -88,7 +88,7 @@ impl Recordings {
             let tree = self.tree.get_or_init(|| crate::published_index::runtime_tree(&self.root));
             tree.as_ref().ok_or_else(|| "the import tree of this checkout does not read".to_owned())
         };
-        let mut seen = seen(&suite.journey, cases, file, &known, placed.regions.as_deref(), tree, || suite.loaders(file))?;
+        let mut seen = seen(&suite.journey, cases, file, &known, &placed.regions, tree, || suite.loaders(file))?;
         seen.extend(placed.unsure.iter().map(|&line| (line, Seen::Unknown(placed.why.clone()))));
         Ok(seen)
     }
@@ -194,7 +194,6 @@ impl Suite {
     /// `covering` reads the same lines (`placeRegions` in `placed-regions.ts`).
     fn through(&self, file: &str, text: &str, edit: &LineMap, lines: &[u32]) -> Result<Placed, String> {
         let lines: BTreeSet<u32> = lines.iter().copied().filter(|&line| line_then(edit, line).is_some()).collect();
-        if edit.is_unchanged() { return Ok(Placed { lines, unsure: BTreeSet::new(), why: String::new(), regions: None }) }
         let recorded = self.journey.module_of(file)?.map_or_else(|| Ok(Vec::new()), |module| self.journey.regions(module))?;
         let rows = recorded.iter().map(|region| Ok(Row {
             kind: self.journey.text(region.kind)?,
@@ -210,6 +209,6 @@ impl Suite {
         let regions = found.regions.into_iter().map(|region| {
             region.and_then(|region| region.lines).map(|(start, end)| Ok((numbered(start)?, numbered(end)?))).transpose()
         }).collect::<Result<_, String>>()?;
-        Ok(Placed { unsure: lines.intersection(&unsure).copied().collect(), lines, why: found.why, regions: Some(regions) })
+        Ok(Placed { unsure: lines.intersection(&unsure).copied().collect(), lines, why: found.why, regions })
     }
 }
