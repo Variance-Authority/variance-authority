@@ -169,7 +169,7 @@ describe('a push of an unchanged subject whose baseline kept no snapshot', () =>
   });
 });
 
-/** What Cloudflare refuses one database call past, counted at two bytes a character. */
+/** What Cloudflare refuses one database call past; two bytes a character is what a refused run's size implies. */
 const CALL_LIMIT = 32 * 1024 * 1024;
 
 /** The same database, refusing a batch that binds more text than one call to D1 carries. */

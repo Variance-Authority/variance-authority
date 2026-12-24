@@ -1156,12 +1156,6 @@ and subrequest limits, object-size ceilings, quotas, and the behavior of
 concurrent writes. Those are deployment conditions, not behavior the package can
 configure or infer, and none of them are reproduced by the SQLite adapter above.
 
-**A build is saved in one database call, and Cloudflare refuses a call over 32 MiB.**
-The call grows with the number of subjects and the size of their snapshots. A
-push past the limit fails with `Serialized RPC arguments or return values are
-limited to 32MiB`, and nothing of that build is listed. The Node deployment has
-no such limit.
-
 **Concurrency around run lineage is weaker on Cloudflare than on the Node
 deployment.** The router is one module and answers identically; what differs is
 underneath it. A SQLite file has a single writer and a lock, so the Node backend
