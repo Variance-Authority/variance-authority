@@ -47,6 +47,7 @@ async function playListedPage(kind: Kind, repaired: boolean, latency: number, sc
     server: {
       put() {
         left.push(performance.now() - from);
+        // The latency is what these cases vary, and the clock is fake: nothing here waits for something to settle.
         return new Promise((resolve) => void setTimeout(resolve, latency));
       },
     },
@@ -58,12 +59,11 @@ async function playListedPage(kind: Kind, repaired: boolean, latency: number, sc
   };
   const input = { value: "", addEventListener: (_: string, typed: () => void) => { input.typed = typed; }, typed: () => {} };
   new Function("draft", "input", page)(draft, input);
-  script.letters.forEach((at, index) => {
-    setTimeout(() => {
-      input.value = script.text.slice(0, index + 1);
-      input.typed();
-    }, at);
-  });
+  for (const [index, at] of script.letters.entries()) {
+    await vi.advanceTimersByTimeAsync(from + at - performance.now());
+    input.value = script.text.slice(0, index + 1);
+    input.typed();
+  }
   await vi.runAllTimersAsync();
   form.stop();
   return left;
