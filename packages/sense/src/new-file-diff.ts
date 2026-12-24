@@ -5,19 +5,19 @@
 
 // compass: variance-authority.reach
 
-import { DIFF_UNDECORATED } from './git-plain.js';
-
-/** Git's arguments, after `GIT_PLAIN`, that show the new `file` whole from `/dev/null`, under the diff options `side` adds. */
-export const newFileDiff = (file: string, side: readonly string[]): readonly string[] => ['diff', '--no-index', ...DIFF_UNDECORATED, ...side, '--', '/dev/null', file];
+import { native, nativeRefusal } from './addon.js';
 
 /**
- * The diff a run of `newFileDiff` printed though it failed: `--no-index` exits 1
- * when the sides differ, which a new file's always do. Any other failure is
- * undefined, a file with no diff to read, and its caller decides what that means.
+ * The diff from nothing of each of `files`, named from `root`, in the order
+ * asked, under no git config. One git shows no diff of, such as a nested
+ * repository or a file it cannot open, is its header alone, and `changedLines`
+ * charges it by name.
  */
-export function newFileShown(error: unknown): string | undefined {
-  const failed = error as { readonly status?: unknown; readonly code?: unknown; readonly stdout?: unknown };
-  // `execFileSync` names the exit status `status`; a promisified `execFile`, `code`.
-  const exit = failed.status ?? failed.code;
-  return exit === 1 && typeof failed.stdout === 'string' ? failed.stdout : undefined;
+export function newFileDiffs(root: string, files: readonly string[]): readonly string[] {
+  if (files.length === 0) return [];
+  const addon = native();
+  if (addon?.newFileDiffs === undefined) {
+    throw new Error(`a new file's diff is read by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return addon.newFileDiffs(root, [...files]);
 }

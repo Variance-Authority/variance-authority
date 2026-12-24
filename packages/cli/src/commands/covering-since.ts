@@ -36,7 +36,7 @@ export interface ListedChange extends ChangeRead {
  */
 export async function listedChange(since: string, root: string): Promise<ListedChange> {
   const base = (await diffPoint(since, [], root))?.base;
-  const diff = base === undefined ? undefined : await diffSince(since, [], base, { cwd: root, unified: 0 });
+  const diff = base === undefined ? undefined : await diffSince(since, [], base, { cwd: root });
   if (base === undefined || diff === undefined) {
     throw new OperatorError(
       `\`--since ${since}\` could not be read as a diff. Check the ref exists and that this is a git checkout ` +
@@ -78,7 +78,7 @@ function inRecordAt(listed: ListedChange, at: string, since: string, root: strin
 
 /** The diff from `at`. The listed change read, so what git could not read is from the record's commit. */
 async function readFrom(at: string, since: string, root: string): Promise<string> {
-  const diff = await diffSince(since, [], at, { cwd: root, unified: 0 });
+  const diff = await diffSince(since, [], at, { cwd: root });
   if (diff !== undefined) return diff;
   await requireCommit(at, (await topLevel(root)) ?? root, 'The record');
   throw new OperatorError(unreadDiff('The record', at), { kind: 'undiffed' });

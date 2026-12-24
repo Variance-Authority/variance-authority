@@ -202,7 +202,7 @@ describe('variance ask grep --test', () => {
 
     const started = await gitStarted(root, () => run(['ask', 'grep', '--query', 'give up', '--test', 'test/refund.test.ts']));
 
-    expect(started.filter((argv) => argv.includes('diff'))).toHaveLength(1);
+    expect(started.filter((argv) => argv.some((word) => /^diff(-index|-tree)?$/u.test(word)))).toHaveLength(1);
   });
 
   it('refuses a test the recording does not hold, with what it holds', async () => {

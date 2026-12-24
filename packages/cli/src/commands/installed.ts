@@ -50,6 +50,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { diffLines, GIT_PLAIN } from '@variance-authority/sense/checkout';
 import type { Lockfile } from '@variance-authority/sense/lock';
 import { blobs, entriesIn, patchEnds } from './patch-blobs.js';
 
@@ -339,7 +340,7 @@ export async function installDiffBetween(from: string, to: string, files: readon
   const install = files.filter((file) => pathTail(file) === MANIFEST || (LOCKFILES as readonly string[]).includes(pathTail(file)));
   if (install.length === 0) return undefined;
   try {
-    const { stdout } = await promisify(execFile)('git', ['diff', from, to, '--', ...install], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
+    const { stdout } = await promisify(execFile)('git', [...GIT_PLAIN, ...diffLines(from, to), '--', ...install], { cwd: root, maxBuffer: 256 * 1024 * 1024 });
     return await installDiffOfPatch(stdout, root);
   } catch (error) {
     return { whole: `git could not diff ${install.join(', ')} between ${from.slice(0, 12)} and ${to.slice(0, 12)}: ${error instanceof Error ? error.message : String(error)}` };

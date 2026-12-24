@@ -19,7 +19,7 @@
  */
 
 import type { Relations } from '@variance-authority/core/relate';
-import { isTestPath } from '@variance-authority/sense/checkout';
+import { diffNames, isTestPath } from '@variance-authority/sense/checkout';
 import { changeOfFiles } from '@variance-authority/sense/change';
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { Snapshot } from '@variance-authority/sense/record-location';
@@ -63,15 +63,15 @@ export async function markdownOnly(here: string, recorded: string, snapshot: Ext
   const base = await mainlineFork(here);
   if (base === undefined || base === recorded) return undefined;
   const git = gitIn(here, snapshot.env);
-  const names = (...args: string[]) => git('diff', '--name-only', '-z', '--no-renames', ...args).split('\0').filter(Boolean);
+  const names = (from: string, to: string, ...how: string[]) => git(...diffNames(from, to, ...how)).split('\0').filter(Boolean);
   try {
     const own = names(base, snapshot.tree);
     if (own.length === 0 || !own.every((file) => MARKDOWN.test(file))) return undefined;
     // A deleted file, a rename's old name included, is in no graph of the tree, so an import it breaks names nobody.
-    if (names('--diff-filter=D', base, snapshot.tree).length > 0) return undefined;
+    if (names(base, snapshot.tree, '--diff-filter=D').length > 0) return undefined;
     // Exits 1, and so throws, when the record is not in the merge base's history.
     git('merge-base', '--is-ancestor', recorded, base);
-    return { recorded, base, own, added: names('--diff-filter=A', recorded, base).filter(isTestPath) };
+    return { recorded, base, own, added: names(recorded, base, '--diff-filter=A').filter(isTestPath) };
   } catch {
     return undefined;
   }

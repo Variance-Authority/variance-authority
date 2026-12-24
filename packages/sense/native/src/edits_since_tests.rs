@@ -1,5 +1,5 @@
 use super::*;
-use crate::git_fixture::{commit, git, repository, write};
+use crate::git_fixture::{commit, git, repository, write, OPERATORS_DIFF};
 
 /// Whether each file changed and where line 2 stood, or why git could not say.
 fn asked(root: &std::path::Path, then: &str, files: &[&str]) -> Vec<Result<(bool, Option<i64>), String>> {
@@ -48,7 +48,7 @@ fn the_operators_own_diff_settings_do_not_hide_a_file() {
     let root = repository("edits-config", &[("a.ts", b"one\ntwo\n")]);
     let then = head(&root);
     write(&root, "a.ts", b"new\none\ntwo\n");
-    for (key, value) in [("diff.noprefix", "true"), ("diff.mnemonicPrefix", "true"), ("diff.srcPrefix", "x/"), ("diff.dstPrefix", "y/"), ("color.ui", "always")] {
+    for (key, value) in OPERATORS_DIFF.into_iter().chain([("color.ui", "always")]) {
         git(&root, &["config", key, value]);
     }
     assert_eq!(asked(&root, &then, &["a.ts"]), [MOVED]);

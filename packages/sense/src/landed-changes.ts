@@ -8,7 +8,7 @@
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { firstParentChanges, type CommitChange } from './commit-changes.js';
-import { DIFF_LINES, gitRead as git } from './git-plain.js';
+import { gitRead as git, patchOptions } from './git-plain.js';
 import { binaryPaths, diffPath, type LineRange } from './test-selection/diff-lines.js';
 import { editLines, type EditLines } from './test-selection/edit-lines.js';
 import { changeInRecord, changeReadOf, hunksByFile, writtenOf, type Hunk } from './test-selection/placed.js';
@@ -85,9 +85,6 @@ function removalAt(file: string, commit: string, removed: Hunk, standing: EditLi
   return after === undefined ? { file, commit } : { file, commit, after };
 }
 
-/** Paths from the root the diff runs in, as the area names them. */
-const SHOWN = [...DIFF_LINES, '--relative'];
-
 /** A path asked or listed is the file it spells: `a[1].ts` is never a pattern that also names `a1.ts`. */
 const LITERAL = '--literal-pathspecs';
 
@@ -103,6 +100,8 @@ const LITERAL = '--literal-pathspecs';
 export function landedChanges(root: string, mainline: string, after: string, paths: readonly string[]): LandedChanges {
   const tip = git(root, ['rev-parse', '--verify', '--end-of-options', `${mainline}^{commit}`]).trim();
   const { commits, shallow } = firstParentChanges(root, after, tip, paths);
+  // Paths from the root the diff runs in, as the area names them.
+  const shown = [...patchOptions(), '--relative'];
   const spans: { readonly file: string; readonly range: LineRange; readonly commit: string }[] = [];
   const cuts: LandedCut[] = [];
   const unpaired: LandedUnpaired[] = [];
@@ -110,8 +109,8 @@ export function landedChanges(root: string, mainline: string, after: string, pat
   const binary: Pick<LandedRemoval, 'file' | 'commit'>[] = [];
   for (const one of commits) {
     // bound: the area's files this one commit touched
-    const wrote = git(root, one.compared ? [LITERAL, 'diff-tree', '-r', ...SHOWN, `${one.commit}^1`, one.commit, '--', ...one.files] : [LITERAL, 'diff-tree', '-r', '--root', ...SHOWN, one.commit, '--', ...one.files]);
-    const stands = git(root, [LITERAL, 'diff-index', ...SHOWN, '-R', one.commit, '--', ...one.files]);
+    const wrote = git(root, one.compared ? [LITERAL, 'diff-tree', '-r', ...shown, `${one.commit}^1`, one.commit, '--', ...one.files] : [LITERAL, 'diff-tree', '-r', '--root', ...shown, one.commit, '--', ...one.files]);
+    const stands = git(root, [LITERAL, 'diff-index', ...shown, '-R', one.commit, '--', ...one.files]);
     // The checkout's side of `-R` is the old one, so a file it no longer holds is one the diff adds: it holds no line of the area's.
     const unreadable = binaryIn(stands);
     const absent = new Set([...added(stands), ...unreadable.filter(({ before }) => !before).map(({ file }) => file)]);

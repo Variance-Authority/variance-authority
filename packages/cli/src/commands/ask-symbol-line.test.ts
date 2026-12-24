@@ -92,7 +92,7 @@ describe('variance ask symbol --line', () => {
 
     const started = await gitStarted(root, () => run(['ask', 'symbol', '--name', 'useSessionId', '--line', 'src/page.ts:3']));
 
-    expect(started.filter((argv) => argv.includes('diff'))).toHaveLength(1);
+    expect(started.filter((argv) => argv.some((word) => /^diff(-index|-tree)?$/u.test(word)))).toHaveLength(1);
   });
 
   it('scores nothing when the recording names no commit, and names the declarations as it would without the line', async () => {
