@@ -284,7 +284,8 @@ function digestOf(code: string): string {
  * An id names a file and the text its probes were placed on. A file whose
  * text is still that text — as it is, or as a dev server hands it over — is
  * cut exactly as the transform cut it. A file that has moved on since the
- * build is recorded as not instrumented: its ordinals were placed on a text
+ * build is recorded as not instrumented, under the digest of the text its id
+ * names, so the edit selects its tests: its ordinals were placed on a text
  * that no longer exists, and a consumer that widens over it is right where one
  * that read them against the new text would be wrong. A file that is gone, and
  * an id that names no text, are left out: the test that entered them is a test
@@ -334,11 +335,11 @@ async function deriveModule(
     if (isMissing(error)) return undefined;
     throw error;
   }
-  const now = digestString(disk);
-  const unread = { file, id, sourceDigest: now, instrumented: false, blocks: [] };
-  // The file's text holds none of its code: there is nothing to cut. It is the
-  // text the build held, which the checkout may have moved on from.
-  if (moduleIds.isText(id)) return { ...unread, sourceDigest: now.replace(digestOf(disk), digest) as typeof now };
+  // What was loaded is the text the id names, which the checkout may have moved on from.
+  const sourceDigest = digestString(disk).replace(digestOf(disk), digest) as CapturedModule['sourceDigest'];
+  const unread = { file, id, sourceDigest, instrumented: false, blocks: [] };
+  // The file's text holds none of its code: there is nothing to cut.
+  if (moduleIds.isText(id)) return unread;
   // The reporting module was accepted under one of the names its frame reads.
   const original = heldOriginal(path, disk);
   const unprobed = marked === MARKED ? () => true : undefined;

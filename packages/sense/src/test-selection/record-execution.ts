@@ -194,7 +194,7 @@ export async function recordExecution(
   // tell a region a story walked from one it merely imported.
   const loaded = new Map<ModuleId, Set<number>>();
   // What the instrument could not see inside, by the subject that depends on it.
-  const opaque = new Map<string, Map<string, string>>();
+  const opaque = new Map<string, Map<string, CoveragePrecondition>>();
 
   for (const subject of subjects) {
     for (const module of subject.journal.modules) {
@@ -209,8 +209,8 @@ export async function recordExecution(
           ? everyOwner
           : [subject.owner];
         for (const owner of dependents) {
-          const held = opaque.get(owner) ?? new Map<string, string>();
-          held.set(known.file, known.sourceDigest);
+          const held = opaque.get(owner) ?? new Map<string, CoveragePrecondition>();
+          held.set(`${known.file}@${known.sourceDigest}`, { name: known.file, digest: known.sourceDigest });
           opaque.set(owner, held);
         }
         continue;
@@ -257,13 +257,12 @@ export async function recordExecution(
       );
       // The driver's own declaration wins: it names the text the driver
       // resolved, where this one names the text a store was cut from.
-      for (const [name, digest] of opaque.get(subject.owner) ?? []) {
-        if (!held.has(name)) held.set(name, digest);
-      }
+      // A subject shown two texts of one file depends on both.
+      const seen = [...(opaque.get(subject.owner)?.values() ?? [])].filter(({ name }) => !held.has(name));
       return {
         file: subject.owner,
         complete: whole,
-        preconditions: [...held].map(([name, digest]) => ({ name, digest })),
+        preconditions: [...[...held].map(([name, digest]) => ({ name, digest })), ...seen],
         ...(subject.duration === undefined ? {} : { duration: subject.duration }),
         ...(subject.phases === undefined ? {} : { phases: subject.phases }),
         ...(subject.start === undefined ? {} : { start: subject.start }),
