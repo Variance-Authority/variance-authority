@@ -729,8 +729,8 @@ each subject took on the mainline, to divide the subjects between shards and to
 order them. When it cannot read those times, it orders and divides them without,
 and an unsharded run still captures and compares every subject. The shards of
 one build must all read the times or all miss them: when only some do, they
-divide the subjects differently, and `variance report` refuses the overlap. Run
-that build again.
+divide the subjects differently, and `variance report` refuses a subject two
+shards took and reports one that no shard took as failed. Run that build again.
 
 A test run whose files variance [divides between shards](sharding.md) is the
 exception: when the share, or GitHub when asked for its token, does not answer,

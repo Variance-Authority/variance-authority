@@ -6,7 +6,8 @@ import { githubActionsToken } from './github-actions-token.js';
  * The primitive checks every rule in the config is built out of.
  *
  * Separate from `config.ts` and `config-sections.ts` because these are the only
- * things both of them need, and because the alternative is a cycle.
+ * things both of them need, and because the alternative is a cycle:
+ * `config.ts` imports the section parsers, which would import it back.
  *
  * Nothing here knows what a setting *means*. Each function answers one question
  * about one value and refuses by naming the field, which is what lets the rules

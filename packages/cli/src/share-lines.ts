@@ -29,6 +29,7 @@ import { createDirectoryLineCell, createGitLineCell, gitDescends } from '@varian
 import { countPast } from './clone-cut.js';
 import type { Config } from './config.js';
 import { ConfigError } from './config-error.js';
+import { messageOf } from './config-values.js';
 import { onGitHub } from './exit.js';
 import { shareRoot } from './commands/cache-of.js';
 
@@ -246,7 +247,7 @@ export async function lineCellOf(
     try {
       token = await share.token?.();
     } catch (error) {
-      const said = error instanceof Error ? error.message : String(error);
+      const said = messageOf(error);
       return error instanceof ConfigError
         ? { kind: 'unconfigured', detail: said }
         : { kind: 'unreachable', detail: `no token for ${share.endpoint}: ${said}` };

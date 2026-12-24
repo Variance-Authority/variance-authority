@@ -7,6 +7,9 @@ import { OperatorError } from './exit.js';
  * that wants to point at a line can, and so the message can never be assembled
  * without it. "Invalid configuration" sends the operator to read the whole file;
  * "`viewport.width` must be a positive integer" sends them to one line.
+ *
+ * A file of its own because the token file throws it, and `config-values.ts`
+ * imports the token file.
  */
 export class ConfigError extends OperatorError {
   readonly field: string;

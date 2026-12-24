@@ -18,7 +18,8 @@ import type { Costs } from './shard.js';
  * every file weighs the same, under the same rule.
  *
  * A share that answers one shard and not the next has the two placing by
- * different rules. The merge refuses that overlap too.
+ * different rules. The merge refuses that overlap too, and reports a subject
+ * that no shard took as failed.
  */
 
 export interface MainlineCosts {
