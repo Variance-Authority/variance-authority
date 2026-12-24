@@ -1,6 +1,22 @@
 ------------------- MODULE QueueHandoff -------------------
+\* Part: the merge queue, where the planner hands the test files of a queued commit to
+\*   shards. It comes after QueueReuse has said which files need no run, and before the
+\*   shards run theirs (QueueCarry).
+\* Question: do the shards, each on its own machine, take exactly the files the planner
+\*   split between them?
+\* If wrong: two machines work out different splits. A file falls between them, no shard runs
+\*   it, every shard is green, and a failure lands on `main`.
+\* Leaves out: why a file may be skipped (QueueReuse), whether a shard ran what it took
+\*   (QueueCarry), and folding the results (ShardFold).
+\* Held by: `shardsOutput` in `packages/cli/src/commands/shards-command.ts` and `selectSuite`
+\*   in `select-command.ts`, through `select-tested-hand.tla.test.ts` beside them. The
+\*   replay asks each shard what it would take, and runs no tests.
 EXTENDS Naturals, FiniteSets, Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `read-local-git`: each shard works the split out again from its own checkout.
+\*   `run-without-reading`: a shard that did not get the planner's answer splits every file.
+\*   `accept-foreign-reading`: a shard uses an answer made for another commit or suite.
 CONSTANT Policy
 VARIABLE state
 
@@ -11,15 +27,19 @@ VARIABLE state
 Files == <<"other", "total", "extra">>
 Inventory == {Files[i] : i \in DOMAIN Files}
 Coordinates == {"head", "suite", "base", "tested"}
+\* "ref" is the commit the pull request was tested at; "reading" is the planner's answer, as
+\* handed to a shard.
 Scenarios == {"healthy", "consumer-misses-ref", "planner-misses-ref", "consumer-misses-reading"}
              \cup Coordinates
 First == 1
 Second == 2
 Shards == {First, Second}
 
+\* Whether the planner's answer reached this shard.
 HasReading(scenario, shard) ==
   scenario # "consumer-misses-reading" \/ shard = First
 
+\* Whether this shard's own checkout has the tested commit.
 LocalGitReads(scenario, shard) ==
   scenario # "consumer-misses-ref" \/ shard = First
 
@@ -45,10 +65,12 @@ Admission(shard) ==
   ELSE IF HasReading(state.scenario, shard) THEN state.admitted
   ELSE Inventory
 
+\* A shard's share of a list of files: every second one.
 Part(admitted, shard) ==
   {Files[i] : i \in {j \in DOMAIN Files : Files[j] \in admitted
                /\ Cardinality({k \in 1..j : Files[k] \in admitted}) % 2 = shard % 2}}
 
+\* A shard runs its share, or refuses and turns red.
 Take(shard) ==
   IF /\ HasReading(state.scenario, shard) \/ Policy = "run-without-reading"
      /\ SameCheckout(state.scenario, shard) \/ Policy = "accept-foreign-reading"

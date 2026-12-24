@@ -1,11 +1,33 @@
 ------------------- MODULE SelectionOutsideReach -------------------
-\* Which tests a change selects when no import leads from it to a test. Before reach: a setup file, a
-\* harness, the Node version. Beyond reach: an installed package that moved, seen as a lockfile's
-\* diff. Each is turned into a change of files the repository holds, or into a run of the suites
-\* that rest on it, or is named. Which source answers for ordinary code is `SelectionHandover`'s, so
-\* one piece of it is here, to show that an answer to one piece never hides another's.
+\* Part: choosing tests for a change that no import leads from to a test, in `variance select`:
+\*   a setup file, a harness, the Node version, or an npm package that moved in the lockfile.
+\* Question: which tests rest on such a piece, and what is said when nobody can tell?
+\* If wrong: a package update or a setup change runs no test and breaks `main`, or every
+\*   update runs the whole suite.
+\* Leaves out: who answers for ordinary code (SelectionHandover; one piece of it is here, to
+\*   show that an answer to one piece never hides another's), and programs that a test starts
+\*   (StartedPrograms).
+\* Held by: `selectSuite` in `packages/cli/src/commands/select-command.ts`, through
+\*   `select-reach.tla.integration.test.ts` beside it. The code does not yet name a file that
+\*   nothing leads from (issue 2973), so the replay does not compare that. A package that only
+\*   a runner config names, as a string, reaches no test here or in the code.
 EXTENDS Sequences, TLC, Json
 
+\* `each-to-its-files` is the right one. The wrong ones:
+\*   `declared-as-code`: a declared setup file is read as code, and no test imports it.
+\*   `declared-alone`: the declared file counts, and what it imports does not.
+\*   `bump-stops-at-imports`: a package that only a declared setup imports concerns nobody.
+\*   `direct-only`: a package that another package depends on concerns nobody.
+\*   `recorded-as-code`: a setup file that a run recorded is read as code.
+\*   `code-answers-for-all`: an answer for the code hides the other pieces of the change.
+\*   `untraced-is-nobody`: a package that cannot be traced to files concerns nobody.
+\*   `loose-is-nobody`: a file nobody can place is said to concern no test.
+\*   `any-suites-before`: a file that another suite declares runs this suite too.
+\*   `types-count`: a package imported only for its types runs the tests of its importer.
+\*   `any-bump`: any package that moves runs everything.
+\*   `recorded-for-all`: a setup recorded by one test runs every test.
+\*   `local-doubt-runs-all`: the local loop runs everything when in doubt, as the gate does.
+\*   `open-unnamed`: a piece nobody can answer for is not mentioned.
 CONSTANT Policy
 VARIABLE state
 

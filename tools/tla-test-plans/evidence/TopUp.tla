@@ -1,8 +1,29 @@
 ------------------------------ MODULE TopUp ------------------------------
+\* Part: a pull request's second push in CI. The job takes the record its last push left,
+\*   while `main` may have moved, and runs only what is left to run. ReviewActionSelection comes
+\*   before it; TopUpLifecycle follows the record over three pushes.
+\* Question: which rows of the last push's record still stand, and which tests must run again?
+\* If wrong: a test the pull request breaks is skipped on a row that no longer holds, or every
+\*   push runs all of the pull request's tests again.
+\* Leaves out: split runs and what the job keeps for the next push (TopUpLifecycle), and a
+\*   record that moves in a developer's checkout (RecordMove).
+\* Held by: `takePushed` and `keepPushed` in `packages/cli/src/commands/carry-pushed.ts`,
+\*   `suiteBase` in `suite-base.ts` and `selectSuite` in `select-command.ts`, through
+\*   `carry-top-up.tla.test.ts` beside them. The replay always has `main` moved.
+\*   A rebase, and a record refused whole because its commits are missing or it cannot be
+\*   read, are the model's alone.
 EXTENDS Sequences, TLC, Json
 
+\* `retain-held` is the right one. The wrong ones:
+\*   `drop-on-repin`: once `main` moves, the rows of the last push are dropped for `main`'s.
+\*   `trust-missing`: a row is kept though its commit is not there to compare with, or the
+\*     record measured by other rules.
+\*   `keep-old-ancestor`: a row is kept though `main` already contains its commit.
+\*   `drop-on-one-old-row`: one row that is too old drops all the others with it.
 CONSTANT Policy
 
+\* Each test is named for what changed the code it reads: the pull request's first edit, the
+\* move of `main`, the new push, or nothing. "older" has a row from an earlier commit.
 Tests == {"pull-request", "main-advance", "new-push", "older", "untouched"}
 VARIABLES phase, main, previous, usable, origin, mode, rebased, overlap, baseOf, selected
 
@@ -30,6 +51,7 @@ Init == /\ phase = "last-push"
         /\ baseOf = [test \in Tests |-> "M1"]
         /\ selected = {}
 
+\* A new commit lands on `main`, with its own record.
 Publish == /\ phase = "last-push"
            /\ phase' = "main-published"
            /\ main' = "M2"
@@ -41,6 +63,7 @@ OwnAllowed(test) ==
     main = "M1" \/ Stand(test) = "D" \/ (Stand(test) = "S" /\ mode = "last-push")
 ObservedBase(test) == IF Eligible(test) /\ OwnAllowed(test) THEN Stand(test) ELSE main
 
+\* The job decides, test by test, which commit its row stands on.
 Carry == /\ phase \in {"last-push", "main-published"}
          /\ phase' = "carried"
          /\ baseOf' = [test \in Tests |->
@@ -51,6 +74,7 @@ Carry == /\ phase \in {"last-push", "main-published"}
               [] OTHER -> ObservedBase(test)]
          /\ UNCHANGED <<main, previous, usable, origin, mode, rebased, overlap, selected>>
 
+\* Tests to run because the joined record holds two versions of one module.
 FoldOwed(bases) ==
     IF overlap /\ bases["main-advance"] = "S" /\ bases["untouched"] = "M2"
     THEN {"older", "untouched"} ELSE {}

@@ -1,6 +1,18 @@
 --------------------------- MODULE VisualEvidence --------------------------
+\* Part: visual review, the comparison of two captures of one story, which `variance run` makes
+\*   before StabilitySweep asks for a second capture and RetainedApproval keeps a decision.
+\* Question: the markup changed and the picture did not. What may be said of each, and of what
+\*   nobody looked at?
+\* If wrong: a reviewer reads that accessibility is unchanged when it was never checked.
+\* Leaves out: whether the story paints the same twice (StabilitySweep), captures of different
+\*   renderers, and what an approval then stands for (RetainedApproval).
+\* Held by: `observeRasters` in `packages/observe/src/observe.ts`, through
+\*   `visual-evidence.tla.test.ts` beside it. `variance run` compares by the
+\*   same rules through other functions of that file. The test makes both pictures.
 EXTENDS Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong one, `borrow-pixels`, says that accessibility is
+\* unchanged because the pixels are.
 CONSTANT Policy
 VARIABLE state
 

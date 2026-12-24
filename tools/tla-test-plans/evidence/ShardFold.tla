@@ -1,11 +1,30 @@
 ---- MODULE ShardFold ----
+\* Part: landing the results of a split test run. Each shard recorded its own files, and
+\*   `variance journeys <shards> --into <record>` makes one record of them, in the merge queue
+\*   or in any CI that splits its tests. It comes after QueueCarry and before the next select.
+\* Question: do these parts belong to one run, and may the record already there be replaced?
+\* If wrong: parts of two runs become a run that never happened, and later selections trust it;
+\*   or one bad part wipes the record, and everything runs again.
+\* Leaves out: what each shard ran (QueueCarry), a file that ran in part (TopUpLifecycle), and
+\*   the steps joined (QueueChain).
+\* Held by: `landJourneys` in `packages/cli/src/commands/land.ts`, through
+\*   `shard-fold.tla.test.ts` beside it, on two written parts. No shard runs.
 EXTENDS Naturals, Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `ignore-read`: shards that started from different records are folded together.
+\*   `ignore-laid-over`: so are shards whose records lie over different mainline commits.
+\*   `reject-unknown`: one shard that cannot name its start makes the whole fold refuse.
+\*   `accept-duplicate`: two shards that ran the same file are folded.
+\*   `assume-known`: the fold names one start for the whole run though a shard named none.
+\*   `clear-on-refusal`: a refused fold empties the record that was there.
 CONSTANT Policy
 VARIABLE state
 
 Profiles == {"same", "other-read", "other-base", "other-commit", "unknown-read", "duplicate-file"}
 
+\* What each part says of itself: the commit it ran at, the record it started from ("read"), the
+\* mainline commit that record lies over ("base"), and the file it ran.
 Inputs(profile) ==
   <<[commit |-> "same", read |-> IF profile = "unknown-read" THEN "unknown" ELSE "one",
      base |-> "none", file |-> "a"],
