@@ -1,0 +1,73 @@
+{
+  "model": "tools/tla-test-plans/evidence/ShardSelection.tla",
+  "replays": [
+    "packages/cli/src/commands/shard-selection.tla.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted Export"
+  ],
+  "checks": [
+    {
+      "name": "shard-selection",
+      "config": [
+        "CONSTANT Policy = \"contract\""
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/shard-selection.cases.json",
+        "count": 10
+      }
+    },
+    {
+      "name": "read-git-alone",
+      "config": [
+        "CONSTANT Policy = \"read-git-alone\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "run-unhanded",
+      "config": [
+        "CONSTANT Policy = \"run-unhanded\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "follow-latest",
+      "config": [
+        "CONSTANT Policy = \"follow-latest\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "count-alone",
+      "config": [
+        "CONSTANT Policy = \"count-alone\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "time-alone",
+      "config": [
+        "CONSTANT Policy = \"time-alone\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "whole-in-both",
+      "config": [
+        "CONSTANT Policy = \"whole-in-both\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "drop-unrecorded",
+      "config": [
+        "CONSTANT Policy = \"drop-unrecorded\""
+      ],
+      "violates": "Accounted"
+    }
+  ]
+}

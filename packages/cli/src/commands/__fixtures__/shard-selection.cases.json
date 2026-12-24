@@ -1,0 +1,274 @@
+[
+  {
+    "question": {
+      "count": 1,
+      "scenario": "healthy"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [
+            "ghost",
+            "far"
+          ],
+          "near": [
+            "mid",
+            "fresh",
+            "near"
+          ],
+          "stops": []
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 2,
+      "scenario": "base-moved"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [
+            "mid"
+          ],
+          "stops": []
+        },
+        {
+          "far": [],
+          "near": [],
+          "stops": [
+            "far",
+            "near"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 2,
+      "scenario": "base-received"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [
+            "mid"
+          ],
+          "stops": []
+        },
+        {
+          "far": [
+            "ghost",
+            "far"
+          ],
+          "near": [
+            "fresh",
+            "near"
+          ],
+          "stops": []
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 2,
+      "scenario": "git-unread"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [
+            "mid"
+          ],
+          "stops": []
+        },
+        {
+          "far": [
+            "ghost",
+            "far"
+          ],
+          "near": [
+            "fresh",
+            "near"
+          ],
+          "stops": []
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 2,
+      "scenario": "healthy"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [
+            "mid"
+          ],
+          "stops": []
+        },
+        {
+          "far": [
+            "ghost",
+            "far"
+          ],
+          "near": [
+            "fresh",
+            "near"
+          ],
+          "stops": []
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 2,
+      "scenario": "nothing-recorded"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [
+            "mid",
+            "ghost",
+            "far"
+          ],
+          "stops": []
+        },
+        {
+          "far": [],
+          "near": [
+            "fresh",
+            "near",
+            "idle"
+          ],
+          "stops": []
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 2,
+      "scenario": "record-appeared"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [
+            "mid",
+            "ghost",
+            "far"
+          ],
+          "stops": []
+        },
+        {
+          "far": [],
+          "near": [],
+          "stops": [
+            "far",
+            "near"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 2,
+      "scenario": "record-missing"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [
+            "mid"
+          ],
+          "stops": []
+        },
+        {
+          "far": [],
+          "near": [],
+          "stops": [
+            "far",
+            "near"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 2,
+      "scenario": "unhanded"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [],
+          "stops": [
+            "far",
+            "near"
+          ]
+        },
+        {
+          "far": [],
+          "near": [],
+          "stops": [
+            "far",
+            "near"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 3,
+      "scenario": "healthy"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [
+            "mid"
+          ],
+          "stops": []
+        },
+        {
+          "far": [
+            "far"
+          ],
+          "near": [
+            "fresh"
+          ],
+          "stops": []
+        },
+        {
+          "far": [
+            "ghost"
+          ],
+          "near": [
+            "near"
+          ],
+          "stops": []
+        }
+      ]
+    }
+  }
+]
