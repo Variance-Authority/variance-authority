@@ -116,7 +116,7 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
 
       <div className="saved-lab-actions">
         <button type="button" onClick={play}>Type it for me</button>
-        <button type="button" onClick={() => (frame.closed ? restart() : lab.current?.close())} disabled={!frame.closed && frame.text === ""}>
+        <button type="button" onClick={() => (frame.closed ? restart() : lab.current?.close())} disabled={!frame.closed && frame.letters.length === 0}>
           {frame.closed ? "Start again" : "Close the tab"}
         </button>
         <p role="status">{whatHappened(frame)}</p>

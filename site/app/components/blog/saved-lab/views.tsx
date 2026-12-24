@@ -93,12 +93,11 @@ function edgeLabel({ event, guard }: Edge): string {
 
 /** The edges of the machine, with those that share an arrow together. */
 function arrows(repaired: boolean) {
-  const byEnds = Map.groupBy(graphEdges(repaired), ({ from, to }) => `${from}:${to}`);
-  return [...byEnds].map(([ends, edges]) => ({
-    ...ARROWS[ends],
-    ids: edges.map(({ id }) => id),
-    label: edges.map(edgeLabel).join(", or "),
-  }));
+  const all = graphEdges(repaired);
+  return [...new Set(all.map(({ from, to }) => `${from}:${to}`))].map((ends) => {
+    const edges = all.filter(({ from, to }) => `${from}:${to}` === ends);
+    return { ...ARROWS[ends], ids: edges.map(({ id }) => id), label: edges.map(edgeLabel).join(", or ") };
+  });
 }
 
 /** The states and transitions of the XState machine, with the one it took last. */

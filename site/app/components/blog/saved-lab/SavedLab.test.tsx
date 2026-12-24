@@ -67,6 +67,18 @@ it("shows a reader what closing the tab loses", async () => {
   await page.leave();
 });
 
+it("lets a reader who deleted the letter close the tab before the server hears of it", async () => {
+  const page = await open("code");
+  await page.fill("text", "Dear");
+  await page.wait(2000);
+  await page.fill("text", "");
+  await page.press("Close the tab");
+  expect(page.says()).toBe(
+    "You closed the tab, and the corner said “Not saved”. When you come back, the form says “Dear”.",
+  );
+  await page.leave();
+});
+
 it("starts over with the repaired form, which keeps both words", async () => {
   const page = await open("code");
   await page.press("Type it for me");
