@@ -325,9 +325,12 @@ trace a record or a file graph can read:
   file or a JSON file the code imports too. A run outside a git checkout records
   none of this, and neither did a run before the record kept it. `variance
   select` names those test files in a note until they run again, so you can run
-  them yourself. Six edits get no note:
+  them yourself. Seven edits get no note:
   - A file you edited before the run and put back while it ran. Its tests are
     selected only when it is a source file whose edited text an earlier run kept.
+  - A file replaced while the suite ran by a copy that kept an older write time,
+    as `cp -p`, `rsync -t` or unpacking an archive does. The run takes the copy
+    for the text its tests read, because it tells the two apart by write time.
   - A new file you removed after the run, when the run did not measure it: a
     JSON file or a test helper a test imported, or a file it read by path. The
     record cannot tell it from a report the run wrote.
