@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 import type { InstrumentMode } from '../instrument/index.js';
 import { probesRegions } from '../instrument/identity.js';
 import type { ProbePlacement } from './instrumented-modules.js';
-import { configuredPath, ownRoot, projectRoot, setupPaths } from './jest-config-paths.js';
+import { configuredPath, inlineProjects, ownRoot, projectRoot, setupPaths } from './jest-config-paths.js';
 import { mergedTransform } from './jest-preset.js';
 import { SELECTION_RUNTIME, selecting } from './jest-runtime-config.js';
 import { placingSequencer } from './jest-placing.js';
@@ -39,7 +39,8 @@ import { handedRecord } from './nearest-record.js';
 import { recordFileFor } from './record-location.js';
 import { recordsAlone } from './mainline-layer.js';
 import { repositoryRoot } from './repository-root.js';
-import { askedSelection, handedReadingFile, landingTimes, orderingTimes } from './selection-environment.js';
+import { shardArgument } from './shard-placement.js';
+import { askedSelection, handedReadingFile, landingTimes, orderingTimes, refuseUnhandedShard } from './selection-environment.js';
 import { changeHops } from './change-hops.js';
 import type { SuiteSelection } from './suite-selection.js';
 
@@ -364,11 +365,16 @@ export function withTestSelection(
   // Whether the run is one is Jest's resolved `shard`, which the sequencer is
   // made with before anything asks for the selection.
   let alone = false;
+  // Under a `--testSequencer` of the command line's, the command line is all that says so.
+  let sharded = shardArgument(process.argv) !== undefined;
   const request = { root, from: rootDir, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   // Jest filters one project at a time. The shared budget prices known tests without a partial collection.
   const own = askedSelection(options.selection, () => coverageFile, request);
   const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
-  const selection = own && handed && (() => (alone ? handed : own)());
+  const selection = own && handed && (async () => {
+    if (sharded) refuseUnhandedShard(options.selection);
+    return (alone ? handed : own)();
+  });
   const asked = { ...request, byFile: options.coverageFile !== undefined };
   const times = () => landingTimes(coverageFile, { ...asked, ...(alone ? { beneath: true } : {}) })();
 
@@ -379,7 +385,10 @@ export function withTestSelection(
     ...placingSequencer(config, {
       root, rootDir, times, ordering: orderingTimes(coverageFile, asked), hops: (read) => changeHops(root, read, rootDir, handedReadingFile()),
       ...(selection === undefined ? {} : { placing: placingPaths }),
-      sharded: (asked) => { alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
+      sharded: (asked) => {
+        sharded = asked;
+        alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile));
+      },
     }),
     ...(selection === undefined ? {} : selectingFilter(config, {
       root, rootDir, selection, cutFile: resolve(dirname(coverageFile), `.cut-${process.pid}-${randomUUID()}.json`),
@@ -421,20 +430,6 @@ export function withJourneyCoverage(
     ...(projects === undefined ? {} : { projects }),
     reporters: [...(config.reporters ?? ['default']), [SELECTION_REPORTER, { ...reporter }]],
   };
-}
-
-/** The object's projects, each `rootDir` absolute as the wrap hands it to Jest. */
-function inlineProjects(config: JestConfig, rootDir: string): readonly JestConfig[] | undefined {
-  return config.projects?.map((project) => {
-    if (typeof project === 'string') {
-      throw new Error(
-        `the Jest project named by path ${JSON.stringify(project)} cannot be instrumented: ` +
-          'a project\'s `transform` and setup files are its own, and a path is read by Jest after ' +
-          'this returns. Spell the project inline in `projects`, and every one of them is instrumented.',
-      );
-    }
-    return { ...project, rootDir: projectRoot(project, rootDir) };
-  });
 }
 
 /**

@@ -31,7 +31,8 @@ export const SELECTION_SETUP = fileURLToPath(new URL('./selection-setup.js', imp
 export interface FileSelection {
   /** The checkout the selection names its files in. */
   readonly root: string;
-  readonly read: () => Promise<SuiteSelection>;
+  /** Read it, for a run Playwright resolved to one shard or to the whole suite. */
+  readonly read: (sharded: boolean) => Promise<SuiteSelection>;
   /** Set when the global setup has read it. */
   selection?: SuiteSelection;
   /** The files `testIgnore` dropped, as the selection names them. */
@@ -53,7 +54,7 @@ export function fileSelection(): FileSelection | undefined {
 }
 
 /** Ask for a selection in this process, read by the global setup. */
-export function selectFiles(root: string, read: () => Promise<SuiteSelection>): void {
+export function selectFiles(root: string, read: (sharded: boolean) => Promise<SuiteSelection>): void {
   (globalThis as { [SELECTION]?: FileSelection })[SELECTION] = { root, read, dropped: new Set(), passed: new Set(), told: false };
 }
 

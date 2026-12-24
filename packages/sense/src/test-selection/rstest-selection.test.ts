@@ -32,6 +32,19 @@ describe('the Rstest selection', () => {
     expect(() => plugins(['run'], { VARIANCE_AUTHORITY_GRAIN: 'case' })).toThrow(/GRAIN=case is not kept under Rstest/);
   });
 
+  // Each shard would read the change for itself, and two reads can differ, so a selected file could run in none.
+  it('refuses a shard that selects with no reading handed to it, when the configuration loads', () => {
+    const selecting = (argv: string[], env: NodeJS.ProcessEnv, options: Parameters<typeof selectionPlugins>[0] = {}) => () =>
+      selectionPlugins(options, '/checkout/coverage.bin', '/checkout', '/checkout', { argv: ['node', 'rstest', 'run', ...argv], env, say: () => {} });
+    const since = { VARIANCE_AUTHORITY_SINCE: 'main' };
+
+    expect(selecting(['--shard', '1/2'], since)).toThrow(/VARIANCE_AUTHORITY_READING.*variance shards .*--hand/);
+    expect(selecting(['--shard=1/2'], { ...since, VARIANCE_AUTHORITY_READING: '/plan/reading.json' })).not.toThrow();
+    expect(selecting(['--shard=1/2'], since, handed)).not.toThrow();
+    expect(selecting([], since)).not.toThrow();
+    expect(selecting(['--shard=1/2'], {})).not.toThrow();
+  });
+
   it('adds nothing to a `projects` root under watch mode, and says nothing there', () => {
     expect(rootSelection(handed, '/checkout/coverage.bin', '/checkout', '/checkout', { argv: ['node', 'rstest', 'watch'], env: {} })).toEqual({});
   });

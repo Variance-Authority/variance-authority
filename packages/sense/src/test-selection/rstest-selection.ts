@@ -18,7 +18,8 @@ import { readFile } from 'node:fs/promises';
 import { posix, win32 } from 'node:path';
 import { glob, isDynamicPattern } from 'tinyglobby';
 import { kept, selectedLines, type SuiteSelection } from './suite-selection.js';
-import { askedSelection } from './selection-environment.js';
+import { askedSelection, refuseUnhandedShard } from './selection-environment.js';
+import { shardArgument } from './shard-placement.js';
 import { projectPath } from './instrumented-modules.js';
 import { excluded } from './rstest-exclude.js';
 
@@ -55,6 +56,7 @@ export function selectionPlugins(
     return [];
   }
   if (env['VARIANCE_AUTHORITY_GRAIN'] === 'case') throw caseGrain();
+  if (shardArgument(argv) !== undefined) refuseUnhandedShard(options.selection, env);
   const key = options.selection === undefined ? `${coverageFile}\0${root}\0${options.suite ?? ''}` : undefined;
   const selection = key === undefined ? asked : () => {
     let read = reads.get(key);
