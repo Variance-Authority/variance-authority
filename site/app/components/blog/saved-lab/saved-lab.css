@@ -60,6 +60,13 @@
 .saved-lab-stage > div {
   min-width: 0;
 }
+.saved-lab-side {
+  display: grid;
+  gap: 1rem;
+}
+.saved-lab-side > div {
+  min-width: 0;
+}
 .saved-lab-form {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -125,7 +132,6 @@
 }
 .saved-lab-code li {
   display: flex;
-  justify-content: space-between;
   gap: 0.5rem;
   margin: 0;
   border-left: 3px solid transparent;
@@ -140,6 +146,12 @@
   font-size: inherit;
   white-space: pre;
 }
+/* Which lines the fix takes away, and which it adds. */
+.saved-lab-code li[data-change="removed"]::before { content: "−"; }
+.saved-lab-code li[data-change="added"]::before { content: "+"; }
+.saved-lab-code li[data-change] { position: relative; }
+.saved-lab-code li[data-change]::before { position: absolute; left: 0; }
+.saved-lab-code li > span { margin-left: auto; }
 .saved-lab-code li[data-lit] {
   border-left-color: var(--color-ivory);
   background: var(--color-hairline);
@@ -197,4 +209,59 @@
   flex: 1 1 14rem;
   margin: 0;
   min-height: 1.5em;
+}
+
+/* On a phone the form, what it does inside and the lit code come first and
+   close together, and everything that is pressed is as large as a finger. */
+@media (max-width: 639px) {
+  .doc-figure-panel:has(> .saved-lab) {
+    padding: 0.75rem;
+  }
+  .saved-lab,
+  .saved-lab-stage {
+    gap: 0.75rem;
+  }
+  .saved-lab-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .saved-lab-controls > div {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+  .saved-lab button {
+    min-height: 2.75rem;
+    padding-inline: 0.4rem;
+  }
+  .saved-lab input[type="range"] {
+    height: 2.75rem;
+    margin: 0;
+  }
+  .saved-lab-side {
+    display: contents;
+  }
+  .saved-lab-stage .saved-lab-time {
+    order: 1;
+  }
+  .saved-lab-server {
+    margin: 0.5rem 0 0;
+  }
+  .saved-lab-code li {
+    padding-inline: 0.5rem 0;
+  }
+  .saved-lab svg text {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 359px) {
+  .saved-lab-code li {
+    padding-left: 0.45rem;
+    font-size: 0.7rem;
+  }
+  .saved-lab svg text {
+    font-size: 16px;
+  }
 }

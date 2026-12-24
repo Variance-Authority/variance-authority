@@ -49,7 +49,7 @@ You may already see the problem, and if you don't, nothing is wrong with you, be
 
 ## Forty milliseconds, and nine hundred
 
-Somebody writes "Dear", stops to think, and goes on with "Anna". The pause is a little longer than half a second, so the page has just begun to save "Dear" when the next letter comes. Everything else depends on the *latency*, which is the time between sending the text and hearing that it has arrived. This is the form from above, and you can type in it yourself or let it type for you. Leave it on "as first written" for now; "repaired" holds the form without the mistake, which we get to further down.
+Somebody writes "Dear", stops to think, and goes on with "Anna". The pause is a little longer than half a second, so the page has just begun to save "Dear" when the next letter comes. Everything else depends on the *latency*, which is the time between sending the text and hearing that it has arrived. This is the form from above, and you can type in it yourself or let it type for you. Leave it on "broken" for now; "fixed" holds the form without the mistake, which we get to further down.
 
 <!-- figure: saved-code -->
 
@@ -127,82 +127,134 @@ It fails, as it should, and the repair seems clear. We remember what we sent, an
 +      if (draft.text === sent) draft.saved = true
 ```
 
-All five tests pass now, and every line is covered again. This is where most of us would stop. But the fifth test holds one order of events, the one we had already seen, and there is another in which this form still says "Saved" over an old text. Before we look for it, let us write the same form in two other ways, because the way it is written decides which orders can happen at all.
+All five tests pass now, and every line is covered again. This is where most of us would stop. But the fifth test holds one order of events, the one we had already seen, and there is another in which this form still says "Saved" over an old text. Before we look for it, let us go back to the form with the mistake in it and write it in two other ways, because the way it is written decides which orders can happen at all, and perhaps one of them would have warned us.
 
 ## Three boxes with arrows between them
 
-In the plain code, what the form is doing at any moment is spread over a flag, a text, and a function that waits at its `await`. A *state machine* gives every situation a name, and lists for each of them what can happen there. Our form has three: `saved`, `unsaved` and `saving`. This is the form in [XState](https://stately.ai/docs/xstate):
+In the plain code, what the form is doing at any moment is spread over a flag, a text, and a function that waits at its `await`. A *state machine* gives every situation a name, and lists for each of them what can happen there. Our form has three: `saved`, `unsaved` and `saving`. This is how they look in [XState](https://stately.ai/docs/xstate), carried over from the first version line by line. Where the plain code calls `server.put`, the machine is in `saving` and `invoke` does the sending. Where it says `draft.saved = true` after the `await`, the machine has `onDone: 'saved'`, which means that it goes to `saved` when the text has arrived:
 
 ```js
-import { assign, fromPromise, setup } from 'xstate'
-
-export const createDraftMachine = (server) =>
-  setup({
-    actors: {
-      put: fromPromise(async ({ input: sent }) => {
-        await server.put(sent)
-        return sent
-      }),
+const states = {
+  saved: {
+    on: { TYPE: {
+      target: 'unsaved', actions: 'write',
+    } },
+  },
+  unsaved: {
+    on: {
+      TYPE: { actions: 'write' },
+      SAVE: 'saving',
     },
-    actions: { write: assign({ text: ({ event }) => event.text }) },
-    guards: { sameText: ({ context, event }) => context.text === event.output },
+  },
+  saving: {
+    on: { TYPE: { actions: 'write' } },
+    invoke: {
+      src: 'put',
+      input: ({ context }) => context.text,
+      onDone: 'saved',
+      onError: 'unsaved',
+    },
+  },
+}
+```
+
+The rest of the machine says what the two names in it mean. `write` keeps the text that was typed, and `put` sends a text and hands it back when it has arrived:
+
+```js
+import {
+  assign, fromPromise, setup,
+} from 'xstate'
+
+const createDraftMachine = (server) => {
+  const write = assign({
+    text: ({ event }) => event.text,
+  })
+  const put = fromPromise(
+    async ({ input: sent }) => {
+      await server.put(sent)
+      return sent
+    })
+
+  return setup({
+    actors: { put },
+    actions: { write },
   }).createMachine({
     context: { text: '' },
     initial: 'saved',
-    states: {
-      saved: { on: { TYPE: { target: 'unsaved', actions: 'write' } } },
-      unsaved: { on: { TYPE: { actions: 'write' }, SAVE: 'saving' } },
-      saving: {
-        on: { TYPE: { actions: 'write' } },
-        invoke: {
-          src: 'put',
-          input: ({ context }) => context.text,
-          onDone: [{ guard: 'sameText', target: 'saved' }, { target: 'unsaved' }],
-          onError: 'unsaved',
-        },
-      },
-    },
+    states,
   })
+}
 ```
 
-You can draw it as three boxes with arrows between them, and the corner says "Saved" when we are in the box called `saved`, and "Saving…" while a text is on its way. The page around it stays the same, except that it sends `SAVE` where it used to call `save`. Below, the box we are in is filled, and the arrow we came by is bright. The figure starts with the form as we first wrote it, and "repaired" is the one in the listing:
+You can draw it as three boxes with arrows between them, and the corner says "Saved" when we are in the box called `saved`, and "Saving…" while a text is on its way. The page around it stays the same, except that it sends `SAVE` where it used to call `save`. Below, the box we are in is filled, the arrow we came by is bright, and the lines that made the last move are lit in the code:
 
 <!-- figure: saved-graph -->
 
-Typing leads out of `saved`, but in `saving` it only writes the text down and stays there. When the text arrives, which is `onDone`, two arrows leave the box, and the question on them is our repair: is the text still the same? If it is, we are in `saved`. If it isn't, we are in `unsaved`, and the page will save again.
+On "broken" it loses "Anna" just as the plain code did. While the first text is on its way we are in `saving`, where `TYPE` writes the new letters down and stays. Then the text arrives, `onDone` leads to `saved`, and nobody has looked at what was typed in between. The machine made us say what happens when a text arrives, and we said the wrong thing.
 
-The boxes didn't ask that question for us. The form as first written has one arrow there, `onDone: 'saved'`, which reads just as well and loses "Anna" just as before. The machine made us say what happens when a text arrives, and we said the wrong thing.
+The fix is the same question as before: is the text still the one we sent? In a graph a question stands on an arrow and is called a *guard*. One arrow out of `saving` becomes two. If the text is the same, we go to `saved`, and if it isn't, we go to `unsaved`, and the page will save again:
 
-It also decided something without asking. Nothing under `saving` says what another `SAVE` should do, so the machine ignores it, and only one save can be on its way at a time. The plain code has no such rule, and that will matter when we come back to it.
+```diff
+   return setup({
+     actors: { put },
+     actions: { write },
++    guards: {
++      sameText: ({ context, event }) =>
++        context.text === event.output,
++    },
+   }).createMachine({
+
+   invoke: {
+     src: 'put',
+     input: ({ context }) => context.text,
+-    onDone: 'saved',
++    onDone: [
++      { guard: 'sameText',
++        target: 'saved' },
++      { target: 'unsaved' },
++    ],
+     onError: 'unsaved',
+   },
+```
+
+Here `context.text` is what the form shows now, and `event.output` is the text that `put` handed back. Choose "fixed" above and let it type again, and you will see it leave by the other arrow.
+
+The graph also decided something without asking us. Nothing under `saving` says what another `SAVE` should do, so the machine ignores it, and only one save can be on its way at a time. The plain code has no such rule, and that will matter when we come back to it.
 
 ## A row for every message
 
-Our mistake lives in the gap between sending a text and hearing that it has arrived, and so far that gap has been easy to miss: it is an `await` in the plain code, and a box to wait in when it is a graph. In the third version the two ends of it are separate messages, `save` and `arrived`, and the form has to listen for each of them. It is written in [faste](https://github.com/theKashey/faste), a smaller library by Anton Korzunov, where the situations are called phases:
+Our mistake lives in the gap between sending a text and hearing that it has arrived, and so far that gap has been easy to miss: it is an `await` in the plain code, and a box to wait in when it is a graph. In the third version the two ends of it are separate messages, `save` and `arrived`, and the form has to listen for each of them. It is written in [faste](https://github.com/theKashey/faste), a smaller library by Anton Korzunov, where the situations are called phases. Again we carry over the first version, mistake included:
 
 ```js
 import { faste } from 'faste'
 
-export const createDraftMachine = (server) =>
-  faste()
-    .withPhases(['saved', 'unsaved', 'saving'])
-    .withMessages(['type', 'save', 'arrived', 'failed'])
-    .withState({ text: '' })
-    .on('type', ({ setState }, text) => setState({ text }))
-    .on('type', ['saved'], ({ transitTo }) => transitTo('unsaved'))
-    .on('save', ['unsaved'], ({ state, transitTo, trigger }) => {
-      const sent = state.text
-      transitTo('saving')
-      server.put(sent).then(
-        () => trigger('arrived', sent),
-        () => trigger('failed'),
-      )
-    })
-    .on('arrived', ['saving'], ({ state, transitTo }, sent) => {
-      transitTo(state.text === sent ? 'saved' : 'unsaved')
-    })
-    .on('failed', ['saving'], ({ transitTo }) => transitTo('unsaved'))
-    .create()
+const createDraftMachine = (server) => faste()
+  .withPhases(['saved', 'unsaved', 'saving'])
+  .withMessages(
+    ['type', 'save', 'arrived', 'failed'])
+  .withState({ text: '' })
+
+  .on('type', (form, text) =>
+    form.setState({ text }))
+  .on('type', ['saved'], (form) =>
+    form.transitTo('unsaved'))
+  .on('save', ['unsaved'], (form) => {
+    const sent = form.state.text
+    form.transitTo('saving')
+    server.put(sent).then(
+      () => form.trigger('arrived', sent),
+      () => form.trigger('failed'),
+    )
+  })
+  .on('arrived', ['saving'], (form) =>
+    form.transitTo('saved'))
+  .on('failed', ['saving'], (form) =>
+    form.transitTo('unsaved'))
+
+  .create()
 ```
+
+Every `.on` takes a message, the phases in which it is heard, and what to do then. If no phases are given, it is heard in all of them. The line that used to be `draft.saved = true` is now the handler of `arrived`, which goes to `saved`.
 
 In XState we stood in a box and asked where we could go from it. Here we take a message and say in which phases somebody listens to it, so it is less of a map and more of a timetable:
 
@@ -210,14 +262,25 @@ In XState we stood in a box and asked where we could go from it. Here we take a 
 | --- | --- | --- | --- |
 | `type` | write, go to `unsaved` | write | write |
 | `save` | | send, go to `saving` | |
-| `arrived` | | | the same text? `saved`, otherwise `unsaved` |
+| `arrived` | | | go to `saved` |
 | `failed` | | | go to `unsaved` |
 
-Here is the same table at work. As first written, `arrived` goes straight to `saved`, and "repaired" asks the question first. The message `type` has two rows here, because two handlers listen for it: one keeps the text in every phase, and the other leaves `saved`:
+Here is the same table at work, with the code beside it. The message `type` has two rows here, because two handlers listen for it: one keeps the text in every phase, and the other leaves `saved`:
 
 <!-- figure: saved-phases -->
 
-You can find our lost sentence in the last column. The row for `type` is the letter that comes while a text is on its way, and the row for `arrived` is the answer that comes after it. Keep the two ends of the save in mind, because taking it apart like this is the first thing we will do in TLA+. An empty cell means that nobody is listening, so a second `save` is ignored in this form as well.
+You can find our lost sentence in the last column. The row for `type` is the letter that comes while a text is on its way, and the row for `arrived` is the answer that comes after it and goes to `saved` whatever was typed. The message even brings the text it is about, because we wrote `trigger('arrived', sent)`, but our handler doesn't take it. The fix is to take it and ask:
+
+```diff
+-  .on('arrived', ['saving'], (form) =>
+-    form.transitTo('saved'))
++  .on('arrived', ['saving'], (form, sent) =>
++    form.transitTo(
++      form.state.text === sent
++        ? 'saved' : 'unsaved'))
+```
+
+An empty cell in the table means that nobody is listening, so a second `save` is ignored in this form as well. And keep the two ends of the save in mind, because taking it apart like this is the first thing we will do in TLA+.
 
 ## What can happen to a form
 
@@ -231,54 +294,110 @@ The third answer is the same for all three forms. The first two are not, because
 
 ### Variables that change
 
-The plain code has variables, and lines that change them, so its description has the same ones:
+The plain code has variables, and lines that change them, so its description has the same ones. You don't have to read the TLA+ in it. Every line that starts with `\*` is a comment for people, and the comments alone tell the whole story from top to bottom. If you are curious about the lines between them, these are all the signs you will meet:
+
+| Sign | Read it as |
+| --- | --- |
+| `==` | "is short for" |
+| `/\` | and |
+| `\/` | or |
+| `~` | not |
+| `saved'` | `saved` after this step |
+| `UNCHANGED` | these stay as they were |
+| `\E sent \in sending` | take any one of the texts in `sending`, and call it `sent` |
+| `=>` | if the left side is true, the right side must be too |
+
+This is the form as we first wrote it, with the mistake in it:
 
 ```text
 ---- MODULE Code ----
-VARIABLES
-  text,      \* draft.text
-  saved,     \* draft.saved
-  sending,   \* the texts that wait behind an `await`
-  server     \* what the server has
+\* WHAT THERE IS TO REMEMBER
 
+VARIABLES
+  text,     \* what the form shows
+  saved,    \* does the corner say "Saved"?
+  sending,  \* the texts on their way
+  server    \* what the server has
+
+\* We only ever type one of these two.
+\* It is enough to lose "Anna".
 Texts == {"Dear", "Dear Anna"}
 
-Init == text = "" /\ saved = TRUE /\ sending = {} /\ server = ""
+\* At the beginning the form is empty,
+\* and so is the server.
+Init ==
+  /\ text = ""
+  /\ saved = TRUE
+  /\ sending = {}
+  /\ server = ""
 
+\* WHAT CAN HAPPEN
+
+\* You type.
 Type ==
+  \* The form shows another text,
   /\ text' \in Texts \ {text}
+  \* the corner says "Not saved",
   /\ saved' = FALSE
+  \* and nothing else changes.
   /\ UNCHANGED <<sending, server>>
 
+\* The page starts to save.
 SaveStarts ==
+  \* It does so only if the corner
+  \* says "Not saved".
   /\ ~saved
+  \* The text sets out for the server,
   /\ sending' = sending \union {text}
+  \* and nothing else changes yet.
   /\ UNCHANGED <<text, saved, server>>
 
+\* A text arrives. It can be any one
+\* of those that are on their way.
 SaveEnds == \E sent \in sending:
+  \* Now the server has it,
   /\ server' = sent
+  \* the corner says "Saved",
   /\ saved' = TRUE
+  \* the text isn't on its way any more,
   /\ sending' = sending \ {sent}
+  \* and the form shows what it showed.
   /\ UNCHANGED text
 
+\* Or a text gets lost.
 SaveFails == \E sent \in sending:
+  \* It isn't on its way any more,
   /\ sending' = sending \ {sent}
+  \* and nobody has noticed anything.
   /\ UNCHANGED <<text, saved, server>>
 
-Next == Type \/ SaveStarts \/ SaveEnds \/ SaveFails
+\* At any moment, any one of these four
+\* can happen next.
+Next ==
+  \/ Type
+  \/ SaveStarts
+  \/ SaveEnds
+  \/ SaveFails
 
-SavedMeansSaved == saved => server = text
+\* WHAT MUST ALWAYS BE TRUE
+
+\* If the corner says "Saved", the server
+\* has the text that the form shows.
+SavedMeansSaved ==
+  saved => server = text
 ====
 ```
-
-Read `/\` as "and", `\/` as "or", and `server'`, with the little mark, as "`server` after this step". So `SaveEnds` says: take one of the texts that are waiting. Now the server has it, the draft counts as saved, the text isn't waiting any more, and what the form shows stays as it was. In `SaveStarts`, `~saved` means "not saved", and it is the question the page asks before it saves.
 
 Notice that `save` has become two things. In JavaScript they stand on two neighbouring lines, with a small `await` in front of the first, and it is easy to read them as one. Here one of them starts the save, the other ends it, and `Next` says that at any moment any of these things can happen.
 
 A program called [TLC](https://github.com/tlaplus/tlaplus) reads this, starts at the beginning, tries everything that can happen there, then everything that can happen after that, and checks the last line each time. In less than a second it comes back with the four steps from our first table. We know how to repair those:
 
 ```diff
+-  \* the corner says "Saved",
 -  /\ saved' = TRUE
++  \* the corner says "Saved" if it did
++  \* already, or if this is the text
++  \* that the form shows now,
 +  /\ saved' = (saved \/ text = sent)
 ```
 
@@ -293,7 +412,7 @@ All five of our tests were happy with this repair. TLC finds another way, two st
 | the *second* text arrives | Dear Anna | Dear Anna | Saved |
 | the *first* text arrives | **Dear Anna** | **Dear** | **Saved** |
 
-Two requests travel separately, and nobody has promised that they arrive in the order in which they left. The form above doesn't show it when it types for you, because then every text takes equally long, but you can make it happen by hand. Choose "as first written", pull the slider all the way to the right, type a word, and wait until it is on its way. The answer now takes five seconds, so you have about four to pull the slider back to zero and type another one.
+Two requests travel separately, and nobody has promised that they arrive in the order in which they left. The form above doesn't show it when it types for you, because then every text takes equally long, but you can make it happen by hand. Choose "broken", pull the slider all the way to the right, type a word, and wait until it is on its way. The answer now takes five seconds, so you have about four to pull the slider back to zero and type another one.
 
 So we also let only one save travel at a time. If one is on its way, `save` does nothing, the draft stays unsaved, and the next save takes care of it. With `let saving = false` above the draft, `save` becomes:
 
@@ -311,55 +430,110 @@ async save() {
 }
 ```
 
-In the description, `SaveStarts` gets one more condition, `sending = {}`, and this time TLC has nothing to show us:
+In the description, `SaveStarts` gets one more condition:
+
+```diff
+   \* It does so only if the corner
+-  \* says "Not saved".
++  \* says "Not saved",
+   /\ ~saved
++  \* and nothing else is on its way.
++  /\ sending = {}
+```
+
+This time TLC has nothing to show us:
 
 ```text
 Model checking completed. No error has been found.
 53 states generated, 21 distinct states found, 0 states left on queue.
 ```
 
-The zero at the end is the interesting part. With two texts to type, there are 21 different situations this form can be in, and whatever happens in any of them leads to another of the 21. So it doesn't matter whether you type for a minute or for a week, because there is no further situation left to look at.
+TLC made 53 steps in all, and most of them led to a situation it had already seen. The zero at the end is the interesting part, because it means that nothing is left to try. With two texts to type, there are 21 different situations this form can be in, and whatever happens in any of them leads to another of the 21. So it doesn't matter whether you type for a minute or for a week, because there is no further situation left to look at.
 
 ### Arrows of a graph
 
-XState has already named the situations, so there is no flag to describe and no set of waiting texts. There is the box we are in, and almost every line is an arrow from one box to another:
+XState has already named the situations, so there is no flag to describe and no set of waiting texts. There is the box we are in, and almost every step is an arrow from one box to another. This is the fixed machine, with both arrows out of `saving`:
 
 ```text
 ---- MODULE Graph ----
+\* WHAT THERE IS TO REMEMBER
+
 VARIABLES
-  state,     \* the box we are in
-  text,      \* context.text
-  sent,      \* what `put` was invoked with
-  server     \* what the server has
+  state,   \* the box we are in
+  text,    \* what the form shows
+  sent,    \* the text we sent last
+  server   \* what the server has
 
 Texts == {"Dear", "Dear Anna"}
 
-Init == state = "saved" /\ text = "" /\ sent = "" /\ server = ""
+\* We begin in the box called "saved",
+\* and nobody has typed anything.
+Init ==
+  /\ state = "saved"
+  /\ text = ""
+  /\ sent = ""
+  /\ server = ""
 
-Edge(from, to) == state = from /\ state' = to
+\* WHAT CAN HAPPEN
 
-Write == text' \in Texts \ {text} /\ UNCHANGED <<sent, server>>
+\* An arrow: we are in one box,
+\* and after this step in another.
+Edge(from, to) ==
+  /\ state = from
+  /\ state' = to
 
+\* Keep what was typed.
+Write ==
+  /\ text' \in Texts \ {text}
+  /\ UNCHANGED <<sent, server>>
+
+\* You type. We leave "saved", and in
+\* the other two boxes we stay.
 TYPE ==
   \/ Edge("saved", "unsaved") /\ Write
   \/ Edge("unsaved", "unsaved") /\ Write
   \/ Edge("saving", "saving") /\ Write
 
-SAVE == Edge("unsaved", "saving") /\ sent' = text /\ UNCHANGED <<text, server>>
+\* The page saves. This arrow leaves
+\* "unsaved" and no other box.
+SAVE ==
+  /\ Edge("unsaved", "saving")
+  \* Remember which text we sent.
+  /\ sent' = text
+  /\ UNCHANGED <<text, server>>
 
-StillTheSame == text = sent
+\* The question on the arrows, "sameText"
+\* in the code: does the form still show
+\* the text we sent?
+SameText == text = sent
 
+\* The text arrives.
 Done ==
-  /\ \/ Edge("saving", "saved") /\ StillTheSame
-     \/ Edge("saving", "unsaved") /\ ~StillTheSame
+  \* If it is the same, go to "saved".
+  \* If it isn't, go to "unsaved".
+  /\ \/ /\ SameText
+        /\ Edge("saving", "saved")
+     \/ /\ ~SameText
+        /\ Edge("saving", "unsaved")
+  \* Either way, the server has it now.
   /\ server' = sent
   /\ UNCHANGED <<text, sent>>
 
-Failed == Edge("saving", "unsaved") /\ UNCHANGED <<text, sent, server>>
+\* The text gets lost, and we go back.
+Failed ==
+  /\ Edge("saving", "unsaved")
+  /\ UNCHANGED <<text, sent, server>>
 
+\* At any moment, any arrow that leaves
+\* the box we are in can be the next.
 Next == TYPE \/ SAVE \/ Done \/ Failed
 
-SavedMeansSaved == state = "saved" => server = text
+\* WHAT MUST ALWAYS BE TRUE
+
+\* In the box called "saved", the server
+\* has the text that the form shows.
+SavedMeansSaved ==
+  state = "saved" => server = text
 ====
 ```
 
@@ -367,49 +541,96 @@ SavedMeansSaved == state = "saved" => server = text
 
 ### Phases and messages
 
-For the plain code we had to cut `save` in two before we could describe it. In faste it is cut already, so every row of the table becomes a step, and there is only one more thing to remember, the message that will come back:
+For the plain code we had to cut `save` in two before we could describe it. In faste it is cut already, so every row of the table becomes a step, and there is only one more thing to remember, the message that will come back. This one is the fixed form as well:
 
 ```text
 ---- MODULE Phases ----
+\* WHAT THERE IS TO REMEMBER
+
 VARIABLES
-  phase,     \* machine.phase()
-  text,      \* state.text
-  message,   \* the message that will come back, and the text it is about
-  server     \* what the server has
+  phase,    \* the phase we are in
+  text,     \* what the form shows
+  message,  \* what will come back
+  server    \* what the server has
 
 Texts == {"Dear", "Dear Anna"}
 
+\* No message is on its way back.
 Nothing == [name |-> "nothing"]
 
-Init == phase = "saved" /\ text = "" /\ message = Nothing /\ server = ""
+\* We begin in the phase "saved", and
+\* nobody has typed anything.
+Init ==
+  /\ phase = "saved"
+  /\ text = ""
+  /\ message = Nothing
+  /\ server = ""
 
+\* WHAT CAN HAPPEN
+
+\* The row for "type".
 OnType ==
+  \* Keep what was typed,
   /\ text' \in Texts \ {text}
-  /\ phase' = IF phase = "saved" THEN "unsaved" ELSE phase
+  \* leave "saved" if we were there,
+  /\ phase' = IF phase = "saved"
+              THEN "unsaved"
+              ELSE phase
+  \* and change nothing else.
   /\ UNCHANGED <<message, server>>
 
+\* The row for "save".
 OnSave ==
+  \* It is heard only in "unsaved".
   /\ phase = "unsaved"
   /\ phase' = "saving"
-  /\ message' \in {[name |-> "arrived", sent |-> text], [name |-> "failed"]}
+  \* One of two messages will come back:
+  \* this text has arrived, or it failed.
+  /\ message' \in {
+       [name |-> "arrived", sent |-> text],
+       [name |-> "failed"]}
   /\ UNCHANGED <<text, server>>
 
+\* The row for "arrived".
 OnArrived ==
-  /\ phase = "saving" /\ message.name = "arrived"
-  /\ phase' = IF text = message.sent THEN "saved" ELSE "unsaved"
+  \* It is heard only in "saving".
+  /\ phase = "saving"
+  /\ message.name = "arrived"
+  \* If the form still shows the text that
+  \* was sent, go to "saved". If it
+  \* doesn't, go to "unsaved".
+  /\ phase' = IF text = message.sent
+              THEN "saved"
+              ELSE "unsaved"
+  \* The server has that text now,
   /\ server' = message.sent
+  \* and we wait for no other message.
   /\ message' = Nothing
   /\ UNCHANGED text
 
+\* The row for "failed".
 OnFailed ==
-  /\ phase = "saving" /\ message.name = "failed"
+  \* It is heard only in "saving", and
+  \* leads back to "unsaved".
+  /\ phase = "saving"
+  /\ message.name = "failed"
   /\ phase' = "unsaved"
   /\ message' = Nothing
   /\ UNCHANGED <<text, server>>
 
-Next == OnType \/ OnSave \/ OnArrived \/ OnFailed
+\* At any moment, any row can be next.
+Next ==
+  \/ OnType
+  \/ OnSave
+  \/ OnArrived
+  \/ OnFailed
 
-SavedMeansSaved == phase = "saved" => server = text
+\* WHAT MUST ALWAYS BE TRUE
+
+\* In the phase "saved", the server has
+\* the text that the form shows.
+SavedMeansSaved ==
+  phase = "saved" => server = text
 ====
 ```
 
@@ -450,9 +671,13 @@ The cheapest experiment is to make your own server slow. Browsers can do it in t
 To let a computer try the orders, save the first of the three descriptions as `Code.tla`, and next to it these lines as `Code.cfg`:
 
 ```text
+\* Where to begin,
 INIT Init
+\* what can happen,
 NEXT Next
+\* and what must always be true.
 INVARIANT SavedMeansSaved
+\* It is fine if nothing more happens.
 CHECK_DEADLOCK FALSE
 ```
 
@@ -466,4 +691,4 @@ You will see the four steps. Make the two repairs, watch them go away, and then 
 
 ## How this was run
 
-Run on 24 December 2026, on an Apple M4 Max with macOS 27.0.1 and Node 26.13.1. The form was written for this post. In the tests its server is an object in memory, and on this page it is a timer, so 40 and 900 milliseconds are latencies we chose and not ones we measured. The forms on the page do what the three listed here do, in your browser, and they also report each line, arrow or handler as it runs, so that it can be lit. They save half a second after the last letter, and try again every half a second for as long as the corner says "Not saved". "Close the tab" throws away the saves that are still on their way; a real browser may do that, or the save may still get through. The tests and the coverage are Node's own test runner, and the mutants are StrykerJS 10.2.0. TLC is the one in TLA+ [1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), on OpenJDK 25.0.2. We played both failing orders on the plain form at its three stages: as first written it loses the text in both, after the first repair only in the longer one, and after the second in neither. TLC also found the four steps in both state machines as first written. They run on XState 5.33.5 and faste 2.0.0. We played every order of up to seven steps on both, repaired, more than nine thousand for each, with saves that arrive late or fail, and neither says "Saved" over an old text. The two requirements are ours, written after Spec Kit's template.
+Run on 24 December 2026, on an Apple M4 Max with macOS 27.0.1 and Node 26.13.1. The form was written for this post. In the tests its server is an object in memory, and on this page it is a timer, so 40 and 900 milliseconds are latencies we chose and not ones we measured. The forms on the page do what the three listed here do, in your browser, and they also report each line, arrow or handler as it runs, so that it can be lit. They save half a second after the last letter, and try again every half a second for as long as the corner says "Not saved". "Close the tab" throws away the saves that are still on their way; a real browser may do that, or the save may still get through. The tests and the coverage are Node's own test runner, and the mutants are StrykerJS 10.2.0. TLC is the one in TLA+ [1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), on OpenJDK 25.0.2. We played both failing orders on the plain form at its three stages: the broken one loses the text in both, after the first repair only in the longer one, and after the second in neither. TLC also found the four steps in both broken state machines. They run on XState 5.33.5 and faste 2.0.0. We played every order of up to seven steps on both of the fixed ones, more than nine thousand for each, with saves that arrive late or fail, and neither says "Saved" over an old text. The two requirements are ours, written after Spec Kit's template.

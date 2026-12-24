@@ -4,9 +4,11 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { CORNERS, type Kind } from "./drafts";
 import { BLANK, createLab, onItsWay, type Frame, type Lab } from "./lab";
 import "./saved-lab.css";
-import { CodeInside, GraphInside, PhasesInside, Timeline } from "./views";
+import { CodeInside, GraphCode, GraphMap, PhasesCode, PhasesMap, Timeline } from "./views";
 
-const INSIDE = { code: CodeInside, graph: GraphInside, phases: PhasesInside };
+const CODE = { code: CodeInside, graph: GraphCode, phases: PhasesCode };
+/** What a machine can do in each state, for the two forms that are machines. */
+const MAP = { code: undefined, graph: GraphMap, phases: PhasesMap };
 const PLACES = [
   { name: "in a test", latency: 0 },
   { name: "on my machine", latency: 40 },
@@ -64,7 +66,8 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
     restart();
     lab.current?.play();
   };
-  const Inside = INSIDE[kind];
+  const Code = CODE[kind];
+  const Map = MAP[kind];
   const travelling = onItsWay(frame);
 
   return (
@@ -73,18 +76,18 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
         <div role="group" aria-label="Version">
           {[false, true].map((version) => (
             <button key={String(version)} type="button" aria-pressed={repaired === version} onClick={() => setRepaired(version)}>
-              {version ? "repaired" : "as first written"}
+              {version ? "fixed" : "broken"}
             </button>
           ))}
         </div>
-        <div role="group" aria-label="Where it runs">
+        <button type="button" className="saved-lab-play" onClick={play}>Type it for me</button>
+        <div role="group" aria-label="Where it runs" className="saved-lab-places">
           {PLACES.map((place) => (
             <button key={place.name} type="button" aria-pressed={latency === place.latency} onClick={() => move(place.latency)}>
               {place.name}
             </button>
           ))}
         </div>
-        <button type="button" className="saved-lab-play" onClick={play}>Type it for me</button>
         <label htmlFor={`${id}-latency`}>
           <span>the server answers after {latency} ms</span>
           <input
@@ -95,24 +98,27 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
       </div>
 
       <div className="saved-lab-stage">
-        <div>
-          <div className="saved-lab-form" data-wrong={frame.wrong || undefined}>
-            <label htmlFor={`${id}-text`}>your letter</label>
-            <output data-phase={frame.phase}>{CORNERS[frame.phase]}</output>
-            <input
-              id={`${id}-text`} type="text" autoComplete="off" value={frame.text} disabled={frame.closed}
-              onChange={(event) => lab.current?.type(event.target.value)}
-            />
+        <div className="saved-lab-side">
+          <div className="saved-lab-letter">
+            <div className="saved-lab-form" data-wrong={frame.wrong || undefined}>
+              <label htmlFor={`${id}-text`}>your letter</label>
+              <output data-phase={frame.phase}>{CORNERS[frame.phase]}</output>
+              <input
+                id={`${id}-text`} type="text" autoComplete="off" value={frame.text} disabled={frame.closed}
+                onChange={(event) => lab.current?.type(event.target.value)}
+              />
+            </div>
+            <dl className="saved-lab-server">
+              <dt>{frame.closed ? "never arrived" : "on its way"}</dt>
+              <dd>{travelling.map(({ sent }) => `“${sent}”`).join(", ") || "nothing"}</dd>
+              <dt>the server has</dt>
+              <dd data-wrong={frame.wrong || undefined}>{frame.server === "" ? "nothing" : `“${frame.server}”`}</dd>
+            </dl>
           </div>
-          <dl className="saved-lab-server">
-            <dt>{frame.closed ? "never arrived" : "on its way"}</dt>
-            <dd>{travelling.map(({ sent }) => `“${sent}”`).join(", ") || "nothing"}</dd>
-            <dt>the server has</dt>
-            <dd data-wrong={frame.wrong || undefined}>{frame.server === "" ? "nothing" : `“${frame.server}”`}</dd>
-          </dl>
-          <Timeline frame={frame} />
+          {Map && <div className="saved-lab-inside saved-lab-map"><Map frame={frame} repaired={repaired} /></div>}
+          <div className="saved-lab-time"><Timeline frame={frame} /></div>
         </div>
-        <div className="saved-lab-inside"><Inside frame={frame} repaired={repaired} /></div>
+        <div className="saved-lab-inside"><Code frame={frame} repaired={repaired} /></div>
       </div>
 
       <div className="saved-lab-actions">

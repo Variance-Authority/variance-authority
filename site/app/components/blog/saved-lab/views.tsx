@@ -12,6 +12,8 @@ interface Line {
   readonly code: string;
   /** The name the running form gives this line; a line without one is never lit. */
   readonly id?: string;
+  /** A save that is on its way waits at this line. */
+  readonly waits?: true;
 }
 
 /** The code as the post lists it, a line for each step. `SavedLab.test.tsx` holds the two together. */
@@ -24,7 +26,7 @@ const TYPE: readonly Line[] = [
 const FIRST: readonly Line[] = [
   ...TYPE,
   { code: "async save() {" },
-  { code: "  await server.put(draft.text)", id: "put" },
+  { code: "  await server.put(draft.text)", id: "put", waits: true },
   { code: "  draft.saved = true", id: "saved" },
   { code: "}" },
 ];
@@ -35,7 +37,7 @@ const REPAIRED: readonly Line[] = [
   { code: "  saving = true", id: "start" },
   { code: "  try {" },
   { code: "    const sent = draft.text", id: "sent" },
-  { code: "    await server.put(sent)", id: "put" },
+  { code: "    await server.put(sent)", id: "put", waits: true },
   { code: "    if (draft.text === sent)", id: "compare" },
   { code: "      draft.saved = true", id: "saved" },
   { code: "  } finally {" },
@@ -56,6 +58,75 @@ const PAGE: readonly Line[] = [
   { code: "}" },
 ];
 
+const GUARD: readonly Line[] = [
+  { code: "guards: {", id: "saving:done" },
+  { code: "  sameText: ({ context, event }) =>", id: "saving:done" },
+  { code: "    context.text === event.output,", id: "saving:done" },
+  { code: "},", id: "saving:done" },
+];
+const graphCode = (done: readonly Line[]): readonly Line[] => [
+  { code: "saved: {" },
+  { code: "  on: { TYPE: {", id: "saved:TYPE" },
+  { code: "    target: 'unsaved', actions: 'write',", id: "saved:TYPE" },
+  { code: "  } },", id: "saved:TYPE" },
+  { code: "}," },
+  { code: "unsaved: {" },
+  { code: "  on: {" },
+  { code: "    TYPE: { actions: 'write' },", id: "unsaved:TYPE" },
+  { code: "    SAVE: 'saving',", id: "unsaved:SAVE" },
+  { code: "  }," },
+  { code: "}," },
+  { code: "saving: {" },
+  { code: "  on: { TYPE: { actions: 'write' } },", id: "saving:TYPE" },
+  { code: "  invoke: {" },
+  { code: "    src: 'put',", waits: true },
+  { code: "    input: ({ context }) => context.text," },
+  ...done,
+  { code: "    onError: 'unsaved',", id: "saving:error" },
+  { code: "  }," },
+  { code: "}," },
+];
+const GRAPH = {
+  broken: graphCode([{ code: "    onDone: 'saved',", id: "saving:done" }]),
+  fixed: [
+    ...GUARD,
+    ...graphCode([
+      { code: "    onDone: [" },
+      { code: "      { guard: 'sameText',", id: "saving:done:saved" },
+      { code: "        target: 'saved' },", id: "saving:done:saved" },
+      { code: "      { target: 'unsaved' },", id: "saving:done:unsaved" },
+      { code: "    ]," },
+    ]),
+  ],
+};
+
+const phasesCode = (arrived: readonly string[]): readonly Line[] => [
+  { code: ".on('type', (form, text) =>", id: "write" },
+  { code: "  form.setState({ text }))", id: "write" },
+  { code: ".on('type', ['saved'], (form) =>", id: "type" },
+  { code: "  form.transitTo('unsaved'))", id: "type" },
+  { code: ".on('save', ['unsaved'], (form) => {", id: "save" },
+  { code: "  const sent = form.state.text", id: "save" },
+  { code: "  form.transitTo('saving')", id: "save" },
+  { code: "  server.put(sent).then(", id: "save", waits: true },
+  { code: "    () => form.trigger('arrived', sent)," },
+  { code: "    () => form.trigger('failed')," },
+  { code: "  )" },
+  { code: "})" },
+  ...arrived.map((code) => ({ code, id: "arrived" })),
+  { code: ".on('failed', ['saving'], (form) =>", id: "failed" },
+  { code: "  form.transitTo('unsaved'))", id: "failed" },
+];
+const PHASES_CODE = {
+  broken: phasesCode([".on('arrived', ['saving'], (form) =>", "  form.transitTo('saved'))"]),
+  fixed: phasesCode([
+    ".on('arrived', ['saving'], (form, sent) =>",
+    "  form.transitTo(",
+    "    form.state.text === sent",
+    "      ? 'saved' : 'unsaved'))",
+  ]),
+};
+
 interface ListingProps {
   readonly label: string;
   readonly lines: readonly Line[];
@@ -63,18 +134,27 @@ interface ListingProps {
   readonly ran: readonly string[];
   /** The name of a line that shows the harm once the corner is wrong. */
   readonly wrong?: string;
-  readonly notes: Readonly<Record<string, string>>;
+  readonly notes?: Readonly<Record<string, string>>;
+  /** How many saves are on their way. */
+  readonly waiting?: number;
+  /** The same code in the other version, and what became of a line that is not in it. */
+  readonly other?: { readonly lines: readonly Line[]; readonly change: "added" | "removed" };
 }
 
-function Listing({ label, lines, ran, wrong, notes }: ListingProps) {
+function Listing({ label, lines, ran, wrong, notes = {}, waiting = 0, other }: ListingProps) {
+  const same = other && new Set(other.lines.map(({ code }) => code.trim()));
   return (
     <ol className="saved-lab-code" aria-label={label}>
-      {lines.map(({ code, id = "" }, index) => {
+      {lines.map(({ code, id = "", waits }, index) => {
         const lit = ran.includes(id);
+        const note = waits && waiting > 0 ? (waiting === 1 ? "waits here" : `${waiting} wait here`) : notes[id];
         return (
-          <li key={index} data-lit={lit || undefined} data-wrong={(lit && id === wrong) || undefined}>
+          <li
+            key={index} data-lit={lit || undefined} data-wrong={(lit && id === wrong) || undefined}
+            data-change={same && !same.has(code.trim()) ? other.change : undefined}
+          >
             <code>{code}</code>
-            {notes[id] && <span>{notes[id]}</span>}
+            {note && <span>{note}</span>}
           </li>
         );
       })}
@@ -82,9 +162,25 @@ function Listing({ label, lines, ran, wrong, notes }: ListingProps) {
   );
 }
 
+interface FormListingProps extends InsideProps {
+  readonly code: { readonly broken: readonly Line[]; readonly fixed: readonly Line[] };
+  readonly ran: readonly string[];
+  readonly wrong: string;
+}
+
+/** The code of the form in the version that runs, with the lines in which it differs from the other one. */
+function FormListing({ frame, repaired, code, ran, wrong }: FormListingProps) {
+  return (
+    <Listing
+      label="The code of the form" lines={repaired ? code.fixed : code.broken} ran={ran}
+      wrong={frame.wrong ? wrong : undefined} waiting={onItsWay(frame).length}
+      other={repaired ? { lines: code.broken, change: "added" } : { lines: code.fixed, change: "removed" }}
+    />
+  );
+}
+
 /** The lines that ran last in the page and in the form, and how many calls stand at the `await`. */
 export function CodeInside({ frame, repaired }: InsideProps) {
-  const waiting = onItsWay(frame).length;
   const nothingToSave = frame.page.includes("ask") && !frame.page.includes("save");
   return (
     <>
@@ -92,12 +188,21 @@ export function CodeInside({ frame, repaired }: InsideProps) {
         label="The code of the page" lines={PAGE} ran={frame.page} wrong={frame.wrong ? "ask" : undefined}
         notes={nothingToSave ? { ask: "nothing to save" } : {}}
       />
-      <Listing
-        label="The code of the form" lines={repaired ? REPAIRED : FIRST} ran={frame.ran} wrong={frame.wrong ? "saved" : undefined}
-        notes={waiting > 0 ? { put: waiting === 1 ? "waits here" : `${waiting} wait here` } : {}}
-      />
+      <FormListing frame={frame} repaired={repaired} code={{ broken: FIRST, fixed: REPAIRED }} ran={frame.ran} wrong="saved" />
     </>
   );
+}
+
+/** The guard and the states of the XState machine, with the lines of the transition it took last. */
+export function GraphCode({ frame, repaired }: InsideProps) {
+  const events = frame.ran.map((id) => id.slice(0, id.lastIndexOf(":")));
+  return <FormListing frame={frame} repaired={repaired} code={GRAPH} ran={[...frame.ran, ...events]} wrong="saving:done" />;
+}
+
+/** The handlers of the faste machine, with those it called last. */
+export function PhasesCode({ frame, repaired }: InsideProps) {
+  const called = frame.ran.map((id) => id.slice(0, id.indexOf(":")));
+  return <FormListing frame={frame} repaired={repaired} code={PHASES_CODE} ran={called} wrong="arrived" />;
 }
 
 const STATES = [
@@ -116,7 +221,7 @@ interface Arrow {
 const ARROWS: Readonly<Record<string, Arrow>> = {
   "saved:unsaved": { path: "M124 58 H270", at: [197, 50], anchor: "middle" },
   "unsaved:unsaved": { path: "M316 40 C306 10 356 10 346 35", at: [358, 22] },
-  "unsaved:saving": { path: "M356 76 C356 160 330 204 261 204", at: [348, 166] },
+  "unsaved:saving": { path: "M356 76 C356 160 330 204 261 204", at: [354, 170] },
   "saving:saving": { path: "M185 222 C175 252 225 252 215 227", at: [229, 246] },
   "saving:saved": { path: "M166 186 L82 81", at: [138, 168], anchor: "end" },
   "saving:unsaved": { path: "M232 186 L304 81", at: [252, 118], anchor: "end" },
@@ -137,7 +242,7 @@ function arrows(repaired: boolean) {
 }
 
 /** The states and transitions of the XState machine, with the one it took last. */
-export function GraphInside({ frame, repaired }: InsideProps) {
+export function GraphMap({ frame, repaired }: InsideProps) {
   const id = useId();
   const taken = frame.wrong ? ORANGE : IVORY;
   return (
@@ -181,7 +286,7 @@ export function GraphInside({ frame, repaired }: InsideProps) {
 }
 
 /** Which message each faste phase listens to, the phase it is in, and the handlers it called last. */
-export function PhasesInside({ frame, repaired }: InsideProps) {
+export function PhasesMap({ frame, repaired }: InsideProps) {
   return (
     <table className="saved-lab-phases" data-wrong={frame.wrong || undefined}>
       <caption className="sr-only">What each phase does with a message. The machine is in {frame.phase}.</caption>

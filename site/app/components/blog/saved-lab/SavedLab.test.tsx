@@ -3,7 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import post from "../../../../../docs/blog/the-corner-says-saved.md?raw";
-import { graphEdges, type Kind } from "./drafts";
+import { graphEdges, handlers, type Kind } from "./drafts";
 import drafts from "./drafts.ts?raw";
 import { SAVED_FIGURES } from "./figures";
 import SavedLab from "./SavedLab";
@@ -79,11 +79,11 @@ it("lets a reader who deleted the letter close the tab before the server hears o
   await page.leave();
 });
 
-it("starts over with the repaired form, which keeps both words", async () => {
+it("starts over with the fixed form, which keeps both words", async () => {
   const page = await open("code");
   await page.press("Type it for me");
   await page.wait(4000);
-  await page.press("repaired");
+  await page.press("fixed");
   expect(page.says()).toBe("Let the page type for you, or type something yourself.");
   await page.press("Type it for me");
   await page.wait(6000);
@@ -109,7 +109,7 @@ it.each([
   ["phases", "td", [0, 1, 2, 3, 7, 11]],
 ] as const)("lights every part of the %s that a save goes through", async (kind, selector, parts) => {
   const page = await open(kind);
-  await page.press("repaired");
+  await page.press("fixed");
   await page.press("Type it for me");
   const lit = new Set<number>();
   for (let time = 0; time < 5000; time += 50) {
@@ -132,10 +132,14 @@ it("shows the page find nothing to save after the second word is lost", async ()
   await page.leave();
 });
 
-it.each(["as first written", "repaired"])("shows the code %s that runs, as the post lists it", async (version) => {
-  const inOneLine = (code: string) => code.replace(/\s+/g, " ").trim();
-  /** The same code with or without the calls that report it, and however its blocks are written. */
-  const bare = (code: string) => code.replace(/ran\([^)]*\)/g, "").replace(/[\s;{},]/g, "");
+const inOneLine = (code: string) => code.replace(/\s+/g, " ").trim();
+/** The same code with or without the calls that report it, and however its blocks, strings and types are written. */
+const bare = (code: string) =>
+  code.replace(/ran\([^)]*\)/g, "").replace(/\((\w+) as [^)]*\)/g, "$1").replace(/[\s;{},"']/g, "");
+/** The post, with the lines of its diffs as they are once the diff is applied. */
+const told = inOneLine(post.replace(/^[+-](?= )/gm, " "));
+
+it.each(["broken", "fixed"])("shows the %s code that runs, as the post lists it", async (version) => {
   const page = await open("code");
   await page.press(version);
   expect(inOneLine(post)).toContain(inOneLine(page.inside("ol:first-child code").join("\n")));
@@ -147,14 +151,77 @@ it.each(["as first written", "repaired"])("shows the code %s that runs, as the p
   await page.leave();
 });
 
+it.each(["graph", "phases"] as const)("shows the code of the %s as the post lists it, and the fix as the post makes it", async (kind) => {
+  const page = await open(kind);
+  await page.press("broken");
+  expect(inOneLine(post)).toContain(inOneLine(page.inside("code").join("\n")));
+  const gone = page.inside('li[data-change="removed"] code');
+  await page.press("fixed");
+  const added = page.inside('li[data-change="added"] code');
+  expect(gone).not.toEqual([]);
+  expect(added).not.toEqual([]);
+  for (const line of [...gone, ...added]) expect(told).toContain(inOneLine(line!));
+  await page.leave();
+});
+
+it.each(["broken", "fixed"])("runs the %s states and guard that it shows", async (version) => {
+  const page = await open("graph");
+  await page.press(version);
+  const runs = bare(drafts).replace(/repaired\?(\[.*?\]):saved/, version === "fixed" ? "$1" : "saved");
+  const shown = page.inside("code").join("\n").split(/^(?=saved: )/m);
+  expect(shown).toHaveLength(version === "fixed" ? 2 : 1);
+  for (const part of shown) expect(runs).toContain(bare(part));
+  await page.leave();
+});
+
+it.each(["broken", "fixed"])("runs the %s handlers that it shows", async (version) => {
+  const page = await open("phases");
+  await page.press(version);
+  const shown = page.inside("code").join("\n").split(/^(?=\.on)/m);
+  expect(shown).toHaveLength(handlers(version === "fixed").length);
+  for (const handler of shown) {
+    const [, runs] = /^\.on\('\w+', (?:\['\w+'\], )?(.*)\)$/s.exec(handler.trim())!;
+    expect(bare(drafts)).toContain(bare(runs));
+  }
+  await page.leave();
+});
+
 it.each([
-  ["as first written", ["TYPE", "TYPE", "SAVE", "TYPE", "done", "failed"]],
-  ["repaired", ["TYPE", "TYPE", "SAVE", "TYPE", "done [sameText]", "done, or failed"]],
-])("draws every edge of the machine %s", async (version, labels) => {
+  ["graph", "broken", ["    onDone: 'saved',"]],
+  ["graph", "fixed", ["guards: {", "  sameText: ({ context, event }) =>", "    context.text === event.output,", "},", "      { target: 'unsaved' },"]],
+  ["phases", "broken", [".on('arrived', ['saving'], (form) =>", "  form.transitTo('saved'))"]],
+  ["phases", "fixed", [".on('arrived', ['saving'], (form, sent) =>", "  form.transitTo(", "    form.state.text === sent", "      ? 'saved' : 'unsaved'))"]],
+] as const)("lights the line of the %s, %s, that answers when the first text arrives", async (kind, version, lines) => {
+  const page = await open(kind);
+  await page.press(version);
+  await page.press("Type it for me");
+  await page.wait(1800);
+  expect(page.inside("li[data-lit] code")).toEqual(lines);
+  expect(page.inside("li[data-wrong] code")).toEqual(version === "broken" ? lines : []);
+  await page.leave();
+});
+
+it.each([
+  ["graph", "    src: 'put',"],
+  ["phases", "  server.put(sent).then("],
+] as const)("says where the %s waits for the server", async (kind, line) => {
+  const page = await open(kind);
+  await page.press("Type it for me");
+  await page.wait(900);
+  expect(page.inside("li:has(span)")).toEqual([line + "waits here"]);
+  await page.wait(1000);
+  expect(page.inside("li:has(span)")).toEqual([]);
+  await page.leave();
+});
+
+it.each([
+  ["broken", ["TYPE", "TYPE", "SAVE", "TYPE", "done", "failed"]],
+  ["fixed", ["TYPE", "TYPE", "SAVE", "TYPE", "done [sameText]", "done, or failed"]],
+])("draws every edge of the %s machine", async (version, labels) => {
   const page = await open("graph");
   await page.press(version);
   expect(page.inside("g:has(> path)")).toEqual(labels);
-  expect(graphEdges(version === "repaired")).toHaveLength(version === "repaired" ? 7 : 6);
+  expect(graphEdges(version === "fixed")).toHaveLength(version === "fixed" ? 7 : 6);
   await page.leave();
 });
 

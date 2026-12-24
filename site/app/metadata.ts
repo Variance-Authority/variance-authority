@@ -8,11 +8,19 @@ export const ROOT_TITLE = "Variance Authority — Understand the code. Investiga
 export const ROOT_DESCRIPTION =
   "Tools for people and coding agents to find where to edit, inspect what runs, and check what a change did, using source, recorded and live evidence.";
 
+export interface ShareCard {
+  readonly url: string;
+  readonly width: number;
+  readonly height: number;
+  readonly alt: string;
+}
+
 /** Metadata for a page in the public reading order. */
 export function pageMetadata(
   path: string,
   title: string,
   description: string,
+  card?: ShareCard,
 ): Metadata {
   const shareTitle = `${title} — ${SITE_NAME}`;
   const markdown = markdownAddress(path);
@@ -30,13 +38,13 @@ export function pageMetadata(
       url: path,
       title: shareTitle,
       description,
-      images: [],
+      images: card ? [card] : [],
     },
     twitter: {
-      card: "summary",
+      card: card ? "summary_large_image" : "summary",
       title: shareTitle,
       description,
-      images: [],
+      images: card ? [card] : [],
     },
   };
 }

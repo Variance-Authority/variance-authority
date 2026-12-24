@@ -74,11 +74,13 @@ export function DocsMobileNavigation() {
   const current = usePathname();
   const item = navigationItem(current);
   const context = useNavigationContext(current);
+  // A post is read from top to bottom, so on a phone the bar gives its space back.
+  const place = current.startsWith("/blog/") ? "" : "sticky top-16 z-40 ";
 
   return (
     <details
       key={current}
-      className="docs-mobile-navigation sticky top-16 z-40 border-b border-hairline bg-deep/95 px-5 py-3 backdrop-blur-md lg:hidden"
+      className={`docs-mobile-navigation ${place}border-b border-hairline bg-deep/95 px-5 py-3 backdrop-blur-md lg:hidden`}
     >
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-4 text-sm text-ivory">
         <span>

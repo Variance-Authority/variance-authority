@@ -575,6 +575,34 @@ html {
   .doc-link-grid {
     grid-template-columns: 1fr;
   }
+
+  /* Most readers of a post open it on a phone, so nothing in it scrolls sideways:
+     tables shrink to the screen, and a long line of code wraps. */
+  .blog-copy pre {
+    margin-inline: -0.5rem;
+    padding: 0.8rem 0.7rem;
+    font-size: 0.75rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .blog-copy pre code { white-space: inherit; }
+
+  .blog-copy .doc-table-wrap { margin-inline: -0.5rem; }
+
+  .blog-copy .doc-table-wrap table {
+    min-width: 0;
+    font-size: 0.8rem;
+  }
+
+  .blog-copy .doc-table-wrap :is(th, td) {
+    padding: 0.5rem 0.35rem;
+    overflow-wrap: break-word;
+  }
+
+  .blog-copy .doc-figure figcaption { font-size: 0.75rem; }
+
+  .blog-copy .doc-figure-panel { margin-inline: -0.75rem; }
 }
 
 @media (min-width: 1280px) {
