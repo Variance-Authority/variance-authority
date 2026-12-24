@@ -216,8 +216,10 @@ fn a_name_bound_to_nothing_stops_the_reading() {
 #[test]
 fn an_import_its_source_does_not_publish_stops_the_reading() {
     let source: File = ("all.ts", "export const one = 1;\n", &[]);
-    let imported = published(&[entry("example .", "entry.ts")], &[("entry.ts", "import two from './all';\nexport default two;\n", &[("./all", "all.ts")]), source]);
-    assert_eq!(imported, Err("entry.ts exports imported `default`, and its source does not publish it".to_owned()));
+    let assigned = published(&[entry("example .", "entry.ts")], &[("entry.ts", "import two from './all';\nexport = { two };\n", &[("./all", "all.ts")]), source]);
+    assert_eq!(assigned, Err("entry.ts exports imported `two`, and its source does not publish it".to_owned()));
+    let default = published(&[entry("example .", "entry.ts")], &[("entry.ts", "import two from './all';\nexport default two;\n", &[("./all", "all.ts")]), source]);
+    assert_eq!(default, Err("entry.ts re-exports `default` from `./all`, which does not publish it".to_owned()));
     let passed = published(&[entry("example .", "entry.ts")], &[("entry.ts", "export { two as three } from './all';\n", &[("./all", "all.ts")]), source]);
     assert_eq!(passed, Err("entry.ts re-exports `three` from `./all`, which does not publish it".to_owned()));
 }

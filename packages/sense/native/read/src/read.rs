@@ -179,12 +179,13 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
     // A namespace a module imports and exports by its local name, `import * as
     // g from 'm'; export { g }`, is the module passed on as `export * as g from
     // 'm'`, and is recorded as that: the binding is the module record.
-    let namespaces: HashMap<_, _> = record
-        .import_entries
-        .iter()
-        .filter(|entry| matches!(entry.import_name, ImportImportName::NamespaceObject))
-        .map(|entry| (entry.local_name.name.as_str(), entry))
-        .collect();
+    //
+    // A name a module imports and exports as its default, `import a from 'm';
+    // export default a`, is passed on as `export { a as default }` passes it.
+    // The record keeps it a local export, since the statement exports an
+    // expression. A namespace exported so stays one: no reader follows a
+    // member through a module's default.
+    let bound: HashMap<_, _> = record.import_entries.iter().map(|entry| (entry.local_name.name.as_str(), entry)).collect();
 
     // For a local re-export of a named import, OXC keeps the import's type flag
     // and the export specifier's span. The export can erase that binding too.
@@ -208,17 +209,22 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
         let mut imported = source_name(&entry.import_name);
         // The record's own bound name, which for `export default name` is
         // `name`: `exported` already says `default`, and the identifier is what
-        // a reader follows through this file's imports to where it comes from.
+        // a reader follows to the declaration this file makes of it.
         // An anonymous `export default function () {}` binds the declaration
         // the harvest names `default`, so the export is bound like any other.
         let mut local = entry.local_name.name().map(|name| name.to_string()).or_else(|| (from.is_none() && exported.as_deref() == Some("default")).then(|| "default".to_owned()));
         let local_export = local_exports.get(&entry.span.start);
         let mut type_only = entry.is_type || local_export == Some(&true);
-        if let ExportLocalName::Name(name) = &entry.local_name {
-            if let Some(namespace) = namespaces.get(name.name.as_str()) {
-                (from, imported, local) = (Some(namespace.module_request.name.to_string()), Some("*".to_owned()), None);
-                type_only |= namespace.is_type;
-            }
+        let import = entry.local_name.name().and_then(|name| bound.get(name.as_str()));
+        let passed = match (&entry.local_name, import.map(|it| &it.import_name)) {
+            (ExportLocalName::Name(_), Some(ImportImportName::NamespaceObject)) => Some("*"),
+            (ExportLocalName::Default(_), Some(ImportImportName::Name(name))) => Some(name.name.as_str()),
+            (ExportLocalName::Default(_), Some(ImportImportName::Default(_))) => Some("default"),
+            _ => None,
+        };
+        if let Some((import, name)) = import.zip(passed) {
+            (from, imported, local) = (Some(import.module_request.name.to_string()), Some(name.to_owned()), None);
+            type_only |= import.is_type;
         }
 
         let tags = roles.of(entry.statement_span.start, local.as_deref());
@@ -239,7 +245,7 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
         let Some(value) = from else { continue };
         let erased = source_type.is_typescript_definition()
             || declared_type(entry.statement_span.start)
-            || (local_export.is_some() && type_only);
+            || ((local_export.is_some() || passed.is_some()) && type_only);
         let mut group = |value: String, erased| *groups.entry((value, erased)).or_insert_with_key(|(value, _)| {
             let index = requests.len();
             requests.push(static_request(value.clone(), if erased { Kind::Type } else { Kind::Reexports }, Vec::new(), line, true));
