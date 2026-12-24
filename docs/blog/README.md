@@ -4,6 +4,8 @@ Small puzzles from everyday programming, each taken apart to see how it works in
 
 We build [Variance Authority](../README.md), which records what each test runs, and we meet these puzzles there. You don't need it to read the posts or to try what they suggest. To open a mechanism we run the tools that use it, ours among them, and say what each one did, including the times when ours did worse.
 
+## The posts
+
 | The post | What it explains |
 | --- | --- |
 | [Misspelled since the 1990s](one-wrong-letter.md) | How a search finds a name that is spelled differently, by cutting words into pieces of three letters |
