@@ -1,0 +1,63 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Kind } from "./drafts";
+import { BLANK, createLab, type Frame } from "./lab";
+
+beforeEach(() => void vi.useFakeTimers());
+afterEach(() => void vi.useRealTimers());
+
+async function play(kind: Kind, repaired: boolean, latency: number) {
+  const frames: Frame[] = [BLANK];
+  const lab = createLab({ kind, repaired, latency: () => latency, show: (frame) => frames.push(frame) });
+  lab.play();
+  await vi.runAllTimersAsync();
+  const last = frames[frames.length - 1];
+  lab.stop();
+  return { frames, last, ran: new Set(frames.flatMap((frame) => frame.ran)) };
+}
+
+describe.each<Kind>(["code", "graph", "phases"])("the form written as %s", (kind) => {
+  it.each([0, 40])("as first written, saves everything when an answer takes %i ms", async (latency) => {
+    const { frames, last } = await play(kind, false, latency);
+    expect(last).toMatchObject({ server: "Dear Anna", corner: "Saved", busy: false });
+    expect(frames.some((frame) => frame.wrong)).toBe(false);
+  });
+
+  it("as first written, loses the second word when an answer takes 900 ms", async () => {
+    const { last } = await play(kind, false, 900);
+    expect(last).toMatchObject({ text: "Dear Anna", server: "Dear", corner: "Saved", wrong: true, busy: false });
+  });
+
+  it.each([0, 40, 900, 2000])("repaired, is never wrong when an answer takes %i ms", async (latency) => {
+    const { frames, last } = await play(kind, true, latency);
+    expect(last).toMatchObject({ server: "Dear Anna", corner: "Saved", busy: false });
+    expect(frames.some((frame) => frame.wrong)).toBe(false);
+  });
+});
+
+describe("what runs inside", () => {
+  it("is the edges XState reports", async () => {
+    expect((await play("graph", true, 900)).ran).toEqual(
+      new Set([
+        "saved:TYPE:unsaved", "unsaved:TYPE:unsaved", "unsaved:SAVE:saving",
+        "saving:TYPE:saving", "saving:done:unsaved", "saving:done:saved",
+      ]),
+    );
+  });
+
+  it("is the faste handlers that were called", async () => {
+    expect((await play("phases", true, 900)).ran).toEqual(new Set([
+        "write:saved", "write:unsaved", "write:saving", "type:saved", "save:unsaved", "arrived:saving",
+      ]));
+  });
+});
+
+it("drops a save that is still on its way when the tab closes", async () => {
+  let frame = BLANK;
+  const lab = createLab({ kind: "code", repaired: true, latency: () => 900, show: (next) => { frame = next; } });
+  lab.type("Dear");
+  await vi.advanceTimersByTimeAsync(700);
+  lab.close();
+  await vi.runAllTimersAsync();
+  expect(frame).toMatchObject({ closed: true, corner: "Not saved", server: "" });
+  expect(frame.requests).toEqual([{ sent: "Dear", left: expect.any(Number) }]);
+});

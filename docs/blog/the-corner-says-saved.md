@@ -2,7 +2,7 @@
 
 You are writing a long answer in a form, and the page saves it for you as you type. In the corner it says "Saved", so you close the tab. When you come back, the last sentence is missing.
 
-The code behind that corner can be fifteen lines long, with tests that pass, run every line of it, and notice every line that a tool breaks on purpose. The sentence still gets lost. In this post we write those lines, ask the tests, the coverage, the mutants and a written specification what each of them knows about the problem, and then describe the form in [TLA+](https://lamport.azurewebsites.net/tla/tla.html), a language in which you say what can happen, so that a computer can try it in every order.
+The code behind that corner can be fifteen lines long and look right, and it can work every time you try it, because on your machine the server answers at once. In this post we write the form in plain code, and then twice more as a state machine, with a slow server beside each of them. At the end we describe all three in [TLA+](https://lamport.azurewebsites.net/tla/tla.html), a language in which you say what can happen, so that a computer can try it in every order.
 
 ## A form that saves itself
 
@@ -24,13 +24,34 @@ export function createDraft(server) {
 }
 ```
 
-When you type, the draft isn't saved any more. As long as it isn't, the page calls `save` every now and then, which sends the text to the server, waits for the answer, and then says that it is saved. The corner shows whatever `saved` says.
+When you type, the draft isn't saved any more. The page waits until you have stopped typing for half a second, and if the draft still isn't saved, it calls `save`, which sends the text to the server, waits for the answer, and then says that it is saved. The corner shows whatever `saved` says.
 
-You may already see the problem, and if you don't, nothing is wrong with you, because the code reads well. That is about as much as code can say for itself: it tells you what will happen, and not whether anybody wanted that.
+You may already see the problem, and if you don't, nothing is wrong with you, because the code reads well. So let us run it.
+
+## Forty milliseconds, and nine hundred
+
+Somebody writes "Dear", stops to think, and goes on with "Anna". The pause is a little longer than half a second, so the page has just begun to save "Dear" when the next letter comes. Everything else depends on the *latency*, which is the time between sending the text and hearing that it has arrived. This is the form from above, and you can type in it yourself or let it type for you. The button "repaired" holds the plain form as it will be at the end of this post.
+
+<!-- figure: saved-code -->
+
+In a test the latency is zero, because the server there is an object in memory. The answer is back before anybody can touch the keyboard, and the corner is right. On your own machine it may be 40 milliseconds. The next letter comes 100 milliseconds after the save has started, so there is still time, and the corner is right again. Now give it 900 milliseconds, as a phone on a train might:
+
+| Time | What happens | In the form | On the server | The corner |
+| --- | --- | --- | --- | --- |
+| 0.36 s | you have typed the first word | Dear | | Not saved |
+| 0.86 s | the page starts to save | Dear | | Not saved |
+| 1.44 s | you have typed the second word | Dear Anna | | Not saved |
+| 1.76 s | the first text arrives | **Dear Anna** | **Dear** | **Saved** |
+
+There is your missing sentence. The answer from the server was about the old text, and we took it as an answer about the new one. The draft now counts as saved, so the page has no reason to save it again, and if you close the tab, "Anna" is gone.
+
+Nothing in the code changed between the three runs. The mistake was there at zero milliseconds too, but it needs somebody to type while a save is on its way, and at zero there is no such moment.
+
+Many pages go one step further and don't wait for the answer at all: you press "Post", and your comment is there. This is called an *optimistic update*, and it makes a slow server feel fast, but it is also a corner that says "Saved" before anything was saved. There is a story that Facebook stopped doing this for comments, partly because people left the page before their comment had reached the server. We couldn't find who told it, or where, so take it as a story. You can see for yourself how it would happen, though: choose "in production" in the form above, let it type, and close the tab while a text is still on its way.
 
 ## Four tests, every line, eight mutants
 
-So we have tests, and there are four of them. A new draft has nothing to save, typing makes it unsaved, a save that failed doesn't count, and this one:
+The form has tests, and there are four of them. A new draft has nothing to save, typing makes it unsaved, a save that failed doesn't count, and this one:
 
 ```js
 test('saving sends the text and says so', async () => {
@@ -42,15 +63,11 @@ test('saving sends the text and says so', async () => {
 })
 ```
 
-All four pass, and each of them proves something: in this situation, the answer was right.
+All four pass, and each of them proves something: in this situation, the answer was right. All of them also wait politely until the save is over, so none of them types while it is on its way.
 
-Then there is **coverage**, which says which code was run by the tests. Here it says 100% of the lines, branches and functions, and it says nothing else. A test that calls `save` and never looks at the result would give the same number.
+**Coverage** says which code was run by the tests. Here it says 100% of the lines, branches and functions, and it says nothing else, because a test that calls `save` and never looks at the result would give the same number.
 
-**Mutation testing** asks whether anybody is looking. A tool breaks the code in one small place, runs the tests and expects them to complain, and [another post](the-missing-line.md) follows it step by step. [Stryker](https://stryker-mutator.io) broke our draft in eight ways, for example by turning `draft.saved = true` into `draft.saved = false`, and the tests complained about all eight. That is a perfect score, and it is worth having, because if somebody damages one of these lines tomorrow, we will hear about it.
-
-But nobody has damaged them. The code does exactly what we meant, and the mistake is in what we meant.
-
-## A specification in words
+**Mutation testing** asks whether anybody is looking. A tool breaks the code in one small place, runs the tests and expects them to complain, and [another post](the-missing-line.md) follows it step by step. [Stryker](https://stryker-mutator.io) broke our draft in eight ways, for example by turning `draft.saved = true` into `draft.saved = false`, and the tests complained about all eight. That is worth having, because if somebody damages one of these lines tomorrow, we will hear about it. But nobody has damaged them. The code does exactly what we meant, and the mistake is in what we meant.
 
 Then perhaps we should write down what we mean before there is any code. This is the idea of spec-driven development, in which a coding agent works from a written specification. [Spec Kit](https://github.com/github/spec-kit) is one of the tools for it, and in the form of [its template](https://github.com/github/spec-kit/blob/main/templates/spec-template.md) ours could be this:
 
@@ -59,84 +76,11 @@ Then perhaps we should write down what we mean before there is any code. This is
 - **FR-002**: System MUST show "Saved" when the text has been saved.
 ```
 
-It says what the form is *for*, which neither the code nor the tests could, and somebody who has never seen JavaScript can argue with it. It is also right. The trouble is that our code looks right beside it. "The text has been saved", but which text? The one you see now, or the one that was there when the save began?
+It says what the form is *for*, which neither the code nor the tests could, and somebody who has never seen JavaScript can argue with it. It is also right, and our code looks right beside it. "The text has been saved", but which text? The one you see now, or the one that was there when the save began? A careful reader may ask that, and another may not, because a specification like this is text, and nothing happens when you save it.
 
-A careful reader may ask that, and another may not, because a specification like this is text, and nothing happens when you save it. We would like one that a computer can try out.
+## Which text was saved
 
-## What can happen to a form
-
-That is what TLA+ is for. It looks more like mathematics than like JavaScript, but the questions it asks are down to earth, and you can answer them for our form without knowing any TLA+.
-
-*What is there to remember?* The text you see, the text the server has, whether the corner says "Saved", and the texts that are on their way to the server.
-
-*What can happen?* You type. The page starts to save. A text arrives at the server.
-
-*What must always be true?* If the corner says "Saved", the server has the text you see.
-
-Notice that in this list, a save is two things. It starts, and some time later the text arrives. In JavaScript they stand on two neighbouring lines, with a small `await` in front of the first, and it is easy to read them as one.
-
-In TLA+, "a text arrives" looks like this:
-
-```text
-Arrive == \E sent \in sending:
-        /\ server' = sent
-        /\ sending' = sending \ {sent}
-        /\ saved' = TRUE
-        /\ UNCHANGED text
-```
-
-Read `/\` as "and", and `server'`, with the little mark, as "`server` after this step". So: take one of the texts that are on their way. Now the server has it, it isn't on its way any more, the corner says "Saved", and the text in the form stays as it was.
-
-The other two are written in the same way, and this is the whole form:
-
-```text
----- MODULE Draft ----
-VARIABLES
-  text,      \* what the form shows
-  server,    \* what the server has
-  saved,     \* does the page say "Saved"?
-  sending    \* the texts that are on their way
-
-Texts == {"Dear", "Dear Anna"}
-
-Init == text = "" /\ server = "" /\ saved = TRUE /\ sending = {}
-
-Type == /\ text' \in Texts \ {text}
-        /\ saved' = FALSE
-        /\ UNCHANGED <<server, sending>>
-
-Save == /\ ~saved
-        /\ sending' = sending \union {text}
-        /\ UNCHANGED <<text, server, saved>>
-
-Arrive == \E sent \in sending:
-        /\ server' = sent
-        /\ sending' = sending \ {sent}
-        /\ saved' = TRUE
-        /\ UNCHANGED text
-
-Next == Type \/ Save \/ Arrive
-
-SavedMeansSaved == saved => server = text
-====
-```
-
-`Next` says that at any moment one of the three can happen, and it doesn't say in which order, because we don't know what you will do or how fast the network is. The last line is our promise.
-
-## Four steps
-
-A program called [TLC](https://github.com/tlaplus/tlaplus) reads this, starts at the beginning, tries everything that can happen there, then everything that can happen after that, and checks the promise each time. It needs less than a second to come back with a broken one, and it shows how it got there:
-
-| What happens | In the form | On the server | The corner |
-| --- | --- | --- | --- |
-| you type | Dear | | |
-| the page starts to save | Dear | | |
-| you go on typing | Dear Anna | | |
-| the first text arrives | **Dear Anna** | **Dear** | **Saved** |
-
-There is your missing sentence. The answer from the server was about the old text, and we took it as an answer about the new one. If you close the tab now, "Anna" is gone.
-
-None of our tests has these four steps, because all of them wait politely until the save is over. Now that we know the order, though, it is an ordinary test, with a server that answers when we tell it to:
+Now that we have seen the order, it is an ordinary test. We don't need 900 milliseconds for it, only a server that answers when we tell it to:
 
 ```js
 test('typing while a save is on its way is not saved', async () => {
@@ -154,11 +98,7 @@ test('typing while a save is on its way is not saved', async () => {
 })
 ```
 
-It fails, as it should.
-
-## The repair, and two more steps
-
-The repair seems clear. We remember what we sent, and say "Saved" only if it is still what the form shows:
+It fails, as it should, and the repair seems clear. We remember what we sent, and say "Saved" only if it is still what the form shows:
 
 ```diff
 -      await server.put(draft.text)
@@ -168,54 +108,11 @@ The repair seems clear. We remember what we sent, and say "Saved" only if it is 
 +      if (draft.text === sent) draft.saved = true
 ```
 
-All five tests pass now, and every line is covered again. This is where most of us would stop, and we could have stopped here too, but the description is still lying there, so we change the same line in it and ask again:
+All five tests pass now, and every line is covered again. This is where most of us would stop, and for the plain code we will stop here too, for a while.
 
-```diff
--        /\ saved' = TRUE
-+        /\ saved' = (saved \/ text = sent)
-```
+## Three boxes with arrows between them
 
-TLC finds another way, two steps longer:
-
-| What happens | In the form | On the server | The corner |
-| --- | --- | --- | --- |
-| you type | Dear | | |
-| the page starts to save | Dear | | |
-| you go on typing | Dear Anna | | |
-| the page starts to save again | Dear Anna | | |
-| the *second* text arrives | Dear Anna | Dear Anna | Saved |
-| the *first* text arrives | **Dear Anna** | **Dear** | **Saved** |
-
-Two requests travel separately, and nobody has promised that they arrive in the order in which they left. The late one writes the old text over the new one, and the corner goes on saying "Saved".
-
-So we also let only one save travel at a time. If one is on its way, `save` does nothing, the draft stays unsaved, and the next save takes care of it. With `let saving = false` above the draft, `save` becomes:
-
-```js
-async save() {
-  if (saving) return
-  saving = true
-  try {
-    const sent = draft.text
-    await server.put(sent)
-    if (draft.text === sent) draft.saved = true
-  } finally {
-    saving = false
-  }
-}
-```
-
-In the description, `Save` gets one more condition, `sending = {}`, and this time TLC has nothing to show us:
-
-```text
-Model checking completed. No error has been found.
-41 states generated, 21 distinct states found, 0 states left on queue.
-```
-
-The zero at the end is the interesting part. With two texts to type, there are 21 different situations this form can be in, and whatever happens in any of them leads to another of the 21. So it doesn't matter whether you type for a minute or for a week, because there is no further situation left to look at.
-
-## The same form as a state machine
-
-Some libraries ask you about the order while you are still writing the code. In a *state machine* every situation has a name, and for each of them you list what can happen there. Our form has three situations: `saved`, `unsaved` and `saving`. This is the form in [XState](https://stately.ai/docs/xstate):
+In the plain code, what the form is doing at any moment is spread over a flag, a text, and a function that waits at its `await`. A *state machine* gives every situation a name, and lists for each of them what can happen there. Our form has three: `saved`, `unsaved` and `saving`. This is the form in [XState](https://stately.ai/docs/xstate):
 
 ```js
 import { assign, fromPromise, setup } from 'xstate'
@@ -249,7 +146,19 @@ export const createDraftMachine = (server) =>
   })
 ```
 
-And this is the same form in [faste](https://github.com/theKashey/faste), a smaller library by Anton Korzunov, where the situations are called phases:
+You can draw it as three boxes with arrows between them, and the corner says "Saved" when we are in the box called `saved`. Below, the box we are in is filled, and the arrow we came by is bright. The figure starts with the form as we first wrote it, and "repaired" is the one in the listing:
+
+<!-- figure: saved-graph -->
+
+Typing leads out of `saved`, but in `saving` it only writes the text down and stays there. When the text arrives, which is `onDone`, two arrows leave the box, and the question on them is our repair: is the text still the same? If it is, we are in `saved`. If it isn't, we are in `unsaved`, and the page will save again.
+
+The boxes didn't ask that question for us. The form as first written has one arrow there, `onDone: 'saved'`, which reads just as well and loses "Anna" just as before. The machine made us say what happens when a text arrives, and we said the wrong thing.
+
+One more thing is worth remembering for later. Nothing under `saving` says what another `SAVE` should do, so the machine ignores it.
+
+## A row for every message
+
+This is the same form in [faste](https://github.com/theKashey/faste), a smaller library by Anton Korzunov, where the situations are called phases:
 
 ```js
 import { faste } from 'faste'
@@ -276,11 +185,218 @@ export const createDraftMachine = (server) =>
     .create()
 ```
 
-In both of them the corner says "Saved" when the machine is in `saved`, and the arrival of a text is something that happens by itself, as it was in TLA+. It is `onDone` in the first and `arrived` in the second.
+XState starts from the box and asks where you can go from it. Here we start from the message and say in which phases somebody listens to it, so it is less of a map and more of a timetable:
 
-We didn't have to write the second repair at all. Nothing under `saving` says what another save should do, so the machine ignores it, and two texts are never on their way together.
+| Message | in `saved` | in `unsaved` | in `saving` |
+| --- | --- | --- | --- |
+| `type` | write, go to `unsaved` | write | write |
+| `save` | | send, go to `saving` | |
+| `arrived` | | | the same text? `saved`, otherwise `unsaved` |
+| `failed` | | | go to `unsaved` |
 
-The first repair we still had to know about. If a text arrives and the machine simply goes to `saved`, which is `onDone: 'saved'` in one and `transitTo('saved')` in the other, it reads just as well, and both forms lose "Anna" in the same four steps. The machine made us say what happens when a text arrives, but it couldn't tell us that we had said the wrong thing. For that we still need the promise, and something that tries the orders.
+Here is the same table at work. As first written, `arrived` goes straight to `saved`, and "repaired" asks the question first:
+
+<!-- figure: saved-phases -->
+
+The save is taken apart here, and you can see it in the table. Sending the text is what happens on `save`, and its arrival is a message of its own, which comes when it comes. An empty cell means that nobody is listening, so a second `save` is ignored in this form as well.
+
+## What can happen to a form
+
+We have the form three times now, and we have tried each of them with one way of typing and a handful of latencies. TLA+ has no latency at all. You say what can happen, but not when, and a program tries every order. It looks more like mathematics than like JavaScript, but the questions it asks are down to earth, and you can answer them without knowing any TLA+:
+
+- *What is there to remember?* The text you see, the text the server has, what the corner says, and whatever is on its way.
+- *What can happen?* You type. The page starts to save. A text arrives, or the save fails.
+- *What must always be true?* If the corner says "Saved", the server has the text you see.
+
+The third answer is the same for all three forms. The first two are not, because each form remembers in its own way.
+
+### Variables that change
+
+The plain code has variables, and lines that change them, so its description has the same ones:
+
+```text
+---- MODULE Code ----
+VARIABLES
+  text,      \* draft.text
+  saved,     \* draft.saved
+  sending,   \* the texts that wait behind an `await`
+  server     \* what the server has
+
+Texts == {"Dear", "Dear Anna"}
+
+Init == text = "" /\ saved = TRUE /\ sending = {} /\ server = ""
+
+Type ==
+  /\ text' \in Texts \ {text}
+  /\ saved' = FALSE
+  /\ UNCHANGED <<sending, server>>
+
+SaveStarts ==
+  /\ ~saved
+  /\ sending' = sending \union {text}
+  /\ UNCHANGED <<text, saved, server>>
+
+SaveEnds == \E sent \in sending:
+  /\ server' = sent
+  /\ saved' = TRUE
+  /\ sending' = sending \ {sent}
+  /\ UNCHANGED text
+
+SaveFails == \E sent \in sending:
+  /\ sending' = sending \ {sent}
+  /\ UNCHANGED <<text, saved, server>>
+
+Next == Type \/ SaveStarts \/ SaveEnds \/ SaveFails
+
+SavedMeansSaved == saved => server = text
+====
+```
+
+Read `/\` as "and", `\/` as "or", and `server'`, with the little mark, as "`server` after this step". So `SaveEnds` says: take one of the texts that are waiting. Now the server has it, the draft counts as saved, the text isn't waiting any more, and what the form shows stays as it was.
+
+Notice that `save` has become two things. In JavaScript they stand on two neighbouring lines, with a small `await` in front of the first, and it is easy to read them as one. Here one of them starts the save, the other ends it, and `Next` says that at any moment any of these things can happen.
+
+A program called [TLC](https://github.com/tlaplus/tlaplus) reads this, starts at the beginning, tries everything that can happen there, then everything that can happen after that, and checks the last line each time. In less than a second it comes back with the four steps from our first table. We know how to repair those:
+
+```diff
+-  /\ saved' = TRUE
++  /\ saved' = (saved \/ text = sent)
+```
+
+All five of our tests were happy with this repair. TLC finds another way, two steps longer:
+
+| What happens | In the form | On the server | The corner |
+| --- | --- | --- | --- |
+| you type | Dear | | Not saved |
+| the page starts to save | Dear | | Not saved |
+| you go on typing | Dear Anna | | Not saved |
+| the page starts to save again | Dear Anna | | Not saved |
+| the *second* text arrives | Dear Anna | Dear Anna | Saved |
+| the *first* text arrives | **Dear Anna** | **Dear** | **Saved** |
+
+Two requests travel separately, and nobody has promised that they arrive in the order in which they left. You can't see this one in the form above, because there every text takes equally long.
+
+So we also let only one save travel at a time. If one is on its way, `save` does nothing, the draft stays unsaved, and the next save takes care of it. With `let saving = false` above the draft, `save` becomes:
+
+```js
+async save() {
+  if (saving) return
+  saving = true
+  try {
+    const sent = draft.text
+    await server.put(sent)
+    if (draft.text === sent) draft.saved = true
+  } finally {
+    saving = false
+  }
+}
+```
+
+In the description, `SaveStarts` gets one more condition, `sending = {}`, and this time TLC has nothing to show us:
+
+```text
+Model checking completed. No error has been found.
+53 states generated, 21 distinct states found, 0 states left on queue.
+```
+
+The zero at the end is the interesting part. With two texts to type, there are 21 different situations this form can be in, and whatever happens in any of them leads to another of the 21. So it doesn't matter whether you type for a minute or for a week, because there is no further situation left to look at.
+
+### Arrows of a graph
+
+XState has already named the situations, so there is no flag to describe and no set of waiting texts. There is the box we are in, and almost every line is an arrow from one box to another:
+
+```text
+---- MODULE Graph ----
+VARIABLES
+  state,     \* the box we are in
+  text,      \* context.text
+  sent,      \* what `put` was invoked with
+  server     \* what the server has
+
+Texts == {"Dear", "Dear Anna"}
+
+Init == state = "saved" /\ text = "" /\ sent = "" /\ server = ""
+
+Edge(from, to) == state = from /\ state' = to
+
+Write == text' \in Texts \ {text} /\ UNCHANGED <<sent, server>>
+
+TYPE ==
+  \/ Edge("saved", "unsaved") /\ Write
+  \/ Edge("unsaved", "unsaved") /\ Write
+  \/ Edge("saving", "saving") /\ Write
+
+SAVE == Edge("unsaved", "saving") /\ sent' = text /\ UNCHANGED <<text, server>>
+
+StillTheSame == text = sent
+
+Done ==
+  /\ \/ Edge("saving", "saved") /\ StillTheSame
+     \/ Edge("saving", "unsaved") /\ ~StillTheSame
+  /\ server' = sent
+  /\ UNCHANGED <<text, sent>>
+
+Failed == Edge("saving", "unsaved") /\ UNCHANGED <<text, sent, server>>
+
+Next == TYPE \/ SAVE \/ Done \/ Failed
+
+SavedMeansSaved == state = "saved" => server = text
+====
+```
+
+`Done` is the pair of arrows with our question on them. If you put the single arrow back, `Edge("saving", "saved")` with no question, TLC loses "Anna" in the same four steps. With both arrows it finds nothing, in 29 situations, and the longer way with two saves never comes up. `SAVE` is an arrow out of `unsaved` and out of nowhere else, so a second text can't leave before the first has arrived. In the plain code we had to find that out and repair it. Here it follows from the boxes.
+
+### Phases and messages
+
+In faste the save sends a message back to the form, so the description remembers that message, and each step begins by asking what phase we are in and what has come:
+
+```text
+---- MODULE Phases ----
+VARIABLES
+  phase,     \* machine.phase()
+  text,      \* state.text
+  message,   \* the message that will come back, and the text it is about
+  server     \* what the server has
+
+Texts == {"Dear", "Dear Anna"}
+
+Nothing == [name |-> "nothing"]
+
+Init == phase = "saved" /\ text = "" /\ message = Nothing /\ server = ""
+
+OnType ==
+  /\ text' \in Texts \ {text}
+  /\ phase' = IF phase = "saved" THEN "unsaved" ELSE phase
+  /\ UNCHANGED <<message, server>>
+
+OnSave ==
+  /\ phase = "unsaved"
+  /\ phase' = "saving"
+  /\ message' \in {[name |-> "arrived", sent |-> text], [name |-> "failed"]}
+  /\ UNCHANGED <<text, server>>
+
+OnArrived ==
+  /\ phase = "saving" /\ message.name = "arrived"
+  /\ phase' = IF text = message.sent THEN "saved" ELSE "unsaved"
+  /\ server' = message.sent
+  /\ message' = Nothing
+  /\ UNCHANGED text
+
+OnFailed ==
+  /\ phase = "saving" /\ message.name = "failed"
+  /\ phase' = "unsaved"
+  /\ message' = Nothing
+  /\ UNCHANGED <<text, server>>
+
+Next == OnType \/ OnSave \/ OnArrived \/ OnFailed
+
+SavedMeansSaved == phase = "saved" => server = text
+====
+```
+
+`OnSave` decides at once what will come back, a text that arrived or a failure, but not when, so you can type as much as you like in between. The answer is the same as for the graph: no error, in 27 situations, and the same four steps if `OnArrived` goes straight to `saved`.
+
+So the three descriptions look as different as the three programs, and the promise in the last lines is the same: when the form says "Saved", `server = text`. It is the only line that says what the form is for, and it doesn't care how we wrote it.
 
 ## What each one says
 
@@ -290,6 +406,7 @@ The first repair we still had to know about. If a text arrives and the machine s
 | Tests | In these situations, the answer was right | The situation nobody wrote |
 | Coverage | The tests ran these lines | Whether anybody looked at the answer |
 | Mutants | If this line is damaged, a test complains | An idea that is wrong with every line in order |
+| A slow server | What happens when an answer is late | The order you didn't try |
 | A state machine | What can happen in each situation | Whether the answer you gave there is right |
 | A written specification | What we want | Whether the code does it |
 | A description in TLA+ | The promise holds, in whatever order these things happen | The code, and whatever you left out |
@@ -300,7 +417,7 @@ We use it in the same way for [Variance Authority](../README.md), which skips th
 
 ## Where it stops working
 
-- **It knows only what you wrote down.** Our list doesn't say that the page may give up on a slow request, which can still arrive later. When we added that, the promise broke again, after seven steps. The page can't repair this alone: the server has to know which text is newer, for example by a number that is sent with it. Two open tabs aren't in the list either.
+- **It knows only what you wrote down.** Our list doesn't say that the page may give up on a slow request, which can still arrive later. When we added that to the plain form, the promise broke again, after seven steps. The page can't repair this alone: the server has to know which text is newer, for example by a number that is sent with it. Two open tabs aren't in the list either, and neither is the reader who closes the tab while the corner still says "Not saved".
 - **It doesn't read your code.** If the description says one thing and the code does another, TLC is happy with the description. Playing its steps on the code, as we did with the test above, is how you find out. For something small you can also skip the description and [let a computer walk around in the code itself](one-more-step.md).
 - **The world has to be small.** Two texts are enough for this form. Every thing you add multiplies the situations, and a description of the whole application would never finish.
 - **Most code doesn't need it.** If the answer depends only on what you pass in, there is no order to get wrong, and a few tests, or [a rule and random inputs](the-missing-line.md), will serve you better.
@@ -309,7 +426,9 @@ We use it in the same way for [Variance Authority](../README.md), which skips th
 
 Take something in your application that waits and remembers: a form, a "like" button that changes before the server answers, a search box that asks on every letter, a payment with a "try again". On a piece of paper, answer the three questions: what it remembers, what can happen, and what must always be true. Write the start and the end of every request as two separate things. Then put your finger on each of them and ask what happens if *that* comes next. For something small, this may be all you need, and what you find goes straight into a test.
 
-To let a computer do it, save the description above as `Draft.tla`, and next to it these lines as `Draft.cfg`:
+The cheapest experiment is to make your own server slow. Browsers can do it in their developer tools, and in a test it is a promise that you resolve yourself, as we did above.
+
+To let a computer try the orders, save the first of the three descriptions as `Code.tla`, and next to it these lines as `Code.cfg`:
 
 ```text
 INIT Init
@@ -321,11 +440,11 @@ CHECK_DEADLOCK FALSE
 Take `tla2tools.jar` from the [TLA+ releases](https://github.com/tlaplus/tlaplus/releases), and with Java installed run:
 
 ```bash
-java -cp tla2tools.jar tlc2.TLC -config Draft.cfg Draft.tla
+java -cp tla2tools.jar tlc2.TLC -config Code.cfg Code.tla
 ```
 
 You will see the four steps. Make the two repairs, watch them go away, and then put your own three answers in place of ours. [Learn TLA+](https://learntla.com) by Hillel Wayne is free and goes on from there.
 
 ## How this was run
 
-Run on 24 December 2026, on an Apple M4 Max with macOS 27.0.1 and Node 26.13.1. The form was written for this post, and its server is an object in memory. The tests and the coverage are Node's own test runner, and the mutants are StrykerJS 10.2.0. TLC is the one in TLA+ [1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), on OpenJDK 25.0.2. We played both failing orders on all three versions of the JavaScript: the first version loses the text in both, the second only in the longer one, and the third in neither. The state machines are XState 5.33.5 and faste 2.0.0. We played every order of up to seven steps on both, more than nine thousand for each, with saves that arrive late or fail, and neither says "Saved" over an old text. We didn't run Spec Kit; the two requirements are ours, written after its template.
+Run on 24 December 2026, on an Apple M4 Max with macOS 27.0.1 and Node 26.13.1. The form was written for this post. In the tests its server is an object in memory, and on this page it is a timer, so 40 and 900 milliseconds are latencies we chose and not ones we measured. The forms on the page are the three listed here, running in your browser, and they save half a second after the last letter. "Close the tab" throws away the saves that are still on their way; a real browser may do that, or the save may still get through. The tests and the coverage are Node's own test runner, and the mutants are StrykerJS 10.2.0. TLC is the one in TLA+ [1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), on OpenJDK 25.0.2. We played both failing orders on all three versions of the JavaScript: the first version loses the text in both, the second only in the longer one, and the third in neither. TLC also found the four steps in both state machines as first written. They run on XState 5.33.5 and faste 2.0.0. We played every order of up to seven steps on both, repaired, more than nine thousand for each, with saves that arrive late or fail, and neither says "Saved" over an old text. We didn't run Spec Kit; the two requirements are ours, written after its template.
