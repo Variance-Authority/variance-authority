@@ -59,10 +59,10 @@ export function Climb({ state }: { readonly state: ClimbState }) {
 
 const PROFILES = ["a small page", "a big page"];
 
-/** A profile is shares of the time, and the shares do not move with size. */
+/** A profile is shares of the time, and the shares can stay the same as the page grows. */
 export function Profiles() {
   return (
-    <Drawing height={150} label="Two profiles, of a small page and of a big one: getComputedStyle takes the same large share in both">
+    <Drawing height={150} label="Two profiles, of a small page and of a big one: drawn with the same large share for getComputedStyle in both">
       <Words x={2} y={16} fill={IVORY} size={13}>a profile: each function's share</Words>
       {PROFILES.map((name, row) => {
         const y = 34 + row * 48;

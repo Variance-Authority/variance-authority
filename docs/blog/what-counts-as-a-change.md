@@ -130,7 +130,7 @@ This is the other half of every such tool. It can be wrong about *how* it compar
 - **Moved code.** Move a function to another file, and most fingerprints of that file change, though the function didn't. Tools that make one for each function, as sem does, can follow it.
 - **Renamed things.** We renamed an argument from `num` to `number`. For the function it is nothing, and for a caller who writes `int_to_bytes(num=5)` it is the end. Whether it matters depends on code that is somewhere else.
 - **Small and large.** Two fingerprints are equal or different, and they never tell you that the edit was tiny.
-- **One tool, two languages.** A tool that reads several languages may look at the tree in one and at the changed lines in another. Our own, [Variance Authority](../README.md), ignores comments in JavaScript, while in Python an edited comment inside a function runs the tests of that function. So if your project mixes languages, try the comment in each of them.
+- **One tool, two languages.** A tool that reads several languages may look at the tree in one and at the changed lines in another. Our own, [Variance Authority](../README.md), ignores comments in JavaScript, while in Python an edited comment inside a function runs the tests of that function. It should look at the tree there too, as testmon does. So if your project mixes languages, try the comment in each of them.
 
 ## Try it
 

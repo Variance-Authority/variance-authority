@@ -66,7 +66,7 @@ export function getContrastRatio(/* … */) { a++; /* … */ }
 export function emphasize(/* … */)        { b++; /* … */ }
 ```
 
-Nobody has to do this by hand, because a coverage tool adds such counters for you and leaves your own files as they are. Usually it then adds everything up into one number for the whole suite, which is precisely the step we would like to leave out. Instead, you run one test file, write the counters down, set them to zero, and go on to the next. We did that with MUI, and this is what three of its test files say:
+Nobody has to do this by hand, because a coverage tool adds such counters for you and leaves your own files as they are. Usually it then adds everything up into one number for the whole suite, which is precisely the step we would like to leave out. Instead, you run one test file, write the counters down, set them to zero, and go on to the next. We did that with MUI, and this is what three of its test files say. (The `Box` is the one in `@mui/system`; the other two are in `@mui/material`.)
 
 ```text
                              loaded    getContrastRatio    emphasize

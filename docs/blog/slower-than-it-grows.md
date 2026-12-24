@@ -64,7 +64,7 @@ A profile found the cost first. To decide whether an element is a button, the qu
 
 There are 113 such rules, and every one of them starts with a tag name. So at most 20 of them can ever match one element (that's for `<input>`, which can be many things), and for a `<button>` only one can.
 
-Then we counted the visits in a smaller test of the same query, with a page of eight buttons, using a tool that keeps the rounds of a loop apart (it's named at the end), and asked what repeats. That matching loop came first: 8 rounds, one for each button, with the same 218 visits in each. The first round is needed, so 7 × 218 = 1,526 visits were work done again. The fix groups the rules by tag once, and checks an element only against the rules for its own tag:
+Then we counted the visits in a smaller test of the same query, with a page of eight buttons, using [Variance Authority](../README.md), the tool we build, because it keeps the rounds of a loop apart, and asked what repeats. That matching loop came first: 8 rounds, one for each button, with the same 218 visits in each. The first round is needed, so 7 × 218 = 1,526 visits were work done again. The fix groups the rules by tag once, and checks an element only against the rules for its own tag:
 
 | 800 rows | before | after |
 | --- | --- | --- |
@@ -242,8 +242,8 @@ Run in December 2026, on an Apple M4 Max with Node 26.13. Times move with how bu
 - Testing Library: the [fork's change](https://github.com/thearnica/dom-testing-library/pull/1), medians, 800 rows of a `span`, `label`, `input` and `button`, under jsdom 31.3.0. The comparison of roles ran under jsdom 20.0.0, 30.1.3 and 31.3.0, with SVG and upper-case elements among the 7,260.
 - focus-lock: the code is from the base of its [fix](https://github.com/theKashey/focus-lock/pull/24), and the call counts are from that fix's tests. The 5 ms and 200 ms are from the issue, and jsdom 31's changes from its pull requests; we didn't run that code.
 - jsdom 30.1.3: the style of 100 buttons under more and more rules of the form `.list .item`, measured on 17 December.
-- The counts in Testing Library's matching loop were recorded with [Variance Authority](../README.md), the tool we build, which [writes down how often each line ran](../test-stories.md) in one test.
-- The shop: made-up products, 24 December, the fastest of 12 runs up to 2,000 products and of 5 above that, both versions in one process. The visits are counted in the line that goes through the products of a tag. Those of the second version don't include the counting of shared tags afterwards, but its times do. This makes the same shops, and the three helpers that the listings use:
+- The counts in Testing Library's matching loop were recorded with Variance Authority, which [writes down how often each line ran](../test-stories.md) in one test.
+- The shop: made-up products, 24 December, the fastest of 12 runs up to 2,000 products and of 5 above that, both versions in one process. The shop with only twelve tags was run 3 times. The visits are counted in the line that goes through the products of a tag. Those of the second version don't include the counting of shared tags afterwards, but its times do. This makes the same shops, the empty `related`, and the three helpers that the listings use:
 
 ```js
 let seed = 7;
@@ -262,6 +262,7 @@ const makeShop = (size) => {
 };
 
 const products = makeShop(1000);
+const related = new Map();
 const productsWith = new Map();
 for (const product of products)
   for (const tag of product.tags)
