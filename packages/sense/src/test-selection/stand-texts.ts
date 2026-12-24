@@ -26,6 +26,8 @@ interface StandSince {
   readonly diff: string;
   /** The files its tests ran over a text of that is not known, charged whole, in code-unit order. */
   readonly unknown: readonly string[];
+  /** The files its tests ran over a text of that the tree does not hold, `unknown` ones included, in code-unit order. */
+  readonly moved: readonly string[];
 }
 
 /** The checkout and the record the stands are read against. */
@@ -48,7 +50,7 @@ const MORE = /^(?:old mode|deleted file mode) /m;
  */
 export function sinceTexts(since: readonly { readonly stand: Stand; readonly diff: string }[], against: Against): readonly StandSince[] {
   const named = new Set(since.flatMap(({ stand }) => Object.keys(stand.texts ?? {})));
-  if (named.size === 0) return since.map((one) => ({ ...one, unknown: [] }));
+  if (named.size === 0) return since.map((one) => ({ ...one, unknown: [], moved: [] }));
 
   const asked = new Map<string, Set<string>>([[against.commit, named]]);
   for (const { stand } of since) {
@@ -63,11 +65,12 @@ export function sinceTexts(since: readonly { readonly stand: Stand; readonly dif
   const pairs = new Map<string, TextPair>();
   const read = since.map(({ stand, diff }) => {
     const ran = Object.entries(stand.texts ?? {});
-    if (ran.length === 0) return () => ({ stand, diff, unknown: [] });
+    if (ran.length === 0) return () => ({ stand, diff, unknown: [], moved: [] });
     const { rest, cut } = cutFiles(diff, new Set(ran.map(([file]) => file)));
     const sections: (string | TextPair)[] = [rest];
     const changed = new Set(stand.changed);
     const unknown: string[] = [];
+    const gone: string[] = [];
     for (const [file, digest] of ran) {
       const recorded = texts.get(against.commit)?.get(file);
       const tree = held.get(file);
@@ -75,6 +78,7 @@ export function sinceTexts(since: readonly { readonly stand: Stand; readonly dif
       const text = over === 'held' ? tree?.text : over.text;
       if (text !== undefined && text === recorded) changed.delete(file);
       else changed.add(file);
+      if (over !== 'held') gone.push(file);
       const more = MORE.test(cut.get(file) ?? '');
       if (!more && over === 'held') continue;
       if (text === undefined) unknown.push(file);
@@ -89,7 +93,7 @@ export function sinceTexts(since: readonly { readonly stand: Stand; readonly dif
     }
     const placed = { ...stand, changed: [...changed].sort() };
     return (written: ReadonlyMap<TextPair, string>) =>
-      ({ stand: placed, diff: sections.map((one) => typeof one === 'string' ? one : written.get(one)!).join('\n'), unknown: unknown.sort() });
+      ({ stand: placed, diff: sections.map((one) => typeof one === 'string' ? one : written.get(one)!).join('\n'), unknown: unknown.sort(), moved: gone.sort() });
   });
   const moved = [...pairs.values()];
   const changes = textChanges(moved);

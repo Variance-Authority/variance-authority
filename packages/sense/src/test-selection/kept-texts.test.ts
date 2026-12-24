@@ -12,7 +12,7 @@ import { narrowByExecution } from './file-readers.js';
 import { testCoverageFile } from './record-location.js';
 import type { FileReading } from './reading.js';
 import type { TestCoverage } from './coverage.js';
-import { KEPT_TEXTS, keepRecordedTexts, keepText, keptDigests, keptTexts, landedTree } from './kept-texts.js';
+import { KEPT_TEXTS, keepRecordedTexts, keepText, keptDigests, keptTexts, landedTree, ranOverTexts } from './kept-texts.js';
 import { openTestCoverage } from './format-view.js';
 import { encodeTestCoverage } from './format.js';
 import { textAtRecording } from './recorded-text.js';
@@ -392,6 +392,31 @@ describe('an undone edit', () => {
     await checkout(async (at) => {
       // The rows were cut from a text nobody holds: stale, and charged whole.
       expect(await undone(at, undefined, () => undefined)).toEqual(['test/first.test.ts', 'test/second.test.ts']);
+    });
+  });
+});
+
+describe('the texts a run ran over, as its landing names them', () => {
+  const DATA = 'src/rate.json';
+  const GONE = 'src/gone.json';
+  const NEW = 'src/new.json';
+  const NONE = { modules: [], tests: [] };
+
+  it('names each file no row measures as not known, and nothing for a clean tree', async () => {
+    await checkout(async (at) => {
+      await writeFile(resolve(at.root, DATA), '1\n', 'utf8');
+      await writeFile(resolve(at.root, GONE), '1\n', 'utf8');
+      await at.git('add', '--all');
+      await at.git('commit', '--quiet', '--message', 'data');
+      expect(ranOverTexts(await landedTree(at.root, at.cacheRoot), NONE)).toEqual({});
+
+      await writeFile(resolve(at.root, DATA), '2\n', 'utf8');
+      await writeFile(resolve(at.root, NEW), '3\n', 'utf8');
+      await rm(resolve(at.root, GONE));
+      const before = new Date(Date.now() - 3_600_000);
+      for (const file of [DATA, NEW]) await utimes(resolve(at.root, file), before, before);
+
+      expect(ranOverTexts(await landedTree(at.root, at.cacheRoot), NONE)).toEqual({ [DATA]: null, [GONE]: null, [NEW]: null });
     });
   });
 });

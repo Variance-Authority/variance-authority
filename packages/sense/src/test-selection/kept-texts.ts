@@ -156,23 +156,23 @@ export async function landedNames(
  * the module's path, by the digest of that text. A runs record carries it with
  * the tests the run observed (`commit-runs.ts`), so a reader knows which text
  * each test ran over long after the tree has moved on. `null` is a text that
- * differed or may have and is not known, which a landing of shards writes
- * (`shardsTexts`); a reader charges that file whole.
+ * differed or may have and is not known: a file the run did not measure, or one
+ * a landing of shards could not settle (`shardsTexts`). A reader charges that file whole.
  */
 export type KeptTexts = Readonly<Record<string, string | null>>;
 
 /**
- * The texts `current` ran over where its commit does not hold them: every
- * module it read and every precondition its tests named that git says differs
- * from `HEAD`, by the digest the run recorded for it, in code-unit order. A
- * module the run recorded as clean ran over the commit's text, and is not
- * named. A path that is both a module and a precondition is named by the
- * module's digest; one the tests named by two digests, by the first test's.
+ * The texts `current` ran over where its commit does not hold them: every file
+ * git says differs from `HEAD`, in code-unit order. No run says which data
+ * files its tests read, so a file the run did not measure is named as well,
+ * and whoever reads the record asks which tests import it.
  *
- * The digest is the run's own, not the disk's: a module edited again while the
- * suite ran is named by the text the tests ran over, which `keepRecordedTexts`
- * then has no text for. `undefined` with no tree to ask, which is outside a
- * checkout or git not answering.
+ * A module, then a precondition, is named by the digest the run recorded, not
+ * the disk's: one edited again while the suite ran is named by the text the
+ * tests ran over, which `keepRecordedTexts` then has no text for. One the tests
+ * named by two digests is named by the first test's. Any other file is `null`:
+ * the disk's text at the end of the run need not be the one its tests read.
+ * `undefined` with no tree to ask, which is outside a checkout or git not answering.
  */
 export function ranOverTexts(
   tree: LandedTree | undefined,
@@ -180,7 +180,7 @@ export function ranOverTexts(
 ): KeptTexts | undefined {
   if (tree === undefined) return undefined;
   const moved = new Set([...tree.changes.changed, ...tree.changes.gone]);
-  const texts = new Map<string, string>();
+  const texts = new Map<string, string | null>();
   for (const module of current.modules) {
     if (moved.has(module.file)) texts.set(module.file, module.sourceDigest);
   }
@@ -189,6 +189,7 @@ export function ranOverTexts(
       if (moved.has(name) && !texts.has(name)) texts.set(name, digest);
     }
   }
+  for (const file of moved) if (!texts.has(file)) texts.set(file, null);
   return Object.fromEntries([...texts].sort(([a], [b]) => codeUnitOrder(a, b)));
 }
 
@@ -252,7 +253,8 @@ export function keptDigests(root: string, cacheRoot?: string): () => readonly st
  * A row cut from a kept text was recorded over an edit. When the diff from the
  * commit does not name its file, the file is back at the commit's text: the
  * edit was undone, and the undo is a change the tests that ran the edit have
- * not run.
+ * not run. A row no test entered is what an earlier run left: every test that
+ * ran the edit has run again since.
  */
 export function recordedOverKept(
   coverage: TestCoverageView,
@@ -269,7 +271,21 @@ export function recordedOverKept(
   for (let module = 0; module < coverage.moduleSource.length; module += 1) {
     if (!ids.has(coverage.moduleSource.at(module)) || coverage.moduleInstrumented.at(module) !== 1) continue;
     const file = coverage.string(coverage.modulePath.at(module));
-    if (!named(file)) files.add(file);
+    if (!named(file) && isEntered(coverage, module)) files.add(file);
   }
   return [...files].sort(codeUnitOrder);
+}
+
+/** Whether every one of `rows`, a file's rows by name, was cut from the text `digest` names. */
+export function cutFromText(coverage: TestCoverageView, rows: ReadonlyMap<string, readonly number[]>, digest: string): boolean {
+  const id = findString(coverage, digest);
+  return id !== undefined && [...rows.values()].every((modules) => modules.every((module) => coverage.moduleSource.at(module) === id));
+}
+
+/** Whether some test entered or loaded a region of `module`. */
+function isEntered(coverage: TestCoverageView, module: number): boolean {
+  for (let block = coverage.moduleBlocks.at(module); block < coverage.moduleBlocks.at(module + 1); block += 1) {
+    if (coverage.crossings.members(coverage.blockSet.at(block)).length > 0) return true;
+  }
+  return false;
 }

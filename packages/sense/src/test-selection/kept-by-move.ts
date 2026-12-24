@@ -269,10 +269,11 @@ function runsAfter(
   // another, they would be compared from the wrong one, so they are dropped
   // and compared from the new commit.
   const moved = commit !== held.commit;
-  const landings = own.map(({ installed, texts, ...landing }): Landing => ({
+  const landings = own.map(({ installed, texts, measuredOnly, ...landing }): Landing => ({
     ...landing,
     ...(moved || installed === undefined ? {} : { installed }),
     ...(moved || texts === undefined ? {} : { texts }),
+    ...(moved || measuredOnly === undefined ? {} : { measuredOnly }),
   }));
   // One entry per stand; a stand's time is the one run's that put it there.
   // Two records may hold a stand of one run: its files and what it ran in part are both kept.

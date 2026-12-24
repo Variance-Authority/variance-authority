@@ -15,6 +15,8 @@ export interface PlacedRecord {
   readonly regions: PlacedRegions['regions'];
   /** The held lines not known to be any region's now, ascending: of every region, or of those `asked`. */
   readonly unsure: (asked?: (block: ExecutionBlock) => boolean) => readonly number[];
+  /** The same lines by the recorded region that stood there. */
+  readonly unsureOf: PlacedRegions['unsure'];
   /** Why the run of an unsure line is not known, as the placement says it. */
   readonly why: PlacedRegions['why'];
   /** The recorded file with its regions there; one with no known lines, or removed, stays and holds none, since a case that stopped may have entered it. */
@@ -43,6 +45,7 @@ export function placedRecord(recorded: ExecutionModule, placement: Placement): P
   return {
     regions,
     unsure: (asked = () => true) => [...new Set([...unsure].flatMap(([block, held]) => (asked(block) ? held : [])))].sort((left, right) => left - right),
+    unsureOf: unsure,
     why,
     module: placed(recorded),
     within: (index) => ({ ...index, modules: index.modules.map((each) => (each.file === recorded.file ? placed(each) : each)) }),

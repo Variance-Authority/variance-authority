@@ -207,37 +207,13 @@ Each test fails when its own transition is broken, and only then. Draw none
 where there is no state to track: a pure function, a flag read in one place, or
 a state the types already make impossible.
 
-## Check a transition with an executable plan
+## Try every order of the events
 
-Pick a decision with an expensive wrong outcome that the recorded cases leave
-in doubt. Use `variance story --file <file> --name <case>` to seed a sequence
-from a real run. Keep the case name, recorded revision and values that matter.
-Use the requirement to derive what must hold if a later action repeats, races
-or loses access to evidence.
-
-1. Give each modeled action a real entry point, its input or evidence, and
-   the output it commits before the next action can observe it. Split an action
-   wherever a caller could see partial work. Write the bounds and assumptions
-   beside the model, including failures and input combinations it omits.
-2. Write the expected result independently of the policy being checked.
-   With TLA+, require TLC to reject one plausible wrong policy for the invariant
-   you named. Export a small set of witnesses that includes the disputed
-   transition under the passing policy.
-3. A file-level or `describe`-level test comment can hold a short plan or point
-   to an executable model file. Verify the declared plan outside the runner
-   with a pinned toolchain and check that any committed witnesses are current.
-   Run the witness replays by path in CI. Tests consume the concrete inputs
-   and assert real outputs through the entry points from step 1.
-4. Verify that a replay notices a real break. Run it before the production
-   fix, or use a scratch checkout to break just the relevant decision.
-   Read the failing assertion, restore the decision, and rerun. Use
-   [`proves`](../SKILL.md#see-which-regions-a-test-would-not-notice-broken)
-   to check the test against a change it claims to notice.
-5. Keep the checked revision, commands and outcome where a reviewer can
-   replay them. If a later revision disagrees, compare the action and
-   observation to the requirement before changing either the model or the
-   assertion. Regenerate witnesses after a contract change. Report bounded
-   reachability separately from recorded execution and test grades.
+When a rule must stay true through events that can happen in several orders, a
+chart does not try the orders for you. A small TLA+ model does, and it writes
+the cases that your tests replay: [test behaviour with TLA+](tla.md). To start
+from an order that really ran, print it with
+`variance story --file <file> --name <case>`.
 
 ## Where the plan is kept
 

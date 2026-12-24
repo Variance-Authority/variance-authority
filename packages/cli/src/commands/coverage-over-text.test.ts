@@ -109,7 +109,7 @@ describe('coverage parts what ran by the text it ran over', () => {
       second: true,
       runs: (first, recorded) => ({
         commit: recorded, ...landed([PAY_TEST, CART_TEST]),
-        standing: [{ commit: first, files: [FEE_TEST], first: new Date().toISOString(), latest: new Date().toISOString(), runs: 1, texts: {} }],
+        standing: [{ commit: first, files: [FEE_TEST], first: new Date().toISOString(), latest: new Date().toISOString(), runs: 1, dirtyTexts: {} }],
       }),
     });
 

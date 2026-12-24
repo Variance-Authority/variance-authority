@@ -2470,6 +2470,57 @@
         ],
         [
           "run"
+        ],
+        [
+          "undo",
+          "data"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "undo",
+          "data"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "data",
+          "second"
+        ],
+        [
+          "run"
         ]
       ]
     },
