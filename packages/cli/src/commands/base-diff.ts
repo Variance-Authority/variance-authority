@@ -13,6 +13,7 @@ import { execFile } from 'node:child_process';
 import { join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { hunksByFile, type Hunk } from '@variance-authority/sense/change';
+import { diffNames, GIT_PLAIN } from '@variance-authority/sense/checkout';
 import { OperatorError } from '../exit.js';
 import { diffSince, topLevel } from './since.js';
 
@@ -71,7 +72,7 @@ export async function diffFromBase(
   const repository = await topLevel(root);
   if (repository === undefined) return refuse(`was recorded at ${at}, and \`${root}\` is not in a git checkout to diff from it.`);
   await requireCommit(at, repository, base.name);
-  const diff = await diffSince(at, [], at, { cwd: root, unified: 0 });
+  const diff = await diffSince(at, [], at, { cwd: root });
   if (diff === undefined) throw new OperatorError(unreadDiff(base.name, at), { kind: 'undiffed' });
   return { commit: at, diff: hunksByFile(diff) };
 }
@@ -110,7 +111,7 @@ export async function movedOnBase(
 export async function filesBetween(from: string, to: string, root: string, top?: string): Promise<readonly string[]> {
   const run = promisify(execFile);
   const repository = top ?? (await run('git', ['rev-parse', '--show-toplevel'], { cwd: root })).stdout.trim();
-  const { stdout } = await run('git', ['-c', 'core.quotePath=false', 'diff', '--name-only', '-z', from, to], {
+  const { stdout } = await run('git', [...GIT_PLAIN, ...diffNames(from, to, '-M')], {
     cwd: repository,
     maxBuffer: 32 * 1024 * 1024,
   });

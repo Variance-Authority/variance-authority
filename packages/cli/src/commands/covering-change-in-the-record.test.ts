@@ -243,7 +243,7 @@ describe('a file the mainline renamed since the record', () => {
     const [one, other] = [await changeSince(listed, 'origin/main', clone, at), await changeSince(listed, 'origin/main', clone, at)];
 
     expect(other).toEqual(one);
-    expect((await readFile(trace, 'utf8')).match(/built-in: git diff .*--no-renames/gu)).toHaveLength(1);
+    expect((await readFile(trace, 'utf8')).match(/built-in: git diff(-index|-tree)? .*--no-renames/gu)).toHaveLength(1);
   });
 
   it('says so of a renamed file the change deleted', async () => {
