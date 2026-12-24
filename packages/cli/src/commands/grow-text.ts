@@ -38,11 +38,9 @@ function growText(answer: Grow, limit: number): readonly string[] {
   const lines = [`Read the record${answer.read.length === 1 ? '' : 's'} of ${answer.read.join(', ')}. Lines are as recorded.`];
   const known = answer.unguarded.filter((region) => region.kind !== 'unknown' && region.move !== 'expose');
   const holes = answer.unguarded.filter((region) => region.kind !== 'unknown' && region.move === 'expose');
-  const unknown = answer.unguarded.filter((region) => region.kind === 'unknown' && region.reach !== 'left-out');
-  const leftOut = answer.unguarded.filter((region) => region.kind === 'unknown' && region.reach === 'left-out');
+  const unknown = answer.unguarded.filter((region) => region.kind === 'unknown');
   if (known.length === 0) {
-    const unsaid = unknown.length + leftOut.length;
-    if (unsaid > 0) lines.push('', `unguarded: ${unsaid} unknown, listed below.`);
+    if (unknown.length > 0) lines.push('', `unguarded: ${unknown.length} unknown, listed below.`);
     else if (growCounts(answer).regions > holes.length) lines.push('', 'unguarded: none');
   }
   else {
@@ -69,10 +67,6 @@ function growText(answer: Grow, limit: number): readonly string[] {
     for (const { suite, ...one } of answer.unsettled) {
       lines.push(`  ${suite}: a case ran ${place(one)} ${one.region}${one.name === '' ? '' : ` ${one.name}`} as recorded; the diff does not say which region it is now`);
     }
-  }
-  if (leftOut.length > 0) {
-    lines.push('', 'Left out: a comment keeps code of it out of every recording, so a case that runs it may not be named here.');
-    for (const region of leftOut) lines.push(...row(region));
   }
   // A neighbour an own test runs licenses no move: one line says it is there, the JSON keeps its tests.
   const toRead = answer.toRead.filter((region) => region.role !== 'neighbour');
@@ -216,7 +210,7 @@ function said(region: GrowRegion): string {
     case 'loaded-only':
       return `run only while its module loaded, never called by a case${branches}`;
     case 'unknown':
-      return region.reach === 'left-out' ? `no own case is recorded in it${branches}` : `the record says ${String(region.reach)}${branches}`;
+      return `the record says ${String(region.reach)}${branches}`;
     default:
       return `no case runs it${region.reach === 'hole' ? '; a case that could have reached it stopped before it' : ''}${branches}`;
   }

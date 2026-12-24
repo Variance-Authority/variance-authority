@@ -13,7 +13,7 @@ export { followRows, followRowsIn, standingAt } from '../test-selection/case-cut
 export { casesCutApart, type IndexedCut } from '../test-selection/case-index-cut.js';
 export { casesRan, lastCaseRunOf, type LastCaseRun } from '../test-selection/case-last-run.js';
 export {
-  caseMotion, type CaseMotion, type CaseMotionOptions, type MismatchedRow, type MovedRegion, type RegionMotion,
+  caseMotion, regionAddresses, type CaseMotion, type CaseMotionOptions, type MismatchedRow, type MovedRegion, type RegionMotion,
   type RegionMotionKind, type TestFileMotion, type UnmeasuredRegion, type UnplacedRow,
 } from '../test-selection/case-motion.js';
 export {

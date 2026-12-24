@@ -13,6 +13,7 @@ import { main } from '../bin.js';
 import { OperatorError } from '../exit.js';
 import { graphOnce, selectedFor } from './gap-selection.js';
 import { indexOutput } from './index-command.js';
+import { editedTo } from './placement.fixture.js';
 
 /**
  * The run a gap names is selection's answer for the asked file, and nothing
@@ -65,6 +66,9 @@ const RECORDED: Readonly<Record<string, string>> = {
   'test/gamma.test.ts': "import { other } from '../src/other';\nexport const othered = other;\n",
 };
 
+/** `src/pad.ts` as the second commit leaves it. */
+const PAD_SINCE = "import { extra } from './extra';\nexport const pad = extra;\n";
+
 /**
  * A checkout whose `unit` record was made before `src/extra.ts` existed. Since
  * then `src/pad.ts`, which only `beta.test.ts` loads, imports it, and so does
@@ -89,7 +93,7 @@ async function checkout(
   const recordedAt = git('rev-parse', 'HEAD');
   await writeTestCoverage(testCoverageFile(root, { suite: 'unit' }), coverage(recordedAt, partly), { index: encodeExecutionIndex(INDEX) });
   write(root, 'src/extra.ts', 'export const extra = 1;\n');
-  write(root, 'src/pad.ts', "import { extra } from './extra';\nexport const pad = extra;\n");
+  write(root, 'src/pad.ts', PAD_SINCE);
   write(root, 'src/setup.ts', "import './extra';\n");
   for (const [file, text] of Object.entries(added)) write(root, file, text);
   git('add', '-A');
@@ -236,20 +240,16 @@ describe('a file added after the commit its suite recorded at', () => {
 });
 
 describe('a recorded file whose only test merely imports it', () => {
-  const mapped = (written: readonly number[]): Placement => ({
-    frame: 'mapped',
-    place: (range) => ({ lines: range, moved: false }),
-    recordedLine: (line) => (written.includes(line) ? undefined : line),
-  });
+  const edited = editedTo(PAD_SINCE, RECORDED['src/pad.ts']!);
 
   it('names that test when the text it loaded is unknown', async () => {
     const { root } = await checkout({ unit: { kind: 'unit' } });
-    framed = mapped([1]);
+    framed = edited;
     const { gap } = await gapOf(root, '--file', 'src/pad.ts', '--line', '1');
 
     expect(gap).toMatchObject({
       question: 'which tests run it now',
-      known: 'line 1 is of a text the record cannot say a case ran over',
+      known: 'line 1 is of code the record cannot say a case ran',
       run: { files: ['test/beta.test.ts'] },
       cost: { files: 1, tests: 1 },
     });
@@ -265,7 +265,7 @@ describe('a recorded file whose only test merely imports it', () => {
 
   it('names that test for a recorded range edited since, which no case called into', async () => {
     const { root } = await checkout({ unit: { kind: 'unit' } });
-    framed = { frame: 'mapped', place: (range) => ({ lines: range, moved: true }), recordedLine: (line) => line };
+    framed = edited;
     const { gap } = await gapOf(root, '--file', 'src/pad.ts');
 
     expect(gap).toMatchObject({ reason: 'stale', run: { files: ['test/beta.test.ts'] } });
@@ -273,12 +273,12 @@ describe('a recorded file whose only test merely imports it', () => {
 
   it('keeps the Record gap when the file graph cannot be read', async () => {
     const { root } = await checkout({ unit: { kind: 'unit' } });
-    framed = mapped([1]);
+    framed = edited;
     graphFailure = new OperatorError('the file graph does not read here');
     const { gap } = await gapOf(root, '--file', 'src/pad.ts', '--line', '1');
 
     expect(gap).toMatchObject({
-      known: 'line 1 is of a text the record cannot say a case ran over, and which test files selection runs for it could not be read: the file graph does not read here',
+      known: 'line 1 is of code the record cannot say a case ran, and which test files selection runs for it could not be read: the file graph does not read here',
       reason: 'stale',
       remedy: 'record',
       next: [],
@@ -288,7 +288,7 @@ describe('a recorded file whose only test merely imports it', () => {
 
   it('refuses the whole-file answer when the file graph cannot be read', async () => {
     const { root } = await checkout({ unit: { kind: 'unit' } });
-    framed = mapped([1]);
+    framed = edited;
     graphFailure = new OperatorError('the file graph does not read here');
 
     const said = await run(['covering', '--file', 'src/pad.ts', '--root', root, '--suite', 'unit']);
@@ -299,7 +299,7 @@ describe('a recorded file whose only test merely imports it', () => {
 
   it('reports an unexpected loader error while answering an unplaced line', async () => {
     const { root } = await checkout({ unit: { kind: 'unit' } });
-    framed = mapped([1]);
+    framed = edited;
     graphFailure = new Error('unexpected graph failure');
 
     const said = await run(['covering', '--file', 'src/pad.ts', '--line', '1', '--root', root, '--suite', 'unit']);

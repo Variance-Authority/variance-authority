@@ -172,8 +172,7 @@ struct Segment {
 
 /// Where each line starts, in UTF-16 code units. A map's lines end at `\n`.
 fn starts(text: &str) -> Vec<u32> {
-    let table = (!text.is_ascii()).then(|| Utf16::new(text));
-    Lines::new(text).starts().iter().map(|start| table.as_ref().map_or(*start as u32, |table| table.at(*start as u32))).collect()
+    Lines::in_units(text).starts().iter().map(|start| *start as u32).collect()
 }
 
 /// The segments of `mappings` whose source is `source`, ordered by generated offset.
