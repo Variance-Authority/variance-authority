@@ -184,8 +184,12 @@ function Build({
           <code className="va-commit">{build.commit.slice(0, 8)}</code>
           {build.branch === undefined ? null : <span>{build.branch}</span>}
           <span>{build.identity.engine}</span>
-          <Go to={{ page: 'run', build: build.build }} go={go} className="va-mode">
-            The run
+          <Go
+            to={{ page: route.page === 'run' ? 'build' : 'run', build: build.build }}
+            go={go}
+            className="va-mode"
+          >
+            {route.page === 'run' ? 'The changes' : 'The run'}
           </Go>
         </span>
       </Topbar>

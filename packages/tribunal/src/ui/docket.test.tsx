@@ -127,6 +127,28 @@ describe('a build that has not arrived still wears its chrome', () => {
   });
 });
 
+describe('a build and its run lead to each other', () => {
+  it.each([
+    ['build', 'run', 'The run', '/builds/6/run'],
+    ['run', 'build', 'The changes', '/builds/6'],
+  ] as const)('links from the %s to the %s', async (page, _to, said, address) => {
+    HTMLElement.prototype.scrollTo = () => undefined;
+    await act(async () => {
+      root.render(
+        <BuildPage
+          client={clientThat(build('6', [subject()]), build('5', []))}
+          reviewer="marina"
+          route={{ page, build: '6' }}
+          go={() => undefined}
+        />,
+      );
+    });
+
+    const link = host.querySelector('.va-topbar a');
+    expect([link?.textContent, link?.getAttribute('href')]).toEqual([said, address]);
+  });
+});
+
 describe('a subject page names the earlier build that kept its image', () => {
   it('opens that build’s page for the same subject', async () => {
     HTMLElement.prototype.scrollTo = () => undefined;

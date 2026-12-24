@@ -83,6 +83,10 @@ describe('REVIEW_STYLES', () => {
     );
   });
 
+  it('wraps the row over a build, so a phone cuts neither its facts nor its link', () => {
+    expect(RULES.find((rule) => rule.selector === '.va-topbar')?.body).toContain('flex-wrap: wrap');
+  });
+
   it('reads out on its own line rather than beside the buttons', () => {
     // The bar carries controls and a readout in the same mono face at the same
     // size. Left to wrap as one row, `this build` lands next to `4×` and reads as
