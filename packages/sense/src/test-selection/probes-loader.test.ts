@@ -75,10 +75,10 @@ describe('the probes loader', () => {
     expect(code).not.toMatch(/__va\(\d+\)/);
   });
 
-  it('marks a module a loader wrote from the text of the file as read as text, map or no map', async () => {
+  it.each(['after-transforms', 'before-transforms'] as const)('marks a module a loader wrote from the text of the file as read as text, map or no map, with `%s`', async (placement) => {
     const root = await checkout();
     const text = `export default ${JSON.stringify(SOURCE)};`;
-    const { error, code } = load(resolve(root, 'cart.js'), text, undefined, { root });
+    const { error, code } = load(resolve(root, 'cart.js'), text, undefined, { root, placement });
 
     expect(error).toBeNull();
     expect(code).toMatch(/^export default ".*";\n;import "!!.*probes-collector\.js";\n;globalThis\.__VA__\.m\("cart\.js@=[0-9a-f]{32}"\);$/);

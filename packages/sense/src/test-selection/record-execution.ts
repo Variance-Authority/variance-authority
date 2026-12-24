@@ -31,7 +31,7 @@ import {
   projectPath,
 } from './instrumented-modules.js';
 import { deriveModules } from './captured-modules.js';
-import { coverageModule, rowed, textsIn } from './coverage-rows.js';
+import { coverageModule, rowed } from './coverage-rows.js';
 import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
@@ -273,12 +273,13 @@ export async function recordExecution(
     .sort((left, right) => codeUnitOrder(left.file, right.file)), options.started ?? new Map());
 
   const commit = options.commit ?? (await commitOf(root));
+  const { rows, ...texts } = rowed(byId);
   const current: RunCoverage = {
     version: 3,
     instrumentation,
     ...(commit === undefined ? {} : { commit }),
     tests,
-    modules: rowed(byId)
+    modules: rows
       .map(([id, module]) =>
         coverageModule(
           module,
@@ -287,7 +288,7 @@ export async function recordExecution(
         ),
       )
       .sort((left, right) => codeUnitOrder(left.file, right.file)),
-    ...textsIn(byId),
+    ...texts,
     machine: readMachine(options.workers),
   };
 

@@ -116,7 +116,8 @@ function readDiff(
     // says the observation is void if the file's text moves at all. No
     // recorder writes the second where it can write the first, so what is
     // left in the table is what no row can answer: a test's own file, a
-    // configured setup file, a module some other run never instrumented.
+    // configured setup file, a module some other run never instrumented, a
+    // file whose text a test imported, which may have a row too.
     for (const name of knownAs(file)) governing.add(name);
     const route = routed(run, file);
     for (const name of route.rows.keys()) run.rowed.add(name);

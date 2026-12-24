@@ -45,15 +45,12 @@ export function coverageModule(
  * The modules a record holds a row of. One that is its file's text as a string
  * has none: a row says which of the file's code ran, and in a run of part of
  * the suite it replaces the row that says so. The tests that loaded the text
- * hold the file as a precondition.
+ * hold the file as a precondition, and `texts` says the run loaded one, so that
+ * a run of nothing else is not read as one no probe reached.
  */
-export function rowed(modules: Iterable<readonly [ModuleId, CapturedModule]>): (readonly [ModuleId, CapturedModule])[] {
-  return [...modules].filter(([id]) => !moduleIds.isText(id));
-}
-
-/** What a run says for the modules {@link rowed} leaves out, so that one that loaded nothing else is not read as a run no probe reached. */
-export function textsIn(modules: Iterable<readonly [ModuleId, CapturedModule]>): Pick<RunCoverage, 'texts'> {
-  return [...modules].some(([id]) => moduleIds.isText(id)) ? { texts: true } : {};
+export function rowed(modules: ReadonlyMap<ModuleId, CapturedModule>): Pick<RunCoverage, 'texts'> & { readonly rows: (readonly [ModuleId, CapturedModule])[] } {
+  const rows = [...modules].filter(([id]) => !moduleIds.isText(id));
+  return { rows, ...(rows.length === modules.size ? {} : { texts: true }) };
 }
 
 /**
@@ -61,10 +58,11 @@ export function textsIn(modules: Iterable<readonly [ModuleId, CapturedModule]>):
  * with the crossers left in the columns `crossings` folded (`RunCoverage`).
  */
 export function crossedModules(modules: ReadonlyMap<ModuleId, CapturedModule>, crossings: RunCrossings): Pick<RunCoverage, 'modules' | 'texts' | 'crossed'> {
-  const sorted = rowed(modules).sort(([, left], [, right]) => codeUnitOrder(left.file, right.file));
+  const { rows, ...texts } = rowed(modules);
+  const sorted = rows.sort(([, left], [, right]) => codeUnitOrder(left.file, right.file));
   return {
     modules: sorted.map(([, module]) => coverageModule(module, () => [])),
-    ...textsIn(modules),
+    ...texts,
     crossed: crossings.crossed(sorted.map(([id]) => id)),
   };
 }
