@@ -12,7 +12,6 @@ import type { BuildSummary } from '../review-types.js';
 import type { ReviewClient } from './client.js';
 import type { Route } from './route.js';
 import { Failure, Go, Skeleton, messageOf, type Loaded } from './shell.js';
-import { titleOf } from './source.js';
 import { number, when } from './text.js';
 
 export function BuildsPage({
@@ -74,7 +73,7 @@ export function BuildList({
         <li key={build.build} className="va-build">
           <p className="va-build-head">
             <Go to={{ page: 'build', build: build.build }} go={go} className="va-build-open">
-              <span className="va-build-id">{titleOf(build) ?? build.build}</span>
+              <span className="va-build-id">{build.source?.title ?? build.build}</span>
               <span className="va-build-go">Review →</span>
             </Go>
             <code className="va-commit">{build.commit.slice(0, 8)}</code>

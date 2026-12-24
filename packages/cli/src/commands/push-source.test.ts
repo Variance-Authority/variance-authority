@@ -40,16 +40,31 @@ describe('where a pushed build came from', () => {
     expect((await sourceOf(ACTIONS, commit, root))?.pull).toBe(95);
   });
 
+  it('leads to the attempt that pushed, where one run made two builds', async () => {
+    const { root, commit } = checkout('Round the corners');
+
+    expect((await sourceOf({ ...ACTIONS, GITHUB_RUN_ATTEMPT: '2' }, commit, root))?.run).toBe(`${RUN}/attempts/2`);
+  });
+
+  it.each(['0', '99999999999999999999'])('sends no pull request numbered %s, which a deployment would refuse', async (number) => {
+    const { root, commit } = checkout(`Merge pull request #${number} from shop/corners`);
+
+    expect(await sourceOf(ACTIONS, commit, root)).not.toHaveProperty('pull');
+  });
+
   it('reads no pull request out of a number somebody typed', async () => {
     const { root, commit } = checkout('Round the corners (#95)');
 
     expect(await sourceOf(ACTIONS, commit, root)).toEqual({ title: 'Round the corners (#95)', repository: REPOSITORY, run: RUN });
   });
 
-  it.each(['pull_request', 'pull_request_target'])(
-    'on a %s run, is the pull request of the event, and no title for a merge nobody pushed',
-    async (event) => {
-      const { root, commit } = checkout('Merge 1111111 into 2222222');
+  it.each([
+    ['pull_request', 'Merge 1111111 into 2222222'],
+    ['pull_request_target', 'Merge pull request #94 from shop/base'],
+  ])(
+    'on a %s run, is the pull request of the event, and not the commit CI checked out',
+    async (event, message) => {
+      const { root, commit } = checkout(message);
       const path = join(root, 'event.json');
       writeFileSync(path, JSON.stringify({ pull_request: { number: 95 } }));
 

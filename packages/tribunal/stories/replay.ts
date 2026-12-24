@@ -171,10 +171,10 @@ export const summaries = (): readonly BuildSummary[] => recorded<{ builds: Build
 
 /** Where a build came from, in full. The recording was pushed from a directory with no CI around it, so it says none of this. */
 export const SOURCE: BuildSource = {
-  title: 'Round the corners of the button, and give the card it sits on the same radius at every width',
+  title: 'Merge pull request #95 from snkr/round-the-corners-of-the-button-and-of-the-card-it-sits-on',
   repository: 'https://github.invalid/snkr/shop',
   pull: 95,
-  run: 'https://github.invalid/snkr/shop/actions/runs/9',
+  run: 'https://github.invalid/snkr/shop/actions/runs/9/attempts/1',
 };
 
 /** One subject of a recorded build, by its id. */

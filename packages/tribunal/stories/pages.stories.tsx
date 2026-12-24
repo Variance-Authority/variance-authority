@@ -29,7 +29,7 @@ const at = (route: Route): Story => ({ args: { route } });
 
 export const Builds = at({ page: 'builds' });
 export const Docket = at({ page: 'build', build: CHANGED });
-export const DocketFromPullRequest: Story = {
+export const DocketNamedByCommit: Story = {
   args: {
     route: { page: 'build', build: CHANGED },
     client: { ...client, build: async (build) => ({ ...(await client.build(build)), source: SOURCE }) },

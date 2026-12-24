@@ -19,7 +19,7 @@ import { Concerns } from './concerns.js';
 import { Rest, SearchForm, usePages } from './paged.js';
 import { useReading } from './reading.js';
 import type { Route } from './route.js';
-import { Go } from './shell.js';
+import { Go, Out } from './shell.js';
 import { when } from './text.js';
 
 const SAID: Readonly<Record<CatalogSection, string>> = {
@@ -196,7 +196,7 @@ function ItemView({
       )}
       <strong>{name}</strong>
       {name === subject ? null : <code>{subject}</code>}
-      {origin?.address === undefined ? null : <Address address={origin.address} />}
+      {origin?.address === undefined ? null : <Out to={origin.address}>{origin.address}</Out>}
       {item.section === 'story' && origin?.file !== undefined ? <code>{origin.file}</code> : null}
       {latest === undefined ? (
         <span className="va-note">Baseline only, no kept build</span>
@@ -280,16 +280,5 @@ function Notes({
         </button>
       )}
     </>
-  );
-}
-
-/** A link for a page a browser opens. A run states its addresses, and `javascript:` is one too. */
-function Address({ address }: { readonly address: string }): ReactElement {
-  return /^https?:\/\//.test(address) ? (
-    <a href={address} rel="noreferrer">
-      {address}
-    </a>
-  ) : (
-    <code>{address}</code>
   );
 }

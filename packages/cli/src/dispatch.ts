@@ -234,10 +234,11 @@ export async function dispatch(
         );
       }
 
+      const source = await sourceOf(process.env, identity.commit, process.cwd());
+
       // Progress on stderr, and cleared before anything is written to stdout.
       // Reading and encoding a suite's images is where a push spends its time,
       // and a command that prints nothing for a minute is one an operator kills.
-      const source = await sourceOf(process.env, identity.commit, process.cwd());
       const ticker = pushTicker(streams.err, process.stderr.isTTY === true);
       let pushed;
       try {

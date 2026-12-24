@@ -64,6 +64,8 @@ describe('a build that says where it came from', () => {
       '#95': `${REPOSITORY}/pull/95`,
       'CI run': RUN,
     });
+    const opened = [...host.querySelectorAll('.va-topbar-meta a:not(.va-mode)')];
+    expect(opened.map((link) => link.getAttribute('rel'))).toEqual(['noreferrer', 'noreferrer', 'noreferrer']);
   });
 
   it('keeps its id as its name when a pull request ran it', async () => {

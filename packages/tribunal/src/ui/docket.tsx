@@ -41,7 +41,7 @@ import { RunPage } from './run.js';
 import { Siblings } from './same-image.js';
 import { needsReview } from './settled.js';
 import { Go, Stalled, Topbar, Waiting, messageOf, type Loaded } from './shell.js';
-import { SourceLinks, titleOf } from './source.js';
+import { SourceLinks } from './source.js';
 import { SubjectPanel } from './subject.js';
 import { Tasks, tasksOf } from './tasks.js';
 import { number } from './text.js';
@@ -167,7 +167,7 @@ function Build({
     if (kept) go(toSubject(subject.subject, next));
     else if (first !== undefined) go(toSubject(first.subject, next));
   };
-  const title = titleOf(build);
+  const title = build.source?.title;
   const place = {
     ...(at < 0 ? {} : { at }),
     of: queue.length,

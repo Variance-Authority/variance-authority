@@ -101,6 +101,20 @@ export function Go({
   );
 }
 
+/**
+ * A link out of the Tribunal to a web page, or its words alone. An address a
+ * push sent is somebody else's text, and `javascript:` is one too.
+ */
+export function Out({ to, children }: { readonly to: string | undefined; readonly children: ReactNode }): ReactElement {
+  return to !== undefined && /^https?:\/\//i.test(to) ? (
+    <a href={to} rel="noreferrer">
+      {children}
+    </a>
+  ) : (
+    <span>{children}</span>
+  );
+}
+
 /** The row over a page about one thing: which one, and the facts that go with it. */
 export function Topbar({
   title,

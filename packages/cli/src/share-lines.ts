@@ -126,7 +126,7 @@ async function runLineOf(mainlines: Mainlines, env: Env, cwd: string): Promise<R
   if (env['GITHUB_ACTIONS'] === 'true') {
     const event = env['GITHUB_EVENT_NAME'];
     if (event === 'merge_group') return { none: 'a merge-queue run publishes nothing; its branch is temporary' };
-    if (event === 'pull_request' || event === 'pull_request_target') {
+    if (onPullRequest(env)) {
       const pull = (await eventOf(env))?.pull_request;
       // FIXME: under `pull_request_target` a fork's token can write, so this
       // message's reason is false there. And that event's `GITHUB_SHA` is the
@@ -175,8 +175,7 @@ export async function lineOfReader(
   env: Env = process.env,
   cwd: string = process.cwd(),
 ): Promise<{ readonly line: ShareLine } | { readonly none: string }> {
-  const event = env['GITHUB_EVENT_NAME'];
-  if (env['GITHUB_ACTIONS'] === 'true' && (event === 'pull_request' || event === 'pull_request_target')) {
+  if (onPullRequest(env)) {
     if (fromFork((await eventOf(env))?.pull_request)) {
       return { none: 'this pull request is from a fork, and a branch line of its name here is a branch of the base repository' };
     }
@@ -446,14 +445,18 @@ function fromFork(pull: GitHubEvent['pull_request']): boolean {
  * pushed, so the head is read from the event, never guessed from the merge.
  */
 export async function pullRequestHead(env: Env = process.env): Promise<string | undefined> {
-  if (env['GITHUB_ACTIONS'] !== 'true') return undefined;
-  const event = env['GITHUB_EVENT_NAME'];
-  if (event !== 'pull_request' && event !== 'pull_request_target') return undefined;
-  return pullHeadIn((await eventOf(env))?.pull_request);
+  return onPullRequest(env) ? pullHeadIn((await eventOf(env))?.pull_request) : undefined;
 }
 
-/** The number of the pull request the event is about, or absent when it is about none. */
+/** Whether this is a GitHub Actions run for a pull request, under either event that starts one. */
+export function onPullRequest(env: Env): boolean {
+  const event = env['GITHUB_EVENT_NAME'];
+  return env['GITHUB_ACTIONS'] === 'true' && (event === 'pull_request' || event === 'pull_request_target');
+}
+
+/** The number of the pull request this CI run is for, or absent on any other run. */
 export async function pullRequestNumber(env: Env): Promise<number | undefined> {
+  if (!onPullRequest(env)) return undefined;
   const number = (await eventOf(env))?.pull_request?.number;
   return typeof number === 'number' ? number : undefined;
 }
@@ -480,7 +483,7 @@ export async function headOf(cwd: string): Promise<string | undefined> {
   return (await git(['rev-parse', '--verify', '--quiet', 'HEAD'], cwd))?.trim();
 }
 
-/** The first line of a commit's message, or nothing where this checkout does not hold the commit. */
+/** The subject of a commit's message, or nothing where this checkout does not hold the commit. */
 export async function commitTitle(commit: string, cwd: string): Promise<string | undefined> {
   return (await git(['log', '-1', '--format=%s', '--end-of-options', commit], cwd))?.trim() || undefined;
 }

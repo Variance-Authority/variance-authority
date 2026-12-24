@@ -88,7 +88,7 @@ import { createBucketStore } from './store.js';
  * itself — the order the writes happen in, and what each operation refuses.
  */
 
-export type { BuildIngest, CandidateImage, SubjectImages } from './review-ingest-types.js';
+export type { BuildIngest, BuildSource, CandidateImage, SubjectImages } from './review-ingest-types.js';
 export type {
   BuildDetail,
   BuildSummary,

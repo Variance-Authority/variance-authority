@@ -109,7 +109,7 @@ export interface SubjectImages {
  * checks it first.
  */
 export interface BuildSource {
-  /** The first line of the commit's message. */
+  /** The subject of the commit's message. */
   readonly title?: string;
   /** The repository's web address. */
   readonly repository?: string;
