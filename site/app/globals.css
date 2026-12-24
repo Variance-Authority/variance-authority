@@ -576,7 +576,7 @@ html {
     grid-template-columns: 1fr;
   }
 
-  /* Most readers of a post open it on a phone, so nothing in it scrolls sideways:
+  /* A post is laid out for a phone first, so nothing in it scrolls sideways:
      tables shrink to the screen, and a long line of code wraps. */
   .blog-copy pre {
     margin-inline: -0.5rem;

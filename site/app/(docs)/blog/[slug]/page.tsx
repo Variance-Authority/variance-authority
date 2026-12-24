@@ -6,21 +6,11 @@ import MarkdownDocument from "../../../components/MarkdownDocument";
 import MarkdownLead from "../../../components/MarkdownLead";
 import { documentDescription, documentToc } from "../../../content/markdown-text";
 import { BLOG_DOCUMENTS, blogDocument } from "../../../content/blog-docs";
-import { pageMetadata, type ShareCard } from "../../../metadata";
+import { pageMetadata } from "../../../metadata";
 
 interface PageProps {
   readonly params: Promise<{ slug: string }>;
 }
-
-/** What a link to the post shows where it is shared. */
-const BLOG_CARDS: Readonly<Record<string, ShareCard>> = {
-  "the-corner-says-saved": {
-    url: "/blog/the-corner-says-saved.png",
-    width: 1200,
-    height: 630,
-    alt: "A form that shows “Dear Anna” and says “Saved”, while the server has only “Dear”.",
-  },
-};
 
 export const revalidate = 3600;
 export const dynamicParams = false;
@@ -37,7 +27,6 @@ export async function generateMetadata({ params }: PageProps) {
     `/blog/${slug}`,
     document.title,
     documentDescription(document.source),
-    BLOG_CARDS[slug],
   );
 }
 
