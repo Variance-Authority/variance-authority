@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { native, nativeRefusal } from './addon.js';
 import type { Digest } from '@variance-authority/core/format';
 
@@ -19,14 +19,26 @@ export function digestsOnDisk(paths: Iterable<string>): ReadonlyMap<string, Dige
 
 /**
  * {@link digestsOnDisk} for files that must all be there: what a run's record
- * names every test file and precondition by. Throws naming the ones it could not read.
+ * names every test file and precondition by. Throws naming the others, each with
+ * what the disk said: {@link movedSince} cannot tell, as a folder or a file it
+ * may not open still has a write time.
  */
 export function textDigests(paths: Iterable<string>): ReadonlyMap<string, Digest> {
   const unique = [...new Set(paths)];
   const digests = digestsOnDisk(unique);
   const unread = unique.filter((path) => !digests.has(path));
-  if (unread.length > 0) throw new Error(`${unread.join(', ')} could not be read as a file`);
+  if (unread.length > 0) throw new Error(unread.map((path) => `${path} could not be read: ${refusalOf(path)}`).join('; '));
   return digests;
+}
+
+/** What the disk says to reading `path`, which {@link digestsOnDisk} left out. */
+function refusalOf(path: string): string {
+  try {
+    readFileSync(path);
+    return 'it was refused, and can be read now';
+  } catch (error) {
+    return (error as Error).message;
+  }
 }
 
 /**

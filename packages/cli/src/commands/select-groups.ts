@@ -130,6 +130,26 @@ export async function groupsOf(
 }
 
 /**
+ * Of `back`, the files whose edit is gone, the ones the record holds or the
+ * suite rests on. With `indexRefusal` the graph is an older commit's, which
+ * cannot show that nothing reaches one, so every file is held and nothing is asked.
+ */
+export async function heldOf(
+  back: readonly string[],
+  indexRefusal: string | undefined,
+  ask: {
+    /** The files the record and the graph hold nothing of. */
+    readonly unread: () => Promise<readonly string[] | undefined>;
+    /** The files the suite rests on before any test imports. */
+    readonly rests: () => Promise<readonly string[] | undefined>;
+  },
+): Promise<ReadonlySet<string>> {
+  if (indexRefusal !== undefined) return new Set(back);
+  const unread = new Set(await ask.unread());
+  return new Set([...back.filter((file) => !unread.has(file)), ...(await ask.rests()) ?? []]);
+}
+
+/**
  * The groups that run whole because their change, install comparison or
  * install reach could not be established. `installs` is keyed by the stand,
  * `undefined` for the journal's own. With `indexRefusal` the graph is an

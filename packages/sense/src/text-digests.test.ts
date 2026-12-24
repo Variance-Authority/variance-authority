@@ -34,11 +34,16 @@ it('digests each file as its text, as reading it as UTF-8 and digesting the stri
   ]);
 });
 
-it('names every file it could not read, when all of them must be there', async () => {
+it('refuses to leave out a file that must be there, naming each and what the disk said', async () => {
   const root = await directory();
-  const [missing, gone] = [join(root, 'missing.ts'), join(root, 'gone.ts')];
+  const [missing, itself] = [join(root, 'missing.ts'), join(root, 'itself.ts')];
+  await symlink('itself.ts', itself);
 
-  expect(() => textDigests([missing, gone])).toThrow(`${missing}, ${gone} could not be read as a file`);
+  // A folder and a file the disk refuses to open still answer when they were written, so only the read can tell.
+  const read = () => textDigests([missing, itself, root]);
+  expect(read).toThrow(`${missing} could not be read: ENOENT`);
+  expect(read).toThrow(`${itself} could not be read: ELOOP`);
+  expect(read).toThrow(`${root} could not be read: EISDIR`);
 });
 
 it('digests each file it can read, and leaves out one that is gone, that the disk refuses, or that names no file', async () => {

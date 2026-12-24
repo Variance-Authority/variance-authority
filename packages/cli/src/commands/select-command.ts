@@ -46,7 +46,7 @@ import { budgetedSuite } from './select-budget.js';
 import { explainedOutput } from './select-explain.js';
 import { journeyAgainst, recordAgainst, recordPerStand } from './resources.js';
 import { commitPoint, diffPoint, diffSince, diffToTree, topLevel } from './since.js';
-import { everyTest, groupsOf, hitNote, suiteHit, undoneNote, unreadHits, unknownNote, type Group } from './select-groups.js';
+import { everyTest, groupsOf, heldOf, hitNote, suiteHit, undoneNote, unreadHits, unknownNote, type Group } from './select-groups.js';
 import { restingOf } from './select-before.js';
 import { withCases } from './select-cases.js';
 import { handedChange, isHanded, journeyReading } from './select-journey.js';
@@ -291,14 +291,14 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const suite = declared?.name;
   let checked: ReturnType<typeof indexUpToCheckout> | undefined;
   const indexRefusal = () => (checked ??= indexUpToCheckout(here, undefined, !request.noGit));
-  // Of the files whose edit is gone, the ones the record holds or the suite rests on. An older commit's graph cannot show nothing reaches one.
-  const held = async (back: readonly string[]): Promise<ReadonlySet<string>> => {
-    if (request.relations === undefined && (await indexRefusal()) !== undefined) return new Set(back);
-    const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit, back);
-    const own = await recordAgainst(here, changeOfFiles(back), { relations, at, checkout: request.root, undone: false });
-    const unread = new Set(own?.narrowing.unread);
-    return new Set([...back.filter((file) => !unread.has(file)), ...(await restingOf(here, suite, back, declared?.ignore)).whole?.rests ?? []]);
-  };
+  const held = async (back: readonly string[]) =>
+    heldOf(back, request.relations === undefined ? await indexRefusal() : undefined, {
+      unread: async () => {
+        const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit, back);
+        return (await recordAgainst(here, changeOfFiles(back), { relations, at, checkout: request.root, undone: false }))?.narrowing.unread;
+      },
+      rests: async () => (await restingOf(here, suite, back, declared?.ignore)).whole?.rests,
+    });
   // One tree for every group's diff, so no file moves between two of them; none written is no diff.
   // Its store lives until every diff is read, and no longer: nothing after them reads the tree.
   const snapshot = handed || commit === undefined ? undefined : snapshotTree(here);
