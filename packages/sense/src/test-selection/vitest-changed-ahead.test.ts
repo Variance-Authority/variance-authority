@@ -116,7 +116,7 @@ describe('a module another plugin changed before the seam read it', () => {
     expect(() => transform(`export default ${JSON.stringify(SOURCE)};\n`, `${resolve(root, 'greet.ts')}?raw`)).not.toThrow();
   });
 
-  it('is marked as loaded after the transforms when the import asked for a variant no map leads back from', () => {
+  it('is marked as read as text after the transforms when the import asked for its text', () => {
     // No probe goes in ahead of the transforms: a variant is probed after
     // them, like the file, and the text as a string holds none of its code.
     const raw = `export default ${JSON.stringify(SOURCE)};\n`;
@@ -125,7 +125,7 @@ describe('a module another plugin changed before the seam read it', () => {
     const marked = probes(raw, id)?.code;
     // The text as it came, and the mark after its last line.
     expect(marked?.startsWith(raw)).toBe(true);
-    expect(marked?.slice(raw.length)).toMatch(/^\n;globalThis\.__VA__\.m\("[^"\n]*greet\.ts@~[0-9a-f]+"\);$/);
+    expect(marked?.slice(raw.length)).toMatch(/^\n;globalThis\.__VA__\.m\("[^"\n]*greet\.ts@=[0-9a-f]+"\);$/);
   });
 
   it('is probed after the transforms when the import asked for a variant whose map leads back to the file', () => {

@@ -1407,7 +1407,7 @@
     76
   ],
   "packages/help/src/tools/uses.ts overview": [
-    66
+    65
   ],
   "packages/history/src/absent.ts block": [
     7
@@ -1698,9 +1698,6 @@
   ],
   "packages/playwright-test/src/vantage.ts overview": [
     48
-  ],
-  "packages/playwright-test/src/whole-file-shard.ts overview": [
-    19
   ],
   "packages/playwright-test/src/with-test-selection.ts overview": [
     18
@@ -2803,7 +2800,6 @@
   ],
   "packages/sense/src/test-selection/select.ts block": [
     9,
-    7,
     7,
     7
   ],

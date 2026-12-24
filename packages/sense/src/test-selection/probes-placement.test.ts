@@ -120,6 +120,22 @@ const seams: Readonly<Record<string, (placement: Placement) => string | undefine
   },
 };
 
+describe('a file imported for its text, whose text no transform has yet written over', () => {
+  const RAW = `export default ${JSON.stringify(SOURCE)}`;
+
+  it.each<[string, () => { code: string } | null | undefined]>([
+    ['vite', () => testSelectionProbes({ root, placement: 'before-transforms' }).transform.handler.call(context, RAW, `${file}?raw`)],
+    ['vitest', () => {
+      const plugins = withVitest({}, { root, coverageFile: resolve(root, 'coverage.bin'), placement: 'before-transforms' }).plugins as unknown as Seam[];
+      const placed = plugins.filter(({ name }) => name.startsWith('variance-authority:test-selection'))
+        .map((plugin) => handlerOf(plugin).call(context, RAW, `${file}?raw`) as { code: string } | null);
+      return placed.find((result) => result !== null);
+    }],
+  ])('is marked as its text under %s, with `before-transforms` too', (_, transformed) => {
+    expect(transformed()?.code).toMatch(/\.m\("cart\.js@=[0-9a-f]{32}"\)/);
+  });
+});
+
 describe.each(Object.entries(seams))('the probes under %s', (_, seam) => {
   it('are placed after the transforms by default, through the composed map', () => {
     expect(seam('after-transforms')).toContain('__va');

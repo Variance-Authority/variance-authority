@@ -81,6 +81,17 @@ describe('one file read twice', () => {
     expect([0, 1].map((ordinal) => crossings.early('src/cart.ts', ordinal))).toEqual([['test/cart.test.ts'], []]);
   });
 
+  it('keeps every region where a test read the file as text, which ran none of it', () => {
+    const shown = reading('src/cart.ts@=0a', [], false);
+    const ran = { ...source, id: 'src/cart.ts@0a' };
+    const joined = joinReadings(new Map([[shown.id, shown], [ran.id, ran]]), cut);
+
+    expect(joined.modules.get(ran.id)).toBe(ran);
+    // Held still, for the test that read it to depend on the text.
+    expect(joined.modules.get(shown.id)).toBe(shown);
+    expect(joined.readings.size).toBe(0);
+  });
+
   it('is uninstrumented when either reading was, since what that one ran is unknown', () => {
     const joined = joinReadings(new Map([['dist/cart.js', reading('dist/cart.js', [], false)], ['src/cart.ts', source]]), cut);
 

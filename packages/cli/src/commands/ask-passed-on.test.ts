@@ -74,6 +74,22 @@ describe('a name only passed on', () => {
     expect(out).toContain(`at packages/kit/src/money/charge.ts:1, ${DECLARED}, `);
   });
 
+  it('lists the importers of a file that imports a name and exports it as its default', async () => {
+    checkout({
+      'packages/kit/src/money/badge.ts': 'export default function Badge(label: string): string {\n  return label;\n}\n',
+      'packages/kit/src/money/wrap-badge.ts': "import Badge from './badge.js';\n\nexport default Badge;\n",
+      'packages/kit/src/money/badge-use.ts': "import Badge from './wrap-badge.js';\nexport const shown = Badge('x');\n",
+      'packages/kit/src/money/wrap-tax.ts': "import { taxOf } from './tax.js';\n\nexport default taxOf;\n",
+      'packages/kit/src/money/tax-use.ts': "import levy from './wrap-tax.js';\nexport const levied = levy(1);\n",
+    });
+    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+
+    const badge = await run(['ask', 'uses', '--name', 'Badge']);
+    expect(badge.out).toMatch(/^packages\/kit\/src\/money\/badge-use\.ts:1.*; used on line 2$/m);
+    const tax = await run(['ask', 'uses', '--name', 'taxOf']);
+    expect(tax.out).toMatch(/^packages\/kit\/src\/money\/tax-use\.ts:1 \(as levy\).*; used on line 2$/m);
+  });
+
   it('follows a type-only export to the declaration and its members', async () => {
     checkout({
       'packages/kit/src/money/types.ts': 'export interface Rate {\n  percent: number;\n}\n',

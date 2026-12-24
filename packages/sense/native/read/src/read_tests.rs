@@ -203,6 +203,45 @@ fn a_namespace_imported_and_exported_by_its_local_name_is_passed_on_as_export_st
 }
 
 #[test]
+fn an_import_exported_as_the_default_is_passed_on_as_the_export_list_passes_it() {
+    // `export default a` is an expression to the module record, which keeps it
+    // a local export; an importer gets what `export { a as default }` gives it.
+    let shape = |source: &str| {
+        let read = read(source);
+        let exports: Vec<_> = read.exports.iter()
+            .map(|it| (it.exported.clone(), it.local.clone(), it.from.clone(), it.imported.clone(), it.type_only))
+            .collect();
+        let republished: Vec<_> = read.requests.iter().filter(|it| it.republishes)
+            .map(|it| (it.value.clone(), it.kind.as_str(), it.bindings.iter().map(|one| (one.imported.clone(), one.local.clone(), one.type_only)).collect::<Vec<_>>()))
+            .collect();
+        (exports, republished)
+    };
+    for import in ["import a from './a';", "import { a } from './a';", "import { b as a } from './a';", "import type a from './a';", "import { type a } from './a';"] {
+        let default = shape(&format!("{import}\nexport default a;\n"));
+        assert_eq!(default, shape(&format!("{import}\nexport {{ a as default }};\n")), "{import}");
+        assert_eq!(default.0[0].2.as_deref(), Some("./a"), "{import}");
+    }
+}
+
+#[test]
+fn a_default_export_of_a_declaration_or_of_a_namespace_stays_the_file_s_own() {
+    for source in ["const a = 1;\nexport default a;\n", "import * as a from './a';\nexport default a;\n", "import a from './a';\nexport default a();\n", "import type { a } from './a';\nconst a = 1;\nexport default a;\n"] {
+        let read = read(source);
+        assert_eq!(read.exports[0].from, None, "{source}");
+        assert!(read.requests.iter().all(|it| !it.republishes), "{source}");
+    }
+}
+
+#[test]
+fn a_type_of_the_same_name_leaves_the_default_export_of_an_import_passed_on() {
+    for declared in ["type a = string;", "interface a {}"] {
+        let read = read(&format!("import {{ a }} from './a';\n{declared}\nexport default a;\n"));
+        assert_eq!(read.exports[0].from.as_deref(), Some("./a"), "{declared}");
+        assert_eq!(read.exports[0].imported.as_deref(), Some("a"), "{declared}");
+    }
+}
+
+#[test]
 fn an_anonymous_default_export_binds_the_declaration_named_default() {
     // `export default function () {}` has no identifier, and the harvest names
     // its declaration `default`, so the export binds that name as a named

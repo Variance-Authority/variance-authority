@@ -143,6 +143,11 @@ describe('variance_ran', () => {
     expect(text).toContain('lib/big.ts — 0 region(s), not named: its build placed no probe in it');
   });
 
+  it('reads a module that holds the text of a file as that, and never as changed', () => {
+    const text = ran.run(state({ executions: [execution(0, { 'lib/big.ts@=dd44': [0] })] }), {}, { modules: CUT });
+    expect(text).toContain('lib/big.ts — 0 region(s), not named: it was imported as text, so none of its code ran');
+  });
+
   it('says a file changed since the build, and never names its regions from the new text', () => {
     const text = ran.run(state(), {}, { modules: CUT });
     expect(text).toContain('app/page.tsx — 1 region(s), not named: the file has changed since the application was built');
@@ -171,6 +176,16 @@ describe('variance_ran', () => {
   it('says what there is when nothing matches', () => {
     const text = ran.run(state(), { name: 'remove' }, { modules: CUT });
     expect(text).toContain('No execution here ran a region named remove. 2 execution(s) have reported.');
+    expect(text).toContain('1 of them ran regions that could not be named, so one of those may have.');
+  });
+
+  it('does not say an execution that only read a file as text may have run the name', () => {
+    const text = ran.run(state({ executions: [execution(0, { 'lib/big.ts@=dd44': [0] })], common: [] }), { name: 'remove' }, { modules: CUT });
+    expect(text).toBe('No execution here ran a region named remove. 1 execution(s) have reported.');
+  });
+
+  it('says an execution that loaded a module its build placed no probe in may have run the name', () => {
+    const text = ran.run(state({ executions: [execution(0, { 'lib/big.ts@~dd44': [], 'lib/big.ts@=dd44': [0] })], common: [] }), { name: 'remove' }, { modules: CUT });
     expect(text).toContain('1 of them ran regions that could not be named, so one of those may have.');
   });
 

@@ -291,10 +291,10 @@ pub(crate) fn path_of(id: &str) -> &str {
     id_digest(id).map_or(id, |(path, _)| path)
 }
 
-/// `ID` in `module-id.cts`, `^(.+)@(~?)([0-9a-f]+)$`: the path and the hex digest a row's id names.
+/// `ID` in `module-id.cts`, `^(.+)@([~=]?)([0-9a-f]+)$`: the path and the hex digest a row's id names.
 pub(crate) fn id_digest(id: &str) -> Option<(&str, &str)> {
     let (path, digest) = id.rsplit_once('@')?;
-    let digest = digest.strip_prefix('~').unwrap_or(digest);
+    let digest = digest.strip_prefix(['~', '=']).unwrap_or(digest);
     let line = |text: &str| text.contains(['\n', '\r', '\u{2028}', '\u{2029}']);
     (!path.is_empty() && !line(path) && !digest.is_empty() && digest.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))).then_some((path, digest))
 }

@@ -1,33 +1,21 @@
 /**
- * Where a Playwright run under `--shard k/n` is placed by whole files: the
+ * Where a Playwright run under `--shard k/n` is placed by whole files, by the
  * reporter's `preprocess`.
  *
  * Playwright splits a shard by test groups, and under `fullyParallel` a group
- * is one test, so one file's tests land in several shards and each records a
- * part of it. Since 1.62 a reporter sees the whole collected suite before
- * Playwright shards it — after `--project`, `--grep` and `.only` — and may turn
- * Playwright's split off and exclude what is not its own. So the placement is
- * the one every runner's shard takes (`shardOf` in
- * `@variance-authority/sense/suites`): by the times the record holds, or
- * by file count when it holds none, every file whole, and stderr says which part.
+ * is one test, so one file would run in several shards and each record a part
+ * of it. Since 1.62 a reporter may turn that split off and exclude tests, so
+ * the placement is the one every runner's shard takes (`shardOf`).
  *
- * Below 1.62 Playwright would split the shard by test, and a run that asks for
- * one is refused by `withTestSelection`, when the configuration is evaluated and
- * before anything starts, whether `--shard` is on the command line or the
- * configuration sets `shard`.
- *
- * A file several projects run, or `repeatEach` repeats, is one file: all its
- * copies go to one shard. A setup or teardown project is Playwright's to run in
- * every shard that keeps a test depending on it, and it cannot be excluded, so
- * its files are not placed. A project none of whose files are this shard's is
- * excluded whole, so its dependencies do not run for nothing.
+ * A setup or teardown project is Playwright's to run in every shard that keeps
+ * a test depending on it, and it cannot be excluded while one does.
  */
 
 // compass: variance-authority.reach
 
 import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
-import type { FullConfig, FullProject, Suite, TestRun } from '@playwright/test/reporter';
+import type { FullConfig, Suite, TestRun } from '@playwright/test/reporter';
 import { shardOf, type SuiteTimes } from '@variance-authority/sense/suites';
 import { fileOf } from './test-coordinate.js';
 
@@ -42,7 +30,9 @@ export interface Preprocess {
  * Keep this shard's files and exclude the rest; a run that asked for no shard
  * keeps them all. Answers the files that run, by project: what is left to
  * order, which a setup or teardown project's files are not. `beside` answers
- * the files the shard's other passes run, placed with these as one.
+ * the files the shard's other passes run, placed with these as one. A file
+ * several projects run goes whole to one shard. A project left with no file is
+ * excluded, so its setup does not run for nothing, and so is each of `idle`.
  */
 export async function placeWholeFiles(
   { config, suite, testRun }: Preprocess,
@@ -50,11 +40,15 @@ export async function placeWholeFiles(
   times: () => Promise<SuiteTimes>,
   say: (line: string) => void,
   beside: () => readonly string[],
+  idle: ReadonlySet<Suite> = new Set(),
 ): Promise<ReadonlyMap<Suite, readonly Suite[]>> {
   // FIXME: a dependency project runs, and is recorded, in every shard that keeps a test
   // depending on it, so combining the shards' records refuses its files as run by two shards.
-  const dependencies = ranInEveryShard(suite.suites.flatMap((project) => project.project() ?? []));
-  const placed = suite.suites.filter((project) => !dependencies.has(project.project()?.name ?? project.title));
+  const dependencies = namedByOthers(suite.suites.flatMap((project) => project.project() ?? []));
+  const own = suite.suites.filter((project) => !dependencies.has(project.title));
+  const placed = own.filter((project) => !idle.has(project));
+  // Playwright refuses to exclude a dependency; it goes with the last project that needs it.
+  for (const project of own) if (idle.has(project)) testRun.exclude(project);
   const running = new Map(placed.map((project) => [project, project.suites.filter((child) => child.type === 'file')]));
   const shard = config.shard;
   if (shard === null || shard === undefined) return running;
@@ -74,8 +68,8 @@ export async function placeWholeFiles(
 }
 
 /** The setup and teardown projects of `projects`, by name: Playwright runs them in every shard, so none places their files. */
-export function ranInEveryShard(projects: readonly FullProject[]): ReadonlySet<string> {
-  return new Set(projects.flatMap(({ dependencies, teardown }) => [...dependencies, ...(teardown === undefined ? [] : [teardown])]));
+export function namedByOthers(projects: readonly { readonly dependencies?: readonly string[]; readonly teardown?: string | undefined }[]): ReadonlySet<string> {
+  return new Set(projects.flatMap(({ dependencies = [], teardown }) => [...dependencies, ...(teardown === undefined ? [] : [teardown])]));
 }
 
 /** A shard as Playwright numbers it, `current` from 1. */

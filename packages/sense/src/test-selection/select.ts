@@ -110,13 +110,11 @@ function readDiff(
 
   const routes = new Map<string, ReturnType<typeof routed>>();
   for (const [file, lines] of changed) {
-    // Every changed name is asked of the precondition table, whatever its
-    // rows say. A row and a declaration answer different questions: the row
-    // says which tests entered which regions of this module, the declaration
-    // says the observation is void if the file's text moves at all. No
-    // recorder writes the second where it can write the first, so what is
-    // left in the table is what no row can answer: a test's own file, a
-    // configured setup file, a module some other run never instrumented.
+    // Every changed name is asked of the precondition table, whatever its rows
+    // say: a row says which tests entered which regions, a declaration that
+    // any move of the text voids the observation. A test's own file, a setup
+    // file and a module not instrumented have no row to answer; a file whose
+    // text a test imported may have one, and it does not name that test.
     for (const name of knownAs(file)) governing.add(name);
     const route = routed(run, file);
     for (const name of route.rows.keys()) run.rowed.add(name);

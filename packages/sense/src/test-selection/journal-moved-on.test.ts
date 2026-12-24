@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { instrumentationId } from '../instrument/index.js';
 import { testSelectionProbes, recordExecution } from './journal.js';
 import { narrowByExecution } from './file-readers.js';
 import { readTestCoverage } from './coverage-snapshot.js';
@@ -188,6 +189,53 @@ describe('a file that moved on since the build', () => {
       expect(narrowing.unread).toEqual([]);
       expect(narrowing.entered).toContain('story:price--premium');
       expect(narrowing.whole).toContain('story:price--plain');
+    });
+  });
+
+  /** `built` as a page's build holds it, in the form an import asked for: the id its journal names. */
+  function reported(root: string, built: string, asked: '' | '?raw', mode?: 'loads'): string {
+    const code = asked === '' ? built : `export default ${JSON.stringify(built)}`;
+    const { code: placed } = testSelectionProbes({ root, ...(mode === undefined ? {} : { mode }) }).transform.handler(code, `${resolve(root, 'price.js')}${asked}`)!;
+    return /"(price\.js@[^"]+)"/.exec(placed)![1]!;
+  }
+
+  it.each<[string, readonly [string, '' | '?raw', 'loads'?][], readonly string[], string?]>([
+    ['selects a test that was shown the text the build held, not the one the checkout has now', [[SOURCE, '?raw']], ['story:listing']],
+    ['skips a test that was shown the text the checkout has now', [[MOVED_ON, '?raw']], []],
+    ['selects a test that was shown both texts', [[SOURCE, '?raw'], [MOVED_ON, '?raw']], ['story:listing']],
+    ['selects a test that was shown both texts, where the checkout went back to the first', [[SOURCE, '?raw'], [MOVED_ON, '?raw']], ['story:listing'], SOURCE],
+    ['selects a test that ran the text the build held', [[SOURCE, '']], ['story:listing']],
+    ['selects a test that was shown the text the build held and ran it', [[SOURCE, '?raw'], [SOURCE, '']], ['story:listing']],
+    ['selects a test that was shown the text the build held where a build only marks what loads', [[SOURCE, '?raw', 'loads']], ['story:listing']],
+    ['skips a test that loaded the text the checkout has now where a build only marks what loads', [[MOVED_ON, '', 'loads']], []],
+  ])('%s', async (_, loaded, selected, now = MOVED_ON) => {
+    // No row of a file nothing was cut from answers a diff, so its precondition's digest alone says whether a test saw the edit.
+    await inRoot(async (root) => {
+      const coverageFile = resolve(root, 'coverage.bin');
+      const module = resolve(root, 'price.js');
+      const modules = [];
+      for (const [built, asked, mode] of loaded) {
+        await writeFile(module, built, 'utf8');
+        modules.push({ id: reported(root, built, asked, mode), hits: [0], shared: [] });
+      }
+
+      await writeFile(module, now, 'utf8');
+      const mode = loaded[0]![2];
+      await recordExecution({
+        root,
+        coverageFile,
+        commit: 'a'.repeat(40),
+        ...(mode === undefined ? {} : { mode }),
+        subjects: [{ owner: 'story:listing', journal: { instrumentation: instrumentationId(mode), modules } }],
+        started: new Map([['story:listing', []]]),
+      });
+
+      const line = '// edited after the build\n';
+      const hunk = now === MOVED_ON ? `@@ -0,0 +1,1 @@\n+${line}` : `@@ -1,1 +0,0 @@\n-${line}`;
+      const edit = `--- a/price.js\n+++ b/price.js\n${hunk}`;
+      const narrowing = await narrowByExecution(coverageFile, edit, { sourceAt: () => (now === MOVED_ON ? SOURCE : MOVED_ON) });
+      expect(narrowing.unread).toEqual([]);
+      expect(narrowing.entered).toEqual(selected);
     });
   });
 });

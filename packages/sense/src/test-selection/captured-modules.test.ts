@@ -238,16 +238,35 @@ describe('a module whose probes go in after the transforms', () => {
     expect(captureAfter(root, file, `${UNPARSED}\n`, defaultInclude, undefined, carrying)!.module).toEqual(after.module);
   });
 
-  it('is marked as loaded where the import asked for a variant of the file no map leads back from', async () => {
+  /** What a variant import of the file is captured as where the bundler handed over `written` for it. */
+  async function variant(written: string) {
     const { root, file } = await checkout(SOURCE);
-    const raw = `export default ${JSON.stringify(SOURCE)};\n`;
-    const after = captureAfter(root, file, raw, defaultInclude, undefined, () => ({ sources: ['src-cart.js'], sourcesContent: [raw], mappings: 'AAAA' }), {
+    const after = captureAfter(root, file, written, defaultInclude, undefined, () => ({ sources: ['src-cart.js'], sourcesContent: [written], mappings: 'AAAA' }), {
       variant: true,
-      unmapped: [{ plugin: 'vite:asset', loaded: raw }],
+      unmapped: [{ plugin: 'vite:asset', loaded: written }],
     })!;
+    return { root, after, loaded: markModule(root, file, SOURCE, defaultInclude)!.module };
+  }
 
-    expect(after.module).toEqual(markModule(root, file, SOURCE, defaultInclude)!.module);
-    expect(after.code.startsWith(raw)).toBe(true);
+  it('is marked as read as text where what was written is the text of the file as a string', async () => {
+    const raw = `export default ${JSON.stringify(SOURCE)};\n`;
+    const { root, after, loaded } = await variant(raw);
+    const { id } = after.module;
+
+    expect(after.module).toEqual({ ...loaded, id: loaded.id.replace('@~', '@=') });
+    expect(after.code).toBe(`${raw}\n;globalThis.__VA__.m(${JSON.stringify(id)});`);
+    expect((await deriveModules(root, [id], undefined)).get(id)).toEqual(after.module);
+  });
+
+  it.each([
+    ['an address of it', 'export default "/src-cart.js"'],
+    ['its text changed on the way', `export default ${JSON.stringify(SOURCE.replace('return', '/* shown */ return'))}`],
+    ['its text beside code', `export default ${JSON.stringify(SOURCE)}; globalThis.started = "yes";`],
+  ])('is marked as loaded where the import asked for a variant no map leads back from, %s', async (_what, written) => {
+    const { after, loaded } = await variant(written);
+
+    expect(after.module).toEqual(loaded);
+    expect(after.code.startsWith(written)).toBe(true);
   });
 
   it('is marked as loaded on what the transforms wrote where `unprobed` names it, its map carried on', async () => {

@@ -217,6 +217,8 @@ import that resolved to the file declaring it, or to a file that passes it on
 with `export … from`, which is followed under the name it exports and is not
 listed itself, in another package as well. `export type … from` passes a name
 on the same way, and every import that comes through it is marked `(type only)`.
+A file that does `import a from 'm'; export default a` passes `a` on too, and is
+listed itself as well, since it imports it.
 A name an entry publishes under another name than its declaration is read from
 that entry. An import of a renamed re-export ends `(as <name>)`. A Rust path
 written in a type or an expression, such as `crate::order::code_unit(…)`, is

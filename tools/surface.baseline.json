@@ -3849,6 +3849,7 @@
         "cycleMoves": "function",
         "declaredTiers": "function",
         "layerMoves": "function",
+        "loadedAsText": "const",
         "loadedUnprobed": "const",
         "matchesGlob": "function",
         "modulePath": "const",
