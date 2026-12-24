@@ -401,6 +401,7 @@ describe('shards of one run handed the reading `plan` made', () => {
   // time, and both named the one record the reading names: `far` ran in neither.
   describe('and a record of its own to place by', () => {
     const MS = { [NEAR]: 100, [MID]: 9000, [FAR]: 200, [GHOST]: 300, [IDLE]: 50 };
+    const every = { from: 0, to: Number.MAX_SAFE_INTEGER };
     const emptyCache = () => { vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-select-hand-empty-'))); };
     const record = async (root: string, head: string) => {
       const recorded = snapshot(head);
@@ -452,11 +453,9 @@ describe('shards of one run handed the reading `plan` made', () => {
       expect(taken.sort()).toEqual([...WHOLE].sort());
     });
 
-    // `beneath` is the shard given the plan's record. Its sibling read the same record for itself.
-    it('places both passes as one in every shard, whether or not it was given the record', async () => {
+    it('places both passes as one in every shard, whether given the record or reading it for itself', async () => {
       const { root, head } = checkout();
       await record(root, head);
-      const every = { from: 0, to: Number.MAX_SAFE_INTEGER };
       const reading = await planned(root, head, { atDistance: every });
       const times = await suiteTimes({ root });
 
@@ -470,6 +469,13 @@ describe('shards of one run handed the reading `plan` made', () => {
         }
       }
       expect(taken.sort()).toEqual([FAR, GHOST, MID, NEAR].sort());
+    });
+
+    it('runs a file new since the recording in a far pass that no other pass is named beside', async () => {
+      const { root, head } = checkout();
+      await record(root, head);
+      const reading = await planned(root, head, { atDistance: every });
+      expect(kept(await selectSuite({ root, reading, atDistance: { from: 3, to: every.to } }), ['src/new.test.ts'])).toEqual(['src/new.test.ts']);
     });
   });
 

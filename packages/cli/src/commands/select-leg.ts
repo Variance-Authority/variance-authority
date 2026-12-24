@@ -57,9 +57,9 @@ export interface Leg {
    */
   readonly by?: 'environment';
   /**
-   * The legs are the waves of one shard, which read one record or cut
-   * one handed reading: a leg that starts past 0 hops runs only what the record placed in it, so no file runs
-   * in two waves (`TestSelection.only`).
+   * The legs are the waves of one shard, which read one record or cut one
+   * handed reading: a leg that starts past 0 hops runs only what the record
+   * placed in it, so no file runs in two waves (`TestSelection.only`).
    */
   readonly partition?: true;
   /**
