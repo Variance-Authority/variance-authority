@@ -233,6 +233,15 @@ fn a_default_export_of_a_declaration_or_of_a_namespace_stays_the_file_s_own() {
 }
 
 #[test]
+fn a_type_of_the_same_name_leaves_the_default_export_of_an_import_passed_on() {
+    for declared in ["type a = string;", "interface a {}"] {
+        let read = read(&format!("import {{ a }} from './a';\n{declared}\nexport default a;\n"));
+        assert_eq!(read.exports[0].from.as_deref(), Some("./a"), "{declared}");
+        assert_eq!(read.exports[0].imported.as_deref(), Some("a"), "{declared}");
+    }
+}
+
+#[test]
 fn an_anonymous_default_export_binds_the_declaration_named_default() {
     // `export default function () {}` has no identifier, and the harvest names
     // its declaration `default`, so the export binds that name as a named

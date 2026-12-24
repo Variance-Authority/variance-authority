@@ -183,9 +183,10 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
     // A name a module imports and exports as its default, `import a from 'm';
     // export default a`, is passed on as `export { a as default }` passes it.
     // The record keeps it a local export, since the statement exports an
-    // expression. A namespace exported so stays one: no reader follows a
-    // member through a module's default. So does a name the file declares
-    // beside a type import of the same name: the default is that declaration.
+    // expression. A namespace exported so stays one, which `uses` answers as a
+    // module passed on whole. So does a value the file declares beside a type
+    // import of the same name: the default is that value. A `type` or an
+    // `interface` of the name is no value, and leaves the import passed on.
     let bound: HashMap<_, _> = record.import_entries.iter().map(|entry| (entry.local_name.name.as_str(), entry)).collect();
 
     // For a local re-export of a named import, OXC keeps the import's type flag
@@ -219,7 +220,7 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
         let import = entry.local_name.name().and_then(|name| bound.get(name.as_str())).filter(|import| {
             let mut declared = false;
             if matches!(entry.local_name, ExportLocalName::Default(_)) {
-                crate::top_level::top_level(&parsed.program, |it| declared |= it.name == import.local_name.name.as_str());
+                crate::top_level::top_level(&parsed.program, |it| declared |= it.name == import.local_name.name.as_str() && !matches!(it.kind, "type" | "interface"));
             }
             !declared
         });
