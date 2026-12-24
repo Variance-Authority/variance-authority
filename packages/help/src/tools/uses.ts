@@ -48,12 +48,10 @@ import { fileSetOf, foundAnswer, saidLimit, usesRestsOn } from './native-answer.
  *
  * The Help value records the imports that cross a package. The rest are read
  * off the source index: every import that resolved to the file declaring the
- * name, or to a file that passes it on with `export … from`, which is followed
- * under the name it exports and is not itself a use. A file that imports the
- * name and exports it as its default passes it on too, and is a use as well. An
- * import of the name under another name says which. A name a file exports and no entry publishes
- * is answered from there alone. Asked for one specifier of a package, an
- * import through another specifier of it is left to that one.
+ * name, or to a file that passes it on. An `export … from` is followed and is
+ * not itself a use; an import exported as the default is both. A name a file
+ * exports and no entry publishes is answered from there alone. Asked for one
+ * specifier of a package, an import through another is left to that one.
  *
  * An index that is missing or does not read is refused, saying why and how
  * to publish one: an answer counted without it would say less than it knows.
