@@ -31,7 +31,7 @@ pub(super) fn diff_since(root: &Path, since: &str) -> Option<String> {
         return None;
     }
     let mut args = vec!["diff-index"];
-    args.extend(crate::git::DIFF_LINES);
+    args.extend(crate::text_diff::DIFF_LINES);
     args.extend([base, "--"]);
     let patch = crate::git::plainly(root.to_str()?, &args, None).ok()?;
     String::from_utf8(patch).ok()
@@ -103,7 +103,7 @@ pub(super) fn recorded_diff(root: &Path, commit: &str) -> Option<String> {
     let tree = std::str::from_utf8(&tree).ok()?.trim();
     let mut args = crate::git::PLAIN.to_vec();
     args.extend(["diff-tree", "-r"]);
-    args.extend(crate::git::DIFF_LINES);
+    args.extend(crate::text_diff::DIFF_LINES);
     args.extend([commit, tree, "--"]);
     String::from_utf8(git(&args, false)?).ok()
 }

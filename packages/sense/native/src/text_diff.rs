@@ -7,10 +7,18 @@
 use napi_derive::napi;
 use rayon::prelude::*;
 
+/// Git's options for a plain patch of changed lines alone, renames read as a
+/// removal and an addition; the package asks for them through `patch_options`.
+/// The algorithm and the indent heuristic, which say where a hunk starts, are
+/// stated because `diff-index` and `diff-tree` follow a file's diff driver for
+/// the one and `diff.indentHeuristic` for the other.
+pub(crate) const DIFF_LINES: [&str; 7] = ["-p", "--no-color", "--no-ext-diff", "--diff-algorithm=default", "--indent-heuristic", "--no-renames", "-U0"];
+
 /// Git's options for the patch every reading of a change takes, for a caller that runs git itself.
+/// bound: the options in [`DIFF_LINES`]
 #[napi]
 pub fn patch_options() -> Vec<String> {
-    crate::git::DIFF_LINES.map(str::to_owned).to_vec()
+    DIFF_LINES.map(str::to_owned).to_vec()
 }
 
 /// Each of `files`, named from `root` and untracked by git, as the addition it

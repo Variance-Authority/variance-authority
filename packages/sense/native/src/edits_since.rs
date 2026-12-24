@@ -48,7 +48,7 @@ fn diffed<'a>(root: &str, commit: &str, files: &[&'a str], edits: &mut HashMap<&
     let mut held = false;
     while let Some(files) = unread.pop() {
         let mut args = vec!["--literal-pathspecs", "diff-index"];
-        args.extend(crate::git::DIFF_LINES);
+        args.extend(crate::text_diff::DIFF_LINES);
         args.extend(["--relative", commit, "--"]);
         args.extend(files);
         if let Ok(printed) = crate::git::plainly(root, &args, None) {

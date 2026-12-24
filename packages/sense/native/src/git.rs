@@ -349,13 +349,6 @@ pub(crate) const NAMED_BYTES: usize = 16_000;
 /// Configuration a path is read under, whatever the operator's own says: `GIT_PLAIN` in `git-plain.ts`, and no optional lock.
 pub(crate) const PLAIN: [&str; 3] = ["--no-optional-locks", "-c", "core.quotePath=false"];
 
-/// Git's options for a plain patch of changed lines alone, renames read as a
-/// removal and an addition; the package asks for them through `patch_options`.
-/// The algorithm and the indent heuristic, which say where a hunk starts, are
-/// stated because `diff-index` and `diff-tree` follow a file's diff driver for
-/// the one and `diff.indentHeuristic` for the other.
-pub(crate) const DIFF_LINES: [&str; 7] = ["-p", "--no-color", "--no-ext-diff", "--diff-algorithm=default", "--indent-heuristic", "--no-renames", "-U0"];
-
 /// [`answer`] under [`PLAIN`]: `gitRead` in `git-plain.ts`.
 pub(crate) fn plainly(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
     let all: Vec<&str> = PLAIN.iter().chain(args).copied().collect();
@@ -424,7 +417,7 @@ enum Refused {
 /// warned of. No plumbing compares paths outside a tree, so this is `git diff`,
 /// run [`unconfigured`].
 pub(crate) fn unindexed_diff(directory: &str, before: &str, after: &str) -> Result<Vec<u8>, String> {
-    let args: Vec<&str> = PLAIN.into_iter().chain(["diff", "--no-index"]).chain(DIFF_LINES).chain(["--", before, after]).collect();
+    let args: Vec<&str> = PLAIN.into_iter().chain(["diff", "--no-index"]).chain(crate::text_diff::DIFF_LINES).chain(["--", before, after]).collect();
     let ended = finished(unconfigured(Command::new("git").args(&args).current_dir(directory)), None).and_then(|output| if output.status.code() == Some(1) { Ok(output.stdout) } else { printed(output) });
     ended.map_err(|refused| reason(&args, refused))
 }
