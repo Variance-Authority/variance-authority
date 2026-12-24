@@ -4,15 +4,15 @@ import { dirname, join } from 'node:path';
 import { expect, onTestFinished, vi } from 'vitest';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { withTestSelection } from '@variance-authority/sense/vitest';
 import { takeReadFor } from '../../../sense/src/test-selection/record-base.js';
+import sharded from '../../test/fixtures/sharded/vitest.config.js';
 import { distinct, replays } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/shard-selection.cases.json' with { type: 'json' };
 import { handBase, receiveBase } from './carry-handed.js';
 import { indexOutput } from './index-command.js';
 import { git, GIT_SHARE, originAndCi, publishRaw } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
-import { CALLER, FAR, GHOST, IDLE, MID, NEAR, OUTER, snapshot, WHOLE, WIDGET } from './select-leg-record.fixture.js';
+import { CALLER, FAR, FILES, GHOST, IDLE, MID, moduleOf, NEAR, snapshot, WHOLE, WIDGET } from './select-leg-record.fixture.js';
 import { shardsOutput } from './shards-command.js';
 import { suiteTimes } from './suite-times.js';
 
@@ -20,16 +20,8 @@ vi.mock('ci-info', () => ({ isCI: false }));
 
 const FRESH = 'test/fresh.test.ts';
 const COLLECTED = [...WHOLE, FRESH].sort();
-const FILES = {
-  'src/widget.ts': WIDGET,
-  'src/caller.ts': CALLER,
-  'src/outer.ts': OUTER,
-  [NEAR]: "import { widget } from '../src/widget';\nwidget();\n",
-  [MID]: "import { caller } from '../src/caller';\ncaller();\n",
-  [FAR]: "import { outer } from '../src/outer';\nouter();\n",
-  // Loads the widget by a path no import names, so its distance is not measured.
-  [GHOST]: "await import(['..', 'src', 'widget'].join('/'));\n",
-  [IDLE]: 'export {};\n',
+const CHECKOUT = {
+  ...FILES,
   [FRESH]: "import { caller } from '../src/caller';\ncaller();\n",
   '.gitignore': 'node_modules\n',
   'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share' } }, share: GIT_SHARE }),
@@ -53,6 +45,9 @@ const lines: Readonly<Record<string, { readonly plan: Book; readonly starting: B
   'record-missing': { plan: 'plan', starting: 'none', given: false },
   'nothing-recorded': { plan: 'none', starting: 'none', given: true },
   'record-appeared': { plan: 'none', starting: 'plan', given: false },
+  'record-landed': { plan: 'plan', starting: 'plan', given: true },
+  'record-landed-alone': { plan: 'plan', starting: 'plan', given: false },
+  'record-read-alone': { plan: 'plan', starting: 'plan', given: false },
 };
 
 type Sequencer = new (ctx: unknown) => { shard(files: readonly { moduleId: string }[]): Promise<{ moduleId: string }[]> };
@@ -70,7 +65,7 @@ replays('places each selected file in the start it belongs to, or stops: $scenar
   const at = (machine: string) => vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, `${machine}-cache`));
 
   const { origin, ci } = await originAndCi(home);
-  for (const [file, text] of Object.entries(FILES)) {
+  for (const [file, text] of Object.entries(CHECKOUT)) {
     await mkdir(dirname(join(ci, file)), { recursive: true });
     await writeFile(join(ci, file), text);
   }
@@ -123,7 +118,7 @@ replays('places each selected file in the start it belongs to, or stops: $scenar
     vi.stubEnv('VARIANCE_AUTHORITY_LOCAL', undefined);
     vi.stubEnv('VARIANCE_AUTHORITY_BUDGET', undefined);
     vi.stubEnv('VARIANCE_AUTHORITY_AT_DISTANCE', LEGS[leg]);
-    const config = withTestSelection({}, { root, suite: 'unit', record: false });
+    const config = sharded(root);
     const Selecting = config.test!.sequence!.sequencer as unknown as Sequencer;
     const files = COLLECTED.map((file) => ({ moduleId: join(root, file) }));
     try {
@@ -138,6 +133,17 @@ replays('places each selected file in the start it belongs to, or stops: $scenar
     }
   };
 
+  /** What shard 2's first start leaves at its record when it records: the two files it ran. */
+  const land = async (root: string) => {
+    const recorded = snapshot(commit);
+    const ran = recorded.tests.find(({ file }) => file === NEAR)!;
+    await writeTestCoverage(testCoverageFile(root, { suite: 'unit' }), {
+      ...recorded,
+      tests: [{ ...ran, file: FRESH, duration: 600 }, { ...ran, duration: 100 }],
+      modules: [moduleOf('src/widget.ts', WIDGET, 3, [FRESH, NEAR], 'widget'), moduleOf('src/caller.ts', CALLER, 2, [FRESH])],
+    });
+  };
+
   const shards = [];
   for (let index = 1; index <= count; index += 1) {
     const root = await machine(`shard-${index}`);
@@ -147,6 +153,7 @@ replays('places each selected file in the start it belongs to, or stops: $scenar
     vi.stubEnv('VARIANCE_AUTHORITY_READING', scenario === 'unhanded' ? undefined : reading);
     if (index > 1 && (scenario === 'git-unread' || scenario === 'unhanded')) vi.stubEnv('GIT_OBJECT_DIRECTORY', join(home, 'no-objects'));
     const near = await start(root, index, 'near');
+    if (index > 1 && scenario.startsWith('record-landed')) await land(root);
     const far = await start(root, index, 'far');
     vi.unstubAllEnvs();
     const took = (files: typeof near) => distinct(files === 'stops' ? [] : files);

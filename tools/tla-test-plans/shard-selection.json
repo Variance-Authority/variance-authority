@@ -17,7 +17,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/shard-selection.cases.json",
-        "count": 10
+        "count": 12
       }
     },
     {
@@ -42,6 +42,13 @@
       "violates": "Grounded"
     },
     {
+      "name": "read-own",
+      "config": [
+        "CONSTANT Policy = \"read-own\""
+      ],
+      "violates": "Grounded"
+    },
+    {
       "name": "count-alone",
       "config": [
         "CONSTANT Policy = \"count-alone\""
@@ -61,6 +68,13 @@
         "CONSTANT Policy = \"whole-in-both\""
       ],
       "violates": "Grounded"
+    },
+    {
+      "name": "place-starts-apart",
+      "config": [
+        "CONSTANT Policy = \"place-starts-apart\""
+      ],
+      "violates": "Accounted"
     },
     {
       "name": "drop-unrecorded",

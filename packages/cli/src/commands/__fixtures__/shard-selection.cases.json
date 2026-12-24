@@ -1,28 +1,6 @@
 [
   {
     "question": {
-      "count": 1,
-      "scenario": "healthy"
-    },
-    "answers": {
-      "shards": [
-        {
-          "far": [
-            "ghost",
-            "far"
-          ],
-          "near": [
-            "mid",
-            "fresh",
-            "near"
-          ],
-          "stops": []
-        }
-      ]
-    }
-  },
-  {
-    "question": {
       "count": 2,
       "scenario": "base-moved"
     },
@@ -188,6 +166,61 @@
   {
     "question": {
       "count": 2,
+      "scenario": "record-landed"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [
+            "mid"
+          ],
+          "stops": []
+        },
+        {
+          "far": [
+            "ghost",
+            "far"
+          ],
+          "near": [
+            "fresh",
+            "near"
+          ],
+          "stops": []
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 2,
+      "scenario": "record-landed-alone"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [
+            "mid"
+          ],
+          "stops": []
+        },
+        {
+          "far": [],
+          "near": [
+            "fresh",
+            "near"
+          ],
+          "stops": [
+            "far"
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 2,
       "scenario": "record-missing"
     },
     "answers": {
@@ -206,6 +239,34 @@
             "far",
             "near"
           ]
+        }
+      ]
+    }
+  },
+  {
+    "question": {
+      "count": 2,
+      "scenario": "record-read-alone"
+    },
+    "answers": {
+      "shards": [
+        {
+          "far": [],
+          "near": [
+            "mid"
+          ],
+          "stops": []
+        },
+        {
+          "far": [
+            "ghost",
+            "far"
+          ],
+          "near": [
+            "fresh",
+            "near"
+          ],
+          "stops": []
         }
       ]
     }
