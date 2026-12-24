@@ -162,7 +162,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   } = await import('@variance-authority/sense/change');
   const { keptTexts } = await import('@variance-authority/sense/covering');
   const { ignoredBy, unmeasuredOf } = await import('@variance-authority/sense/narrowing');
-  const { knowsTexts, standChange } = await import('@variance-authority/sense/stands');
+  const { standChange } = await import('@variance-authority/sense/stands');
   // A snapshot handed in by path — the JVM agent's `coverage.va` — is read the
   // way this checkout's own is. Anything else `--execution` names is a journey
   // file.
@@ -428,11 +428,11 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     // A file the install moved is charged whole, whatever text of it was read.
     const texts = group.ranOver && new Map([...group.ranOver].filter(([file]) => !files.includes(file)));
     const answer = question.read === 'stand'
-      ? await recordAgainst(here, standDiff(group, files), knowsTexts(group.stand) ? { ...options, undone: false, ranOver: texts } : { ...options, ranOver: texts })
+      // The rows find an edit the stand does not name, one put back while the suite ran, in a file the tree holds as the journal's commit does.
+      ? await recordAgainst(here, standDiff(group, files), { ...options, ranOver: texts, placed: new Set([...groups[0]!.changed, ...Object.keys(group.stand!.texts ?? {})]) })
       : await recordAgainst(
           here,
           withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]),
-          // The rows find an edit the runs record does not name: one put back while the suite ran, or one an older record leaves out.
           handed ? { ...options, undone: false } : { ...options, ranOver: texts },
         );
     return hit === undefined || answer === undefined ? answer : everyTest([], hit, answer);

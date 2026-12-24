@@ -327,7 +327,9 @@ trace a record or a file graph can read:
   select` names those test files in a note until they run again, so you can run
   them yourself. Five edits get no note:
   - A file you edited before the run and put back while it ran. Its tests are
-    selected only when it is a source file whose edited text an earlier run kept.
+    selected only when it is a source file whose edited text an earlier run kept,
+    and not when they ran at a later commit than the record's and the file
+    changed between the two.
   - A new file you removed after the run, when the run did not measure it: a
     JSON file or a test helper a test imported, or a file it read by path. The
     record cannot tell it from a report the run wrote.

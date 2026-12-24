@@ -280,6 +280,11 @@ export interface ExecutionNarrowingOptions {
    */
   readonly keptDigests?: () => readonly string[];
   /**
+   * The files `keptDigests` finds no undone edit in though the change does not
+   * name them: what the asked tests ran over there is known, and is the tree's.
+   */
+  readonly placed?: ReadonlySet<string>;
+  /**
    * The files the asked tests ran over another text of than the change starts
    * from, by that text's digest, or `null` where the digest cannot place it.
    * One with no row is charged whole: hunks from the commit do not say what

@@ -298,6 +298,18 @@ describe('an edit undone while the record still stands at the commit it ran at',
     expect((await repo.select()).out).toBe('test/near.test.ts\n');
   });
 
+  it('runs that test when another file edited beside it was put back after the run', async () => {
+    const near = { 'test/near.test.ts': "import '../src/shared.js';\nimport '../src/near.json';\n", 'src/near.json': '{ "a": 1 }\n' };
+    const { repo, P } = await ranOver('src/shared.ts', shared('n + 2', 'n * 2'), near);
+    writeFileSync(join(repo.root, 'src/near.json'), '{ "a": 2 }\n');
+    const during = run(repo.root, P, ['far'], {}, true);
+    repo.git('checkout', '--', 'src/shared.ts');
+    await landRun(repo.file, during, repo.root);
+    repo.git('checkout', '--', 'src/near.json');
+
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
+  });
+
   it('runs a test whose JSON was edited again while it ran, once that edit is committed', async () => {
     // `far` read rate 2. Rate 3 was on disk when its run landed, and is what the commit holds.
     const { repo, P } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
