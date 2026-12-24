@@ -24,7 +24,7 @@ export function createDraft(server) {
 }
 ```
 
-When you type, the draft isn't saved any more. From time to time the page calls `save`, which sends the text to the server, waits for the answer, and then says that it is saved. The corner shows whatever `saved` says.
+When you type, the draft isn't saved any more. As long as it isn't, the page calls `save` every now and then, which sends the text to the server, waits for the answer, and then says that it is saved. The corner shows whatever `saved` says.
 
 You may already see the problem, and if you don't, nothing is wrong with you, because the code reads well. That is about as much as code can say for itself: it tells you what will happen, and not whether anybody wanted that.
 
