@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { expect } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { recordOfRun } from './select-evidence.fixture.js';
 
@@ -16,7 +17,7 @@ export function renameTexts(file: string): void {
 function rewriteTexts(file: string, as: (texts: Record<string, unknown>) => object): void {
   const runs = join(dirname(file), 'coverage.runs.json');
   const held = readFileSync(runs, 'utf8');
-  if (!held.includes('"dirtyTexts"')) throw new Error(`${runs} names no text a run ran over`);
+  expect(held).toContain('"dirtyTexts"');
   writeFileSync(runs, JSON.stringify(JSON.parse(held, (_, value: unknown) => {
     if (typeof value !== 'object' || value === null || !('dirtyTexts' in value)) return value;
     const { dirtyTexts, ...rest } = value;
