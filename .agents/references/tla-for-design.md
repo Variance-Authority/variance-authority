@@ -4,8 +4,10 @@ A model checks a decision against a promise. It earns its place during
 [refine](refine.md) when the right answer depends on the order of steps, or on
 evidence that one step leaves and another reads: a second restore can erase what
 the first preserved, and a fold can accept two valid records that never belonged
-to one run. The [`tla-design` skill](../skills/tla-design/SKILL.md) is the
-method. This page holds what a replay has to show, the commands and one plan
+to one run. The [`tla-design` skill](../skills/tla-design/SKILL.md) frames
+the decision, on top of
+[the method we ship](../../packages/cli/skills/variance-testing/references/tla.md).
+This page holds what a replay has to show, the commands and one plan
 read step by step.
 
 A recorded test is a good place to start a frame: `yarn variance story --file ...
@@ -34,8 +36,7 @@ the model stays an assertion in the body.
 Keep a replay as cheap as the boundary allows: call the function that decides,
 in process, and start a command or a runner only when that is the boundary in
 dispute. When a production fix is needed, reproduce the failure in the replay
-before editing production code. When adding a pin for existing behavior, briefly
-break the decision in the code and check that the replay catches it.
+before editing production code.
 
 A replay is no caller. Before moving code out of a function so that a replay
 can drive it, ask which decision the model is of: that one is a pure function,

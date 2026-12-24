@@ -471,7 +471,10 @@ variance covering --file src/checkout/total.ts --function applyDiscount --format
 ```
 
 Each test file is named once, with its cases under it. Over a whole file, a
-range walked by the same cases as the one before is folded into one line.
+range walked by the same cases as the one before is folded into one line. In a
+file edited since the run, the ranges stand where `--function` puts each
+function: at its own lines, without those of one written against it. The lines
+of a function the edit renamed are in no range. They are listed as not known, with `--line` too.
 
 `--line 40-60` asks a run of lines, and `--function Cart` a class: every case
 that entered one of its recorded methods. A line whose edit charges the
@@ -798,7 +801,10 @@ line or a function checks your text against the record first, and names the
 
 - `recorded`: your text is the one the record's lines are numbered in.
 - `mapped`: the text changed, and every range was carried to where its lines
-  stand now. A range an edit touched is marked `moved`.
+  stand now. A range an edit touched is marked `moved`. With `--function`, the parts
+  no case ran are named at the function's own lines, never at those of one
+  written against it. Where your text does not say which lines are a part's
+  own, they are listed as not known.
 - `stale`: the text changed, and the text the lines are numbered in could not
   be found. No ranges are printed, because ranges at the wrong numbers would be
   read as real. The answer names the cases that ran code in the file, and says
@@ -1171,8 +1177,8 @@ the pull request body. A review bot reads the body when the pull request opens,
 before any check has finished. A changed function gets a line when there is
 something to look at: 🔴 when part of it ran under no case, or has none in a
 record from before the change, ❔ when a case ran part of it in a text an edit
-wrote over, so no case is known to have run it, 🔵 when the change wrote it and
-no case has run it yet; otherwise the review comment's mark for its furthest
+wrote over, so no case is known to have run it, 🔵 when the change rewrote it
+whole and no case has run it yet; otherwise the review comment's mark for its furthest
 reached part: 🟡 far, 🟠 a distance not measured, ⚪ only while its module loaded.
 A reached line names how many cases and the first test file to open. A function
 every case reached from a test file that imports it is only counted. Absences
@@ -1182,7 +1188,10 @@ Every declared suite is read, and when more than one is, each line names its
 suite; a suite whose record cannot be read is named with the reason, and one
 named with `--suite` fails instead. When a suite ran on the change, the runs
 on the change alone answer for every changed file it read: a record from before the
-change places the edit by its old lines, and its cases reached the old code.
+change stands at the lines its functions have now, but its cases reached the old code.
+Where the change wrote what may be code of a recorded function whose own lines
+cannot be told now, the block names the function and says why. No function of a file
+whose recorded text is gone is named, and the block says so.
 Elsewhere a record from before the change answers, and a summary with no gap in it
 counts what only it reached; when the block reads both, a line it answers says *in the
 record*. The block sits between `<!-- variance-authority: handover -->` and

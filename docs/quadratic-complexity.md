@@ -190,8 +190,10 @@ first: a call handed 10 subjects made 39 visits, and a call handed 12 made 111.
 
 The three-times jump for two more subjects was enough to go and read it. On a
 generated suite of 8,000 subjects it took 3,266 ms before the fix and 59 ms after.
-[The full investigation](blog/slower-than-it-grows.md#our-own-square-which-subjects-hold-each-other)
-has the timings between and how the fix works.
+The gain is smaller when the subjects are made almost only of shared parts: such a
+suite went from 7.2 s to 1.7 s. Both were timed on an Apple M4 Max with Node 26.
+[A small shop](blog/slower-than-it-grows.md#a-square-in-a-shop-related-products)
+shows the idea behind it on a simpler rule, step by step.
 
 ## Three ways to remove the second loop
 

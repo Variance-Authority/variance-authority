@@ -104,10 +104,11 @@ export function shardsInstall(shards: readonly ShardRuns[]): KeptInstall | undef
  * A file they do not, because one names another text or none, is named `null`,
  * a text not known: the fold is one record, and which of its tests ran over
  * which text is not in it. `undefined` when one shard's record does not speak
- * for its snapshot, as {@link shardsInstall} says, or does not name its texts.
+ * for its snapshot, as {@link shardsInstall} says, or does not name its texts, or
+ * names those of measured files alone.
  */
 export function shardsTexts(shards: readonly ShardRuns[]): KeptTexts | undefined {
-  const texts = spokenFor(shards)?.map((landing) => landing.texts);
+  const texts = spokenFor(shards)?.map((landing) => (landing.measuredOnly === true ? undefined : landing.texts));
   if (texts === undefined || !texts.every((one) => one !== undefined)) return undefined;
   const files = [...new Set(texts.flatMap((one) => Object.keys(one)))].sort(codeUnitOrder);
   return Object.fromEntries(files.map((file) => {

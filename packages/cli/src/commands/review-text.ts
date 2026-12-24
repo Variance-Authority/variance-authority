@@ -19,7 +19,7 @@ import { functionsIn, motionText } from './covering-motion-text.js';
 import { changeGraph } from './review-graph.js';
 import { changedPackagesMarkdown } from './review-changed-packages.js';
 import { installLines } from './review-install.js';
-import { caseTree, countAfter, countOf, functionsMarkdown, leftOutOfCount, namedList, outermost, overwritten, ranThisChange, regionKind, uncoveredFunctions, uncoveredMarkdown, unrecordedFiles } from './review-scope.js';
+import { caseTree, countAfter, countOf, functionsMarkdown, leftOutOfCount, namedList, outermost, overwritten, ranThisChange, regionKind, uncoveredFunctions, uncoveredMarkdown, unplacedNote, unrecordedFiles } from './review-scope.js';
 import { REACHES, type Reach, type Review, type ReviewFile, type ReviewRegion } from './review.js';
 import { LEGEND, MARK, notKnown, REACH_TEXT } from './review-words.js';
 import { describeDistance } from './share.js';
@@ -60,7 +60,7 @@ export function* reviewPieces(review: Review, format: ReviewFormat): Generator<s
 
 /** What the record leaves open beside the answer, said before it. */
 function notes(review: Review): readonly string[] {
-  return [review.probes, review.notUpdated, review.runsUnread].filter((note) => note !== undefined);
+  return [review.probes, review.notUpdated, unplacedNote(review), review.runsUnread].filter((note) => note !== undefined);
 }
 
 function text(review: Review): string {
@@ -174,7 +174,8 @@ function markdown(review: Review): string {
  */
 function calloutMarkdown(review: Review): readonly string[] {
   const regions = review.files.flatMap(outermost);
-  if (regions.length === 0) {
+  const unplaced = unplacedNote(review) !== undefined;
+  if (regions.length === 0 && !unplaced) {
     const inert = review.files.filter((file) => file.verdict === 'none').length;
     return [`${review.files.length} changed file${review.files.length === 1 ? '' : 's'}, and no changed region the record covers${
       inert > 0 ? `; ${inert} of them change nothing that runs` : ''
@@ -191,6 +192,7 @@ function calloutMarkdown(review: Review): readonly string[] {
     ];
   }
   if (lost.length > 0) return ['> [!NOTE]', ...lost];
+  if (unplaced) return ['> [!NOTE]', '> Some of the changed code could not be placed, so whether a case ran it is not known.'];
   const every = total === 0 ? `${regions.length} changed region${regions.length === 1 ? '' : 's'}` : `${total} changed function${total === 1 ? '' : 's'}`;
   const left = leftOutOfCount(review);
   return ['> [!TIP]', `> Every one of the ${every}${left.length === 0 ? '' : ' a run loaded'} ${ran ? 'ran under a case' : 'has a case in the record'}.`, ...left.map((said) => `> ${said}`)];

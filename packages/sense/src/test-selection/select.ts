@@ -5,7 +5,7 @@ import type { TestCoverageView } from './format-view.js';
 import { testPathOf } from './lookup.js';
 import { changeOfDiff, ignoredChange, type Change } from './change.js';
 import { declarable, ranOverAll, withRanOver } from './ran-over.js';
-import { recordedOverKept } from './kept-texts.js';
+import { cutFromText, recordedOverKept } from './kept-texts.js';
 import { rowlessNames } from './reading.js';
 import { ignoreMatcher } from './route.js';
 import { byRelations } from './precision-steps.js';
@@ -133,14 +133,14 @@ function readDiff(
   // tests that ran the edit have not run. The diff from the commit cannot say
   // so, and the record can: its rows name the text they ran over. Asked only
   // where that text can be read, so the change is read rather than assumed.
-  // FIXME: an undone edit whose text was not kept, or whose file has no
-  // instrumented row (a test file, a setup file), is found by nothing here and
-  // selects nothing; the ledger's dirty-run tree names every undone file. An
-  // undone file governs no precondition: a test that declared it is not re-run.
+  // `variance select` reads the text each test ran over from the runs record
+  // (`standsAt`), which names every file git calls edited when the run lands.
+  // This finds what that leaves out, in a file with a row whose text was kept:
+  // an edit put back while the suite ran, and one an older record does not name.
   const undone = new Set(
     options.keptDigests === undefined || options.keptText === undefined || options.sourceAt === undefined
       ? []
-      : recordedOverKept(coverage, options.keptDigests(), (file) => named.has(file) || knownAs(file).some((name) => run.rowed.has(name)))
+      : recordedOverKept(coverage, options.keptDigests(), (file) => named.has(file) || options.placed?.has(file) === true || knownAs(file).some((name) => run.rowed.has(name)))
           .filter((file) => ignores?.(file) !== true),
   );
   for (const file of undone) {
@@ -155,8 +155,11 @@ function readDiff(
   // relations for to nothing but the preconditions read below.
   for (const [file, lines] of [...changed, ...[...undone].map((file) => [file, []] as const)]) {
     const { rows, route } = routes.get(file)!;
-    if (route === 'coverage') chargeMeasured(run, file, rows, lines, undone.has(file));
-    else if (route === 'relations') readUnmeasured(run, file, lines);
+    const over = options.ranOver?.get(file);
+    if (route === 'coverage') {
+      const back = over != null && cutFromText(coverage, rows, over);
+      chargeMeasured(run, file, rows, back ? [] : lines, back || undone.has(file));
+    } else if (route === 'relations') readUnmeasured(run, file, over === undefined ? lines : []);
   }
 
   // A row answers for its file, and the graph is walked only for a file no

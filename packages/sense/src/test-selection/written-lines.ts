@@ -11,6 +11,7 @@
 import type { WrittenLines } from './coverage.js';
 import { LAYOUT } from './record-layout.js';
 
+/** Both ends of a region with no known lines: no line is in it, and what its cases entered is still read. */
 export const NO_LINE = LAYOUT.coverage.noLine;
 
 /** The pair a column holds at one region, as the lines it stands for. */

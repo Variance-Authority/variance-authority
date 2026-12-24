@@ -67,17 +67,20 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
   }
   // An install, texts or a machine that are not one are left out, where they
   // stand and on a landing: an install not known compares from the record's
-  // commit, which runs more and skips nothing, and texts not known say so.
+  // commit, which skips nothing more, and texts not known say so.
   const storySnapshot = typeof parsed.storySnapshot === 'string' ? parsed.storySnapshot : undefined;
   const known = (of: Fields): Fields => {
-    const { installed, texts, machine, storyRun, ...rest } = of;
+    const { installed, texts: earlier, dirtyTexts, machine, storyRun, ...rest } = of;
     const install = keptTextsOf(installed);
-    const ranOver = keptTextsOf(texts);
+    const ranOver = keptTextsOf(dirtyTexts);
+    const measured = ranOver === undefined ? keptTextsOf(earlier) : undefined;
     const ranOn = machineOf(machine);
     return {
       ...rest,
       ...(install === undefined ? {} : { installed: install }),
       ...(ranOver === undefined ? {} : { texts: ranOver }),
+      // A version before `dirtyTexts` named the measured files alone, so what else was edited is not known.
+      ...(measured === undefined ? {} : { texts: measured, measuredOnly: true }),
       ...(ranOn === undefined ? {} : { machine: ranOn }),
       ...(storySnapshot !== undefined && typeof storyRun === 'string' && storyRun !== '' ? { storyRun } : {}),
     };
@@ -106,10 +109,22 @@ function listsLanded(files: readonly unknown[], landings: readonly Landing[]): b
  * landings reads as the files that ran at the record's commit and fails
  * without. A file its landings ran only in part is not among them, so such a
  * build places it where `standing` does. `commitRunsIn` reads the list only to
- * know whether the landings are still the ones written with it.
+ * know whether the landings are still the ones written with it. The texts a
+ * landing or a stand ran over are written as `dirtyTexts`, and an earlier
+ * version's stay under its own name, so a carry never makes them say more.
  */
 export function commitRunsText(record: CommitRuns): string {
-  return `${JSON.stringify({ ...record, files: whatLanded(record.landings).files }, null, 2)}\n`;
+  const written = <At extends Pick<StandingEntry, 'texts' | 'measuredOnly'>>({ texts, measuredOnly, ...at }: At) => ({
+    ...at,
+    ...(texts === undefined ? {} : measuredOnly === true ? { texts } : { dirtyTexts: texts }),
+  });
+  const { landings, standing, ...rest } = record;
+  return `${JSON.stringify({
+    ...rest,
+    ...(standing === undefined ? {} : { standing: standing.map(written) }),
+    landings: landings.map(written),
+    files: whatLanded(landings).files,
+  }, null, 2)}\n`;
 }
 
 /** The runs record after its snapshot and the cases it placed can no longer be paired. */

@@ -152,15 +152,17 @@ export interface StandingEntry {
   /** The install they ran on, as the landing they ran in said it (`kept-install.ts`); absent when not known. */
   readonly installed?: KeptInstall;
   /**
-   * The texts they ran over where they differ from `commit`'s: each edited
-   * module they instrumented, by the digest of its text (`kept-texts.ts`).
+   * The texts they ran over where they differ from `commit`'s: every file git
+   * said was edited, by the digest of its text (`ranOverTexts`).
    * Empty when they ran over the commit's own. Absent when that is not known:
    * a record written before texts were named, a run outside a checkout, or a
    * landing of a shard that did not name its own. A file named `null` is one
-   * whose text is not known (`shardsTexts`). A module it does not
+   * whose text is not known. A file it does not
    * name ran over the commit's text only while the stand says it knows.
    */
   readonly texts?: KeptTexts;
+  /** `texts` is an earlier version's, which named measured files alone. Goes once no such record is read. */
+  readonly measuredOnly?: true;
   /**
    * When the runs they last ran in landed, as their landing said it while it
    * was the record's own, and how many there were. Carried from record to record with the tests, never worked out

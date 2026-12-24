@@ -188,12 +188,15 @@ export async function recordAgainst(
     readonly precision?: Precision | undefined;
     readonly distances?: boolean;
     /**
-     * `false` for a diff that is the whole change as given, a patch handed in
-     * or one read from the texts the asked tests ran over (`sinceTexts`):
-     * a module recorded over a kept text it does not name is left unread,
-     * rather than read as an edit undone since.
+     * `false` for a diff that is the whole change as given, as a patch handed
+     * in is: a module recorded over a kept text it does not name is left
+     * unread, rather than read as an edit undone since.
      */
     readonly undone?: false;
+    /** The files a stand already places (`ExecutionNarrowingOptions.placed`). */
+    readonly placed?: ReadonlySet<string> | undefined;
+    /** The files the asked tests ran over another text of, by digest (`ExecutionNarrowingOptions.ranOver`). */
+    readonly ranOver?: ReadonlyMap<string, string | null> | undefined;
   },
 ): Promise<{ readonly narrowing: ExecutionNarrowing; readonly distances?: readonly TestDistance[] } | undefined> {
   const { relations, at, checkout = root, unmeasured, ignore, precision } = options;
@@ -208,6 +211,8 @@ export async function recordAgainst(
     sourceAt,
     keptText: keptTexts(checkout),
     ...(options.undone === false ? {} : { keptDigests: keptDigests(checkout) }),
+    ...(options.placed === undefined ? {} : { placed: options.placed }),
+    ...(options.ranOver === undefined ? {} : { ranOver: options.ranOver }),
     root,
     ...(relations === undefined ? {} : { relations }),
     ...(unmeasured === undefined ? {} : { unmeasured }),

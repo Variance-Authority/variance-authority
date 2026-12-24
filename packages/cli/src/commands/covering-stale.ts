@@ -78,13 +78,16 @@ export function staleFile(answer: Covering): boolean {
   return answer.frame === 'stale' && (answer.target === undefined || !('function' in answer.target));
 }
 
+/** What a file is when the text its recorded lines are numbered in is not to be had, for every command that says so. */
+export const TEXT_GONE = "not the text the record's lines are numbered in, and that text could not be found, so no recorded line is a place in it";
+
 /**
  * What a stale answer says before its cases: that no recorded line is a place
  * in the held text, and which reading that takes away. A header with cases
  * to name is closed by them, after a colon.
  */
 export function staleLines(answer: Covering): { readonly gone: string; readonly header?: string } {
-  const gone = `${answer.file} is not the text the record's lines are numbered in, and that text could not be found, so no recorded line is a place in it.`;
+  const gone = `${answer.file} is ${TEXT_GONE}.`;
   const tests = answer.tests ?? [];
   // Under `--where`, *kept none* is said already; *no named test ran code here* would read as nothing having run it.
   if (tests.length === 0 && (answer.where?.of ?? 0) > 0) return { gone };

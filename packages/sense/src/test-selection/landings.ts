@@ -22,7 +22,7 @@ import type { KeptTexts } from './kept-texts.js';
 import { classKey, type Machine } from './machine.js';
 
 /** One run at the record's commit, while a test file it finished has not been finished again there. */
-export interface Landing extends Pick<StandingEntry, 'installed' | 'texts' | 'partly' | 'cases' | 'machine' | 'storyRun'> {
+export interface Landing extends Pick<StandingEntry, 'installed' | 'texts' | 'measuredOnly' | 'partly' | 'cases' | 'machine' | 'storyRun'> {
   /** The test files it finished, in code-unit order. */
   readonly files: readonly string[];
   /**

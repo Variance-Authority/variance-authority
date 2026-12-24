@@ -5,7 +5,7 @@ import { declaredSuites } from '@variance-authority/sense/suites';
 import { heardSplit } from '@variance-authority/sense/case-said';
 import type { ParsedReview } from '../review-args.js';
 import { review, type Reach, type Review, type ReviewRegion } from './review.js';
-import { functionOf, overwritten, TOP_LEVEL, unproven, unrecordedSources } from './review-scope.js';
+import { FILES, functionOf, namedList, overwritten, TOP_LEVEL, unplacedNote, unproven, unrecordedSources, withUnplacedPart } from './review-scope.js';
 import { eachSuite, nearestOfEach, NEAREST, type MissedSuite } from './review-suites.js';
 import { FRESH_MARK, MARK, notKnown, REACH_WORD } from './review-words.js';
 
@@ -83,8 +83,12 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
   const named = pointers.filter(({ worst }) => !(isReached(worst) && worst.region.reach === 'near'));
   const shown = named.slice(0, HANDOVER_LINES);
   const rest = pointers.filter((pointer) => !shown.includes(pointer));
-  const unread = unrecordedByAll(read.map(({ review: answer }) => answer));
-  const lines = [HANDOVER_START, `<details><summary>🧭 Coverage of the changed area: ${read.length === 0 ? 'no record read' : summary(pointers, unread.length)}</summary>`, ''];
+  const unread = byAll(read.map(({ review: answer }) => unrecordedSources(answer)));
+  // A suite that ran a file as the tree has it answers for it, whatever another suite's older record cannot place.
+  const ran = new Set(read.flatMap(({ review: answer }) => answer.files.flatMap((file) => file.ran === true ? [file.file] : [])));
+  const lostIn = (answer: Review) => (answer.unplaced ?? []).filter(({ file }) => !ran.has(file));
+  const unplaced = new Set(read.flatMap(({ review: answer }) => lostIn(answer).map(({ file }) => file)));
+  const lines = [HANDOVER_START, `<details><summary>🧭 Coverage of the changed area: ${read.length === 0 ? 'no record read' : summary(pointers, unread.length, unplaced.size)}</summary>`, ''];
   if (read.length > 0) lines.push(origin(read), '');
   const tagged = read.length > 1;
   // Read from both: what a record from before the change reached is said apart, as the old code's.
@@ -94,7 +98,7 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
   if (unread.length > 0) lines.push(...(pointers.length === 0 ? [] : ['']), unreadLine(unread));
   for (const section of sections) {
     if ('review' in section) {
-      for (const note of [section.review.probes, section.review.notUpdated, section.review.runsUnread]) {
+      for (const note of [section.review.probes, section.review.notUpdated, unplacedNote({ unplaced: lostIn(section.review) }), section.review.runsUnread]) {
         if (note !== undefined) lines.push('', `${section.suite === undefined ? 'The record' : `\`${section.suite}\``}: ${note}`);
       }
     }
@@ -111,25 +115,22 @@ export function formatHandover(sections: readonly HandoverSection[]): string {
 }
 
 /**
- * The changed source files no suite read holds a row for, in any language:
- * the record names no function in them, so the summary may not say the change
- * touched none.
+ * The changed files every suite read lists: those no suite holds a row for. No
+ * function in them is named, so the summary may not say the change touched none.
  */
-function unrecordedByAll(reviews: readonly Review[]): readonly string[] {
-  const [first, ...others] = reviews.map((answer) => new Set(unrecordedSources(answer)));
+function byAll(lists: readonly (readonly string[])[]): readonly string[] {
+  const [first, ...others] = lists.map((files) => new Set(files));
   return first === undefined ? [] : [...first].filter((file) => others.every((other) => other.has(file)));
 }
 
-/** Those files on one line, as many as {@link HANDOVER_LINES} by name. */
+/** Those files on one line. */
 function unreadLine(files: readonly string[]): string {
-  const named = files.slice(0, HANDOVER_LINES).map((file) => `\`${file}\``);
-  const more = files.length - named.length;
-  const listed = more === 0 ? named.join(', ') : `${named.join(', ')} and ${more} more`;
-  return `Not in the record, so no function in ${files.length === 1 ? 'it' : 'them'} is named: ${listed}.`;
+  return `Not in the record, so no function in ${files.length === 1 ? 'it' : 'them'} is named: ${namedList(files, FILES)}.`;
 }
 
-function summary(pointers: readonly Pointer[], unread: number): string {
+function summary(pointers: readonly Pointer[], unread: number, unplaced: number): string {
   if (pointers.length === 0) {
+    if (unplaced > 0) return `no changed function named, ${unplaced} changed file${unplaced === 1 ? '' : 's'} with recorded lines that could not be placed${unread === 0 ? '' : `, ${unread} not in the record`}`;
     return unread === 0 ? 'no changed function' : `no changed function in the record, ${unread} changed file${unread === 1 ? '' : 's'} not in it`;
   }
   const tops = pointers.filter(({ name }) => name === TOP_LEVEL).length;
@@ -153,7 +154,7 @@ const BEFORE = 'in the record before the change';
 
 /**
  * What a part no case reached lacks, in the words of the record it was read
- * from, as the review comment words it. An `overwritten` or `left-out` part is
+ * from, as the review comment words it. An `overwritten` part is
  * not said to be one no case ran: which case ran it is not known.
  */
 function gapOf(part: Part): string {
@@ -162,9 +163,9 @@ function gapOf(part: Part): string {
   return part.ran ? 'with code no case ran' : 'with code the record holds no case for';
 }
 
-/** Each changed region once, by {@link nearestOfEach}, without a module's own top level, which runs on any import: a near or loading one says nothing about the change. */
+/** Each changed region once, by {@link nearestOfEach}, without a module's own top level, which runs on any import: a near or loading one says nothing about the change, but the part of it no case is known to have run does. */
 function withoutTopLevel(parts: readonly Part[]): Part[] {
-  return nearestOfEach(parts, rank).filter(({ region }) => !(region.kind === 'module' && (region.reach === 'near' || region.reach === 'loaded')));
+  return nearestOfEach(parts, rank).flatMap((part) => withUnplacedPart(part.region).map((region) => ({ ...part, region }))).filter(({ region }) => !(region.kind === 'module' && (region.reach === 'near' || region.reach === 'loaded')));
 }
 
 /** A function's branches and closures on one line: the icon is its worst part, the test file its nearest reached one. */
@@ -222,7 +223,7 @@ function pointerLine({ file, name, worst, reached }: Pointer, tagged: boolean, m
   const known = notKnown(worst.ran);
   const gap = worst.fresh
     ? (reached === undefined ? 'new, not run yet' : 'a new part not run yet')
-    : overwritten(worst.region) ? (reached === undefined ? `${known} it` : `a part ${known}`)
+    : overwritten(worst.region) ? (reached === undefined && worst.region.partUnplaced !== true ? `${known} it` : `a part ${known}`)
       : worst.ran ? (reached === undefined ? 'no case' : 'a part no case ran') : reached === undefined ? 'no case in the record' : 'a part the record holds no case for';
   return `- ${worst.fresh ? FRESH_MARK : MARK[worst.region.reach]} ${where} — ${gap}${tag}${reach === '' ? '' : `; the rest ${reach}`}`;
 }

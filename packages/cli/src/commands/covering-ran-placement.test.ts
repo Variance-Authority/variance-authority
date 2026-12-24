@@ -35,7 +35,7 @@ const read = () => new Set(asked.filter((pair) => { const [, from, to] = pair.sp
 describe('a covering answer reads the edit between two texts once per pair', () => {
   it('reads the edit under the asked function once for test files whose runs landed apart over the same text', async () => {
     const now = Date.now();
-    const landing = (file: string, at: string) => ({ files: [file], first: at, latest: at, runs: 1, texts: {} });
+    const landing = (file: string, at: string) => ({ files: [file], first: at, latest: at, runs: 1, dirtyTexts: {} });
     const { at } = await checkout({
       fee: true,
       runs: (_, recorded) => ({
