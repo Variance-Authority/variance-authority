@@ -258,7 +258,7 @@ export function areaOf(readings: readonly GrowReading[], ask: GrowAsk, framing: 
   // read with its own name, which its branches and loops carry and a nested function does not, so nothing folds
   // across a function. A module is the file's top level, never around a function.
   const into = new Map<Row, Row[]>();
-  // A file disabled whole still has its module's region, which selection reads; one disabled since the run has its functions' too.
+  // A file disabled whole still has its module's region, which selection reads.
   const disabled = ({ file, region }: Row): boolean => (ask.leftOut ?? []).some((left) =>
     left.file === file && left.lines.some(([first, last]) => first <= region.startLine && region.endLine <= last));
   const kept = [...groupBy(all.filter((row) => row.unplaced !== true && !disabled(row)), (row) => row.file).values()].flatMap((inFile) => [

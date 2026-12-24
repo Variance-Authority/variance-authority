@@ -123,7 +123,7 @@ export async function coveringAt(
     target = { file, function: named };
     asked = { function: named };
     onRecord = functionLines(module, named, placement, placed);
-    if (placement?.frame === 'mapped' && placed !== undefined) {
+    if (placed !== undefined) {
       const asks = functionsUnder(module.blocks, named);
       unsure = placed.unsure((block) => asks.some((one) => one.startLine <= block.startLine && block.endLine <= one.endLine));
     }
@@ -162,8 +162,8 @@ export async function coveringAt(
   const unrun = 'function' in asked && placement?.frame !== 'stale' && (entered() || unknown !== undefined)
     ? unrunParts(every, module, asked.function, graph, placed)
     : [];
-  // Only a mapped frame tells an edit apart from none: a recorded one holds no edit, and under a stale one no line is placed.
-  const moved = 'function' in asked && placement?.frame === 'mapped' &&
+  // Under a stale frame no region is placed, so whether an edit touched one is not known.
+  const moved = 'function' in asked && placement?.edit !== undefined &&
     functionsUnder(module.blocks, asked.function).some((block) => placed?.regions.get(block)?.moved !== false);
   const answer: Covering = {
     file,
@@ -274,7 +274,7 @@ function recordedLines(held: HeldLines, module: ExecutionModule, placement: Plac
   const outside: number[] = [];
   const unplaced: number[] = [];
   const unsure: number[] = [];
-  const lost = new Set(placement?.frame === 'mapped' ? placed?.unsure() : []);
+  const lost = new Set(placed?.unsure());
   for (let at = held.startLine; at <= held.endLine; at += 1) {
     if (placement !== undefined && placement.recordedLine(at) === undefined) {
       unplaced.push(at);

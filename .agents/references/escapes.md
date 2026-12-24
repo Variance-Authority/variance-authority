@@ -116,5 +116,5 @@ which then says which question would have seen the test.
    TypeScript and Rust each placed its regions without the rule, beside the
    rule's own answer for an edit with no hunks. Tests then stood in an edited
    file without its edit, and passed on a path the product never takes. The
-   `alignment` reviewer asks it of every early return beside a shared rule.
-   #3075.
+   `alignment` reviewer asks it of every early return beside a shared rule,
+   except where the rule has no input. #3075.

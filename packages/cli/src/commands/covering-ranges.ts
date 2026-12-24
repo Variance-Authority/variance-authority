@@ -33,6 +33,7 @@ export function placedRanges(
   placement: Placement | undefined,
 ): PlacedRanges {
   const module = index.modules.find((candidate) => candidate.file === file);
+  // `recorded` is already this answer for a file no edit touched: to place it is to fold the case index once more for the same ranges.
   if (module === undefined || placement?.frame !== 'mapped') {
     return { ranges: recorded.map(stated) };
   }
