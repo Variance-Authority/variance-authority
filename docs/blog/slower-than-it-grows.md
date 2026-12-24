@@ -104,7 +104,8 @@ for (const product of products) {
   for (const tag of product.tags)
     for (const other of productsWith.get(tag))
       if (other !== product) shared.set(other, (shared.get(other) ?? 0) + 1);
-  related.set(product, [...shared].filter(([, count]) => count >= 3));
+  const close = [...shared].filter(([, count]) => count >= 3);
+  related.set(product, close.map(([other]) => other));
 }
 ```
 
