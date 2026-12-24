@@ -29,7 +29,7 @@ import { dirname, parse, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExecutionRecording } from './execution-recording.js';
 import { stagingDirectory, watchStarted } from '@variance-authority/sense/journal';
-import { askedSelection, refuseUnhandedShard } from '@variance-authority/sense/selection-run';
+import { askedSelection, handedRecord, refuseUnhandedShard } from '@variance-authority/sense/selection-run';
 import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { shardArgument, type SuiteSelection } from '@variance-authority/sense/suites';
@@ -181,7 +181,9 @@ export function selectingFiles(
   const suite = recording.suite === undefined ? {} : { suite: recording.suite };
   // Noted against the record the reporter folds into, which names it as the record this run started from.
   // Playwright reads the selection in global setup before spec discovery, so it supplies no collection.
-  const asked = askedSelection(handed, () => recordFileFor(root, start, recording), { root, from: start, ...suite }, env, say);
+  const landing = () => recordFileFor(root, start, recording);
+  const request = { root, from: start, ...suite };
+  const asked = askedSelection(handed, landing, request, env, say);
   if (asked === undefined) return undefined;
   const mode = runMode(argv, env);
   if (mode === 'watch') {
@@ -194,7 +196,9 @@ export function selectingFiles(
   }
   selectFiles(root, async (sharded) => {
     if (sharded) refuseUnhandedShard(handed, env);
-    return asked();
+    // A shard handed a record reads it, beneath what an earlier pass ran.
+    const beneath = sharded && handedRecord(root, landing());
+    return ((beneath && askedSelection(handed, landing, { ...request, beneath }, env, say)) || asked)();
   });
   return new SkippedFiles();
 }

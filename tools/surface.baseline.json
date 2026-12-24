@@ -3327,6 +3327,7 @@
         "changeHops": "function",
         "handHops": "function",
         "handedReadingFile": "function",
+        "handedRecord": "function",
         "landingTimes": "function",
         "orderingTimes": "function",
         "refuseUnhandedShard": "function"

@@ -29,7 +29,7 @@ import {
   type ChecksScope,
 } from '@variance-authority/sense/journal';
 import type { InstrumentMode } from '@variance-authority/sense/instrument';
-import { changeHops, handedReadingFile, landingTimes, orderingTimes } from '@variance-authority/sense/selection-run';
+import { changeHops, handedReadingFile, handedRecord, landingTimes, orderingTimes } from '@variance-authority/sense/selection-run';
 import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { runOrder, selectedLines, type SuiteTimes } from '@variance-authority/sense/suites';
@@ -161,7 +161,9 @@ export default class implements Reporter {
     };
     const say = (line: string) => void process.stderr.write(`${line}\n`);
     let read: Promise<SuiteTimes> | undefined;
-    const placing = () => (read ??= landingTimes(this.#snapshot, asked)());
+    // Asked under a shard alone, which places from the record its selection read.
+    const beneath = handedRecord(this.#root, this.#snapshot);
+    const placing = () => (read ??= landingTimes(this.#snapshot, beneath ? { ...asked, beneath } : asked)());
     const running = await placeWholeFiles(params, this.#root, placing, say);
     // Playwright shuffles after this, whatever the order here, and puts the seed in `config` later still.
     if (runMode(process.argv, process.env) !== undefined || flagged(process.argv, '--shuffle')) return;
