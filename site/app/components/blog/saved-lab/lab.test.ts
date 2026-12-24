@@ -62,6 +62,18 @@ it("drops a save that is still on its way when the tab closes", async () => {
   expect(frame.requests).toEqual([{ sent: "Dear", left: expect.any(Number) }]);
 });
 
+it("stands still while nothing is going on", async () => {
+  const show = vi.fn();
+  const lab = createLab({ kind: "code", repaired: true, latency: () => 900, show });
+  lab.type("Dear");
+  await vi.runAllTimersAsync();
+  const { now } = show.mock.lastCall![0];
+  await vi.advanceTimersByTimeAsync(5000);
+  lab.tick();
+  expect(show.mock.lastCall![0]).toMatchObject({ now, busy: false, server: "Dear" });
+  lab.stop();
+});
+
 it.each([
   ["graph", "saving:error:unsaved"],
   ["phases", "failed:saving"],

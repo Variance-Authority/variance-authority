@@ -36,6 +36,7 @@ async function show(page: ReactNode) {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
         field.dispatchEvent(new Event("input", { bubbles: true }));
       }),
+    letters: () => container.querySelectorAll(".saved-lab-stage line[y1='10']").length,
     corner: () => container.querySelector("output")!.textContent,
     says: () => container.querySelector('[role="status"]')!.textContent,
     inside: (selector: string) =>
@@ -123,6 +124,32 @@ it("saves what a reader types, as late as the slider says", async () => {
   expect(page.corner()).toBe("Not saved");
   await page.wait(200);
   expect(page.corner()).toBe("Saved");
+  await page.leave();
+});
+
+it("starts again after the tab is closed, as far away as before", async () => {
+  const page = await open("code");
+  await page.press("in a test");
+  await page.press("Type it for me");
+  await page.wait(1000);
+  await page.press("Close the tab");
+  await page.press("Start again");
+  expect(page.says()).toBe("Let the page type for you, or type something yourself.");
+  await page.press("Type it for me");
+  await page.wait(4000);
+  expect(page.says()).toBe("The server has everything you typed.");
+  await page.leave();
+});
+
+it("draws the last few seconds, and lets the older ones go", async () => {
+  const page = await open("code");
+  const words = ["D", "De", "Dea", "Dear", "Dear ", "Dear A", "Dear An"];
+  for (const text of words) {
+    await page.fill("text", text);
+    await page.wait(1000);
+  }
+  expect(page.letters()).toBeGreaterThan(0);
+  expect(page.letters()).toBeLessThan(words.length);
   await page.leave();
 });
 

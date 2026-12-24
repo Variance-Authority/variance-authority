@@ -163,7 +163,6 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
   }
 
   function type(text: string) {
-    if (frame.closed || text === frame.text) return;
     wake();
     draft.type(text);
     frame = { ...frame, letters: [...frame.letters, time()] };
