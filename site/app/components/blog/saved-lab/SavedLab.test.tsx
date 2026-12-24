@@ -3,8 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import post from "../../../../../docs/blog/the-corner-says-saved.md?raw";
-import { graphEdges, handlers, PHASES, type Kind } from "./drafts";
-import drafts from "./drafts.ts?raw";
+import { graphEdges, type Kind } from "./drafts";
 import { SAVED_FIGURES } from "./figures";
 import SavedLab from "./SavedLab";
 
@@ -133,9 +132,6 @@ it("shows the page find nothing to save after the second word is lost", async ()
 });
 
 const inOneLine = (code: string) => code.replace(/\s+/g, " ").trim();
-/** The same code with or without the calls that report it, and however its blocks, strings and types are written. */
-const bare = (code: string) =>
-  code.replace(/ran\([^)]*\)/g, "").replace(/\((\w+) as [^)]*\)/g, "$1").replace(/[\s;{},"']/g, "");
 /** The post, with the lines of its diffs as they are once the diff is applied. */
 const told = inOneLine(post.replace(/^[+-](?= )/gm, " "));
 
@@ -146,8 +142,6 @@ it.each(["broken", "fixed"])("shows the %s code that runs, as the post lists it"
   const [type, save] = inOneLine(page.inside("ol:last-child code").join("\n")).split(/ (?=async save)/);
   expect(inOneLine(post)).toContain(type);
   expect(inOneLine(post)).toContain(save);
-  expect(bare(drafts)).toContain(bare(type));
-  expect(bare(drafts)).toContain(bare(save));
   await page.leave();
 });
 
@@ -179,29 +173,6 @@ it.each([
   const page = await open(kind);
   await page.press(version);
   expect(page.inside("li[data-change] code")).toEqual(lines);
-  await page.leave();
-});
-
-it.each(["broken", "fixed"])("runs the %s states and guard that it shows", async (version) => {
-  const page = await open("graph");
-  await page.press(version);
-  const runs = bare(drafts).replace(/repaired\?(\[.*?\]):saved/, version === "fixed" ? "$1" : "saved");
-  const shown = page.inside("code").join("\n").split(/^(?=saved: )/m);
-  expect(shown).toHaveLength(version === "fixed" ? 2 : 1);
-  for (const part of shown) expect(runs).toContain(bare(part));
-  await page.leave();
-});
-
-it.each(["broken", "fixed"])("runs the %s handlers that it shows", async (version) => {
-  const page = await open("phases");
-  await page.press(version);
-  const shown = page.inside("code").join("\n").split(/^(?=\.on)/m);
-  const listed = shown.map((handler) => {
-    const [, message, phase, runs] = /^\.on\('(\w+)', (?:\['(\w+)'\], )?(.*)\)$/s.exec(handler.trim())!;
-    expect(bare(drafts)).toContain(bare(runs!));
-    return { message, phases: phase ? [phase] : PHASES };
-  });
-  expect(listed).toEqual(handlers(version === "fixed").map(({ message, phases }) => ({ message, phases })));
   await page.leave();
 });
 

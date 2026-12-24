@@ -1,13 +1,15 @@
 import { faste } from "faste";
 import { assign, createActor, fromPromise, setup } from "xstate";
+import * as brokenCode from "./listings/code-broken";
+import * as fixedCode from "./listings/code-fixed";
+import * as brokenGraph from "./listings/graph-broken";
+import * as fixedGraph from "./listings/graph-fixed";
+import * as brokenPhases from "./listings/phases-broken";
+import * as fixedPhases from "./listings/phases-fixed";
+import type { Machine, Message, Phase, Run, Server } from "./listings/shapes";
 
 /** Which way the form is written: plain code, an XState graph, or faste phases. */
 export type Kind = "code" | "graph" | "phases";
-export type Phase = "saved" | "unsaved" | "saving";
-
-export interface Server {
-  put(text: string): Promise<void>;
-}
 
 /** The form of the post, whichever way it is written. */
 export interface Draft {
@@ -17,7 +19,7 @@ export interface Draft {
   stop(): void;
 }
 
-/** Hears the names of each line, edge or handler as it runs. */
+/** Hears the names of the lines, edges or handlers that ran. */
 type Ran = (...ids: readonly string[]) => void;
 
 interface Setting {
@@ -35,63 +37,44 @@ export const CORNERS: Readonly<Record<Phase, string>> = {
   saving: "Saving…",
 };
 
-// Without the calls to `ran`, `type` and both ways to save are the code the figure shows. The tests compare them.
 function codeDraft({ server, repaired, ran, changed }: Setting): Draft {
-  const draft = { text: "", saved: true };
-  let saving = false;
-
-  const first = {
-    async save() {
-      ran("put");
-      await server.put(draft.text);
-      draft.saved = true;
-      ran("saved");
+  let left = false;
+  const draft = (repaired ? fixedCode : brokenCode).createForm({
+    put(sent) {
+      left = true;
+      ran("start", "sent", "put");
+      return server.put(sent);
     },
-  };
-
-  const second = {
-    async save() {
-      ran("busy");
-      if (saving) return;
-      ran("start");
-      saving = true;
-      try {
-        ran("sent", "put");
-        const sent = draft.text;
-        await server.put(sent);
-        ran("compare");
-        if (draft.text === sent) {
-          draft.saved = true;
-          ran("saved");
-        }
-      } finally {
-        saving = false;
-        ran("end");
-      }
-    },
-  };
+  });
 
   return {
     type(text) {
+      draft.type(text);
       ran("write", "unsaved");
-      draft.text = text;
-      draft.saved = false;
     },
-    save: () => void (repaired ? second : first).save().then(changed),
+    save() {
+      left = false;
+      ran("busy");
+      const ended = draft.save();
+      if (!left) return;
+      void ended.then(() => {
+        ran("compare", ...(draft.saved ? ["saved"] : []), "end");
+        changed();
+      });
+    },
     read: () => ({ text: draft.text, phase: draft.saved ? "saved" : "unsaved" }),
     stop: () => {},
   };
 }
 
 type Typed = { type: "TYPE"; text: string };
-type Arrived = { output: string };
 
 /** For whoever only looks at a machine and never saves. */
 const NO_SERVER: Server = { put: () => Promise.resolve() };
 
-// The guard and the states are the code the figure shows, and so are the handlers below. The tests compare them.
-const draftGraph = (repaired: boolean, server = NO_SERVER) =>
-  setup({
+function draftGraph(repaired: boolean, server = NO_SERVER) {
+  const { guards, states } = repaired ? fixedGraph.graph : brokenGraph.graph;
+  return setup({
     types: { context: {} as { text: string }, events: {} as Typed | { type: "SAVE" } },
     actors: {
       put: fromPromise(async ({ input: sent }: { input: string }) => {
@@ -100,31 +83,9 @@ const draftGraph = (repaired: boolean, server = NO_SERVER) =>
       }),
     },
     actions: { write: assign({ text: ({ event }) => (event as Typed).text }) },
-    guards: {
-      sameText: ({ context, event }) =>
-        context.text === (event as unknown as Arrived).output,
-    },
-  }).createMachine({
-    context: { text: "" },
-    initial: "saved",
-    states: {
-      saved: {
-        on: { TYPE: { target: "unsaved", actions: "write" } },
-      },
-      unsaved: {
-        on: { TYPE: { actions: "write" }, SAVE: "saving" },
-      },
-      saving: {
-        on: { TYPE: { actions: "write" } },
-        invoke: {
-          src: "put",
-          input: ({ context }) => context.text,
-          onDone: repaired ? [{ guard: "sameText", target: "saved" }, { target: "unsaved" }] : "saved",
-          onError: "unsaved",
-        },
-      },
-    },
-  });
+    guards: guards as {},
+  }).createMachine({ context: { text: "" }, initial: "saved", states: states as {} });
+}
 
 /** What this form reads of a transition of XState. */
 interface Transition {
@@ -175,55 +136,38 @@ function graphDraft({ server, repaired, ran, changed }: Setting): Draft {
     save: () => actor.send({ type: "SAVE" }),
     read: () => {
       const { value, context } = actor.getSnapshot();
-      return { text: context.text, phase: value };
+      return { text: context.text, phase: value as Phase };
     },
     stop: () => void actor.stop(),
   };
 }
 
 export const PHASES: readonly Phase[] = ["saved", "unsaved", "saving"];
-type Message = "type" | "save" | "arrived" | "failed";
-
-/** The machine as faste hands it to a handler, as far as this form needs it. */
-interface Form {
-  readonly state: { readonly text: string };
-  setState(state: { text: string }): void;
-  transitTo(phase: Phase): void;
-  trigger(message: "arrived" | "failed", sent?: string): void;
-}
 
 /** A row of the timetable: who listens to a message, and in which phases. */
 export interface Handler {
   readonly id: string;
   readonly message: Message;
   readonly phases: readonly Phase[];
-  readonly does: string;
-  readonly run: (form: Form, text: string) => void;
+  readonly run: Run;
 }
 
-/** The handlers of the faste form. The figure draws this list, and `createDraft` runs it. */
-export const handlers = (repaired: boolean, server = NO_SERVER): readonly Handler[] => [
-  { id: "write", message: "type", phases: PHASES, does: "write", run: (form, text) => form.setState({ text }) },
-  { id: "type", message: "type", phases: ["saved"], does: "→ unsaved", run: (form) => form.transitTo("unsaved") },
-  {
-    id: "save", message: "save", phases: ["unsaved"], does: "send, → saving",
-    run: (form) => {
-      const sent = form.state.text;
-      form.transitTo("saving");
-      server.put(sent).then(
-        () => form.trigger("arrived", sent),
-        () => form.trigger("failed"),
+/** The handlers of the faste form, as its listing adds them. The figure draws this list, and `createDraft` runs it. */
+export function handlers(repaired: boolean, server = NO_SERVER): readonly Handler[] {
+  const found: Handler[] = [];
+  const machine: Machine = {
+    on(message: Message, where: readonly Phase[] | Run, run?: Run) {
+      found.push(
+        typeof where === "function"
+          ? { id: "write", message, phases: PHASES, run: where }
+          : { id: message, message, phases: where, run: run! },
       );
+      return machine;
     },
-  },
-  repaired
-    ? {
-        id: "arrived", message: "arrived", phases: ["saving"], does: "→ saved, or → unsaved",
-        run: (form, sent) => form.transitTo(form.state.text === sent ? "saved" : "unsaved"),
-      }
-    : { id: "arrived", message: "arrived", phases: ["saving"], does: "→ saved", run: (form) => form.transitTo("saved") },
-  { id: "failed", message: "failed", phases: ["saving"], does: "→ unsaved", run: (form) => form.transitTo("unsaved") },
-];
+  };
+  (repaired ? fixedPhases : brokenPhases).listen(machine, server);
+  return found;
+}
 
 function phasesDraft({ server, repaired, ran, changed }: Setting): Draft {
   const phases = faste()

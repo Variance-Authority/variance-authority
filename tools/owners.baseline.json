@@ -1220,11 +1220,6 @@
     "count": 2
   },
   {
-    "idiom": "timer",
-    "at": "site/app/components/blog/saved-lab/lab.test.ts",
-    "count": 1
-  },
-  {
     "idiom": "commonjs-load",
     "at": "packages/sense/scripts/tuned-cost.mjs",
     "count": 1

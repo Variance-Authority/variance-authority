@@ -2,130 +2,12 @@ import { useId } from "react";
 import { Drawing, GREEN, IVORY, ORANGE, QUIET, WARM, Words } from "../parts";
 import { graphEdges, handlers, PHASES, type Edge } from "./drafts";
 import { onItsWay, type Frame, type Moment, type Request } from "./lab";
+import { CODE, GRAPH, PAGE, PHASES_CODE, type Line } from "./listings";
 
 interface InsideProps {
   readonly frame: Frame;
   readonly repaired: boolean;
 }
-
-interface Line {
-  readonly code: string;
-  /** The name the running form gives this line; a line without one is never lit. */
-  readonly id?: string;
-  /** A save that is on its way waits at this line. */
-  readonly waits?: true;
-}
-
-/** The code as the post lists it, a line for each step. `SavedLab.test.tsx` holds the two together. */
-const TYPE: readonly Line[] = [
-  { code: "type(text) {" },
-  { code: "  draft.text = text", id: "write" },
-  { code: "  draft.saved = false", id: "unsaved" },
-  { code: "}," },
-];
-const FIRST: readonly Line[] = [
-  ...TYPE,
-  { code: "async save() {" },
-  { code: "  await server.put(draft.text)", id: "put", waits: true },
-  { code: "  draft.saved = true", id: "saved" },
-  { code: "}" },
-];
-const REPAIRED: readonly Line[] = [
-  ...TYPE,
-  { code: "async save() {" },
-  { code: "  if (saving) return", id: "busy" },
-  { code: "  saving = true", id: "start" },
-  { code: "  try {" },
-  { code: "    const sent = draft.text", id: "sent" },
-  { code: "    await server.put(sent)", id: "put", waits: true },
-  { code: "    if (draft.text === sent)", id: "compare" },
-  { code: "      draft.saved = true", id: "saved" },
-  { code: "  } finally {" },
-  { code: "    saving = false", id: "end" },
-  { code: "  }" },
-  { code: "}" },
-];
-
-/** The code of the page around the form, which decides when to save. */
-const PAGE: readonly Line[] = [
-  { code: "function saveSoon() {" },
-  { code: "  clearTimeout(timer)", id: "wait" },
-  { code: "  timer = setTimeout(() => {", id: "wait" },
-  { code: "    if (draft.saved) return", id: "ask" },
-  { code: "    draft.save()", id: "save" },
-  { code: "    saveSoon()", id: "save" },
-  { code: "  }, 500)" },
-  { code: "}" },
-];
-
-const GUARD: readonly Line[] = [
-  { code: "guards: {", id: "saving:done" },
-  { code: "  sameText: ({ context, event }) =>", id: "saving:done" },
-  { code: "    context.text === event.output,", id: "saving:done" },
-  { code: "},", id: "saving:done" },
-];
-const graphCode = (done: readonly Line[]): readonly Line[] => [
-  { code: "saved: {" },
-  { code: "  on: { TYPE: {", id: "saved:TYPE" },
-  { code: "    target: 'unsaved', actions: 'write',", id: "saved:TYPE" },
-  { code: "  } },", id: "saved:TYPE" },
-  { code: "}," },
-  { code: "unsaved: {" },
-  { code: "  on: {" },
-  { code: "    TYPE: { actions: 'write' },", id: "unsaved:TYPE" },
-  { code: "    SAVE: 'saving',", id: "unsaved:SAVE" },
-  { code: "  }," },
-  { code: "}," },
-  { code: "saving: {" },
-  { code: "  on: { TYPE: { actions: 'write' } },", id: "saving:TYPE" },
-  { code: "  invoke: {" },
-  { code: "    src: 'put',", waits: true },
-  { code: "    input: ({ context }) => context.text," },
-  ...done,
-  { code: "    onError: 'unsaved',", id: "saving:error" },
-  { code: "  }," },
-  { code: "}," },
-];
-const GRAPH = {
-  broken: graphCode([{ code: "    onDone: 'saved',", id: "saving:done" }]),
-  fixed: [
-    ...GUARD,
-    ...graphCode([
-      { code: "    onDone: [" },
-      { code: "      { guard: 'sameText',", id: "saving:done:saved" },
-      { code: "        target: 'saved' },", id: "saving:done:saved" },
-      { code: "      { target: 'unsaved' },", id: "saving:done:unsaved" },
-      { code: "    ]," },
-    ]),
-  ],
-};
-
-const phasesCode = (arrived: readonly string[]): readonly Line[] => [
-  { code: ".on('type', (form, text) =>", id: "write" },
-  { code: "  form.setState({ text }))", id: "write" },
-  { code: ".on('type', ['saved'], (form) =>", id: "type" },
-  { code: "  form.transitTo('unsaved'))", id: "type" },
-  { code: ".on('save', ['unsaved'], (form) => {", id: "save" },
-  { code: "  const sent = form.state.text", id: "save" },
-  { code: "  form.transitTo('saving')", id: "save" },
-  { code: "  server.put(sent).then(", id: "save", waits: true },
-  { code: "    () => form.trigger('arrived', sent)," },
-  { code: "    () => form.trigger('failed')," },
-  { code: "  )" },
-  { code: "})" },
-  ...arrived.map((code) => ({ code, id: "arrived" })),
-  { code: ".on('failed', ['saving'], (form) =>", id: "failed" },
-  { code: "  form.transitTo('unsaved'))", id: "failed" },
-];
-const PHASES_CODE = {
-  broken: phasesCode([".on('arrived', ['saving'], (form) =>", "  form.transitTo('saved'))"]),
-  fixed: phasesCode([
-    ".on('arrived', ['saving'], (form, sent) =>",
-    "  form.transitTo(",
-    "    form.state.text === sent",
-    "      ? 'saved' : 'unsaved'))",
-  ]),
-};
 
 interface ListingProps {
   readonly label: string;
@@ -198,7 +80,7 @@ export function CodeInside({ frame, repaired }: InsideProps) {
         label="The code of the page" lines={PAGE} ran={frame.page} wrong={frame.wrong ? "ask" : undefined}
         notes={nothingToSave ? { ask: "nothing to save" } : {}}
       />
-      <FormListing frame={frame} repaired={repaired} code={{ broken: FIRST, fixed: REPAIRED }} wrong="saved" />
+      <FormListing frame={frame} repaired={repaired} code={CODE} wrong="saved" />
     </>
   );
 }
@@ -293,8 +175,14 @@ export function GraphMap({ frame, repaired }: InsideProps) {
   );
 }
 
+/** What a handler does, in the words of the table. */
+const DOES: Readonly<Record<string, string>> = {
+  write: "write", type: "→ unsaved", save: "send, → saving", failed: "→ unsaved",
+};
+
 /** Which message each faste phase listens to, the phase it is in, and the handlers it called last. */
 export function PhasesMap({ frame, repaired }: InsideProps) {
+  const does = { ...DOES, arrived: repaired ? "→ saved, or → unsaved" : "→ saved" };
   return (
     <table className="saved-lab-phases" data-wrong={frame.wrong || undefined}>
       <caption className="sr-only">What each phase does with a message. The machine is in {frame.phase}.</caption>
@@ -307,7 +195,7 @@ export function PhasesMap({ frame, repaired }: InsideProps) {
         </tr>
       </thead>
       <tbody>
-        {handlers(repaired).map(({ id, message, phases, does }) => (
+        {handlers(repaired).map(({ id, message, phases }) => (
           <tr key={id}>
             <th scope="row">{message}</th>
             {PHASES.map((phase) => (
@@ -316,7 +204,7 @@ export function PhasesMap({ frame, repaired }: InsideProps) {
                 data-active={phase === frame.phase || undefined}
                 data-lit={frame.ran.includes(`${id}:${phase}`) || undefined}
               >
-                {phases.includes(phase) ? does : ""}
+                {phases.includes(phase) ? does[id as keyof typeof does] : ""}
               </td>
             ))}
           </tr>

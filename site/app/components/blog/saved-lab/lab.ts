@@ -1,7 +1,7 @@
-import { createDraft, type Draft, type Kind, type Phase } from "./drafts";
+import { createDraft, type Draft, type Kind } from "./drafts";
+import { createPage } from "./listings/page";
+import type { Phase } from "./listings/shapes";
 
-/** The page asks this long after the last letter whether the form is saved, and again after every save. */
-const AUTOSAVE_AFTER = 500;
 const LETTER = 120;
 /** You type "Dear", stop until its save has started, and go on a moment later. */
 const SCRIPT = [
@@ -80,11 +80,11 @@ export interface Lab {
 /** Runs one way of writing the form against a server that is `latency` away, and writes down what happens. */
 export function createLab({ kind, repaired, latency, show }: Options): Lab {
   const timers = new Set<ReturnType<typeof setTimeout>>();
-  let autosave: ReturnType<typeof setTimeout> | undefined;
   let script: ReturnType<typeof setTimeout>[] = [];
   let frame = BLANK;
   let startedAt = 0;
   let heard: string[] = [];
+  let steps: PageStep[] = [];
 
   const later = (work: () => void, delay: number) => {
     const timer = setTimeout(() => {
@@ -149,16 +149,27 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
     show(frame);
   }
 
-  // The loop of the page as the post lists it. `lab.test.ts` runs the listing and compares the two.
-  function saveSoon() {
-    cancel(autosave);
-    autosave = later(() => {
-      if (draft.read().phase === "saved") return changed(["ask"]);
-      draft.save();
-      saveSoon();
-      changed(["ask", "save"]);
-    }, AUTOSAVE_AFTER);
-  }
+  const saveSoon = createPage(
+    {
+      get saved() {
+        steps.push("ask");
+        return draft.read().phase === "saved";
+      },
+      save() {
+        steps.push("save");
+        draft.save();
+      },
+    },
+    {
+      clearTimeout: cancel,
+      setTimeout: (work, delay) =>
+        later(() => {
+          steps = [];
+          work();
+          changed(steps);
+        }, delay),
+    },
+  );
 
   function write(text: string) {
     wake();
