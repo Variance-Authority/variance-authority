@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { landRun } from '@variance-authority/sense/landing';
 import { repositoryLayers } from '@variance-authority/sense/record-location';
+import { indexOutput } from './index-command.js';
 import { selectOutput, selectSuite } from './select-command.js';
 import { forgetTexts, renameTexts, run, shared, TESTS } from './select-regions.fixture.js';
 import { checkout } from './select-standing.fixture.js';
@@ -240,6 +241,7 @@ describe('an edit undone while the record still stands at the commit it ran at',
     rmSync(join(repo.root, 'junit.xml'));
     writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 3', 'n * 2'));
     process.chdir(repo.root);
+    await indexOutput({ cwd: repo.root });
 
     expect(await selectSuite({ root: repo.root, cwd: repo.root, grain: 'case' })).toHaveProperty('cases');
   });
