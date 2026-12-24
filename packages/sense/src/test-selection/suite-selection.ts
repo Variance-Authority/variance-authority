@@ -31,8 +31,11 @@ export interface SuiteSelection {
    * absent when it read none. A shard's record names it (`record-base.ts`).
    */
   readonly read?: string;
-  /** This answer was decoded from the authoritative merge queue reading. */
-  readonly queue?: true;
+  /**
+   * This answer was cut from the reading the run's planner handed on, so an
+   * absent {@link read} says the planner read no record.
+   */
+  readonly handed?: true;
   /**
    * The test files in `skip` a leg or a local selection left for a later run,
    * reached or not: absent when the selection left none. `notes` names the

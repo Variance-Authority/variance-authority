@@ -223,8 +223,8 @@ async function readMainline(root: string, suite: string, chosen: MainlineSelecti
   const at = named === undefined ? {} : { mainline: named.name, ...(named.base === undefined ? {} : { base: named.base }) };
   const found = await mainlineSuite(place, suite, { env, cwd: root, ...at });
   if ('miss' in found) {
-    // With no mainline, or no credential, the line was not asked: that is this
-    // environment's answer, not the line's, and the next reader in the same
+    // With no mainline, or no credential given, the line was not asked: that is
+    // this environment's answer, not the line's, and the next reader in the same
     // environment finds it the same way, or in a fixed one finds the line.
     if (found.mainline !== undefined && found.miss.kind !== 'unconfigured') {
       const { miss, holds } = found;

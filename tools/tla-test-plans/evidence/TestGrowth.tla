@@ -1,15 +1,34 @@
 ---------------------------- MODULE TestGrowth ----------------------------
+\* Part: writing the test that is missing. `variance covering` says which cases enter a
+\*   function and `variance grow` where one is missing; it comes after an edit is recorded and
+\*   before the pull request. ProvesServedText then breaks the code at scale.
+\* Question: a case enters the changed code. Would it fail if that code were wrong, and which
+\*   new cases would?
+\* If wrong: a developer trusts a test that runs the code and checks nothing of it, or believes
+\*   that an old run speaks for the code just edited.
+\* Leaves out: how a break is served to a running test (ProvesServedText), and which lines no
+\*   test entered (CoverageReport).
+\* Held by: `variance covering` and `variance grow`, through
+\*   `packages/cli/src/commands/test-growth.tla.integration.test.ts`, with a real Vitest run.
+\*   The new cases come from the test itself: `variance grow` does not propose them.
 EXTENDS Naturals, Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `reach-is-check`: a case that enters the code is said to notice when it breaks.
+\*   `borrow-reach`: a run over the old text is taken as a run over the edited one.
+\*   `empty-answer`: after the edit nothing is said, not even that no case has run.
+\*   `omit-probes`: no new case is proposed, though one would notice the break.
 CONSTANT Policy
 VARIABLE state
 
 \* One decision, one plausible wrong policy, two independent inputs.
 Inputs == [cut: 0..1, cheap: BOOLEAN]
 Existing == [cut |-> 0, cheap |-> TRUE]
+\* The decision under test, and next to it the same decision broken: "and" became "or".
 Required(i) == i.cut = 0 /\ i.cheap
 Broken(i) == i.cut = 0 \/ i.cheap
 End(i, observed) == IF observed = Required(i) THEN "passed" ELSE "failed"
+\* The inputs on which the two differ. Only a case with one of these can notice the break.
 Distinguishers == {i \in Inputs : End(i, Broken(i)) = "failed"}
 NameOf(i) == IF i.cut = 0 THEN "refuses zero cut without cheap" ELSE "refuses cheap with a nonzero cut"
 
@@ -49,6 +68,7 @@ Change == /\ state.stage = 1
                                    ELSE @ \cup (IF Policy = "borrow-reach" THEN {Reached(ExistingName, "changed")} ELSE {}),
                         !.gaps = IF Policy = "empty-answer" THEN {} ELSE {ChangedQuestion}]
 
+\* The tests run over the broken code, and the existing case still passes.
 Challenge == /\ state.stage = 2
              /\ state.pending
              /\ state' = [state EXCEPT !.stage = 3, !.pending = FALSE, !.changedReach = {ExistingName}, !.gaps = {},

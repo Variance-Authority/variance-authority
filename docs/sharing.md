@@ -724,8 +724,18 @@ has none of.
 
 ## When a share fails
 
-**A share never fails a run.** `variance run` does not read or write the share,
-so nothing a run decides depends on it.
+**A share never fails a run.** `variance run` reads one thing from it: how long
+each subject took on the mainline, to divide the subjects between shards and to
+order them. When it cannot read those times, it orders and divides them without,
+and an unsharded run still captures and compares every subject. The shards of
+one build must all read the times or all miss them: when only some do, they
+divide the subjects differently, and `variance report` refuses a subject two
+shards took and reports one that no shard took as failed. Run that build again.
+
+A test run whose files variance [divides between shards](sharding.md) is the
+exception: when the share, or GitHub when asked for its token, does not answer,
+that run stops, because the next shard may get an answer and divide the files
+differently.
 
 A **miss** is a lookup or a publish the share did not complete.
 **`variance share` exits 0 on every miss**, because a share saves you a run of
@@ -735,6 +745,9 @@ the suite and nothing more, and prints which miss it met:
 - a request the store refused, such as a rejected credential or a file it may
   not write;
 - a token variable that is not set, or is empty;
+- a GitHub Actions token the job cannot get: it has no `id-token: write`, it
+  runs for a pull request from a fork, or GitHub refused, did not answer or sent
+  something that is not a token;
 - an entry in a format this version does not read;
 - bytes that do not decode;
 - a line with nothing published on it.

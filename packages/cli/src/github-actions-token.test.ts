@@ -22,7 +22,7 @@ describe('the token the runner issues', () => {
   it('asks the runner for this audience, with the runner’s own credential', async () => {
     const { asked, fetch } = issuing(2_000);
 
-    await githubActionsToken('https://t.example', 'review.token', { env: ENV, fetch, now: () => 1_000_000 })();
+    await githubActionsToken('https://t.example', 'variance.config.json', 'review.token', { env: ENV, fetch, now: () => 1_000_000 })();
 
     expect(new URL(asked[0]?.url ?? '').searchParams.get('audience')).toBe('https://t.example');
     expect(new URL(asked[0]?.url ?? '').searchParams.get('api-version')).toBe('2.0');
@@ -32,7 +32,7 @@ describe('the token the runner issues', () => {
   it('keeps a token until it is near its expiry, then asks again', async () => {
     const { asked, fetch } = issuing(1_300, 2_000);
     let now = 1_000_000;
-    const token = githubActionsToken('aud', 'review.token', { env: ENV, fetch, now: () => now });
+    const token = githubActionsToken('aud', 'variance.config.json', 'review.token', { env: ENV, fetch, now: () => now });
 
     const first = await token();
     expect(await token()).toBe(first);
@@ -44,7 +44,7 @@ describe('the token the runner issues', () => {
   });
 
   it('names the permission when the job was not given one', async () => {
-    const token = githubActionsToken('aud', 'review.token', { env: {}, fetch: issuing().fetch });
+    const token = githubActionsToken('aud', 'variance.config.json', 'review.token', { env: {}, fetch: issuing().fetch });
 
     await expect(async () => token()).rejects.toThrow(/review\.token.*`id-token: write`/s);
   });
@@ -52,6 +52,6 @@ describe('the token the runner issues', () => {
   it('says what the runner answered when it refuses', async () => {
     const fetch = (async () => new Response('nope', { status: 403 })) as unknown as typeof globalThis.fetch;
 
-    await expect(githubActionsToken('aud', 'review.token', { env: ENV, fetch })()).rejects.toThrow(/403/);
+    await expect(githubActionsToken('aud', 'variance.config.json', 'review.token', { env: ENV, fetch })()).rejects.toThrow(/403/);
   });
 });

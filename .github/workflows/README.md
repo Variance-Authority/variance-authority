@@ -299,7 +299,12 @@ The address comes from the step that posted the comment, so a run whose comment
 GitHub refused, such as a fork's, names the report instead. The comment's heading
 names the config's `project`: the `tribunal` and `site` checks each post one, and
 each is a run in this repository, accepted by its box. The check called
-`tribunal` observes that package's Storybook, and no review service holds it.
+`tribunal` observes that package's Storybook, and is reviewed here like the
+others. After a push to `main`, the `publish` job sends that run and the code
+map to <https://tribunal.variance-authority.dev>, where anybody can read them
+and nobody decides. It writes with the token GitHub issues to the run, so the
+repository stores no secret for it. The service accepts that token from any
+workflow of this repository, and only this job asks for one for the service.
 
 What differs is what reaching `1` *means*:
 

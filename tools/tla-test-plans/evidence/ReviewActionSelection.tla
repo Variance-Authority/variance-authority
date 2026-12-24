@@ -1,6 +1,24 @@
 ---- MODULE ReviewActionSelection ----
+\* Part: a pull request's CI job, where the review action prepares the checkout before the
+\*   project's own test command. It comes after the record is restored and before the review.
+\* Question: does the test command have all it needs to run only the affected files, and does a
+\*   push to `main` still run every file?
+\* If wrong: every pull request runs the whole suite though the record was there, the test step
+\*   fails on a missing index, or `main` is recorded in part and later selections lack rows.
+\* Leaves out: which files are affected (SelectionHandover), a pull request's second push
+\*   (TopUp), and the review written afterwards. RunInPart covers what it says of lost tests;
+\*   no model covers the rest of it.
+\* Held by: the steps of `.github/actions/variance/review/action.yml`, through
+\*   `packages/cli/src/commands/review-action-selection.tla.integration.test.ts`, which runs
+\*   their shell with Vitest and with Jest. It compares what the test command ran. The review
+\*   step that follows is not replayed.
 EXTENDS Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `current-action`: selection is never switched on, which is how the action behaved
+\*     before it learned to.
+\*   `flag-only`: selection is switched on, and no index is made for it to read.
+\*   `select-on-push`: a push to `main` selects as well, so its record is not whole.
 CONSTANT Policy
 VARIABLE state
 

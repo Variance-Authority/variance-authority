@@ -62,6 +62,9 @@ advisory lock to serialize one running under concurrent load.
 - `packages/tribunal/src/worker-entry.ts`, `packages/tribunal/wrangler.jsonc` —
   the deployable module and its declared bindings; the only file in the package
   that reads an environment
+- `packages/tribunal/deployment/wrangler.jsonc` — this repository's own public
+  service, deployed from the same module; `packages/tribunal/wrangler.jsonc` is
+  the template adopters receive, and this one is not published
 - `packages/tribunal/src/next.ts` — `createTribunalRoutes`: the prefix strip, the
   header replacement, and the three method exports a framework route file wants
 - `packages/tribunal/src/node/serve.ts` — the socket conversion, the body ceiling,

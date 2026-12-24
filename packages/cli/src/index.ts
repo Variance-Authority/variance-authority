@@ -38,7 +38,7 @@
 
 export { parseConfig } from './config.js';
 export { DEFAULT_REPORT_PATH } from './config-placement.js';
-export { ConfigError } from './config-values.js';
+export { ConfigError } from './config-error.js';
 export { loadConfig } from './config-load.js';
 export type { Config } from './config.js';
 export type { BaselinesConfig, DirectoryBaselines, LfsBaselines, RemoteBaselines } from './config-baselines.js';
