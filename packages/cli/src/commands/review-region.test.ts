@@ -24,6 +24,11 @@ describe('the lines a diff wrote', () => {
     expect([...wrote]).toEqual([['src/pay.ts', [{ start: 2, end: 3 }, { start: 6, end: 6 }, { start: 13, end: 13 }]]]);
   });
 
+  it('counts no line for the marker of an old text that ended without a newline', () => {
+    const wrote = writtenLines(diff('@@ -3 +3,2 @@', '-last', '\\ No newline at end of file', '+last', '+and one more'));
+    expect([...wrote]).toEqual([['src/pay.ts', [{ start: 3, end: 4 }]]]);
+  });
+
   it.each([['a lone carriage return', '\r'], ['a line separator', '\u2028']])('reads no hunk header inside a written line, after %s', (_name, end) => {
     const wrote = writtenLines(diff('@@ -1 +1 @@', '-old', `+a${end}@@ -1 +1 @@`));
     expect([...wrote]).toEqual([['src/pay.ts', [{ start: 1, end: 1 }]]]);
