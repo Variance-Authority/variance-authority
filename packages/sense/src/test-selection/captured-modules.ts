@@ -281,16 +281,12 @@ function digestOf(code: string): string {
 /**
  * Cut every module the ids name again, from the checkout under `root`.
  *
- * An id names a file and the text its probes were placed on. A file whose
- * text is still that text — as it is, or as a dev server hands it over — is
- * cut exactly as the transform cut it. A file that has moved on since the
- * build is recorded as not instrumented, under the digest of the text its id
- * names, so the edit selects its tests: its ordinals were placed on a text
- * that no longer exists, and a consumer that widens over it is right where one
- * that read them against the new text would be wrong. A file that is gone, and
- * an id that names no text, are left out: the test that entered them is a test
- * whose evidence cannot be placed, which the caller already records as
- * incomplete.
+ * An id names a file and the text its probes were placed on. A file whose text
+ * is still that one, as it is or as a dev server hands it over, is cut as the
+ * transform cut it. One that moved on is recorded as not instrumented, under the
+ * digest its id names: its ordinals mean nothing on the new text, and the edit
+ * selects its tests. A file that is gone, and an id that names no text, are left
+ * out, and the caller records the test that entered them as incomplete.
  */
 export async function deriveModules(
   root: string,
