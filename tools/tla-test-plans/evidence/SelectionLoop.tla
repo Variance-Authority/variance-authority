@@ -8,8 +8,7 @@
 \*   onto a newer mainline (RecordMove).
 \* Held by: `selectSuite` in `packages/cli/src/commands/select-command.ts`, through
 \*   `select-loop.tla.integration.test.ts` beside it, in a real checkout. Histories of up to two
-\*   steps of the developer are replayed, and some of three. Those that issue 769 answers wrongly
-\*   are left out.
+\*   steps of the developer are replayed, and some of three.
 EXTENDS Naturals, Sequences, TLC, Json
 
 \* `each-over-its-texts` is the right one. The wrong ones, but for those explained where they act:
@@ -23,11 +22,12 @@ EXTENDS Naturals, Sequences, TLC, Json
 \*   `dated-by-commit`: a test that a later run left out is taken to have run over its old
 \*     commit, and the uncommitted text it really ran over is lost.
 CONSTANTS Policy, Depth
-VARIABLES tree, mine, on, pulled, last, held, landed, phase, spoiled, history
-vars == <<tree, mine, on, pulled, last, held, landed, phase, spoiled, history>>
+VARIABLES tree, mine, on, pulled, last, held, landed, phase, history
+vars == <<tree, mine, on, pulled, last, held, landed, phase, history>>
 
 \* The record measures "code" and keeps the text a run read of it, committed or not. "data" is a
-\* file it cannot measure, such as JSON, and it keeps nothing of one but the commit the run was at.
+\* file it cannot measure, such as JSON, and it keeps no text of one: only whether the run read the
+\* commit's, so a test that read another runs again whatever the tree now holds.
 Pieces == {"code", "data"}
 Unkept == IF Policy = "keeps-no-text" THEN Pieces ELSE {"data"}
 \* "spare" enters another function of the edited code file, so no step here concerns it.
@@ -71,12 +71,12 @@ Begun == [test \in Tests |-> [passed |-> TRUE, over |-> First, base |-> First]]
 Init ==
   /\ tree = First /\ mine = First /\ on = "mine" /\ pulled = FALSE
   /\ last = Begun /\ held = Begun /\ landed = First
-  /\ phase = "start" /\ spoiled = FALSE /\ history = <<>>
+  /\ phase = "start" /\ history = <<>>
 \* The first run of all four tests is over, and it passed.
 Begin ==
   /\ phase = "start"
   /\ phase' = "working"
-  /\ UNCHANGED <<tree, mine, on, pulled, last, held, landed, spoiled, history>>
+  /\ UNCHANGED <<tree, mine, on, pulled, last, held, landed, history>>
 
 Working == phase = "working" /\ TLCGet("level") < Depth
 Did(step) == history' = Append(history, step)
@@ -87,25 +87,25 @@ Edit(piece, text) ==
   /\ Working /\ on = "mine" /\ text # tree[piece] /\ text # Committed[piece]
   /\ tree' = [tree EXCEPT ![piece] = text]
   /\ Did(<<"edit", piece, text>>)
-  /\ UNCHANGED <<mine, on, pulled, last, held, landed, phase, spoiled>>
+  /\ UNCHANGED <<mine, on, pulled, last, held, landed, phase>>
 Undo(piece) ==
   /\ Working /\ tree[piece] # Committed[piece]
   /\ tree' = [tree EXCEPT ![piece] = Committed[piece]]
   /\ Did(<<"undo", piece>>)
-  /\ UNCHANGED <<mine, on, pulled, last, held, landed, phase, spoiled>>
+  /\ UNCHANGED <<mine, on, pulled, last, held, landed, phase>>
 Commit ==
   /\ Working /\ ~Clean
   /\ mine' = tree /\ tree' = tree
   /\ Did(<<"commit">>)
   /\ held' = IF Policy = "commit-is-a-run" THEN Taken ELSE held
-  /\ UNCHANGED <<on, pulled, last, landed, phase, spoiled>>
+  /\ UNCHANGED <<on, pulled, last, landed, phase>>
 Switch ==
   /\ Working /\ Clean
   /\ on' = IF on = "mine" THEN "theirs" ELSE "mine"
   /\ tree' = IF on = "mine" THEN Theirs ELSE mine
   /\ Did(<<"switch">>)
   /\ held' = IF Policy = "switch-is-a-run" THEN Taken ELSE held
-  /\ UNCHANGED <<mine, pulled, last, landed, phase, spoiled>>
+  /\ UNCHANGED <<mine, pulled, last, landed, phase>>
 \* A pull that would conflict is no step here.
 Pull ==
   /\ Working /\ Clean /\ on = "mine" /\ ~pulled /\ mine.data = "first"
@@ -114,20 +114,12 @@ Pull ==
   /\ tree' = mine'
   /\ Did(<<"pull">>)
   /\ held' = IF Policy = "pull-is-a-run" THEN Taken ELSE held
-  /\ UNCHANGED <<on, last, landed, phase, spoiled>>
+  /\ UNCHANGED <<on, last, landed, phase>>
 
 Select ==
   /\ Working
   /\ phase' = "selected"
-  /\ UNCHANGED <<tree, mine, on, pulled, last, held, landed, spoiled, history>>
-
-\* Issue 769: the code reads an unkept text as its commit's, so a tree that is back at that commit
-\* looks as if nothing changed. What the code holds after such a run is not what this model holds.
-Missed == \E test \in Tests :
-  LET one == last[test]
-  IN /\ one.passed /\ "data" \in Rests[test]
-     /\ one.over.data # one.base.data /\ tree.data = one.base.data
-     /\ "code" \in Rests[test] => one.over.code = tree.code
+  /\ UNCHANGED <<tree, mine, on, pulled, last, held, landed, history>>
 
 Run(kind) ==
   /\ phase = "selected"
@@ -146,7 +138,6 @@ Run(kind) ==
   /\ Runs # {}
   /\ phase' = "working"
   /\ landed' = Committed
-  /\ spoiled' = (spoiled \/ Missed)
   /\ Did(<<kind>>)
   /\ UNCHANGED <<tree, mine, on, pulled>>
 
@@ -156,7 +147,7 @@ Next ==
   \/ Commit \/ Switch \/ Pull \/ Select \/ Run("run") \/ Run("stop")
 
 \* One history stands for all that lead to the same place. The search is breadth first, so it is a shortest one.
-Place == <<tree, mine, on, pulled, last, held, landed, phase, spoiled>>
+Place == <<tree, mine, on, pulled, last, held, landed, phase>>
 
 pending == phase = "working"
 published == phase = "selected"
@@ -198,6 +189,6 @@ TakenBack == \E test \in Tests :
 Landed(step) == step[1] \in {"run", "stop"}
 Short == Len(history) <= (IF TakenBack THEN 3 ELSE 2) + Len(SelectSeq(history, Landed))
 Export ==
-  IF ~published \/ spoiled \/ Missed \/ ~Short THEN TRUE
+  IF ~published \/ ~Short THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([question |-> [after |-> history], answers |-> [runs |-> Runs]]))
 ================================================================

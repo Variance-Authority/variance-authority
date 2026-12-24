@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
 import { digestString } from '../digest.js';
 import { commitRunsAfter, type CommitRuns } from './commit-runs.js';
+import { commitRunsIn, commitRunsText } from './commit-runs-text.js';
 import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
 import { installKey, keepRecordedInstall, sameInstall, shardsInstall, shardsTexts, type KeptInstall } from './kept-install.js';
 import { keptTexts, landedTree } from './kept-texts.js';
@@ -142,15 +143,26 @@ describe('the install the runs at one commit ran on', () => {
       }
       await writeFile(commitRunsFile(coverage), JSON.stringify(install({ 'yarn.lock': null })));
       expect(whatLanded((await readCommitRuns(coverage))!.landings).installed).toEqual({ 'yarn.lock': null });
-      const ran = (texts: unknown) => ({ commit: 'head', latest: '', runs: 1, landings: [{ files: ['a.test.ts'], texts }] });
+      const ran = (dirtyTexts: unknown) => ({ commit: 'head', latest: '', runs: 1, landings: [{ files: ['a.test.ts'], dirtyTexts }] });
       for (const texts of [null, 'src/a.ts', { 'src/a.ts': 7 }]) {
-        await writeFile(commitRunsFile(coverage), JSON.stringify({ ...ran(texts), standing: [{ commit: 'base', files: ['b.test.ts'], texts }] }));
+        await writeFile(commitRunsFile(coverage), JSON.stringify({ ...ran(texts), standing: [{ commit: 'base', files: ['b.test.ts'], dirtyTexts: texts }] }));
         const read = await readCommitRuns(coverage);
         expect(read?.landings).toEqual([{ files: ['a.test.ts'] }]);
         expect(read?.standing).toEqual([{ commit: 'base', files: ['b.test.ts'] }]);
       }
       await writeFile(commitRunsFile(coverage), JSON.stringify(ran({ 'src/a.ts': null })));
       expect((await readCommitRuns(coverage))!.landings[0]!.texts).toEqual({ 'src/a.ts': null });
+      // An earlier version wrote only the files with a row, under another key: what it names is read, marked as those files alone.
+      const earlier = async (texts: object) => {
+        await writeFile(commitRunsFile(coverage), JSON.stringify({ commit: 'head', latest: '', runs: 1, landings: [{ files: ['a.test.ts'], texts }] }));
+        return (await readCommitRuns(coverage))!.landings;
+      };
+      expect(await earlier({ 'src/a.ts': 'digest' })).toEqual([{ files: ['a.test.ts'], texts: { 'src/a.ts': 'digest' }, measuredOnly: true }]);
+      expect(await earlier({})).toEqual([{ files: ['a.test.ts'], texts: {}, measuredOnly: true }]);
+      // Written again, it stays under that key, so it never reads as every edited file.
+      const again = commitRunsIn(commitRunsText((await readCommitRuns(coverage))!), 'record');
+      expect(again.landings).toEqual([{ files: ['a.test.ts'], texts: {}, measuredOnly: true }]);
+      expect(shardsTexts([{ tests: { commit: 'head', tests: [{ file: 'a.test.ts' }] }, runs: again }])).toBeUndefined();
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { landRun } from '@variance-authority/sense/landing';
-import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
 import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { selectOutput } from './select-command.js';
 import { indexOutput } from './index-command.js';
@@ -83,29 +83,49 @@ describe('selecting after a partial run over an edit', () => {
     expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/delta.test.ts\ntest/gamma.test.ts\n');
   });
 
-  it.todo(
-    'runs the tests a partial run recorded over an edit once it is undone, when the landing kept no text for it — needs the undone files named without the kept store, from the ledger\'s dirty-run tree',
-  );
+  it('runs them when the landing kept no text for the edit', async () => {
+    const said = await afterPartialRun(SOURCE.replace("return 'b';", "return 'B';"), ['module', 'other'], { undo: true, unkept: true });
 
-  it.todo(
-    'runs a test file a partial run ran edited, once its edit is undone — needs a text kept, or a tree read, for files with no instrumented row',
-  );
+    expect(said.out).toBe('test/alpha.test.ts\ntest/delta.test.ts\ntest/gamma.test.ts\n');
+  });
 
-  it.todo(
-    'runs a test that declared a file as a precondition, once an edit a partial run recorded over is undone — needs the owner to decide whether an undone file governs the precondition table',
-  );
+  it('runs a test that declared a file as a precondition, once an edit it ran over is undone', async () => {
+    const { root, head } = checkout({ 'setup.ts': 'export {};\n' });
+    const setup = join(root, 'setup.ts');
+    // `gamma` alone declares the setup file, and enters a module of its own, so its second run lands.
+    const landed = async (ran: readonly string[]): Promise<void> => {
+      const recorded = snapshot(head);
+      const [widget] = recorded.modules;
+      const side = { ...widget!, file: 'src/side.ts', sourceDigest: digestString(SIDE), blocks: [{ ...widget!.blocks[0]!, digest: digestString('side'), name: 'side.ts', endLine: 1, testFiles: ['test/gamma.test.ts'] }] };
+      const preconditions = [{ name: 'setup.ts', digest: digestString(readFileSync(setup, 'utf8')) }];
+      await landRun(testCoverageFile(root), {
+        ...recorded,
+        tests: recorded.tests.filter((test) => ran.includes(test.file)).map((test) => (test.file === 'test/gamma.test.ts' ? { ...test, preconditions } : test)),
+        modules: ran.length === 1 ? [side] : [side, widget!],
+      }, root);
+    };
+    await landed(snapshot(head).tests.map((test) => test.file));
+    writeFileSync(setup, 'export const edited = true;\n');
+    await landed(['test/gamma.test.ts']);
+    writeFileSync(setup, 'export {};\n');
+    process.chdir(root);
+    await indexOutput({ cwd: root });
+
+    expect((await selectOutput({ cwd: root, format: 'plain' })).out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/delta.test.ts\n');
+  });
 });
 
 /**
  * Land the full record at the commit, write `edited` over the module, land a
  * run of `beta` alone over it with the named regions' digests moved, and select,
- * with `undo` after writing the commit's text back, `rerun` after landing `beta`
- * again over that text, and with `patch` handed in as the diff.
+ * with `unkept` after dropping the texts the landings kept, `undo` after writing
+ * the commit's text back, `rerun` after landing `beta` again over that text, and
+ * `patch` handed in as the diff.
  */
 async function afterPartialRun(
   edited: string,
   moved: readonly string[],
-  { undo = false, rerun = false, patch }: { undo?: boolean; rerun?: boolean; patch?: string } = {},
+  { undo = false, unkept = false, rerun = false, patch }: { undo?: boolean; unkept?: boolean; rerun?: boolean; patch?: string } = {},
 ) {
   const { root, head } = checkout();
   await landRun(testCoverageFile(root), snapshot(head), root);
@@ -126,6 +146,7 @@ async function afterPartialRun(
       })),
     }],
   }, root);
+  if (unkept) rmSync(join(repositoryLayers(root).top, '.texts'), { recursive: true });
   if (undo) writeFileSync(join(root, 'src/widget.ts'), SOURCE);
   if (rerun) {
     const again = snapshot(head);
@@ -172,8 +193,10 @@ const SOURCE = [
   '',
 ].join('\n');
 
-/** A checkout holding exactly the text the snapshot below is recorded against. */
-function checkout(): { root: string; head: string } {
+const SIDE = 'export const side = 1;\n';
+
+/** A checkout holding exactly the text the snapshot below is recorded against, and the files of `also`. */
+function checkout(also: Readonly<Record<string, string>> = {}): { root: string; head: string } {
   const root = mkdtempSync(join(tmpdir(), 'va-partial-'));
   const git = (args: readonly string[]): string =>
     execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -181,7 +204,7 @@ function checkout(): { root: string; head: string } {
   git(['config', 'user.email', 'fixture@example.test']);
   git(['config', 'user.name', 'Fixture']);
   mkdirSync(join(root, 'src'), { recursive: true });
-  writeFileSync(join(root, 'src/widget.ts'), SOURCE);
+  for (const [file, text] of Object.entries({ 'src/widget.ts': SOURCE, 'src/side.ts': SIDE, ...also })) writeFileSync(join(root, file), text);
   git(['add', '-A']);
   git(['commit', '--quiet', '-m', 'the text these line numbers are coordinates in']);
   return { root, head: git(['rev-parse', 'HEAD']) };
