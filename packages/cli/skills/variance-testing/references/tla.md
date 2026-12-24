@@ -286,8 +286,7 @@ echo "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7  tla2tool
 
 The files under that release are replaced from time to time. If the sum differs,
 do not use the file. The release page on GitHub shows the current sum: ask the
-user whether to pin it. The JSON module used
-above is inside the jar.
+user whether to pin it. The JSON module used above is inside the jar.
 
 **Without Java**, keep the method and lose the checker. Write the world, the
 events and the laws as plain functions in the test file, generate every order up
