@@ -200,8 +200,9 @@ describe('the verdict on a run that found no tests', () => {
       expect(new SetupFiles().test(resolve(root, 'tests/login.ts'))).toBe(false);
       const login = { location: { file: resolve(root, 'tests/login.ts'), line: 1 }, annotations: [] };
 
-      new ExecutionReporter({ root, cacheRoot: await instrumented(root), coverageFile: resolve(root, 'coverage.bin') })
-        .onBegin(config, { allTests: () => [login], suites: [] } as unknown as Suite);
+      const reporter = new ExecutionReporter({ root, cacheRoot: await instrumented(root), coverageFile: resolve(root, 'coverage.bin') });
+      reporter.onBegin(config, { allTests: () => [login], suites: [] } as unknown as Suite);
+      await reporter.onEnd();
 
       expect(stderr.mock.calls.map(([line]) => String(line))).toEqual([
         'variance-authority: selected none of 1, so none of them runs: the change reached none of them\n',
