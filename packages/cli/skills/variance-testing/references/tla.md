@@ -102,9 +102,10 @@ Next == Len(history) < Steps /\ (Type \/ Save \/ Ok \/ Fail)
 NothingLost  == ~unsaved => server = text
 NoFalseAlarm == unsaved => server # text
 
-\* The export. It needs one worker: two lose cases without a message.
+\* The export: every history that cannot go on, at the bound or before it.
+\* It needs one worker: two lose cases without a message.
 ASSUME TLCGet("config").worker = 1 /\ TLCSet(1, {})
-Collect == Len(history) = Steps => TLCSet(1, TLCGet(1) \cup {history})
+Collect == ~ENABLED Next => TLCSet(1, TLCGet(1) \cup {history})
 Write   == JsonSerialize("draft.cases.json", [cases |-> TLCGet("all")[1][1]])
 ====
 ```
@@ -235,7 +236,8 @@ You need no temporal operators for this work.
 - Assert that the file is not empty, so a failed export cannot pass.
 - Write the cases again in the change that edits the model or a `.cfg`. The
   tests need no Java, so they stay green on cases from an old model. To catch
-  that, run `right.cfg` in a CI job that has Java, then
+  that, run `right.cfg` in a CI job that has Java, and after it the `.cfg` that
+  writes the cases when that is another one, then
   `git diff --exit-code draft.cases.json`: the same model writes the same bytes.
 - `variance` selects the replay when the code it runs changes. For the cases,
   the test imports the JSON file, or names it in a comment at its top,
@@ -247,8 +249,8 @@ You need no temporal operators for this work.
   `Collect` with the lines `VIEW States` and `ACTION_CONSTRAINT Edge`. A variable
   that keeps every past answer makes every state different, so leave it out of
   `States` too. TLC then skips states that a law could still tell apart: check
-  the laws in `right.cfg` without the view, and write the cases from a separate
-  `cases.cfg`.
+  the laws in `right.cfg` without the view, `Collect` and `POSTCONDITION`, and
+  write the cases from a separate `cases.cfg`.
 
 Then break the code by hand in the decision you modelled and run the test. It
 must fail, and the failing case must be about that decision. Restore the code,
