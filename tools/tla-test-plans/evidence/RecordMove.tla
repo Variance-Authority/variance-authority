@@ -1,6 +1,30 @@
 ---------------------------- MODULE RecordMove -----------------------------
+\* Part: the local loop, when a checkout moves onto a newer mainline (a pull or a rebase) and
+\*   its record of what each test ran moves with it. It comes between a run here and the next
+\*   selection; TopUp asks the same of CI.
+\* Question: a test file was run here, whole or in part, over a mainline that has since moved.
+\*   Is each of its cases now read from the run here or from mainline's, and as of when?
+\* If wrong: a case is judged by a run that no longer describes it. The change it covers skips
+\*   it, or work done here is thrown away and tests run again for nothing.
+\* Leaves out: which tests the record then selects (SelectionHandover), what one partial run
+\*   says of a function (RunInPart), and parts from several machines (ShardFold).
+\* Held by: `suiteBase` in `packages/cli/src/commands/suite-base.ts` and `markCarriedOwnStates`
+\*   in `packages/sense/src/test-selection/own-layer.ts`, through `record-move.tla.test.ts`
+\*   beside the first. Only some of the histories checked here are replayed.
 EXTENDS Sequences, Naturals, FiniteSets, TLC, Json
 
+\* `contract` is the right one. A run "counts" when it was made over the mainline moved to, or
+\* when a rebase carried it. The wrong ones:
+\*   `own-whole-file`: one run that counts keeps the whole file, with the cases it never ran.
+\*   `own-finished-files`: a run in part keeps nothing, not even the case it ran.
+\*   `own-cases-that-ran`: a case that a finished run showed is gone comes back from mainline.
+\*   `keep-what-it-stopped-entering`: a run in part adds to what a case entered, and never
+\*     takes away what the case no longer enters.
+\*   `count-refused-runs`: a run over an older mainline counts too.
+\*   `count-only-the-last-vouched-run`: a rebase carries the last run and drops those before it.
+\*   `count-the-mainlines-runs`: after a rebase, mainline's own run is taken for the checkout's.
+\*   `date-by-the-old-mainline`: the row is mainline's new one, and the date is of the old one.
+\*   `date-by-refused-runs`: the row is mainline's, and the date is of a run that is not used.
 CONSTANT Policy
 VARIABLE state
 
@@ -52,6 +76,7 @@ Naming(c) == {i \in DOMAIN state.parts : c \in state.parts[i].names}
 Latest(those) == CHOOSE i \in those : \A j \in those : j <= i
 Dated(c) == IF Naming(c) = {} THEN state.place.by ELSE state.parts[Latest(Naming(c))].at.by
 
+\* Whether a run made at `at` still answers once mainline is at `next`.
 Counts(at, next) ==
   /\ at.over > 0 \/ (Policy = "count-the-mainlines-runs" /\ state.vouched)
   /\ \/ at.over >= next
@@ -78,6 +103,7 @@ Run(step) ==
        !.parts = IF finished THEN <<>> ELSE Append(@, [at |-> at, names |-> Answers(run)]),
        !.last = at, !.vouched = @ /\ ~finished]
 
+\* The checkout moves onto the next mainline commit.
 Move ==
   LET next == state.base + 1
       stays == Counts(state.last, next) \/ \E c \in Cases : Keeps(c, next)
@@ -88,6 +114,7 @@ Move ==
           !.parts = PartsLeft(next),
           !.last = IF stays THEN @ ELSE Nobody, !.vouched = @ /\ stays]
 
+\* A rebase rewrote the checkout's commits, and the ledger vouches for the runs made at them.
 Carry == /\ state.last # Nobody
          /\ state' = [state EXCEPT !.history = Append(@, [did |-> "carry"]), !.vouched = TRUE]
 

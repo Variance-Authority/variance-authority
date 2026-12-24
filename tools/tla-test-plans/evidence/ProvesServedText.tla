@@ -1,10 +1,34 @@
 ------------------------- MODULE ProvesServedText -------------------------
+\* Part: checking what tests protect. `variance proves` breaks a piece of code on purpose,
+\*   runs the tests that enter it, and says which of them notice. It comes after coverage has
+\*   said which tests enter the code, and before somebody trusts a test or writes one.
+\* Question: several breaks are tried at once, each in a run of its own. When a test asks a
+\*   web server for the code, did it get the text its own run broke, or another run's?
+\* If wrong: a test is credited with noticing a break it never saw, or blamed for missing
+\*   one, so a developer keeps a useless test or writes one that exists already.
+\* Leaves out: how breaks are chosen, tests that enter no broken code, and writing the
+\*   missing test (TestGrowth).
+\* Held by: `EXTREME` in `packages/sense/src/janus/extreme-policy.ts`, through
+\*   `served-text.tla.test.ts` beside it. The replay asks what a run's record means and
+\*   whether to run again. It starts no server and no test, and does not hold the law that
+\*   runs which share no port go at once.
 EXTENDS Naturals, Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `a-stop-is-noticed`: a test that stopped noticed the break, whatever stopped it.
+\*   `a-read-is-served`: the run read the broken file, so its test was given it.
+\*   `a-load-is-served`: the run's server loaded the file, so its test was given it.
+\*   `a-sibling-vouches`: another test of the file ran the broken code, so a stop is the
+\*     break's, even while other runs are going.
+\*   `alone-is-served`: with no other run beside it, a test must have been given its own text.
+\*   `never-again`: a break with no answer the first time is not run again.
+\*   `quit-at-first-silent`: second runs end at the first that gives no answer.
+\*   `one-at-a-time`: every answer is right, but runs that could not collide wait in line.
 CONSTANT Policy
 VARIABLE state
 
 \* One ask gives each of two breaks a run of its own command, both at once.
+\* What a run does about a port for its web server:
 \* `none` takes no place of its own. `strict` stops when its port is held.
 \* `next` starts on another port, and its test still asks the first one.
 Places == {"none", "strict", "next"}
@@ -22,6 +46,8 @@ Hosts == {"page", "server"}
 \* sibling in the run's own process whoever answers the test.
 Runners == {"test", "hook", "sibling"}
 
+\* What one run's record says: `row` is what ran of the broken file, `stopped` is how the test
+\* ended, `read` is whether the run read the file from disk.
 Unread == [row |-> "unread", stopped |-> "unread", read |-> FALSE]
 
 \* A server up before the ask that holds a strict port stops the unbroken test
@@ -40,9 +66,11 @@ Init == \E place \in Places, host \in Hosts, runner \in Runners, foreign \in BOO
 
 Running == {each \in Breaks : state.run[each] \in {"started", "placed"}}
 
+\* Somebody asks what the test protects.
 Ask == /\ state.phase = "new"
        /\ state' = [state EXCEPT !.phase = "beside"]
 
+\* The first runs begin, side by side.
 Start == /\ state.phase = "beside"
          /\ LET left == {each \in Breaks : state.run[each] = "idle"}
                 go == IF Policy = "one-at-a-time" THEN {CHOOSE each \in left : \A other \in left : each <= other} ELSE left
@@ -77,6 +105,7 @@ Recorded(each) ==
      ELSE [row |-> IF by # each THEN unserved ELSE IF state.runner = "hook" THEN "ran" ELSE "own",
            stopped |-> IF by = Nobody \/ EndOver(by) = "noticed" THEN "yes" ELSE "no", read |-> read]
 
+\* A run ends and leaves its record; its port is free again.
 End(each) ==
   /\ state.run[each] = "placed"
   /\ LET late == state.phase = "alone"
@@ -88,6 +117,7 @@ End(each) ==
 
 ByStop(end) == IF end.stopped = "yes" THEN "noticed" ELSE "survived"
 
+\* What the policy makes of one run's record. `late` is a second run, with nothing beside it.
 \* `own`: the test itself ran the region in the run's own text. `ran`: something
 \* of its file did, so a stop is the break's where no other run could cause it.
 Says(end, late) ==
@@ -118,6 +148,7 @@ Quit == /\ Policy = "quit-at-first-silent"
 
 Said(each) == IF state.alone[each] = Unread THEN Says(state.beside[each], FALSE) ELSE Says(state.alone[each], TRUE)
 
+\* Every break is reported: noticed, survived, or not judged.
 Answer == /\ state.phase \in {"beside", "alone"}
           /\ Settled
           /\ Silent = {} \/ state.quit \/ Policy = "never-again"

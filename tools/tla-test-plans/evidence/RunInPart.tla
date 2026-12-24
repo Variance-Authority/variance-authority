@@ -1,6 +1,25 @@
 ----------------------------- MODULE RunInPart -----------------------------
+\* Part: reading the record. `variance covering --against` and `variance review` compare two to
+\*   say that a function lost tests. It comes after a test file was run again, often only one
+\*   case of it, and before somebody acts on the loss.
+\* Question: fewer cases are seen to enter this function than before. Did a case stop entering
+\*   it, or has nobody looked since the function was edited?
+\* If wrong: a developer is told that a test was lost when it was only left out of a run, or
+\*   is not told of one that was.
+\* Leaves out: which run a row is read from after mainline moves (RecordMove), and whether an
+\*   entered function is also checked (TestGrowth).
+\* Held by: `motionAgainst`, `motionOfLast` and `motionOfRuns` in
+\*   `packages/cli/src/commands/covering-motion.ts`, through
+\*   `covering-landing-motion.tla.test.ts` beside it. The records compared are
+\*   written by the test; no runner runs.
 EXTENDS Sequences, FiniteSets, Naturals, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `absent-is-stopped`: a case nobody has looked at since the edit is counted as lost.
+\*   `base-callers-only`: an unknown case casts doubt only if the earlier record had it there.
+\*   `place-by-commit`: an edit is noticed only if a commit lies between it and the last run.
+\*   `leave-out-unnamed`: a function with no answer is left out, and nobody is told.
+\*   `edited-is-unknown`: an edited function gets no answer, though a run has seen it since.
 CONSTANT Policy
 VARIABLE state
 
