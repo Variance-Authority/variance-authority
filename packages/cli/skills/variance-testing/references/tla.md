@@ -281,16 +281,30 @@ compares every observation before the step where the known defect shows.
 ## Install it
 
 TLC needs Java 11 or newer and one file, `tla2tools.jar`. Ask before you
-download it, keep it out of git, and check the sum:
+download it, and keep it out of git:
 
 ```bash
 curl -fL -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-echo "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7  tla2tools.jar" | shasum -a 256 -c
+curl -fsS https://api.github.com/repos/tlaplus/tlaplus/releases/tags/v1.8.0 |
+  node -p 'JSON.parse(fs.readFileSync(0)).assets.find((a) => a.name === "tla2tools.jar").digest.slice(7) + "  tla2tools.jar"' > tla2tools.jar.sha256
+shasum -a 256 -c tla2tools.jar.sha256
 ```
 
-The files under that release are replaced from time to time. If the sum differs,
-do not use the file. The release page on GitHub shows the current sum: ask the
-user whether to pin it. The JSON module used above is inside the jar.
+The second command asks GitHub for the sum of the file it serves today. No sum is
+printed here, because the TLA+ project puts new builds under the same version and
+a printed one stops matching. The check proves that you have the file the release
+holds, not that anybody reviewed that build.
+
+Commit `tla2tools.jar.sha256` beside the model: it is the build your cases were
+written with. On another machine run only the first and the last command. When the
+sum no longer matches, the release has a newer build: ask the user before you take
+it, run all three commands, then every policy again. Take the new sum if each
+policy ends as before and the cases file does not change. A CI job must not
+download from the release, or it fails on the day of the next build: give it the
+jar from a place your project controls, and let it check the same sum.
+
+The JSON module used above is inside the jar. The older 1.7.4 has neither it nor
+the option `-noGenerateSpecTE`.
 
 **Without Java**, keep the method and lose the checker. Write the world, the
 events and the laws as plain functions in the test file, generate every order up
