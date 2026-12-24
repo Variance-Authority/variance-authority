@@ -1,4 +1,4 @@
-import { loadedUnprobed, modulePath } from '@variance-authority/sense/packages';
+import { loadedAsText, loadedUnprobed, modulePath } from '@variance-authority/sense/packages';
 import type { HeadRan, VantageState, WatchedExecution } from '@variance-authority/vantage';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
 import { cappedRows } from './capped.js';
@@ -151,6 +151,7 @@ function regionsOf(head: HeadRan, cut: CutModules | undefined): readonly Entered
     const file = modulePath(module.id);
     const unnamed = (why: string): readonly Entered[] => [{ file, count: module.entered.length, unnamed: why }];
     if (loadedUnprobed(module.id)) return unnamed('its build placed no probe in it, so it is known only to have loaded');
+    if (loadedAsText(module.id)) return unnamed('it was imported as text, so none of its code ran');
     if (cut === undefined) return unnamed('no checkout was read');
     const modules = cut.get(head.instrumentation);
     if (modules === undefined) return unnamed(`numbered by \`${head.instrumentation}\`, which this build does not read`);

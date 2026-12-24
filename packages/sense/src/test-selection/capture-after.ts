@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { instrument, type InstrumentMode } from '../instrument/index.js';
 import { instrumentTransformed } from '../instrument/transformed.js';
 import { carriesTheFile } from './carried-text.js';
-import { heldOriginal, loadsAll, markedId, markLoaded, placeModule, planModule, type Captured } from './captured-modules.js';
+import { heldOriginal, loadsAll, markedId, markLoaded, placeModule, planModule, textId, type Captured } from './captured-modules.js';
 import { recordedBlocks } from './coverage-rows.js';
 import { fileOrNone, insideRoot, mayTake, projectPath } from './instrumented-modules.js';
 import { comparedText } from './served-text.js';
@@ -41,8 +41,9 @@ interface AfterOptions {
   /**
    * The import asked for a module built from the file, such as `?raw` or a
    * single-file component's block, rather than the file itself: one whose map
-   * leads back to the file is placed through it, and any other is marked as
-   * loaded, so an edit to the file selects every test that loaded it.
+   * leads back to the file is placed through it, one that is the file's text
+   * as a string is marked as that, and any other is marked as loaded. An edit
+   * to the file selects every test that loaded either.
    */
   readonly variant?: boolean;
 }
@@ -55,7 +56,8 @@ export class MapRefusal extends Error {}
 /**
  * Place probes in transformed code using the original file's region order.
  * The composed map places each authored region. A region with no origin
- * fires on load. An unmappable variant gets a load mark. Other transforms
+ * fires on load. A module that is the file's text as a string is marked as
+ * text, and an unmappable variant as loaded. Other transforms
  * that cannot place the file report which mapping or plugin failed.
  */
 export function captureAfter(
@@ -94,13 +96,13 @@ export function captureAfter(
   const rewrote = unmapped.filter((step) => step.loaded === undefined || !texts.includes(step.loaded));
   const source = mapsBack(path, code, composed);
   const lost = source !== undefined && source >= 0 && !carriesTheFile(composed!.sourcesContent?.[source], texts, file, mode);
-  const loaded = (): CapturedAfter => {
-    const marked = markedId(named, disk);
+  const loaded = (marked = markedId(named, disk)): CapturedAfter => {
     return { module: { ...unread, id: marked }, code: markLoaded(code, marked), ...(carry && composed ? { carried: composed.mappings } : {}) };
   };
-  // A module built from the file whose code no map leads back from, such as
-  // the file's text as a string, holds none of the file's code to place a
-  // region in, and depends on all of it: marked, as `unprobed` marks a module.
+  // The file's text as a string runs none of the file, and depends on all of it.
+  if (holdsText(code, texts)) return loaded(textId(named, disk));
+  // Any other module built from the file whose code no map leads back from may
+  // run some of it, and which is not known: marked, as `unprobed` marks a module.
   if (variant && (rewrote.length > 0 || source === undefined || source < 0 || lost)) {
     return loaded();
   }
@@ -165,6 +167,18 @@ export function captureAfter(
     mappings: done.mappings,
     ...(done.carried === undefined ? {} : { carried: done.carried }),
   };
+}
+
+/** Whether `code` does nothing but export one of `texts` as a string: what Vite writes for `?raw`, and a bundler's raw loader for the file. */
+function holdsText(code: string, texts: readonly string[]): boolean {
+  const string = /^export default (".*");?\s*$/s.exec(code)?.[1];
+  if (string === undefined) return false;
+  try {
+    return texts.includes(JSON.parse(string) as string);
+  } catch {
+    // More than one string, or an escape JSON has not: not that module.
+    return false;
+  }
 }
 
 /** The server's stand-in for an export of a `"use client"` module, as the instrumenter names it. */

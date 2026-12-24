@@ -40,7 +40,7 @@ async function recorded(instrumentation: string, index: object = {
 }
 
 describe('a source no probe reaches, which the suite declares a precondition of every test file', () => {
-  it('is said to be uninstrumented and declared, not listed as a precondition each test file met', async () => {
+  it('is said to be uninstrumented, and declared or imported as text, not listed as a precondition each test file met', async () => {
     const execution = await recorded(INSTRUMENTATION_ID);
     // The text every declaration's digest was taken of.
     const text = join(dirname(execution), 'lib.rs');
@@ -50,11 +50,11 @@ describe('a source no probe reaches, which the suite declares a precondition of 
 
     expect([answer.held, answer.preconditionOf, answer.among, answer.frame]).toEqual(['declared', TESTS, 3, undefined]);
     expect(formatCovering(answer, 'text', Date.now())).toBe(
-      'native/src/lib.rs is not instrumented: the suite declares it a precondition of every one of the 3 test files ' +
-        'these cases come from, so no case is recorded entering any line of it, and a change to it selects all of them.\n' +
+      'native/src/lib.rs is not instrumented: it is a precondition of every one of the 3 test files these cases come from, ' +
+        'because the suite declares it or the test file imported it as text, so no case is recorded entering any line of it, and a change to it selects all of them.\n' +
         'Where and when the 3 test files named here last ran is not known: the record names no commit.\n',
     );
-    expect(formatCovering(answer, 'refs', Date.now())).toBe('native/src/lib.rs declared precondition of: every test file (3); no recorded line\n');
+    expect(formatCovering(answer, 'refs', Date.now())).toBe('native/src/lib.rs precondition of: every test file (3), declared or imported as text; no recorded line\n');
   });
 });
 

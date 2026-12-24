@@ -31,7 +31,7 @@ import {
   projectPath,
 } from './instrumented-modules.js';
 import { deriveModules } from './captured-modules.js';
-import { coverageModule } from './coverage-rows.js';
+import { coverageModule, rowed } from './coverage-rows.js';
 import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
@@ -203,7 +203,7 @@ export async function recordExecution(
       const evaluating = new Set(module.shared);
       if (!known.instrumented) {
         // The file has moved on since its probes were placed, so its ordinals mean nothing
-        // now. The subject still depends on its text, whole; left unsaid, the file would be
+        // now, or the module is its text as a string. The subject still depends on its text, whole; left unsaid, the file would be
         // one no record holds, which retires the skip list of the entire run.
         const dependents = module.hits.some((ordinal) => evaluating.has(ordinal))
           ? everyOwner
@@ -278,7 +278,7 @@ export async function recordExecution(
     instrumentation,
     ...(commit === undefined ? {} : { commit }),
     tests,
-    modules: [...byId]
+    modules: rowed(byId)
       .map(([id, module]) =>
         coverageModule(
           module,

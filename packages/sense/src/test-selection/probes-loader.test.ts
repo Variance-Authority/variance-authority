@@ -75,6 +75,15 @@ describe('the probes loader', () => {
     expect(code).not.toMatch(/__va\(\d+\)/);
   });
 
+  it('marks a module a loader wrote from the text of the file as read as text, map or no map', async () => {
+    const root = await checkout();
+    const text = `export default ${JSON.stringify(SOURCE)};`;
+    const { error, code } = load(resolve(root, 'cart.js'), text, undefined, { root });
+
+    expect(error).toBeNull();
+    expect(code).toMatch(/^export default ".*";\n;import "!!.*probes-collector\.js";\n;globalThis\.__VA__\.m\("cart\.js@=[0-9a-f]{32}"\);$/);
+  });
+
   it('refuses a collector of a recipe that is none', () => {
     expect(load('/anywhere/probes-collector.js', '', undefined, { collector: 'lines' }).error?.message).toMatch(/recipe "lines"/);
   });

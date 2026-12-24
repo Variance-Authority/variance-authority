@@ -116,6 +116,15 @@ its text, `path@~digest`, and the join reads that mark as a module loaded
 without regions, so a change to it selects every test file that loaded it. A text that cannot be parsed, and one a transformer that places
 its own probes handed back with none in it, carry the same mark.
 
+A module that exports the file's text as a string, as Vite writes for `?raw`,
+holds none of the file's code. It runs with a mark of its own, `path@=digest`,
+whichever seam placed it and however the import was spelled, because the rule
+reads what was written and not the query. The join makes that mark a
+precondition of every test that loaded the text, and gives it no row: a row says
+which regions ran, and one that says none would replace what the tests that ran
+the code recorded. Any other variant no map leads back from may run some of the
+file, so it keeps the `~` mark.
+
 ## Implementation coordinates
 
 - `packages/sense/src/instrument/index.ts` — `instrument`, the probe recipe
@@ -161,7 +170,8 @@ its own probes handed back with none in it, carry the same mark.
 - `packages/sense/src/test-selection/captured-modules.ts` — one cut per
   module for the transform and the join: `planModule` decides from `include`
   and `unprobed` whether a module is probed, marked or skipped, and
-  `markedId`/`markUnplaced` write the `path@~digest` mark
+  `markedId`/`markUnplaced` write the `path@~digest` mark, `textId` the
+  `path@=digest` one
 - `packages/sense/src/test-selection/collector-import.ts` — the collector import the plugin
   appends, and its removal for a stand-in for a build with no bundler
 - `packages/sense/src/test-selection/probes.ts` — the build-side plugin: probes in, inventory out

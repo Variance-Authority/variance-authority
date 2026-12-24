@@ -211,6 +211,15 @@ export function markedId(path: string, code: string): ModuleId {
 const MARKED = '~';
 
 /**
+ * The id a module that is the file's text as a string reports: `path@=digest`.
+ * None of the file's code is in it, so it says nothing of which regions ran,
+ * and a file the same run also loads as code keeps the regions that code ran.
+ */
+export function textId(path: string, code: string): ModuleId {
+  return `${path}@=${digestOf(code)}`;
+}
+
+/**
  * Mark a module as loaded without probing it, where no probe may sit in it:
  * its functions cross into another realm as text. One call after the text, at
  * module scope, logs the module's own region as {@link instrument}'s header

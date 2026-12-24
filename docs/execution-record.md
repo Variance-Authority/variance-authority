@@ -966,6 +966,12 @@ set of ordinals, and every reader cuts the module again from the checkout:
   Jest transformer that places its own probes handed back with none in it. The
   reader cuts no regions and records the module as not instrumented, so a
   change to it selects every subject that loaded it.
+- **The digest has an `=` in front of it, as `path@=digest`.** The module is
+  the file's text as a string, as a `?raw` import gives it, and holds none of
+  the file's code. Every subject that loaded it depends on that text whole, so a
+  change anywhere in the file selects those subjects. The module gets no row of
+  its own: where a subject also runs the file as code, the file's one row says
+  which regions ran.
 
 So a transform reads nothing from the rest of the build: ten changed files out
 of two hundred thousand are rebuilt in parallel, in any order, by processes that

@@ -26,6 +26,7 @@ import { native, nativeRefusal } from '../addon.js';
 import { readTexts } from '../checkout-texts.js';
 import { captureModule, heldOriginal, pathOf } from './captured-modules.js';
 import type { CapturedModule } from './instrumented-modules.js';
+import moduleIds from './module-id.cjs';
 import { sameCut } from './region-landing.js';
 import { isWritten } from './written-lines.js';
 
@@ -57,17 +58,24 @@ export type OwnCut = (files: readonly string[]) => readonly (CapturedModule | un
  * record's. So is a file `cut` cannot cut, or one whose text on disk is not the
  * text a reading was cut from.
  *
+ * A module that is the file's text as a string is no reading of its code: it
+ * is held beside the file's record under its own id, for the test that loaded
+ * it to depend on the text, and what the other readings ran stays theirs.
+ *
  * A region the transform wrote without an origin has no place in the file to
  * land at, and no line of the file selects it; it is in no record.
  */
 export function joinReadings(modules: ReadonlyMap<ModuleId, CapturedModule>, cut: OwnCut): JoinedReadings {
   const byFile = new Map<string, ModuleId[]>();
-  for (const [id, module] of modules) append(byFile, module.file, id);
+  const joined = new Map<ModuleId, CapturedModule>();
+  for (const [id, module] of modules) {
+    if (moduleIds.isText(id)) joined.set(id, module);
+    else append(byFile, module.file, id);
+  }
   const itself = (file: string, ids: readonly ModuleId[]) => ids.length === 1 && pathOf(ids[0]!) === file;
   const held = [...byFile].filter(([file, ids]) => !itself(file, ids)).map(([file]) => file);
   const cuts = cut(held);
   const owns = new Map(held.map((file, at) => [file, cuts[at]]));
-  const joined = new Map<ModuleId, CapturedModule>();
   const readings = new Map<ModuleId, Reading>();
   for (const [file, ids] of byFile) {
     if (itself(file, ids)) {
