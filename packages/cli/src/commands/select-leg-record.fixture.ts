@@ -17,17 +17,22 @@ export const PARTIAL = 'test/partial.test.ts';
 export const OUTER = ["import { caller } from './caller';", 'export const outer = (): string => caller();', ''].join('\n');
 
 /** A widget, a caller of it and a caller of that, with one test at each distance and two more. */
+export const FILES = {
+  'src/widget.ts': WIDGET,
+  'src/caller.ts': CALLER,
+  'src/outer.ts': OUTER,
+  [NEAR]: "import { widget } from '../src/widget';\nwidget();\n",
+  [MID]: "import { caller } from '../src/caller';\ncaller();\n",
+  [FAR]: "import { outer } from '../src/outer';\nouter();\n",
+  // Loads the widget by a path no import names, so no executed path is measured.
+  [GHOST]: "await import(['..', 'src', 'widget'].join('/'));\n",
+  [IDLE]: 'export {};\n',
+};
+
+/** `FILES` and `extra`, committed. */
 export function checkout(extra: Readonly<Record<string, string>> = {}): { root: string; head: string } {
   return committed('va-select-leg-', {
-    'src/widget.ts': WIDGET,
-    'src/caller.ts': CALLER,
-    'src/outer.ts': OUTER,
-    [NEAR]: "import { widget } from '../src/widget';\nwidget();\n",
-    [MID]: "import { caller } from '../src/caller';\ncaller();\n",
-    [FAR]: "import { outer } from '../src/outer';\nouter();\n",
-    // Loads the widget by a path no import names, so no executed path is measured.
-    [GHOST]: "await import(['..', 'src', 'widget'].join('/'));\n",
-    [IDLE]: 'export {};\n',
+    ...FILES,
     ...extra,
   });
 }
