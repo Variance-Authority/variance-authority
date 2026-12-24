@@ -441,7 +441,7 @@ describe('shards of one run handed the reading `plan` made', () => {
       await record(root, head);
 
       await expect(start(root, hand, 1)).rejects.toThrow(
-        /started from none and sha256:.*Lay the plan's record with `variance carry receive` before the shard's first pass\./u,
+        /started from none and sha256:.*Lay the plan's record with `variance carry receive` before the shard's first pass\.$/u,
       );
     });
 
