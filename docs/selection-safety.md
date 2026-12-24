@@ -113,7 +113,7 @@ against that text before it is compared with your diff.
 | Some test files last ran at an earlier commit | those files are charged what changed from their commit to the tree | `N test files last ran at <commit>, before the journal's commit <commit>, so they are charged what changed from <commit> to the tree, read in the journal's lines` |
 | Some test files last ran at an earlier commit, over edits that were not committed | those files are charged what changed from the text they ran over to the tree | `N test files last ran at <commit> over uncommitted edits, before the journal's commit <commit>, so they are charged what changed from the text they ran over to the tree, read in the journal's lines` |
 | The run of some test files did not record which edits were not committed | those files are charged what changed from their commit to the tree, and at the journal's commit also what changed from an edited text that was kept | `the runs record does not say which uncommitted edits N test files ran over, so one taken back since may not be seen:` and up to three of those files, with a count of the rest |
-| The text one of those edits held is not in this cache, or folded shards ran over different texts of the file | every test of that run that ran any region of the file | `N test files last ran at <commit> over N uncommitted texts not known here, so the files are read as changed whole: <files>` |
+| The text one of those edits held is not in this cache, the run did not measure the file, or folded shards ran over different texts of the file | every test of that run that ran any region of the file, or imports it when the run did not measure it | `N test files last ran at <commit> over N uncommitted texts not known here, so the files are read as changed whole: <files>` |
 | Some test files last ran at the journal's commit, over edits that are gone from the tree | those files are charged what changed from the text they ran over to the tree | `N test files last ran while the tree held texts it no longer holds, so they are charged what changed from those texts: <files>`, and where no text of a file is kept, `; no text is kept of <files>, so they are read as changed whole` |
 | git cannot write the diff from an earlier commit to the tree | the test files that last ran at that commit | `git could not write the diff from <commit>, where N test files last ran, to the tree, so they run` |
 
@@ -325,12 +325,9 @@ trace a record or a file graph can read:
   file or a JSON file the code imports too. A run outside a git checkout records
   none of this, and neither did a run before the record kept it. `variance
   select` names those test files in a note until they run again, so you can run
-  them yourself. Seven edits get no note:
+  them yourself. Six edits get no note:
   - A file you edited before the run and put back while it ran. Its tests are
     selected only when it is a source file whose edited text an earlier run kept.
-  - A file replaced while the suite ran by a copy that kept an older write time,
-    as `cp -p`, `rsync -t` or unpacking an archive does. The run takes the copy
-    for the text its tests read, because it tells the two apart by write time.
   - A new file you removed after the run, when the run did not measure it: a
     JSON file or a test helper a test imported, or a file it read by path. The
     record cannot tell it from a report the run wrote.

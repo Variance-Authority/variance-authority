@@ -26,14 +26,12 @@
 
 // compass: variance-authority.reach
 
-import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native, nativeRefusal } from '../addon.js';
 import { digestString } from '../digest.js';
 import type { NativeCommitTexts } from '../native-commit-text.js';
-import { digestsOnDisk, movedSince } from '../text-digests.js';
 import { namesOnDisk } from '../tree.js';
 import { workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
 import { layeredFiles, repositoryLayers } from './cache-layers.js';
@@ -62,17 +60,14 @@ export interface LandedTree {
   readonly repository: string;
   readonly top: string;
   readonly changes: WorkingTreeChanges;
-  /** When the run that lands began, from `Date.now()`: a file written after it holds a text its tests may not have read. */
-  readonly startedAt: number;
 }
 
 /**
  * The checkout `root` is in, asked once per landing for every text it keeps.
  * `undefined` outside a checkout or when git does not answer, which keeps
- * nothing. Never throws. A caller that does not know when its run began is
- * taken to have run since its process did.
+ * nothing. Never throws.
  */
-export async function landedTree(root: string, cacheRoot?: string, startedAt = Math.floor(performance.timeOrigin)): Promise<LandedTree | undefined> {
+export async function landedTree(root: string, cacheRoot?: string): Promise<LandedTree | undefined> {
   let repository: string;
   let top: string;
   try {
@@ -83,7 +78,7 @@ export async function landedTree(root: string, cacheRoot?: string, startedAt = M
   }
   // Asked as the scan asks it, so a checkout's untracked cache answers it.
   const changes = await workingTreeChanges(repository, '');
-  return changes === undefined ? undefined : { repository, top, changes, startedAt };
+  return changes === undefined ? undefined : { repository, top, changes };
 }
 
 /**
@@ -161,9 +156,8 @@ export async function landedNames(
  * the module's path, by the digest of that text. A runs record carries it with
  * the tests the run observed (`commit-runs.ts`), so a reader knows which text
  * each test ran over long after the tree has moved on. `null` is a text that
- * differed or may have and is not known: a file written while the suite ran,
- * one deleted or unreadable, or one a landing of shards could not settle
- * (`shardsTexts`). A reader charges that file whole.
+ * differed or may have and is not known: a file the run did not measure, or one
+ * a landing of shards could not settle (`shardsTexts`). A reader charges that file whole.
  */
 export type KeptTexts = Readonly<Record<string, string | null>>;
 
@@ -176,9 +170,9 @@ export type KeptTexts = Readonly<Record<string, string | null>>;
  * A module, then a precondition, is named by the digest the run recorded, not
  * the disk's: one edited again while the suite ran is named by the text the
  * tests ran over, which `keepRecordedTexts` then has no text for. One the tests
- * named by two digests is named by the first test's. Any other file is digested
- * here, and is `null` when it was written after the run began. `undefined` with
- * no tree to ask, which is outside a checkout or git not answering.
+ * named by two digests is named by the first test's. Any other file is `null`:
+ * the disk's text at the end of the run need not be the one its tests read.
+ * `undefined` with no tree to ask, which is outside a checkout or git not answering.
  */
 export function ranOverTexts(
   tree: LandedTree | undefined,
@@ -195,28 +189,8 @@ export function ranOverTexts(
       if (moved.has(name) && !texts.has(name)) texts.set(name, digest);
     }
   }
-  const unmeasured = [...moved].filter((file) => !texts.has(file));
-  const paths = unmeasured.map((file) => resolve(tree.repository, file));
-  const read = digestsOnDisk(paths.filter(endsWhenRead));
-  // Asked after the digests are read, so a write that lands during the read is counted too.
-  const written = movedSince(paths, tree.startedAt);
-  for (const file of unmeasured) {
-    const path = resolve(tree.repository, file);
-    texts.set(file, written.has(path) ? null : read.get(path) ?? null);
-  }
+  for (const file of moved) if (!texts.has(file)) texts.set(file, null);
   return Object.fromEntries([...texts].sort(([a], [b]) => codeUnitOrder(a, b)));
-}
-
-/**
- * Whether `path` leads to a regular file. Git lists a link without following
- * it, and one to a pipe or a device may have no end to read to.
- */
-function endsWhenRead(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
 }
 
 /**

@@ -278,9 +278,8 @@ describe('an edit undone while the record still stands at the commit it ran at',
     // `far` read rate 2. Rate 3 was on disk when its run landed, and is what the commit holds.
     const { repo, P } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
     const during = run(repo.root, P, ['far'], {}, true);
-    const tree = { repository: repo.root, top: repositoryLayers(repo.root).top, changes: { changed: ['src/rate.json'], gone: [] }, startedAt: Date.now() - 60_000 };
     writeFileSync(join(repo.root, 'src/rate.json'), '{ "rate": 3 }\n');
-    await landRun(repo.file, during, repo.root, undefined, undefined, undefined, Promise.resolve(tree));
+    await landRun(repo.file, during, repo.root);
     await landRun(repo.file, run(repo.root, repo.commit({}, 'C'), ['near'], {}, true), repo.root);
 
     expect((await repo.select()).out).toBe('test/near.test.ts\n');

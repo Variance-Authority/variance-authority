@@ -1,55 +1,42 @@
-import { readFileSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { native, nativeRefusal } from './addon.js';
 import type { Digest } from '@variance-authority/core/format';
 
-/**
- * The digest of the text on disk at each of `paths` that has one to read, keyed
- * by the path as given, each file read once and all of them in parallel. A path
- * left out is not known: it is gone, a folder, or the disk refuses it.
- */
-export function digestsOnDisk(paths: Iterable<string>): ReadonlyMap<string, Digest> {
-  const unique = [...new Set(paths)];
-  const read = native()?.readDigests;
-  if (read === undefined) {
-    throw new Error(`the texts on disk are digested by the native addon, ${nativeRefusal() ?? 'which has no `readDigests`; build it again'}`);
-  }
-  const digests = read(unique);
-  return new Map(unique.flatMap((path, at) => (digests[at] == null ? [] : [[path, digests[at] as Digest] as const])));
-}
+/** There is no addon to digest with: an answer about the install, not about any file. */
+export class NoDigester extends Error {}
 
 /**
- * {@link digestsOnDisk} for files that must all be there: what a run's record
- * names every test file and precondition by. Throws naming the others, each with
- * what the disk said: {@link movedSince} cannot tell, as a folder or a file it
- * may not open still has a write time.
+ * Each file's text digest, keyed by the path as given, each file read once.
+ *
+ * What a run's record names every test file and precondition by. A run hands
+ * the whole set at once: a precondition every test file shares is one read,
+ * not one per test file, and the addon reads them in parallel.
  */
 export function textDigests(paths: Iterable<string>): ReadonlyMap<string, Digest> {
   const unique = [...new Set(paths)];
-  const digests = digestsOnDisk(unique);
-  const unread = unique.filter((path) => !digests.has(path));
-  if (unread.length > 0) throw new Error(unread.map((path) => `${path} could not be read: ${refusalOf(path)}`).join('; '));
-  return digests;
-}
-
-/** What the disk says to reading `path`, which {@link digestsOnDisk} left out. */
-function refusalOf(path: string): string {
-  try {
-    readFileSync(path);
-    return 'it was refused, and can be read now';
-  } catch (error) {
-    return (error as Error).message;
+  const addon = native();
+  if (addon?.textDigests === undefined) {
+    throw new NoDigester(`a run's preconditions are digested by the native addon, ${nativeRefusal() ?? 'which has no `textDigests`; build it again'}`);
   }
+  const digests = addon.textDigests(unique);
+  return new Map(unique.map((path, at) => [path, digests[at] as Digest]));
 }
 
 /**
  * The test files written after a run began, at `startedAt` from `Date.now()`,
- * and the declared files written since the process started: a runner may load
- * one, such as its configuration, before any run announces itself.
+ * and the declared files written since the process started, or gone.
  *
- * A test reads these files while it runs, and {@link textDigests} reads them
- * when the run ends, so one written in between may be digested at a text no
- * test ran. Ask after the digests are read, to count a write during the read.
- * A file that is gone or cannot be asked about counts as written.
+ * A runner reads a test file in the run that runs it, but a file it loads once
+ * — its configuration, what that imports — it reads before any run announces
+ * itself and keeps for every run after, so only the process's start bounds it.
+ * A precondition does not say which kind it is, so every one is judged so.
+ *
+ * {@link textDigests} reads a run's preconditions when the run ends, and a test
+ * reads them while it runs. A file written in between is digested at a text
+ * its test may never have run, which would read as ran over. Asked after the
+ * digests are read, so a write that lands during the read is counted too. A
+ * write in the run's first millisecond is not: no test has read a file yet by
+ * then, so it runs the text written.
  */
 // FIXME: a write time is as fine as the file system keeps it. On one that
 // keeps whole seconds (HFS+, FAT, some network mounts), or whose clock runs
@@ -57,30 +44,21 @@ function refusalOf(path: string): string {
 // `startedAt` and reads as ran over. So does a copy that keeps the source's
 // write time (`cp -p`, `rsync -t`, an unpacked archive). Digesting each text as
 // its test starts and comparing it here would not depend on the clock.
-export function movedSince(
+function movedSince(
   tests: Iterable<string>,
   startedAt: number,
-  declared: Iterable<string> = [],
+  declared: Iterable<string>,
 ): ReadonlySet<string> {
   const moved = new Set<string>();
   const since = (paths: Iterable<string>, start: number): void => {
     for (const path of new Set(paths)) {
-      const written = writtenAt(path);
+      const written = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
       if (written === undefined || Math.floor(written) > start) moved.add(path);
     }
   };
   since(tests, startedAt);
   since(declared, Math.floor(performance.timeOrigin));
   return moved;
-}
-
-/** When `path` was last written; `undefined` for one that is gone, or that the disk will not answer for, such as a link to itself. */
-function writtenAt(path: string): number | undefined {
-  try {
-    return statSync(path).mtimeMs;
-  } catch {
-    return undefined;
-  }
 }
 
 /** What a run's record rests on: each text's digest, and which test files rest on a text that moved. */

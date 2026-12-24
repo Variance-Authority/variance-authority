@@ -318,7 +318,6 @@ export async function recordExecution(
     // onto nothing. A no-op here and after the first run.
     await prepareRecord(lock, root, laidProbes(current), { cacheRoot: options.cacheRoot });
     const laid = await heldToLeftOut(coverageFile, current, cases, options.leftOut);
-    // No start of the run is known here, so a file counts as written while it ran from this process's own start.
     await landRun(coverageFile, laid.current, root, options.cacheRoot, laid.cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
     markCheckout(repositoryRoot(root), options.cacheRoot);
   });

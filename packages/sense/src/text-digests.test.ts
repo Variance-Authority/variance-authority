@@ -1,9 +1,9 @@
-import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { digestString } from './digest.js';
-import { digestsOnDisk, textDigests } from './text-digests.js';
+import { textDigests } from './text-digests.js';
 
 const temporary: string[] = [];
 
@@ -34,26 +34,8 @@ it('digests each file as its text, as reading it as UTF-8 and digesting the stri
   ]);
 });
 
-it('refuses to leave out a file that must be there, naming each and what the disk said', async () => {
-  const root = await directory();
-  const [missing, itself] = [join(root, 'missing.ts'), join(root, 'itself.ts')];
-  await symlink('itself.ts', itself);
+it('names the file it could not read', async () => {
+  const missing = join(await directory(), 'missing.ts');
 
-  // A folder and a file the disk refuses to open still answer when they were written, so only the read can tell.
-  const read = () => textDigests([missing, itself, root]);
-  expect(read).toThrow(`${missing} could not be read: ENOENT`);
-  expect(read).toThrow(`${itself} could not be read: ELOOP`);
-  expect(read).toThrow(`${root} could not be read: EISDIR`);
-});
-
-it('digests each file it can read, and leaves out one that is gone, that the disk refuses, or that names no file', async () => {
-  const root = await directory();
-  const plain = join(root, 'plain.ts');
-  const itself = join(root, 'itself.ts');
-  await writeFile(plain, 'export const a = 1;\n');
-  await symlink('itself.ts', itself);
-
-  const digests = digestsOnDisk([join(root, 'gone.ts'), itself, root, `${root}/\0virtual`, plain]);
-
-  expect([...digests]).toEqual([[plain, digestString('export const a = 1;\n')]]);
+  expect(() => textDigests([missing])).toThrow(missing);
 });

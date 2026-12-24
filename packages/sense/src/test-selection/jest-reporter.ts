@@ -35,7 +35,6 @@ import { jestPhases, reportedDuration, type JestPerfStats } from './reported-tim
 import { configuredProjects, journalsOf, oneTestPerFile, projectNamed, readProjectJournals } from './jest-projects.js';
 import { noteABusyIndex, withIndexLock } from './index-lock.js';
 import { heldToLeftOut, laidProbes, landRun } from './commit-runs.js';
-import { landedTree } from './kept-texts.js';
 import { configuredWorkers } from './machine.js';
 import { readMachine } from './machine-read.js';
 import { markCheckout } from './cache-layers.js';
@@ -295,7 +294,7 @@ class JestCoverageReporter {
       // and not asked by a shard that is a part of one whole run.
       await prepareRecord(lock, root, laidProbes(current), { alone: this.#alone });
       const laid = await heldToLeftOut(coverageFile, current, cases, leftOut);
-      await landRun(coverageFile, laid.current, root, undefined, laid.cases, undefined, landedTree(root, undefined, run.startedAt));
+      await landRun(coverageFile, laid.current, root, undefined, laid.cases);
       markCheckout(repositoryRoot(root));
     });
     // A run that finished test files and placed no module at all failed before

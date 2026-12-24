@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -402,50 +402,21 @@ describe('the texts a run ran over, as its landing names them', () => {
   const NEW = 'src/new.json';
   const NONE = { modules: [], tests: [] };
 
-  it('names a file no row measures by its text, and a deleted one as not known', async () => {
+  it('names each file no row measures as not known, and nothing for a clean tree', async () => {
     await checkout(async (at) => {
       await writeFile(resolve(at.root, DATA), '1\n', 'utf8');
       await writeFile(resolve(at.root, GONE), '1\n', 'utf8');
       await at.git('add', '--all');
       await at.git('commit', '--quiet', '--message', 'data');
-      expect(ranOverTexts(await landedTree(at.root, at.cacheRoot, Date.now()), NONE)).toEqual({});
+      expect(ranOverTexts(await landedTree(at.root, at.cacheRoot), NONE)).toEqual({});
 
       await writeFile(resolve(at.root, DATA), '2\n', 'utf8');
       await writeFile(resolve(at.root, NEW), '3\n', 'utf8');
       await rm(resolve(at.root, GONE));
-      const before = new Date(Date.now() - 60_000);
+      const before = new Date(Date.now() - 3_600_000);
       for (const file of [DATA, NEW]) await utimes(resolve(at.root, file), before, before);
 
-      expect(ranOverTexts(await landedTree(at.root, at.cacheRoot, Date.now() - 30_000), NONE)).toEqual({
-        [DATA]: digestString('2\n'),
-        [GONE]: null,
-        [NEW]: digestString('3\n'),
-      });
-    });
-  });
-
-  it('names a link to itself as not known, and lands', async () => {
-    await checkout(async (at) => {
-      await symlink('new.json', resolve(at.root, NEW));
-
-      expect(ranOverTexts(await landedTree(at.root, at.cacheRoot, Date.now()), NONE)).toEqual({ [NEW]: null });
-    });
-  });
-
-  it('does not read a link to a device, which may have no end', async () => {
-    await checkout(async (at) => {
-      await symlink('/dev/null', resolve(at.root, NEW));
-
-      expect(ranOverTexts(await landedTree(at.root, at.cacheRoot, Date.now()), NONE)).toEqual({ [NEW]: null });
-    });
-  });
-
-  it('does not take the text on disk for one written after the run began', async () => {
-    await checkout(async (at) => {
-      const startedAt = Date.now() - 60_000;
-      await writeFile(resolve(at.root, NEW), '3\n', 'utf8');
-
-      expect(ranOverTexts(await landedTree(at.root, at.cacheRoot, startedAt), NONE)).toEqual({ [NEW]: null });
+      expect(ranOverTexts(await landedTree(at.root, at.cacheRoot), NONE)).toEqual({ [DATA]: null, [GONE]: null, [NEW]: null });
     });
   });
 });

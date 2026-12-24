@@ -96,7 +96,7 @@ export function foldRun(
     // What git says of the working tree is the slowest answer the write needs,
     // and nothing the fold does changes it: ask before the fold, not after.
     const storyRun = takeStoryRunField(run);
-    const landing = landedTree(root, undefined, run.startedAt);
+    const landing = landedTree(root);
     landing.catch(() => {});
     const written = await readWritten(runDirectory);
     // Asked for here because `cleared` removes what it reads. What a page has its

@@ -5,17 +5,37 @@
 //! as `readFile(path, 'utf8')` reads it. A run hands the whole set at once, so
 //! a precondition every test file shares is read once.
 
-use napi::Result;
+use napi::{Error, Result};
 use napi_derive::napi;
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 use variance_sense_instrument::digest;
 
-/// Each path's text digest, in the order given: `null` where no text can be read.
+/// Each path's text digest, in the order given; the first file that cannot be read fails the call.
+#[napi(catch_unwind)]
+pub fn text_digests(paths: Vec<String>) -> Result<Vec<String>> {
+    paths
+        .par_iter()
+        .map(|path| match std::fs::read(path) {
+            Ok(bytes) => Ok(of_text(&bytes)),
+            Err(error) => Err(Error::from_reason(format!("{path} could not be read: {error}"))),
+        })
+        .collect()
+}
+
+/// Each path's text digest, in the order given: `null` where no file is there,
+/// as `readTexts` has it, and any other failure to read an error naming the file.
 /// bound: the paths the caller names
 #[napi(catch_unwind)]
 pub fn read_digests(paths: Vec<String>) -> Result<Vec<Option<String>>> {
-    Ok(paths.par_iter().map(|path| std::fs::read(path).ok().map(|bytes| of_text(&bytes))).collect())
+    paths
+        .par_iter()
+        .map(|path| match std::fs::read(path) {
+            Ok(bytes) => Ok(Some(of_text(&bytes))),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(error) => Err(Error::from_reason(format!("`{path}`: {error}"))),
+        })
+        .collect()
 }
 
 fn of_text(bytes: &[u8]) -> String {
