@@ -113,7 +113,7 @@ export const REVIEW_STYLES = `
 .va-topbar-title { display: flex; flex-direction: column; line-height: 1.2; }
 .va-topbar-title strong { font-size: 0.95rem; }
 .va-topbar-sub { color: var(--va-ink-3); font-size: 0.78rem; }
-.va-topbar-meta { align-items: center; color: var(--va-ink-3); display: flex; flex-wrap: wrap; font-size: 0.8rem; gap: 0.5rem; justify-content: flex-start; margin-left: auto; }
+.va-topbar-meta { align-items: center; color: var(--va-ink-3); display: flex; flex-wrap: wrap; font-size: 0.8rem; gap: 0.5rem; justify-content: flex-start; margin-left: auto; overflow-wrap: anywhere; }
 .va-topbar-meta .va-commit { background: var(--va-sunken); border-radius: 5px; color: var(--va-ink-2); padding: 0.1rem 0.35rem; }
 .va-pill { border-radius: 999px; flex: none; font-size: 0.75rem; font-weight: 600; padding: 0.15rem 0.6rem; white-space: nowrap; }
 .va-pill.va-warn { background: var(--va-warn-bg); color: var(--va-warn-ink); }

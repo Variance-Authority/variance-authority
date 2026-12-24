@@ -101,12 +101,14 @@ describe('the bar over every page', () => {
   it('links to every page from an address it does not answer, with none of them current', async () => {
     window.history.replaceState(null, '', '/nowhere/at/all');
     try {
-      await act(async () => root.render(<ReviewApp client={SILENT} />));
+      await act(async () => root.render(<ReviewApp client={SILENT} signIn="/auth/login" />));
     } finally {
       window.history.replaceState(null, '', '/');
     }
 
     expect(offered()).toEqual(EVERY_PAGE);
     expect(current()).toEqual([]);
+    // Signing in there returns to the builds: the address itself leads nowhere.
+    expect(host.querySelector('.va-site a[href^="/auth/login"]')?.getAttribute('href')).toBe('/auth/login?return=%2F');
   });
 });

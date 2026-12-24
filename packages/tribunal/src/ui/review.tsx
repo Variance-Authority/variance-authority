@@ -111,9 +111,9 @@ export function ReviewApp({
   const [here, go] = useRoute(route, onNavigate);
 
   const entry =
-    signIn === undefined || here === undefined
+    signIn === undefined
       ? undefined
-      : `${signIn}?return=${encodeURIComponent(hrefOf(here))}`;
+      : `${signIn}?return=${encodeURIComponent(hrefOf(here ?? { page: 'builds' }))}`;
 
   return (
     <SignIn.Provider value={entry}>

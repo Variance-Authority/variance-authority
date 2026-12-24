@@ -85,6 +85,10 @@ describe('REVIEW_STYLES', () => {
 
   it('wraps the row over a build, so a phone cuts neither its facts nor its link', () => {
     expect(RULES.find((rule) => rule.selector === '.va-topbar')?.body).toContain('flex-wrap: wrap');
+    // A branch name has no space to break at, and is as long as somebody typed.
+    expect(RULES.find((rule) => rule.selector === '.va-topbar-meta')?.body).toContain(
+      'overflow-wrap: anywhere',
+    );
   });
 
   it('holds the bar over every page to one line of one height', () => {
