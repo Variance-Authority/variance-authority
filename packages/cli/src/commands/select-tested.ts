@@ -15,7 +15,6 @@
  */
 
 import { affectedBy, EDGE_KINDS, idOf, nodeAt, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
-import { diffNames } from '@variance-authority/sense/checkout';
 import { gitIn, topLevel } from './since.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
 import { initial, isOpen, transition, type MergeAnswer, type SideAnswer, type TestedDecision, type TestedInput, type TestedState } from './select-tested-state.js';
@@ -108,7 +107,7 @@ function mergeOf(git: Git, asked: TestedRequest): MergeAnswer {
 
 /** The files `from` and `to` hold differently, a rename as the path it left and the path it took. */
 function changedBetween(git: Git, from: string, to: string): readonly string[] {
-  return git(...diffNames(from, to)).split('\0').filter(Boolean);
+  return git('diff', '--name-only', '-z', '--no-renames', from, to).split('\0').filter(Boolean);
 }
 
 /** Files the mainline changed in more than one commit past the fork, and the commits that changed them. */
@@ -158,7 +157,7 @@ async function reachOf(
   const walked = walk(ownCode);
   // An import HEAD's graph could not read — a name built at run time, a file gone — may load what the other side changed.
   // A clean merge follows renames: a path this side changed that HEAD lacks holds its change under another path.
-  const moved = git(...diffNames(end, 'HEAD', '--diff-filter=D')).split('\0').find((file) => own.has(file));
+  const moved = git('diff', '--name-only', '-z', '--no-renames', '--diff-filter=D', end, 'HEAD').split('\0').find((file) => own.has(file));
   if (moved !== undefined) return { whole: `the merge holds its change to ${moved} under another path` };
   const blind = [...ownCode, ...walked].find((file) => asked.relations.unknown[idOf(asked.relations, 'file', file) ?? -1] === 1);
   if (blind !== undefined) return { whole: `it reaches ${blind}, whose imports the graph could not all read` };

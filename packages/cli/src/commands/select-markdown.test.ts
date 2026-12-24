@@ -23,7 +23,10 @@ beforeEach(async () => {
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
 describe('a checkout that changed only Markdown', () => {
-  it('is one past a record in its merge base\'s history, and not past a record its own run made', async () => {
+  it.each([
+    ['', undefined],
+    [', with `diff.orderFile` naming a missing file', 'missing-order'],
+  ])('is one past a record in its merge base\'s history, and not past a record its own run made%s', async (_, orderFile) => {
     const recorded = await commit('total.ts', 'export const total = 1;\n');
     const base = await commit('total.ts', 'export const total = 2;\n');
     git('update-ref', 'refs/remotes/origin/main', base);
@@ -32,6 +35,7 @@ describe('a checkout that changed only Markdown', () => {
     const own = await commit('README.md', '# Total\n');
     const snapshot = snapshotTree(dir);
     if ('unwritten' in snapshot) throw new Error(snapshot.unwritten);
+    if (orderFile !== undefined) git('config', 'diff.orderFile', join(dir, orderFile));
 
     try {
       expect(await markdownOnly(dir, recorded, snapshot, ['README.md'])).toEqual({ recorded, base, own: ['README.md'], added: [] });

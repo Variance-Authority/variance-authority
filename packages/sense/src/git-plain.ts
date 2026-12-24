@@ -55,7 +55,11 @@ export interface ChangedNames {
   readonly movesApart?: boolean;
 }
 
-/** Files a diff from `base` to the working tree names, from the top level `repository`. */
+/**
+ * Files a diff from `base` to the working tree names, from the top level
+ * `repository`. Porcelain, unlike {@link diffNames}: `diff-index` also names a
+ * file that was only touched, and every reader would take it as changed.
+ */
 export async function changedFiles(repository: string, base: string, { movesApart = false }: ChangedNames = {}): Promise<readonly string[]> {
   return named(await gitReading(repository, ['diff', '--name-only', '-z', ...(movesApart ? ['--no-renames'] : []), base, '--']));
 }
