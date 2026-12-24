@@ -512,6 +512,7 @@ else, where it does not look like a version mismatch:
 | API 9 | a pushed subject's origin is dropped, and there is no catalog |
 | API 10 | a note cannot be written on a baseline |
 | API 11 | `/compare` can list no pictures |
+| API 12 | a build is named by its id, with no link to its commit, pull request or CI run |
 
 ## What a reviewer sees
 

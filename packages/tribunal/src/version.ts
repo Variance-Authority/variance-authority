@@ -32,7 +32,7 @@ import { SCHEMA_VERSION } from './schema.js';
  * https://variance-authority.dev/docs/tribunal-reference says what a client misses on a
  * deployment older than a number.
  */
-export const TRIBUNAL_API = 11;
+export const TRIBUNAL_API = 12;
 
 export const VERSION_PATH = '/version';
 

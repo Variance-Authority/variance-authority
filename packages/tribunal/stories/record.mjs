@@ -64,6 +64,11 @@ const BUILDS = [
   },
 ];
 
+// The CI job recording this is not the one that made the two builds. A push that
+// saw it would link them to its pull request and run, and every page would move
+// on every pull request.
+const outsideCi = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('GITHUB_')));
+
 const work = mkdtempSync(join(tmpdir(), 'tribunal-stories-'));
 process.on('exit', () => rmSync(work, { recursive: true, force: true }));
 
@@ -178,7 +183,7 @@ async function variance(args, accepted) {
   try {
     await promisify(execFile)(process.execPath, [VARIANCE, ...args], {
       cwd: ROOT,
-      env: { ...process.env, STORIES_INGEST_TOKEN: INGEST },
+      env: { ...outsideCi, STORIES_INGEST_TOKEN: INGEST },
       maxBuffer: 64 * 1024 * 1024,
     });
   } catch (error) {

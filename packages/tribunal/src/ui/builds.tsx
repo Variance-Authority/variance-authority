@@ -73,7 +73,7 @@ export function BuildList({
         <li key={build.build} className="va-build">
           <p className="va-build-head">
             <Go to={{ page: 'build', build: build.build }} go={go} className="va-build-open">
-              <span className="va-build-id">{build.build}</span>
+              <span className="va-build-id">{build.source?.title ?? build.build}</span>
               <span className="va-build-go">Review →</span>
             </Go>
             <code className="va-commit">{build.commit.slice(0, 8)}</code>

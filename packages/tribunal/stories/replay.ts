@@ -21,6 +21,7 @@ import { createReviewClient, type ReviewClient } from '../src/ui/client.js';
 import type { CatalogPage } from '../src/catalog.js';
 import type { CatalogVersions } from '../src/catalog-versions.js';
 import type { ConcernPage } from '../src/concern-types.js';
+import type { BuildSource } from '../src/review-ingest-types.js';
 import type { BuildDetail, BuildSummary, SubjectView } from '../src/review-types.js';
 import recording from './recorded/answers.json' with { type: 'json' };
 
@@ -167,6 +168,14 @@ export const CHANGED = 'ci-102';
 
 export const buildOf = (build: string): BuildDetail => recorded<BuildDetail>(`/review/builds/${build}`);
 export const summaries = (): readonly BuildSummary[] => recorded<{ builds: BuildSummary[] }>('/review/builds').builds;
+
+/** Where a build came from, in full. The recording was pushed from a directory with no CI around it, so it says none of this. */
+export const SOURCE: BuildSource = {
+  title: 'Merge pull request #95 from snkr/round-the-corners-of-the-button-and-of-the-card-it-sits-on',
+  commit: 'https://github.invalid/snkr/shop/commit/5e2f1c0a',
+  pull: { number: 95, address: 'https://github.invalid/snkr/shop/pull/95' },
+  run: 'https://github.invalid/snkr/shop/actions/runs/9/attempts/1',
+};
 
 /** One subject of a recorded build, by its id. */
 export function subjectOf(build: string, subject: string): SubjectView {
