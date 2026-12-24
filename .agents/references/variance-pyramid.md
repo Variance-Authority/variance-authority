@@ -85,7 +85,10 @@ exiting 0 over an unread file is not.
 
 The product map above also carries obligations the promise does not state, such
 as a time budget or who may approve. Those are laws of the decision that has
-them, stated beside it.
+them. Why it has them is written in plain words as its part's own promises:
+[selection](../../tools/tla-test-plans/selection.md) keeps five, and each law of
+its models links to one. They add to the promise here and never weaken it:
+`Grounded` and `Accounted` hold in every model and need no link.
 
 ## The edges
 

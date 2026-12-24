@@ -33,16 +33,37 @@ The record answers these questions about the code and its tests:
 | Would a test notice this code broken? | `variance proves --file <test file> -- <command>` |
 | Which test files can this edit skip? | `variance select` |
 
-## Write the rule before you read the code
+## Write the promises before you read the code
 
-Take the rule from the README, the types' comments, the changelog or an issue,
-and quote it at the top of the model with its source. The code shows what
-happens today, so a model copied from it agrees with every defect in it. It also
-narrows the search: once you have seen a suspicious line, you model that line,
-and the check finds only what you already knew. Write the five parts below
-before you open the source.
+A model says how a rule is checked. It does not say why the rule exists, and a
+person who does not read TLA+ cannot tell whether it is the right one. So write
+the rule first, in plain words, in files of its own:
 
-Then write down:
+- **A promise** is one Markdown file with one rule. It has the sentence, then
+  `Because:` with the reason, `Broken when:` with one failure that a user would
+  see, and `Source:` with the place the rule comes from. It names nothing from
+  the code and nothing from the model.
+- **A part** is one Markdown file for one piece of the product. It says what the
+  piece decides, links under `Keeps:` to the promises it keeps, and says under
+  `Here:` what their words mean in this piece. Several models can share a part,
+  and several parts can share a promise.
+
+The links go up only: a law names its promise in a comment, and a promise does
+not list its laws. You can then add or replace a model without an edit to a
+promise.
+
+Take each promise from the README, the types' comments, the changelog or an
+issue. The code shows what happens today, so a promise copied from it agrees
+with every defect in it. It also narrows the search: once you have seen a
+suspicious line, you model that line, and the check finds only what you already
+knew. Write the promises and the five parts of the model below before you open
+the source.
+
+The promises belong to the person who owns the product. Show them the promise
+files before you write the model: they are short, and a wrong one makes every
+case wrong. Do not edit a promise to make a model or a test pass.
+
+The model has five parts:
 
 1. **The world.** What is true whether or not the code notices: the text the
    user typed, the text the server has.
@@ -54,25 +75,78 @@ Then write down:
    only on purpose, and say so in the report. Split an event wherever a caller
    can look in between.
 3. **The answer.** What the code reports or does that a caller can see.
-4. **The laws.** What the answer must be, computed from the world. Write two
+4. **The laws.** What the answer must be, computed from the world. Put a
+   `Keeps:` comment with the path of a promise above each. A law with no promise
+   is either not needed or shows a promise that nobody wrote down. Write two
    directions: one law that a careless policy breaks, and one that a policy
    which always gives the safe answer breaks. For a cache the first is "the
    answer is what a fresh call returns" and the second is "the work does not
    run again when nothing changed".
 5. **The policies.** The decision you believe is right, and two or more wrong
-   ones that a competent person could write.
+   ones that a competent person could write. For each promise, one of them does
+   what its `Broken when:` describes, and it must break a law that links to that
+   promise. This is the test of the model: a model that lets the described
+   failure through does not keep the promise.
 
 A law never uses the policy or an operator the policy uses. If they share one,
 the law compares the policy with itself and is always true.
 
 ## An example
 
-A draft editor shows "unsaved". The rule, from its documentation: *the mark
-disappears when the server has the text on the screen, and only then.* The user
-can type while a save is on its way. `Draft.tla`:
+A draft editor shows "unsaved". Its documentation says: *the mark disappears
+when the server has the text on the screen, and only then.* The user can type
+while a save is on its way. That sentence holds two promises.
+`promises/nothing-typed-is-lost.md`:
+
+```md
+# Nothing typed is lost
+
+While the server does not have the text on the screen, the draft is marked.
+
+Because: a user who sees no mark closes the page.
+
+Broken when: the user types while a save is on its way, and the end of that
+save removes the mark.
+
+Source: "Saving" in the README
+```
+
+`promises/no-false-alarm.md`:
+
+```md
+# No false alarm
+
+When the server has the text on the screen, the draft is not marked.
+
+Because: users stop reading a mark that is often wrong.
+
+Broken when: a save ends well, nobody typed, and the mark stays.
+
+Source: "Saving" in the README
+```
+
+`draft.md` is the part:
+
+```md
+# Draft
+
+Decides when a draft is marked as unsaved.
+
+Keeps:
+
+- [nothing typed is lost](promises/nothing-typed-is-lost.md)
+- [no false alarm](promises/no-false-alarm.md)
+
+Here:
+
+- "marked" is what `unsaved` returns
+```
+
+`Draft.tla`:
 
 ```tla
 ---- MODULE Draft ----
+\* Part: draft.md
 EXTENDS Naturals, Sequences, TLC, Json
 CONSTANTS Policy, Steps
 VARIABLES text, server, sending, unsaved, history
@@ -99,7 +173,9 @@ Fail == sending # Idle /\ sending' = Idle /\ unsaved' = AfterSave(FALSE)
 Next == Len(history) < Steps /\ (Type \/ Save \/ Ok \/ Fail)
 
 \* The laws. They read the text and the server, never the policy.
+\* Keeps: promises/nothing-typed-is-lost.md
 NothingLost  == ~unsaved => server = text
+\* Keeps: promises/no-false-alarm.md
 NoFalseAlarm == unsaved => server # text
 
 \* The export: every history that cannot go on, at the bound or before it.
@@ -145,6 +221,9 @@ java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -workers 1 -noGenerateSpecTE 
 | `any-finish` | 12 | `NothingLost is violated`: type, save, type, ok |
 | `any-end` | 12 | `NothingLost is violated`: type, save, fail |
 | `never` | 12 | `NoFalseAlarm is violated`: type, save, ok |
+
+`any-finish` does what the first promise calls broken, and `never` what the
+second does. Each breaks the law that links to that promise.
 
 Exit code 12 is a broken law and is what a wrong policy must give. Any other
 non-zero code is a mistake in the model. Read each printed order as a sentence
@@ -262,13 +341,14 @@ that, the test observes the wrong thing or the cases never reach the decision.
 
 ## When the code and the model disagree
 
-Go back to the sentence you quoted, and decide by it:
+Follow the link from the law to its promise, and decide by the promise:
 
-- The documentation agrees with the model: it is a defect in the code. Keep the
-  shortest failing case as an ordinary test and report it with the sentence.
-- The documentation agrees with the code: the model is wrong. Correct it, and
-  run the wrong policies again.
-- The documentation does not say: ask, and name both readings.
+- The promise agrees with the model: it is a defect in the code. Keep the
+  shortest failing case as an ordinary test and report it with the promise.
+- The promise agrees with the code: the model is wrong. Correct it, and run the
+  wrong policies again.
+- The promise does not say, or it looks wrong: ask its owner, and name both
+  readings. The answer goes into the promise first and into the model after it.
 
 Never change the model only because the code disagrees with it.
 
@@ -318,9 +398,14 @@ law. Try the wrong policies there too. Say in your report that TLC did not run.
 A model is finished when all of these are true. "No error has been found" alone
 is not one of them.
 
-- The model, its `.cfg` files, the cases and the test are committed together,
-  with the command that writes the cases. TLC also leaves a `states` directory,
-  which stays out of git.
+- Every law links to a promise that its part keeps, and every promise of the
+  part has a law. Nothing checks these links for you: read them.
+- For each promise, a wrong policy does what `Broken when:` describes, and it
+  breaks a law that links to that promise. Whether that policy is the described
+  failure is for a person to judge, so name the pairs in the report.
+- The promises, the part, the model, its `.cfg` files, the cases and the test
+  are committed together, with the command that writes the cases. TLC also
+  leaves a `states` directory, which stays out of git.
 - The right policy passes, and each wrong one breaks the law you named.
 - Every case runs against the real code, and a break you made by hand failed.
 - The report gives the bound, "every order of up to 5 events, one save at a

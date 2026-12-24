@@ -1,9 +1,9 @@
 ------------------------- MODULE SelectionLoop -------------------------
-\* Part: the local loop, `variance select` run after run, while a developer edits, undoes,
+\* Part: ../selection.md
+\* About: the local loop, `variance select` run after run, while a developer edits, undoes,
 \*   commits, stops a run, switches branch and pulls. A run leaves evidence that the next one
 \*   skips tests on, and this follows how that evidence moves.
 \* Question: does each test's last run still speak for the text that is in the tree now?
-\* If wrong: a broken test is skipped and the loop says green, or finished work runs again.
 \* Leaves out: which source answers for one change (SelectionHandover), and moves of the record
 \*   onto a newer mainline (RecordMove).
 \* Held by: `selectSuite` in `packages/cli/src/commands/select-command.ts`, through
@@ -172,9 +172,12 @@ gaps == IF published THEN {Question(test) : test \in Runs} ELSE {}
 
 \* What a developer relies on, in plain facts and whatever the evidence is.
 \* A run that says nothing is left to run is right: every test would pass.
+\* Keeps: ../promises/evidence-belongs-to-its-text.md
 GreenIsGreen == published => \A test \in Tests \ Runs : Passes(test)
+\* Keeps: ../promises/evidence-belongs-to-its-text.md
 RedStaysRed == published => {test \in Tests : ~last[test].passed} \subseteq Runs
 \* A test that passed over these same texts runs again for one reason: its data was not committed.
+\* Keeps: ../promises/every-run-has-a-reason.md
 AgainByName == published => \A test \in Runs :
   \/ ~last[test].passed
   \/ \E piece \in Rests[test] : last[test].over[piece] # tree[piece]

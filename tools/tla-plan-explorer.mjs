@@ -6,7 +6,7 @@ import { parseArgs } from 'node:util';
 import { canonicalize } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { sha256HexBytes } from '../packages/core/src/format/sha256.ts';
-import { contractLaws, declaration, planPath } from './tla-plan-declaration.mjs';
+import { contractLaws, declaration, planPath, unlinked } from './tla-plan-declaration.mjs';
 
 const prefix = 'VARIANCE_TEST_PLAN ';
 const contract = 'EvidenceClaims.tla';
@@ -158,6 +158,7 @@ export async function explore(script, args) {
   const jar = verifiedJar(values.jar);
   const java = /[/\\]/.test(values.java) ? resolve(values.java) : values.java;
   const plans = positionals.map(declaration);
+  for (const line of unlinked(plans.map((plan) => plan.promises))) console.warn(line);
   const snapshots = await verify(java, jar, plans);
   const inputs = new Set([planPath('tools/tla-toolchain.json'), ...plans.map((plan) => planPath(plan.path))]);
   for (const file of snapshots.keys()) {
