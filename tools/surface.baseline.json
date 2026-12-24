@@ -3433,6 +3433,7 @@
         "StandQuestion": "type",
         "StandReading": "interface",
         "askPerStand": "function",
+        "knowsTexts": "function",
         "readingFrom": "function",
         "sinceTexts": "function",
         "standChange": "function",
