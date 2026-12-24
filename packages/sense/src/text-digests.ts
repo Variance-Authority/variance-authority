@@ -2,38 +2,31 @@ import { statSync } from 'node:fs';
 import { native, nativeRefusal } from './addon.js';
 import type { Digest } from '@variance-authority/core/format';
 
-/** There is no addon to digest with: an answer about the install, not about any file. */
-export class NoDigester extends Error {}
-
 /**
- * Each file's text digest, keyed by the path as given, each file read once.
- *
- * What a run's record names every test file and precondition by. A run hands
- * the whole set at once: a precondition every test file shares is one read,
- * not one per test file, and the addon reads them in parallel.
- */
-export function textDigests(paths: Iterable<string>): ReadonlyMap<string, Digest> {
-  const unique = [...new Set(paths)];
-  const addon = native();
-  if (addon?.textDigests === undefined) {
-    throw new NoDigester(`a run's preconditions are digested by the native addon, ${nativeRefusal() ?? 'which has no `textDigests`; build it again'}`);
-  }
-  const digests = addon.textDigests(unique);
-  return new Map(unique.map((path, at) => [path, digests[at] as Digest]));
-}
-
-/**
- * The digest of the text on disk at each of `paths` that has one to read. A
- * path left out is not known: it is gone, a folder, or the disk refuses it.
+ * The digest of the text on disk at each of `paths` that has one to read, keyed
+ * by the path as given, each file read once and all of them in parallel. A path
+ * left out is not known: it is gone, a folder, or the disk refuses it.
  */
 export function digestsOnDisk(paths: Iterable<string>): ReadonlyMap<string, Digest> {
   const unique = [...new Set(paths)];
   const read = native()?.readDigests;
   if (read === undefined) {
-    throw new NoDigester(`the texts on disk are digested by the native addon, ${nativeRefusal() ?? 'which has no `readDigests`; build it again'}`);
+    throw new Error(`the texts on disk are digested by the native addon, ${nativeRefusal() ?? 'which has no `readDigests`; build it again'}`);
   }
   const digests = read(unique);
   return new Map(unique.flatMap((path, at) => (digests[at] == null ? [] : [[path, digests[at] as Digest] as const])));
+}
+
+/**
+ * {@link digestsOnDisk} for files that must all be there: what a run's record
+ * names every test file and precondition by. Throws naming the ones it could not read.
+ */
+export function textDigests(paths: Iterable<string>): ReadonlyMap<string, Digest> {
+  const unique = [...new Set(paths)];
+  const digests = digestsOnDisk(unique);
+  const unread = unique.filter((path) => !digests.has(path));
+  if (unread.length > 0) throw new Error(`${unread.join(', ')} could not be read as a file`);
+  return digests;
 }
 
 /**

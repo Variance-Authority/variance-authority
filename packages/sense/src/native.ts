@@ -246,8 +246,6 @@ export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon
    * binary built without the grammars, which `native/build.mjs` falls back to.
    */
   readLanguage(language: string, source: string): string | null;
-  /** Each path's text digest, as `digestString(readFile(path, 'utf8'))` has it, read in parallel; throws naming the first it cannot read. */
-  textDigests?(paths: string[]): string[];
   /** Each path's text digest, as `readTexts`' text digested by `digestString`, read in parallel, in the order asked; `null` where no text can be read. */
   readDigests?(paths: string[]): (string | null)[];
   /** One module's parse, as JSON, for source text already in hand. */

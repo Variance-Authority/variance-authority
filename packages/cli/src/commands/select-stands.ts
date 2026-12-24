@@ -74,7 +74,7 @@ export function standingNotes(reading: StandReading, commit: string): readonly s
       `charged what changed from ${over ? `the text ${files.length === 1 ? 'it' : 'they'} ran over` : at} to the tree, read in the journal's lines`,
   );
   const elsewhere = reading.stands.flatMap(({ texts, tests }) => (texts === undefined ? tests : []));
-  const unsaid = [...elsewhere, ...(reading.assumed === undefined ? reading.unsaid ?? [] : [])].sort(codeUnitOrder);
+  const unsaid = [...elsewhere, ...(reading.unsaid ?? [])].sort(codeUnitOrder);
   if (unsaid.length > 0) notes.push(`the runs record does not say which uncommitted edits ${many(unsaid.length, 'test file')} ran over, so one taken back since may not be seen: ${listed(unsaid)}`);
   if (reading.widened !== undefined) notes.push(reading.widened);
   if (reading.assumed !== undefined) notes.push(reading.assumed);

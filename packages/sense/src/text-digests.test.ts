@@ -34,10 +34,11 @@ it('digests each file as its text, as reading it as UTF-8 and digesting the stri
   ]);
 });
 
-it('names the file it could not read', async () => {
-  const missing = join(await directory(), 'missing.ts');
+it('names every file it could not read, when all of them must be there', async () => {
+  const root = await directory();
+  const [missing, gone] = [join(root, 'missing.ts'), join(root, 'gone.ts')];
 
-  expect(() => textDigests([missing])).toThrow(missing);
+  expect(() => textDigests([missing, gone])).toThrow(`${missing}, ${gone} could not be read as a file`);
 });
 
 it('digests each file it can read, and leaves out one that is gone, that the disk refuses, or that names no file', async () => {

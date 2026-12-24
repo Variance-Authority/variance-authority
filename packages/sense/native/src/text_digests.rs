@@ -5,23 +5,11 @@
 //! as `readFile(path, 'utf8')` reads it. A run hands the whole set at once, so
 //! a precondition every test file shares is read once.
 
-use napi::{Error, Result};
+use napi::Result;
 use napi_derive::napi;
 use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 use variance_sense_instrument::digest;
-
-/// Each path's text digest, in the order given; the first file that cannot be read fails the call.
-#[napi(catch_unwind)]
-pub fn text_digests(paths: Vec<String>) -> Result<Vec<String>> {
-    paths
-        .par_iter()
-        .map(|path| match std::fs::read(path) {
-            Ok(bytes) => Ok(of_text(&bytes)),
-            Err(error) => Err(Error::from_reason(format!("{path} could not be read: {error}"))),
-        })
-        .collect()
-}
 
 /// Each path's text digest, in the order given: `null` where no text can be read.
 /// bound: the paths the caller names

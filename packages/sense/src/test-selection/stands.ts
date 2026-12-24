@@ -44,7 +44,7 @@ import type { CommitRuns } from './commit-runs.js';
 import { installKey, sameInstall, type KeptInstall } from './kept-install.js';
 import type { KeptTexts } from './kept-texts.js';
 import { whatLanded } from './landings.js';
-import { testPlaces } from './test-places.js';
+import { testPlaces, type TestPlace } from './test-places.js';
 import { askCoverageFile } from './coverage-file.js';
 import { nearestFirst, type TestDistance } from './distance.js';
 import type { ExecutionNarrowing, SelectionReason } from './narrowing.js';
@@ -113,7 +113,7 @@ export interface StandReading {
    * `base` cannot show an edit that was undone.
    */
   readonly edited?: readonly Stand[];
-  /** The tests read from `base` whose texts the runs record does not know, in code-unit order; only {@link standsAt} asks. */
+  /** The tests the runs record places at `base` whose texts it does not know, in code-unit order; only {@link standsAt} asks. A test there on an assumption is `assumed`'s to say. */
   readonly unsaid?: readonly string[];
 }
 
@@ -144,7 +144,7 @@ function isAncestor(git: Git, ancestor: string, commit: string): boolean {
 }
 
 /** Where a test last ran: a commit, and the texts it ran over that were not the commit's, when the record knows them. */
-type Stood = Pick<Stand, 'commit' | 'texts'>;
+type Stood = Pick<Stand, 'commit' | 'texts'> & Pick<TestPlace, 'assumed'>;
 
 /** Where each of `tests` last ran, and why where the record could not say: {@link testPlaces}, as a stand reads it. */
 function standsOf(of: { readonly commit: string; readonly runs: CommitRuns | undefined; readonly tests: readonly string[] }): {
@@ -358,7 +358,7 @@ export function standsAt(
   });
   const over = here.filter(([, { texts }]) => texts !== undefined && Object.keys(texts).length > 0);
   const edited = groupedByStand(over).map(({ stand, tests: those }): Stand => ({ ...installed, commit, texts: stand.texts!, tests: those.sort(), changed: [], whole: [] }));
-  const unsaid = here.flatMap(([test, { texts }]) => (texts === undefined ? [test] : [])).sort(codeUnitOrder);
+  const unsaid = here.flatMap(([test, { texts, assumed }]) => (texts === undefined && assumed !== true ? [test] : [])).sort(codeUnitOrder);
   return {
     ...reading,
     ...(gone.size === 0 ? {} : { gone: [...gone].sort(codeUnitOrder) }),

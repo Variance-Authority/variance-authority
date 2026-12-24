@@ -26,6 +26,7 @@
 
 // compass: variance-authority.reach
 
+import { statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -196,7 +197,7 @@ export function ranOverTexts(
   }
   const unmeasured = [...moved].filter((file) => !texts.has(file));
   const paths = unmeasured.map((file) => resolve(tree.repository, file));
-  const read = digestsOnDisk(paths);
+  const read = digestsOnDisk(paths.filter(endsWhenRead));
   // Asked after the digests are read, so a write that lands during the read is counted too.
   const written = movedSince(paths, tree.startedAt);
   for (const file of unmeasured) {
@@ -204,6 +205,18 @@ export function ranOverTexts(
     texts.set(file, written.has(path) ? null : read.get(path) ?? null);
   }
   return Object.fromEntries([...texts].sort(([a], [b]) => codeUnitOrder(a, b)));
+}
+
+/**
+ * Whether `path` leads to a regular file. Git lists a link without following
+ * it, and one to a pipe or a device may have no end to read to.
+ */
+function endsWhenRead(path: string): boolean {
+  try {
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /**

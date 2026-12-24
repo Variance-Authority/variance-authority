@@ -432,6 +432,14 @@ describe('the texts a run ran over, as its landing names them', () => {
     });
   });
 
+  it('does not read a link to a device, which may have no end', async () => {
+    await checkout(async (at) => {
+      await symlink('/dev/null', resolve(at.root, NEW));
+
+      expect(ranOverTexts(await landedTree(at.root, at.cacheRoot, Date.now()), NONE)).toEqual({ [NEW]: null });
+    });
+  });
+
   it('does not take the text on disk for one written after the run began', async () => {
     await checkout(async (at) => {
       const startedAt = Date.now() - 60_000;

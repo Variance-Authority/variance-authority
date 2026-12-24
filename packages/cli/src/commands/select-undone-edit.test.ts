@@ -1,4 +1,4 @@
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -108,6 +108,17 @@ describe('an edit undone while the record still stands at the commit it ran at',
     repo.git('checkout', '--', 'src/rate.json');
 
     expect((await repo.select()).err).toContain("the runs record does not say which uncommitted edits 2 test files ran over, so one taken back since may not be seen: ");
+  });
+
+  it('still says so of one test when the record does not place another at all', async () => {
+    const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
+    forgetTexts(repo.file);
+    const runs = join(dirname(repo.file), 'coverage.runs.json');
+    writeFileSync(runs, JSON.stringify(JSON.parse(readFileSync(runs, 'utf8'), (_, value: unknown) =>
+      Array.isArray(value) ? value.filter((one) => one !== 'test/near.test.ts') : value)));
+    repo.git('checkout', '--', 'src/rate.json');
+
+    expect((await repo.select()).err).toContain('the runs record does not say which uncommitted edits 1 test file ran over, so one taken back since may not be seen: test/far.test.ts.\n');
   });
 
   it('runs a test that ran over an edit to a source file, and says so', async () => {
