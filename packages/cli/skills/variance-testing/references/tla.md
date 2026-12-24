@@ -24,6 +24,15 @@ whose tests try the fewest orders. A model says nothing about the rest of the
 library. When you are asked for defects anywhere in it, write ordinary tests
 from the documentation as well: they cost less and cover more ground.
 
+The record answers these questions about the code and its tests:
+
+| Question | Command |
+|---|---|
+| Which tests run this function? | `variance covering --file <path> --function <name>` |
+| What did one test run, in order? | `variance story --file <test file> --name <case>` |
+| Would a test notice this code broken? | `variance proves --file <test file> -- <command>` |
+| Which test files can this edit skip? | `variance select` |
+
 ## Write the rule before you read the code
 
 Take the rule from the README, the types' comments, the changelog or an issue,
@@ -122,8 +131,11 @@ CONSTANTS Policy = "any-finish" Steps = 5
 INVARIANTS NothingLost NoFalseAlarm
 ```
 
+Run the checker from the model's directory, with the path of the jar from
+[Install it](#install-it):
+
 ```bash
-java -XX:+UseParallelGC -cp "$TLA_JAR" tlc2.TLC -workers 1 -noGenerateSpecTE -config right.cfg Draft.tla
+java -XX:+UseParallelGC -cp tla2tools.jar tlc2.TLC -workers 1 -noGenerateSpecTE -config right.cfg Draft.tla
 ```
 
 | Policy | Exit code | TLC prints |
@@ -273,7 +285,8 @@ echo "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7  tla2tool
 ```
 
 The files under that release are replaced from time to time. If the sum differs,
-do not use the file: ask the user which version to pin. The JSON module used
+do not use the file. The release page on GitHub shows the current sum: ask the
+user whether to pin it. The JSON module used
 above is inside the jar.
 
 **Without Java**, keep the method and lose the checker. Write the world, the
@@ -287,7 +300,8 @@ A model is finished when all of these are true. "No error has been found" alone
 is not one of them.
 
 - The model, its `.cfg` files, the cases and the test are committed together,
-  with the command that writes the cases.
+  with the command that writes the cases. TLC also leaves a `states` directory,
+  which stays out of git.
 - The right policy passes, and each wrong one breaks the law you named.
 - Every case runs against the real code, and a break you made by hand failed.
 - The report gives the bound, "every order of up to 5 events, one save at a
