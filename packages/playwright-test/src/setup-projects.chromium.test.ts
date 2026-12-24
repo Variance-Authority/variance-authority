@@ -56,6 +56,11 @@ describe.runIf(BROWSER_AVAILABLE)('a selected Playwright run with setup projects
     expect(await ranWith([])).toEqual([]);
   }, 180_000);
 
+  it('runs a setup file the change reaches in one of two shards, though no shard is given a spec', async () => {
+    const shards = await Promise.all(['1/2', '2/2'].map((shard) => ranWith(['seed'], ['--shard', shard])));
+    expect(shards.sort((one, other) => one.length - other.length)).toEqual([[], ['seed', 'auth', 'out']]);
+  }, 180_000);
+
   it('runs a setup project in the one shard that keeps the spec depending on it', async () => {
     const shards = await Promise.all(['1/2', '2/2'].map((shard) => ranWith(['main', 'other'], ['--shard', shard])));
     expect(shards.sort((one, other) => one.length - other.length)).toEqual([['other'], ['seed', 'auth', 'main', 'out']]);
