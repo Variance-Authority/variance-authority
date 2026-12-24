@@ -316,12 +316,15 @@ export function caseTree(titled: readonly { readonly path: readonly string[]; re
 /**
  * The regions no case is known to have run, then every other changed function
  * by its own answer — not the outermost, which is the module's top level
- * whenever that ran. By file and line: the order a reviewer works in.
+ * whenever that ran. A part that could not be placed is its own region's, so
+ * it stands though that region reads as part of the one around it. By file and
+ * line: the order a reviewer works in.
  */
 export function located(review: Pick<Review, 'files'>): readonly (readonly [string, ReviewRegion])[] {
   return review.files
     .flatMap((file) => [
-      ...outermost(file).flatMap(withUnplacedPart).filter(unproven),
+      ...outermost(file).filter(unproven),
+      ...(file.regions ?? []).filter((region) => region.partUnplaced === true).flatMap(withUnplacedPart).filter(unproven),
       ...(file.regions ?? []).filter((region) => region.kind === 'function' && !region.name.includes('/') && !unproven(region)),
     ].map((region) => [file.file, region] as const))
     .sort(([leftFile, left], [rightFile, right]) => order(leftFile, rightFile) || left.startLine - right.startLine);

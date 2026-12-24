@@ -315,6 +315,19 @@ describe('a review of a change its record was cut before', () => {
     expect(formatHandover([{ review: beside }])).toContain('Every one reached by a case');
   });
 
+  it('says so of a function in a module the same cases ran, when the change edited both', async () => {
+    const guard = '  if (price < 0) {\n    return 0;\n  }\n';
+    const text = `${AFTER.replace('  return Math.round', `${guard}  return Math.round`)}export let mode = 'a';\n`;
+    const last = text.split('\n').length - 1;
+    const blocks = [{ ...block('', 1, last, [1]), kind: 'module' as const, path: 'module' }, BLOCKS[0]!, block('round', 5, 10, [1]), { ...block('round', 6, 8, []), kind: 'branch' as const, path: 'if' }];
+    const tree = text.replace(`${guard}  return Math.round(price);`, '  return price < 0 ? 0 : Math.round(price);').replace("mode = 'a'", "mode = 'b'");
+    const { answer } = await editedSince(tree, text, { ...AFTER_LINES, round: [5, 10] }, undefined, text, { blocks, kept: true });
+
+    const near = answer.files[0]!.regions.filter(({ reach }) => reach === 'near');
+    expect(near.map(({ kind, name, partUnplaced }) => [kind, name, partUnplaced])).toEqual([['module', '', undefined], ['function', 'round', true]]);
+    expect(formatReview(answer, 'markdown')).toContain('code no case in the record is known to have run:** `round`.');
+  });
+
   it.each([['before', 'log(price);\n  return Math.round(price);'], ['after', 'return Math.round(price);\n  log(price);']])(
     'credits no case with a line written %s the only one of a part no case ran', async (_side, written) => {
       const text = AFTER.replace('  return Math.round', '  if (price < 0) {\n    return 0;\n  }\n  return Math.round');
