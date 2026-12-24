@@ -61,7 +61,7 @@ const CAPTIONS: Record<string, string> = {
   "one-wrong-letter":
     "One letter too many spoils the dashed pieces. The others are enough to rule out 2,406 files without reading them.",
   "loaded-or-ran":
-    "One edited file, and four ways to count its tests. The edit was in fileNameFor.",
+    "One edited file, and four ways to count its tests. The edit was in emphasize.",
   "what-counts-as-a-change":
     "The further right, the closer to what Python runs. The last two edits both change the program, and neither changes an answer.",
   "the-missing-line":

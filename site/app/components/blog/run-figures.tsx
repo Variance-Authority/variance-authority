@@ -1,17 +1,17 @@
 import { Box, Drawing, GREEN, IVORY, ORANGE, QUIET, WARM, Words } from "./parts";
 
 const ANSWERS = [
-  { files: 1063, what: "loaded the file" },
-  { files: 979, what: "ran digestString" },
-  { files: 46, what: "named by imports" },
-  { files: 33, what: "ran fileNameFor" },
+  { files: 187, what: "named by imports" },
+  { files: 184, what: "loaded the file" },
+  { files: 174, what: "ran getContrastRatio" },
+  { files: 15, what: "ran emphasize" },
 ];
 
 /** Four counts of test files for one edited file, on one scale. */
 export function Counters() {
   return (
-    <Drawing height={176} label="1,063 test files loaded the file and 979 ran digestString; following imports named 46, and 33 ran fileNameFor">
-      <Words x={2} y={16} fill={IVORY} size={13}>test files, of 1,386</Words>
+    <Drawing height={176} label="Following imports named 187 test files and 184 loaded the file; 174 ran getContrastRatio, and 15 ran emphasize">
+      <Words x={2} y={16} fill={IVORY} size={13}>test files, of 452</Words>
       {ANSWERS.map(({ files, what }, row) => {
         const y = 34 + row * 36;
         const colour = row === 3 ? ORANGE : IVORY;
@@ -19,7 +19,7 @@ export function Counters() {
           <g key={what}>
             <Words x={2} y={y + 16} fill={row === 3 ? ORANGE : QUIET}>{what}</Words>
             <rect x={134} y={y} width={216} height={22} rx={3} fill="none" stroke={WARM} strokeWidth={1.5} />
-            <rect x={134} y={y} width={Math.max(3, (216 * files) / 1386)} height={22} rx={3} fill={colour} />
+            <rect x={134} y={y} width={Math.max(3, (216 * files) / 452)} height={22} rx={3} fill={colour} />
             <Words x={398} y={y + 16} anchor="end" fill={colour}>{files.toLocaleString("en-US")}</Words>
           </g>
         );
