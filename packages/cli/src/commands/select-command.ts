@@ -183,7 +183,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       throw new OperatorError(`the reading this shard was handed, ${request.reading}, lacks the planner's merge queue decision`);
     }
     const reading = suiteOf(input, leg, request.local);
-    return read === undefined ? reading : { ...reading, read };
+    return { ...reading, handed: true, ...(read === undefined ? {} : { read }) };
   }
   const fall = async (input: SelectInput, held?: Held, record?: string) => {
     const reading = suiteOf(input, leg, request.local);
