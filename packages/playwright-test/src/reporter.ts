@@ -153,7 +153,8 @@ export default class implements Reporter {
    */
   async preprocess(params: Preprocess): Promise<void> {
     const selected = fileSelection();
-    const idle = selected === undefined ? undefined : idleProjects(selected, params.suite);
+    // Not read under `--list`, which runs no global setup.
+    const idle = selected?.selection && idleProjects(selected.root, selected.selection, params.suite);
     this.#tellSelected(params.suite, idle);
     const asked = {
       root: this.#root,
@@ -282,7 +283,7 @@ export default class implements Reporter {
     for (const test of left) asked.dropped.add(name(test));
     for (const file of found) asked.dropped.delete(file);
     if (found.size === 0 && suite !== undefined) return;
-    for (const line of selectionLines(asked, [...found])) process.stderr.write(`${line}\n`);
+    for (const line of selectionLines(asked.selection, asked.dropped, [...found])) process.stderr.write(`${line}\n`);
     asked.told = true;
   }
 
