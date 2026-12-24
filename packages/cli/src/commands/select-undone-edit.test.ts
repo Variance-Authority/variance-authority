@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -279,6 +279,15 @@ describe('an edit undone while the record still stands at the commit it ran at',
     expect(said.out).toBe('');
     expect(said.err.match(/the tree held/gu)).toHaveLength(1);
     expect(said.err).toContain('2 test files last ran while the tree held a text it no longer holds');
+  });
+
+  it('names no file whose mode alone changed and was put back', async () => {
+    const { repo, P } = await ranOver();
+    chmodSync(join(repo.root, 'src/shared.ts'), 0o755);
+    await landRun(repo.file, run(repo.root, P, ['far'], {}, true), repo.root);
+    chmodSync(join(repo.root, 'src/shared.ts'), 0o644);
+
+    expect((await repo.select()).err).not.toContain('no longer holds');
   });
 
   /** `far` and `near` ran at P, then `far` again with `file`, when one is named, holding `text`. */

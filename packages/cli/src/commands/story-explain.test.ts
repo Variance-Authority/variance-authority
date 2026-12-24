@@ -82,6 +82,15 @@ describe('explainedCase', () => {
     expect((await explainedCase(root, [], 'clicks', undefined))?.explained.moved).toBe(false);
   });
 
+  it('cannot tell whether the test file moved when an earlier build wrote the record, which never said the test file was edited', async () => {
+    const root = await checkout(false);
+    const { landings: [landing], ...run } = oneRun(new Date().toISOString(), ['test/page.spec.ts']);
+    const { dirtyTexts: texts, ...landed } = landing!;
+    await writeFile(commitRunsFile(testCoverageFile(root)), JSON.stringify({ commit: git(root, 'rev-parse', 'HEAD'), ...run, landings: [{ ...landed, texts }] }));
+
+    expect((await explainedCase(root, [], 'clicks', undefined))?.explained.moved).toEqual({ unknown: expect.stringContaining('does not say which text of test/page.spec.ts') });
+  });
+
   it('reads the test file against the commit its newest run stood at, not the record\'s, so a run carried over from an earlier text has moved', async () => {
     const root = await checkout();
     await writeFile(join(root, 'test/page.spec.ts'), `// a line above\n${SPEC}`);
@@ -98,7 +107,7 @@ describe('explainedCase', () => {
       commit: at,
       over: ran,
       ...oneRun(landed, ['test/other.spec.ts']),
-      standing: [{ commit: ran, files: ['test/page.spec.ts'], first: landed, latest: landed, runs: 1, texts: {} }],
+      standing: [{ commit: ran, files: ['test/page.spec.ts'], first: landed, latest: landed, runs: 1, dirtyTexts: {} }],
     }));
 
     expect((await explainedCase(root, [], 'clicks', undefined))?.explained.moved).toBe(true);

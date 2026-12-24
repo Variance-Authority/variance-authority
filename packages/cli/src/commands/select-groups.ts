@@ -103,8 +103,12 @@ export async function groupsOf(
     const left = texts.filter(([file]) => keeps.has(file) || !isBack(stand, file));
     return left.length === texts.length ? stand : { ...stand, texts: Object.fromEntries(left) };
   };
+  const holds = (file: string, digest: string | null) => {
+    const text = tree.get(name(file));
+    return text !== undefined && digest === digestString(text);
+  };
   const undone = new Map(edited.map(settled).flatMap((stand) => {
-    const files = Object.keys(stand.texts ?? {}).filter((file) => !own.changed.includes(file));
+    const files = Object.entries(stand.texts ?? {}).flatMap(([file, digest]) => own.changed.includes(file) || holds(file, digest) ? [] : [file]);
     return files.length === 0 ? [] : [[stand.texts, { stand, files }] as const];
   }));
   const placed = stands.map(settled);
@@ -114,10 +118,7 @@ export async function groupsOf(
   });
   const read = sinceTexts(written, { root: here, commit, tree: (file) => tree.get(name(file)), kept });
   // An edit made further since: read from the commit, it can look like no change for a test that ran over it.
-  const further = edited.flatMap((stand) => Object.entries(stand.texts ?? {})).filter(([file, digest]) => {
-    const text = tree.get(name(file));
-    return own.changed.includes(file) && (text === undefined || digest !== digestString(text));
-  });
+  const further = edited.flatMap((stand) => Object.entries(stand.texts ?? {})).filter(([file, digest]) => own.changed.includes(file) && !holds(file, digest));
   return [
     further.length === 0 ? own : { ...own, ranOver: new Map(further.map(([file]) => [file, null])) },
     ...placed.filter((stand) => since.get(stand.commit) === undefined).map((stand): Group => ({ stand, changed: [] })),

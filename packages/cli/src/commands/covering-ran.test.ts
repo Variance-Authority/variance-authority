@@ -31,7 +31,7 @@ describe('a covering answer says when the test files it names last ran, and over
       second: { committed: now - (6 * MINUTE + 30_000) },
       runs: (base, recorded) => ({
         commit: recorded, over: base, ...oneRun(iso(now - 6 * MINUTE), ['src/other.test.ts']),
-        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, texts: {} }],
+        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, dirtyTexts: {} }],
       }),
     });
     const { text, json } = await ask(at, '--file', 'src/pay.ts');
@@ -50,7 +50,7 @@ describe('a covering answer says when the test files it names last ran, and over
       second: { committed: now - (6 * MINUTE + 30_000), pay: `${PAY}export const fee = 0;\n` },
       runs: (base, recorded) => ({
         commit: recorded, over: base, ...oneRun(iso(now - 6 * MINUTE), ['src/other.test.ts']),
-        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, texts: {} }],
+        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, dirtyTexts: {} }],
       }),
     });
     const file = await ask(at, '--file', 'src/pay.ts');
@@ -70,7 +70,7 @@ describe('a covering answer says when the test files it names last ran, and over
       second: { committed: now - (6 * MINUTE + 30_000), pay: `${PAY}${fee}` },
       runs: (base, recorded) => ({
         commit: recorded, over: base, ...oneRun(iso(now - 6 * MINUTE), ['src/other.test.ts']),
-        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, texts: {} }],
+        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, dirtyTexts: {} }],
       }),
     });
     await writeFile(join(at, 'src/pay.ts'), fee);
@@ -88,7 +88,7 @@ describe('a covering answer says when the test files it names last ran, and over
       second: { committed: now - (6 * MINUTE + 30_000), pay: `${PAY}export const fee = 0;\n` },
       runs: (base, recorded) => ({
         commit: recorded, over: base, ...oneRun(iso(now - 6 * MINUTE), ['src/other.test.ts']),
-        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, texts: {} }],
+        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, dirtyTexts: {} }],
       }),
     });
     const { text, json } = await ask(at, '--file', 'src/pay.ts', '--function', 'pay');
@@ -106,8 +106,8 @@ describe('a covering answer says when the test files it names last ran, and over
       second: { committed: now - (6 * MINUTE + 30_000), pay: `${PAY}export const fee = 0;\n` },
       runs: (base, recorded) => ({
         commit: recorded, over: base, first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, files: ['src/other.test.ts'],
-        landings: [{ files: ['src/other.test.ts'], partly: ['src/pay.test.ts'], first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, texts: {} }],
-        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, texts: {} }],
+        landings: [{ files: ['src/other.test.ts'], partly: ['src/pay.test.ts'], first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, dirtyTexts: {} }],
+        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, dirtyTexts: {} }],
       }),
     });
     const { text, json } = await ask(at, '--file', 'src/pay.ts');
@@ -125,8 +125,8 @@ describe('a covering answer says when the test files it names last ran, and over
       second: { committed: now - (6 * MINUTE + 30_000) },
       runs: (base, recorded) => ({
         commit: recorded, over: base, first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, files: ['src/other.test.ts'],
-        landings: [{ files: ['src/other.test.ts'], partly: ['src/pay.test.ts'], first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, texts: { 'src/pay.ts': digestString(dirty) } }],
-        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, texts: {} }],
+        landings: [{ files: ['src/other.test.ts'], partly: ['src/pay.test.ts'], first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, dirtyTexts: { 'src/pay.ts': digestString(dirty) } }],
+        standing: [{ commit: base, files: ['src/pay.test.ts'], first: iso(now - 9 * HOUR - MINUTE), latest: iso(now - 9 * HOUR - MINUTE), runs: 1, dirtyTexts: {} }],
       }),
     });
     const mixed = await ask(at, '--file', 'src/pay.ts');
@@ -211,7 +211,7 @@ describe('a covering answer says when the test files it names last ran, and over
       fee: true,
       runs: (_, recorded) => ({
         commit: recorded, ...oneRun(iso(now - 6 * MINUTE), ['src/fee.test.ts']),
-        standing: [{ commit: foreign, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, texts: {} }],
+        standing: [{ commit: foreign, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, dirtyTexts: {} }],
       }),
     });
     const { text, json } = await ask(at, '--file', 'src/pay.ts');
@@ -289,7 +289,7 @@ describe('a covering answer says when the test files it names last ran, and over
     const bare = git('commit-tree', git('mktree', '--missing'), '-m', 'bare');
     await writeFile(commitRunsFile(testCoverageFile(at, { suite: 'unit' })), JSON.stringify({
       commit, ...oneRun(iso(now - 6 * MINUTE), ['src/fee.test.ts']),
-      standing: [{ commit: bare, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, texts: {} }],
+      standing: [{ commit: bare, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, dirtyTexts: {} }],
     }));
     const { text, json } = await ask(at, '--file', 'src/pay.ts');
 
@@ -310,8 +310,8 @@ describe('a covering answer says when the test files it names last ran, and over
     // The later run in part ran over the committed text, where `pay` is as it is now.
     await writeFile(commitRunsFile(testCoverageFile(at, { suite: 'unit' })), JSON.stringify({
       commit, first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, files: ['src/other.test.ts'],
-      landings: [{ files: ['src/other.test.ts'], partly: ['src/pay.test.ts'], first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, texts: {} }],
-      standing: [{ commit: bare, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, texts: {} }],
+      landings: [{ files: ['src/other.test.ts'], partly: ['src/pay.test.ts'], first: iso(now - 6 * MINUTE), latest: iso(now - 6 * MINUTE), runs: 1, dirtyTexts: {} }],
+      standing: [{ commit: bare, files: ['src/pay.test.ts'], first: iso(now - 2 * HOUR), latest: iso(now - 2 * HOUR), runs: 1, dirtyTexts: {} }],
     }));
     await writeFile(join(at, 'src/pay.ts'), `${PAY}export const dirty = 1;\n`);
     const { json } = await ask(at, '--file', 'src/pay.ts', '--function', 'pay');
