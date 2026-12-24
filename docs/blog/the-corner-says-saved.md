@@ -30,7 +30,7 @@ You may already see the problem, and if you don't, nothing is wrong with you, be
 
 ## Forty milliseconds, and nine hundred
 
-Somebody writes "Dear", stops to think, and goes on with "Anna". The pause is a little longer than half a second, so the page has just begun to save "Dear" when the next letter comes. Everything else depends on the *latency*, which is the time between sending the text and hearing that it has arrived. This is the form from above, and you can type in it yourself or let it type for you. The button "repaired" holds the plain form as it will be at the end of this post.
+Somebody writes "Dear", stops to think, and goes on with "Anna". The pause is a little longer than half a second, so the page has just begun to save "Dear" when the next letter comes. Everything else depends on the *latency*, which is the time between sending the text and hearing that it has arrived. This is the form from above, and you can type in it yourself or let it type for you. Leave it on "as first written" for now; "repaired" holds the form without the mistake, which we get to further down.
 
 <!-- figure: saved-code -->
 
@@ -108,7 +108,7 @@ It fails, as it should, and the repair seems clear. We remember what we sent, an
 +      if (draft.text === sent) draft.saved = true
 ```
 
-All five tests pass now, and every line is covered again. This is where most of us would stop, and for the plain code we will stop here too, for a while.
+All five tests pass now, and every line is covered again. This is where most of us would stop. But the fifth test holds one order of events, the one we had already seen, and there is another in which this form still says "Saved" over an old text. Before we look for it, let us write the same form in two other ways, because the way it is written decides which orders can happen at all.
 
 ## Three boxes with arrows between them
 
@@ -154,11 +154,11 @@ Typing leads out of `saved`, but in `saving` it only writes the text down and st
 
 The boxes didn't ask that question for us. The form as first written has one arrow there, `onDone: 'saved'`, which reads just as well and loses "Anna" just as before. The machine made us say what happens when a text arrives, and we said the wrong thing.
 
-One more thing is worth remembering for later. Nothing under `saving` says what another `SAVE` should do, so the machine ignores it.
+It also decided something without asking. Nothing under `saving` says what another `SAVE` should do, so the machine ignores it, and only one save can be on its way at a time. The plain code has no such rule, and that will matter when we come back to it.
 
 ## A row for every message
 
-This is the same form in [faste](https://github.com/theKashey/faste), a smaller library by Anton Korzunov, where the situations are called phases:
+A state machine can also be written from the other side, starting with what happens instead of where we are. This is how it looks in [faste](https://github.com/theKashey/faste), a smaller library by Anton Korzunov, where the situations are called phases:
 
 ```js
 import { faste } from 'faste'
@@ -185,7 +185,7 @@ export const createDraftMachine = (server) =>
     .create()
 ```
 
-XState starts from the box and asks where you can go from it. Here we start from the message and say in which phases somebody listens to it, so it is less of a map and more of a timetable:
+In XState we stood in a box and asked where we could go from it. Here we take a message and say in which phases somebody listens to it, so it is less of a map and more of a timetable:
 
 | Message | in `saved` | in `unsaved` | in `saving` |
 | --- | --- | --- | --- |

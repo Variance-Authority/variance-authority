@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Kind } from "./drafts";
+import { createDraft, type Kind } from "./drafts";
 import { BLANK, createLab, type Frame } from "./lab";
 
 beforeEach(() => void vi.useFakeTimers());
@@ -60,4 +60,22 @@ it("drops a save that is still on its way when the tab closes", async () => {
   await vi.runAllTimersAsync();
   expect(frame).toMatchObject({ closed: true, corner: "Not saved", server: "" });
   expect(frame.requests).toEqual([{ sent: "Dear", left: expect.any(Number) }]);
+});
+
+it.each([
+  ["graph", "saving:error:unsaved"],
+  ["phases", "failed:saving"],
+] as const)("goes back to unsaved when a save fails in the form written as %s", async (kind, ran) => {
+  const heard: string[] = [];
+  const draft = createDraft(kind, {
+    repaired: true,
+    ran: (...ids) => heard.push(...ids),
+    server: { put: () => Promise.reject(new Error("no network")) },
+  });
+  draft.type("Dear");
+  draft.save();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(draft.read().corner).toBe("Not saved");
+  expect(heard.at(-1)).toBe(ran);
+  draft.stop();
 });
