@@ -576,6 +576,9 @@ html {
     grid-template-columns: 1fr;
   }
 
+  /* A post is read from top to bottom, so the bar gives its space back. */
+  :root:has(.blog-copy) .docs-mobile-navigation { position: static; }
+
   /* A post is laid out for a phone first, so nothing in it scrolls sideways:
      tables shrink to the screen, and a long line of code wraps. */
   .blog-copy pre {

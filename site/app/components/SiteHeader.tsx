@@ -37,7 +37,7 @@ export default function SiteHeader() {
         </Link>
         <nav
           aria-label="Site"
-          className="flex items-center gap-2.5 text-sm text-quiet sm:gap-6"
+          className="flex items-center gap-2.5 text-sm text-quiet sm:gap-4 md:gap-6"
         >
           {SECTIONS.map((section) => (
             <Link

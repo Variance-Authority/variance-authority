@@ -164,6 +164,24 @@ it.each(["graph", "phases"] as const)("shows the code of the %s as the post list
   await page.leave();
 });
 
+it.each([
+  ["code", "broken", ["  await server.put(draft.text)", "  draft.saved = true"]],
+  ["code", "fixed", [
+    "  if (saving) return", "  saving = true", "  try {", "    const sent = draft.text", "    await server.put(sent)",
+    "    if (draft.text === sent)", "      draft.saved = true", "  } finally {", "    saving = false", "  }",
+  ]],
+  ["graph", "broken", ["    onDone: 'saved',"]],
+  ["graph", "fixed", [
+    "guards: {", "  sameText: ({ context, event }) =>", "    context.text === event.output,", "},",
+    "    onDone: [", "      { guard: 'sameText',", "        target: 'saved' },", "      { target: 'unsaved' },", "    ],",
+  ]],
+] as const)("marks every line of the %s that only the %s version has", async (kind, version, lines) => {
+  const page = await open(kind);
+  await page.press(version);
+  expect(page.inside("li[data-change] code")).toEqual(lines);
+  await page.leave();
+});
+
 it.each(["broken", "fixed"])("runs the %s states and guard that it shows", async (version) => {
   const page = await open("graph");
   await page.press(version);

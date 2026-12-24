@@ -1,7 +1,7 @@
 import { createDraft, type Draft, type Kind, type Phase } from "./drafts";
 
-/** The page saves this long after the last change, while the form is unsaved. */
-export const AUTOSAVE_AFTER = 500;
+/** The page asks this long after the last letter whether the form is saved, and again after every save. */
+const AUTOSAVE_AFTER = 500;
 const LETTER = 120;
 /** You type "Dear", stop until its save has started, and go on a moment later. */
 const SCRIPT = [
@@ -140,15 +140,6 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
       last.phase === phase && last.wrong === wrong
         ? frame.moments
         : [...frame.moments, { at: now, phase, wrong }];
-    if (page.includes("wait") || (autosave === undefined && phase === "unsaved")) {
-      cancel(autosave);
-      autosave = later(() => {
-        autosave = undefined;
-        const saved = draft.read().phase === "saved";
-        if (!saved) draft.save();
-        changed(saved ? ["ask"] : ["ask", "save"]);
-      }, AUTOSAVE_AFTER);
-    }
     frame = {
       ...frame, now, text, phase, wrong, moments, page,
       ran: heard.length > 0 ? heard : frame.ran,
@@ -158,9 +149,21 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
     show(frame);
   }
 
+  // The loop of the page as the post lists it. `lab.test.ts` runs the listing and compares the two.
+  function saveSoon() {
+    cancel(autosave);
+    autosave = later(() => {
+      if (draft.read().phase === "saved") return changed(["ask"]);
+      draft.save();
+      saveSoon();
+      changed(["ask", "save"]);
+    }, AUTOSAVE_AFTER);
+  }
+
   function write(text: string) {
     wake();
     draft.type(text);
+    saveSoon();
     frame = { ...frame, letters: [...frame.letters, time()] };
     changed(["wait"]);
   }

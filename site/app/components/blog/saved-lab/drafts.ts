@@ -17,7 +17,7 @@ export interface Draft {
   stop(): void;
 }
 
-/** Hears the name of each line, edge or handler as it runs. */
+/** Hears the names of each line, edge or handler as it runs. */
 type Ran = (...ids: readonly string[]) => void;
 
 interface Setting {
@@ -135,8 +135,9 @@ interface Transition {
 
 /** One way out of a state, as XState has it. */
 export interface Edge {
-  /** `saving:done:saved`: where it starts, what happened and where it ends. */
   readonly id: string;
+  /** What it answers to, whichever way it goes. */
+  readonly answers: string;
   readonly from: string;
   readonly to: string;
   readonly event: string;
@@ -147,7 +148,7 @@ function edge({ source, target, guard }: Transition, type: string): Edge {
   const from = source.key;
   const to = target?.[0]?.key ?? from;
   const event = /^xstate\.(done|error)\./.exec(type)?.[1] ?? type;
-  return { id: `${from}:${event}:${to}`, from, to, event, guard: guard as string | undefined };
+  return { id: `${from}:${event}:${to}`, answers: `${from}:${event}`, from, to, event, guard: guard as string | undefined };
 }
 
 /** Every edge of the machine that `createDraft` runs, read from the machine itself. */
@@ -161,7 +162,10 @@ function graphDraft({ server, repaired, ran, changed }: Setting): Draft {
   const actor = createActor(draftGraph(repaired, server), {
     inspect: (seen) => {
       if (seen.type !== "@xstate.microstep") return;
-      for (const way of seen._transitions) ran(edge(way, seen.event.type).id);
+      for (const way of seen._transitions) {
+        const { id, answers } = edge(way, seen.event.type);
+        ran(answers, id);
+      }
     },
   }).start();
   actor.subscribe(changed);
@@ -229,7 +233,7 @@ function phasesDraft({ server, repaired, ran, changed }: Setting): Draft {
     .withMessageArguments<Record<Message, [text?: string]>>();
   for (const { id, message, phases: where, run } of handlers(repaired, server)) {
     phases.on(message, [...where], (form, text = "") => {
-      ran(`${id}:${form.phase}`);
+      ran(id, `${id}:${form.phase}`);
       run(form, text);
     });
   }

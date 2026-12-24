@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import post from "../../../../../docs/blog/the-corner-says-saved.md?raw";
 import { createDraft, type Kind } from "./drafts";
 import { BLANK, createLab, type Frame } from "./lab";
 
@@ -34,12 +35,57 @@ describe.each<Kind>(["code", "graph", "phases"])("the form written as %s", (kind
   });
 });
 
+/** The code of the page as the post lists it, around one of the forms and with a script instead of a reader. */
+async function playListedPage(kind: Kind, repaired: boolean, latency: number, script: Frame) {
+  const page = /^let timer\n[^]*?(?=^```)/m.exec(post)![0];
+  const left: number[] = [];
+  const from = performance.now();
+  const form = createDraft(kind, {
+    repaired,
+    ran: () => {},
+    changed: () => {},
+    server: {
+      put() {
+        left.push(performance.now() - from);
+        return new Promise((resolve) => void setTimeout(resolve, latency));
+      },
+    },
+  });
+  const draft = {
+    type: form.type,
+    save: form.save,
+    get saved() { return form.read().phase === "saved"; },
+  };
+  const input = { value: "", addEventListener: (_: string, typed: () => void) => { input.typed = typed; }, typed: () => {} };
+  new Function("draft", "input", page)(draft, input);
+  script.letters.forEach((at, index) => {
+    setTimeout(() => {
+      input.value = script.text.slice(0, index + 1);
+      input.typed();
+    }, at);
+  });
+  await vi.runAllTimersAsync();
+  form.stop();
+  return left;
+}
+
+describe.each<Kind>(["code", "graph", "phases"])("the page around the form written as %s", (kind) => {
+  it.each([
+    [false, 40], [false, 900], [false, 5000], [true, 40], [true, 900], [true, 2000], [true, 5000],
+  ])("saves when the page of the post does (repaired: %s, an answer takes %i ms)", async (repaired, latency) => {
+    const { last } = await play(kind, repaired, latency);
+    const left = last.requests.map((request) => request.left);
+    expect(left).toEqual(await playListedPage(kind, repaired, latency, last));
+  });
+});
+
 describe("what runs inside", () => {
   it("is the edges XState reports", async () => {
     expect((await play("graph", true, 900)).ran).toEqual(
       new Set([
         "saved:TYPE:unsaved", "unsaved:TYPE:unsaved", "unsaved:SAVE:saving",
         "saving:TYPE:saving", "saving:done:unsaved", "saving:done:saved",
+        "saved:TYPE", "unsaved:TYPE", "unsaved:SAVE", "saving:TYPE", "saving:done",
       ]),
     );
   });
@@ -47,6 +93,7 @@ describe("what runs inside", () => {
   it("is the faste handlers that were called", async () => {
     expect((await play("phases", true, 900)).ran).toEqual(new Set([
         "write:saved", "write:unsaved", "write:saving", "type:saved", "save:unsaved", "arrived:saving",
+        "write", "type", "save", "arrived",
       ]));
   });
 });

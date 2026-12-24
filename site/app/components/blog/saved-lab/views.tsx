@@ -141,8 +141,19 @@ interface ListingProps {
   readonly other?: { readonly lines: readonly Line[]; readonly change: "added" | "removed" };
 }
 
+/** Which lines stand in the other version too, in the same order. Read from the end, where the versions agree. */
+function shared(lines: readonly Line[], other: readonly Line[]) {
+  const rest = other.map(({ code }) => code);
+  return lines.map(({ code }) => code).reduceRight<number[]>((found, code, index) => {
+    const at = rest.lastIndexOf(code);
+    if (at < 0) return found;
+    rest.length = at;
+    return [...found, index];
+  }, []);
+}
+
 function Listing({ label, lines, ran, wrong, notes = {}, waiting = 0, other }: ListingProps) {
-  const same = other && new Set(other.lines.map(({ code }) => code.trim()));
+  const same = other && shared(lines, other.lines);
   return (
     <ol className="saved-lab-code" aria-label={label}>
       {lines.map(({ code, id = "", waits }, index) => {
@@ -151,7 +162,7 @@ function Listing({ label, lines, ran, wrong, notes = {}, waiting = 0, other }: L
         return (
           <li
             key={index} data-lit={lit || undefined} data-wrong={(lit && id === wrong) || undefined}
-            data-change={same && !same.has(code.trim()) ? other.change : undefined}
+            data-change={same && !same.includes(index) ? other.change : undefined}
           >
             <code>{code}</code>
             {note && <span>{note}</span>}
@@ -164,15 +175,14 @@ function Listing({ label, lines, ran, wrong, notes = {}, waiting = 0, other }: L
 
 interface FormListingProps extends InsideProps {
   readonly code: { readonly broken: readonly Line[]; readonly fixed: readonly Line[] };
-  readonly ran: readonly string[];
   readonly wrong: string;
 }
 
 /** The code of the form in the version that runs, with the lines in which it differs from the other one. */
-function FormListing({ frame, repaired, code, ran, wrong }: FormListingProps) {
+function FormListing({ frame, repaired, code, wrong }: FormListingProps) {
   return (
     <Listing
-      label="The code of the form" lines={repaired ? code.fixed : code.broken} ran={ran}
+      label="The code of the form" lines={repaired ? code.fixed : code.broken} ran={frame.ran}
       wrong={frame.wrong ? wrong : undefined} waiting={onItsWay(frame).length}
       other={repaired ? { lines: code.broken, change: "added" } : { lines: code.fixed, change: "removed" }}
     />
@@ -188,21 +198,19 @@ export function CodeInside({ frame, repaired }: InsideProps) {
         label="The code of the page" lines={PAGE} ran={frame.page} wrong={frame.wrong ? "ask" : undefined}
         notes={nothingToSave ? { ask: "nothing to save" } : {}}
       />
-      <FormListing frame={frame} repaired={repaired} code={{ broken: FIRST, fixed: REPAIRED }} ran={frame.ran} wrong="saved" />
+      <FormListing frame={frame} repaired={repaired} code={{ broken: FIRST, fixed: REPAIRED }} wrong="saved" />
     </>
   );
 }
 
 /** The guard and the states of the XState machine, with the lines of the transition it took last. */
 export function GraphCode({ frame, repaired }: InsideProps) {
-  const events = frame.ran.map((id) => id.slice(0, id.lastIndexOf(":")));
-  return <FormListing frame={frame} repaired={repaired} code={GRAPH} ran={[...frame.ran, ...events]} wrong="saving:done" />;
+  return <FormListing frame={frame} repaired={repaired} code={GRAPH} wrong="saving:done" />;
 }
 
 /** The handlers of the faste machine, with those it called last. */
 export function PhasesCode({ frame, repaired }: InsideProps) {
-  const called = frame.ran.map((id) => id.slice(0, id.indexOf(":")));
-  return <FormListing frame={frame} repaired={repaired} code={PHASES_CODE} ran={called} wrong="arrived" />;
+  return <FormListing frame={frame} repaired={repaired} code={PHASES_CODE} wrong="arrived" />;
 }
 
 const STATES = [

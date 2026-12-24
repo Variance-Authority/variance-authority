@@ -295,7 +295,7 @@ The third answer is the same for all three forms. The first two are not, because
 
 ### Variables that change
 
-The plain code has variables, and lines that change them, so its description has the same ones. You don't have to read the TLA+ in it. Every line that starts with `\*` is a comment for people, and the comments alone tell the whole story from top to bottom. If you are curious about the lines between them, these are all the signs you will meet:
+The plain code has variables, and lines that change them, so its description has the same ones. You don't have to read the TLA+ in it. Every line that starts with `\*` is a comment for people, and the comments alone tell the whole story from top to bottom. If you are curious about the lines between them, these are the signs you will meet, here and in the two descriptions after this one:
 
 | Sign | Read it as |
 | --- | --- |
@@ -307,6 +307,12 @@ The plain code has variables, and lines that change them, so its description has
 | `UNCHANGED` | these stay as they were |
 | `\E sent \in sending` | take any one of the texts in `sending`, and call it `sent` |
 | `=>` | if the left side is true, the right side must be too |
+| `{"Dear", "Dear Anna"}` | the set of these two, and `{}` is an empty one |
+| `text' \in Texts \ {text}` | the next `text` is one of `Texts`, but not the one we have |
+| `sending \union {text}` | `sending`, with `text` added to it |
+| `<<text, saved>>` | `text` and `saved`, as a list |
+| `[name \|-> "arrived"]` | a message whose `name` is "arrived" |
+| `IF … THEN … ELSE …` | if this is true, the first one, otherwise the second |
 
 This is the form as we first wrote it, with the mistake in it:
 
