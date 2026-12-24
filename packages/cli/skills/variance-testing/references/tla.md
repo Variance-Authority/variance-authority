@@ -40,9 +40,10 @@ person who does not read TLA+ cannot tell whether it is the right one. So write
 the rule first, in plain words, in files of its own:
 
 - **A promise** is one Markdown file with one rule. It has the sentence, then
-  `Because:` with the reason and the place that states it, and `Broken when:`
-  with one failure that a user would see. If it needs another promise, `Rests
-  on:` links to it. It names nothing from the code and nothing from the model.
+  `Because:` with the reason, and the place that states it when there is one, and
+  `Broken when:` with one failure that a user would see. If it needs another
+  promise, `Rests on:` links to it. It names nothing from the code and nothing
+  from the model.
 - **A part** is one Markdown file for one piece of the product. It says what the
   piece decides, links under `Keeps:` to the promises it keeps, and says under
   `Here:` what their words mean in this piece. Several models can share a part,
@@ -60,7 +61,8 @@ knew. Write the promises and the five parts of the model below before you open
 the source.
 
 The promises belong to the person who owns the product, and a wrong one makes
-every case wrong. Hand them over with the model, and do not edit a promise to make a model or a test pass.
+every case wrong. Hand them over with the model, and do not edit a promise to
+make a model or a test pass.
 
 The model has five parts:
 
@@ -396,9 +398,10 @@ is not one of them.
 - Every law links to a promise that its part keeps. Nothing checks these links
   for you: read them. A promise with no law is not modelled, and the report names
   it.
-- For each promise that a law links to, a wrong policy does what `Broken when:` describes, and it
-  breaks a law that links to that promise. Whether that policy is the described
-  failure is for a person to judge, so name the pairs in the report.
+- For each promise that a law links to, a wrong policy does what `Broken when:`
+  describes, and it breaks a law that links to that promise. Whether that policy
+  is the described failure is for a person to judge, so name the pairs in the
+  report.
 - The promises, the part, the model, its `.cfg` files, the cases and the test
   are committed together, with the command that writes the cases. TLC also
   leaves a `states` directory, which stays out of git.

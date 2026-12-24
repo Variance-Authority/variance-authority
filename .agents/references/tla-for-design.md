@@ -74,10 +74,10 @@ of its own laws names its promises above it, one to a line, with
 `\* Keeps: ../promises/<name>.md`. The verifier refuses a law of such a model
 with no link, or with a link to a promise that is missing or that the part does
 not keep, and a `Keeps:` line in a model that links to no part. It prints, and
-does not refuse, a promise that no law of the given plans links to. A model with neither line is not asked for links yet.
-No tool reads "Broken when": a reviewer checks that a wrong policy of a linked
-law is that failure. The owner decides what a promise says, so an agent does not
-edit one to make a model pass.
+does not refuse, a promise that no law of the given plans links to. A model
+with neither line is not asked for links yet. No tool reads "Broken when": a
+reviewer checks that a wrong policy of a linked law is that failure. The owner
+decides what a promise says, so an agent does not edit one to make a model pass.
 
 Where the contract is too weak to refuse a wrong belief, strengthen the
 contract. The same check then runs over every model below it.

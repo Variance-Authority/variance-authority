@@ -106,7 +106,7 @@ export function promisesOf(file, model, plan) {
   }
   const beside = (path) => resolve(dirname(model), path);
   const part = beside(link);
-  if (!existsSync(part)) throw new Error(`${file}: there is no part at ${link}`);
+  if (!statSync(part, { throwIfNoEntry: false })?.isFile()) throw new Error(`${file}: there is no part at ${link}`);
   const kept = keptBy(part);
   if (kept.length === 0) throw new Error(`${file}: ${shown(part)} lists no promise under "Keeps:"`);
   for (const promise of kept) {

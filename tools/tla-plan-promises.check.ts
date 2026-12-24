@@ -86,7 +86,7 @@ describe('a law of a model that links to its promises', () => {
     expect(() => read({ header: '' })).toThrow('plan.json: a law has a "Keeps:" line, and the model has no "Promises:" line that links to its part');
   });
 
-  it.each(['../gone.md', '`../budget.md`', '[budget](../budget.md)', '../budget.md.'])('is refused when there is no part at %s', (link) => {
+  it.each(['', '../gone.md', '`../budget.md`', '[budget](../budget.md)', '../budget.md.'])('is refused when there is no part at %s', (link) => {
     expect(() => read({ header: `\\* Promises: ${link}\n`, onBudget: '', named: '' })).toThrow(`plan.json: there is no part at ${link}`);
   });
 

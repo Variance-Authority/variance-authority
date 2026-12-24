@@ -101,7 +101,7 @@ over the answer, or an operator the law shares.
 When the good policy fails, the frame is missing a row. When a wrong belief
 survives, its world is outside the bounds, or `readings` repeats the policy. Add
 a law of your own only for what the contract cannot say, such as a budget or an
-order, and state beside it why.
+order, and link the promise it keeps.
 
 ## 3. Replay the witness
 
