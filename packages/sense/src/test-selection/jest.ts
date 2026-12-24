@@ -39,7 +39,7 @@ import { handedRecord } from './nearest-record.js';
 import { recordFileFor } from './record-location.js';
 import { recordsAlone } from './mainline-layer.js';
 import { repositoryRoot } from './repository-root.js';
-import { askedSelection, handedReadingFile, landingTimes, orderingTimes } from './selection-environment.js';
+import { askedSelection, handedReadingFile, landingTimes, orderingTimes, refuseUnhandedShard } from './selection-environment.js';
 import { changeHops } from './change-hops.js';
 import type { SuiteSelection } from './suite-selection.js';
 
@@ -379,7 +379,10 @@ export function withTestSelection(
     ...placingSequencer(config, {
       root, rootDir, times, ordering: orderingTimes(coverageFile, asked), hops: (read) => changeHops(root, read, rootDir, handedReadingFile()),
       ...(selection === undefined ? {} : { placing: placingPaths }),
-      sharded: (asked) => { alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
+      sharded: (asked) => {
+        if (asked) refuseUnhandedShard(options.selection);
+        alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile));
+      },
     }),
     ...(selection === undefined ? {} : selectingFilter(config, {
       root, rootDir, selection, cutFile: resolve(dirname(coverageFile), `.cut-${process.pid}-${randomUUID()}.json`),

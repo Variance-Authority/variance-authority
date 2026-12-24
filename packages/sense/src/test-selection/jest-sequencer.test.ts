@@ -179,6 +179,7 @@ describe('the Jest sequencer under --shard', () => {
     const asked: [string, boolean][] = [];
     (globalThis as { __beneath?: typeof asked }).__beneath = asked;
     vi.stubEnv('VARIANCE_AUTHORITY_SINCE', '');
+    vi.stubEnv('VARIANCE_AUTHORITY_READING', '/plan/reading.json');
     vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'jest']);
     vi.spyOn(process.stderr, 'write').mockReturnValue(true);
     withTestSelection({ testSequencer: '<rootDir>/own.cjs' }, { root: checkout, suite: 'unit' });
@@ -190,6 +191,30 @@ describe('the Jest sequencer under --shard', () => {
     await made.shard(filtered.map((path) => ({ path, context: { config: { rootDir: checkout } } })), shard);
 
     expect(asked).toEqual([['selection', handed], ['times', handed]]);
+  });
+
+  // Each shard would read the change for itself, and two reads can differ, so a selected file could run in none.
+  it('refuses a shard that selects with no reading handed to it, as Jest makes the sequencer', async () => {
+    const checkout = await mkdtemp(resolve(tmpdir(), 'variance-jest-shard-'));
+    temporary.push(checkout);
+    const made = (shard?: object, options: object = {}) => () => {
+      withTestSelection({}, { root: checkout, coverageFile: resolve(checkout, 'coverage.bin'), ...options });
+      return new Sequencer({ contexts: [], globalConfig: { shard } } as never);
+    };
+    await mkdir(resolve(checkout, 'node_modules'));
+    await symlink(dirname(createRequire(import.meta.url).resolve('jest/package.json')), resolve(checkout, 'node_modules', 'jest'));
+    vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'jest']);
+    const shard = { shardIndex: 1, shardCount: 2 };
+    vi.stubEnv('VARIANCE_AUTHORITY_READING', undefined);
+    expect(made(shard)).not.toThrow();
+
+    vi.stubEnv('VARIANCE_AUTHORITY_SINCE', 'main');
+    expect(made(shard)).toThrow(/VARIANCE_AUTHORITY_READING.*variance shards .*--hand/u);
+    expect(made()).not.toThrow();
+    expect(made(shard, { selection: async () => ({ whole: new Set(), skip: new Set(), notes: [] }) })).not.toThrow();
+
+    vi.stubEnv('VARIANCE_AUTHORITY_READING', '/plan/reading.json');
+    expect(made(shard)).not.toThrow();
   });
 
   it('places whole files by count when nothing is timed, and says why', async () => {

@@ -29,7 +29,7 @@ import { dirname, parse, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExecutionRecording } from './execution-recording.js';
 import { stagingDirectory, watchStarted } from '@variance-authority/sense/journal';
-import { askedSelection } from '@variance-authority/sense/selection-run';
+import { askedSelection, refuseUnhandedShard } from '@variance-authority/sense/selection-run';
 import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { shardArgument, type SuiteSelection } from '@variance-authority/sense/suites';
@@ -192,6 +192,7 @@ export function selectingFiles(
     say('variance-authority: --list runs no global setup, where the selection is read, so nothing is selected');
     return undefined;
   }
+  if ((shardArgument(argv) ?? config.shard) != null) refuseUnhandedShard(handed, env);
   selectFiles(root, asked);
   return new SkippedFiles();
 }

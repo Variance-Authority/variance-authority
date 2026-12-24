@@ -245,8 +245,16 @@ On a pull request, a wrapped configuration can skip the test files the change
 cannot affect: set `VARIANCE_AUTHORITY_SINCE`, and the run removes the files
 [`variance select`](../packages/sense/README.md#let-the-runner-skip-them)
 leaves out before any starts. Set at all, even empty, it selects, and the change
-is measured from the commit the record names. Each shard reads the record from
-the share, as above, and places only the files the change selects.
+is measured from the commit the record names. Each shard places only the files
+the change selects.
+
+A shard that selects needs the plan's reading of the change, which
+`variance shards --since <ref> --hand <file>` writes and
+`VARIANCE_AUTHORITY_READING` names in every shard. Without it, each shard would
+read the change for itself, and two reads can differ, so a selected file could
+run in no shard while the build passes. A run under `--shard` with
+`VARIANCE_AUTHORITY_SINCE` set and no reading stops before its first test and
+names both.
 
 `variance shards` takes these flags when it counts a selection:
 

@@ -305,6 +305,26 @@ describe('a configuration evaluated for a shard', () => {
   });
 });
 
+describe('a shard that selects from the environment', () => {
+  const selecting = (argv: readonly string[], env: NodeJS.ProcessEnv, config = {}, handed?: Parameters<typeof selectingFiles>[2]) => () =>
+    selectingFiles(config, { suite: 'chromium' }, handed, { argv: ['node', 'playwright', 'test', ...argv], env, say: () => {} });
+  const since = { VARIANCE_AUTHORITY_SINCE: 'main' };
+  const refusal = /VARIANCE_AUTHORITY_READING.*variance shards .*--hand/u;
+
+  // Each shard would read the change for itself, and two reads can differ, so a selected file could run in none.
+  it('is refused with no reading handed to it, however the shard was asked for', () => {
+    expect(selecting(['--shard=1/2'], since)).toThrow(refusal);
+    expect(selecting([], since, { shard: { current: 1, total: 2 } })).toThrow(refusal);
+  });
+
+  it('is kept with a reading or a selection handed to it, and so is a run with no shard or no selection', () => {
+    expect(selecting(['--shard=1/2'], { ...since, VARIANCE_AUTHORITY_READING: '/plan/reading.json' })).not.toThrow();
+    expect(selecting(['--shard=1/2'], since, {}, async () => ({ whole: new Set(), skip: new Set(), notes: [] }))).not.toThrow();
+    expect(selecting([], since, { shard: null })).not.toThrow();
+    expect(selecting(['--shard=1/2'], {})).not.toThrow();
+  });
+});
+
 describe('a configuration handed a selection', () => {
   const selection = async () => ({ whole: new Set<string>(), skip: new Set<string>(), notes: [] });
   const asked = (argv: readonly string[], env: NodeJS.ProcessEnv = {}, config = {}) => {
