@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import vinext from "vinext";
 import { cloudflare } from "@cloudflare/vite-plugin";
@@ -14,30 +12,6 @@ import { discoveryFiles, skillArchives, skillDirectory } from "./app/content/age
  */
 const recorded = process.env.VARIANCE_AUTHORITY_PROBES !== undefined;
 
-/**
- * Code a page shows, read as the text it is. The probes mark a module of the
- * site that holds a source file as a string as that whole file, and the file's
- * own module, which runs, is probed by function. Under an id that names no
- * source file the string is text like the Markdown a page shows, and only what
- * runs is recorded.
- */
-function shownCode(app: string): Plugin {
-  const SHOWN = "\0shown:";
-  return {
-    name: "site:shown-code",
-    enforce: "pre",
-    resolveId(id, importer) {
-      if (!importer?.startsWith(app) || !/^\.{1,2}\/.*\.[cm]?[jt]sx?\?raw$/.test(id)) return;
-      return `${SHOWN}${resolve(importer, "..", id.slice(0, -"?raw".length))}.txt`;
-    },
-    load(id) {
-      if (!id.startsWith(SHOWN)) return;
-      const text = readFileSync(id.slice(SHOWN.length, -".txt".length), "utf8");
-      return { code: `export default ${JSON.stringify(text)}`, map: { mappings: "" } };
-    },
-  };
-}
-
 async function probes(): Promise<Plugin[]> {
   if (!recorded) return [];
   const { testSelectionProbes } = await import("@variance-authority/sense/journal");
@@ -49,7 +23,6 @@ async function probes(): Promise<Plugin[]> {
   const server = testSelectionProbes({ root, include, label: "site", journeys: true });
   const page = testSelectionProbes({ root, include });
   return [
-    shownCode(app),
     { ...server, applyToEnvironment: (environment) => environment.config.consumer === "server" },
     { ...page, applyToEnvironment: (environment) => environment.config.consumer !== "server" },
   ];
