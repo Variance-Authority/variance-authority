@@ -189,9 +189,11 @@ describe('the milestone under a checkout', () => {
       const runs = JSON.parse(await readFile(commitRunsFile(record), 'utf8')) as { landings: Record<string, unknown>[] };
       const texts = { 'src/total.ts': digestString(`${BEFORE}// on CI\n`) };
       await writeFile(commitRunsFile(record), JSON.stringify({ ...runs, landings: runs.landings.map((landing) => ({ ...landing, texts })) }));
-      const block = { kind: 'function', name: 'applyDiscount', path: 'applyDiscount', startLine: 1, endLine: 3, source: true, crossings: [{ test: 0, distance: 0 }] };
+      const crossings = [{ test: 0, distance: 0 }];
+      const module = { kind: 'module', name: '', path: 'module', startLine: 1, endLine: 3, source: true, crossings };
+      const block = { kind: 'function', name: 'applyDiscount', path: 'applyDiscount', startLine: 1, endLine: 3, source: true, crossings };
       await writeFile(record, withCaseSections(await readFile(record), {
-        index: encodeAsSetExecutionIndex({ tests: [DISCOUNTS], modules: [{ file: 'src/total.ts', blocks: [block] }] }),
+        index: encodeAsSetExecutionIndex({ tests: [DISCOUNTS], modules: [{ file: 'src/total.ts', blocks: [module, block] }] }),
       }));
     });
     await git(worktree, 'fetch', '--quiet', 'origin');

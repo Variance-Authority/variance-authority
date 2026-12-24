@@ -4,23 +4,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { updateSourceIndex } from '@variance-authority/sense/published';
-import type { Placement } from '@variance-authority/sense/change';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
+import { editedTo } from './placement.fixture.js';
 
 /**
  * A held text the edit wrote line 3 into: held lines after it are the recorded
  * ones a line up. Framing it end to end needs a module with a line no region
  * holds, which the recorded fixture has none of, so the frame is stood in for.
  */
-const MAPPED: Placement = {
-  frame: 'mapped',
-  place: (range) => ({ lines: range, moved: false }),
-  recordedLine: (line) => (line === 3 ? undefined : line < 3 ? line : line - 1),
-};
+const TOTAL = 'export function total(price: number): number {\n  return price * rate;\n}\n';
+const MAPPED = editedTo(`import { rate } from './rate';\n\nexport const free = 0;\n\n${TOTAL}`, `import { rate } from './rate';\n\n\n${TOTAL}`);
 
 vi.mock('./covering-frame.js', async (original) => ({
   ...await original<typeof import('./covering-frame.js')>(),
@@ -62,7 +59,7 @@ describe('a run of lines no recorded region holds', () => {
         + 'Whether a case has run line 3 is not known: the record names no commit.\n'
         + 'The recorded lines of src/cart.ts are placed in its text as it is now.\n'
         + 'Where and when the test file that entered it last ran is not known: the record names no commit.\n'
-        + 'Gap (stale) on lines 2-3 of src/cart.ts: which tests run it now. Known: line 3 is of a text the record cannot say a case ran over.\n'
+        + 'Gap (stale) on lines 2-3 of src/cart.ts: which tests run it now. Known: line 3 is of code the record cannot say a case ran.\n'
         + 'Next, Record, 1 test in 1 test file:\n'
         + "  Run with the suite's own runner: a.test.ts\n",
     );

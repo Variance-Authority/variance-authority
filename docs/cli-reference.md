@@ -471,7 +471,10 @@ variance covering --file src/checkout/total.ts --function applyDiscount --format
 ```
 
 Each test file is named once, with its cases under it. Over a whole file, a
-range walked by the same cases as the one before is folded into one line.
+range walked by the same cases as the one before is folded into one line. In a
+file edited since the run, the ranges stand where `--function` puts each
+function: at its own lines, without those of one written against it. The lines
+of a function the edit renamed are in no range. They are listed as not known, with `--line` too.
 
 `--line 40-60` asks a run of lines, and `--function Cart` a class: every case
 that entered one of its recorded methods. A line whose edit charges the
@@ -798,7 +801,10 @@ line or a function checks your text against the record first, and names the
 
 - `recorded`: your text is the one the record's lines are numbered in.
 - `mapped`: the text changed, and every range was carried to where its lines
-  stand now. A range an edit touched is marked `moved`.
+  stand now. A range an edit touched is marked `moved`. With `--function`, the parts
+  no case ran are named at the function's own lines, never at those of one
+  written against it. Where your text does not say which lines are a part's
+  own, they are listed as not known.
 - `stale`: the text changed, and the text the lines are numbered in could not
   be found. No ranges are printed, because ranges at the wrong numbers would be
   read as real. The answer names the cases that ran code in the file, and says
@@ -3115,12 +3121,19 @@ plan:
         npx --no-install variance carry hand "$RUNNER_TEMP/base"
         npx --no-install variance index --fast-index
         npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
-        shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --collected "$RUNNER_TEMP/collected.txt" --format json | jq -c .matrix)
+        mkdir -p "$RUNNER_TEMP/reading"
+        shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --at-distance 0- --collected "$RUNNER_TEMP/collected.txt" --hand "$RUNNER_TEMP/reading/unit.json" --format json | jq -c .matrix)
         echo "shards=$shards" >> "$GITHUB_OUTPUT"
     - uses: actions/upload-artifact@v7
       with:
         name: variance-base
         path: ${{ runner.temp }}/base
+        retention-days: 30
+        if-no-files-found: error
+    - uses: actions/upload-artifact@v7
+      with:
+        name: variance-reading
+        path: ${{ runner.temp }}/reading
         retention-days: 30
         if-no-files-found: error
 test:
@@ -3135,8 +3148,11 @@ test:
         name: variance-base
         path: ${{ runner.temp }}/base
     - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
-    - run: npx --no-install variance index --fast-index
-    - run: VARIANCE_AUTHORITY_SINCE= npx vitest run --shard ${{ matrix.shard }}
+    - uses: actions/download-artifact@v8
+      with:
+        name: variance-reading
+        path: ${{ runner.temp }}/reading
+    - run: VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0- VARIANCE_AUTHORITY_READING="$RUNNER_TEMP/reading/unit.json" npx vitest run --shard ${{ matrix.shard }}
 ```
 
 ### `reach`: what a diff reaches, for a pipe

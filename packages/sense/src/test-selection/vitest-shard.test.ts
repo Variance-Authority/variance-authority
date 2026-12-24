@@ -71,6 +71,7 @@ describe('a Vitest configuration evaluated for a shard', () => {
     const asked: [string, boolean][] = [];
     (globalThis as { __beneath?: typeof asked }).__beneath = asked;
     vi.stubEnv('VARIANCE_AUTHORITY_SINCE', '');
+    vi.stubEnv('VARIANCE_AUTHORITY_READING', '/plan/reading.json');
     const root = await mkdtemp(resolve(tmpdir(), 'variance-vitest-shard-'));
     roots.push(root);
     const cache = resolve(root, 'cache');
@@ -94,5 +95,25 @@ describe('a Vitest configuration evaluated for a shard', () => {
     await new Sequencer({ config: { shard: { index: 1, count: 2 } }, state: { getPaths: () => [] } }).shard([{ moduleId: resolve(root, 'a.test.ts') }]);
 
     expect(asked).toEqual([['selection', handed], ['times', handed]]);
+  });
+
+  // Each shard would read the change for itself, and two reads can differ, so a selected file could run in none.
+  it('refuses a shard that selects with no reading handed to it, before it places a file', async () => {
+    const made = async (shard: object | undefined, config?: UserConfig) => {
+      const Sequencer = (config ?? await configured([])).test!.sequence!.sequencer as unknown as new (ctx: SequencerContext) => object;
+      return () => new Sequencer({ config: { shard }, state: { getPaths: () => [] } } as never);
+    };
+    const shard = { index: 1, count: 2 };
+    vi.stubEnv('VARIANCE_AUTHORITY_READING', undefined);
+    expect(await made(shard)).not.toThrow();
+
+    vi.stubEnv('VARIANCE_AUTHORITY_SINCE', 'main');
+    expect(await made(shard)).toThrow(/VARIANCE_AUTHORITY_READING.*variance shards .*--hand/u);
+    expect(await made(undefined)).not.toThrow();
+    const selection = async () => ({ whole: new Set<string>(), skip: new Set<string>(), notes: [] });
+    expect(await made(shard, withTestSelection({}, { root: roots[0]!, coverageFile: resolve(roots[0]!, 'coverage.bin'), selection }))).not.toThrow();
+
+    vi.stubEnv('VARIANCE_AUTHORITY_READING', '/plan/reading.json');
+    expect(await made(shard)).not.toThrow();
   });
 });

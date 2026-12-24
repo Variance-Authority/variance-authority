@@ -1,5 +1,5 @@
 import { heldText } from './case-said.js';
-import type { RangeState } from './range-state.js';
+import { regionRecord, stateOf, type RangeState } from './range-state.js';
 import type { CoveringChange } from './covering-change.js';
 import type { CoveringTest, ExecutionTest } from './reverse.js';
 
@@ -91,13 +91,13 @@ export function formatCoveringChange(
   const witness = (test: CoveringTest | ExecutionTest): readonly string[] => [`    ${describe(test)}${heldText(test)}`];
   const regions = changed.flatMap((file) => file.regions);
   const unlisted = regions.filter((region) => region.tests.length === 0 && !covered(region.state));
+  const loaded = unlisted.filter(ranLoading);
   // A region a case ran in another text is neither covered here nor known not to be.
-  const unseen = new Set(unlisted.filter((region) => region.leftOut === true));
-  const blind = unlisted.filter((region) => region.overwritten === undefined && region.leftOut !== true);
-  const elsewhere = unlisted.length - blind.length - unseen.size;
+  const blind = unlisted.filter((region) => region.overwritten === undefined && !ranLoading(region));
+  const elsewhere = unlisted.length - blind.length - loaded.length;
   const holes = blind.filter((region) => (region.stopped?.length ?? 0) > 0);
   const alone = regions.filter((region) =>
-    region.state === undefined ? region.tests.length === 1 && region.overwritten === undefined && region.leftOut !== true : region.state === 'alone');
+    region.state === undefined ? region.tests.length === 1 && region.overwritten === undefined : region.state === 'alone');
   const silent = changed.filter((file) => !file.recorded && file.cases.length === 0);
 
   const since = heading.since === undefined ? '' : ` since ${heading.since}`;
@@ -107,7 +107,7 @@ export function formatCoveringChange(
       heading.since === undefined ? '' : ` since ${heading.since}`
     }, ${count(regions.length, 'changed region')}: ${blind.length} nothing covered${
       holes.length === 0 ? '' : ` (${holes.length} of them ${holes.length === 1 ? 'a hole' : 'holes'})`
-    }, ${elsewhere === 0 ? '' : `${elsewhere} covered only in another text, `}${unseen.size === 0 ? '' : `${unseen.size} left out of the recording, `}${alone.length} covered by one case.`,
+    }, ${elsewhere === 0 ? '' : `${elsewhere} covered only in another text, `}${loaded.length === 0 ? '' : `${loaded.length} run only while the module loaded, `}${alone.length} covered by one case.`,
     ...source(heading),
   ];
 
@@ -136,10 +136,10 @@ export function formatCoveringChange(
       continue;
     }
     for (const region of file.regions) {
-      lines.push(`  ${extent(region)} — ${region.stood === 'overwritten' ? 'overwritten, not entered: ' : ''}${claim(region)}${carried(region.passengers)}`);
+      lines.push(`  ${extent(region)} — ${region.stood === 'overwritten' ? 'overwritten, not entered: ' : ''}${claim(region)}${ranLoading(region) ? '' : carried(region.passengers)}`);
       // One push per line: a region every case of a hub entered names more of them than a call takes as arguments.
       for (const test of region.tests) for (const line of witness(test)) lines.push(line);
-      if (unseen.has(region)) for (const test of region.passengers ?? []) for (const line of witness(test)) lines.push(line);
+      if (ranLoading(region)) for (const test of region.passengers ?? []) for (const line of witness(test)) lines.push(line);
       for (const test of region.stopped ?? []) lines.push(`    stopped first: ${describe(test)}`);
     }
     if (file.unknown !== undefined) lines.push(unknownHere(file.unknown));
@@ -248,9 +248,6 @@ function extent(region: CoveringChange['regions'][number]): string {
 function claim(region: StatedCoveringRegion): string {
   const tests = region.tests.length;
   const stopped = region.stopped?.length ?? 0;
-  if (region.leftOut === true && tests === 0 && !covered(region.state)) {
-    return 'left out of the recording by a comment, so any case that loaded the file may have run it';
-  }
   const also = stopped === 0 ? '' : `, and ${count(stopped, 'case')} that could have reached it stopped first`;
   if (region.overwritten !== undefined) {
     // A case ran it in another text: no case entering here is no measured absence, and one entering is not alone.
@@ -260,10 +257,7 @@ function claim(region: StatedCoveringRegion): string {
   if (tests === 0 && covered(region.state)) {
     return `covered only by ${region.state === 'alone' ? 'a case' : 'cases'} not listed here${also}`;
   }
-  if (region.leftOut === true) {
-    const named = tests === 0 ? 'covered by cases not listed here' : count(tests, 'case');
-    return `${named}${also}; a comment leaves the changed code out of the recording, so any other case that loaded the file may have run it`;
-  }
+  if (ranLoading(region)) return `run only while the module loaded, ${loadersText(region.passengers)}${also}`;
   if (tests === 1 && stopped === 0 && region.state === 'walked') return '1 case listed, and cases not listed here also covered it';
   if (tests === 0) {
     if (stopped > 0) return `a hole: no case covered this region, and ${count(stopped, 'case')} that could have reached it stopped first`;
@@ -287,6 +281,17 @@ function claim(region: StatedCoveringRegion): string {
 export function lostText(which?: { readonly other: boolean; readonly it: 'it' | 'them' }): string {
   const lost = 'in a text a case ran over, but a run over another text has landed there since';
   return which === undefined ? lost : `${lost}, so which ${which.other ? 'other ' : ''}case ran ${which.it} is not known`;
+}
+
+/** Cases ran the region only while its module loaded, whether or not any is named: a case ran it, as `covering --line` says. */
+function ranLoading(region: StatedCoveringRegion): boolean {
+  return (region.state ?? stateOf(regionRecord(region))) === 'loaded';
+}
+
+/** Who loaded a region that ran only then: absent when nobody could name them, and none when the listing left them out. */
+function loadersText(passengers: StatedCoveringRegion['passengers']): string {
+  if (passengers === undefined) return 'and no file graph this reading held names who loaded it';
+  return passengers.length === 0 ? 'by cases not listed here' : `by ${count(passengers.length, 'case')}`;
 }
 
 /** A state that says a case went there, whether or not it is listed. */

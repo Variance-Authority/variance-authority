@@ -34,7 +34,6 @@ const CLASS: Readonly<Record<Reach, string>> = {
   unplaced: 'far',
   loaded: 'loaded',
   overwritten: 'notknown',
-  'left-out': 'notknown',
   hole: 'none',
   unwalked: 'none',
   unknown: 'none',
