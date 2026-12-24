@@ -101,12 +101,10 @@ export class SetupFiles extends SkippedFiles {
  * The projects of `suite` the selection leaves nothing to run for. A project with a kept file runs, with all it needs; so does
  * a setup project no other project names here, when one it needs has a kept file.
  */
-export function idleProjects(asked: FileSelection, suite: Suite): ReadonlySet<Suite> {
-  const { selection } = asked;
-  if (selection === undefined) return new Set();
+export function idleProjects(root: string, selection: SuiteSelection, suite: Suite): ReadonlySet<Suite> {
   const named = new Map(suite.suites.map((project) => [project.title, project]));
   const dependencies = namedByOthers(suite.suites.flatMap((project) => project.project() ?? []));
-  const filesOf = (project: Suite) => project.suites.filter(({ type }) => type === 'file').map((file) => fileOf(asked.root, file));
+  const filesOf = (project: Suite) => project.suites.filter(({ type }) => type === 'file').map((file) => fileOf(root, file));
   const idle = new Set(suite.suites);
   for (const project of suite.suites) {
     if (dependencies.has(project.title)) continue;
@@ -121,13 +119,12 @@ export function idleProjects(asked: FileSelection, suite: Suite): ReadonlySet<Su
 }
 
 /** What the run says of its selection when it runs `running`: setup files run for others are named apart, not counted. */
-export function selectionLines(asked: FileSelection, running: readonly string[]): readonly string[] {
-  if (asked.selection === undefined) return [];
-  const runs = new Set(kept(asked.selection, running));
+export function selectionLines(selection: SuiteSelection, dropped: ReadonlySet<string>, running: readonly string[]): readonly string[] {
+  const runs = new Set(kept(selection, running));
   const setup = running.filter((file) => !runs.has(file));
-  const counted = [...running, ...asked.dropped].filter((file) => !setup.includes(file));
+  const counted = [...running, ...dropped].filter((file) => !setup.includes(file));
   return [
-    ...selectedLines(asked.selection, counted),
+    ...selectedLines(selection, counted),
     ...(setup.length === 0 ? [] : [`  not selected, but left for Playwright to run as setup or teardown: ${[...setup].sort(codeUnitOrder).join(', ')}`]),
   ];
 }

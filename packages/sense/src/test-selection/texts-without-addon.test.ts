@@ -4,6 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
+import { diffLines } from '../git-plain.js';
+import { newFileDiffs } from '../new-file-diff.js';
 import type { TestCoverageView } from './format-view.js';
 import { frameOf } from './frame.js';
 import { keepText, keptDigests, keptTexts } from './kept-texts.js';
@@ -29,6 +31,11 @@ describe('recorded texts with no addon', () => {
   it('refuses to compare two texts, naming why the addon did not load', () => {
     expect(() => diffTextPairs([['before', 'after']]))
       .toThrow('two texts are compared by the native addon, which scan.node: not found');
+  });
+
+  it('refuses to read a patch or a new file, naming why the addon did not load', () => {
+    expect(() => diffLines('HEAD')).toThrow('a patch is read as the native addon reads one, which scan.node: not found');
+    expect(() => newFileDiffs('.', ['new.ts'])).toThrow("a new file's diff is read by the native addon, which scan.node: not found");
   });
 
   it('refuses to read or list the kept texts, naming why the addon did not load', () => {

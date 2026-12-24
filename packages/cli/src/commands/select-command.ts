@@ -318,8 +318,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       const diff = handed
         ? await handedChange(request)
         : snapshot === undefined
-          ? await diffSince(request.since ?? base, [], undefined, { cwd: here, unified: 0 })
-          : await diffToTree(commit!, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env });
+          ? await diffSince(request.since ?? base, [], undefined, { cwd: here })
+          : await diffToTree(commit!, snapshot.tree, { cwd: here, env: snapshot.env });
       if (diff === undefined) return undefined;
       const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, { here, commit: commit!, kept: keptTexts(request.root), held, edited: reading?.edited });
       return { diff, groups, ...(snapshot === undefined ? {} : { markdown: await markdownOnly(here, commit!, snapshot, groups[0]!.changed) }) };

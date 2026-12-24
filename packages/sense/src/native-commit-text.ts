@@ -2,7 +2,7 @@
  * Files at commits, as the addon's `commit_text.rs` answers them: many together
  * as columns, or one at a time from the `git cat-file --batch` left open; and
  * the texts a recording was cut from, as `recorded_text.rs` finds them, and how
- * two texts differ, as `text_diff.rs` asks git.
+ * a change's lines are asked of git, as `text_diff.rs` asks.
  */
 
 /** `asked[commit[at]]` holds `file[at]` as `text[at]`; beside them what git could not read, and why. */
@@ -47,4 +47,8 @@ export interface NativeCommitTexts {
   keepText?(layer: string, digest: string, text: string): boolean;
   /** The `-U0` hunks from `before[at]` to `after[at]`, empty where they are equal, from one git process. */
   diffTextPairs?(before: string[], after: string[]): string[];
+  /** Git's options for the patch every reading of a change takes. */
+  patchOptions?(): string[];
+  /** Each untracked file's diff from nothing, its header alone where git shows none. */
+  newFileDiffs?(root: string, files: string[]): string[];
 }

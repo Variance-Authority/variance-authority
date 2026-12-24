@@ -21,10 +21,9 @@ import { append } from '@variance-authority/core/append';
 import {
   changedAndNew,
   changedFiles,
-  DIFF_UNDECORATED,
+  diffLines,
   GIT_PLAIN,
-  newFileDiff,
-  newFileShown,
+  newFileDiffs,
   untrackedFiles,
 } from '@variance-authority/sense/checkout';
 import { OperatorError } from '../exit.js';
@@ -101,8 +100,8 @@ export function spelledFrom(here: string, repository: string): (file: string) =>
   return (file) => relative(from, join(repository, file)).split(sep).join('/');
 }
 
-/** Where git runs, the context around each hunk, and the snapshot's store, when the diff reads its tree. */
-type Reading = { readonly cwd?: string; readonly unified?: number; readonly env?: Readonly<Record<string, string>> };
+/** Where git runs, and the snapshot's store, when the diff reads its tree. */
+type Reading = { readonly cwd?: string; readonly env?: Readonly<Record<string, string>> };
 
 /**
  * The same diff again, as text — because the second ground reads lines.
@@ -127,8 +126,8 @@ type Reading = { readonly cwd?: string; readonly unified?: number; readonly env?
  * already refused the file list a moment earlier with a sentence naming the ref;
  * failing twice for one cause would replace that sentence with this one. And the
  * journal only ever *removes* subjects, so its absence is a wider run, never a
- * quieter one. `unified` is the context written around each hunk; `0` gives the
- * line map the hunk headers alone carry.
+ * quieter one. No context is written around a hunk, so the headers alone are the
+ * line map.
  */
 export async function diffSince(
   ref: string,
@@ -140,34 +139,27 @@ export async function diffSince(
   const here = options.cwd ?? process.cwd();
   const repository = await topLevel(roots[0] === undefined ? here : join(here, roots[0]));
   if (repository === undefined) return undefined;
-  const side = options.unified === undefined ? [] : [`-U${options.unified}`];
 
-  try {
-    // FIXME: a changed submodule is one `Subproject commit` hunk under its gitlink
-    // path, so no test under it, or that entered a file inside it, is charged.
-    const diffed = (async () =>
-      (await run('git', [...GIT_PLAIN, 'diff', ...DIFF_UNDECORATED, ...side, '--no-renames', from ?? (await mergeBase(run, ref, repository)), ...(options.to === undefined ? [] : [options.to])], {
-        cwd: repository,
-        maxBuffer: 64 * 1024 * 1024,
-        ...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
-      })).stdout)();
-    // An untracked file has no diff of its own: it is shown as the addition it
-    // is, so its every line is charged and the graph is asked who imports it.
-    // Each is a process of its own, so a few run at once, in the order listed.
-    const untracked = options.to === undefined ? untrackedFiles(repository) : Promise.resolve<readonly string[]>([]);
-    // Both are awaited before either is read, so a failed diff does not leave the listing unawaited.
-    const [stdout, files] = await Promise.all([diffed, untracked]);
-    const added = Array.from<string>({ length: files.length });
-    let next = 0;
-    const diffing = async (): Promise<void> => {
-      for (let at = next++; at < files.length; at = next++) added[at] = await diffOfNew(run, repository, files[at]!, side);
-    };
-    await Promise.all(Array.from({ length: Math.min(NEW_AT_ONCE, files.length) }, diffing));
+  // Only git's own failures answer `undefined`: the addon's refusal names itself.
+  const base = from ?? (await mergeBase(run, ref, repository).catch(() => undefined));
+  if (base === undefined) return undefined;
+  const asked = diffLines(base, options.to);
+  // FIXME: a changed submodule is one `Subproject commit` hunk under its gitlink
+  // path, so no test under it, or that entered a file inside it, is charged.
+  const diffed = run('git', [...GIT_PLAIN, ...asked], {
+    cwd: repository,
+    maxBuffer: 64 * 1024 * 1024,
+    ...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
+  });
+  // An untracked file has no diff of its own: it is shown as the addition it
+  // is, so its every line is charged and the graph is asked who imports it.
+  const untracked = options.to === undefined ? untrackedFiles(repository) : Promise.resolve<readonly string[]>([]);
+  // Both are awaited before either is read, so a failed diff does not leave the listing unawaited.
+  const read = await Promise.all([diffed, untracked]).catch(() => undefined);
+  if (read === undefined) return undefined;
+  const [{ stdout }, files] = read;
 
-    return inCoordinates([stdout, ...added].join('\n'), here, repository);
-  } catch {
-    return undefined;
-  }
+  return inCoordinates([stdout, ...newFileDiffs(repository, files)].join('\n'), here, repository);
 }
 
 /**
@@ -182,30 +174,12 @@ export async function diffToTree(from: string, tree: string, options: Reading = 
 
 type Run = (file: string, args: readonly string[], options: object) => Promise<{ stdout: string }>;
 
-/** How many untracked files are diffed at once, each by a process of its own. */
-const NEW_AT_ONCE = 8;
-
 /**
  * Each directory's top level, asked once per process: a selection asks it for
  * the diff and again for every commit it reads at, and where a checkout's top
  * is does not move while it runs.
  */
 const tops = new Map<string, Promise<string | undefined>>();
-
-/** The whole of a new file as one hunk of additions. `--no-index` exits 1 when the sides differ, which they do. */
-async function diffOfNew(run: Run, repository: string, file: string, side: readonly string[]): Promise<string> {
-  try {
-    const { stdout } = await run('git', [...GIT_PLAIN, ...newFileDiff(file, side)], {
-      cwd: repository,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    return stdout;
-  } catch (error) {
-    const shown = newFileShown(error);
-    if (shown === undefined) throw error;
-    return shown;
-  }
-}
 
 /**
  * Where `ref` and `HEAD` part: the commit a two-dot diff from it measures the
@@ -232,8 +206,7 @@ async function mergeBase(run: Run, ref: string, repository: string): Promise<str
  * `here` is read with its links resolved, because git spells the top level that
  * way: a run started under a link — every temporary directory on macOS, through
  * `/var` — would otherwise name each file by climbing out of the link and back.
- * Git has just run in or under `here`, so it resolves; were it removed since, the throw
- * is the caller's no-diff answer.
+ * Git has just run in or under `here`, so it resolves.
  */
 function inCoordinates(diff: string, here: string, repository: string): string {
   const from = realpathSync(here);

@@ -86,7 +86,7 @@ export async function groupsOf(
   if (stands.length + edited.length === 0) return [own];
   const { sinceTexts } = await import('@variance-authority/sense/stands');
   const since = new Map(await Promise.all([...new Set([...stands, ...edited].map((stand) => stand.commit))].map(async (at) => {
-    const one = at === commit ? diff : snapshot === undefined ? undefined : await diffToTree(at, snapshot.tree, { cwd: here, unified: 0, env: snapshot.env });
+    const one = at === commit ? diff : snapshot === undefined ? undefined : await diffToTree(at, snapshot.tree, { cwd: here, env: snapshot.env });
     return [at, one === undefined ? undefined : { diff: one, named: new Set(names(one)) }] as const;
   })));
   // Read from the tree the diffs name, and by git, so an ending or a byte no hunk shows is read as it stands.

@@ -403,4 +403,19 @@ mod tests {
         assert_eq!(answer.len(), 1);
         assert_eq!((&answer[0].unplaced, answer[0].changed, &answer[0].lines), (&None, false, &vec![Some(1), Some(2)]));
     }
+
+    #[test]
+    fn a_line_kept_between_two_edits_is_placed_whatever_the_operator_set_for_diffs() {
+        use crate::git_fixture::{git, repository, write, OPERATORS_DIFF};
+        let root = repository("lines-then-settings", &[("a.ts", b"1\n2\n3\n4\n5\n6\n7\n8\n9\n")]);
+        let then = git(&root, &["rev-parse", "HEAD"]);
+        write(&root, "a.ts", b"1\nx\n3\n4\n5\n6\n7\ny\n9\n");
+        for (key, value) in OPERATORS_DIFF {
+            git(&root, &["config", key, value]);
+            let asked = vec![LinesAsked { file: "a.ts".to_owned(), lines: vec![2, 5, 8, 9] }];
+            let answer = lines_then(root.to_string_lossy().into_owned(), then.clone(), asked);
+            assert_eq!((&answer[0].unplaced, &answer[0].lines), (&None, &vec![None, Some(5), None, Some(9)]), "{key}");
+            git(&root, &["config", "--unset", key]);
+        }
+    }
 }
