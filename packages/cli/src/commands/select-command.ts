@@ -161,7 +161,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     withEveryReading,
   } = await import('@variance-authority/sense/change');
   const { keptTexts } = await import('@variance-authority/sense/covering');
-  const { ignoredBy, unmeasuredOf } = await import('@variance-authority/sense/narrowing');
+  const { unmeasuredOf } = await import('@variance-authority/sense/narrowing');
   const { standChange } = await import('@variance-authority/sense/stands');
   // A snapshot handed in by path — the JVM agent's `coverage.va` — is read the
   // way this checkout's own is. Anything else `--execution` names is a journey
@@ -294,18 +294,20 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const unmeasured = unmeasuredOf(declared);
   const ignore = declared?.ignore;
   // Asked as the charge below asks, so no file is held that it reads nothing of.
-  const held = async (undone: readonly string[]) => {
-    const ignored = new Set(ignoredBy(ignore, undone));
-    const back = undone.filter((file) => !ignored.has(file));
-    return heldOf(back, request.relations === undefined ? await indexRefusal() : undefined, {
+  const held = async (undone: readonly string[]) =>
+    heldOf(undone, request.relations === undefined ? await indexRefusal() : undefined, {
       unread: async () => {
-        const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit, back);
-        const read = (await recordAgainst(here, changeOfFiles(back), { relations, at, checkout: request.root, unmeasured, undone: false }))?.narrowing;
-        return read && [...read.unread, ...(read.declined ?? [])];
+        const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit, undone);
+        const read = async (files: readonly string[]) =>
+          (await recordAgainst(here, changeOfFiles(files), { relations, at, checkout: request.root, unmeasured, ignore, undone: false }))?.narrowing;
+        const all = await read(undone);
+        // An ignored file still selects a test that declares it, so these are held where they select one by themselves.
+        const ignored = all?.ignored ?? [];
+        const declares = ignored.length > 0 && (await read(ignored))?.entered.length !== 0;
+        return all && [...all.unread, ...(all.declined ?? []), ...(declares ? [] : ignored)];
       },
-      rests: async () => (await restingOf(here, suite, back, undefined)).whole?.rests,
+      rests: async () => (await restingOf(here, suite, undone, ignore)).whole?.rests,
     });
-  };
   // One tree for every group's diff, so no file moves between two of them; none written is no diff.
   // Its store lives until every diff is read, and no longer: nothing after them reads the tree.
   const snapshot = handed || commit === undefined ? undefined : snapshotTree(here);

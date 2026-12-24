@@ -288,6 +288,19 @@ describe('an edit undone while the record still stands at the commit it ran at',
     expect(said.err).not.toContain('is charged what changed');
   });
 
+  it('runs a test that declares a file the suite ignores, once an edit to it is undone', async () => {
+    const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n', {
+      'variance.config.json': '{ "suites": { "unit": { "kind": "unit", "ignore": ["src/*.json"] } } }\n',
+      'test/far.test.ts': "/// <depends path=\"../src/rate.json\" />\nimport '../src/shared.js';\n",
+    });
+    writeFileSync(join(repo.root, 'src/rate.json'), '{ "rate": 3 }\n');
+    const further = await repo.select();
+    repo.git('checkout', '--', 'src/rate.json');
+
+    expect(further.out).toBe('test/near.test.ts\n');
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
+  });
+
   it('runs a test whose edited function was put back while the test ran again', async () => {
     // The third run read `n + 2`, and git calls the file clean when it lands.
     const { repo, P } = await ranOver('src/shared.ts', shared('n + 2', 'n * 2'));
