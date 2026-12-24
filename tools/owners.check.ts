@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { BASELINE, IDIOMS, counted, isSource, scripts, sites, sitesIn, sources, tests } from './owners.mjs';
+import { BASELINE, IDIOMS, counted, isSource, scripts, sites, sitesIn, siteSources, sources, tests } from './owners.mjs';
 
 /**
  * Owned answers, computed again outside their owner (ADR-0069).
@@ -220,6 +220,14 @@ describe('the owners reader', () => {
       'timer',
       'fresh-page',
     ]);
+  });
+
+  it("reads the site's own source, where a timer runs in a reader's browser", () => {
+    expect(siteSources()).toEqual(expect.arrayContaining(['site/app/components/Since.tsx', 'site/app/content/agent-skills.ts']));
+    expect((siteSources() as readonly string[]).filter((file) => file.includes('.test.') || file.endsWith('.d.ts'))).toEqual([]);
+    expect(sites()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ idiom: 'timer', at: 'site/app/components/Since.tsx' })]),
+    );
   });
 
   it('reads the JavaScript a package ships beside its TypeScript', () => {
