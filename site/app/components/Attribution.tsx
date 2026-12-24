@@ -297,6 +297,8 @@ export default function Attribution() {
 
   useEffect(() => {
     if (!running) return;
+    // The pace the panels are read at while they are on screen. Nothing is being
+    // waited for, so there is no signal to use instead.
     const id = setInterval(() => setStep((s) => (s + 1) % STEPS.length), 2200);
     return () => clearInterval(id);
   }, [running]);
