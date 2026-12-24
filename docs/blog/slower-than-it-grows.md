@@ -4,7 +4,7 @@ A test fills a table with 80 rows and checks it, and it takes a moment. Then som
 
 The second loop is there, only it is inside a library that the test calls. One call of it costs almost nothing. Only all the calls together are slow, and they get slower with every row you add.
 
-We'll look for it in three libraries that you may well have in your own project, [react-focus-lock](https://github.com/theKashey/react-focus-lock), [Immer](https://github.com/immerjs/immer) and [Testing Library](https://github.com/testing-library/dom-testing-library), and then in twelve lines of an online shop. Each of the four was slow in its own way, and only two of them had a loop inside a loop. So it helps to know how to tell one kind of slow from another, before you begin to repair anything.
+We'll look for it in two libraries that you may well have in your own project, [react-focus-lock](https://github.com/theKashey/react-focus-lock) and [Testing Library](https://github.com/testing-library/dom-testing-library), and then in a few lines of an online shop. A third library, [Immer](https://github.com/immerjs/immer), comes at the end as a warning. Each of the four was slow in its own way, and only focus-lock and the shop were slow because of a loop inside a loop. So it helps to know how to tell one kind of slow from another, before you begin to repair anything.
 
 ## Twenty people and one front door
 
@@ -27,6 +27,8 @@ We left out the lines for shadow roots, and the rest is as it was. There is one 
 
 Think of twenty people in one office who each want to know whether the building is open, and each of them walks down to the front door to look. Every walk is short, and nobody does anything wrong. But the door is checked twenty times, and in a bigger building with more floors, more people walk further.
 
+That last part is where the growth comes from. If you only add buttons to the same form, each brings one more climb of the same length, and the cost goes up in a straight line. But a page that gets bigger usually gets deeper too, and then there are more climbs and each of them is longer. Twice the elements at twice the depth is four times the calls.
+
 There is nothing wrong with `isVisible` either. It is an ordinary recursive function, the kind everybody writes, because it says exactly what the rule says: visible means "my parent is visible, and so am I". Its neighbours do the same. Testing Library's `getAllByRole` checks every element it finds for whether it is hidden, by [climbing through all its parents](https://github.com/testing-library/dom-testing-library/blob/main/src/role-helpers.js), and jsdom works out an inherited colour by [walking up the ancestors](https://github.com/jsdom/jsdom/blob/main/lib/jsdom/living/css/helpers/computed-style.js) until one has it. Each of these is right, and each is short on its own. The cost appears only when somebody calls it once for every element, from a loop that can't see what is inside.
 
 In a browser, `getComputedStyle` is fast, and nobody noticed. In jsdom, the browser imitation that most JavaScript test runners use when a test needs a page, it was about 5 ms a call, as [the report](https://github.com/theKashey/react-focus-lock/issues/151) measured it, and a dialog with three buttons took 200 ms to render. Half a year before, another team had [found](https://github.com/theKashey/react-focus-lock/issues/125) that removing the component cut the time of their 83 tests from 110 to 50 seconds.
@@ -37,7 +39,7 @@ And one call wasn't a fixed price either. A bigger page usually has more styles,
 
 The usual tool for a slow test is a profiler. It stops the program many times a second, writes down where it was, and says at the end that 70% of the time was spent in this function.
 
-That is very useful, but it answers *where the time went*, and not *why it grows*. Profile a test of that dialog with 20 buttons and then with 200, and both times `getComputedStyle` is at the top, with about the same share. The picture is bigger, and that's all. The fact that matters, that ten times more buttons cost far more than ten times as much, is in neither picture. It is only in the difference between them.
+That is very useful, but it answers *where the time went*, and not *why it grows*. Profile a test of a small page and then of one that is bigger in all three ways, and both times `getComputedStyle` is at the top. The picture is bigger, and that's all. The fact that matters, that a page twice as big costs far more than twice as much, is in neither picture. It is only in the difference between them.
 
 <!-- figure: profiles -->
 
@@ -52,25 +54,7 @@ You can write such a counter into one line by hand, or let a tool put one into e
 - **What repeats?** Which loop makes the same visits in every round? Work that is done again and again with the same result is the usual sign of an answer that should have been kept and wasn't.
 - **What grows?** Run the same code with a short list and with a long one. Did the work grow faster than the list?
 
-Let's see what these two questions find, and what they miss, beginning with a miss.
-
-## Not every slow test is growth: Immer
-
-The first library is there as a warning, because not every slow test is a loop inside a loop, and not every cost can be counted.
-
-[Immer](https://github.com/immerjs/immer) lets you write `draft.todos[3].done = true` and gives you a new copy of the state with that one change, leaving the old state untouched. Redux uses it for its reducers, so every action in such an app goes through it.
-
-Immer has a step that copies an object, because the new state needs a new object at every level above the change. For a plain object that step was one line, `{...base}`, which is what anybody would write. We took a record of 1,000 items keyed by number, the shape that Redux's entity helpers produce, and edited one item. In a fresh process it took 1.27 µs, and in a process that had already copied ten objects of other shapes, it took 67 µs. It is the same line and the same data, fifty times slower. (The *shape* of an object, for the JavaScript engine, is its list of keys. `{a, b}` and `{a, c}` have different shapes.)
-
-The change that fixed it copies such records with `Object.assign({}, base)` instead. Editing one item of 1,000 fell from 66.7 µs to 1.30 µs, and one of 10,000 from 730 µs to 3.53 µs. In a real chat app's reducer, receiving a message with 5,000 already loaded fell from 363 µs to 1.80 µs.
-
-Why is the spread slow? The timings fit this story: V8, the engine inside Node and Chrome, has a fast way to clone an object, and it uses it at that line only while the line has seen few shapes of object. After that it copies key by key, while `Object.assign` stays fast for number keys either way. We say "fit", because we read this from the timings and not from V8's source.
-
-This isn't growth. Before the fix, ten times the items cost about eleven times the time, 66.7 against 730 µs, which is a straight line, made fifty times steeper by a cost that switched on once and stayed. And the counts are exactly the same in the fast process and in the slow one, since the same lines run, the same number of times. What changed is the path the engine takes *under* one line, and a count of lines can't see under a line. It was timings that found it, in a fresh process and a used one, and benchmarks at several sizes that confirmed it.
-
-The fix isn't free everywhere, by the way. With ids that start at 8,000, or with gaps of 12 between them, editing got about 20% slower, and with string ids nothing changed. The [pull request](https://github.com/theKashey/immer/pull/1) lists all of it.
-
-So counting can be blind. Where can it see what a stopwatch can't? The next two libraries run in every React test that uses a page.
+Let's see what these two questions find, and then what they miss.
 
 ## Testing Library: waste is not growth
 
@@ -80,7 +64,7 @@ A profile found the cost first. To decide whether an element is a button, the qu
 
 There are 113 such rules, and every one of them starts with a tag name. So at most 20 of them can ever match one element (that's for `<input>`, which can be many things), and for a `<button>` only one can.
 
-Then we counted the visits in a smaller test of the same query, with a page of eight buttons, and asked what repeats. That matching loop came first: 8 rounds, one for each button, with the same 218 visits in each. The first round is needed, so 7 × 218 = 1,526 visits were work done again. The fix groups the rules by tag once, and checks an element only against the rules for its own tag:
+Then we counted the visits in a smaller test of the same query, with a page of eight buttons, using a tool that keeps the rounds of a loop apart (it's named at the end), and asked what repeats. That matching loop came first: 8 rounds, one for each button, with the same 218 visits in each. The first round is needed, so 7 × 218 = 1,526 visits were work done again. The fix groups the rules by tag once, and checks an element only against the rules for its own tag:
 
 | 800 rows | before | after |
 | --- | --- | --- |
@@ -164,12 +148,28 @@ This trick is called prefix filtering, and it's older than most online shops you
 
 It isn't a cure for every shop, though. When there are only twelve tags in total and each product has eight of them, even the rarest tag is popular, and there is nothing left to skip. We tried that as well: with 4,000 products the simple version took 2.7 seconds and the clever one 4.1, because it did nearly the same walking and then the counting on top. And if your shop has 200 products and is going to stay like that, the simple version is the better one, since it's easier to read and nobody will ever wait for it.
 
+## Not every slow test is growth: Immer
+
+Immer is the warning we promised, because not every slow test is a loop inside a loop, and not every cost can be counted.
+
+[Immer](https://github.com/immerjs/immer) lets you write `draft.todos[3].done = true` and gives you a new copy of the state with that one change, leaving the old state untouched. Redux uses it for its reducers, so every action in such an app goes through it.
+
+Immer has a step that copies an object, because the new state needs a new object at every level above the change. For a plain object that step was one line, `{...base}`, which is what anybody would write. We took a record of 1,000 items keyed by number, the shape that Redux's entity helpers produce, and edited one item. In a fresh process it took 1.27 µs, and in a process that had already copied ten objects of other shapes, it took 67 µs. It is the same line and the same data, fifty times slower. (The *shape* of an object, for the JavaScript engine, is its list of keys. `{a, b}` and `{a, c}` have different shapes.)
+
+The change that fixed it copies such records with `Object.assign({}, base)` instead. Editing one item of 1,000 fell from 66.7 µs to 1.30 µs, and one of 10,000 from 730 µs to 3.53 µs. In a real chat app's reducer, receiving a message with 5,000 already loaded fell from 363 µs to 1.80 µs.
+
+Why is the spread slow? The timings fit this story: V8, the engine inside Node and Chrome, has a fast way to clone an object, and it uses it at that line only while the line has seen few shapes of object. After that it copies key by key, while `Object.assign` stays fast for number keys either way. We say "fit", because we read this from the timings and not from V8's source.
+
+This isn't growth. Before the fix, ten times the items cost about eleven times the time, 66.7 against 730 µs, which is a straight line, made fifty times steeper by a cost that switched on once and stayed. And the counts are exactly the same in the fast process and in the slow one, since the same lines run, the same number of times. What changed is the path the engine takes *under* one line, and a count of lines can't see under a line. It was timings that found it, in a fresh process and a used one, and benchmarks at several sizes that confirmed it.
+
+The fix isn't free everywhere, by the way. With ids that start at 8,000, or with gaps of 12 between them, editing got about 20% slower, and with string ids nothing changed. The [pull request](https://github.com/theKashey/immer/pull/1) lists all of it.
+
 ## Where it stops working
 
 - **A count finds what repeats, on any machine and without a timer.** In Testing Library it put the cause first, though a profile had got there before it.
 - **A count finds what grows, along the size that you change.** More products showed the square in the shop. More rows did not show that Testing Library's failed search gets slower on a deeper page.
 - **It can't see under a line.** Immer's cost was in the engine, and the lines that ran were the same before and after.
-- **It can't see inside a call that you didn't count.** Take a live list, such as the one `getElementsByTagName` returns, and read its `.length` after every `append`. A counter in your loop sees one read in each round, which looks like a straight line, while jsdom walks the whole page again on every read. Only a clock, or a counter inside jsdom, would show it.
+- **It can't see inside a call that you didn't count.** Take a live list, such as the one `getElementsByTagName` returns, and read its `.length` after every `append`. That is how a test like the one at the beginning, which looks at the table after every row, gets a second loop. A counter in your own loop sees one read in each round, which looks like a straight line, while jsdom walks the whole page again on every read. Only a clock, or a counter inside jsdom, would show it.
 
 ## Take it home
 
@@ -202,7 +202,7 @@ globalThis.visits = (globalThis.visits ?? 0) + 1;
 
 If the number doubles when the input doubles, that line is innocent, and you move the counter to the next one. If it goes up four times, you have found it, and you can read what it goes over. The line may well be in a library, so look into `node_modules` too, as long as you put it back afterwards. And if every line you count is innocent while the clock still says four, the cost is under a line or inside a call, as it was with Immer and with the live list.
 
-When there are too many lines to suspect, let a tool count them all. A coverage report has the counts next to the lines, so two reports, for two sizes, are enough to compare.
+When there are too many lines to suspect, let a tool count them all. A coverage report has the counts next to the lines, so two reports, for two sizes, are enough to compare. Even one report can tell you something: a line that ran far more often than you have elements may be doing the same work again and again.
 
 **3. Keep it with a count.** Do what the focus-lock tests did, and count the expensive call instead of timing it. The same three sizes work here. This test counts the `getComputedStyle` calls that one role query makes on a table:
 

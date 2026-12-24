@@ -43,7 +43,7 @@ So behind every answer there is a second question, which is whose copy of the co
 | One on each laptop | Your files, as of the last time you updated it | Everybody reads everything |
 | A shared one, with your edits laid over it | Both | You read only what you changed |
 
-SpannerCG, for example, which grew out of the [codegraph](https://github.com/colbymchenry/codegraph) of an [earlier post](who-calls-this.md), is built around the first. A team keeps one graph in a Spanner database, and its guide [says plainly](https://github.com/cloudspannerecosystem/spannercg/blob/e647ecc3732369f3ac5bdcbfcb592a780374b997/using-spannercg.md#L160) that your uncommitted changes are not in it. It also keeps a copy on the laptop while it builds the graph, and that copy is the one we asked. We didn't try the shared graph itself.
+The maps we had just asked were both of the second kind, one on the laptop. SpannerCG is built around the first kind as well. A team keeps one graph in a Spanner database, and its guide [says plainly](https://github.com/cloudspannerecosystem/spannercg/blob/e647ecc3732369f3ac5bdcbfcb592a780374b997/using-spannercg.md#L160) that your uncommitted changes are not in it. We didn't try that shared graph itself, only the copy that SpannerCG keeps on the laptop while it builds it.
 
 The third row looks like the best of both. You take the big map, read the four files you edited, and replace what the map says about those four. It sounds almost too easy, so we built a toy to find out whether it is.
 
@@ -122,7 +122,7 @@ An answer from that map is in doubt for these files, and also for every link tha
 git grep --untracked -lw isNonNegativeNumber
 ```
 
-In our checkout of ky that gives five files: the three that use the function, the one that passes it on, and the one that declares it. Now ask your tool who uses the function. If a file is missing from its answer, open that file and see why. Git finds the word, also in a comment, so a missing file is a question and not yet a mistake.
+In our checkout of ky, after the edit, that gives five files: the three that use the function, the one that passes it on, and the one that declares it. Now ask your tool who uses the function. If a file is missing from its answer, open that file and see why. Git finds the word, also in a comment, so a missing file is a question and not yet a mistake.
 
 If a coding agent uses the map for you, ask it the same thing right after an edit. It is a good moment to learn whose copy it is reading.
 

@@ -85,7 +85,7 @@ That is a record of which test ran what, and if you read it down a column instea
 | Ran `emphasize` | 15 |
 | Ran `blend` | 1 |
 
-The first two rows show that the import list isn't a silly answer. If you edit `getContrastRatio`, the counters give you 174 test files, which is nearly everybody who loaded it. But if you edit `emphasize`, 15 files can notice, and if you edit `blend`, a single one can. The others came to this file for something else, or were just passing through.
+(It is 184 here and not 187, because three of the connected files skip all their tests in this run.) The first two rows show that the import list isn't a silly answer. If you edit `getContrastRatio`, the counters give you 174 test files, which is nearly everybody who loaded it. But if you edit `emphasize`, 15 files can notice, and if you edit `blend`, a single one can. The others came to this file for something else, or were just passing through.
 
 **An import tells you who could. A counter tells you who did.**
 
@@ -110,7 +110,12 @@ packages/colour/test/colour.test.js
 
 The test of the button isn't there. The walk did its work perfectly, arrived at the edge of what imports can tell, and stopped there without a word. If you then break the button, you'll have a short green list and no reason to doubt it.
 
-MUI has many packages too, and it doesn't fall into this, because its [test settings](https://github.com/mui/material-ui/blob/62a348bf47370d977c2c481c068b0eef353c0226/vitest.shared.mts) contain a table that says "when a test asks for `@mui/system`, give it the source". With one such line in our small example, the button's test appeared on the list.
+MUI has many packages too, and it doesn't fall into this, because its [test settings](https://github.com/mui/material-ui/blob/62a348bf47370d977c2c481c068b0eef353c0226/vitest.shared.mts) contain a table that says "when a test asks for `@mui/system`, give it the source". In our small example it takes one line in the Vitest settings, and with it the button's test appeared on the list:
+
+```js
+// vitest.config.js
+resolve: { alias: { colour: new URL('./packages/colour/src/index.js', import.meta.url).pathname } }
+```
 
 Counters can get across that edge as well, because a build can leave a *source map* next to the built file, which is a table that says "this line came from that line". Whatever is counted in `dist/` can be translated back with it.
 
@@ -148,7 +153,7 @@ So we broke `emphasize` in the plainest way, by making it return the colour it w
 
 The same run says something good about the counters: of all the test files that don't run `emphasize`, none failed.
 
-So a record of what ran is good at telling you what you can leave out. In the other direction it is weaker, and finding out who is really looking is the subject of [another post](the-missing-line.md).
+So a record of what ran is good at telling you what you can leave out, and when you have no such record, the import list is the careful choice, as long as nothing of yours meets through `dist/`. In the other direction the record is weaker, and finding out who is really looking is the subject of [another post](the-missing-line.md).
 
 ## Where it stops working
 

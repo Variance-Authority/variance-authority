@@ -57,12 +57,12 @@ export function Climb({ state }: { readonly state: ClimbState }) {
   );
 }
 
-const PROFILES = ["20 buttons", "200 buttons"];
+const PROFILES = ["a small page", "a big page"];
 
 /** A profile is shares of the time, and the shares do not move with size. */
 export function Profiles() {
   return (
-    <Drawing height={150} label="Two profiles, at 20 and at 200 buttons: getComputedStyle takes the same large share in both">
+    <Drawing height={150} label="Two profiles, of a small page and of a big one: getComputedStyle takes the same large share in both">
       <Words x={2} y={16} fill={IVORY} size={13}>a profile: each function's share</Words>
       {PROFILES.map((name, row) => {
         const y = 34 + row * 48;
@@ -157,7 +157,7 @@ export const BLOG_FIGURES: Readonly<Record<string, Readonly<Record<string, React
       </Panel>
     ),
     profiles: (
-      <Panel caption="A drawing, not a measurement. A profile shows each function's share of the time. With ten times the buttons the shares stay the same, so the growth is in neither picture.">
+      <Panel caption="A drawing, not a measurement. A profile shows each function's share of the time. On a bigger page the shares can stay the same, so the growth is in neither picture.">
         <Profiles />
       </Panel>
     ),
