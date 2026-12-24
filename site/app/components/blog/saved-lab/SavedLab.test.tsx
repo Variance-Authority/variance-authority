@@ -3,7 +3,7 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import post from "../../../../../docs/blog/the-corner-says-saved.md?raw";
-import { graphEdges, handlers, type Kind } from "./drafts";
+import { graphEdges, handlers, PHASES, type Kind } from "./drafts";
 import drafts from "./drafts.ts?raw";
 import { SAVED_FIGURES } from "./figures";
 import SavedLab from "./SavedLab";
@@ -196,11 +196,12 @@ it.each(["broken", "fixed"])("runs the %s handlers that it shows", async (versio
   const page = await open("phases");
   await page.press(version);
   const shown = page.inside("code").join("\n").split(/^(?=\.on)/m);
-  expect(shown).toHaveLength(handlers(version === "fixed").length);
-  for (const handler of shown) {
-    const [, runs] = /^\.on\('\w+', (?:\['\w+'\], )?(.*)\)$/s.exec(handler.trim())!;
-    expect(bare(drafts)).toContain(bare(runs));
-  }
+  const listed = shown.map((handler) => {
+    const [, message, phase, runs] = /^\.on\('(\w+)', (?:\['(\w+)'\], )?(.*)\)$/s.exec(handler.trim())!;
+    expect(bare(drafts)).toContain(bare(runs!));
+    return { message, phases: phase ? [phase] : PHASES };
+  });
+  expect(listed).toEqual(handlers(version === "fixed").map(({ message, phases }) => ({ message, phases })));
   await page.leave();
 });
 
