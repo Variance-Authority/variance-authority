@@ -1,8 +1,8 @@
 # The map was right this morning
 
-Many tools draw a map of your code, so that you, or a coding agent, can ask "who uses this function?" and get an answer without reading everything. It is a fine arrangement with one weakness, which is that you keep editing, and the map was drawn earlier.
+You are about to change a function, so you ask your tool who uses it, and it gives you three places. You go through the three, everything is fine, you change the function, and something breaks in a fourth. The tool hadn't lied to you. It had drawn a map of your code this morning, answered from the map, and the fourth place is one that you wrote after lunch.
 
-We asked two such tools, [SpannerCG](https://github.com/cloudspannerecosystem/spannercg) from Google and our own [Variance](../README.md), the same question before and after an edit. From the command line, both gave us an old answer the first time, ours included. Through the servers that coding agents use, one read our edits first, and the other gave the old answer with a warning. In this post we look at where an old answer comes from, and at what it takes to repair a map without drawing it again, which turns out to be harder than it sounds, for a reason that is hiding in the files you didn't touch.
+Editors, code search and coding agents all work with maps of this kind, because reading a whole project for every question would take too long. In this post we make a small edit, watch the answer go out of date, and then try to repair a map without drawing it all again. This turns out to be harder than it sounds, for a reason that is hiding in the files you didn't touch.
 
 ## An ordinary morning with ky
 
@@ -13,7 +13,7 @@ We asked two such tools, [SpannerCG](https://github.com/cloudspannerecosystem/sp
 export const isNonNegativeNumber = (value: unknown): value is number => …
 ```
 
-Three files use it, and both tools found all three:
+Three files use it, at four places:
 
 | File | Lines | In the function |
 | --- | --- | --- |
@@ -21,7 +21,7 @@ Three files use it, and both tools found all three:
 | `errors/ForceRetryError.ts` | 25 | the constructor |
 | `utils/normalize.ts` | 69 | `normalizeRetryOptions` |
 
-The line numbers come from Variance and the function names from SpannerCG, so each gives the half that the other leaves out.
+We asked two tools that draw such maps, [SpannerCG](https://github.com/cloudspannerecosystem/spannercg) from Google and [Variance Authority](../README.md), which is ours, and both found all three files.
 
 Then we did what people do on an ordinary morning. We stopped using the helper in `ForceRetryError.ts`, and started using it in `delay.ts`. We also moved it to a file of its own, `number.ts`, leaving one line behind in `is.ts`, so that nobody has to change their imports:
 
@@ -43,7 +43,7 @@ So behind every answer there is a second question, which is whose copy of the co
 | One on each laptop | Your files, as of the last time you updated it | Everybody reads everything |
 | A shared one, with your edits laid over it | Both | You read only what you changed |
 
-SpannerCG, which grew out of the [codegraph](https://github.com/colbymchenry/codegraph) of an [earlier post](who-calls-this.md), is built around the first. A team keeps one graph in a Spanner database, and its guide [says plainly](https://github.com/cloudspannerecosystem/spannercg/blob/e647ecc3732369f3ac5bdcbfcb592a780374b997/using-spannercg.md#L160) that your uncommitted changes are not in it. It also keeps a copy on the laptop while it builds the graph, and that copy is the one we asked. We didn't try the shared graph itself.
+SpannerCG, for example, which grew out of the [codegraph](https://github.com/colbymchenry/codegraph) of an [earlier post](who-calls-this.md), is built around the first. A team keeps one graph in a Spanner database, and its guide [says plainly](https://github.com/cloudspannerecosystem/spannercg/blob/e647ecc3732369f3ac5bdcbfcb592a780374b997/using-spannercg.md#L160) that your uncommitted changes are not in it. It also keeps a copy on the laptop while it builds the graph, and that copy is the one we asked. We didn't try the shared graph itself.
 
 The third row looks like the best of both. You take the big map, read the four files you edited, and replace what the map says about those four. It sounds almost too easy, so we built a toy to find out whether it is.
 
@@ -79,31 +79,25 @@ Every line here can be written by looking at one file with all the others hidden
 
 You pay for it when you ask, because now there is a little walk to do, and in return nobody has to work out which old conclusions your edit has spoiled.
 
-There is another honest way, which is to keep the finished links, and when an edit touches a name, to work out the links of that name again, in all files. Then asking stays quick, and the work moves to the update. Both ways are in use, and as it happens, our two tools took one each. If you want to see the first one carried all the way, the paper on [stack graphs](https://arxiv.org/abs/2211.01224) describes it for code navigation on GitHub.
+There is another honest way, which is to keep the finished links, and when an edit touches a name, to work out the links of that name again, in all files. Then asking stays quick, and the work moves to the update. Both ways are in use. If you want to see the first one carried all the way, the paper on [stack graphs](https://arxiv.org/abs/2211.01224) describes it for code navigation on GitHub.
 
-## And how did the real ones do?
+## Two real maps, after an update
 
-We told both tools to update, and both then gave the right answer, all three users of the moved function.
+As it happens, the two tools that we asked in the beginning took one way each, so we told both of them to update, and looked at what they did with ky.
 
-**SpannerCG** keeps finished links and repairs them. It read the four files, and then went further. We looked into its database before and after, and found five links that start in `Ky.ts` and `normalize.ts`, the files we never touched. They used to lead to line 8 of `is.ts`, and now they lead to line 1 of `number.ts`. That repair is exactly the step that our toy was missing.
+SpannerCG keeps the finished links and repairs them. It read the four files, and then went further. We looked into its database before and after, and found five links that start in `Ky.ts` and `normalize.ts`, the files we never touched. They used to lead to line 8 of `is.ts`, and now they lead to line 1 of `number.ts`. That repair is exactly the step that our toy was missing.
 
-**Variance** keeps, for each file, which file its imports lead to, and follows a name that was passed on when you ask. It read the four files and nothing else. We also tried a shared map with edits laid over it, by making a second checkout of ky beside the first, with the edits in it. It started from the map of the first one, read 4 files out of 100, and answered for its own copy, while the first checkout went on answering for the old code.
+Variance Authority writes down less, and follows a name that was passed on when you ask. It read the four files and nothing else. Both then gave the right answer, which is all three users of the moved function.
 
-A coding agent can also ask in another way. Both tools come with a server that stays running and answers agents over a protocol called MCP, and such a server can do more. SpannerCG's server watches your files. It answered at once from the old map, warned that some files had changed since, and then updated the map by itself. Variance's server first read the edited files and then answered, which took about a third of a second for that first answer, and a few thousandths for the ones after it. So one server is quick and tells you to be careful, and the other lets you wait a moment.
+So either way works, and what decides whether you get the old answer or the new one is something much simpler: has anybody told the map to update? Here is what happened when we asked right after the edit, in different ways:
 
-| | SpannerCG | Variance |
-| --- | --- | --- |
-| Who uses the helper? | The functions that call it, and the files that import it | The files and the lines |
-| Who calls the private method `#calculateDelay`? | `#calculateRetryDelay`, which is right | It said that no file declares such a method, which is wrong |
-| After the edit, from the command line | The old answer, with no warning beside it. Another command, `status`, counts the changed files | The old answer, and a line saying that it may miss later changes |
-| After the edit, through the server for agents | The old answer, with a warning that names one of the edited files. Right when we asked again after three seconds | Right the first time |
-| After an update | Right | Right |
+| You ask | What may come back |
+| --- | --- |
+| From the command line, without an update | The old answer, from both tools. One printed a warning beside it, and it prints the same warning when nothing has changed. The other has a separate command that counts the changed files |
+| Through a server that watches your files and answers at once | The old answer, with a warning that some files have changed. Three seconds later, the right one |
+| Through a server that reads your edits before it answers | The right answer, after waiting about a third of a second |
 
-On the command line, Variance prints its warning every time, also when nothing has changed, and a warning that is always there is soon not read, so it is only a little better than none.
-
-The wrong answer about the private method is ours as well, and it is a gap in Variance. In a small class that we wrote to check, it found a method marked `private`, and missed one whose name starts with `#`.
-
-There is also a difference that is not a gap. From the source code, SpannerCG draws *calls*, from function to function, beside the imports. Variance draws only *imports* from it, from file to file, with the lines that use them. It can add calls, but it takes them from tests that ran, and we recorded no tests of ky. If your question is "what happens when this runs?", you need the calls. If it is "who could break if I change this?", the imports are often enough, and there is less to go wrong.
+The two servers are what a coding agent usually talks to, and they show the choice that every such tool has to make. It can be quick and tell you to be careful, or it can let you wait a moment. A warning only helps if somebody reads it, though, and one that is always there is soon not read at all.
 
 ## Where it stops working
 
@@ -136,8 +130,8 @@ If a coding agent uses the map for you, ask it the same thing right after an edi
 
 Run on 23 December 2026 with Node 26.13, on ky at commit [`1feef4d`](https://github.com/sindresorhus/ky/tree/1feef4d0774c3704a5bf1e36f3c9f4e10367b72a).
 
-- **SpannerCG** 0.1.19, built from commit `e647ecc`. We ran its indexer, its update and its `callers` and `status` commands on the copy that it keeps on the laptop, and read the links in that copy with SQLite. For the row about servers we started its MCP server and called `spannercg_callers`. The server puts a broader tool, `spannercg_explore`, on the list that an agent sees. We asked that one too, and it went the same way: the old callers with a warning, and the new ones three seconds later. We didn't start the Spanner database, and didn't give it links from a compiler, which it can also use. So this post says nothing about how the shared graph behaves, beyond what the guide says.
-- **Variance** 0.40.2, built from the main branch at `e468e69`, with `variance index` and `variance ask uses`, and for the row about servers the MCP server of `@variance-authority/help` with `docs_uses`. The second checkout was another folder on the same machine.
+- **SpannerCG** 0.1.19, built from commit `e647ecc`. We ran its indexer, its update and its `callers` and `status` commands on the copy that it keeps on the laptop, and read the links in that copy with SQLite. Its server is the one that watches the files. We asked it with `spannercg_callers`, and also with the broader `spannercg_explore`, which is the one an agent sees on its list, and both went the same way. We didn't start the Spanner database, so this post says nothing about how the shared graph behaves, beyond what the guide says.
+- **Variance Authority** 0.40.2, built from the main branch at `e468e69`, with `variance index` and `variance ask uses`. Its server is the one that reads the edits first, and there we used `docs_uses`.
 - **The toy** is about thirty lines of JavaScript that find one name with regular expressions. It is good for this one name and nothing else.
 
-ky is small, 99 TypeScript files. We compared what the tools answered and which files they read. The two times above are from one run on a busy laptop, an Apple M4 Max, and are not a comparison of speed. One function in one project shows how a map gets old. It doesn't show which tool is right more often.
+ky is small, 99 TypeScript files. The times above are from one run on a busy laptop, an Apple M4 Max, and are not a comparison of speed. One function in one project shows how a map gets old. It doesn't show which tool is right more often.

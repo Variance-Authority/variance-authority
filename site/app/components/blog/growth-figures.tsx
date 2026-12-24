@@ -105,36 +105,36 @@ export function Shapes() {
 }
 
 const SIZES = [1000, 2000, 4000, 8000];
-const SLOW_MS = [38, 171, 748, 3266];
-const FAST_MS = [7, 14, 30, 59];
-const sizeX = (subjects: number) => 46 + (subjects / 8000) * 250;
-const msY = (ms: number) => 190 - (ms / 3300) * 150;
+const SLOW_MS = [13, 48, 187, 773];
+const FAST_MS = [4, 8, 17, 36];
+const sizeX = (products: number) => 46 + (products / 8000) * 250;
+const msY = (ms: number) => 190 - (ms / 780) * 150;
 const timeline = (ms: number[]) => ms.map((value, at) => `${sizeX(SIZES[at]!)},${msY(value)}`).join(" ");
 
-/** piecesOf's time against the number of subjects, before and after its fix. */
+/** The related-products loop's time against the number of products, before and after its fix. */
 export function Growth() {
-  const straight = SIZES.map((subjects) => (SLOW_MS[0]! * subjects) / 1000);
+  const straight = SIZES.map((products) => (SLOW_MS[0]! * products) / 1000);
   return (
-    <Drawing height={226} label={`Time piecesOf took against the number of subjects. Before the fix: ${SLOW_MS.join(", ")} ms. After: ${FAST_MS.join(", ")} ms. A straight line from the first point: ${straight.join(", ")} ms.`}>
-      <Words x={2} y={16} fill={IVORY}>piecesOf: time by number of subjects</Words>
+    <Drawing height={226} label={`Time to find related products against the number of products. Before the fix: ${SLOW_MS.join(", ")} ms. After: ${FAST_MS.join(", ")} ms. A straight line from the first point: ${straight.join(", ")} ms.`}>
+      <Words x={2} y={16} fill={IVORY}>related products: time by number of products</Words>
       <line x1={46} y1={191} x2={300} y2={191} stroke={WARM} strokeWidth={1.5} />
       <line x1={46} y1={191} x2={46} y2={34} stroke={WARM} strokeWidth={1.5} />
-      <Words x={40} y={44} anchor="end">3 s</Words>
+      <Words x={40} y={44} anchor="end">750 ms</Words>
       <Words x={40} y={194} anchor="end">0</Words>
       <polyline points={timeline(straight)} fill="none" stroke={GREEN} strokeWidth={2} strokeDasharray="5 4" />
       <polyline points={timeline(FAST_MS)} fill="none" stroke={IVORY} strokeWidth={2.5} />
       <polyline points={timeline(SLOW_MS)} fill="none" stroke={ORANGE} strokeWidth={2.5} />
-      {SIZES.map((subjects, at) => (
-        <g key={subjects}>
-          <circle cx={sizeX(subjects)} cy={msY(SLOW_MS[at]!)} r={3.5} fill={ORANGE} />
-          <circle cx={sizeX(subjects)} cy={msY(FAST_MS[at]!)} r={3} fill={IVORY} />
-          <Words x={sizeX(subjects)} y={208} anchor="middle">{`${subjects / 1000}k`}</Words>
+      {SIZES.map((products, at) => (
+        <g key={products}>
+          <circle cx={sizeX(products)} cy={msY(SLOW_MS[at]!)} r={3.5} fill={ORANGE} />
+          <circle cx={sizeX(products)} cy={msY(FAST_MS[at]!)} r={3} fill={IVORY} />
+          <Words x={sizeX(products)} y={208} anchor="middle">{`${products / 1000}k`}</Words>
         </g>
       ))}
-      <Words x={306} y={msY(3266) + 4} fill={ORANGE}>before</Words>
+      <Words x={306} y={msY(773) + 4} fill={ORANGE}>before</Words>
       <Words x={306} y={172} fill={GREEN}>straight</Words>
       <Words x={306} y={193} fill={IVORY}>after</Words>
-      <Words x={300} y={224} anchor="end">subjects</Words>
+      <Words x={300} y={224} anchor="end">products</Words>
     </Drawing>
   );
 }
@@ -167,7 +167,7 @@ export const BLOG_FIGURES: Readonly<Record<string, Readonly<Record<string, React
       </Panel>
     ),
     growth: (
-      <Panel caption="Our own function piecesOf, before and after the fix, on generated suites of 1,000 to 8,000 subjects. Before, each doubling of the subjects cost four times the time, and the line bends up to 3.3 s. The dashed line is what a straight line, twice per doubling, would be. After the fix the time grows that way, from 7 to 59 ms.">
+      <Panel caption="Finding related products in made-up shops of 1,000 to 8,000 products, before and after the fix. Before, each doubling of the products cost almost four times the time, and the line bends up to 773 ms. The dashed line is what a straight line, twice per doubling, would be. After the fix the time grows that way, from 4 to 36 ms.">
         <Growth />
       </Panel>
     ),

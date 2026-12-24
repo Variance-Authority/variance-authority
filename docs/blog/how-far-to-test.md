@@ -4,7 +4,7 @@ You change one function, and clearly its own tests should run. The tests of the 
 
 So many tools let you draw a line, and run only the tests up to three steps away, or five, or eight, or ten. The people who build such tools have written down which number they chose, and it is charming how little they claim for it. One of them, the author of a build tool we will meet below, says that he picked eight "somewhat arbitrarily".
 
-We like that answer a lot, because it is honest, and because our own number, which is two, was picked in much the same way. But is there a right one? We took a program, broke it in 1,000 places, one at a time, and measured how far away the tests were that noticed.
+We like that answer a lot, because it is honest. But is there a right one? We took a program, broke it in 1,000 places, one at a time, and measured how far away the tests were that noticed.
 
 ## Whispering along a row
 
@@ -100,8 +100,6 @@ There is also a kinder way to use a distance. A line is a hard thing, because di
 After the first test file, six mistakes of ten are already found. That is a lot more than the 25.4% in the first table, and it isn't a contradiction. A central file has dozens of test files at distance 1, most of which don't care about any one line in it, and they pull the average down, while a small file often has only one or two, and those are *its* tests. If you are the one waiting for the result, this second number is the one you feel, because you can look at the first failure while the others are still running. The complete answer still arrives at the end, but the useful part of it arrives at the beginning.
 
 It also suggests a simple plan with two parts. While you type, you run the nearest tests, in seconds, and before or after the change goes in, you run everything. The line then no longer decides what is tested, only when.
-
-Our own tool, [Variance Authority](../README.md), [can count these steps](../distance.md), and this is how we use them in our repository. On the server, the tests that a change selects run in two parts, first those up to two imports away and then all the others, so the line divides the work and nothing falls behind it. While we edit, we don't use a distance at all, but a time limit of a few seconds. As for the two, the measurement in this post is the first time we looked at what such a number does, and we did it on somebody else's code, so you are welcome to call it "somewhat arbitrarily, two".
 
 ## Where it stops working
 
