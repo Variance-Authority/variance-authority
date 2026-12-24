@@ -12,8 +12,9 @@ vi.mock('ci-info', () => ({ isCI: false }));
 /** One project holding `files`, as Playwright hands `preprocess` a run it collected. */
 function collected(files: readonly string[]): Suite {
   const suites = files.map((file) => ({ type: 'file', title: file, location: { file, line: 0, column: 0 }, suites: [] }));
-  const project = { type: 'project', title: 'chromium', project: () => ({ name: 'chromium', dependencies: [] }), suites, entries: () => suites };
-  return { type: 'root', title: '', suites: [project], allTests: () => [] } as unknown as Suite;
+  const allTests = () => files.map((file) => ({ location: { file } }));
+  const project = { type: 'project', title: 'chromium', project: () => ({ name: 'chromium', dependencies: [] }), suites, allTests, entries: () => suites };
+  return { type: 'root', title: '', suites: [project], allTests } as unknown as Suite;
 }
 
 /** @spec TLA+ ../../../tools/tla-test-plans/evidence/ShardSelection.tla */
