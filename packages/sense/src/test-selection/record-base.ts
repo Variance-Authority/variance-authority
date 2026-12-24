@@ -7,16 +7,23 @@ export const NO_BASE = 'none';
 
 const READS = Symbol.for('variance-authority.test-selection.reads');
 
+/** What to do about a stop, for a shard the planner handed its reading. */
+const HANDED_REMEDY =
+  " The plan's reading names the record to split the files by, and this shard found another. Lay the plan's record with `variance carry receive` " +
+  "before the shard's first pass. If a later pass still stops here, it reads the record an earlier pass wrote: run the shard in one pass.";
+
 interface RunRead {
   readonly digest: string | undefined;
-  readonly queue: boolean;
+  readonly handed: boolean;
   readonly missingPlacement: boolean;
 }
 
 /**
  * Notes the record used to choose tests against the record the run lands in.
- * Distinct known reads always disagree. For a queue handoff, the planner's
- * placement and the shard's must also agree when either has no record.
+ * Distinct known reads always disagree. When the selection was cut from the
+ * reading the planner handed on, no record is a read too: a shard that finds
+ * none places by count, and one that finds a record places by time, so either
+ * must be what the planner read.
  */
 export function notingRead<T extends object, Args extends unknown[]>(
   landing: string,
@@ -25,21 +32,23 @@ export function notingRead<T extends object, Args extends unknown[]>(
 ): (...args: Args) => Promise<T> {
   return async (...args) => {
     const got = await ask(...args);
-    const { read: reported, queue: handed } = got as { readonly read?: unknown; readonly queue?: true };
-    const digest = typeof reported === 'string' ? reported : handed === true ? NO_BASE : undefined;
+    const { read: reported, handed: decoded } = got as { readonly read?: unknown; readonly handed?: true };
+    const digest = typeof reported === 'string' ? reported : decoded === true ? NO_BASE : undefined;
     const missing = reader === 'placement' && digest === undefined;
     if (digest === undefined && !missing) return got;
 
     const reads = ((globalThis as { [READS]?: Map<string, RunRead> })[READS] ??= new Map<string, RunRead>());
     const previous = reads.get(landing);
-    const queue = handed === true || previous?.queue === true;
+    const handed = decoded === true || previous?.handed === true;
     const missingPlacement = missing || previous?.missingPlacement === true;
     const noted = previous?.digest ?? digest;
-    const observed = queue && missingPlacement && noted !== NO_BASE ? NO_BASE : digest;
+    const observed = handed && missingPlacement && noted !== NO_BASE ? NO_BASE : digest;
     if (noted !== undefined && observed !== undefined && noted !== observed) {
-      throw new Error(`A shard's selection and placement must read the same record. The run landing in ${landing} started from ${noted} and ${observed}.`);
+      throw new Error(
+        `A shard's selection and placement must read the same record. The run landing in ${landing} started from ${noted} and ${observed}.${handed ? HANDED_REMEDY : ''}`,
+      );
     }
-    reads.set(landing, { digest: noted, queue, missingPlacement });
+    reads.set(landing, { digest: noted, handed, missingPlacement });
     return got;
   };
 }

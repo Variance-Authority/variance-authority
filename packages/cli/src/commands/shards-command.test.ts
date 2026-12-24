@@ -86,7 +86,7 @@ describe('variance shards', () => {
       expect(kept(selection, ['unrecorded.test.ts'])).toEqual(['unrecorded.test.ts']);
       expect(selection.reading.ground).toBe('no-journal');
       expect(selection.read).toBeUndefined();
-      expect(selection.queue).toBe(true);
+      expect(selection.handed).toBe(true);
     },
   );
   it.each([false, true])('refuses a queue handoff when the record changes after pricing (had record: %s)', async (held) => {
