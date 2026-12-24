@@ -216,7 +216,7 @@ While TLC walks through a description, it can also write down each history toget
 
 The way there is longer than ours, but the reason is the same. The test had run over an edit that wasn't committed yet, and we compared it with the commit under it. The [repair](https://github.com/Variance-Authority/variance-authority/pull/3074) is the same too: a test is now compared with the text it last ran over, for every file whose text we keep.
 
-That isn't every file. If you edit a JSON file that your code imports, run the tests and undo the edit, the tests that need the file [are still left out](../selection-safety.md#what-no-record-shows). The description says that they must run, and [the issue](https://github.com/Variance-Authority/variance-authority/issues/769) is open.
+That wasn't every file. If you edited a JSON file that your code imports, ran the tests and undid the edit, the tests that need the file were [still left out](https://github.com/Variance-Authority/variance-authority/issues/769), although the description said that they must run. That mistake needed [a repair of its own](https://github.com/Variance-Authority/variance-authority/pull/3088).
 
 So this is how we use TLA+, and there are three parts to it.
 
@@ -224,7 +224,7 @@ First, TLC checks that the rule we chose keeps the promise in every history, up 
 
 Second, we give it rules that are wrong on purpose, such as "a commit counts as a run" or "forget what failed". There are eleven of them today, TLC has to find a history that breaks each one, and if it can't, the check fails. Together with the first part this takes about six seconds. You may recognise it, because it is mutation testing again, except that now we damage the idea and not the line. Our old mistake has become one of the eleven.
 
-Third, since TLC has never seen our code, we play some of the histories on it and compare the answers. The ones that run into that open issue are left out, because there we already know that the answers differ. That doesn't prove that the code does what the description says, but it does tell us so for the histories we play.
+Third, since TLC has never seen our code, we play some of the histories on it and compare the answers. At first we left out the ones that run into the mistake with the JSON file, because there we already knew that the answers differ. That doesn't prove that the code does what the description says, but it does tell us so for the histories we play.
 
 ## What each one says
 
@@ -236,7 +236,7 @@ Third, since TLC has never seen our code, we play some of the histories on it an
 | Mutants | If this line is damaged, a test complains | An idea that is wrong with every line in order |
 | A written specification | What we want | Whether the code does it |
 | A TLA+ description | The promise holds in every order of these steps | The code, and a promise nobody wrote |
-| Histories played on the code | In these histories, the code agrees with the description | All the others, and the ones we left out |
+| Histories played on the code | In these histories, the code agrees with the description | All the others |
 
 It isn't a ladder on which the last one makes the first unnecessary. The four tests are still the ones that will tell us, in a fraction of a second, that somebody has turned `!==` around.
 
@@ -263,5 +263,5 @@ Run on 23 December 2026, on an Apple M4 Max with macOS 27.0.1 and Node 26.13.1.
 - The tests and the coverage are Node's own test runner, and the mutants are StrykerJS 10.2.0, all fourteen from `select.js`. `repo` is an object in memory with a list of commits, not git.
 - TLC is the one in TLA+ [1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), which calls itself 2026.12.16.022133, on OpenJDK 25.0.2, with one worker. The first description stops at the mistake, after 12 distinct states.
 - For the repaired function the four tests are the same, with only the import changed, and its lines, branches and functions are all covered.
-- Variance Authority: the figures for the description and for the histories we play today are from the commit that [repaired the mistake](https://github.com/Variance-Authority/variance-authority/pull/3074), where TLC goes through 75,779 distinct states and playing the 146 histories takes 45 seconds. The 643 were played once, separately, when [the description was added](https://github.com/Variance-Authority/variance-authority/pull/3063). In the 146 the developer does at most two things, except for eight in which they do three. The repair was merged on 23 December 2026, and 0.41.0, the latest release on that day, doesn't have it.
+- Variance Authority: the figures for the description and for the histories we play are from the commit that [repaired the mistake](https://github.com/Variance-Authority/variance-authority/pull/3074), where TLC goes through 75,779 distinct states and playing the 146 histories takes 45 seconds. The 643 were played once, separately, when [the description was added](https://github.com/Variance-Authority/variance-authority/pull/3063). In the 146 the developer does at most two things, except for eight in which they do three. The repair was merged on 23 December 2026, and 0.41.0, the latest release on that day, doesn't have it.
 - We didn't run Spec Kit. The specification above is ours, written after its template.
