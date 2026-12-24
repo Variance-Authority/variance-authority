@@ -253,9 +253,10 @@ A shard that selects needs the plan's reading of the change, which
 `VARIANCE_AUTHORITY_READING` names in every shard. Without it, each shard would
 read the change for itself, and two reads can differ: in a clone without trees,
 one whose fetch fails declines and places every file while its siblings place
-the selection, so a selected file could run in no shard while the build passes. A run under `--shard` with
-`VARIANCE_AUTHORITY_SINCE` set and no reading stops before its first test and
-names both.
+the selection, so a selected file could run in no shard while the build passes.
+A sharded run with `VARIANCE_AUTHORITY_SINCE` set and no reading stops before its
+first test, and its error names the variable to set and the command that writes
+the reading.
 
 `variance shards` takes these flags when it counts a selection:
 

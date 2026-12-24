@@ -192,8 +192,10 @@ export function selectingFiles(
     say('variance-authority: --list runs no global setup, where the selection is read, so nothing is selected');
     return undefined;
   }
-  if ((shardArgument(argv) ?? config.shard) != null) refuseUnhandedShard(handed, env);
-  selectFiles(root, asked);
+  selectFiles(root, async (sharded) => {
+    if (sharded) refuseUnhandedShard(handed, env);
+    return asked();
+  });
   return new SkippedFiles();
 }
 
