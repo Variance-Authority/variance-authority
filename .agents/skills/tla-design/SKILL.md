@@ -7,8 +7,14 @@ description: Frame what correct behaviour is, then prove it. Use before designin
 
 A model proves the behaviour somebody framed, so the framing is the work. Do it
 with the code closed: what the code does today is one of the policies on trial.
-[TLA+ for design](../../references/tla-for-design.md) holds the commands and an
-example.
+
+[Test behaviour with TLA+](../../../packages/cli/skills/variance-testing/references/tla.md),
+in the skill we ship, is the method: when a model is worth it, the world, events,
+laws and wrong policies, a complete example, the replay, and what to do when code
+and model disagree. Read it first. This page adds what is particular to this
+repository: the frame of a step that acts on evidence, and the contract every
+model here refines. [TLA+ for design](../../references/tla-for-design.md) holds
+our commands. A lesson that would help any project goes to the shipped page.
 
 ## 1. Frame the correct behaviour
 
@@ -38,9 +44,9 @@ The frame is finished when a reader who has never seen the code can fill in
 row 5 and get the same answers. A row you cannot fill is the open decision: take
 it to the requirement, never to the code.
 
-Then decide whether a model earns its place. One step reading its own input
-needs a plain test of the row that is wrong. A model pays when the order of
-steps, or a second writer, decides which row you are in.
+One step reading its own input needs a plain test of the row that is wrong. A
+model pays when the order of steps, or a second writer, decides which row you
+are in.
 
 ## 2. Refine the contract
 
@@ -80,9 +86,7 @@ Say what mistake a wrong policy is where its name does not tell that reader.
 `requested` and the scope of a question come from the scenario and the history
 of what happened. A model that computes any of them from what the policy just
 wrote agrees with the policy whatever it does, down to a planner that drops
-every file. Write the right answer as a literal table by world, and share no
-operator between the policy and a law: a mistake in a shared one is on both
-sides, and every state passes.
+every file. Write the right answer as a literal table by world.
 
 **Then break the decision, not only the beliefs.** With the good policy in
 place, change its step by hand and run TLC on each change: answer nothing, drop
@@ -91,7 +95,6 @@ another scope. Break each operator the step calls the same way. Each change has
 to be refuted. One that passes is a hole in the mapping: a table that ranged
 over the answer, or an operator the law shares.
 
-Read a counterexample as a sentence about the world before you touch the model.
 When the good policy fails, the frame is missing a row. When a wrong belief
 survives, its world is outside the bounds, or `readings` repeats the policy. Add
 a law of your own only for what the contract cannot say, such as a budget or an

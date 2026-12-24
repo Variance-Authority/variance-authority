@@ -1,6 +1,6 @@
 ---
 name: variance-testing
-description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge what a test file tests and misses, whether a test does what its name says, or how good a project's or a package's tests are. Not for visual review.
+description: Write, fix, debug, improve and shorten tests with the record Variance Authority keeps. Use it before you change code, to start from a failing test, when a test fails, flakes or passes when it should not, when you need the tests an edit reaches, when you write tests for a change or improve a file's coverage, or when a test loads or renders more than it needs, or when you judge what a test file tests and misses, whether a test does what its name says, or how good a project's or a package's tests are, or when you test behaviour with TLA+. Not for visual review.
 ---
 
 # Testing with Variance Authority
@@ -159,9 +159,10 @@ The process holds these rules:
 What a test asserts, and how it reads, comes from the requirement, not the
 code: the rules and examples, the invariants the code keeps, and the rung a
 claim stands on are in [writing](references/writing.md); the states it moves
-through are a [state chart](references/plan.md#draw-a-state-chart). Use an
-[executable plan](references/plan.md#check-a-transition-with-an-executable-plan)
-when an ordered history can drop evidence or change a later decision.
+through are a [state chart](references/plan.md#draw-a-state-chart). When a rule
+must stay true through calls, failures and late answers in any order, a small
+[TLA+ model](references/tla.md) tries every order and writes the cases your
+tests replay.
 
 A change of behaviour then starts from the case you chose, before the code:
 
