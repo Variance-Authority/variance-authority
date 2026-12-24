@@ -7,11 +7,11 @@
 \* Leaves out: how many shards start, past two and three (`shards-command.test.ts`); a file whose
 \*   record is incomplete (`select-leg.test.ts`); how far a test is from the change; whether a file
 \*   that was taken ran; recorded parts missing or left by an earlier attempt (ShardFold); the
-\*   queue's shards (QueueHandoff); Jest and Playwright, which place through the same `shardOf`
-\*   and refuse in seams of their own; and Rstest, which divides the files itself.
-\* Held by: `shardsOutput` and `selectSuite` in `cli`, `shardOf` and the Vitest sequencer in
-\*   `sense`, through `packages/cli/src/commands/shard-selection.tla.test.ts`. The replay asks
-\*   each start what it would take, and runs no tests.
+\*   queue's shards (QueueHandoff); Jest, which places through the same `shardOf` and refuses in a
+\*   seam of its own; and Rstest, which divides the files itself.
+\* Held by: `shardsOutput` and `selectSuite` in `cli` and `shardOf` in `sense`, played through the
+\*   Playwright reporter and the Vitest sequencer by `shard-selection.tla.test.ts` in
+\*   `playwright-test` and `cli`. A replay asks each start what it would take, and runs no tests.
 EXTENDS Naturals, Sequences, TLC, Json
 
 \* `contract` is the right one. The wrong ones:

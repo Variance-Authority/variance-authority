@@ -1,6 +1,7 @@
 {
   "model": "tools/tla-test-plans/evidence/ShardSelection.tla",
   "replays": [
+    "packages/playwright-test/src/shard-selection.tla.test.ts",
     "packages/cli/src/commands/shard-selection.tla.test.ts"
   ],
   "config": [
