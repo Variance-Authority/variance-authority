@@ -108,7 +108,7 @@ export async function groupsOf(
     return one === undefined ? [] : [{ stand, diff: one.diff }];
   });
   const read = sinceTexts(written, { root: here, commit, tree: (file) => tree.get(name(file)), kept });
-  const undoneOf = ({ stand, moved }: (typeof read)[number]) => (stand.commit === commit ? moved.filter((file) => !own.changed.includes(file)) : []);
+  const undoneOf = ({ stand, moved }: (typeof read)[number]) => (stand.commit === commit ? moved.filter((file) => isBack(stand, file)) : []);
   // What ran at the journal's commit and had no edit undone. A file edited further since is named: read from the commit, it can look like no change.
   const stayed = read.filter((one) => one.stand.commit === commit && undoneOf(one).length === 0);
   const further = stayed.flatMap(({ moved }) => moved);

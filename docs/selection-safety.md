@@ -325,7 +325,7 @@ trace a record or a file graph can read:
   file or a JSON file the code imports too. A run outside a git checkout records
   none of this, and neither did a run before the record kept it. `variance
   select` names those test files in a note until they run again, so you can run
-  them yourself. Six edits get no note:
+  them yourself. Five edits get no note:
   - A file you edited before the run and put back while it ran. Its tests are
     selected only when it is a source file whose edited text an earlier run kept.
   - A new file you removed after the run, when the run did not measure it: a
@@ -338,9 +338,6 @@ trace a record or a file graph can read:
     [a read the code does not import](#what-no-record-shows).
   - A file git does not list: one your ignore rules match, or one inside another
     repository nested in this one.
-  - An edit to a test file, a setup file or a JSON file, when an earlier version
-    of `variance` wrote the record and that record names some other edited file.
-    Run the tests once to replace it.
 - **A branch no run has taken.** A changed line no test executed charges no
   test. That is correct for selection — no test exercised it — and it is a
   coverage gap, which [the record also shows](selecting.md#a-branch-no-run-has-taken).

@@ -240,8 +240,9 @@ these.
   tool, never grown here. A capability that would make variance answer its
   neighbour's question is a separate decision, not a step inside a feature.
   When a value the change records needs such an answer before it can be trusted,
-  first record it as not known and run the tests: a value whose absence changes no
-  answer is not recorded, and its guard goes with it.
+  name the question the value answers, then record it as not known: a value whose
+  absence changes no answer to that question is not recorded, and its guard goes
+  with it.
 - **No runner is the default.** Runner-neutral code reads no runner's
   integration: Jest, Vitest and Rstest are peers, and what two of them share
   moves into a neutral file they each call. `.relations.json` beside the

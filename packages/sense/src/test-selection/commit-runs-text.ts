@@ -7,7 +7,7 @@
 // compass: variance-authority.reach
 
 import type { CommitRuns, StandingEntry } from './commit-runs.js';
-import { keptTextsOf, type KeptTexts } from './kept-texts.js';
+import { keptTextsOf } from './kept-texts.js';
 import { whatLanded, type Landing } from './landings.js';
 import { machineOf } from './machine.js';
 import { recordDigest } from './record-digest.js';
@@ -72,12 +72,15 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
   const known = (of: Fields): Fields => {
     const { installed, texts: earlier, dirtyTexts, machine, storyRun, ...rest } = of;
     const install = keptTextsOf(installed);
-    const ranOver = keptTextsOf(dirtyTexts) ?? earlierTexts(earlier);
+    const ranOver = keptTextsOf(dirtyTexts);
+    const measured = ranOver === undefined ? keptTextsOf(earlier) : undefined;
     const ranOn = machineOf(machine);
     return {
       ...rest,
       ...(install === undefined ? {} : { installed: install }),
       ...(ranOver === undefined ? {} : { texts: ranOver }),
+      // A version before `dirtyTexts` named the measured files alone, so what else was edited is not known.
+      ...(measured === undefined ? {} : { texts: measured, measuredOnly: true }),
       ...(ranOn === undefined ? {} : { machine: ranOn }),
       ...(storySnapshot !== undefined && typeof storyRun === 'string' && storyRun !== '' ? { storyRun } : {}),
     };
@@ -91,16 +94,6 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
     landings: (landings as Fields[]).map(known),
     ...(storySnapshot === undefined ? {} : { storySnapshot }),
   } as unknown as CommitRuns;
-}
-
-/**
- * The `texts` a build before `dirtyTexts` wrote, which named the measured files
- * alone. The edits it names are read; one that names none is not known, since
- * it cannot say no other file was edited.
- */
-function earlierTexts(texts: unknown): KeptTexts | undefined {
-  const measured = keptTextsOf(texts);
-  return measured !== undefined && Object.keys(measured).length > 0 ? measured : undefined;
 }
 
 /** Whether `files` lists what `landings` finished, as `commitRunsText` wrote it beside them. */
@@ -117,10 +110,14 @@ function listsLanded(files: readonly unknown[], landings: readonly Landing[]): b
  * without. A file its landings ran only in part is not among them, so such a
  * build places it where `standing` does. `commitRunsIn` reads the list only to
  * know whether the landings are still the ones written with it. The texts a
- * landing or a stand ran over are written as `dirtyTexts`.
+ * landing or a stand ran over are written as `dirtyTexts`, and an earlier
+ * version's stay under its own name, so a carry never makes them say more.
  */
 export function commitRunsText(record: CommitRuns): string {
-  const written = <At extends Pick<StandingEntry, 'texts'>>({ texts, ...at }: At) => ({ ...at, ...(texts === undefined ? {} : { dirtyTexts: texts }) });
+  const written = <At extends Pick<StandingEntry, 'texts' | 'measuredOnly'>>({ texts, measuredOnly, ...at }: At) => ({
+    ...at,
+    ...(texts === undefined ? {} : measuredOnly === true ? { texts } : { dirtyTexts: texts }),
+  });
   const { landings, standing, ...rest } = record;
   return `${JSON.stringify({
     ...rest,

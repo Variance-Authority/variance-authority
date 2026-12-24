@@ -161,6 +161,8 @@ export interface StandingEntry {
    * name ran over the commit's text only while the stand says it knows.
    */
   readonly texts?: KeptTexts;
+  /** `texts` is an earlier version's, which named measured files alone: another file may have been edited. */
+  readonly measuredOnly?: true;
   /**
    * When the runs they last ran in landed, as their landing said it while it
    * was the record's own, and how many there were. Carried from record to record with the tests, never worked out

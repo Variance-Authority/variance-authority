@@ -10,7 +10,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { CommitRuns } from '@variance-authority/sense/commit-runs';
-import type { Stand, StandReading } from '@variance-authority/sense/stands';
+import { knowsTexts, type Stand, type StandReading } from '@variance-authority/sense/stands';
 import { OperatorError } from '../exit.js';
 import { listed, many } from './prose-counts.js';
 import { gitIn } from './since.js';
@@ -73,7 +73,7 @@ export function standingNotes(reading: StandReading, commit: string): readonly s
       `${commit.slice(0, 12)}, so ${files.length === 1 ? 'it is' : 'they are'} ` +
       `charged what changed from ${over ? `the text ${files.length === 1 ? 'it' : 'they'} ran over` : at} to the tree, read in the journal's lines`,
   );
-  const elsewhere = reading.stands.flatMap(({ texts, tests }) => (texts === undefined ? tests : []));
+  const elsewhere = reading.stands.flatMap((stand) => (knowsTexts(stand) ? [] : stand.tests));
   const unsaid = [...elsewhere, ...(reading.unsaid ?? [])].sort(codeUnitOrder);
   if (unsaid.length > 0) notes.push(`the runs record does not say which uncommitted edits ${many(unsaid.length, 'test file')} ran over, so one taken back since may not be seen: ${listed(unsaid)}`);
   if (reading.widened !== undefined) notes.push(reading.widened);

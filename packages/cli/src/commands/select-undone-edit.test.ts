@@ -224,6 +224,17 @@ describe('an edit undone while the record still stands at the commit it ran at',
     expect((await repo.select()).out).toBe('test/near.test.ts\n');
   });
 
+  it.each(['the commit it ran at', 'a later one'])('says an earlier build\'s record, which names an edited source file, may leave out another edit, at %s', async (where) => {
+    const { repo, P } = await ranOver('src/rate.json', '{ "rate": 2 }\n');
+    writeFileSync(join(repo.root, 'src/shared.ts'), `${readFileSync(join(repo.root, 'src/shared.ts'), 'utf8')}// a note\n`);
+    await landRun(repo.file, run(repo.root, P, ['far', 'near'], {}, true), repo.root);
+    renameTexts(repo.file);
+    repo.git('checkout', '--', 'src');
+    if (where === 'a later one') await landRun(repo.file, run(repo.root, repo.commit({ 'notes.txt': 'unrelated\n' }, 'C'), ['near'], {}, true), repo.root);
+
+    expect((await repo.select()).err).toMatch(/does not say which uncommitted edits .*test\/far\.test\.ts/u);
+  });
+
   it('names a data file that changed for one test, when another ran over an edit of it since undone', async () => {
     const repo = checkout();
     const P = repo.commit(PRICED, 'P');
@@ -262,6 +273,19 @@ describe('an edit undone while the record still stands at the commit it ran at',
     rmSync(join(repo.root, 'config/setup.ts'));
 
     expect((await repo.select()).out).toBe('test/near.test.ts\n');
+  });
+
+  it.each([
+    ['the suite ignores', { ignore: ['src/rate.json'] }],
+    ['no import is walked to', { relations: false }],
+  ])('names no undone edit to a file %s, and skips the test', async (_why, suite) => {
+    const { repo } = await ranOver('src/rate.json', '{ "rate": 2 }\n', { 'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } } }) });
+    repo.git('checkout', '--', 'src/rate.json');
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
+    expect(said.err).not.toContain('is charged what changed');
   });
 
   it('runs a test whose edited function was put back while the test ran again', async () => {

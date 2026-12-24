@@ -161,8 +161,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     withEveryReading,
   } = await import('@variance-authority/sense/change');
   const { keptTexts } = await import('@variance-authority/sense/covering');
-  const { unmeasuredOf } = await import('@variance-authority/sense/narrowing');
-  const { standChange } = await import('@variance-authority/sense/stands');
+  const { ignoredBy, unmeasuredOf } = await import('@variance-authority/sense/narrowing');
+  const { knowsTexts, standChange } = await import('@variance-authority/sense/stands');
   // A snapshot handed in by path — the JVM agent's `coverage.va` — is read the
   // way this checkout's own is. Anything else `--execution` names is a journey
   // file.
@@ -291,14 +291,21 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const suite = declared?.name;
   let checked: ReturnType<typeof indexUpToCheckout> | undefined;
   const indexRefusal = () => (checked ??= indexUpToCheckout(here, undefined, !request.noGit));
-  const held = async (back: readonly string[]) =>
-    heldOf(back, request.relations === undefined ? await indexRefusal() : undefined, {
+  const unmeasured = unmeasuredOf(declared);
+  const ignore = declared?.ignore;
+  // Asked as the charge below asks, so no file is held that it reads nothing of.
+  const held = async (undone: readonly string[]) => {
+    const ignored = new Set(ignoredBy(ignore, undone));
+    const back = undone.filter((file) => !ignored.has(file));
+    return heldOf(back, request.relations === undefined ? await indexRefusal() : undefined, {
       unread: async () => {
         const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit, back);
-        return (await recordAgainst(here, changeOfFiles(back), { relations, at, checkout: request.root, undone: false }))?.narrowing.unread;
+        const read = (await recordAgainst(here, changeOfFiles(back), { relations, at, checkout: request.root, unmeasured, undone: false }))?.narrowing;
+        return read && [...read.unread, ...(read.declined ?? [])];
       },
-      rests: async () => (await restingOf(here, suite, back, declared?.ignore)).whole?.rests,
+      rests: async () => (await restingOf(here, suite, back, undefined)).whole?.rests,
     });
+  };
   // One tree for every group's diff, so no file moves between two of them; none written is no diff.
   // Its store lives until every diff is read, and no longer: nothing after them reads the tree.
   const snapshot = handed || commit === undefined ? undefined : snapshotTree(here);
@@ -380,8 +387,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const whole = rests[index]!.whole;
     if (whole !== undefined) hits.set(group, { kind: 'before', says: whole.says, rests: whole.rests });
   });
-  const unmeasured = unmeasuredOf(declared);
-  const ignore = declared?.ignore;
   if (stale !== undefined && request.local !== true) {
     // An older graph cannot show that no test reaches a file, so one the record alone does not place runs its group.
     const own = await recordAgainst(here, changeOfFiles(groups.flatMap((group) => group.changed)), { at, checkout: request.root, unmeasured, ignore, undone: false });
@@ -423,7 +428,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     // A file the install moved is charged whole, whatever text of it was read.
     const texts = group.ranOver && new Map([...group.ranOver].filter(([file]) => !files.includes(file)));
     const answer = question.read === 'stand'
-      ? await recordAgainst(here, standDiff(group, files), group.stand?.texts === undefined ? options : { ...options, undone: false, ranOver: texts })
+      ? await recordAgainst(here, standDiff(group, files), knowsTexts(group.stand) ? { ...options, undone: false, ranOver: texts } : { ...options, ranOver: texts })
       : await recordAgainst(
           here,
           withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]),

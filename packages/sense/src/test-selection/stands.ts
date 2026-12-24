@@ -63,6 +63,8 @@ export interface Stand {
    * (`TestPlace.texts`); absent when the runs record does not know them.
    */
   readonly texts?: KeptTexts;
+  /** `texts` may leave an edited file out (`StandingEntry.measuredOnly`). */
+  readonly measuredOnly?: true;
   /** In code-unit order. */
   readonly tests: readonly string[];
   /** Every file `tests` ran over another text of than the snapshot's commit holds, in code-unit order; by `commit`'s texts until `sinceTexts` reads `texts`. */
@@ -144,7 +146,7 @@ function isAncestor(git: Git, ancestor: string, commit: string): boolean {
 }
 
 /** Where a test last ran: a commit, and the texts it ran over that were not the commit's, when the record knows them. */
-type Stood = Pick<Stand, 'commit' | 'texts'> & Pick<TestPlace, 'assumed'>;
+type Stood = Pick<Stand, 'commit' | 'texts' | 'measuredOnly'> & Pick<TestPlace, 'assumed'>;
 
 /** Where each of `tests` last ran, and why where the record could not say: {@link testPlaces}, as a stand reads it. */
 function standsOf(of: { readonly commit: string; readonly runs: CommitRuns | undefined; readonly tests: readonly string[] }): {
@@ -156,8 +158,13 @@ function standsOf(of: { readonly commit: string; readonly runs: CommitRuns | und
 }
 
 /** One name for each commit and the texts run over there, so tests that ran over the same are one stand; texts the record does not name are not the commit's own. */
-function standName({ commit, texts }: Stood): string {
-  return texts === undefined ? commit : `${commit} ${installKey(texts)}`;
+function standName({ commit, texts, measuredOnly }: Stood): string {
+  return texts === undefined ? commit : `${commit} ${measuredOnly === true ? 'measured ' : ''}${installKey(texts)}`;
+}
+
+/** Whether the record names every file the tests of `stand` ran over an edit of; without a stand, nothing says so. */
+export function knowsTexts(stand: Pick<Stand, 'texts' | 'measuredOnly'> | undefined): boolean {
+  return stand?.texts !== undefined && stand.measuredOnly !== true;
 }
 
 /** The tests of `stands` grouped by {@link standName}, in the order they are held. */
@@ -274,7 +281,7 @@ export function readingFrom({
     first === merged ? `the merge base with ${ref}` : `where ${landed.reduce((sum, { stand, tests: those }) => sum + (stand.commit === first ? those.length : 0), 0)} test(s) the runs at ${at} did not run last ran`;
   const read: Stand[] = [];
   const since = new Map<string, readonly string[]>();
-  for (const { stand: { commit: stand, texts }, tests: standing } of landed) {
+  for (const { stand: { commit: stand, texts, measuredOnly }, tests: standing } of landed) {
     standing.sort();
     try {
       // FIXME: a submodule's change lists only its gitlink path here, so neither a
@@ -283,7 +290,7 @@ export function readingFrom({
       since.set(stand, changed);
       const installed = runs?.commit === commit ? installOfStand(runs, stand, standing) : undefined;
       const whole = stand === merged ? [...new Set([...changed, ...Object.keys(texts ?? {})])].sort() : [];
-      read.push({ commit: stand, ...(texts === undefined ? {} : { texts }), tests: standing, changed, whole, ...(installed === undefined ? {} : { installed }) });
+      read.push({ commit: stand, ...(texts === undefined ? {} : { texts }), ...(measuredOnly === undefined ? {} : { measuredOnly }), tests: standing, changed, whole, ...(installed === undefined ? {} : { installed }) });
     } catch {
       const why = heldNot(git, stand);
       return {
@@ -358,7 +365,7 @@ export function standsAt(
   });
   const over = here.filter(([, { texts }]) => texts !== undefined && Object.keys(texts).length > 0);
   const edited = groupedByStand(over).map(({ stand, tests: those }): Stand => ({ ...installed, commit, texts: stand.texts!, tests: those.sort(), changed: [], whole: [] }));
-  const unsaid = here.flatMap(([test, { texts, assumed }]) => (texts === undefined && assumed !== true ? [test] : [])).sort(codeUnitOrder);
+  const unsaid = here.flatMap(([test, stand]) => (knowsTexts(stand) || stand.assumed === true ? [] : [test])).sort(codeUnitOrder);
   return {
     ...reading,
     ...(gone.size === 0 ? {} : { gone: [...gone].sort(codeUnitOrder) }),
