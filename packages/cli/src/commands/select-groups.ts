@@ -17,7 +17,6 @@
  * Only every group doing so runs the suite.
  */
 
-import { digestString } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import {
   preconditionDistance,
@@ -103,34 +102,28 @@ export async function groupsOf(
     const left = texts.filter(([file]) => keeps.has(file) || !isBack(stand, file));
     return left.length === texts.length ? stand : { ...stand, texts: Object.fromEntries(left) };
   };
-  const holds = (file: string, digest: string | null) => {
-    const text = tree.get(name(file));
-    return text !== undefined && digest === digestString(text);
-  };
-  const undone = new Map(edited.map(settled).flatMap((stand) => {
-    const files = Object.entries(stand.texts ?? {}).flatMap(([file, digest]) => own.changed.includes(file) || holds(file, digest) ? [] : [file]);
-    return files.length === 0 ? [] : [[stand.texts, { stand, files }] as const];
-  }));
-  const placed = stands.map(settled);
-  const written = [...placed, ...[...undone.values()].map((one) => one.stand)].flatMap((stand) => {
+  const placed = [...stands, ...edited].map(settled);
+  const written = placed.flatMap((stand) => {
     const one = since.get(stand.commit);
     return one === undefined ? [] : [{ stand, diff: one.diff }];
   });
   const read = sinceTexts(written, { root: here, commit, tree: (file) => tree.get(name(file)), kept });
-  // An edit made further since: read from the commit, it can look like no change for a test that ran over it.
-  const further = edited.flatMap((stand) => Object.entries(stand.texts ?? {})).filter(([file, digest]) => own.changed.includes(file) && !holds(file, digest));
+  const undoneOf = ({ stand, moved }: (typeof read)[number]) => (stand.commit === commit ? moved.filter((file) => !own.changed.includes(file)) : []);
+  // What ran at the journal's commit and had no edit undone. A file edited further since is named: read from the commit, it can look like no change.
+  const stayed = read.filter((one) => one.stand.commit === commit && undoneOf(one).length === 0);
+  const further = stayed.flatMap(({ moved }) => moved);
   return [
-    further.length === 0 ? own : { ...own, ranOver: new Map(further.map(([file]) => [file, null])) },
+    further.length === 0 ? own : { ...own, ranOver: new Map(further.map((file) => [file, null])) },
     ...placed.filter((stand) => since.get(stand.commit) === undefined).map((stand): Group => ({ stand, changed: [] })),
-    ...read.map((one): Group => {
-      const files = undone.get(one.stand.texts)?.files;
+    ...read.filter((one) => !stayed.includes(one)).map((one): Group => {
+      const files = undoneOf(one);
       const texts = Object.entries(one.stand.texts ?? {});
       return {
         stand: one.stand,
         diff: one.diff,
         changed: names(one.diff),
         ...(one.unknown.length === 0 ? {} : { unknown: one.unknown }),
-        ...(files === undefined ? {} : { undone: files, ranOver: new Map(texts.map(([file, digest]) => [file, files.includes(file) ? digest : null])) }),
+        ...(files.length === 0 ? {} : { undone: files, ranOver: new Map(texts.map(([file, digest]) => [file, files.includes(file) ? digest : null])) }),
       };
     }),
   ];

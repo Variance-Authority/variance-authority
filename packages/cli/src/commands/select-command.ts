@@ -421,14 +421,14 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     if (hit !== undefined && group.stand !== undefined) return everyTest(group.stand.tests, hit);
     const files = beyondFiles(group);
     // A file the install moved is charged whole, whatever text of it was read.
-    const ranOver = group.ranOver && new Map([...group.ranOver].filter(([file]) => !files.includes(file)));
+    const texts = group.ranOver && new Map([...group.ranOver].filter(([file]) => !files.includes(file)));
     const answer = question.read === 'stand'
-      ? await recordAgainst(here, standDiff(group, files), group.stand?.texts === undefined ? options : { ...options, undone: false, ranOver })
+      ? await recordAgainst(here, standDiff(group, files), group.stand?.texts === undefined ? options : { ...options, undone: false, ranOver: texts })
       : await recordAgainst(
           here,
           withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]),
           // The rows find an edit the runs record does not name: one put back while the suite ran, or one an older record leaves out.
-          handed ? { ...options, undone: false } : { ...options, ranOver },
+          handed ? { ...options, undone: false } : { ...options, ranOver: texts },
         );
     return hit === undefined || answer === undefined ? answer : everyTest([], hit, answer);
   };

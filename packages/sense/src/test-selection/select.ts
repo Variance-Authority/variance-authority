@@ -6,7 +6,6 @@ import { testPathOf } from './lookup.js';
 import { changeOfDiff, ignoredChange, type Change } from './change.js';
 import { declarable, ranOverAll, withRanOver } from './ran-over.js';
 import { cutFromText, recordedOverKept } from './kept-texts.js';
-import { hunksFor } from './patch.js';
 import { rowlessNames } from './reading.js';
 import { ignoreMatcher } from './route.js';
 import { byRelations } from './precision-steps.js';
@@ -158,7 +157,7 @@ function readDiff(
     const { rows, route } = routes.get(file)!;
     const over = options.ranOver?.get(file);
     if (route === 'coverage') {
-      const back = over != null && hunksFor(run.hunks, file) === undefined && cutFromText(coverage, rows, over);
+      const back = over != null && cutFromText(coverage, rows, over);
       chargeMeasured(run, file, rows, back ? [] : lines, back || undone.has(file));
     } else if (route === 'relations') readUnmeasured(run, file, over === undefined ? lines : []);
   }

@@ -261,6 +261,14 @@ describe('an edit undone while the record still stands at the commit it ran at',
     expect((await repo.select()).out).toBe('test/near.test.ts\n');
   });
 
+  it('runs a test whose edited function was put back, once another test ran over the restored file', async () => {
+    const { repo, P } = await ranOver('src/shared.ts', shared('n + 2', 'n * 2'));
+    repo.git('checkout', '--', 'src/shared.ts');
+    await landRun(repo.file, run(repo.root, P, ['near'], {}, true), repo.root);
+
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
+  });
+
   it('runs a test that loads by a pattern a new file since removed', async () => {
     const { repo } = await ranOver('src/data/new.json', '{}\n', { 'test/far.test.ts': "import '../src/shared.js';\nimport.meta.glob('../src/data/*.json');\n" });
     rmSync(join(repo.root, 'src/data/new.json'));
