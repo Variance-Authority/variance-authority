@@ -12,10 +12,10 @@ export {
   commitsTouching, firstParentChanges, firstParentChangesBetween, recentFixes, type CommitChange, type CommitChanges,
 } from '../commit-changes.js';
 export {
-  DIFF_UNDECORATED, GIT_PLAIN, changedAndNew, changedFiles, gitRead, gitReading, untrackedFiles,
+  GIT_PLAIN, changedAndNew, changedFiles, diffLines, gitRead, gitReading, untrackedFiles,
 } from '../git-plain.js';
 export type { CheckoutLook, WorkspacePackage } from '../native-checkout.js';
-export { newFileDiff, newFileShown } from '../new-file-diff.js';
+export { newFileDiff, newFileShown, unconfigured } from '../new-file-diff.js';
 export { isTestPath } from '../test-path.js';
 export { workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
 export { physical } from '../physical.js';

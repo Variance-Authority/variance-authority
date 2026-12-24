@@ -248,7 +248,7 @@ async function joinCuts(readings: GrowReading[], root: string): Promise<void> {
 
 /** Each file's diff from the text at `from` to the text at `to`, or to the checkout's, uncommitted and untracked edits included. */
 async function diffBetween(from: string, to: string | undefined, root: string): Promise<ReadonlyMap<string, readonly Hunk[]>> {
-  const diff = await diffSince(from, [], from, { cwd: root, unified: 0, ...(to === undefined ? {} : { to }) });
+  const diff = await diffSince(from, [], from, { cwd: root, ...(to === undefined ? {} : { to }) });
   if (diff === undefined) throw new OperatorError(unreadDiff(to === undefined ? 'The base\'s record' : 'The record', from), { kind: 'undiffed' });
   return hunksByFile(diff);
 }

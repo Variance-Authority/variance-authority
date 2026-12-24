@@ -1,5 +1,5 @@
 //! What changed since a commit in each of the files a question names, from as
-//! few `git diff`s as their names fit on: a word can match in hundreds of
+//! few diffs as their names fit on: a word can match in hundreds of
 //! files, and git costs more to start than to diff them.
 
 // compass: variance-authority.reach
@@ -47,10 +47,9 @@ fn diffed<'a>(root: &str, commit: &str, files: &[&'a str], edits: &mut HashMap<&
     let mut unread = vec![files];
     let mut held = false;
     while let Some(files) = unread.pop() {
-        let mut args = vec![
-            "--literal-pathspecs", "diff", "-U0", "--inter-hunk-context=0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames",
-            "--submodule=short", "--src-prefix=a/", "--dst-prefix=b/", "--relative", commit, "--",
-        ];
+        let mut args = vec!["--literal-pathspecs", "diff-index"];
+        args.extend(crate::git::DIFF_LINES);
+        args.extend(["--relative", commit, "--"]);
         args.extend(files);
         if let Ok(printed) = crate::git::plainly(root, &args, None) {
             edits.extend(edits_of(&String::from_utf8_lossy(&printed), files));

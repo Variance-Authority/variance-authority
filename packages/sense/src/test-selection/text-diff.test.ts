@@ -26,6 +26,25 @@ describe('the change from a text a run read to the text the tree holds', () => {
     expect(binary).toBeUndefined();
   });
 
+  it.each([
+    ['diff.noprefix', 'true'],
+    ['diff.mnemonicPrefix', 'true'],
+    ['diff.srcPrefix', 'x/'],
+    ['diff.dstPrefix', 'y/'],
+    ['diff.interHunkContext', '10'],
+    ['diff.orderFile', '/no/such/file'],
+  ])('is the two lines edited, and none between them, when the operator set `%s`', (key, value) => {
+    vi.stubEnv('GIT_CONFIG_COUNT', '1');
+    vi.stubEnv('GIT_CONFIG_KEY_0', key);
+    vi.stubEnv('GIT_CONFIG_VALUE_0', value);
+    const lines = ['1', '2', '3', '4', '5', '6', '7', '8', '9'];
+    const text = (edited: readonly string[]) => lines.map((line) => `${line}${edited.includes(line) ? ' edited' : ''}\n`).join('');
+
+    const [change] = textChanges([{ file: 'a.ts', ran: text([]), tree: text(['2', '8']) }]);
+
+    expect(change!.split('\n').filter((line) => line.startsWith('@@ '))).toEqual(['@@ -2 +2 @@', '@@ -8 +8 @@']);
+  });
+
   it('is not read as no change at the snapshot\'s own commit either', () => {
     expect(rebasedChange('a.ts', BINARY, TREE, [])).toBeUndefined();
     expect(rebasedChange('a.ts', TREE, TREE, [])).toEqual({ ranges: [], hunks: [] });

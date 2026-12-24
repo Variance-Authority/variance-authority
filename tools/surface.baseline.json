@@ -3644,7 +3644,6 @@
         "CheckoutText": "type",
         "CommitChange": "interface",
         "CommitChanges": "interface",
-        "DIFF_UNDECORATED": "const",
         "GIT_PLAIN": "const",
         "WorkingTreeChanges": "interface",
         "WorkspaceCheckout": "interface",
@@ -3653,6 +3652,7 @@
         "changedAndNew": "function",
         "changedFiles": "function",
         "commitsTouching": "function",
+        "diffLines": "const",
         "firstParentChanges": "function",
         "firstParentChangesBetween": "function",
         "gitRead": "function",
@@ -3664,6 +3664,7 @@
         "physical": "function",
         "readTexts": "function",
         "recentFixes": "function",
+        "unconfigured": "const",
         "untrackedFiles": "function",
         "workingTreeChanges": "function"
       },

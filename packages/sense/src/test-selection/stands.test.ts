@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { wholeEntry, withoutFiles } from './diff-files.js';
-import { readingFrom } from './stands.js';
+import { readingFrom, standDiff } from './stands.js';
 
 /**
  * A file charged whole for a stand is read whole, so its sections are cut out
@@ -92,5 +92,25 @@ describe('a reading held to the merge base with a ref', () => {
     expect(stands).toEqual([
       { commit: base, texts, tests: ['a.test.ts'], changed: ['src/near.ts'], whole: ['src/far.ts', 'src/near.ts'] },
     ]);
+  });
+});
+
+describe('the change from the snapshot’s commit back to a stand', () => {
+  it.each([
+    ['diff.noprefix', 'true'],
+    ['diff.mnemonicPrefix', 'true'],
+    ['diff.srcPrefix', 'x/'],
+    ['diff.dstPrefix', 'y/'],
+    ['diff.interHunkContext', '10'],
+    ['diff.orderFile', '/no/such/file'],
+  ])('holds the changed lines alone when the operator set `%s`', async (key, value) => {
+    const git = await repository();
+    await writeFile(resolve(at, 'src/far.ts'), '1\n2\n3\n4\n5\n');
+    git('commit', '-qam', 'stand');
+    await writeFile(resolve(at, 'src/far.ts'), '1\n20\n3\n40\n5\n');
+    git('commit', '-qam', 'record');
+    git('config', key, value);
+
+    expect(standDiff(git, 'HEAD', 'HEAD~1')).toContain('--- a/src/far.ts\n+++ b/src/far.ts\n@@ -2 +2 @@\n-20\n+2\n@@ -4 +4 @@\n-40\n+4\n');
   });
 });

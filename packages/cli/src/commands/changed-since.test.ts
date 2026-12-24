@@ -181,18 +181,28 @@ describe('what a diff touched, named the way the run names files', () => {
     expect(diff).not.toContain('ignored.ts');
   });
 
-  it('reads a diff under its own prefixes whatever the operator configured', async () => {
+  it.each([
+    ['diff.noprefix', 'true'],
+    ['diff.mnemonicPrefix', 'true'],
+    ['diff.srcPrefix', 'x/'],
+    ['diff.dstPrefix', 'y/'],
+    ['diff.interHunkContext', '10'],
+    ['diff.orderFile', '/no/such/file'],
+  ])('reads the same diff when the operator set `%s`, an untracked file too', async (key, value) => {
     const root = mkdtempSync(join(tmpdir(), 'va-since-'));
     repo(root);
-    git(root, ['config', 'diff.noprefix', 'true']);
-    git(root, ['config', 'diff.mnemonicPrefix', 'true']);
-    commit(root, { 'src/a.ts': 'export const a = 1;\n' }, 'first');
-    writeFileSync(join(root, 'src/a.ts'), 'export const a = 2;\n');
+    commit(root, { 'src/a.ts': '1\n2\n3\n4\n5\n' }, 'first');
+    writeFileSync(join(root, 'src/a.ts'), '1\nII\n3\nIV\n5\n');
+    writeFileSync(join(root, 'src/new.ts'), 'export const fresh = 1;\n');
     process.chdir(root);
+    const read = () => diffSince('main', ['src']);
+    const plain = await read();
+    expect(plain).toContain('--- a/src/a.ts\n+++ b/src/a.ts\n@@ -2 +2 @@\n-2\n+II\n@@ -4 +4 @@\n-4\n+IV\n');
+    expect(plain).toContain('+++ b/src/new.ts');
 
-    const diff = await diffSince('main', ['src']);
-    expect(diff).toContain('--- a/src/a.ts');
-    expect(diff).toContain('+++ b/src/a.ts');
+    git(root, ['config', key, value]);
+
+    expect(await read()).toBe(plain);
   });
 
   it('numbers the lines the working tree holds on the new side, those of an untracked file too', async () => {
@@ -203,7 +213,7 @@ describe('what a diff touched, named the way the run names files', () => {
     writeFileSync(join(root, 'src/new.ts'), 'export const fresh = 1;\n');
     process.chdir(root);
 
-    const diff = await diffSince('main', ['src'], undefined, { unified: 0 });
+    const diff = await diffSince('main', ['src']);
     expect(diff).toContain('--- a/src/a.ts\n+++ b/src/a.ts\n@@ -1 +1,2 @@\n-export const a = 1;\n+export const a = 2;\n+export const b = 3;\n');
     expect(diff).toContain('--- /dev/null\n+++ b/src/new.ts\n@@ -0,0 +1 @@\n+export const fresh = 1;');
   });

@@ -17,6 +17,17 @@ pub(crate) fn git(at: &Path, args: &[&str]) -> String {
     String::from_utf8(output.stdout).unwrap().trim().to_owned()
 }
 
+/// Settings an operator may keep that reword `git diff`: the prefixes its
+/// headers open with, near hunks joined, and an order file git cannot open.
+pub(crate) const OPERATORS_DIFF: [(&str, &str); 6] = [
+    ("diff.noprefix", "true"),
+    ("diff.mnemonicPrefix", "true"),
+    ("diff.srcPrefix", "x/"),
+    ("diff.dstPrefix", "y/"),
+    ("diff.interHunkContext", "10"),
+    ("diff.orderFile", "/no/such/file"),
+];
+
 pub(crate) fn write(root: &Path, path: &str, bytes: &[u8]) {
     let at = root.join(path);
     std::fs::create_dir_all(at.parent().unwrap()).unwrap();

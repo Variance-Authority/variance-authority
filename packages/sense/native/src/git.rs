@@ -347,7 +347,11 @@ fn reason(args: &[&str], refused: Refused) -> String {
 pub(crate) const NAMED_BYTES: usize = 16_000;
 
 /// Configuration a path is read under, whatever the operator's own says: `GIT_PLAIN` in `git-plain.ts`, and no optional lock.
-const PLAIN: [&str; 7] = ["--no-optional-locks", "-c", "core.quotePath=false", "-c", "diff.noprefix=false", "-c", "diff.mnemonicPrefix=false"];
+const PLAIN: [&str; 3] = ["--no-optional-locks", "-c", "core.quotePath=false"];
+
+/// A plain patch of changed lines alone: `DIFF_LINES` in `git-plain.ts`, and
+/// like it for `diff-index` and `diff-tree`, which no `diff.*` setting rewords.
+pub(crate) const DIFF_LINES: [&str; 6] = ["-p", "--no-color", "--no-ext-diff", "--diff-algorithm=default", "--no-renames", "-U0"];
 
 /// [`answer`] under [`PLAIN`]: `gitRead` in `git-plain.ts`.
 pub(crate) fn plainly(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
@@ -413,12 +417,24 @@ enum Refused {
 
 /// What `git diff -U0` prints for the directories `before` and `after` of
 /// `directory`, which no repository need hold; or why git could not say. Such a
-/// diff ends with 1 where the two differ, whatever it warned of. The prefixes are
-/// stated because the operator's own would rename the files its headers open with.
+/// diff ends with 1 where the two differ, whatever it warned of. No plumbing
+/// compares two directories, so this is `git diff`, run [`unconfigured`].
 pub(crate) fn unindexed_diff(directory: &str, before: &str, after: &str) -> Result<Vec<u8>, String> {
-    let args = ["diff", "--no-index", "--no-color", "--no-ext-diff", "--no-renames", "--src-prefix=a/", "--dst-prefix=b/", "-U0", before, after];
-    let ended = output(directory, &args, None).and_then(|output| if output.status.code() == Some(1) { Ok(output.stdout) } else { printed(output) });
+    let args: Vec<&str> = ["diff", "--no-index"].into_iter().chain(DIFF_LINES).chain([before, after]).collect();
+    let ended = finished(unconfigured(Command::new("git").args(&args).current_dir(directory)), None).and_then(|output| if output.status.code() == Some(1) { Ok(output.stdout) } else { printed(output) });
     ended.map_err(|refused| reason(&args, refused))
+}
+
+/// `command` with no git config to read: not the operator's, the machine's, a
+/// repository's or the one a parent git passed down, so no `diff.*` setting
+/// rewords what it prints. `unconfigured` in `new-file-diff.ts` is the package's.
+fn unconfigured(command: &mut Command) -> &mut Command {
+    command
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env_remove("GIT_CONFIG_PARAMETERS")
+        .env_remove("GIT_CONFIG_COUNT")
+        .env("GIT_DIR", "/dev/null")
 }
 
 fn run(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, Refused> {
@@ -426,10 +442,12 @@ fn run(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, Ref
 }
 
 fn output(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Output, Refused> {
-    let mut command = Command::new("git");
+    finished(Command::new("git").args(args).current_dir(root), stdin)
+}
+
+/// What `command` printed and how it ended, given `stdin`.
+fn finished(command: &mut Command, stdin: Option<Vec<u8>>) -> Result<Output, Refused> {
     command
-        .args(args)
-        .current_dir(root)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .stdin(if stdin.is_some() {

@@ -71,7 +71,7 @@ export async function diffFromBase(
   const repository = await topLevel(root);
   if (repository === undefined) return refuse(`was recorded at ${at}, and \`${root}\` is not in a git checkout to diff from it.`);
   await requireCommit(at, repository, base.name);
-  const diff = await diffSince(at, [], at, { cwd: root, unified: 0 });
+  const diff = await diffSince(at, [], at, { cwd: root });
   if (diff === undefined) throw new OperatorError(unreadDiff(base.name, at), { kind: 'undiffed' });
   return { commit: at, diff: hunksByFile(diff) };
 }

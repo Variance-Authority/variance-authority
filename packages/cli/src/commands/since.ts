@@ -21,10 +21,11 @@ import { append } from '@variance-authority/core/append';
 import {
   changedAndNew,
   changedFiles,
-  DIFF_UNDECORATED,
+  diffLines,
   GIT_PLAIN,
   newFileDiff,
   newFileShown,
+  unconfigured,
   untrackedFiles,
 } from '@variance-authority/sense/checkout';
 import { OperatorError } from '../exit.js';
@@ -101,8 +102,8 @@ export function spelledFrom(here: string, repository: string): (file: string) =>
   return (file) => relative(from, join(repository, file)).split(sep).join('/');
 }
 
-/** Where git runs, the context around each hunk, and the snapshot's store, when the diff reads its tree. */
-type Reading = { readonly cwd?: string; readonly unified?: number; readonly env?: Readonly<Record<string, string>> };
+/** Where git runs, and the snapshot's store, when the diff reads its tree. */
+type Reading = { readonly cwd?: string; readonly env?: Readonly<Record<string, string>> };
 
 /**
  * The same diff again, as text — because the second ground reads lines.
@@ -127,8 +128,8 @@ type Reading = { readonly cwd?: string; readonly unified?: number; readonly env?
  * already refused the file list a moment earlier with a sentence naming the ref;
  * failing twice for one cause would replace that sentence with this one. And the
  * journal only ever *removes* subjects, so its absence is a wider run, never a
- * quieter one. `unified` is the context written around each hunk; `0` gives the
- * line map the hunk headers alone carry.
+ * quieter one. No context is written around a hunk, so the headers alone are the
+ * line map.
  */
 export async function diffSince(
   ref: string,
@@ -140,13 +141,12 @@ export async function diffSince(
   const here = options.cwd ?? process.cwd();
   const repository = await topLevel(roots[0] === undefined ? here : join(here, roots[0]));
   if (repository === undefined) return undefined;
-  const side = options.unified === undefined ? [] : [`-U${options.unified}`];
 
   try {
     // FIXME: a changed submodule is one `Subproject commit` hunk under its gitlink
     // path, so no test under it, or that entered a file inside it, is charged.
     const diffed = (async () =>
-      (await run('git', [...GIT_PLAIN, 'diff', ...DIFF_UNDECORATED, ...side, '--no-renames', from ?? (await mergeBase(run, ref, repository)), ...(options.to === undefined ? [] : [options.to])], {
+      (await run('git', [...GIT_PLAIN, ...diffLines(from ?? (await mergeBase(run, ref, repository)), options.to)], {
         cwd: repository,
         maxBuffer: 64 * 1024 * 1024,
         ...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
@@ -160,7 +160,7 @@ export async function diffSince(
     const added = Array.from<string>({ length: files.length });
     let next = 0;
     const diffing = async (): Promise<void> => {
-      for (let at = next++; at < files.length; at = next++) added[at] = await diffOfNew(run, repository, files[at]!, side);
+      for (let at = next++; at < files.length; at = next++) added[at] = await diffOfNew(run, repository, files[at]!);
     };
     await Promise.all(Array.from({ length: Math.min(NEW_AT_ONCE, files.length) }, diffing));
 
@@ -193,10 +193,11 @@ const NEW_AT_ONCE = 8;
 const tops = new Map<string, Promise<string | undefined>>();
 
 /** The whole of a new file as one hunk of additions. `--no-index` exits 1 when the sides differ, which they do. */
-async function diffOfNew(run: Run, repository: string, file: string, side: readonly string[]): Promise<string> {
+async function diffOfNew(run: Run, repository: string, file: string): Promise<string> {
   try {
-    const { stdout } = await run('git', [...GIT_PLAIN, ...newFileDiff(file, side)], {
+    const { stdout } = await run('git', [...GIT_PLAIN, ...newFileDiff(file)], {
       cwd: repository,
+      env: unconfigured(),
       maxBuffer: 64 * 1024 * 1024,
     });
     return stdout;

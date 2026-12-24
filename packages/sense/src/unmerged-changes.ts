@@ -18,10 +18,10 @@
 // compass: variance-authority.reach
 
 import { realpathSync } from 'node:fs';
-import { DIFF_LINES, gitRead as git } from './git-plain.js';
+import { diffLines, gitRead as git } from './git-plain.js';
 import { WORKTREE_LIST, worktreeList } from './worktree-list.js';
 import { gapAfter, type LineRange } from './test-selection/diff-lines.js';
-import { newFileDiff, newFileShown } from './new-file-diff.js';
+import { newFileDiff, newFileShown, unconfigured } from './new-file-diff.js';
 import { editLines } from './test-selection/edit-lines.js';
 import { changeInRecord, changeReadOf, type ChangeRead, type Hunk } from './test-selection/placed.js';
 import { editsWithin, gitDirectoryOf, pushedCopies, remoteBranches, worktreeMoved } from './active-work.js';
@@ -86,17 +86,6 @@ export interface UnmergedChanges {
   readonly window: ActiveWindow;
 }
 
-/**
- * Plumbing, not `git diff`: the porcelain writes the index it refreshed against
- * the working tree whatever `GIT_OPTIONAL_LOCKS` says, and `diff-index` reads
- * the files without writing anything. A file whose stat alone moved is no change.
- * From `base` to the working tree of the checkout git runs in.
- */
-const toFiles = (base: string): readonly string[] => ['diff-index', ...DIFF_LINES, base];
-
-/** From `base` to the commit `head`. */
-const toCommit = (base: string, head: string): readonly string[] => ['diff-tree', '-r', ...DIFF_LINES, base, head];
-
 /** The files `files` names, each a path and never a pattern, for a read that takes pathspecs. */
 const only = (files: readonly string[]): readonly string[] => ['--', ...files];
 
@@ -140,7 +129,7 @@ function mergeBase(at: string, head: string, mainline: string): string | undefin
  */
 function added(path: string, file: string): string {
   try {
-    return git(path, newFileDiff(file, ['-U0']));
+    return git(path, newFileDiff(file), unconfigured());
   } catch (error) {
     const shown = newFileShown(error);
     return shown === undefined || shown === '' ? `diff --git a/${file} b/${file}\n` : shown;
@@ -167,7 +156,7 @@ function askedChange(path: string, head: string, mainline: string): AskedChange 
   if (base === undefined) return undefined;
   // bound: the change's own new files — ignored files are excluded, so what is left is what the change adds
   const untracked = named(git(path, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']));
-  const diff = [git(path, toFiles(base)), ...untracked.map((file) => added(path, file))].join('\n');
+  const diff = [git(path, diffLines(base)), ...untracked.map((file) => added(path, file))].join('\n');
   const read = changeReadOf(diff);
   return { base, at: path, head, untracked, named: new Set(read.lines.keys()), ...read };
 }
@@ -180,10 +169,10 @@ function askedChange(path: string, head: string, mainline: string): AskedChange 
 function diffOf(root: string, change: ReadChange, files: ReadonlySet<string>, from = change.base, held: ReadonlySet<string> = new Set()): string {
   const untracked = new Set((change.untracked ?? []).filter((file) => files.has(file)));
   const tracked = [...files].filter((file) => change.named.has(file) && !untracked.has(file));
-  if (change.at === undefined) return tracked.length === 0 ? '' : git(root, [...LITERAL, ...toCommit(from, change.head), ...only(tracked)]);
+  if (change.at === undefined) return tracked.length === 0 ? '' : git(root, [...LITERAL, ...diffLines(from, change.head), ...only(tracked)]);
   const at = change.at;
   // bound: the files both changes touch, named as pathspecs
-  return [...(tracked.length === 0 ? [] : [git(at, [...LITERAL, ...toFiles(from), ...only(tracked)])]), ...[...untracked].filter((file) => !held.has(file)).map((file) => added(at, file))].join('\n');
+  return [...(tracked.length === 0 ? [] : [git(at, [...LITERAL, ...diffLines(from), ...only(tracked)])]), ...[...untracked].filter((file) => !held.has(file)).map((file) => added(at, file))].join('\n');
 }
 
 /** The change's own reading of `files`: the files git still lists once their contents are read, and their lines. */

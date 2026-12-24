@@ -30,20 +30,10 @@ pub(super) fn diff_since(root: &Path, since: &str) -> Option<String> {
     if !git(&["ls-files", "--others", "--exclude-standard", "-z"])?.is_empty() {
         return None;
     }
-    let patch = git(&[
-        "-c",
-        "core.quotePath=false",
-        "-c",
-        "diff.noprefix=false",
-        "-c",
-        "diff.mnemonicPrefix=false",
-        "diff",
-        "--no-color",
-        "--no-ext-diff",
-        "--no-renames",
-        base,
-        "--",
-    ])?;
+    let mut args = vec!["diff-index"];
+    args.extend(crate::git::DIFF_LINES);
+    args.extend([base, "--"]);
+    let patch = crate::git::plainly(root.to_str()?, &args, None).ok()?;
     String::from_utf8(patch).ok()
 }
 
@@ -111,24 +101,12 @@ pub(super) fn recorded_diff(root: &Path, commit: &str) -> Option<String> {
     git(&["add", "-A"], true)?;
     let tree = git(&["write-tree"], true)?;
     let tree = std::str::from_utf8(&tree).ok()?.trim();
-    String::from_utf8(git(
-        &[
-            "-c",
-            "core.quotePath=false",
-            "-c",
-            "diff.noprefix=false",
-            "-c",
-            "diff.mnemonicPrefix=false",
-            "diff",
-            "--no-color",
-            "--no-ext-diff",
-            "--no-textconv",
-            "-U0",
-            commit,
-            tree,
-            "--",
-        ],
-        false,
-    )?)
-    .ok()
+    let mut args = vec!["-c", "core.quotePath=false", "diff-tree", "-r"];
+    args.extend(crate::git::DIFF_LINES);
+    args.extend([commit, tree, "--"]);
+    String::from_utf8(git(&args, false)?).ok()
 }
+
+#[cfg(test)]
+#[path = "select_source_tests.rs"]
+mod tests;

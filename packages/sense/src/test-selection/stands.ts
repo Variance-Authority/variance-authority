@@ -51,6 +51,7 @@ import type { ExecutionNarrowing, SelectionReason } from './narrowing.js';
 import { changeInRecord, hunksByFile } from './placed.js';
 import { changedLines } from './diff-lines.js';
 import { native } from '../addon.js';
+import { diffLines, GIT_PLAIN } from '../git-plain.js';
 
 /** One git invocation, answering its stdout and throwing when git fails. */
 export type Git = (...args: string[]) => string;
@@ -376,15 +377,10 @@ export function standsAt(
 }
 
 /**
- * The change from the snapshot's commit back to `stand`, as `git diff` writes
- * it with every setting that would reword it turned off: the snapshot's text is
+ * The change from the snapshot's commit back to `stand`: the snapshot's text is
  * the old side, so the hunks are numbered in the lines the rows hold.
  */
-export const standDiff = (git: Git, commit: string, stand: string): string =>
-  git(
-    '-c', 'core.quotePath=false', '-c', 'diff.noprefix=false', '-c', 'diff.mnemonicPrefix=false',
-    'diff', '--no-color', '--no-ext-diff', '--no-renames', commit, stand,
-  );
+export const standDiff = (git: Git, commit: string, stand: string): string => git(...GIT_PLAIN, ...diffLines(commit, stand));
 
 /**
  * The change from a stand to the tree, in the lines the rows are numbered in:

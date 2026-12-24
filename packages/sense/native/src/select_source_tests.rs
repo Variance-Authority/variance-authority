@@ -1,0 +1,25 @@
+use super::*;
+use crate::git_fixture::{git, repository, write, OPERATORS_DIFF};
+
+/// Each reader's patch under every setting alone, against the one it reads with none.
+fn reads_alike(name: &str, read: impl Fn(&Path) -> Option<String>) {
+    let root = repository(name, &[("a.ts", b"1\n2\n3\n4\n5\n")]);
+    write(&root, "a.ts", b"1\nx\n3\ny\n5\n");
+    let plain = read(&root).unwrap();
+    assert!(plain.contains("--- a/a.ts\n+++ b/a.ts\n@@ -2 +2 @@\n-2\n+x\n@@ -4 +4 @@\n-4\n+y\n"), "{plain}");
+    for (key, value) in OPERATORS_DIFF {
+        git(&root, &["config", key, value]);
+        assert_eq!(read(&root).as_ref(), Some(&plain), "{key}");
+        git(&root, &["config", "--unset", key]);
+    }
+}
+
+#[test]
+fn the_operators_diff_settings_do_not_reword_the_change_since_a_ref() {
+    reads_alike("select-since", |root| diff_since(root, "HEAD"));
+}
+
+#[test]
+fn the_operators_diff_settings_do_not_reword_the_change_since_a_record() {
+    reads_alike("select-recorded", |root| recorded_diff(root, "HEAD"));
+}

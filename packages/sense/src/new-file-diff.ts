@@ -5,10 +5,26 @@
 
 // compass: variance-authority.reach
 
-import { DIFF_UNDECORATED } from './git-plain.js';
+import { DIFF_LINES } from './git-plain.js';
 
-/** Git's arguments, after `GIT_PLAIN`, that show the new `file` whole from `/dev/null`, under the diff options `side` adds. */
-export const newFileDiff = (file: string, side: readonly string[]): readonly string[] => ['diff', '--no-index', ...DIFF_UNDECORATED, ...side, '--', '/dev/null', file];
+/** Git's arguments, after `GIT_PLAIN` and under {@link unconfigured}, that show the new `file` whole from `/dev/null`. */
+export const newFileDiff = (file: string): readonly string[] => ['diff', '--no-index', ...DIFF_LINES, '--', '/dev/null', file];
+
+/**
+ * This process's environment with no git config in it: not the operator's, the
+ * machine's, the repository's or the one a parent git passed down. No plumbing
+ * compares two files outside a tree, so `--no-index` is `git diff`, which
+ * follows every `diff.*` setting it can read. `unconfigured` in `git.rs` is the
+ * addon's.
+ */
+export const unconfigured = (): NodeJS.ProcessEnv => ({
+  ...process.env,
+  GIT_CONFIG_GLOBAL: '/dev/null',
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_PARAMETERS: undefined,
+  GIT_CONFIG_COUNT: undefined,
+  GIT_DIR: '/dev/null',
+});
 
 /**
  * The diff a run of `newFileDiff` printed though it failed: `--no-index` exits 1
