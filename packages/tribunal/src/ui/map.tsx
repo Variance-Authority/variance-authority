@@ -10,8 +10,7 @@ import { drawAddress, mapPane, type DrawnMap } from '@variance-authority/report/
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import type { MapAnswer } from '../worker-map.js';
 import type { ReviewClient } from './client.js';
-import type { Route } from './route.js';
-import { Failure, Skeleton, Topbar, messageOf, type Loaded } from './shell.js';
+import { Failure, Skeleton, messageOf, type Loaded } from './shell.js';
 import { when } from './text.js';
 
 const UNRECORDED = 'the recording is not published; `variance view` in a checkout draws what the tests entered';
@@ -19,11 +18,9 @@ const UNRECORDED = 'the recording is not published; `variance view` in a checkou
 export function MapPage({
   client,
   line,
-  go,
 }: {
   readonly client: ReviewClient;
   readonly line?: string | undefined;
-  readonly go: (route: Route) => void;
 }): ReactElement {
   const [answer, setAnswer] = useState<Loaded<MapAnswer>>({ state: 'loading' });
 
@@ -48,14 +45,11 @@ export function MapPage({
   }, [load]);
 
   return (
-    <div className="va-app">
-      <Topbar crumbs={[{ at: { page: 'builds' }, say: 'Builds' }]} go={go} title="Map" />
-      <div className="va-body va-scroll">
-        <div className="va-page va-wide">
-          {answer.state === 'loading' ? <Skeleton label="Loading the map" /> : null}
-          {answer.state === 'failed' ? <Failure why={answer.why} retry={load} /> : null}
-          {answer.state === 'ready' ? <Answered {...answer.value} /> : null}
-        </div>
+    <div className="va-body va-scroll">
+      <div className="va-page va-wide">
+        {answer.state === 'loading' ? <Skeleton label="Loading the map" /> : null}
+        {answer.state === 'failed' ? <Failure why={answer.why} retry={load} /> : null}
+        {answer.state === 'ready' ? <Answered {...answer.value} /> : null}
       </div>
     </div>
   );

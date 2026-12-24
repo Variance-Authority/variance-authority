@@ -205,10 +205,10 @@ for (let at = 0; at < text.length; at += 1) { … }
 - **What it costs.** No run records which of these lines a test reached. A
   change inside selects every test that entered the code around, or every test
   that loaded the module when the lines stand at its top level. `variance
-  covering` and `variance grow` name the lines as left out, so do not read them
-  as code no test runs. `grow` over a folder gives a left-out function no grade
-  and counts it apart. `covering --since` counts a changed top level apart, as
-  `left out of the recording`, and lists every case that loaded the file.
+  covering` answers such a line with those same tests, and says nothing of the
+  comment: `--function` finds no function written between the two. `variance
+  grow --file` names the lines as left out, and over a folder gives a left-out
+  function no grade and counts it apart.
 - **What it can miss.** A function made between the comments and called later
   has no probe. With `isolate: false`, a case that calls one another case made
   is not selected by a change to it. Leave out loops, not such functions.
@@ -223,7 +223,7 @@ for (let at = 0; at < text.length; at += 1) { … }
 - **The exact words.** Line and block comments both work. A reason goes after a
   space; `variance-disable:` is not read. A comment with no partner, or one
   inside a statement, leaves nothing out: the file is recorded whole, and
-  `covering` and `grow` name the comment and why.
+  `grow --file` names the comment and why.
 
 For modules you cannot edit, use `unprobed`.
 

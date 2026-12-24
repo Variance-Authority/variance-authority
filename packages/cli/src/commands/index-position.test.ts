@@ -20,7 +20,7 @@ const { commitOfIndex } = vi.hoisted(() => ({ commitOfIndex: vi.fn() }));
 
 vi.mock('@variance-authority/sense/suites', () => ({ declaredSuites: () => undefined, onlySuite: () => undefined }));
 vi.mock('@variance-authority/sense/mainline', () => ({
-  mainlineHanded: () => false,
+  readsHanded: () => false,
   nearestRecord: () => ({ file: '/nowhere/coverage.bin', origin: 'own' }),
 }));
 vi.mock('@variance-authority/sense/coverage', () => ({ recordedCommit: commitOfIndex }));

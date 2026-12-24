@@ -156,12 +156,12 @@ describe('ReviewApp', () => {
     expect(host.querySelector('.va-failure button')?.textContent).toBe('retry');
   });
 
-  it('offers sign-in in the top bar, where the page keeps its way around', async () => {
+  it('offers sign-in in the bar over every page', async () => {
     await act(async () => {
       root.render(<ReviewApp client={clientThat(() => Promise.resolve([]))} signIn="/auth/github/login" />);
     });
 
-    const link = host.querySelector<HTMLAnchorElement>('.va-topbar a[href^="/auth/github/login"]');
+    const link = host.querySelector<HTMLAnchorElement>('.va-site a[href^="/auth/github/login"]');
     expect(link?.textContent).toBe('Sign in to decide');
     expect(link?.className).toBe('va-mode');
   });
@@ -175,25 +175,18 @@ describe('ReviewApp', () => {
     await render({ page: 'builds' });
     await render({ page: 'build', build: 'ci-7' });
 
-    expect(host.querySelector('.va-topbar a[href^="/auth/github/login"]')?.getAttribute('href')).toBe(
+    expect(host.querySelector('.va-site a[href^="/auth/github/login"]')?.getAttribute('href')).toBe(
       '/auth/github/login?return=%2Fbuilds%2Fci-7',
     );
   });
 
-  it('leads from the front page to the catalog', async () => {
-    const went: Route[] = [];
-    await act(async () => {
-      root.render(
-        <ReviewApp client={clientThat(() => Promise.resolve([]))} route={{ page: 'builds' }} onNavigate={(to) => went.push(to)} />,
-      );
-    });
-    const link = host.querySelector<HTMLAnchorElement>('.va-topbar a[href="/catalog"]');
-    await act(async () => link?.click());
+  it('names the project on the front page', async () => {
+    await mount(clientThat(() => Promise.resolve([{ ...build('ci-7'), project: 'storefront' }])));
 
-    expect(went).toEqual([{ page: 'catalog' }]);
+    expect(host.querySelector('h1')?.textContent).toBe('storefront');
   });
 
-  it('tells the reader of a link it does not know which pages it has', async () => {
+  it('gives the reader of a link it does not know the way to every page', async () => {
     window.history.replaceState(null, '', '/nowhere/at/all');
     try {
       await mount(clientThat(() => Promise.reject(new Error('no page asks for builds here'))));
@@ -201,7 +194,14 @@ describe('ReviewApp', () => {
       window.history.replaceState(null, '', '/');
     }
 
-    expect(host.textContent).toContain('the catalog, the map, the notes and the changelog');
+    expect(host.textContent).toContain('No page at this address');
+    expect([...host.querySelectorAll('.va-site nav a')].map((each) => each.textContent)).toEqual([
+      'Builds',
+      'Catalog',
+      'Map',
+      'Notes',
+      'Changelog',
+    ]);
   });
 
   it('says the list is empty only when the service said so', async () => {

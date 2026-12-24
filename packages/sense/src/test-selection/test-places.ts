@@ -37,6 +37,8 @@ export interface TestPlace {
    * holds them (`StandingEntry.texts`). Absent when the record does not know.
    */
   readonly texts?: KeptTexts;
+  /** `texts` may leave an edited file out (`StandingEntry.measuredOnly`). */
+  readonly measuredOnly?: true;
   /**
    * The later runs that ran it only in part, earliest first: its cases those
    * runs ran are theirs, and the rest are this place's. Absent when none did.
@@ -99,6 +101,7 @@ function placesOf(of: TestsAt<string | undefined>): Places<TestPlace> {
           ...(stand.first === undefined || stand.latest === undefined ? {} : { first: stand.first, latest: stand.latest }),
           ...(stand.runs === undefined ? {} : { runs: stand.runs }),
           ...(stand.texts === undefined ? {} : { texts: stand.texts }),
+          ...(stand.measuredOnly === undefined ? {} : { measuredOnly: stand.measuredOnly }),
           ...(stand.cases === undefined ? {} : { cases: stand.cases }),
           ...(stand.storyRun === undefined ? {} : { storyRun: stand.storyRun }),
         };

@@ -688,7 +688,7 @@
   ],
   "packages/cli/src/commands/since.ts docblock": [
     28,
-    26,
+    21,
     15,
     12,
     11
@@ -3345,9 +3345,6 @@
   ],
   "packages/tribunal/src/ui/distance.ts overview": [
     22
-  ],
-  "packages/tribunal/src/ui/docket.test.tsx block": [
-    6
   ],
   "packages/tribunal/src/ui/docket.tsx block": [
     8

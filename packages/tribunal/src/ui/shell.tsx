@@ -1,5 +1,5 @@
 /**
- * The chrome every page wears, and the three things every page needs.
+ * What the pages share: a link, the row that names one thing, and its waiting and failed states.
  *
  * Apart from the pages because it is the part that must not differ between them:
  * a topbar that moves by four pixels between the docket and a subject reads as a
@@ -7,9 +7,7 @@
  * to learn twice.
  */
 
-import { Fragment, useContext, type ReactElement, type ReactNode } from 'react';
-import { Mark } from './mark.js';
-import { SignIn } from './reading.js';
+import { Fragment, type ReactElement, type ReactNode } from 'react';
 import { hrefOf, type Route } from './route.js';
 import { segments } from './text.js';
 
@@ -73,12 +71,15 @@ export function Go({
   go,
   className,
   title,
+  current,
   children,
 }: {
   readonly to: Route;
   readonly go: (route: Route) => void;
   readonly className?: string | undefined;
   readonly title?: string | undefined;
+  /** `page` when this link leads where the reader already is, `true` when it leads to the part they are in. */
+  readonly current?: 'page' | 'true' | undefined;
   readonly children: ReactNode;
 }): ReactElement {
   return (
@@ -86,6 +87,7 @@ export function Go({
       href={hrefOf(to)}
       className={className}
       {...(title === undefined ? {} : { title })}
+      aria-current={current}
       onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
           return;
@@ -99,52 +101,24 @@ export function Go({
   );
 }
 
-/**
- * The bar at the top of every page: who you are looking at, and the way back.
- *
- * The crumbs are the whole navigation. There is no menu, because there are seven
- * pages and five of them are *about* the page above them — a build is about a
- * project, a change is about a build. A trail says that; a menu asserts they are
- * peers.
- */
+/** The row over a page about one thing: which one, and the facts that go with it. */
 export function Topbar({
-  crumbs,
-  go,
   title,
   subtitle,
   children,
 }: {
-  readonly crumbs: readonly { readonly at: Route; readonly say: string }[];
-  readonly go: (route: Route) => void;
   readonly title: string;
   readonly subtitle?: string | undefined;
   readonly children?: ReactNode;
 }): ReactElement {
-  const signIn = useContext(SignIn);
   return (
-    <header className="va-topbar">
-      <Mark />
-      <nav className="va-crumbs">
-        {crumbs.map((crumb) => (
-          <Fragment key={hrefOf(crumb.at)}>
-            <Go to={crumb.at} go={go} className="va-crumb">
-              {crumb.say}
-            </Go>
-            <span className="va-crumb-sep">/</span>
-          </Fragment>
-        ))}
-      </nav>
+    <div className="va-topbar">
       <span className="va-topbar-title">
         <strong>{title}</strong>
         {subtitle === undefined ? null : <span className="va-topbar-sub">{subtitle}</span>}
       </span>
       {children}
-      {signIn === undefined ? null : (
-        <a href={signIn} className="va-mode">
-          Sign in to decide
-        </a>
-      )}
-    </header>
+    </div>
   );
 }
 
@@ -152,37 +126,32 @@ export function Topbar({
  * The shape of what is coming, while it is coming.
  *
  * A page that answers a fetch with one grey line on an empty ground has thrown
- * away everything it already knew. It knows the build it is opening, it knows
- * the crumb back to the list, and it knows roughly how tall the thing landing in
- * a moment is — so the topbar is drawn first and the body is drawn as bars. The
- * reader can leave, and when the data lands nothing jumps.
+ * away everything it already knew. It knows the build it is opening and roughly
+ * how tall the thing landing in a moment is — so the topbar is drawn first and
+ * the body is drawn as bars, and when the data lands nothing jumps.
  *
  * The bars are the honest part: they claim a rough size and nothing else. They
  * are not text, so they are hidden from a screen reader, which is told the one
  * true thing instead — that this is loading.
  */
 export function Waiting({
-  crumbs,
-  go,
   title,
   subtitle,
   bars = 3,
 }: {
-  readonly crumbs: readonly { readonly at: Route; readonly say: string }[];
-  readonly go: (route: Route) => void;
   readonly title: string;
   readonly subtitle?: string | undefined;
   readonly bars?: number;
 }): ReactElement {
   return (
-    <div className="va-app">
-      <Topbar crumbs={crumbs} go={go} title={title} subtitle={subtitle} />
+    <>
+      <Topbar title={title} subtitle={subtitle} />
       <div className="va-body va-scroll">
         <div className="va-page">
           <Skeleton bars={bars} label={`Loading ${title}`} />
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
@@ -204,45 +173,39 @@ export function Skeleton({
   );
 }
 
-/** The chrome kept around a failure, so a reader who cannot load a page can leave it. */
+/** The row kept over a failure, so it says what could not be read. */
 export function Stalled({
-  crumbs,
-  go,
   title,
   subtitle,
   why,
   retry,
 }: {
-  readonly crumbs: readonly { readonly at: Route; readonly say: string }[];
-  readonly go: (route: Route) => void;
   readonly title: string;
   readonly subtitle?: string | undefined;
   readonly why: string;
   readonly retry: () => void;
 }): ReactElement {
   return (
-    <div className="va-app">
-      <Topbar crumbs={crumbs} go={go} title={title} subtitle={subtitle} />
+    <>
+      <Topbar title={title} subtitle={subtitle} />
       <div className="va-body va-scroll">
         <div className="va-page">
           <Failure why={why} retry={retry} />
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
 /** The one page with no data on it: an address this surface does not answer. */
 export function Nowhere({ go }: { readonly go: (route: Route) => void }): ReactElement {
   return (
-    <div className="va-app">
-      <Topbar crumbs={[]} go={go} title="No page at this address" />
+    <>
+      <Topbar title="No page at this address" />
       <div className="va-body va-scroll">
         <div className="va-page">
           <p className="va-note">
-            This service answers the build list, a build, a change, a subject, a run, the
-            catalog, the map, the notes and the changelog. Whatever this link pointed at, it is not one of them — a link from a later
-            version of the surface, or one that has been edited.
+            The link may come from a later version of the surface, or have been edited.
           </p>
           <p>
             <Go to={{ page: 'builds' }} go={go} className="va-mode">
@@ -251,7 +214,7 @@ export function Nowhere({ go }: { readonly go: (route: Route) => void }): ReactE
           </p>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 

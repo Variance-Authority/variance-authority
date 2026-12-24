@@ -209,7 +209,7 @@ export async function ingestBuild(
     // Filed under the identity an approval would file it under, read off the
     // same column value.
     const under = promotedIdentity({ candidate_identity: candidateIdentity }, identity);
-    const recorded = recordSnapshot(db, project, observation.subject, after, under);
+    const recorded = recordSnapshot(db, project, build.build, observation.subject, after, under);
     if (recorded !== null) statements.push(recorded);
   }
 
@@ -421,20 +421,27 @@ function componentsBySubject(
 function recordSnapshot(
   db: D1Like,
   project: string,
+  build: string,
   subject: string,
   after: SubjectImages['after'],
   under: RenderIdentity,
 ): D1PreparedLike | null {
   if (after?.documentDigest === undefined || !keepsSnapshot(after.snapshot)) return null;
+  // Read from the row this batch has just written, never bound a second time: D1
+  // refuses a call past 32 MiB, and the snapshots are most of a build.
   return db
     .prepare(
-      `UPDATE baselines SET snapshot = ?
+      `UPDATE baselines
+          SET snapshot = (SELECT candidate_snapshot FROM build_subjects
+                           WHERE project = ? AND build = ? AND subject = ?)
         WHERE project = ? AND identity_digest = ? AND subject = ? AND label = ''
           AND document_digest = ? AND object_key IS NOT NULL
           AND (snapshot IS NULL OR substr(snapshot, 1, ?) <> ?)`,
     )
     .bind(
-      after.snapshot!,
+      project,
+      build,
+      subject,
       project,
       identityDigest(under),
       subject,

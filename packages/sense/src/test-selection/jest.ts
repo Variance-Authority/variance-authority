@@ -35,9 +35,7 @@ import { SELECTION_RUNTIME, selecting } from './jest-runtime-config.js';
 import { placingSequencer } from './jest-placing.js';
 import { projectNamed } from './jest-projects.js';
 import { placingPaths, selectingFilter } from './jest-selection.js';
-import { handedRecord } from './nearest-record.js';
 import { recordFileFor } from './record-location.js';
-import { recordsAlone } from './mainline-layer.js';
 import { repositoryRoot } from './repository-root.js';
 import { shardArgument } from './shard-placement.js';
 import { askedSelection, handedReadingFile, landingTimes, orderingTimes, refuseUnhandedShard } from './selection-environment.js';
@@ -361,22 +359,19 @@ export function withTestSelection(
     ...(mode === undefined ? {} : { mode }),
     ...(options.continuations === true ? { continuations: true } : {}),
   };
-  // A shard handed a read reads it, beneath what it or its earlier wave ran.
-  // Whether the run is one is Jest's resolved `shard`, which the sequencer is
-  // made with before anything asks for the selection.
-  let alone = false;
-  // Under a `--testSequencer` of the command line's, the command line is all that says so.
+  // Whether the run is one shard is Jest's resolved `shard`, which the sequencer
+  // is made with before anything asks for the selection. Under a
+  // `--testSequencer` of the command line's, the command line is all that says so.
   let sharded = shardArgument(process.argv) !== undefined;
-  const request = { root, from: rootDir, ...(options.suite === undefined ? {} : { suite: options.suite }) };
+  const request = { root, from: rootDir, sharded: () => sharded, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   // Jest filters one project at a time. The shared budget prices known tests without a partial collection.
-  const own = askedSelection(options.selection, () => coverageFile, request);
-  const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
-  const selection = own && handed && (async () => {
+  const read = askedSelection(options.selection, () => coverageFile, request);
+  const selection = read && (async () => {
     if (sharded) refuseUnhandedShard(options.selection);
-    return (alone ? handed : own)();
+    return read();
   });
   const asked = { ...request, byFile: options.coverageFile !== undefined };
-  const times = () => landingTimes(coverageFile, { ...asked, ...(alone ? { beneath: true } : {}) })();
+  const times = landingTimes(coverageFile, asked);
 
   return {
     ...(projects === undefined ? selecting(instrumented(config, root, ownRoot(config, rootDir), placing, declared, cadence), root, undefined) : config),
@@ -385,10 +380,7 @@ export function withTestSelection(
     ...placingSequencer(config, {
       root, rootDir, times, ordering: orderingTimes(coverageFile, asked), hops: (read) => changeHops(root, read, rootDir, handedReadingFile()),
       ...(selection === undefined ? {} : { placing: placingPaths }),
-      sharded: (asked) => {
-        sharded = asked;
-        alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile));
-      },
+      sharded: (asked) => { sharded = asked; },
     }),
     ...(selection === undefined ? {} : selectingFilter(config, {
       root, rootDir, selection, cutFile: resolve(dirname(coverageFile), `.cut-${process.pid}-${randomUUID()}.json`),

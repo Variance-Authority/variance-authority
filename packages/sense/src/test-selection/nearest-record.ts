@@ -47,19 +47,24 @@ export function nearestRecord(
   const inside = recordPath(root, options.suite);
   const [own, ...under] = layeredFiles(repositoryLayers(root, options.cacheRoot), inside);
   const suite = cachedSuite(inside);
-  const handed = mainlineHanded(root, suite, options.cacheRoot);
-  if (!(options.beneath === true && handed) && present(own!)) return { file: own!, origin: 'own' };
+  if (!readsHanded(options.beneath === true, root, inside, options.cacheRoot) && present(own!)) return { file: own!, origin: 'own' };
   // The fetched record is the base only when the first run here would lay it:
   // one this build does not read is passed over, as seeding passes it over.
   const fetched = suite === undefined ? undefined : lastFetchedMainline(root, suite, options.cacheRoot, options.selected);
   if (fetched !== undefined) return { file: fetched.coverage, origin: 'mainline' };
-  if (!handed) for (const file of under) if (present(file)) return { file, origin: 'primary' };
+  if (!mainlineHanded(root, suite, options.cacheRoot)) for (const file of under) if (present(file)) return { file, origin: 'primary' };
   return { file: own!, origin: 'own' };
 }
 
-/** Whether `file` is a suite's record whose read another job handed this checkout. */
-export function handedRecord(root: string, file: string): boolean {
-  return mainlineHanded(root, cachedSuite(file));
+/**
+ * Whether a run whose own record is `file` reads the one it was handed instead:
+ * one shard of a run, in a checkout another job's read was handed to. Every
+ * shard and every wave of it then selects and places from one record. Under
+ * Vitest and Jest it also records alone over it ({@link recordsAlone}); a
+ * Playwright or Rstest shard still lands over the record it read.
+ */
+export function readsHanded(sharded: boolean, root: string, file: string, cacheRoot?: string): boolean {
+  return sharded && mainlineHanded(root, cachedSuite(file), cacheRoot);
 }
 
 /** Whether `file` is there. Any failure but its absence is thrown. */

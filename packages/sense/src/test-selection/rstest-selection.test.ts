@@ -1,7 +1,8 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { writeFetchedMainline } from './mainline-layer.js';
 import { rootSelection, selectingPlugin, selectionPlugins } from './rstest-selection.js';
 
 const handed = { selection: async () => ({ skip: new Set<string>() }) } as never;
@@ -43,6 +44,33 @@ describe('the Rstest selection', () => {
     expect(selecting(['--shard=1/2'], since, handed)).not.toThrow();
     expect(selecting([], since)).not.toThrow();
     expect(selecting(['--shard=1/2'], {})).not.toThrow();
+  });
+
+  // Without it a later pass runs again every file the record could not place, which its first pass already ran.
+  it.each([
+    ['the record it was handed, in a shard', ['--shard=1/2'], 'true'],
+    ['its own record, in a run that is no shard', [], 'false'],
+  ])('reads %s', async (_, argv, beneath) => {
+    const root = mkdtempSync(join(tmpdir(), 'variance-authority-rstest-handed-'));
+    try {
+      const cache = join(root, 'cache');
+      vi.stubEnv('VARIANCE_AUTHORITY_CACHE', cache);
+      await writeFetchedMainline(cache, 'unit', { mainline: 'main', commit: 'a'.repeat(40), fetched: new Date().toISOString(), handed: true });
+      const cli = join(root, 'node_modules', '@variance-authority', 'cli');
+      mkdirSync(cli, { recursive: true });
+      writeFileSync(join(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
+      writeFileSync(join(cli, 'index.js'), 'export async function selectSuite({ beneath }) { throw new Error(`beneath: ${beneath ?? false}`); }');
+      const [plugin] = selectionPlugins({ suite: 'unit' }, join(cache, 'suites', 'unit', 'coverage.bin'), root, root, {
+        argv: ['node', 'rstest', 'run', ...argv], env: { VARIANCE_AUTHORITY_SINCE: 'main', VARIANCE_AUTHORITY_READING: '/plan/reading.json' },
+      });
+      let modify: ((config: never) => Promise<void>) | undefined;
+      plugin!.setup({ useExposed: () => ({ modifyRstestConfig: (callback) => void (modify = callback as never) }) });
+
+      await expect(modify!({} as never)).rejects.toThrow(`beneath: ${beneath}`);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it('adds nothing to a `projects` root under watch mode, and says nothing there', () => {

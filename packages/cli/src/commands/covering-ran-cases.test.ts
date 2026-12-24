@@ -23,8 +23,8 @@ const inPart = (now: number, texts: Record<string, string>) => (_: string, recor
   runs: 2,
   files: ['src/pay.test.ts'],
   landings: [
-    { files: ['src/pay.test.ts'], first: iso(now - 3 * DAY), latest: iso(now - 3 * DAY), runs: 1, texts: {} },
-    { files: [], partly: ['src/pay.test.ts'], cases: { 'src/pay.test.ts': ['r'] }, first: iso(now - HOUR), latest: iso(now - HOUR), runs: 1, texts },
+    { files: ['src/pay.test.ts'], first: iso(now - 3 * DAY), latest: iso(now - 3 * DAY), runs: 1, dirtyTexts: {} },
+    { files: [], partly: ['src/pay.test.ts'], cases: { 'src/pay.test.ts': ['r'] }, first: iso(now - HOUR), latest: iso(now - HOUR), runs: 1, dirtyTexts: texts },
   ],
 });
 

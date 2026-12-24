@@ -73,24 +73,11 @@ export function BuildPage({
     void load();
   }, [load]);
 
-  // Both states wear the chrome the loaded page wears. The crumb back to the
-  // build list is knowable before the build is, and a reader who cannot load a
-  // build had no way out of this page without it.
-  const crumbs = [{ at: { page: 'builds' } as const, say: 'Builds' }];
-
   if (detail.state === 'loading') {
-    return <Waiting crumbs={crumbs} go={go} title={`Build ${route.build}`} bars={5} />;
+    return <Waiting title={`Build ${route.build}`} bars={5} />;
   }
   if (detail.state === 'failed') {
-    return (
-      <Stalled
-        crumbs={crumbs}
-        go={go}
-        title={`Build ${route.build}`}
-        why={detail.why}
-        retry={load}
-      />
-    );
+    return <Stalled title={`Build ${route.build}`} why={detail.why} retry={load} />;
   }
 
   return (
@@ -187,13 +174,8 @@ function Build({
   };
 
   return (
-    <div className="va-app">
-      <Topbar
-        crumbs={[{ at: { page: 'builds' }, say: 'Builds' }]}
-        go={go}
-        title={`Build ${build.build}`}
-        subtitle={build.project}
-      >
+    <>
+      <Topbar title={`Build ${build.build}`} subtitle={build.project}>
         <span className={build.pending > 0 ? 'va-pill va-warn' : 'va-pill va-good'}>
           {build.pending > 0 ? `${number(build.pending)} awaiting review` : 'settled'}
         </span>
@@ -202,8 +184,12 @@ function Build({
           <code className="va-commit">{build.commit.slice(0, 8)}</code>
           {build.branch === undefined ? null : <span>{build.branch}</span>}
           <span>{build.identity.engine}</span>
-          <Go to={{ page: 'run', build: build.build }} go={go} className="va-mode">
-            The run
+          <Go
+            to={{ page: route.page === 'run' ? 'build' : 'run', build: build.build }}
+            go={go}
+            className="va-mode"
+          >
+            {route.page === 'run' ? 'The changes' : 'The run'}
           </Go>
         </span>
       </Topbar>
@@ -279,7 +265,7 @@ function Build({
           )}
         </div>
       )}
-    </div>
+    </>
   );
 }
 

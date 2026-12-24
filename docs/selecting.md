@@ -182,9 +182,8 @@ as the push before it. Your laptop does not: it keeps the record its last run
 wrote, and a selection compares each test from the text it last ran over: the
 commit it ran at, with the edits you had not committed. A run that did not
 record those edits, such as one an older version recorded, is compared from its
-commit. [An edit you undid](selection-safety.md) since is then missed. When a
-later run has landed at another commit, `variance select` names the test files
-that could miss it; at the record's own commit it names none.
+commit. [An edit you undid](selection-safety.md) since is then missed. `variance
+select` names the test files that could miss it.
 Carry that record from push to push and CI does the same. The next push runs
 what changed since the last push ran, and every test file that push did not
 finish green: a failed one, and one the run never reached.
@@ -1172,7 +1171,8 @@ What you give up is which of those lines a test reached. A change to one of them
 runs every test that entered the block or function the loop stands in, or, at
 the top level of a file, every test that loaded the file. A story goes from the
 step before the loop to the step after it. Ask `variance covering` about one of
-the lines and it says the line is left out, not that no test runs it.
+the lines and it names those same tests. `variance grow --file` names the lines
+themselves.
 
 Keep the comments around the loop, not around a function that is kept and called
 later. A function written between them has no probe of its own. If test files
@@ -1181,7 +1181,7 @@ another can call it, and a change to it then runs only the first.
 
 Both comments stand between statements of the same block. If one is missing its
 partner, or stands inside a statement, nothing is left out: the whole file is
-recorded, and `variance covering --file` says why.
+recorded, and `variance grow --file` says why.
 
 To leave out a whole file, write `// variance-disable` above its first statement
 and no `variance-enable`. A change anywhere in that file runs every test that

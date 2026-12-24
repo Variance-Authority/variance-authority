@@ -32,13 +32,7 @@ import { when } from './text.js';
  * the failure this project is arranged around.
  */
 
-export function ChangelogPage({
-  client,
-  onBack,
-}: {
-  readonly client: ReviewClient;
-  readonly onBack: () => void;
-}): ReactElement {
+export function ChangelogPage({ client }: { readonly client: ReviewClient }): ReactElement {
   const [component, setComponent] = useState('');
   const [applied, setApplied] = useState('');
   const [log, setLog] = useState<
@@ -65,17 +59,6 @@ export function ChangelogPage({
   }, [load]);
 
   return (
-    <>
-      <header className="va-topbar">
-        <button type="button" className="va-back" onClick={onBack}>
-          ←
-        </button>
-        <span className="va-topbar-title">
-          <strong>Changelog</strong>
-          <span className="va-topbar-sub">every approval on record</span>
-        </span>
-      </header>
-
       <div className="va-body va-scroll">
         <article className="va-page va-changelog">
       <p className="va-subtitle">
@@ -117,7 +100,6 @@ export function ChangelogPage({
       ) : null}
         </article>
       </div>
-    </>
   );
 }
 

@@ -1,15 +1,12 @@
-import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { digestString } from '@variance-authority/core/format';
 import { landRun } from '@variance-authority/sense/landing';
-import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
-import { indexOutput } from './index-command.js';
+import { repositoryLayers } from '@variance-authority/sense/record-location';
 import { landJourneys } from './land.js';
-import { selectOutput } from './select-command.js';
-import { recordOfRun } from './select-evidence.fixture.js';
+import { forgetTexts, run, shared, TESTS } from './select-regions.fixture.js';
+import { checkout } from './select-standing.fixture.js';
 import { diffSince, diffToTree } from './since.js';
 
 // Spied, not replaced: one case edits the tree after select's first diff of it, and every diff stays git's.
@@ -18,25 +15,25 @@ vi.mock('./since.js', async (original) => {
   return { ...actual, diffSince: vi.fn(actual.diffSince), diffToTree: vi.fn(actual.diffToTree) };
 });
 
+const cwd = process.cwd();
+
+beforeEach(() => {
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-select-regions-cache-')));
+});
+
+afterEach(() => {
+  process.chdir(cwd);
+  vi.unstubAllEnvs();
+  vi.mocked(diffSince).mockReset();
+  vi.mocked(diffToTree).mockReset();
+});
+
 /**
  * A test a partial run left out is charged what changed from the text it last
  * ran to the tree, region by region. Regions are recorded through `landRun`
  * and read through `variance select`.
  */
 describe('what changed after a test last ran is read region by region', () => {
-  const cwd = process.cwd();
-
-  beforeEach(() => {
-    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-select-regions-cache-')));
-  });
-
-  afterEach(() => {
-    process.chdir(cwd);
-    vi.unstubAllEnvs();
-    vi.mocked(diffSince).mockReset();
-    vi.mocked(diffToTree).mockReset();
-  });
-
   it('skips a test for an edit, committed after it ran, to a function only another test runs', async () => {
     // Both tests load `shared.ts`; `far` runs `forFar`, `near` runs `forNear`.
     // C edits `forNear` and runs `near` alone, a commit follows, and the tree edits it again.
@@ -214,7 +211,7 @@ describe('what changed after a test last ran is read region by region', () => {
 
     expect(said.out).toBe('test/near.test.ts\n');
     expect(said.err).toContain(`charged what changed from ${P.slice(0, 12)} to the tree`);
-    expect(said.err).toContain('The runs record does not say which uncommitted edits it ran over, so one taken back since is not seen: test/far.test.ts');
+    expect(said.err).toContain('the runs record does not say which uncommitted edits 1 test file ran over, so one taken back since may not be seen: test/far.test.ts');
   });
 
   it('runs a test whose shard ran over an edit the other shard did not, once the edit is committed, another run lands and the edit is taken back', async () => {
@@ -284,65 +281,4 @@ async function ranOverAnEdit(committed: string, between: (file: string) => void 
   return { repo, P, C };
 }
 
-/** The runs record as it was written before a landing named the texts it ran over. */
-function forgetTexts(file: string): void {
-  const runs = join(dirname(file), 'coverage.runs.json');
-  const held = readFileSync(runs, 'utf8');
-  expect(held).toContain('"texts"');
-  writeFileSync(runs, JSON.stringify(JSON.parse(held, (key, value: unknown) => (key === 'texts' ? undefined : value))));
-}
-
-const TESTS = {
-  'test/far.test.ts': "import '../src/shared.js';\n",
-  'test/near.test.ts': "import '../src/shared.js';\n",
-};
-
 const NEAR = 'export const near = 1;\n';
-
-/** Two functions, `forFar` and `forNear`, returning the expressions given. */
-function shared(far: string, near: string): string {
-  return `export function forFar(n) {\n  return ${far};\n}\n\nexport function forNear(n) {\n  return ${near};\n}\n`;
-}
-
-/** A repository with its journal, committing whatever is written into it. */
-function checkout(root = mkdtempSync(join(tmpdir(), 'va-select-regions-'))) {
-  const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-  git('init', '--quiet', '--initial-branch', 'main');
-  git('config', 'user.email', 'fixture@example.test');
-  git('config', 'user.name', 'Fixture');
-  return {
-    root,
-    git,
-    file: testCoverageFile(root),
-    commit(files: Readonly<Record<string, string>>, message: string): string {
-      for (const [path, text] of Object.entries(files)) {
-        mkdirSync(dirname(join(root, path)), { recursive: true });
-        writeFileSync(join(root, path), text);
-      }
-      git('add', '-A');
-      git('commit', '--quiet', '-m', message);
-      return git('rev-parse', 'HEAD');
-    },
-    async select() {
-      process.chdir(root);
-      await indexOutput({ cwd: root });
-      return await selectOutput({ cwd: root, format: 'plain' });
-    },
-  };
-}
-
-// The histories that `SelectionLoop.tla` leaves out of its replay (`Missed`) are put back with this.
-it.todo('a test that ran over an uncommitted JSON edit is selected once the edit is undone — needs the record to say which text of a file it cannot measure a test ran over (#769)');
-
-/**
- * What a run of `names` records. A test enters the function named for it: `far` enters `forFar`.
- * `loads` names the module a test loads instead of `src/shared.ts`,
- * and with `own` a test declares its own file, as a runner does.
- */
-function run(root: string, commit: string, names: readonly string[], loads: Readonly<Record<string, string>> = {}, own = false) {
-  const itself = (file: string) => [{ name: file, digest: digestString(readFileSync(join(root, file), 'utf8')) }];
-  return recordOfRun(root, commit, names.map((name) => ({
-    test: { file: `test/${name}.test.ts`, complete: true, startedPrograms: [], preconditions: own ? itself(`test/${name}.test.ts`) : [] },
-    entered: { [loads[name] ?? 'src/shared.ts']: [`for${name[0]!.toUpperCase()}${name.slice(1)}`] },
-  })));
-}

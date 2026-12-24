@@ -47,7 +47,8 @@ export function selectionPlugins(
   context: SelectingContext = {},
 ) {
   const { argv = process.argv, env = process.env, say = (line: string) => process.stderr.write(`${line}\n`) } = context;
-  const request = { root, from: configRoot, ...(options.suite === undefined ? {} : { suite: options.suite }) };
+  const sharded = shardArgument(argv) !== undefined;
+  const request = { root, from: configRoot, sharded: () => sharded, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   // Rstest shares one selection across project planning hooks, so no hook supplies the run’s full collection.
   const asked = askedSelection(options.selection, () => coverageFile, request, env);
   if (asked === undefined) return [];
@@ -56,7 +57,7 @@ export function selectionPlugins(
     return [];
   }
   if (env['VARIANCE_AUTHORITY_GRAIN'] === 'case') throw caseGrain();
-  if (shardArgument(argv) !== undefined) refuseUnhandedShard(options.selection, env);
+  if (sharded) refuseUnhandedShard(options.selection, env);
   const key = options.selection === undefined ? `${coverageFile}\0${root}\0${options.suite ?? ''}` : undefined;
   const selection = key === undefined ? asked : () => {
     let read = reads.get(key);

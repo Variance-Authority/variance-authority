@@ -33,7 +33,6 @@ import { placeInText, type Placement } from '@variance-authority/sense/change';
 import { readableTestCoverage } from '@variance-authority/sense/mainline';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import type { CoveringRegion } from '@variance-authority/sense/covering';
-import { meetsLeftOut, type LeftOutLines } from '@variance-authority/sense/grow-area';
 import { OperatorError } from '../exit.js';
 import type { CoveringAt, CoveringQuestion, CoveringSource } from '../covering-args.js';
 
@@ -122,41 +121,6 @@ async function readStandardInput(): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
   return Buffer.concat(chunks).toString('utf8');
-}
-
-/**
- * Every range where it stands now, with its state. A range whose every line an
- * edit removed is dropped: there is nowhere in the held text to paint it. The
- * regions no case entered move with it, and one the edit removed is dropped.
- */
-export function placeRanges(
-  ranges: readonly SourceTestRange[],
-  placement: Placement | undefined,
-  leftOut: LeftOutLines['functions'] = [],
-): readonly CoveringRange[] {
-  const placed: CoveringRange[] = [];
-  const unseen = meetsLeftOut(leftOut, ranges);
-  for (const [at, range] of ranges.entries()) {
-    const state = stateOf(unseen[at] === true ? { ...range, leftOut: true } : range);
-    const stated = state === undefined ? range : { ...range, state };
-    if (placement === undefined) {
-      placed.push(stated);
-      continue;
-    }
-    const where = placement.place(range);
-    if (where === undefined) continue;
-    const unentered = range.unentered?.flatMap((region) => {
-      const now = placement.place(region);
-      return now === undefined ? [] : [{ ...region, ...now.lines }];
-    });
-    const { unentered: _, ...rest } = stated;
-    placed.push({
-      ...rest, ...where.lines,
-      ...(where.moved ? { moved: true as const } : {}),
-      ...(unentered === undefined || unentered.length === 0 ? {} : { unentered }),
-    });
-  }
-  return placed;
 }
 
 /** The state a changed region adds up to, read from `regionRecord`. */

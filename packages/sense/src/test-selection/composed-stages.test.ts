@@ -211,6 +211,12 @@ describe('lines with no hunks', () => {
   const view = () => openTestCoverage(encodeTestCoverage(record));
   const invented = (file: string) => ({ lines: new Map([[file, [{ start: 2, end: 2 }]]]), hunks: new Map() });
 
+  it('charges a measured file by its lines when its rows were cut from another text than the one its tests ran over', () => {
+    const ranOver = new Map([[SOURCE, digestString('export function two(value) {\n  return value * 3;\n}\n')]]);
+
+    expect(narrowByChangeFromView(view(), invented(SOURCE), { sourceAt, ranOver }).entered).toEqual([ENTERING]);
+  });
+
   it('charges a measured file by its lines, with the text at the commit in hand', () => {
     expect(testsEnteringFromView(view(), invented(SOURCE), {}).entered).toEqual([ENTERING]);
     expect(testsEnteringFromView(view(), invented(SOURCE), { sourceAt }).entered).toEqual([ENTERING]);

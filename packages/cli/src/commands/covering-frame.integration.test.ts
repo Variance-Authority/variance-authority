@@ -123,6 +123,8 @@ describe('a file answered in the text somebody holds', () => {
       written: explicit.written,
       gap: { reason: 'stale', remedy: 'record', scope: source },
     });
+    const refs = await covering(parse([...asked, '--format', 'refs']));
+    expect(formatCovering(refs, 'refs', Date.now())).toContain(`placed in the text as it is now; written since ${startLine}-${endLine}\n`);
     expect(formatCovering(answer, 'text', Date.now())).toContain(
       `Gap (stale) on ${source}: which tests run it now. Known: lines ${startLine}-${endLine} were written since the recording.`,
     );

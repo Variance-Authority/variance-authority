@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { runNodeTest } from './node-test.js';
 import { takeReadFor } from './record-base.js';
-import { askedSelection, orderingTimes, selectionFrom, timesFrom } from './selection-environment.js';
+import { writeFetchedMainline } from './mainline-layer.js';
+import { askedSelection, landingTimes, orderingTimes, selectionFrom, timesFrom } from './selection-environment.js';
 import type { SequencerClass } from './vitest-sequencer.js';
 import { withTestSelection } from './vitest.js';
 
@@ -20,7 +21,7 @@ describe('the selection the environment asks for', () => {
     const selection = { skip: new Set<string>(), notes: [], read: 'sha256:handed' };
     const handed = vi.fn(async () => selection);
     const landing = '/handed-selection/coverage.bin';
-    const ask = askedSelection(handed, () => landing, { root: '/checkout' }, {
+    const ask = askedSelection(handed, () => landing, { root: '/checkout', sharded: () => false }, {
       VARIANCE_AUTHORITY_SINCE: '',
       VARIANCE_AUTHORITY_BUDGET: '15',
     })!;
@@ -274,6 +275,40 @@ it.each(runners)('hands the files %s collected to the budget before filtering', 
     await run(root, collected.map((file) => resolve(root, file)), resolve(root, 'coverage.bin'));
 
     expect(JSON.parse(await readFile(request, 'utf8'))).toEqual({ budget: 1, collected });
+  } finally {
+    vi.unstubAllEnvs();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+// A shard handed a record lands its earlier wave over its own, which no other shard and not the plan has read.
+it.each([
+  ['the record it was handed, in a shard', { handed: true, sharded: true, beneath: true }],
+  ['its own record, in a shard handed none', { handed: false, sharded: true, beneath: false }],
+  ['its own record, in a run that is no shard', { handed: true, sharded: false, beneath: false }],
+])('reads the selection and the times it places by from %s', async (_, { handed, sharded, beneath }) => {
+  const root = await mkdtemp(resolve(tmpdir(), 'variance-shard-reads-'));
+  try {
+    const cache = resolve(root, 'cache');
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', cache);
+    if (handed) await writeFetchedMainline(cache, 'unit', { mainline: 'main', commit: 'a'.repeat(40), fetched: new Date().toISOString(), handed: true });
+    const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
+    await mkdir(cli, { recursive: true });
+    await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
+    await writeFile(resolve(cli, 'index.js'), [
+      'export async function selectSuite({ beneath }) { return { skip: new Set(), notes: [String(beneath ?? false)] }; }',
+      'export async function suiteTimes({ beneath }) { return { unread: String(beneath ?? false) }; }',
+    ].join('\n'));
+    const landing = resolve(cache, 'suites', 'unit', 'coverage.bin');
+    let shard = false;
+    const request = { root, suite: 'unit', sharded: () => shard };
+    const selection = askedSelection(undefined, () => landing, request, { VARIANCE_AUTHORITY_SINCE: '' })!;
+    const times = landingTimes(landing, { ...request, byFile: false });
+    // A runner says whether it is a shard after its configuration loads.
+    shard = sharded;
+
+    expect((await selection()).notes).toEqual([String(beneath)]);
+    expect(await times()).toEqual({ unread: String(beneath) });
   } finally {
     vi.unstubAllEnvs();
     await rm(root, { recursive: true, force: true });

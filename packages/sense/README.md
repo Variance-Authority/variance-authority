@@ -2191,10 +2191,12 @@ layer: a reader that knows the selected mainline passes it as `selected`, here
 and to `lastFetchedMainline` and `prepareRecord`. A caller with none to pass, such
 as a runner seam, takes what was fetched. A shard passes `beneath`: the
 checkout's own record is passed over, so every pass of the shard selects from
-the record it was handed, not from what an earlier pass of it ran. The Vitest and
-Jest seams read whether a run is a shard from the runner's resolved `shard`,
-whether the command line or the runner's API, such as `startVitest` or Jest's
-`runCLI`, set it.
+the record it was handed, not from what an earlier pass of it ran.
+`readsHanded(sharded, root, file, cacheRoot)` says whether that holds: the run is
+a shard, and a record was handed to this checkout. The Vitest, Jest and
+Playwright seams read whether a run is a shard from the runner's resolved
+`shard`, whether the command line or the runner's API, such as `startVitest` or
+Jest's `runCLI`, set it. The Rstest seam reads it from the command line.
 
 ### Read where the loads drift from the walk
 
@@ -2883,12 +2885,6 @@ file from the index recording that nobody covered it, and `cases` answers a
 changed **test** file with the cases it declares, since the run instruments what
 the tests import rather than the tests themselves. Within a region, `tests`
 called in and `passengers` were only present while the module evaluated.
-
-Pass `leftOut`, the line ranges of the functions a
-[`variance-disable` comment](https://variance-authority.dev/docs/selecting#leave-a-hot-loop-out)
-leaves out, by file, when the diff touches such a file. A region the change
-touches there comes back with `leftOut: true`, and the formatter says its cases
-are not known instead of calling it a hole.
 
 The formatter takes what the caller has evidence for about provenance — the ref
 the diff was taken against, the file the index was read from, the commit it
