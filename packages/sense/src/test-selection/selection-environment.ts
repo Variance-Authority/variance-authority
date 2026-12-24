@@ -25,7 +25,7 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { recordedTimes } from '../recorded-durations.js';
 import { distanceRange } from './at-distance.js';
-import { handedRecord } from './nearest-record.js';
+import { readsHanded } from './nearest-record.js';
 import { notingRead } from './record-base.js';
 import type { SuiteSelection, SuiteTimes } from './suite-selection.js';
 
@@ -56,7 +56,7 @@ export interface RunRequest extends Omit<SelectionRequest, 'beneath'> {
  * the same record. Any other run reads the checkout's own.
  */
 function readingRecord({ sharded, ...request }: RunRequest, landing: () => string): SelectionRequest {
-  return { ...request, beneath: () => sharded() && handedRecord(request.root, landing()) };
+  return { ...request, beneath: () => readsHanded(sharded(), request.root, landing()) };
 }
 
 /** What `@variance-authority/cli` is asked for; its own types stay on its side of the cycle. */

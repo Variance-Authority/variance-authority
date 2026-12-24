@@ -57,9 +57,14 @@ export function nearestRecord(
   return { file: own!, origin: 'own' };
 }
 
-/** Whether `file` is a suite's record whose read another job handed this checkout. */
-export function handedRecord(root: string, file: string): boolean {
-  return mainlineHanded(root, cachedSuite(file));
+/**
+ * Whether a run whose own record is `file` reads the one it was handed instead:
+ * one shard of a run, in a checkout another job's read was handed to. Every
+ * shard and every wave of it then selects and places from one record, and
+ * records alone over it ({@link recordsAlone}).
+ */
+export function readsHanded(sharded: boolean, root: string, file: string): boolean {
+  return sharded && mainlineHanded(root, cachedSuite(file));
 }
 
 /** Whether `file` is there. Any failure but its absence is thrown. */

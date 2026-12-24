@@ -14,7 +14,7 @@ import { foldRun } from './selection-fold.js';
 import { declareConfig } from './governing-config.js';
 import { refusal, selectionPlugin, type ConfigPlugin } from './vitest-plugin.js';
 import { prepareStoryRun, runFor, seamModuleId, writeSeamModule, type SelectionRun } from './selection-run.js';
-import { handedRecord } from './nearest-record.js';
+import { readsHanded } from './nearest-record.js';
 import { recordFileFor } from './record-location.js';
 import { takeReadFor } from './record-base.js';
 import { recordsAlone } from './mainline-layer.js';
@@ -308,7 +308,7 @@ function selecting(
     sharded: (asked) => {
       if (asked) refuseUnhandedShard(options.selection);
       run.sharded = asked;
-      run.alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile));
+      run.alone = recordsAlone(asked, selection !== undefined, readsHanded(asked, root, coverageFile));
     },
     // A run that records nothing installs no case runner to read a cut, so it writes none.
     ...(options.record === false ? {} : { cut: (cases: CaseCut) => {
