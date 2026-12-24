@@ -92,7 +92,7 @@ it("starts over with the repaired form, which keeps both words", async () => {
 });
 
 it.each([
-  ["code", "li[data-lit]", ["  await server.put(draft.text)waits here"]],
+  ["code", "li[data-lit]", ["    if (draft.saved) return", "    draft.save()", "    saveSoon()", "  await server.put(draft.text)waits here"]],
   ["graph", "[data-active]", ["saving"]],
   ["phases", "thead [data-active]", ["saving"]],
 ] as const)("lights the part of the %s that waits for the server", async (kind, selector, lit) => {
@@ -104,7 +104,7 @@ it.each([
 });
 
 it.each([
-  ["code", "li", [1, 2, 5, 6, 8, 9, 10, 11, 13]],
+  ["code", "ol:last-child li", [1, 2, 5, 6, 8, 9, 10, 11, 13]],
   ["graph", "g", [0, 1, 2, 3, 4, 5]],
   ["phases", "td", [0, 1, 2, 3, 7, 11]],
 ] as const)("lights every part of the %s that a save goes through", async (kind, selector, parts) => {
@@ -120,13 +120,26 @@ it.each([
   await page.leave();
 });
 
+it("shows the page find nothing to save after the second word is lost", async () => {
+  const page = await open("code");
+  await page.press("Type it for me");
+  await page.wait(1900);
+  expect(page.says()).toBe("The corner says “Saved”, and the server has “Dear”.");
+  expect(page.lit("ol:first-child li")).toEqual([]);
+  await page.wait(100);
+  expect(page.inside("ol:first-child li[data-lit]")).toEqual(["    if (draft.saved) return" + "nothing to save"]);
+  expect(page.says()).toBe("The corner says “Saved”, and the server has “Dear”.");
+  await page.leave();
+});
+
 it.each(["as first written", "repaired"])("shows the code %s that runs, as the post lists it", async (version) => {
   const inOneLine = (code: string) => code.replace(/\s+/g, " ").trim();
   /** The same code with or without the calls that report it, and however its blocks are written. */
   const bare = (code: string) => code.replace(/ran\([^)]*\)/g, "").replace(/[\s;{},]/g, "");
   const page = await open("code");
   await page.press(version);
-  const [type, save] = inOneLine(page.inside("code").join("\n")).split(/ (?=async save)/);
+  expect(inOneLine(post)).toContain(inOneLine(page.inside("ol:first-child code").join("\n")));
+  const [type, save] = inOneLine(page.inside("ol:last-child code").join("\n")).split(/ (?=async save)/);
   expect(inOneLine(post)).toContain(type);
   expect(inOneLine(post)).toContain(save);
   expect(bare(drafts)).toContain(bare(type));

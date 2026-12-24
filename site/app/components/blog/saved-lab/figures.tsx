@@ -5,7 +5,7 @@ import SavedLab from "./SavedLab";
 /** The three running forms of "The corner says Saved", one for each way it is written. */
 export const SAVED_FIGURES: Readonly<Record<string, ReactNode>> = {
   "saved-code": (
-    <Panel caption="The form in plain code. The lit lines ran last, and a save that is on its way waits at its await.">
+    <Panel caption="The page and the form in plain code. The lit lines ran last, and a save that is on its way waits at its await.">
       <SavedLab kind="code" latency={0} />
     </Panel>
   ),

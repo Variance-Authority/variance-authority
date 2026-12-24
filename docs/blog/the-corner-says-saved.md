@@ -24,7 +24,26 @@ export function createDraft(server) {
 }
 ```
 
-When you type, the draft isn't saved any more. The page waits until you have stopped typing for half a second, and if the draft still isn't saved, it calls `save`, which sends the text to the server, waits for the answer, and then says that it is saved. The corner shows whatever `saved` says.
+When you type, the draft isn't saved any more. `save` sends the text to the server, waits for the answer, and then says that it is saved, and the corner shows whatever `saved` says. But the draft never calls `save` by itself. That is up to the page around it:
+
+```js
+let timer
+function saveSoon() {
+  clearTimeout(timer)
+  timer = setTimeout(() => {
+    if (draft.saved) return
+    draft.save()
+    saveSoon()
+  }, 500)
+}
+
+input.addEventListener('input', () => {
+  draft.type(input.value)
+  saveSoon()
+})
+```
+
+Every letter starts the wait again, and once you have stopped typing for half a second, the page asks whether the draft is saved. **If it isn't, the page calls `save`, and the text goes to the server. If it is, the page sends nothing.** So `saved` does more than fill the corner, because it also decides whether your text is sent at all.
 
 You may already see the problem, and if you don't, nothing is wrong with you, because the code reads well. So let us run it.
 
@@ -43,7 +62,7 @@ In a test the latency is zero, because the server there is an object in memory. 
 | 1.44 s | you have typed the second word | Dear Anna | | Not saved |
 | 1.76 s | the first text arrives | **Dear Anna** | **Dear** | **Saved** |
 
-There is your missing sentence. The answer from the server was about the old text, and we took it as an answer about the new one. The draft now counts as saved, so the page has no reason to save it again, and if you close the tab, "Anna" is gone.
+There is your missing sentence. The answer from the server was about the old text, and we took it as an answer about the new one. Half a second after your last letter, at 1.94 seconds, the page asks whether the draft is saved, as it always does. The draft says yes, so the page never sends "Dear Anna", and if you close the tab, "Anna" is gone. You can see it in the form above, where that question is the last line to light up.
 
 Nothing in the code changed between the three runs. The mistake was there at zero milliseconds too, but it needs somebody to type while a save is on its way, and at zero there is no such moment. A slower server isn't simply worse, either. Pull the slider all the way to the right, and the corner is wrong for only about a second, because by then the page has already sent "Dear Anna" as well.
 
@@ -146,7 +165,7 @@ export const createDraftMachine = (server) =>
   })
 ```
 
-You can draw it as three boxes with arrows between them, and the corner says "Saved" when we are in the box called `saved`, and "Saving…" while a text is on its way. Below, the box we are in is filled, and the arrow we came by is bright. The figure starts with the form as we first wrote it, and "repaired" is the one in the listing:
+You can draw it as three boxes with arrows between them, and the corner says "Saved" when we are in the box called `saved`, and "Saving…" while a text is on its way. The page around it stays the same, except that it sends `SAVE` where it used to call `save`. Below, the box we are in is filled, and the arrow we came by is bright. The figure starts with the form as we first wrote it, and "repaired" is the one in the listing:
 
 <!-- figure: saved-graph -->
 
@@ -252,7 +271,7 @@ SavedMeansSaved == saved => server = text
 ====
 ```
 
-Read `/\` as "and", `\/` as "or", and `server'`, with the little mark, as "`server` after this step". So `SaveEnds` says: take one of the texts that are waiting. Now the server has it, the draft counts as saved, the text isn't waiting any more, and what the form shows stays as it was.
+Read `/\` as "and", `\/` as "or", and `server'`, with the little mark, as "`server` after this step". So `SaveEnds` says: take one of the texts that are waiting. Now the server has it, the draft counts as saved, the text isn't waiting any more, and what the form shows stays as it was. In `SaveStarts`, `~saved` means "not saved", and it is the question the page asks before it saves.
 
 Notice that `save` has become two things. In JavaScript they stand on two neighbouring lines, with a small `await` in front of the first, and it is easy to read them as one. Here one of them starts the save, the other ends it, and `Next` says that at any moment any of these things can happen.
 

@@ -22,6 +22,9 @@ export interface Moment {
   readonly wrong: boolean;
 }
 
+/** What the page does around the form: it waits after a letter, asks whether the form is saved, and saves it. */
+export type PageStep = "wait" | "ask" | "save";
+
 export interface Frame {
   readonly now: number;
   readonly busy: boolean;
@@ -31,6 +34,8 @@ export interface Frame {
   readonly phase: Phase;
   /** What ran inside the form the last time anything did. */
   readonly ran: readonly string[];
+  /** What the page did in the last step; empty when the form changed by itself. */
+  readonly page: readonly PageStep[];
   readonly letters: readonly number[];
   readonly requests: readonly Request[];
   readonly moments: readonly Moment[];
@@ -48,6 +53,7 @@ export const BLANK: Frame = {
   wrong: false,
   phase: "saved",
   ran: [],
+  page: [],
   letters: [],
   requests: [],
   moments: [{ at: 0, phase: "saved", wrong: false }],
@@ -106,7 +112,7 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
   const draft: Draft = createDraft(kind, {
     repaired,
     ran: (...ids) => heard.push(...ids),
-    changed: () => changed(false),
+    changed: () => changed([]),
     server: {
       put(sent) {
         const index = frame.requests.length;
@@ -124,7 +130,7 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
     },
   });
 
-  function changed(typed: boolean) {
+  function changed(page: readonly PageStep[]) {
     const { text, phase } = draft.read();
     const now = time();
     const wrong = phase === "saved" && text !== frame.server;
@@ -133,16 +139,17 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
       last.phase === phase && last.wrong === wrong
         ? frame.moments
         : [...frame.moments, { at: now, phase, wrong }];
-    if (typed || (autosave === undefined && phase === "unsaved")) {
+    if (page.includes("wait") || (autosave === undefined && phase === "unsaved")) {
       cancel(autosave);
       autosave = later(() => {
         autosave = undefined;
-        if (draft.read().phase !== "saved") draft.save();
-        changed(false);
+        const saved = draft.read().phase === "saved";
+        if (!saved) draft.save();
+        changed(saved ? ["ask"] : ["ask", "save"]);
       }, AUTOSAVE_AFTER);
     }
     frame = {
-      ...frame, now, text, phase, wrong, moments,
+      ...frame, now, text, phase, wrong, moments, page,
       ran: heard.length > 0 ? heard : frame.ran,
       busy: timers.size > 0,
     };
@@ -154,7 +161,7 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
     wake();
     draft.type(text);
     frame = { ...frame, letters: [...frame.letters, time()] };
-    changed(true);
+    changed(["wait"]);
   }
 
   return {

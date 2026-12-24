@@ -118,6 +118,11 @@
   font-size: 0.75rem;
   line-height: 1.7;
 }
+.saved-lab-code + .saved-lab-code {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--color-hairline);
+  padding-top: 0.75rem;
+}
 .saved-lab-code li {
   display: flex;
   justify-content: space-between;
@@ -146,6 +151,9 @@
 }
 .saved-lab-code span {
   color: var(--color-ivory);
+}
+.saved-lab-code li[data-wrong] span {
+  color: inherit;
 }
 .saved-lab table.saved-lab-phases {
   display: table;

@@ -44,23 +44,59 @@ const REPAIRED: readonly Line[] = [
   { code: "}" },
 ];
 
-/** The lines that ran last, and how many calls stand at the `await`. */
-export function CodeInside({ frame, repaired }: InsideProps) {
-  const waiting = onItsWay(frame).length;
+/** The code of the page around the form, which decides when to save. */
+const PAGE: readonly Line[] = [
+  { code: "function saveSoon() {" },
+  { code: "  clearTimeout(timer)", id: "wait" },
+  { code: "  timer = setTimeout(() => {", id: "wait" },
+  { code: "    if (draft.saved) return", id: "ask" },
+  { code: "    draft.save()", id: "save" },
+  { code: "    saveSoon()", id: "save" },
+  { code: "  }, 500)" },
+  { code: "}" },
+];
+
+interface ListingProps {
+  readonly label: string;
+  readonly lines: readonly Line[];
+  /** The names of the lines that ran last. */
+  readonly ran: readonly string[];
+  /** The name of a line that shows the harm once the corner is wrong. */
+  readonly wrong?: string;
+  readonly notes: Readonly<Record<string, string>>;
+}
+
+function Listing({ label, lines, ran, wrong, notes }: ListingProps) {
   return (
-    <ol className="saved-lab-code" aria-label="The code of the form">
-      {(repaired ? REPAIRED : FIRST).map(({ code, id }, index) => {
-        const lit = id !== undefined && frame.ran.includes(id);
+    <ol className="saved-lab-code" aria-label={label}>
+      {lines.map(({ code, id = "" }, index) => {
+        const lit = ran.includes(id);
         return (
-          <li key={index} data-lit={lit || undefined} data-wrong={(lit && id === "saved" && frame.wrong) || undefined}>
+          <li key={index} data-lit={lit || undefined} data-wrong={(lit && id === wrong) || undefined}>
             <code>{code}</code>
-            {id === "put" && waiting > 0 && (
-              <span>{waiting === 1 ? "waits here" : `${waiting} wait here`}</span>
-            )}
+            {notes[id] && <span>{notes[id]}</span>}
           </li>
         );
       })}
     </ol>
+  );
+}
+
+/** The lines that ran last in the page and in the form, and how many calls stand at the `await`. */
+export function CodeInside({ frame, repaired }: InsideProps) {
+  const waiting = onItsWay(frame).length;
+  const nothingToSave = frame.page.includes("ask") && !frame.page.includes("save");
+  return (
+    <>
+      <Listing
+        label="The code of the page" lines={PAGE} ran={frame.page} wrong={frame.wrong ? "ask" : undefined}
+        notes={nothingToSave ? { ask: "nothing to save" } : {}}
+      />
+      <Listing
+        label="The code of the form" lines={repaired ? REPAIRED : FIRST} ran={frame.ran} wrong={frame.wrong ? "saved" : undefined}
+        notes={waiting > 0 ? { put: waiting === 1 ? "waits here" : `${waiting} wait here` } : {}}
+      />
+    </>
   );
 }
 
