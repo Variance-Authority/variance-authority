@@ -334,9 +334,11 @@ async function deriveModule(
     if (isMissing(error)) return undefined;
     throw error;
   }
-  const unread = { file, id, sourceDigest: digestString(disk), instrumented: false, blocks: [] };
-  // The file's text holds none of its code: there is nothing to cut.
-  if (moduleIds.isText(id)) return unread;
+  const now = digestString(disk);
+  const unread = { file, id, sourceDigest: now, instrumented: false, blocks: [] };
+  // The file's text holds none of its code: there is nothing to cut. It is the
+  // text the build held, which the checkout may have moved on from.
+  if (moduleIds.isText(id)) return { ...unread, sourceDigest: now.replace(digestOf(disk), digest) as typeof now };
   // The reporting module was accepted under one of the names its frame reads.
   const original = heldOriginal(path, disk);
   const unprobed = marked === MARKED ? () => true : undefined;

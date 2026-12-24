@@ -1,6 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { INSTRUMENTATION_ID } from '../instrument/index.js';
 import { testSelectionProbes, recordExecution } from './journal.js';
 import { narrowByExecution } from './file-readers.js';
 import { readTestCoverage } from './coverage-snapshot.js';
@@ -188,6 +189,34 @@ describe('a file that moved on since the build', () => {
       expect(narrowing.unread).toEqual([]);
       expect(narrowing.entered).toContain('story:price--premium');
       expect(narrowing.whole).toContain('story:price--plain');
+    });
+  });
+
+  it.each([
+    ['selects a test that was shown the text the build held, not the one the checkout has now', SOURCE, ['story:listing']],
+    ['skips a test that was shown the text the checkout has now', MOVED_ON, []],
+  ])('%s', async (_, built, selected) => {
+    // A file only shown has no row, so its precondition's digest alone says whether a test saw the edit.
+    await inRoot(async (root) => {
+      const coverageFile = resolve(root, 'coverage.bin');
+      const module = resolve(root, 'price.js');
+      await writeFile(module, built, 'utf8');
+      const shown = testSelectionProbes({ root }).transform.handler(`export default ${JSON.stringify(built)}`, `${module}?raw`)!;
+      const id = /\.m\("([^"]+)"/.exec(shown.code)![1]!;
+
+      await writeFile(module, MOVED_ON, 'utf8');
+      await recordExecution({
+        root,
+        coverageFile,
+        commit: 'a'.repeat(40),
+        subjects: [{ owner: 'story:listing', journal: { instrumentation: INSTRUMENTATION_ID, modules: [{ id, hits: [0], shared: [] }] } }],
+        started: new Map([['story:listing', []]]),
+      });
+
+      const edit = '--- a/price.js\n+++ b/price.js\n@@ -0,0 +1,1 @@\n+// edited after the build\n';
+      const narrowing = await narrowByExecution(coverageFile, edit, { sourceAt: () => SOURCE });
+      expect(narrowing.unread).toEqual([]);
+      expect(narrowing.entered).toEqual(selected);
     });
   });
 });

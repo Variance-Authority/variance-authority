@@ -20,7 +20,7 @@ function parse(argv: readonly string[]) {
 
 const TESTS = ['a.test.ts', 'b.test.ts', 'c.test.ts'];
 
-/** One case per test file, all three of which hold `native/src/lib.rs` as the suite declares it, beside `src/total.ts` some of them ran; `b.test.ts` holds `a.test.ts` too. */
+/** One case per test file, all three of which hold `native/src/lib.rs` as the suite declares it, beside `src/total.ts` some of them ran; `b.test.ts` holds `a.test.ts` and the text of `src/listing.js` too. */
 async function recorded(instrumentation: string, index: object = {
   tests: TESTS.map((file) => ({ id: `${file} > runs`, file, name: 'runs' })),
   modules: [{
@@ -33,7 +33,7 @@ async function recorded(instrumentation: string, index: object = {
   await writeTestCoverage(file, {
     version: 3,
     instrumentation,
-    tests: TESTS.map((test) => ({ file: test, complete: true, preconditions: [held(test), held('native/src/lib.rs'), ...(test === 'b.test.ts' ? [held('a.test.ts')] : [])] })),
+    tests: TESTS.map((test) => ({ file: test, complete: true, preconditions: [held(test), held('native/src/lib.rs'), ...(test === 'b.test.ts' ? [held('a.test.ts'), held('src/listing.js')] : [])] })),
     modules: [],
   }, { index: encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0]) });
   return file;
@@ -55,6 +55,26 @@ describe('a source no probe reaches, which the suite declares a precondition of 
         'Where and when the 3 test files named here last ran is not known: the record names no commit.\n',
     );
     expect(formatCovering(answer, 'refs', Date.now())).toBe('native/src/lib.rs precondition of: every test file (3), declared or imported as text; no recorded line\n');
+  });
+});
+
+describe('a file one test file imports as text, which no test runs', () => {
+  it('is said to be a precondition of that test file alone', async () => {
+    const answer = await covering(parse(['--file', 'src/listing.js', '--execution', await recorded(INSTRUMENTATION_ID)]));
+
+    expect(formatCovering(answer, 'text', Date.now())).toContain(
+      'src/listing.js is not instrumented: it is a precondition of 1 of the 3 test files these cases come from, because the suite declares it ' +
+        'or a module the test file loaded imported it as text, so no case is recorded entering any line of it, and a change to it selects every one.\n  b.test.ts\n',
+    );
+  });
+
+  it('is said to be held by other test files when the cases asked about are not theirs', async () => {
+    const answer = await covering(parse(['--file', 'src/listing.js', '--cases', 'a.test.ts', '--execution', await recorded(INSTRUMENTATION_ID)]));
+
+    expect(formatCovering(answer, 'text', Date.now())).toContain(
+      'No test file of these cases holds src/listing.js as a precondition: it is not instrumented, and other test files hold it as one, ' +
+        'because the suite declares it or a module the test file loaded imported it as text, so no case is recorded entering any line of it.',
+    );
   });
 });
 

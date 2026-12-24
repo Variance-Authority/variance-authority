@@ -70,7 +70,7 @@ export const ran: Tool<VantageState> = {
     if (matching.length === 0 && outside.length === 0 && name !== undefined) {
       // A name is matched against named regions only, so a miss is not proof where some were not.
       const unnamed = executions.filter((execution) =>
-        execution.heads.some((head) => regionsOf(head, cut).some((region) => 'unnamed' in region))).length;
+        execution.heads.some((head) => regionsOf(head, cut).some((region) => 'unnamed' in region && region.count > 0))).length;
       return (
         `No execution here ran a region named ${name}. ${executions.length} execution(s) have reported.` +
         (unnamed === 0 ? '' : ` ${unnamed} of them ran regions that could not be named, so one of those may have.`)
@@ -149,9 +149,9 @@ function headsOf(state: VantageState, input: Readonly<Record<string, unknown>>):
 function regionsOf(head: HeadRan, cut: CutModules | undefined): readonly Entered[] {
   return head.modules.flatMap((module): readonly Entered[] => {
     const file = modulePath(module.id);
-    const unnamed = (why: string): readonly Entered[] => [{ file, count: module.entered.length, unnamed: why }];
+    const unnamed = (why: string, count = module.entered.length): readonly Entered[] => [{ file, count, unnamed: why }];
     if (loadedUnprobed(module.id)) return unnamed('its build placed no probe in it, so it is known only to have loaded');
-    if (loadedAsText(module.id)) return unnamed('it was imported as text, so none of its code ran');
+    if (loadedAsText(module.id)) return unnamed('it was imported as text, so none of its code ran', 0);
     if (cut === undefined) return unnamed('no checkout was read');
     const modules = cut.get(head.instrumentation);
     if (modules === undefined) return unnamed(`numbered by \`${head.instrumentation}\`, which this build does not read`);

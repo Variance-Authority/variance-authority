@@ -144,7 +144,7 @@ describe('variance_ran', () => {
   });
 
   it('reads a module that holds the text of a file as that, and never as changed', () => {
-    const text = ran.run(state({ executions: [execution(0, { 'lib/big.ts@=dd44': [] })] }), {}, { modules: CUT });
+    const text = ran.run(state({ executions: [execution(0, { 'lib/big.ts@=dd44': [0] })] }), {}, { modules: CUT });
     expect(text).toContain('lib/big.ts — 0 region(s), not named: it was imported as text, so none of its code ran');
   });
 
@@ -177,6 +177,11 @@ describe('variance_ran', () => {
     const text = ran.run(state(), { name: 'remove' }, { modules: CUT });
     expect(text).toContain('No execution here ran a region named remove. 2 execution(s) have reported.');
     expect(text).toContain('1 of them ran regions that could not be named, so one of those may have.');
+  });
+
+  it('does not say an execution that only read a file as text may have run the name', () => {
+    const text = ran.run(state({ executions: [execution(0, { 'lib/big.ts@=dd44': [0] })], common: [] }), { name: 'remove' }, { modules: CUT });
+    expect(text).toBe('No execution here ran a region named remove. 1 execution(s) have reported.');
   });
 
   it('shows the newest up to the limit and says how many came before', () => {
