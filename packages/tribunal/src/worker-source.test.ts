@@ -10,7 +10,12 @@ import { createTribunal, type Tribunal } from './worker.js';
 const INGEST = 'ingest-token-0123456789';
 const REVIEW = 'review-token-0123456789';
 const REPOSITORY = 'https://github.example/shop/front';
-const SOURCE = { title: 'Round the corners', repository: REPOSITORY, pull: 95, run: `${REPOSITORY}/actions/runs/9` };
+const SOURCE = {
+  title: 'Round the corners',
+  commit: `${REPOSITORY}/commit/0a1b2c3d`,
+  pull: { number: 95, address: `${REPOSITORY}/pull/95` },
+  run: `${REPOSITORY}/actions/runs/9`,
+};
 
 let worker: Tribunal;
 
@@ -56,8 +61,9 @@ describe('where a build came from', () => {
 
   it.each([
     ['a title that is not text', { title: 7 }, 'source.title'],
-    ['a pull request that is not a number', { pull: '95' }, 'source.pull'],
-    ['a pull request nobody could open', { pull: 0 }, 'source.pull'],
+    ['a pull request that is not a number', { pull: { number: '95', address: REPOSITORY } }, 'source.pull.number'],
+    ['a pull request nobody could open', { pull: { number: 0, address: REPOSITORY } }, 'source.pull.number'],
+    ['a pull request that is nowhere', { pull: { number: 95 } }, 'source.pull.address'],
   ])('is refused with %s', async (_what, source, names) => {
     const answer = await call('/review/builds', INGEST, { ...ingest(), source });
 

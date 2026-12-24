@@ -112,7 +112,7 @@ describe('the catalog page', () => {
 
     expect(host.querySelector('a[href="https://shop.example/checkout/cart"]')).not.toBeNull();
     expect(host.querySelector('a[href^="javascript"]')).toBeNull();
-    expect(host.textContent).toContain('javascript:alert(1)');
+    expect([...host.querySelectorAll('code')].map((code) => code.textContent)).toContain('javascript:alert(1)');
   });
 
   it('shows the picture an item names, and says so where none is kept', async () => {

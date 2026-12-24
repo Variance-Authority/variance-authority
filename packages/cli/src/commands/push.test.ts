@@ -29,7 +29,7 @@ describe('putting a finished run in front of a reviewer', () => {
 
   it('sends where the build came from, and no empty claim when nothing is known', async () => {
     const service = surface();
-    const source = { title: 'Round the corners', pull: 95 };
+    const source = { title: 'Round the corners', run: 'https://github.example/shop/front/actions/runs/9' };
 
     await push(options({ deps: { fetch: service.fetch, read: disk({}) }, source }));
     expect(service.sent()).toMatchObject({ source });

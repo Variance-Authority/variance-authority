@@ -196,7 +196,11 @@ function ItemView({
       )}
       <strong>{name}</strong>
       {name === subject ? null : <code>{subject}</code>}
-      {origin?.address === undefined ? null : <Out to={origin.address}>{origin.address}</Out>}
+      {origin?.address === undefined ? null : (
+        <Out to={origin.address} plain={<code>{origin.address}</code>}>
+          {origin.address}
+        </Out>
+      )}
       {item.section === 'story' && origin?.file !== undefined ? <code>{origin.file}</code> : null}
       {latest === undefined ? (
         <span className="va-note">Baseline only, no kept build</span>

@@ -111,10 +111,10 @@ export interface SubjectImages {
 export interface BuildSource {
   /** The subject of the commit's message. */
   readonly title?: string;
-  /** The repository's web address. */
-  readonly repository?: string;
-  /** The pull request's number in `repository`. */
-  readonly pull?: number;
+  /** The commit's web address. */
+  readonly commit?: string;
+  /** The pull request's number, and its web address. */
+  readonly pull?: { readonly number: number; readonly address: string };
   /** The CI run's web address. */
   readonly run?: string;
 }

@@ -11,6 +11,8 @@ import { BuildPage } from './docket.js';
 
 const REPOSITORY = 'https://github.example/shop/front';
 const RUN = `${REPOSITORY}/actions/runs/9`;
+const COMMIT = `${REPOSITORY}/commit/commit60000000`;
+const PULL = { number: 95, address: `${REPOSITORY}/pull/95` };
 
 let host: HTMLElement;
 let root: Root;
@@ -59,9 +61,9 @@ describe('a build that says where it came from', () => {
   });
 
   it('leads to its commit, its pull request and its CI run', async () => {
-    expect((await page({ title: 'Round the corners', repository: REPOSITORY, pull: 95, run: RUN })).links).toEqual({
-      commit60: `${REPOSITORY}/commit/commit60000000`,
-      '#95': `${REPOSITORY}/pull/95`,
+    expect((await page({ title: 'Round the corners', commit: COMMIT, pull: PULL, run: RUN })).links).toEqual({
+      commit60: COMMIT,
+      '#95': PULL.address,
       'CI run': RUN,
     });
     const opened = [...host.querySelectorAll('.va-topbar-meta a:not(.va-mode)')];
@@ -69,12 +71,12 @@ describe('a build that says where it came from', () => {
   });
 
   it('keeps its id as its name when a pull request ran it', async () => {
-    const source = { repository: REPOSITORY, pull: 95, run: RUN };
+    const source = { commit: COMMIT, pull: PULL, run: RUN };
 
     expect(await listed(source)).toBe('6');
     const { named, links } = await page(source);
     expect(named).toBe('Build 6snkr-shop');
-    expect(links['#95']).toBe(`${REPOSITORY}/pull/95`);
+    expect(links['#95']).toBe(PULL.address);
   });
 
   it('is named by its id, with nothing to follow, when the push did not say', async () => {
@@ -83,7 +85,8 @@ describe('a build that says where it came from', () => {
   });
 
   it('makes no link of an address that is not a web page', async () => {
-    expect((await page({ repository: 'javascript:alert(1)//', pull: 95, run: 'file:///etc/passwd' })).links).toEqual({});
+    const source = { commit: 'javascript:alert(1)', pull: { number: 95, address: 'data:text/html,95' }, run: 'file:///etc/passwd' };
+    expect((await page(source)).links).toEqual({});
     expect(host.querySelector('.va-topbar-meta')?.textContent).toContain('#95');
   });
 });

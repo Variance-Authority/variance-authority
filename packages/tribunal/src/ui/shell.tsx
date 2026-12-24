@@ -102,16 +102,25 @@ export function Go({
 }
 
 /**
- * A link out of the Tribunal to a web page, or its words alone. An address a
- * push sent is somebody else's text, and `javascript:` is one too.
+ * A link out of the Tribunal to a web page, or `plain` where there is none to
+ * open. An address a push sent is somebody else's text, and `javascript:` is
+ * one too.
  */
-export function Out({ to, children }: { readonly to: string | undefined; readonly children: ReactNode }): ReactElement {
+export function Out({
+  to,
+  children,
+  plain = <span>{children}</span>,
+}: {
+  readonly to: string | undefined;
+  readonly children: ReactNode;
+  readonly plain?: ReactElement;
+}): ReactElement {
   return to !== undefined && /^https?:\/\//i.test(to) ? (
     <a href={to} rel="noreferrer">
       {children}
     </a>
   ) : (
-    <span>{children}</span>
+    plain
   );
 }
 

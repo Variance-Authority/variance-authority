@@ -172,8 +172,8 @@ export const summaries = (): readonly BuildSummary[] => recorded<{ builds: Build
 /** Where a build came from, in full. The recording was pushed from a directory with no CI around it, so it says none of this. */
 export const SOURCE: BuildSource = {
   title: 'Merge pull request #95 from snkr/round-the-corners-of-the-button-and-of-the-card-it-sits-on',
-  repository: 'https://github.invalid/snkr/shop',
-  pull: 95,
+  commit: 'https://github.invalid/snkr/shop/commit/5e2f1c0a',
+  pull: { number: 95, address: 'https://github.invalid/snkr/shop/pull/95' },
   run: 'https://github.invalid/snkr/shop/actions/runs/9/attempts/1',
 };
 

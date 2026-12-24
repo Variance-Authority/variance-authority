@@ -28,16 +28,16 @@ function checkout(message: string): { readonly root: string; readonly commit: st
 }
 
 describe('where a pushed build came from', () => {
-  it('on a branch, is the title of its commit, the repository and the run', async () => {
+  it('on a branch, is the title of its commit, and where that commit and the run are', async () => {
     const { root, commit } = checkout('Round the corners\n\nA body nobody titles a build with.');
 
-    expect(await sourceOf(ACTIONS, commit, root)).toEqual({ title: 'Round the corners', repository: REPOSITORY, run: RUN });
+    expect(await sourceOf(ACTIONS, commit, root)).toEqual({ title: 'Round the corners', commit: `${REPOSITORY}/commit/${commit}`, run: RUN });
   });
 
   it('names the pull request of the merge GitHub titled', async () => {
     const { root, commit } = checkout('Merge pull request #95 from shop/corners\n\nRound the corners');
 
-    expect((await sourceOf(ACTIONS, commit, root))?.pull).toBe(95);
+    expect((await sourceOf(ACTIONS, commit, root))?.pull).toEqual({ number: 95, address: `${REPOSITORY}/pull/95` });
   });
 
   it('leads to the attempt that pushed, where one run made two builds', async () => {
@@ -55,7 +55,7 @@ describe('where a pushed build came from', () => {
   it('reads no pull request out of a number somebody typed', async () => {
     const { root, commit } = checkout('Round the corners (#95)');
 
-    expect(await sourceOf(ACTIONS, commit, root)).toEqual({ title: 'Round the corners (#95)', repository: REPOSITORY, run: RUN });
+    expect(await sourceOf(ACTIONS, commit, root)).not.toHaveProperty('pull');
   });
 
   it.each([
@@ -68,18 +68,26 @@ describe('where a pushed build came from', () => {
       const path = join(root, 'event.json');
       writeFileSync(path, JSON.stringify({ pull_request: { number: 95 } }));
 
-      expect(await sourceOf({ ...ACTIONS, GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: path }, commit, root)).toEqual({
-        repository: REPOSITORY,
-        pull: 95,
+      const env = { ...ACTIONS, GITHUB_EVENT_NAME: event, GITHUB_EVENT_PATH: path, GITHUB_SHA: commit };
+      expect(await sourceOf(env, commit, root)).toEqual({
+        commit: `${REPOSITORY}/commit/${commit}`,
+        pull: { number: 95, address: `${REPOSITORY}/pull/95` },
         run: RUN,
       });
     },
   );
 
-  it('outside GitHub Actions, is the title alone', async () => {
+  it('on a pull request run told which commit it is of, is the title of that commit', async () => {
     const { root, commit } = checkout('Round the corners');
 
-    expect(await sourceOf({}, commit, root)).toEqual({ title: 'Round the corners' });
+    const env = { ...ACTIONS, GITHUB_EVENT_NAME: 'pull_request', GITHUB_SHA: 'f'.repeat(40) };
+    expect((await sourceOf(env, commit, root))?.title).toBe('Round the corners');
+  });
+
+  it('outside GitHub Actions, is the title alone, even of a merge', async () => {
+    const { root, commit } = checkout('Merge pull request #95 from shop/corners');
+
+    expect(await sourceOf({}, commit, root)).toEqual({ title: 'Merge pull request #95 from shop/corners' });
   });
 
   it('is nothing where neither git nor the environment can say', async () => {
