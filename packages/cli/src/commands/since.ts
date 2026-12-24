@@ -192,20 +192,19 @@ const NEW_AT_ONCE = 8;
  */
 const tops = new Map<string, Promise<string | undefined>>();
 
-/** The whole of a new file as one hunk of additions. `--no-index` exits 1 when the sides differ, which they do. */
+/**
+ * The whole of a new file as one hunk of additions. `--no-index` exits 1 when
+ * the sides differ, which they always do, so the diff is read off the failure.
+ */
 async function diffOfNew(run: Run, repository: string, file: string): Promise<string> {
-  try {
-    const { stdout } = await run('git', [...GIT_PLAIN, ...newFileDiff(file)], {
-      cwd: repository,
-      env: unconfigured(),
-      maxBuffer: 64 * 1024 * 1024,
-    });
-    return stdout;
-  } catch (error) {
-    const shown = newFileShown(error);
-    if (shown === undefined) throw error;
-    return shown;
-  }
+  const ended: unknown = await run('git', [...GIT_PLAIN, ...newFileDiff(file)], {
+    cwd: repository,
+    env: unconfigured(),
+    maxBuffer: 64 * 1024 * 1024,
+  }).catch((error: unknown) => error);
+  const shown = newFileShown(ended);
+  if (shown === undefined) throw ended;
+  return shown;
 }
 
 /**
