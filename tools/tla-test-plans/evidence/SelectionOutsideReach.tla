@@ -1,6 +1,6 @@
 ------------------- MODULE SelectionOutsideReach -------------------
-\* Part: ../selection.md
-\* About: choosing tests for a change that no import leads from to a test, in `variance select`:
+\* Promises: ../selection.md
+\* Part: choosing tests for a change that no import leads from to a test, in `variance select`:
 \*   a setup file, a harness, the Node version, or an npm package that moved in the lockfile.
 \* Question: which tests rest on such a piece, and what is said when nobody can tell?
 \* Leaves out: who answers for ordinary code (SelectionHandover; one piece of it is here, to

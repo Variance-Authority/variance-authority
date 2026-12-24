@@ -1,7 +1,8 @@
 # Nothing is lost silently
 
-A test that can fail is run or named, and a changed file that nobody can answer
-for is named.
+When a change can fail a test, the test is run, or it is named, or the changed
+file is named. A changed file that nobody can answer for is named, unless every
+test runs for it.
 
 Because: a developer can act on a gap they are told about. One they are not told
 about looks like a green run.

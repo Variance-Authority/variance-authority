@@ -2,6 +2,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { parseSync } from 'oxc-parser';
 import picomatch from 'picomatch';
+import { linksIn, ROOT } from './markdown.ts';
 import { PLACES } from './slices.mjs';
 
 const kind = /\.tla(?:\.integration)?\.test\.ts$/;
@@ -66,7 +67,10 @@ function witnessed(file, checks, replays) {
 const comment = /^\\\*/;
 const shown = (path) => relative(process.cwd(), path).split(sep).join('/');
 
-/** The laws a plan holds its model to, but for the contract's, which every model has. */
+/**
+ * The laws a plan holds its model to, but for the contract's, which every model has.
+ * It reads names on the line of their `INVARIANT`, the one form the plans use.
+ */
 function ownLaws(plan) {
   const lines = [...plan.config, ...plan.checks.flatMap((check) => check.config)];
   const named = lines.flatMap((line) => /^\s*INVARIANTS?\s+(.+)$/.exec(line)?.[1].trim().split(/\s+/) ?? []);
@@ -76,24 +80,30 @@ function ownLaws(plan) {
 /** The promise files a part lists under "Keeps:", as absolute paths. */
 function keptBy(part) {
   const lines = readFileSync(part, 'utf8').split(/\r?\n/);
-  const below = lines.slice(lines.indexOf('Keeps:') + 1 || lines.length);
-  const end = below.findIndex((line) => /^[^-\s]/.test(line));
-  return below.slice(0, end === -1 ? undefined : end)
-    .flatMap((line) => /^- \[[^\]]*\]\(([^)\s]+\.md)\)/.exec(line)?.[1] ?? [])
-    .map((path) => resolve(dirname(part), path));
+  const start = lines.indexOf('Keeps:') + 1;
+  if (start === 0) return [];
+  const length = lines.slice(start).findIndex((line) => /^[^-\s]/.test(line));
+  const end = length === -1 ? lines.length : start + length;
+  return linksIn(part).filter(({ inside, line }) => inside !== undefined && line > start && line <= end)
+    .map(({ inside }) => resolve(ROOT, inside));
 }
 
 /**
  * The promises that a model's laws keep, and those its part has to keep.
  *
- * A model names its part by a link, `\* Part: ../selection.md`, and each law of
- * its own links to a promise in the comment right above it. A model whose part
- * is described in words is not asked for either.
+ * A model links to the part that lists them, `\* Promises: ../selection.md`, and
+ * each law of its own links to a promise in the comment right above it. A model
+ * with neither line is not asked for links; one with a `Keeps:` line is.
  */
 export function promisesOf(file, model, plan) {
   const lines = readFileSync(model, 'utf8').split(/\r?\n/);
-  const link = lines.map((line) => /^\\\* Part: (\S+\.md)$/.exec(line)?.[1]).find(Boolean);
-  if (link === undefined) return undefined;
+  const links = (key, among) => among.flatMap((line) => comment.test(line) && line.slice(2).trim().startsWith(key)
+    ? [line.slice(2).trim().slice(key.length).trim()] : []);
+  const [link] = links('Promises:', lines);
+  if (link === undefined) {
+    if (links('Keeps:', lines).length === 0) return undefined;
+    throw new Error(`${file}: a law has a "Keeps:" line, and the model has no "Promises:" line that links to its part`);
+  }
   const beside = (path) => resolve(dirname(model), path);
   const part = beside(link);
   if (!existsSync(part)) throw new Error(`${file}: there is no part at ${link}`);
@@ -107,7 +117,7 @@ export function promisesOf(file, model, plan) {
     const at = lines.findIndex((line) => line.startsWith(`${law} ==`));
     let from = at;
     while (from > 0 && comment.test(lines[from - 1])) from -= 1;
-    const promises = lines.slice(from, at).flatMap((line) => /^\\\* Keeps: (\S+)$/.exec(line)?.[1] ?? []);
+    const promises = links('Keeps:', lines.slice(from, at));
     if (promises.length === 0) throw new Error(`${file}: ${law} has no "Keeps:" line above it`);
     for (const promise of promises) {
       if (!existsSync(beside(promise))) throw new Error(`${file}: ${law} keeps ${promise}, and there is no such promise`);

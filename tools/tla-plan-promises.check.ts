@@ -9,7 +9,7 @@ const PART = `# Budget
 Keeps:
 
 - [spends no more](promises/spends-no-more.md)
-- [says what it left](promises/says-what-it-left.md), in CI only
+- it also [says what it left](promises/says-what-it-left.md#why), in CI only
 
 Here:
 
@@ -24,7 +24,7 @@ const plan = {
   ],
 };
 
-describe('a law of a model that names its part', () => {
+describe('a law of a model that links to its promises', () => {
   let root: string;
 
   beforeEach(() => {
@@ -43,9 +43,9 @@ describe('a law of a model that names its part', () => {
 
   const keeps = (...names: string[]) => names.map((name) => `\\* Keeps: ../promises/${name}.md\n`).join('');
 
-  function read({ part = '../budget.md', onBudget = keeps('spends-no-more'), named = keeps('says-what-it-left') }) {
+  function read({ header = '\\* Promises: ../budget.md\n', onBudget = keeps('spends-no-more'), named = keeps('says-what-it-left') }) {
     const model = join(root, 'evidence', 'Budget.tla');
-    writeFileSync(model, `\\* Part: ${part}\n${onBudget}\\* The bill, in full.\nOnBudget == TRUE\n${named}Named == TRUE\n`);
+    writeFileSync(model, `\\* Part: paying a bill, see budget.md.\n${header}${onBudget}\\* The bill, in full.\nOnBudget == TRUE\n${named}Named == TRUE\n`);
     return promisesOf('plan.json', model, plan);
   }
 
@@ -78,11 +78,19 @@ describe('a law of a model that names its part', () => {
     expect(unlinked([one, read({ onBudget: keeps('says-what-it-left') })])).toEqual([]);
   });
 
-  it('is not asked for a link in a model whose part is only described', () => {
-    expect(unlinked([read({ part: 'paying a bill, see budget.md.', onBudget: '', named: '' })])).toEqual([]);
+  it('is not asked for a link in a model that links to no promises', () => {
+    expect(unlinked([read({ header: '', onBudget: '', named: '' })])).toEqual([]);
   });
 
-  it('is refused when the part file is missing', () => {
-    expect(() => read({ part: '../gone.md' })).toThrow('plan.json: there is no part at ../gone.md');
+  it('is refused when it keeps a promise and the model links to no part', () => {
+    expect(() => read({ header: '' })).toThrow('plan.json: a law has a "Keeps:" line, and the model has no "Promises:" line that links to its part');
+  });
+
+  it.each(['../gone.md', '`../budget.md`', '[budget](../budget.md)', '../budget.md.'])('is refused when there is no part at %s', (link) => {
+    expect(() => read({ header: `\\* Promises: ${link}\n`, onBudget: '', named: '' })).toThrow(`plan.json: there is no part at ${link}`);
+  });
+
+  it('is held to a part link with stray spaces', () => {
+    expect(() => read({ header: '\\*  Promises:  ../budget.md \n', named: '\n' })).toThrow('plan.json: Named has no "Keeps:" line above it');
   });
 });

@@ -40,9 +40,9 @@ person who does not read TLA+ cannot tell whether it is the right one. So write
 the rule first, in plain words, in files of its own:
 
 - **A promise** is one Markdown file with one rule. It has the sentence, then
-  `Because:` with the reason, `Broken when:` with one failure that a user would
-  see, and `Source:` with the place the rule comes from. It names nothing from
-  the code and nothing from the model.
+  `Because:` with the reason and the place that states it, and `Broken when:`
+  with one failure that a user would see. If it needs another promise, `Rests
+  on:` links to it. It names nothing from the code and nothing from the model.
 - **A part** is one Markdown file for one piece of the product. It says what the
   piece decides, links under `Keeps:` to the promises it keeps, and says under
   `Here:` what their words mean in this piece. Several models can share a part,
@@ -59,9 +59,8 @@ suspicious line, you model that line, and the check finds only what you already
 knew. Write the promises and the five parts of the model below before you open
 the source.
 
-The promises belong to the person who owns the product. Show them the promise
-files before you write the model: they are short, and a wrong one makes every
-case wrong. Do not edit a promise to make a model or a test pass.
+The promises belong to the person who owns the product, and a wrong one makes
+every case wrong. Hand them over with the model, and do not edit a promise to make a model or a test pass.
 
 The model has five parts:
 
@@ -103,12 +102,10 @@ while a save is on its way. That sentence holds two promises.
 
 While the server does not have the text on the screen, the draft is marked.
 
-Because: a user who sees no mark closes the page.
+Because: a user who sees no mark closes the page ("Saving" in the README).
 
 Broken when: the user types while a save is on its way, and the end of that
 save removes the mark.
-
-Source: "Saving" in the README
 ```
 
 `promises/no-false-alarm.md`:
@@ -118,11 +115,9 @@ Source: "Saving" in the README
 
 When the server has the text on the screen, the draft is not marked.
 
-Because: users stop reading a mark that is often wrong.
+Because: users stop reading a mark that is often wrong ("Saving" in the README).
 
 Broken when: a save ends well, nobody typed, and the mark stays.
-
-Source: "Saving" in the README
 ```
 
 `draft.md` is the part:
@@ -146,7 +141,7 @@ Here:
 
 ```tla
 ---- MODULE Draft ----
-\* Part: draft.md
+\* Promises: draft.md
 EXTENDS Naturals, Sequences, TLC, Json
 CONSTANTS Policy, Steps
 VARIABLES text, server, sending, unsaved, history
@@ -398,9 +393,10 @@ law. Try the wrong policies there too. Say in your report that TLC did not run.
 A model is finished when all of these are true. "No error has been found" alone
 is not one of them.
 
-- Every law links to a promise that its part keeps, and every promise of the
-  part has a law. Nothing checks these links for you: read them.
-- For each promise, a wrong policy does what `Broken when:` describes, and it
+- Every law links to a promise that its part keeps. Nothing checks these links
+  for you: read them. A promise with no law is not modelled, and the report names
+  it.
+- For each promise that a law links to, a wrong policy does what `Broken when:` describes, and it
   breaks a law that links to that promise. Whether that policy is the described
   failure is for a person to judge, so name the pairs in the report.
 - The promises, the part, the model, its `.cfg` files, the cases and the test

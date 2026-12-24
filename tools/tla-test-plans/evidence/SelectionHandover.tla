@@ -1,6 +1,6 @@
 ------------------- MODULE SelectionHandover -------------------
-\* Part: ../selection.md
-\* About: choosing tests for a change, which is `variance select` in CI and `yarn test:loop`
+\* Promises: ../selection.md
+\* Part: choosing tests for a change, which is `variance select` in CI and `yarn test:loop`
 \*   here, before anything runs.
 \* Question: the record of what each test ran and the import graph can both say which tests a
 \*   change concerns, and each has holes. Which answers for each piece of the change, when does

@@ -78,11 +78,11 @@ where the contract can say what is wrong. Asking and answering are separate step
 between has somewhere to happen.
 
 Open the model with a header of at most 15 lines for a reader who knows delivery
-and not TLA+: `Part`, `Question`, `Leaves out` and `Held by`, as in
-[SelectionLoop](../../../tools/tla-test-plans/evidence/SelectionLoop.tla). `Part`
+and not TLA+: `Promises`, `Part`, `Question`, `Leaves out` and `Held by`, as in
+[SelectionLoop](../../../tools/tla-test-plans/evidence/SelectionLoop.tla). `Promises`
 links to the file whose promises the model keeps, and each law of your own names
 its promise, as [the reference](../../references/tla-for-design.md) says. Write a
-missing promise before the law, and show it to the owner.
+missing promise before the law.
 Say what mistake a wrong policy is where its name does not tell that reader.
 
 **Tell the truth from the world, never from the answer.** `readings`,

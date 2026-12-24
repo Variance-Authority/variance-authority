@@ -1,6 +1,6 @@
 ------------------------- MODULE SelectionLoop -------------------------
-\* Part: ../selection.md
-\* About: the local loop, `variance select` run after run, while a developer edits, undoes,
+\* Promises: ../selection.md
+\* Part: the local loop, `variance select` run after run, while a developer edits, undoes,
 \*   commits, stops a run, switches branch and pulls. A run leaves evidence that the next one
 \*   skips tests on, and this follows how that evidence moves.
 \* Question: does each test's last run still speak for the text that is in the tree now?

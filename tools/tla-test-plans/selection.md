@@ -14,6 +14,7 @@ Here:
 
 - "evidence" is the record of what each test ran, the import graph, and the
   files a suite declares it rests on
+- "skipped" is not run and not named: CI runs a test that the local loop names
 - "named" is listed in the answer: the test as left out, or the file as one
   nobody can answer for
 - "a doubt" is a missing record, a graph out of date, or a lockfile that cannot
@@ -21,10 +22,5 @@ Here:
   runs nothing extra
 - the local loop runs the nearest tests that cover the change and leaves the
   others to CI, by name
-
-Known gaps:
-
-- a package that only a test runner's config names, as a string, reaches no test
-  and is not named
-- a file that a test loads by a path it computes, and that nobody declares, is
-  not named yet: [the open issue](https://github.com/Variance-Authority/variance-authority/issues/2973)
+- what selection does not keep yet is in the gap column of
+  [the edges](../../.agents/references/variance-pyramid.md#the-edges)

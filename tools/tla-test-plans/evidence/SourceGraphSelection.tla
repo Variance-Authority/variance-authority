@@ -1,6 +1,6 @@
 ------------------------ MODULE SourceGraphSelection ------------------------
-\* Part: ../selection.md
-\* About: choosing tests in `variance select`, before anything runs, when a change updates an npm
+\* Promises: ../selection.md
+\* Part: choosing tests in `variance select`, before anything runs, when a change updates an npm
 \*   package or the record of a test is missing or incomplete.
 \* Question: the record says what a test ran, and only the import graph can say that it uses the
 \*   updated package. May this one test be skipped?
