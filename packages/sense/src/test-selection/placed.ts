@@ -27,7 +27,7 @@ export interface Placement {
   readonly at?: string;
   /** The text the record's lines are numbered in: the held one under `recorded`, the one found under `mapped`. */
   readonly recorded?: string;
-  /** Under `mapped`: the text the lines are placed in, and the hunks that lead to it. */
+  /** The text the lines are placed in, and the hunks that lead to it, none under `recorded`. Absent under `stale` alone. */
   readonly edit?: { readonly held: string; readonly hunks: readonly Hunk[] };
   /**
    * A recorded range in the held text. `moved` when an edit touched it, with
@@ -56,12 +56,11 @@ export function placeInTexts(snapshot: string, root: string, texts: ReadonlyMap<
   return new Map(asked.file.map((index, row): [string, Placement] => {
     const file = files[index]!;
     if (asked.frame[row] === 'stale') return [file, { frame: 'stale', ...at, place: () => undefined, recordedLine: () => undefined }];
-    if (asked.frame[row] === 'recorded') {
-      return [file, { frame: 'recorded', ...at, recorded: texts.get(file)!, place: (lines) => ({ lines, moved: false }), recordedLine: (line) => line }];
-    }
+    const held = texts.get(file)!;
     const hunks = hunksOf(asked.diff[row]!);
+    const frame = asked.frame[row] === 'recorded' ? { frame: 'recorded', recorded: held } as const : { frame: 'mapped', recorded: asked.text[row]! } as const;
     return [file, {
-      frame: 'mapped', ...at, recorded: asked.text[row]!, edit: { held: texts.get(file)!, hunks }, place: editLines(hunks).place, recordedLine: editLines(hunks).back,
+      ...frame, ...at, edit: { held, hunks }, place: editLines(hunks).place, recordedLine: editLines(hunks).back,
       unplacedLines: () => unplacedLines(hunks),
     }];
   }));

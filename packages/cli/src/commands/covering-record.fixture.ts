@@ -1,9 +1,9 @@
 // compass: variance-authority.reach
 import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
+import { dirname, join } from 'node:path';
 import { encodeAsSetExecutionIndex, encodeExecutionIndex } from '@variance-authority/sense/execution';
-import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { commitRunsFile } from '@variance-authority/sense/commit-runs';
 import { updateSourceIndex } from '@variance-authority/sense/published';
@@ -11,7 +11,7 @@ import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { digestString } from '@variance-authority/core/format';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
-import { hashObject, keepText } from './review-fixture.js';
+import { hashObject } from './review-fixture.js';
 import { scopedCheckouts } from './scoped-checkouts.fixture.js';
 
 /**
@@ -193,7 +193,12 @@ export function recordFixture(): RecordFixture {
         indexOf(options.fee === true, options.refunds, options.flagged, options.unentered === true, options.twin) as Parameters<typeof encodeExecutionIndex>[0],
       ),
     });
-    if (options.kept === true && options.ranOver !== undefined) await keepText(at, options.ranOver);
+    if (options.kept === true && options.ranOver !== undefined) {
+      // A landing names a kept text by its digest's hex, in the layer's `.texts`.
+      const kept = join(repositoryLayers(at).top, '.texts', digestString(options.ranOver).replace(/^[^:]+:/u, ''));
+      await mkdir(dirname(kept), { recursive: true });
+      await writeFile(kept, options.ranOver);
+    }
     const runs = options.runs?.(first, commit);
     if (runs !== undefined) await writeFile(commitRunsFile(file), typeof runs === 'string' ? runs : JSON.stringify(runs));
     return { at, commit, first };

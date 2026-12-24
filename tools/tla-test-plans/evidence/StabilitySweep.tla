@@ -1,10 +1,28 @@
 -------------------------- MODULE StabilitySweep --------------------------
+\* Part: visual review. `variance run` compares a story with its baseline, and with `--flakes`
+\*   it captures the story again to see whether it paints the same twice. SweepHistory then
+\*   keeps the result.
+\* Question: did the picture match, and was it really captured twice before anybody says that
+\*   it is stable?
+\* If wrong: a story that never painted passes, or a flaky one is recorded as stable and later
+\*   fails somebody's unrelated pull request.
+\* Leaves out: several stories in one run, what many runs add up to (SweepHistory), and how two
+\*   pictures are compared (VisualEvidence).
+\* Held by: `variance run`, through `packages/cli/src/stability-sweep.tla.test.ts`, with a
+\*   collector and a history store made by the test. No browser paints anything.
 EXTENDS Naturals, Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `pass-missing-capture`: a story that was not captured is said to be unchanged.
+\*   `hide-disagreement`: two captures that differ are reported as agreeing.
+\*   `hide-disabled-gap`: a sweep with second captures turned off does not say it could not run.
+\*   `publish-request-as-sweep`: history is told of a sweep because one was asked for.
 CONSTANT Policy
 VARIABLE state
 
 Subject == "fixture:a"
+\* `sweep` is that a sweep was asked for, `limit` how many second captures are allowed, and
+\* `capture` and `repeat` what the first and the second capture would show.
 Input(name, sweep, limit, capture, repeat) ==
   [name |-> name, sweep |-> sweep, limit |-> limit, capture |-> capture, repeat |-> repeat]
 
@@ -27,6 +45,7 @@ Ask == /\ state.phase = "new"
 
 Disabled == state.input.sweep /\ state.input.limit = 0
 
+\* A sweep with second captures turned off cannot answer, so it stops before it captures.
 Refuse == /\ state.phase = "asked"
           /\ Disabled
           /\ Policy # "publish-request-as-sweep"
@@ -56,6 +75,7 @@ Stability ==
     [] state.refused /\ Policy = "hide-disabled-gap" -> "silent"
     [] OTHER -> "gap"
 
+\* Whether the history counts this run as a sweep.
 HistorySweep ==
   IF Policy = "publish-request-as-sweep" THEN state.input.sweep ELSE state.second # "unread"
 

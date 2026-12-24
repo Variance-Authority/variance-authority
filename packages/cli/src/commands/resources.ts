@@ -188,7 +188,8 @@ export async function recordAgainst(
     readonly precision?: Precision | undefined;
     readonly distances?: boolean;
     /**
-     * `false` for a diff that is the whole change as given, a patch handed in:
+     * `false` for a diff that is the whole change as given, a patch handed in
+     * or one read from the texts the asked tests ran over (`sinceTexts`):
      * a module recorded over a kept text it does not name is left unread,
      * rather than read as an edit undone since.
      */

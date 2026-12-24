@@ -34,7 +34,7 @@ function collected(root: string, name: Name, { result, expected }: Pick<Fate, 'r
     location: { file: resolve(root, OWNER), line: 1, column: 1 },
     titlePath: () => ['', '', 'cart.spec.ts', name],
     parent: { project: () => undefined },
-    results: result === 'none' ? [] : [{ retry: 0, status: result }],
+    results: result === 'none' ? [] : [{ retry: 0, status: result, steps: [] }],
   } as unknown as TestCase;
 }
 

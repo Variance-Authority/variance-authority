@@ -96,3 +96,33 @@ which then says which question would have seen the test.
    collided, and each review found another way copies collide without
    differing. One run with nothing beside it says which it was. The fidelity
    reviewer asks it of every diff that infers a cause. #2957.
+21. **When an answer comes to cover more cases, does every reader still act
+   rightly on the new ones?** A miss that meant "this job was never given the
+   credential" was widened to "GitHub did not issue it this time". Test shards
+   read the first alike and divide the files by count; one shard reading the
+   second alone would divide them differently and drop a file. Name each reader
+   of the answer and what it does with it, and give a new case its own answer
+   where one of them would do wrong. The alignment reviewer asks it of every
+   diff that widens an answer. #3078.
+22. **When a change removes a state or an option from a shared function, does
+   every caller lose it in the same change?** `covering` stopped tracking
+   disabled code while `review` and `grow` still passed it to the
+   `coveringChange` they share, so one region had two answers and an option
+   chose between them. The work was split by command; the split had to follow
+   the shared function. The `alignment` reviewer asks it of every diff that
+   deletes a state. #3075.
+23. **When two readers share a rule that can answer "not known", is what that
+   answer means stated once, by the rule?** The placement of recorded regions
+   returned the lines it was unsure of without the reason, so `covering` in
+   TypeScript and `ask uses` in Rust each wrote the sentence. They then read a
+   region with no known lines two ways: one kept it, the other dropped it, and
+   with it the case that stopped after entering it. The `alignment` reviewer
+   asks it of every diff that gives an answer a second reader, and runs one
+   such region through both. #3075.
+24. **Is "nothing changed" a value the rule takes, or an absence each reader
+   answers for itself?** The placement of an unedited file carried no edit, so
+   TypeScript and Rust each placed its regions without the rule, beside the
+   rule's own answer for an edit with no hunks. Tests then stood in an edited
+   file without its edit, and passed on a path the product never takes. The
+   `alignment` reviewer asks it of every early return beside a shared rule,
+   except where the rule has no input. #3075.

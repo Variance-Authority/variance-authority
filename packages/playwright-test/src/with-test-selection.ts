@@ -28,7 +28,8 @@ import { createRequire } from 'node:module';
 import { dirname, parse, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExecutionRecording } from './execution-recording.js';
-import { askedSelection } from '@variance-authority/sense/selection-run';
+import { stagingDirectory, watchStarted } from '@variance-authority/sense/journal';
+import { askedSelection, refuseUnhandedShard } from '@variance-authority/sense/selection-run';
 import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { shardArgument, type SuiteSelection } from '@variance-authority/sense/suites';
@@ -112,6 +113,7 @@ export function withTestSelection<Config extends object = PlaywrightSelectionCon
   const build = config['build'] as { readonly external?: readonly string[] } | undefined;
   const drop = selectingFiles(config, recording, selection);
   if (recording.cadence === false) uncutSpecs();
+  watchWorker();
   return {
     ...config,
     ...(drop === undefined
@@ -136,6 +138,16 @@ export function withTestSelection<Config extends object = PlaywrightSelectionCon
         }),
     reporter: [...reporters, [SELECTION_REPORTER, { ...recording }] as const],
   };
+}
+
+/**
+ * Watch what a worker's specs start. Here, because a worker reads the
+ * configuration before it loads a spec, and a spec may start a program as it is
+ * loaded; the main process loads specs to list them and runs none.
+ */
+function watchWorker(): void {
+  const stage = stagingDirectory();
+  if (process.env['TEST_WORKER_INDEX'] !== undefined && stage !== undefined) watchStarted(stage);
 }
 
 /** What decides whether a configuration selects, read from the process unless a test says otherwise. */
@@ -180,7 +192,10 @@ export function selectingFiles(
     say('variance-authority: --list runs no global setup, where the selection is read, so nothing is selected');
     return undefined;
   }
-  selectFiles(root, asked);
+  selectFiles(root, async (sharded) => {
+    if (sharded) refuseUnhandedShard(handed, env);
+    return asked();
+  });
   return new SkippedFiles();
 }
 

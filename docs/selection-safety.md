@@ -111,6 +111,9 @@ against that text before it is compared with your diff.
 | A changed module was recorded from a text nobody kept | every test that ran any region of it | `N changed modules were recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of them was charged rather than read` |
 | The record names no commit, and `--since` names the base | every test that ran a changed module | `the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole` |
 | Some test files last ran at an earlier commit | those files are charged what changed from their commit to the tree | `N test files last ran at <commit>, before the journal's commit <commit>, so they are charged what changed from <commit> to the tree, read in the journal's lines` |
+| Some test files last ran at an earlier commit, over edits that were not committed | those files are charged what changed from the text they ran over to the tree | `N test files last ran at <commit> over uncommitted edits, before the journal's commit <commit>, so they are charged what changed from the text they ran over to the tree, read in the journal's lines` |
+| The run of those test files did not record which edits were not committed | those files are charged what changed from their commit to the tree | the first note above, then `The runs record does not say which uncommitted edits they ran over, so one taken back since is not seen:` and up to three of those files, with a count of the rest |
+| The text one of those edits held is not in this cache, or folded shards ran over different texts of the file | every test of that run that ran any region of the file | `N test files last ran at <commit> over N uncommitted texts not known here, so the files are read as changed whole: <files>` |
 | git cannot write the diff from an earlier commit to the tree | the test files that last ran at that commit | `git could not write the diff from <commit>, where N test files last ran, to the tree, so they run` |
 
 When the lockfile comparison finds a package version changed, the current
@@ -229,6 +232,60 @@ Two settings narrow on purpose, and print a line when they do:
 
 In the JSON answer these files are under `unread`, `declined` and `ignored`.
 
+## A test that starts a Node program runs until you name it
+
+A test can run your code in a process of its own: it starts a command line with
+`spawnSync(process.execPath, [script])`, or a runner over a fixture. The record
+holds what the test's own process ran, so it names nothing the program loaded.
+It does name the program, and the module that started it, when the test ran
+under Vitest, Rstest, Jest, `node:test` or Playwright. Such a test runs on every
+change, and the run says which program keeps it:
+
+```text
+test/cli.test.ts cannot be ruled out, because test/helpers/run.ts starts src/bin.ts, a Node process the record did not follow; `/// <depends path="../../src/bin.ts" />` in test/helpers/run.ts lets selection follow it
+```
+
+Put that line in the module it names, or in the test. From then on a change to
+`src/bin.ts`, or to any module its imports reach, runs the test, and a change
+outside them skips it. One thing can still be missed: a module further in that
+loads another by a path built at run time. A change to that other file is not
+traced to the test, and nothing says so; name it in a `/// <depends>` too. No
+new recording is needed: the line is read from the tree you select in.
+
+- **A built program is named by its source.** When the test starts `dist/bin.js`
+  and the [source index](source-index.md) finds the source it was built from,
+  the note and the declaration name that source.
+- **A program selection does not read keeps its test on every change**, and no
+  declaration ends it: selection cannot tell what the program loads, so it could
+  not check a list of files against it. Such a program is inline code, an
+  installed runner, a script the test writes, a file of yours in a form the
+  [source index](source-index.md) does not parse, such as an extensionless
+  `bin/tool`, or one that itself loads a module by a path built at run time. The
+  note names it. To let selection follow your own code, move inline code to a
+  file, put a tool's code in a file with a source extension and start that, or
+  import by a written path, then declare the file.
+- **A program that reads a file without importing it**, such as an entry it
+  hands to a bundler, names that file in its own `/// <depends>`.
+- **Playwright runs several spec files in one worker**, and each of them answers
+  for every program that worker started. The note names the spec or module that
+  started it, and a declaration there answers for all of them.
+- **A command counts as a Node program** when it is `node`, a script whose first
+  line names Node, or reached through `npx`, `yarn` and the like.
+  [What the watch does not see](execution-record.md#the-coverage-file) lists the
+  rest, and gets no note.
+- **A test that starts only `git`**, or another program that is not Node, is
+  skipped as before; what that program reads is
+  [a read the code does not import](#what-no-record-shows).
+
+A test file recorded before its recorder could watch for programs runs once, and
+that run records the answer. For a JUnit suite, build [the agent's jars](jvm.md) again before
+that run: an older agent does not say that its tests cannot be watched. pytest, Cargo, the JVM, a journey file, a
+test that runs in a page and a story cannot say what they started, so a change to such a program selects their tests only
+by the other evidence; one line of the output says so. A suite with
+`"relations": false` reads no declaration, so its tests that start a program run
+on every change. A suite of kind `job` is not affected: its recorder follows
+every process the command starts.
+
 ## What no record shows
 
 A record shows what ran. A few ways a test can depend on a change leave no
@@ -253,12 +310,24 @@ trace a record or a file graph can read:
 - **A read the code does not import.** A fixture, an environment variable, a
   network response, a file a tool writes and a test reads. Declared, it selects;
   undeclared, it is an unread file and keeps no test.
+- **A Node program started where no test is watched.** A program started by a
+  global setup, by Playwright's `webServer` or a setup project is charged to no
+  test and gets no [note](#a-test-that-starts-a-node-program-runs-until-you-name-it):
+  name what it loads in `before`. A program that another program starts gets
+  none either: name it in the program that starts it.
 - **A change inside a git submodule.** The diff shows a submodule as one
   `Subproject commit` line, so no test that entered a file inside it is
   charged.
 - **An edit you undid.** The record knows a test ran over an edit that is now
   gone only when it kept that edit's text. An undone edit to a test file or a
-  setup file, whose text the record does not keep, selects nothing.
+  setup file, whose text the record does not keep, selects nothing while the
+  test last ran at the commit the record names. Once another run lands at a
+  later commit, the test that ran over the edit is selected. An undone edit to
+  a file the record holds no text of, such as a JSON file the code imports,
+  selects nothing in either case. Nor does one made over a run that did not
+  record which edits it ran over: a run outside a git checkout, or one recorded
+  before the record kept them. `variance select` names those test files in a
+  note, so you can run them yourself.
 - **A branch no run has taken.** A changed line no test executed charges no
   test. That is correct for selection — no test exercised it — and it is a
   coverage gap, which [the record also shows](selecting.md#a-branch-no-run-has-taken).
@@ -335,8 +404,11 @@ selection at a gate, the models cover these decisions:
 - **Whether the evidence is good enough.** A test with no recording, with an
   incomplete one, or with a dependency graph older than a package update must
   run.
-- **Which commit a test is compared from.** When a pull request gets another push,
-  or the main branch moves, a test whose code changed since it last ran must run.
+- **Which text a test is compared from.** A test is compared from the files as
+  they were when it last ran, edits you had not committed included. Committing
+  those edits runs nothing again, and taking them back afterwards runs the tests
+  that ran over them, for every file whose text the record keeps. When a pull request gets another push, or the main branch
+  moves, a test whose code changed since it last ran must run.
 
 On every pull request to Variance Authority, CI does three things:
 

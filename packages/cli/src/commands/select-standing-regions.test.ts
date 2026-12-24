@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { digestString } from '@variance-authority/core/format';
 import { landRun } from '@variance-authority/sense/landing';
-import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexOutput } from './index-command.js';
+import { landJourneys } from './land.js';
 import { selectOutput } from './select-command.js';
 import { recordOfRun } from './select-evidence.fixture.js';
 import { diffSince, diffToTree } from './since.js';
@@ -160,7 +162,135 @@ describe('what changed after a test last ran is read region by region', () => {
 
     expect(said.out).toBe('test/near.test.ts\n');
   });
+
+  // `far` runs over an edit of `forFar` that is not committed. The edit is
+  // committed as `committed`, `near` alone runs there, and the tree then holds `tree`.
+  it.each([
+    ['runs a test whose edit, committed after it ran over it, is taken back', 'n + 2', 'n + 1', 'test/near.test.ts\n'],
+    ['skips a test whose edit was committed as it ran over it', 'n + 2', 'n + 2', 'test/far.test.ts\ntest/near.test.ts\n'],
+    ['runs a test whose edit changed again before it was committed', 'n + 3', 'n + 3', 'test/near.test.ts\n'],
+  ])('%s', async (_, committed, tree, skipped) => {
+    const { repo } = await ranOverAnEdit(committed);
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared(tree, 'n * 2'));
+
+    const said = await repo.select();
+
+    expect(said.out).toBe(skipped);
+  });
+
+  it('skips a test whose own text is back in the tree without being committed', async () => {
+    const { repo } = await ranOverAnEdit('n + 2', undefined, 'n * 3');
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 2', 'n * 2'));
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/far.test.ts\n');
+  });
+
+  it.each([
+    ['skips a test whose edit is still uncommitted after a run at a later commit', 'n + 2', false, 'test/far.test.ts\ntest/near.test.ts\n'],
+    ['skips a test whose edit is committed after a run at a later commit', 'n + 2', true, 'test/far.test.ts\ntest/near.test.ts\n'],
+    ['runs a test whose edit is taken back after a run at a later commit without it', 'n + 1', false, 'test/near.test.ts\n'],
+  ])('%s', async (_, tree, committed, skipped) => {
+    const repo = checkout();
+    const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2'), 'src/near.ts': NEAR }, 'P');
+    await landRun(repo.file, run(repo.root, P, ['far', 'near'], { near: 'src/near.ts' }), repo.root);
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 2', 'n * 2'));
+    await landRun(repo.file, run(repo.root, P, ['far']), repo.root);
+    repo.git('commit', '--quiet', '--allow-empty', '-m', 'C');
+    await landRun(repo.file, run(repo.root, repo.git('rev-parse', 'HEAD'), ['near'], { near: 'src/near.ts' }), repo.root);
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared(tree, 'n * 2'));
+    if (committed) repo.commit({}, 'D');
+
+    const said = await repo.select();
+
+    expect(said.out).toBe(skipped);
+  });
+
+  it('charges a test whose run named no texts what changed from its commit', async () => {
+    const { repo, P } = await ranOverAnEdit('n + 2', forgetTexts);
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.err).toContain(`charged what changed from ${P.slice(0, 12)} to the tree`);
+    expect(said.err).toContain('The runs record does not say which uncommitted edits it ran over, so one taken back since is not seen: test/far.test.ts');
+  });
+
+  it('runs a test whose shard ran over an edit the other shard did not, once the edit is committed, another run lands and the edit is taken back', async () => {
+    const repo = checkout();
+    const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2'), 'src/near.ts': NEAR }, 'P');
+    const shards = ['near', 'far'].map((name) => join(dirname(repo.file), 'shards', `${name}.bin`));
+    await landRun(shards[0]!, run(repo.root, P, ['near'], { near: 'src/near.ts' }), repo.root);
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 2', 'n * 2'));
+    await landRun(shards[1]!, run(repo.root, P, ['far']), repo.root);
+    await landJourneys(repo.root, shards, repo.file);
+    const C = repo.commit({}, 'C');
+    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 1', 'n * 2'));
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.err).toContain(`last ran at ${P.slice(0, 12)} over 1 uncommitted text not known here, so the file is read as changed whole: src/shared.ts`);
+  });
+
+  it.each([
+    ['skips a test that ran over an edit to a function it never ran, whose text is kept', false],
+    ['runs that test and names the file, when the text it ran over is not kept', true],
+  ])('%s', async (_, forgotten) => {
+    const repo = checkout();
+    const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2') }, 'P');
+    await landRun(repo.file, run(repo.root, P, ['far', 'near']), repo.root);
+    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 1', 'n * 3'));
+    await landRun(repo.file, run(repo.root, P, ['far']), repo.root);
+    const C = repo.commit({ 'src/shared.ts': shared('n + 1', 'n * 4') }, 'C');
+    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+    if (forgotten) rmSync(join(repositoryLayers(repo.root).top, '.texts'), { recursive: true });
+
+    const said = await repo.select();
+
+    expect(said.out).toBe(forgotten ? 'test/near.test.ts\n' : 'test/far.test.ts\ntest/near.test.ts\n');
+    const note = `last ran at ${P.slice(0, 12)} over 1 uncommitted text not known here, so the file is read as changed whole: src/shared.ts`;
+    expect(said.err.includes(note)).toBe(forgotten);
+  });
+
+  it('runs a test that ran with its own file edited, once the edit is committed, another run lands and the edit is taken back', async () => {
+    const repo = checkout();
+    const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2') }, 'P');
+    await landRun(repo.file, run(repo.root, P, ['far', 'near'], {}, true), repo.root);
+    writeFileSync(join(repo.root, 'test/far.test.ts'), "import '../src/shared.js';\n// an assertion dropped\n");
+    await landRun(repo.file, run(repo.root, P, ['far'], {}, true), repo.root);
+    repo.git('checkout', '--', 'test/far.test.ts');
+    const C = repo.commit({ 'notes.txt': 'unrelated\n' }, 'C');
+    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/near.test.ts\n');
+  });
 });
+
+/** `far` ran at P over `forFar` edited to `n + 2`, then `near` alone at the commit that holds `committed` and `near`. */
+async function ranOverAnEdit(committed: string, between: (file: string) => void = () => undefined, near = 'n * 2') {
+  const repo = checkout();
+  const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2') }, 'P');
+  await landRun(repo.file, run(repo.root, P, ['far', 'near']), repo.root);
+  writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 2', 'n * 2'));
+  await landRun(repo.file, run(repo.root, P, ['far']), repo.root);
+  between(repo.file);
+  const C = repo.commit({ 'src/shared.ts': shared(committed, near) }, 'C');
+  await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+  return { repo, P, C };
+}
+
+/** The runs record as it was written before a landing named the texts it ran over. */
+function forgetTexts(file: string): void {
+  const runs = join(dirname(file), 'coverage.runs.json');
+  const held = readFileSync(runs, 'utf8');
+  expect(held).toContain('"texts"');
+  writeFileSync(runs, JSON.stringify(JSON.parse(held, (key, value: unknown) => (key === 'texts' ? undefined : value))));
+}
 
 const TESTS = {
   'test/far.test.ts': "import '../src/shared.js';\n",
@@ -201,17 +331,18 @@ function checkout(root = mkdtempSync(join(tmpdir(), 'va-select-regions-'))) {
   };
 }
 
-// The histories that `SelectionLoop.tla` leaves out of its replay (`Missed`, `Recharged`) are put back with these.
+// The histories that `SelectionLoop.tla` leaves out of its replay (`Missed`) are put back with this.
 it.todo('a test that ran over an uncommitted JSON edit is selected once the edit is undone — needs the record to say which text of a file it cannot measure a test ran over (#769)');
-it.todo('a test that passed over an edit before its commit is judged by that text, not by the commit it ran at: not repeated over it, and selected when it is taken back — needs a stand to hold the text a test ran over (#3059)');
 
 /**
  * What a run of `names` records. A test enters the function named for it: `far` enters `forFar`.
- * `loads` names the module a test loads instead of `src/shared.ts`.
+ * `loads` names the module a test loads instead of `src/shared.ts`,
+ * and with `own` a test declares its own file, as a runner does.
  */
-function run(root: string, commit: string, names: readonly string[], loads: Readonly<Record<string, string>> = {}) {
+function run(root: string, commit: string, names: readonly string[], loads: Readonly<Record<string, string>> = {}, own = false) {
+  const itself = (file: string) => [{ name: file, digest: digestString(readFileSync(join(root, file), 'utf8')) }];
   return recordOfRun(root, commit, names.map((name) => ({
-    test: { file: `test/${name}.test.ts`, complete: true, preconditions: [] },
+    test: { file: `test/${name}.test.ts`, complete: true, startedPrograms: [], preconditions: own ? itself(`test/${name}.test.ts`) : [] },
     entered: { [loads[name] ?? 'src/shared.ts']: [`for${name[0]!.toUpperCase()}${name.slice(1)}`] },
   })));
 }

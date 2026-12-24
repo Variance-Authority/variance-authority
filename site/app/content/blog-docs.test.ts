@@ -15,7 +15,7 @@ const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
 describe("a blog post", () => {
   it("is described by its own title and opening", async () => {
     const metadata = await generateMetadata(params("the-missing-line"));
-    expect(metadata.title).toContain("How can every line be tested");
+    expect(metadata.title).toContain("Full marks for a broken function");
     expect(metadata.description).toContain("five lines");
   });
 

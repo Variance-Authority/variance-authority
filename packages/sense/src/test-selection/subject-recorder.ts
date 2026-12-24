@@ -14,7 +14,7 @@ import type { InstrumentMode } from '../instrument/index.js';
 import { askedForStories } from '../story/directory.js';
 import { drainExecution, type EvaluatingPage } from './drain.js';
 import type { CoveragePrecondition } from './coverage.js';
-import { recordExecution } from './journal.js';
+import { recordExecution } from './record-execution.js';
 import { recordFileFor } from './record-location.js';
 import { driveJourneys, type JourneyCookie } from './journey-driver.js';
 import { joinObservations, type ObservedCase, type ObservedSubject } from './observed.js';
@@ -250,6 +250,8 @@ export function createSubjectRecorder(
         ...(options.mode === undefined ? {} : { mode: options.mode }),
         ...(options.preconditions === undefined ? {} : { preconditions: options.preconditions }),
         ...(options.commit === undefined ? {} : { commit: options.commit }),
+        // A subject is rendered in a page; the server behind it starts what it starts out of sight.
+        started: new Map(subjects.map((subject) => [subject.owner, 'unwatchable' as const])),
         ...(cases.length === 0
           ? {}
           : {

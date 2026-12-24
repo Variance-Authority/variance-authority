@@ -5,6 +5,7 @@
 /// <depends path="../fixture/scenarios/listening-rows.test.js" />
 /// <depends path="../fixture/scenarios/mounted-rows-only.test.js" />
 /// <depends path="../fixture/scenarios/react-placement.test.js" />
+/// <depends path="../../../packages/cli/src/bin.ts" />
 
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';

@@ -1,3 +1,4 @@
+/// <depends path="../test/fixtures/watchman-server.mjs" />
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { copyFileSync, cpSync } from 'node:fs';
 import { chmod, mkdtemp, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';

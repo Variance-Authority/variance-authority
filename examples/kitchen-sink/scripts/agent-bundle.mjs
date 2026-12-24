@@ -1,3 +1,4 @@
+/// <depends path="../src/page-agent.ts" />
 /**
  * Builds the page agent, in memory.
  *

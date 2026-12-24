@@ -1,7 +1,9 @@
 //! Where each line of a text starts, which the walk keys a guard's site by and the
 //! addon's readers name lines by.
 
-/// The byte each line of one text starts at; a line ends at `\n`.
+use crate::cut::Utf16;
+
+/// Where each line of one text starts, in bytes or in UTF-16 code units; a line ends at `\n`.
 pub struct Lines(Vec<usize>);
 
 impl Lines {
@@ -11,7 +13,17 @@ impl Lines {
         Self(starts)
     }
 
-    /// The line a byte offset stands on, from 1.
+    /// The lines of `source` for offsets counted in UTF-16 code units, as a cut's regions and a source map have them.
+    pub fn in_units(source: &str) -> Self {
+        let mut lines = Self::new(source);
+        if !source.is_ascii() {
+            let table = Utf16::new(source);
+            lines.0.iter_mut().for_each(|start| *start = table.at(*start as u32) as usize);
+        }
+        lines
+    }
+
+    /// The line an offset stands on, from 1.
     pub fn at(&self, offset: u32) -> u32 {
         self.0.partition_point(|start| *start <= offset as usize) as u32
     }
@@ -23,14 +35,14 @@ impl Lines {
         source.get(start..offset as usize).map_or(0, |text| text.encode_utf16().count()) as u32 + 1
     }
 
-    /// The line a span ends on: the line of its last byte, so a declaration
+    /// The line a span ends on: the line of its last character, so a declaration
     /// ending at a line break ends on the line it closes, and an empty span
     /// on the line it starts.
     pub fn last(&self, span: oxc_span::Span) -> u32 {
         self.at(span.end.saturating_sub(1).max(span.start))
     }
 
-    /// The byte each line starts at, the first line first.
+    /// The offset each line starts at, the first line first.
     pub fn starts(&self) -> &[usize] {
         &self.0
     }

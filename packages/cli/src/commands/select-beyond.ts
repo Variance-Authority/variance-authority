@@ -13,7 +13,7 @@
 
 import { beyondReach, type BeyondReach, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { wholeEntry, withoutFiles } from '@variance-authority/sense/stands';
+import { wholeEntry, withoutFiles, type Stand } from '@variance-authority/sense/stands';
 import type { InstallDiff } from './installed.js';
 import { listed, many } from './prose-counts.js';
 
@@ -72,9 +72,9 @@ export function withWhole(diff: string, files: readonly string[]): string {
  * suite is among the three named when more moved.
  */
 export function installReached(
-  installs: ReadonlyMap<string | undefined, InstallDiff | undefined>,
-  beyond: ReadonlyMap<string | undefined, BeyondReach>,
-  from: (stand: string | undefined) => string,
+  installs: ReadonlyMap<Stand | undefined, InstallDiff | undefined>,
+  beyond: ReadonlyMap<Stand | undefined, BeyondReach>,
+  from: (stand: Stand | undefined) => string,
 ): SelectInstall | undefined {
   const reaching = [...beyond].filter(([, one]) => one.files.length > 0);
   if (reaching.length === 0) return undefined;

@@ -1,6 +1,19 @@
 ------------------------ MODULE SweepHistoryRead ------------------------
+\* Part: the history page of Tribunal, `GET /v1/flakiness`, while a CI job writes a new run to
+\*   it. What the figures count is SweepHistory's.
+\* Question: do the three figures on the page, runs, disagreements and sweeps, all come from one
+\*   moment of the record?
+\* If wrong: a page shows a disagreement in a run it does not count, and the rate of flakiness
+\*   a developer reads never was true.
+\* Leaves out: which entries count (SweepHistory), and several writers at once.
+\* Held by: `createTribunal` in `packages/tribunal/src/worker.ts`, through
+\*   `sweep-history-read.tla.test.ts` beside it, with SQLite in place of Cloudflare's D1. The
+\*   history server in `packages/server` is not held to it.
 EXTENDS Naturals, Sequences, TLC, Json
 
+\* `snapshot` is the right one: one read takes all three figures. The wrong ones:
+\*   `split`: each figure is read by itself, and a run may be written in between.
+\*   `stale`: an old copy answers, though the run was written before the page was asked for.
 CONSTANT Policy
 VARIABLES committed, asked, read, published
 

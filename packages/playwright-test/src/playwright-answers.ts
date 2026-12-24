@@ -5,7 +5,7 @@
  * these answers in `reached.ts` and `whole-specs.ts`, and neither reads Playwright.
  */
 
-import type { FullProject, Suite, TestCase } from '@playwright/test/reporter';
+import type { FullProject, Suite, TestCase, TestResult } from '@playwright/test/reporter';
 import { createRequire } from 'node:module';
 import type { LastAttempt, WatchedTest } from './reached.js';
 import { attemptKey, fileOwner, testCaseOf } from './test-coordinate.js';
@@ -44,6 +44,28 @@ export function reportedTests(
       settled: settled(last && { status: last.status, handed: attempts.has(attemptKey(test.id, last.retry)) }, test.expectedStatus),
     };
   });
+}
+
+/** The files of each attempt a worker owes an answer for: the one that declares the test, and the one loaded to run it. */
+export function attemptedFiles(suite: Suite | undefined): readonly string[] {
+  return (suite?.allTests() ?? []).flatMap((test) =>
+    test.results.filter(begun).flatMap(() => [...new Set([test.location.file, loadedToRun(test)])]));
+}
+
+/**
+ * Whether anything of the test was run. Playwright begins one with a step for its
+ * hooks and fixtures; one its text skips has at most the step that ends the tests
+ * before it. Read of the attempt, since the text may skip in the worker and not in
+ * the process that lists the tests, or the reverse.
+ */
+function begun({ status, steps }: TestResult): boolean {
+  return status !== 'skipped' || steps.some(({ title }) => title !== 'After Hooks');
+}
+
+function loadedToRun(test: TestCase): string {
+  let suite: Suite | undefined = test.parent;
+  while (suite !== undefined && suite.type !== 'file') suite = suite.parent;
+  return suite?.location?.file ?? test.location.file;
 }
 
 /**

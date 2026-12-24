@@ -530,8 +530,7 @@
   ],
   "packages/cli/src/commands/land.ts block": [
     15,
-    12,
-    8
+    12
   ],
   "packages/cli/src/commands/layers-command.ts overview": [
     16
@@ -683,9 +682,6 @@
   ],
   "packages/cli/src/commands/select.ts docblock": [
     14
-  ],
-  "packages/cli/src/commands/select.ts overview": [
-    62
   ],
   "packages/cli/src/commands/serve.ts overview": [
     31
@@ -2453,7 +2449,7 @@
   ],
   "packages/sense/src/test-selection/commit-runs.ts docblock": [
     12,
-    12
+    11
   ],
   "packages/sense/src/test-selection/commit-runs.ts overview": [
     35
@@ -2636,12 +2632,6 @@
     7
   ],
   "packages/sense/src/test-selection/journal.test.ts block": [
-    6
-  ],
-  "packages/sense/src/test-selection/journal.ts block": [
-    9,
-    8,
-    7,
     6
   ],
   "packages/sense/src/test-selection/journal.ts overview": [

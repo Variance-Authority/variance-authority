@@ -7,12 +7,15 @@ import { digestString } from '@variance-authority/core/format';
 import { changeHops } from '@variance-authority/sense/selection-run';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { shardOf } from '@variance-authority/sense/suites';
+import { notingRead } from '../../../sense/src/test-selection/record-base.js';
 import { parseArgs } from '../parse.js';
 import { answerConfigless, withoutConfig } from './configless.js';
 import { indexOutput } from './index-command.js';
 import { selectOutput, selectSuite } from './select-command.js';
 import { CALLER, checkout, FAR, GHOST, IDLE, MID, moduleOf, NEAR, OUTER, PARTIAL, snapshot, SPARE, spareModule, WHOLE, WIDGET } from './select-leg-record.fixture.js';
 import { shardsOutput } from './shards-command.js';
+import { suiteTimes } from './suite-times.js';
 
 // These cases are a workstation's: there a selection brings the index up to
 // the checkout, and CI updates only an index it published. `ci-info` decides CI
@@ -168,7 +171,7 @@ describe('a leg read from a real record and a real graph', () => {
     const recorded = snapshot(head);
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: BOTH, complete: true, preconditions: [] }].map((test) => ({ ...test, duration: 1_000 })),
+      tests: [...recorded.tests, { file: BOTH, complete: true, startedPrograms: [], preconditions: [] }].map((test) => ({ ...test, duration: 1_000 })),
       modules: [
         moduleOf('src/widget.ts', WIDGET, 3, [BOTH, FAR, GHOST, MID, NEAR], 'widget'),
         moduleOf('src/caller.ts', CALLER, 2, [BOTH, FAR, MID]),
@@ -199,7 +202,7 @@ describe('a leg read from a real record and a real graph', () => {
     const recorded = snapshot(head);
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: PARTIAL, complete: false, preconditions: [] }],
+      tests: [...recorded.tests, { file: PARTIAL, complete: false, startedPrograms: [], preconditions: [] }],
       modules: [...recorded.modules, spareModule()],
     });
     writeFileSync(join(root, 'src/spare.ts'), SPARE.replace("return 'b';", "return 'y';"));
@@ -229,7 +232,7 @@ describe('a leg read from a real record and a real graph', () => {
     const recorded = snapshot(head);
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: PARTIAL, complete: false, preconditions: [] }].map((test) => ({ ...test, duration: 1_000 })),
+      tests: [...recorded.tests, { file: PARTIAL, complete: false, startedPrograms: [], preconditions: [] }].map((test) => ({ ...test, duration: 1_000 })),
       modules: [
         ...recorded.modules,
         spareModule(),
@@ -265,7 +268,7 @@ describe('a leg read from a real record and a real graph', () => {
     const spare = spareModule();
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: LOADED, complete: false, preconditions: [] }],
+      tests: [...recorded.tests, { file: LOADED, complete: false, startedPrograms: [], preconditions: [] }],
       modules: [...recorded.modules, { ...spare, blocks: spare.blocks.map((block) => ({ ...block, testFiles: [], loadedBy: [LOADED] })) }],
     });
     writeFileSync(join(root, 'src/spare.ts'), SPARE.replace("return 'b';", "return 'y';"));
@@ -296,7 +299,7 @@ describe('a leg read from a real record and a real graph', () => {
     const recorded = snapshot(head);
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: FRESH, complete: true, preconditions: [] }],
+      tests: [...recorded.tests, { file: FRESH, complete: true, startedPrograms: [], preconditions: [] }],
       modules: [...recorded.modules, moduleOf('src/fresh.ts', WIDGET.replace('widget', 'fresh'), 3, [FRESH], 'fresh')],
     });
     writeFileSync(join(root, 'src/fresh.ts'), WIDGET.replace('widget', 'fresh').replace("return 'a';", "return 'z';"));
@@ -319,7 +322,7 @@ describe('a leg read from a real record and a real graph', () => {
     const recorded = snapshot(head);
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: PARTIAL, complete: false, preconditions: [] }],
+      tests: [...recorded.tests, { file: PARTIAL, complete: false, startedPrograms: [], preconditions: [] }],
       modules: [...recorded.modules, spareModule()],
     });
     writeFileSync(join(root, 'src/spare.ts'), SPARE.replace("return 'b';", "return 'y';"));
@@ -392,6 +395,62 @@ describe('shards of one run handed the reading `plan` made', () => {
     const hops = await changeHops(root, { recording: 'coverage.va', times: new Map(), commit: head }, root, hand);
     if (typeof hops !== 'function') throw new Error(hops.unread);
     expect([NEAR, MID].map(hops)).toEqual([NEAR, MID].map((test) => handed.input.ground.distances.find((one) => one.test === test)?.hops ?? NaN));
+  });
+
+  // One shard found no record and placed by count while its sibling placed by
+  // time, and both named the one record the reading names: `far` ran in neither.
+  describe('and a record of its own to place by', () => {
+    const MS = { [NEAR]: 100, [MID]: 9000, [FAR]: 200, [GHOST]: 300, [IDLE]: 50 };
+    const emptyCache = () => { vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-select-hand-empty-'))); };
+    const record = async (root: string, head: string) => {
+      const recorded = snapshot(head);
+      await writeTestCoverage(testCoverageFile(root), { ...recorded, tests: recorded.tests.map((test) => ({ ...test, duration: MS[test.file]! })) });
+    };
+    const planned = async (root: string, head: string) => {
+      writeFileSync(join(root, 'src/widget.ts'), WIDGET.replace("return 'a';", "return 'z';"));
+      process.chdir(root);
+      await indexOutput({ cwd: root });
+      const hand = join(mkdtempSync(join(tmpdir(), 'va-select-hand-')), 'unit.json');
+      await shardsOutput({ cwd: root, since: head, hand, unrecorded: 2, format: 'json' });
+      return hand;
+    };
+    /** What shard `index` of 2 takes, its selection and its times noted as a runner's seam notes them. */
+    const start = async (root: string, reading: string, index: number) => {
+      const landing = join(mkdtempSync(join(tmpdir(), 'va-select-hand-landing-')), 'coverage.va');
+      const { skip } = await notingRead(landing, () => selectSuite({ root, reading }))();
+      const times = await notingRead(landing, () => suiteTimes({ root }), 'placement')();
+      const files = WHOLE.filter((file) => !skip.has(file));
+      return shardOf(files, { index, count: 2 }, times).take.map((at) => files[at]!);
+    };
+
+    it('stops a shard that finds no record where the plan read one', async () => {
+      const { root, head } = checkout();
+      await record(root, head);
+      const hand = await planned(root, head);
+      const named = (JSON.parse(readFileSync(hand, 'utf8')) as { read: string }).read;
+
+      await expect(start(root, hand, 1)).resolves.toEqual([MID]);
+      emptyCache();
+      await expect(start(root, hand, 2)).rejects.toThrow(`started from ${named} and none`);
+    });
+
+    it('stops a shard that finds a record where the plan read none', async () => {
+      const { root, head } = checkout();
+      const hand = await planned(root, head);
+      await record(root, head);
+
+      await expect(start(root, hand, 1)).rejects.toThrow(
+        /started from none and sha256:.*Lay the plan's record with `variance carry receive` before the shard's first pass\. If a later pass still stops here, it reads the record an earlier pass wrote: run the shard in one pass\./u,
+      );
+    });
+
+    it('places every file once by count when neither the plan nor a shard has a record', async () => {
+      const { root, head } = checkout();
+      const hand = await planned(root, head);
+
+      const taken = [...await start(root, hand, 1), ...await start(root, hand, 2)];
+      expect(taken.sort()).toEqual([...WHOLE].sort());
+    });
   });
 
   it('refuses to cut a leg from a reading made without `--at-distance`, naming the file', async () => {

@@ -82,6 +82,8 @@ export interface AreaRead extends GrowReadings {
   readonly now: GrowAreaOf;
   /** The record that frames each file whose source detail is read. */
   readonly cuts: ReadonlyMap<string, RecordOfRows | undefined>;
+  /** What a comment leaves out of each file whose source detail is read. */
+  readonly leftOut: NonNullable<Grow['leftOut']>;
 }
 
 /** Join the area's suite readings, and read source detail for `detailFiles` if the caller asks for a subset. */
@@ -98,24 +100,23 @@ export async function readArea(request: ParsedGrow, detailFiles?: ReadonlySet<st
     const { snapshot } = records[framing]!;
     return [file, { ...(cut === undefined ? {} : { cut }), ...(snapshot === undefined ? {} : { snapshot }) }];
   }));
+  const leftOut = leftOutIn(request.root, cuts);
   const ask: GrowAsk = {
-    packages: packagesOf(request.root, readings), functions: request.functions, limit: request.limit, unread: refused.map((one) => one.suite), effects: regionEffects(request.root, cuts),
+    packages: packagesOf(request.root, readings), functions: request.functions, limit: request.limit, unread: refused.map((one) => one.suite), effects: regionEffects(request.root, cuts), leftOut,
   };
   const now = areaOf(readings, ask);
   const said = now.area;
   const refusal = growRefusal(said, area, readings, records);
   if (refusal !== undefined) throw refusal;
-  return { ...read, ask, said, now, cuts };
+  return { ...read, ask, said, now, cuts, leftOut };
 }
 
 /** Read the area from every record the question names, and say what each region licenses. */
 export async function grow(request: ParsedGrow): Promise<Grow | ScopedGrow> {
   if (request.scopes.length > 0 || request.enteredBy !== undefined) return scopeGrow(request);
   const area = await readArea(request);
-  const { read, refused, said, now } = area;
+  const { read, refused, said, now, leftOut } = area;
   const { unnamed: _, tests, ...rest } = said;
-  // Read before the hop walk below, which can outlive the snapshot.
-  const leftOut = leftOutIn(request.root, area.cuts);
   const values = await readGrowValues(request, area, growStories(request.root), {
     readings: area.readings,
     records: area.records,

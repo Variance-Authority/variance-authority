@@ -75,7 +75,7 @@ function coverage(root: string, at: string, files: readonly string[], overlap: b
     [SUPERSEDED]: overlap ? { [MAIN_SOURCE]: ['main'] } : { [OTHER_SOURCE]: ['other'] },
     [UNTOUCHED]: overlap ? { [MAIN_SOURCE]: ['main'] } : { [OTHER_SOURCE]: ['other'] },
   };
-  return recordOfRun(root, at, files.map((file) => ({ test: { file, complete: true, preconditions: [] }, entered: entered[file] ?? {} })));
+  return recordOfRun(root, at, files.map((file) => ({ test: { file, complete: true, startedPrograms: [], preconditions: [] }, entered: entered[file] ?? {} })));
 }
 
 async function publish(main: string, at: string, overlap: boolean) {

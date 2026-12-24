@@ -230,6 +230,97 @@
           "commit"
         ],
         [
+          "edit",
+          "code",
+          "first"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "broken"
+        ],
+        [
+          "run"
+        ],
+        [
+          "commit"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "edit",
+          "code",
+          "first"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "broken"
+        ],
+        [
+          "run"
+        ],
+        [
+          "commit"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "switch"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "broken"
+        ],
+        [
+          "run"
+        ],
+        [
+          "commit"
+        ],
+        [
           "stop"
         ]
       ]
@@ -906,6 +997,36 @@
         ],
         [
           "commit"
+        ],
+        [
+          "edit",
+          "code",
+          "first"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "run"
+        ],
+        [
+          "commit"
         ]
       ]
     },
@@ -1224,6 +1345,176 @@
     },
     "answers": {
       "runs": []
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "commit"
+        ],
+        [
+          "run"
+        ],
+        [
+          "edit",
+          "code",
+          "first"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "commit"
+        ],
+        [
+          "run"
+        ],
+        [
+          "switch"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "commit"
+        ],
+        [
+          "run"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": []
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "commit"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "edit",
+          "code",
+          "first"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "commit"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "switch"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "coder",
+        "feeder",
+        "both"
+      ]
+    }
+  },
+  {
+    "question": {
+      "after": [
+        [
+          "edit",
+          "code",
+          "second"
+        ],
+        [
+          "stop"
+        ],
+        [
+          "commit"
+        ],
+        [
+          "stop"
+        ]
+      ]
+    },
+    "answers": {
+      "runs": [
+        "both"
+      ]
     }
   },
   {

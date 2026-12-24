@@ -30,7 +30,7 @@ import { digestString } from '../digest.js';
 import { LOCKFILES } from '../lock/read.js';
 import type { CommitRuns } from './commit-runs.js';
 import { keepText, type KeptTexts, type LandedTree } from './kept-texts.js';
-import { agreed, whatLanded } from './landings.js';
+import { agreed, whatLanded, type Landing } from './landings.js';
 
 /**
  * Each install file that differed from the run's commit when it ran, named from
@@ -95,41 +95,35 @@ export interface ShardRuns {
  * reader compares from the commit.
  */
 export function shardsInstall(shards: readonly ShardRuns[]): KeptInstall | undefined {
-  return shardsKept(shards, (runs) => whatLanded(runs.landings).installed);
+  return agreed(spokenFor(shards) ?? [], (landing) => landing.installed);
 }
 
 /**
  * The texts a fold of `shards` ran over where the shards' commit does not hold
- * them, read as {@link shardsInstall} reads the install: the shards' own
- * records, when every one observed its whole snapshot and its landings name
- * one set (`agreed`), and all name the same.
+ * them. A file every landing of every shard names one text of is named by it.
+ * A file they do not, because one names another text or none, is named `null`,
+ * a text not known: the fold is one record, and which of its tests ran over
+ * which text is not in it. `undefined` when one shard's record does not speak
+ * for its snapshot, as {@link shardsInstall} says, or does not name its texts.
  */
 export function shardsTexts(shards: readonly ShardRuns[]): KeptTexts | undefined {
-  return shardsKept(shards, (runs) => agreed(runs.landings, (landing) => landing.texts));
+  const texts = spokenFor(shards)?.map((landing) => landing.texts);
+  if (texts === undefined || !texts.every((one) => one !== undefined)) return undefined;
+  const files = [...new Set(texts.flatMap((one) => Object.keys(one)))].sort(codeUnitOrder);
+  return Object.fromEntries(files.map((file) => {
+    const named = texts[0]![file];
+    return [file, named !== undefined && texts.every((one) => one[file] === named) ? named : null];
+  }));
 }
 
-function shardsKept<Kept extends KeptInstall>(shards: readonly ShardRuns[], of: (runs: NonNullable<ShardRuns['runs']>) => Kept | undefined): Kept | undefined {
-  let kept: Kept | undefined;
+/** Every landing of `shards`, when each shard's own record observed every test its snapshot holds, at the commit it stands at. */
+function spokenFor(shards: readonly ShardRuns[]): readonly Landing[] | undefined {
   for (const { tests, runs } of shards) {
-    const its = runs === undefined ? undefined : of(runs);
-    if (runs === undefined || its === undefined || runs.runs === 0 || tests.commit === undefined || runs.commit !== tests.commit) return undefined;
+    if (runs === undefined || runs.runs === 0 || tests.commit === undefined || runs.commit !== tests.commit) return undefined;
     const ran = new Set(whatLanded(runs.landings).files);
-    if (!tests.tests.every((test) => ran.has(test.file))) return undefined;
-    if (kept !== undefined && !sameInstall(kept, its)) return undefined;
-    kept = its;
+    if (ran.size === 0 || !tests.tests.every((test) => ran.has(test.file))) return undefined;
   }
-  return kept;
-}
-
-/**
- * `value` as an install, read off a runs record: an object naming each path
- * with a digest or `null`. Anything else is `undefined`, which a reader takes
- * for an install it does not know and compares from the commit.
- */
-export function keptInstallOf(value: unknown): KeptInstall | undefined {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
-  const fine = Object.values(value).every((digest) => digest === null || typeof digest === 'string');
-  return fine ? (value as KeptInstall) : undefined;
+  return shards.flatMap(({ runs }) => runs!.landings);
 }
 
 /**

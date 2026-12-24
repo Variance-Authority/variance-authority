@@ -14,6 +14,20 @@ export function projectRoot(project: JestConfig, root: string): string {
   return resolve(root, (project.rootDir ?? '.').replace(/^<rootDir>\/?/, ''));
 }
 
+/** The object's projects, each `rootDir` absolute as the wrap hands it to Jest. */
+export function inlineProjects(config: JestConfig, rootDir: string): readonly JestConfig[] | undefined {
+  return config.projects?.map((project) => {
+    if (typeof project === 'string') {
+      throw new Error(
+        `the Jest project named by path ${JSON.stringify(project)} cannot be instrumented: ` +
+          'a project\'s `transform` and setup files are its own, and a path is read by Jest after ' +
+          'this returns. Spell the project inline in `projects`, and every one of them is instrumented.',
+      );
+    }
+    return { ...project, rootDir: projectRoot(project, rootDir) };
+  });
+}
+
 /**
  * Whether Jest reads this `rootDir` from the config file, whose directory the
  * wrap is never told. An absolute one is Jest's as written, and with none the

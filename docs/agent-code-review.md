@@ -236,20 +236,14 @@ paired with it through the diff from that commit, not read as if they had not
 moved. So a line says which cases stood on the function before the change,
 which is the right place to start reading, and a function whose lines the
 change rewrote whole shows as *new, not run yet* rather than as uncovered. A
-function the change only took lines out of is not named. One that was deleted,
-renamed, or moved past another can have no place in the file now, since git's
-diff shows it as deleted and written again: the file has a line that says the
-record holds it but it is not found where the record saw it. Where your
-checkout does not say which lines are a function's own now, as in a Java file or
-one that does not parse, and the change wrote where the function stood, the file
-has a line that names it as left out. The function itself may be unedited, when
-another was moved past it. When the edit rewrote a part of a
-function or of the file's top level that no case ran, such as a branch, the
-line says so and the function is not counted as reached. A function a comment leaves out of the recording has
-such a line too once an edit reaches it: what ran there is not known, so it is
-called neither left out nor untested. A record made with the comment in place
-has no name for it, so the code around it is called left out, or, where the
-edit also wrote beside it, the line says so without a name. A file none of whose
+function the change only took lines out of is not named. Where the change
+wrote what may be code of a recorded function, and the record cannot say which
+lines are that function's own now, the file has a line that names it and says
+why. That can happen when a function was renamed or moved past another, in a file
+that does not parse, and in a language whose functions the reader does not cut,
+such as Java. The function itself may be unedited. The line also names a
+function when the edit rewrote a part of it that no case ran, such as a branch,
+and that function is not counted as reached. A file none of whose
 recorded lines can be placed has a line that gives the reason. A summary with
 no function to name counts both: *no changed function named, 1 changed file
 with recorded lines that could not be placed*. A suite you ran on the change

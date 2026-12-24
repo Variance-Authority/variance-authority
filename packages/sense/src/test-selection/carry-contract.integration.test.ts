@@ -19,6 +19,7 @@ import { endpointsThenRunElsewhere, endpointsByCli } from './__fixtures__/carry-
 import { pathsByCli } from './__fixtures__/carry-visits.js';
 import { oneProjectThenRunElsewhere } from './__fixtures__/carry-projects.js';
 import { everyTestSkippedThenRunElsewhere } from './__fixtures__/carry-skipped.js';
+import { ranOverThenCommittedThenRunInPart, ranOverThenCommittedThenTakenBack, treeByCli } from './__fixtures__/carry-stands.js';
 import { partialRunAfterCarry, timesByCli } from './__fixtures__/carry-times.js';
 import { forgetKept } from './__fixtures__/carry-tree.js';
 
@@ -86,6 +87,13 @@ describe('a record carried through a history, asked by the CLI after a restart',
     await ranOverAnUnkeptTextThenAnother(selectedByCli, forgetKept);
   });
 
+  it('compares a test with the text it ran over once that text is committed: nothing for the commit, its run for the edit taken back', async () => {
+    await ranOverThenCommittedThenTakenBack(treeByCli);
+  });
+
+  it('reads a file run in part from the text its whole run ran over, never from the part', async () => {
+    await ranOverThenCommittedThenRunInPart(treeByCli);
+  });
 });
 
 // The contract's seed, the last selection asked of the CLI for the labels the

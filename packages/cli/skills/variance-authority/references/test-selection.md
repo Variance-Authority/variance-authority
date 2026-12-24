@@ -79,7 +79,10 @@ shard that needs it. Each shard prints one stderr line before its first test:
 `shard k/n by file count` with the reason when it has none. `withTestSelection`
 refuses a sharded Playwright run, before any test starts, on Playwright older
 than 1.62, or when `--reporter` leaves out
-`@variance-authority/playwright-test/reporter`. The same three runners, sharded
+`@variance-authority/playwright-test/reporter`. It also refuses a shard, under
+any of the three, that selects through `VARIANCE_AUTHORITY_SINCE` when
+`VARIANCE_AUTHORITY_READING` names no reading: write it once for every shard
+with `variance shards --since <ref> --hand <file>`. The same three runners, sharded
 or not, selecting or not, and `runNodeTest` start files at most one import from the change first, then those
 two imports away, then the rest, longest recorded first in each, unless the project names its own sequencer.
 The distances come from the source index, so run `variance index --fast-index` first, or, for shards that run every file, once before `carry hand`, which hands the distances with the record; without either files start longest first, and the line ends with why.
@@ -202,6 +205,14 @@ variance reach --since origin/main              # files a diff reaches over impo
   no time for; a changed file nothing reaches is
   named, with where to declare it: `/// <depends>` or `before`. It is no
   runner's input.
+- **A test that starts a Node program runs on every change** until a
+  `/// <depends path="…" />` names the program, in the module that starts it or
+  in the test. The note `<test> cannot be ruled out, because <module> starts <program>`
+  prints the line to add. A program selection does not read, such as inline
+  code or an installed runner, [keeps its test on every
+  change](https://variance-authority.dev/docs/selection-safety#a-test-that-starts-a-node-program-runs-until-you-name-it),
+  whatever is declared. A run bounded by hops or time may still leave such a
+  test out, as it may any other.
 - **`reach` needs no recording**, and reads JavaScript, TypeScript, Python,
   Rust, Java, Kotlin and Swift. It does not yet read framework file formats or
   bundler-only aliases: not a Vue or Svelte single-file component, not the files

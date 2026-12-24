@@ -88,7 +88,7 @@ production markup with no runtime, read only inside the photographed roots.
 ## Implementation coordinates
 
 - `packages/sense/src/test-selection/coverage.ts` — the logical model of the record
-- `packages/sense/src/test-selection/journal.ts` — `recordExecution`, the join
+- `packages/sense/src/test-selection/record-execution.ts` — `recordExecution`, the join
   between an inventory and the ordinals a driven realm reported
 - `packages/sense/src/test-selection/visited.ts` — which path each region ran
   on, noted by the page; `packages/playwright-test/src/visited-paths.ts` lays it

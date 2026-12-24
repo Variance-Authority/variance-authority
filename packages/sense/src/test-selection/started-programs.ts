@@ -5,7 +5,8 @@ import { LAYOUT } from './record-layout.js';
 import { stringTable } from './native-modules.js';
 
 /**
- * The Node programs a test file started, as a record holds them.
+ * The Node programs a test file's process started, as a record holds them: for a
+ * process that ran one file, the file's own.
  *
  * What a started process loads is not followed, so a test that starts one may
  * depend on files its record never names. The record says that much: which
@@ -25,9 +26,10 @@ export interface StartedProgram {
 }
 
 /**
- * Every start seen, none for an empty list, or `unwatchable` where the runner's
+ * Every start whose loads the row does not hold, none for an empty list, or `unwatchable` where the runner's
  * process cannot be watched. A test nobody watched carries no such value at all.
  * Of an incomplete test the list is what was seen so far: only a complete one started nothing.
+ * Where one process ran several files, as Playwright's worker does, each has all it started.
  */
 export type StartedPrograms = readonly StartedProgram[] | 'unwatchable';
 

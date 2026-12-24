@@ -9,6 +9,7 @@ import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { main } from '../bin.js';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { recorded } from './ask-symbol-line.fixture.js';
+import { gitStarted } from './mainline-fixture.js';
 
 /**
  * `variance ask symbol --line`, through the command a person types: the
@@ -84,6 +85,14 @@ describe('variance ask symbol --line', () => {
     expect([answered.code, answered.err]).toEqual([EXIT_CLEAN, '']);
     expect(answered.out).toContain('src/session.ts:3  1.00  1 of the 1 test that entered it ran the line');
     expect(answered.out).toContain('Written since the recording ran:\nsrc/late.ts:1');
+  });
+
+  it('asks git once for the edits of the line\'s file and of every file that declares the name', async () => {
+    const root = await recorded();
+
+    const started = await gitStarted(root, () => run(['ask', 'symbol', '--name', 'useSessionId', '--line', 'src/page.ts:3']));
+
+    expect(started.filter((argv) => argv.includes('diff'))).toHaveLength(1);
   });
 
   it('scores nothing when the recording names no commit, and names the declarations as it would without the line', async () => {

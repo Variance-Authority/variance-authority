@@ -65,9 +65,9 @@ const IMPORT_EDGES: readonly EdgeKind[] = ['imports', 'reexports', 'dynamic', 't
  * `Reach` (`@variance-authority/sense/execution`) of a region no case
  * called into.
  */
-export type Reach = 'near' | 'far' | 'unplaced' | 'loaded' | 'overwritten' | 'left-out' | 'hole' | 'unwalked' | 'unknown';
+export type Reach = 'near' | 'far' | 'unplaced' | 'loaded' | 'overwritten' | 'hole' | 'unwalked' | 'unknown';
 
-export const REACHES: readonly Reach[] = ['near', 'far', 'unplaced', 'loaded', 'overwritten', 'left-out', 'hole', 'unwalked', 'unknown'];
+export const REACHES: readonly Reach[] = ['near', 'far', 'unplaced', 'loaded', 'overwritten', 'hole', 'unwalked', 'unknown'];
 
 export interface ReviewRegion {
   readonly kind: string;
@@ -327,7 +327,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   const removed = removedText(forward, based);
   const read = await placedCases(from, now, root);
   const changedCases = read.cases;
-  const { regions: suiteRegions, unplaced: notPlaced } = await recordedRegions(from, read, now, relations, root, removed, based);
+  const { regions: suiteRegions, unplaced: notPlaced } = await recordedRegions(from, read, now, relations, root, removed);
   const covered = request.coverage === true
     ? await everySuiteRegions(root, { ...(recorded.declared === undefined ? {} : { suite: recorded.declared.name }), record: from, index: changedCases }, suiteRegions, now, relations, removed, names)
     : suiteRegions;

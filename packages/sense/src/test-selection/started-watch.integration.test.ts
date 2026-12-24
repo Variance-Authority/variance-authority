@@ -91,6 +91,8 @@ describe('the watch over one test file', () => {
     watchRun(run('joined'));
     node();
     started.handOver(run('joined'), 'b', join(root, 'one.test.js'));
+    watchRun(run('joined'));
+    node();
     started.handOver(run('joined'), 'c', join(root, 'one.test.js'));
     expect(await written('joined')).toEqual({ 'one.test.js': 2 });
     expect(await startedByPath(run('joined'), root, Array.from({ length: 3 }, () => join(root, 'one.test.js')))).toEqual(new Map());

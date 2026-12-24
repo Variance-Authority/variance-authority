@@ -20,6 +20,7 @@ export const coverage: TestCoverage = {
   tests: testFiles.map((file) => ({
     file,
     complete: true,
+    startedPrograms: [],
     preconditions: [
       { name: file, digest: `source:${file}` },
       { name: 'vitest.config.ts', digest: 'source:config' },

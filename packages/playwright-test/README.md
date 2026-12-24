@@ -642,8 +642,9 @@ shards and each shard would record part of the file. Each file goes to one
 shard, by the time it took on the last recorded run. When the record has no
 times, every file is priced the same, so the shards are balanced by file count.
 Every shard computes the same placement from
-the same record, as [sharding](https://variance-authority.dev/docs/sharding) shows for Vitest and Jest,
-and prints one line on stderr before the first test:
+the same record, as [sharding](https://variance-authority.dev/docs/sharding) shows for Vitest and Jest.
+A shard that selects needs [the plan's reading](https://variance-authority.dev/docs/sharding#start-only-what-the-change-needs).
+Each shard prints one line on stderr before the first test:
 
 ```text
 variance-authority: shard 1/2 by file count: 2 of 3 files; no times at …/coverage.bin: nothing is recorded there

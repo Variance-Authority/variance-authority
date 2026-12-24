@@ -88,11 +88,13 @@ function bodyOf(answer: Covering, table: Table): readonly string[] {
     return [`${answer.file} ${answer.held === 'declared' ? 'declared ' : ''}precondition of: ${of}; no recorded line`];
   }
   const notKnown = answer.unknown === undefined ? '' : `; whether a case ran it not known at ${runsText(answer.unknown.lines)}`;
+  const since = `${answer.written === undefined ? '' : `; written since ${runsText(answer.written)}`}${
+    answer.overwritten === undefined ? '' : `; which case ran it not known at ${runsText(answer.overwritten)}`}${notKnown}`;
   if (answer.ranges !== undefined) {
     return [
       `${answer.file} — ${answer.ranges.length} recorded range${answer.ranges.length === 1 ? '' : 's'}${
         answer.frame === 'mapped' ? ', placed in the text as it is now' : ''
-      }${notKnown}`,
+      }${since}`,
       ...answer.ranges.map((range) => rangeLine(range, table)),
     ];
   }
@@ -101,9 +103,7 @@ function bodyOf(answer: Covering, table: Table): readonly string[] {
     answer.state === undefined ? '' : ` ${answer.state}`
   }${answer.moved === true ? ' edited' : ''}: ${witnesses(answer.tests ?? [], answer.stopped, table, answer.overwritten !== undefined)}${
     answer.fileGrain === undefined ? '' : `; file grain at ${runsText(answer.fileGrain)}`
-  }${answer.outside === undefined ? '' : `; outside every region at ${runsText(answer.outside)}`}${
-    answer.written === undefined ? '' : `; written since ${runsText(answer.written)}`
-  }${answer.overwritten === undefined ? '' : `; which case ran it not known at ${runsText(answer.overwritten)}`}${notKnown}${answer.unrun === undefined ? '' : `; no case ran ${answer.unrun.map((part) => `${runsText([part])} ${part.name === undefined ? part.kind : `${part.kind} ${part.name}`}${part.state === undefined ? '' : ` ${part.state}`}${part.moved === true ? ' edited' : ''}`).join(', ')}`}`];
+  }${answer.outside === undefined ? '' : `; outside every region at ${runsText(answer.outside)}`}${since}${answer.unrun === undefined ? '' : `; no case ran ${answer.unrun.map((part) => `${runsText([part])} ${part.name === undefined ? part.kind : `${part.kind} ${part.name}`}${part.state === undefined ? '' : ` ${part.state}`}${part.moved === true ? ' edited' : ''}`).join(', ')}`}`];
 }
 
 function rangeLine(range: CoveringRange, table: Table): string {
@@ -127,7 +127,7 @@ function regionLine(region: StatedRegion, table: Table): string {
     : region.passengers.length === 0 ? '' : `; carried ${table.refs(region.passengers)}`;
   return `${region.startLine}-${region.endLine} ${regionKind(region)}${
     region.state === undefined ? '' : ` ${region.state}`
-  }${region.stood === 'overwritten' ? ' overwritten' : ''}: ${region.leftOut === true && region.tests.length === 0 ? 'left out of the recording' : witnesses(region.tests, region.stopped, table, region.overwritten !== undefined)}${
+  }${region.stood === 'overwritten' ? ' overwritten' : ''}: ${witnesses(region.tests, region.stopped, table, region.overwritten !== undefined)}${
     region.overwritten === undefined ? '' : `; ${unknownCase(region.tests)} not known`
   }${carried}`;
 }

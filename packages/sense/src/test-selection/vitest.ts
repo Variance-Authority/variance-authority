@@ -23,7 +23,7 @@ import { selectionReporter } from './vitest-reporter.js';
 import { repositoryRoot } from './repository-root.js';
 import { changeHops } from './change-hops.js';
 import type { SuiteSelection } from './suite-selection.js';
-import { askedSelection, handedReadingFile, landingTimes, orderingTimes } from './selection-environment.js';
+import { askedSelection, handedReadingFile, landingTimes, orderingTimes, refuseUnhandedShard } from './selection-environment.js';
 import { readCommandLine, seedInBanner, selectingSequencer, type SequencerClass } from './vitest-sequencer.js';
 import { shardArgument } from './shard-placement.js';
 
@@ -308,7 +308,10 @@ function selecting(
   const times = () => landingTimes(coverageFile, { ...asked, ...(run.alone ? { beneath: true } : {}) })();
   const sequencer = selectingSequencer(own, {
     root, configRoot, ...(selection === undefined ? {} : { selection }), times, ordering: orderingTimes(coverageFile, asked), hops: (times) => changeHops(root, times, configRoot, handedReadingFile()), shuffle: sequence?.shuffle,
-    sharded: (asked) => { run.alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile)); },
+    sharded: (asked) => {
+      if (asked) refuseUnhandedShard(options.selection);
+      run.alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile));
+    },
     // A run that records nothing installs no case runner to read a cut, so it writes none.
     ...(options.record === false ? {} : { cut: (cases: CaseCut) => {
       for (const [file, names] of cases) run.cut.set(file, names);

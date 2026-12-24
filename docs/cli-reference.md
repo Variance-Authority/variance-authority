@@ -1189,8 +1189,9 @@ suite; a suite whose record cannot be read is named with the reason, and one
 named with `--suite` fails instead. When a suite ran on the change, the runs
 on the change alone answer for every changed file it read: a record from before the
 change stands at the lines its functions have now, but its cases reached the old code.
-A recorded function whose own lines cannot be told now is left out, and the block
-says which and why. So is every function of a file whose recorded text is gone.
+Where the change wrote what may be code of a recorded function whose own lines
+cannot be told now, the block names the function and says why. No function of a file
+whose recorded text is gone is named, and the block says so.
 Elsewhere a record from before the change answers, and a summary with no gap in it
 counts what only it reached; when the block reads both, a line it answers says *in the
 record*. The block sits between `<!-- variance-authority: handover -->` and
@@ -3094,8 +3095,10 @@ answer counts the whole suite and says so. `--hand <file>` writes the reading
 `--since` made to that file; a runner's seam handed it in
 `VARIANCE_AUTHORITY_READING` cuts every shard's selection and placement from it
 instead of reading the change from git, so the shards of one run place one
-selection, and a file it cannot read stops the shard. When `--hand` is used
-with `--ran-at`, pass full commit IDs to both `--since` and `--ran-at`.
+selection, and a file it cannot read stops the shard. So does a record that is
+not the one the reading names, no record where the reading names one, or a
+record where the plan read none. When `--hand` is used with `--ran-at`, pass
+full commit IDs to both `--since` and `--ran-at`.
 Without `--since`, only the recorded files
 are counted. With nothing recorded the answer is `1 shard` and says so, unless
 `--unrecorded <n>` names the count to start until it is, and starts one when it names none. `--format json` prints the count, a `matrix` of
@@ -3121,12 +3124,19 @@ plan:
         npx --no-install variance carry hand "$RUNNER_TEMP/base"
         npx --no-install variance index --fast-index
         npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
-        shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --collected "$RUNNER_TEMP/collected.txt" --format json | jq -c .matrix)
+        mkdir -p "$RUNNER_TEMP/reading"
+        shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --at-distance 0- --collected "$RUNNER_TEMP/collected.txt" --hand "$RUNNER_TEMP/reading/unit.json" --format json | jq -c .matrix)
         echo "shards=$shards" >> "$GITHUB_OUTPUT"
     - uses: actions/upload-artifact@v7
       with:
         name: variance-base
         path: ${{ runner.temp }}/base
+        retention-days: 30
+        if-no-files-found: error
+    - uses: actions/upload-artifact@v7
+      with:
+        name: variance-reading
+        path: ${{ runner.temp }}/reading
         retention-days: 30
         if-no-files-found: error
 test:
@@ -3141,8 +3151,11 @@ test:
         name: variance-base
         path: ${{ runner.temp }}/base
     - run: npx --no-install variance carry receive "$RUNNER_TEMP/base"
-    - run: npx --no-install variance index --fast-index
-    - run: VARIANCE_AUTHORITY_SINCE= npx vitest run --shard ${{ matrix.shard }}
+    - uses: actions/download-artifact@v8
+      with:
+        name: variance-reading
+        path: ${{ runner.temp }}/reading
+    - run: VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0- VARIANCE_AUTHORITY_READING="$RUNNER_TEMP/reading/unit.json" npx vitest run --shard ${{ matrix.shard }}
 ```
 
 ### `reach`: what a diff reaches, for a pipe

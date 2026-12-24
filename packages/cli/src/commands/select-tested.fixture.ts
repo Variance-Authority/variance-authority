@@ -193,8 +193,8 @@ async function recorded(home: string, ci: string, entered: Readonly<Record<strin
     instrumentation: INSTRUMENTATION_ID,
     commit,
     tests: [
-      { file: 'test/other.test.ts', complete: true, preconditions: [], duration: 60_000 },
-      { file: 'test/total.test.ts', complete: true, preconditions: [], duration: 60_000 },
+      { file: 'test/other.test.ts', complete: true, startedPrograms: [], preconditions: [], duration: 60_000 },
+      { file: 'test/total.test.ts', complete: true, startedPrograms: [], preconditions: [], duration: 60_000 },
     ],
     modules,
   });

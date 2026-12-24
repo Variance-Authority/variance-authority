@@ -145,7 +145,7 @@ describe('a review of a change its record was cut before', () => {
 
     expect(regions(answer)).toEqual([]);
     expect(answer.unplaced?.map(({ file }) => file)).toEqual(['src/total.ts']);
-    const said = '`src/total.ts`: an edit reached the lines where the record saw `round`, and which lines are its own now is not known';
+    const said = '`src/total.ts`: the change wrote what may be code of `round`, and the record does not say which code of src/total.ts as it is now is the recorded one';
     for (const text of [formatReview(answer, 'text'), formatReview(answer, 'markdown'), formatHandover([{ review: answer }])]) {
       expect(text).toContain(said);
       expect(text).not.toContain('`applyDiscount`');
@@ -157,18 +157,17 @@ describe('a review of a change its record was cut before', () => {
     const { answer } = await editedSince(`${AFTER.slice(0, AFTER.indexOf('export function round')).replace('0.8', '0.7')}${twice}`);
 
     expect(regions(answer)).toEqual([['applyDiscount', 1, 3, 'modified', 1]]);
-    expect(formatReview(answer, 'text')).toContain('an edit reached the lines where the record saw `round`');
-    expect(formatHandover([{ review: answer }])).toContain('an edit reached the lines where the record saw `round`');
+    expect(formatReview(answer, 'text')).toContain('the change wrote what may be code of `round`');
+    expect(formatHandover([{ review: answer }])).toContain('the change wrote what may be code of `round`');
   });
 
-  it('says, in every format, which recorded functions are no longer found, and claims no edit of them', async () => {
+  it('says, in every format, which recorded functions are no longer where it saw them, when the change wrote code outside every function that is', async () => {
     const at = AFTER.indexOf('export function round');
     const [discount, round] = [AFTER.slice(0, at).trimEnd(), AFTER.slice(at).trimEnd()];
     const trees = {
       renamedAndEdited: AFTER.replace('function round(', 'function roundUp(').replace('Math.round', 'Math.floor'),
       movedAndEdited: `${round}\n\n${discount.replace('0.8', '0.7')}\n`,
       replaced: `${discount}\n\nexport const CAP = 3;\n`,
-      deleted: `${discount}\n`,
       movedAlone: `${round}\n\n${discount}\n`,
     };
     for (const [change, tree] of Object.entries(trees)) {
@@ -176,20 +175,19 @@ describe('a review of a change its record was cut before', () => {
       const name = change.startsWith('moved') ? 'applyDiscount' : 'round';
       expect({ change, regions: regions(answer) }).toEqual({ change, regions: [] });
       for (const text of [formatReview(answer, 'text'), formatReview(answer, 'markdown'), formatHandover([{ review: answer }])]) {
-        expect(text, change).toContain(`\`src/total.ts\`: the record holds \`${name}\`, which can no longer be found where it saw it`);
-        expect(text, change).not.toContain('an edit');
+        expect(text, change).toContain(`\`src/total.ts\`: the change wrote what may be code of \`${name}\``);
       }
       expect(formatHandover([{ review: answer }]), change).not.toMatch(/: no changed function</);
     }
+    expect((await editedSince(`${discount}\n`)).answer.unplaced, 'a deletion wrote no code').toBeUndefined();
   });
 
-  it('claims no edit of an untouched function another was moved above, in a file that does not parse', async () => {
+  it('says an untouched function another was moved above may be what the change wrote, in a file that does not parse', async () => {
     const at = AFTER.indexOf('export function round');
     const { answer } = await editedSince(`${AFTER.slice(at).trimEnd().replace('Math.round(', 'Math.round((')}\n\n${AFTER.slice(0, at).trimEnd()}\n`);
 
     for (const text of [formatReview(answer, 'text'), formatReview(answer, 'markdown'), formatHandover([{ review: answer }])]) {
-      expect(text).toMatch(/an edit reached the lines where the record saw .*`applyDiscount`/);
-      expect(text).not.toContain('an edit touched');
+      expect(text).toMatch(/the change wrote what may be code of .*`applyDiscount`/);
     }
   });
 
@@ -202,10 +200,10 @@ describe('a review of a change its record was cut before', () => {
     });
     const [unit, web] = [await of('unit'), await of('web')];
 
-    expect(formatHandover([unit])).toContain('an edit reached the lines where the record saw `round`');
+    expect(formatHandover([unit])).toContain('the change wrote what may be code of `round`');
     const both = formatHandover([unit, web]);
     expect(both).toContain('1 changed function');
-    expect(both).not.toContain('an edit reached the lines where the record saw `round`');
+    expect(both).not.toContain('the change wrote what may be code of `round`');
   });
 
   it('sums up a function one older record cannot place, though another older record holds the file and names none', async () => {
@@ -217,7 +215,7 @@ describe('a review of a change its record was cut before', () => {
     for (const sections of [[lost, silent], [silent, lost]]) {
       const handed = formatHandover(sections);
       expect(handed).toContain('<summary>🧭 Coverage of the changed area: no changed function named, 1 changed file with recorded lines that could not be placed</summary>');
-      expect(handed).toContain('`unit`: `src/total.ts`: an edit reached the lines where the record saw `round`');
+      expect(handed).toContain('`unit`: `src/total.ts`: the change wrote what may be code of `round`');
     }
   });
 
@@ -241,7 +239,7 @@ describe('a review of a change its record was cut before', () => {
     const base = AFTER.replace('Math.round', 'Math.floor');
     const { answer } = await editedSince(base.replace('price * 0.8', 'price * (0.8'), AFTER, AFTER_LINES, undefined, base);
 
-    expect(formatReview(answer, 'text')).toContain('an edit reached the lines where the record saw `applyDiscount`,');
+    expect(formatReview(answer, 'text')).toContain('the change wrote what may be code of `applyDiscount`,');
     expect(formatReview(answer, 'text')).not.toContain('`round`');
   });
 
@@ -262,7 +260,7 @@ describe('a review of a change its record was cut before', () => {
       { blocks: [block('round', 1, 1, [0]), block('cap', 2, 4, [0]), block('round', 5, 5, [1])], kept: true });
 
     expect(regions(answer)).toEqual([['cap', 1, 3, 'modified', 1]]);
-    expect(formatReview(answer, 'text')).not.toContain('can no longer be found');
+    expect(formatReview(answer, 'text')).not.toContain('what may be code of');
   });
 
   it('names no function between two edits when git joins their hunks', async () => {
@@ -278,7 +276,7 @@ describe('a review of a change its record was cut before', () => {
     const { answer } = await editedSince(AFTER.replace('0.8', '0.7'));
 
     expect(answer.unplaced).toBeUndefined();
-    expect(formatReview(answer, 'text')).not.toContain('an edit');
+    expect(formatReview(answer, 'text')).not.toContain('what may be code of');
   });
 
   it('says nothing of a record it cannot place where another suite ran the change and names its regions', async () => {
@@ -296,7 +294,7 @@ describe('a review of a change its record was cut before', () => {
 
     const { answer } = await over(text.replace(`${guard}  return Math.round(price);`, '  return price < 0 ? 0 : Math.round(price);'));
     expect(regions(answer)).toEqual([['round', 5, 7, 'modified', 1]]);
-    expect(formatReview(answer, 'text')).toContain('an edit reached a part of `round` no case in the record is known to have run');
+    expect(formatReview(answer, 'text')).toContain('the change wrote what may be code of `round`');
     const handed = formatHandover([{ review: answer }]);
     expect(handed).toContain('1 with code no case in the record is known to have run');
     expect(handed).toContain('`round` in `src/total.ts` — a part no case in the record is known to have run; the rest 1 case, near');
@@ -342,14 +340,14 @@ describe('a review of a change its record was cut before', () => {
     const blocks = [{ ...block('', 1, at + 2, []), kind: 'module' as const, path: 'module', loaded: true as const }, ...BLOCKS, { ...block('', at, at + 2, []), kind: 'branch' as const, path: 'if#0/then' }];
     const { answer } = await editedSince(text.replace(branch, "mode = limit > 20 ? 'b' : mode;\n"), text, AFTER_LINES, undefined, text, { blocks, kept: true });
 
-    expect(formatReview(answer, 'text')).toContain('an edit reached a part of the top level no case in the record is known to have run');
+    expect(formatReview(answer, 'text')).toContain('the change wrote what may be code of the top level');
     expect(formatHandover([{ review: answer }])).toContain('❔ the top level in `src/total.ts` — a part no case in the record is known to have run');
 
     const ranWith = async (how: Partial<ExecutionBlock>) => (await editedSince(text.replace(branch, "mode = limit > 20 ? 'b' : mode;\n"), text, AFTER_LINES, undefined, text, {
       blocks: blocks.map((one) => (one.kind === 'branch' ? { ...one, ...how } : one)), kept: true,
     })).answer;
     // A part that ran while the module loaded holds no crossing.
-    expect(formatReview(await ranWith({ loaded: true }), 'text')).not.toContain('an edit reached a part of');
+    expect(formatReview(await ranWith({ loaded: true }), 'text')).not.toContain('what may be code of');
     const ran = await ranWith({ crossings: [{ test: 0, distance: 0 }] });
     const [missed, walked] = [{ suite: 'unit', review: answer }, { suite: 'web', review: ran }];
     for (const sections of [[missed, walked], [walked, missed]]) expect(formatHandover(sections)).not.toContain('❔');

@@ -13,7 +13,7 @@ import type { DeclaredSuite } from '@variance-authority/sense/suites';
 import type { RecordOrigin } from '@variance-authority/sense/mainline';
 import type { RootConfig } from '@variance-authority/sense/record-location';
 import { parseShare } from '../config-share.js';
-import { ConfigError } from '../config-values.js';
+import { ConfigError } from '../config-error.js';
 import { OperatorError } from '../exit.js';
 import { mainlineRef, readerMainline, shareRemote, type Env, type ReaderMainline } from '../share-lines.js';
 

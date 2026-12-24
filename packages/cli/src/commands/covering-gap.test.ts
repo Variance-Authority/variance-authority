@@ -10,6 +10,7 @@ import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
+import { editedTo } from './placement.fixture.js';
 
 /** The frame the next question is read in; none, as for an index no snapshot sits beside, unless a case sets one. */
 let framed: Placement | undefined;
@@ -63,13 +64,17 @@ async function ask(...argv: string[]) {
   )));
 }
 
-/** A frame in which the held text differs from the recorded one: `written` lines were written since, and `moved` regions were edited. */
-function mapped(written: readonly number[], moved: readonly string[] = []): Placement {
-  return {
-    frame: 'mapped',
-    place: (range) => ({ lines: range, moved: moved.includes(`${range.startLine}-${range.endLine}`) }),
-    recordedLine: (line) => (written.includes(line) ? undefined : line),
-  };
+/** `src/ledger.ts` as `INDEX` records it: a line this does not spell out is a constant of the module's own. */
+const LEDGER = Array.from({ length: 40 }, (_, at) => ({
+  4: 'export class Ledger {',
+  5: '  record(entry) {', 6: '    this.last = entry;', 7: '    this.count += 1;', 8: '    this.open = true;', 9: '  }', 10: '',
+  11: '  first(name) {', 12: '    const found = this.entries', 13: '      .filter(Boolean)', 14: '      .map(String)', 15: '      .sort();', 16: '    return found[0] ?? name;', 17: '  }', 18: '}',
+  30: 'export function LedgerBook() {', 31: '  const pages = 1;', 32: '  const cover = 2;', 33: '  return pages + cover;', 34: '}',
+} as Readonly<Record<number, string>>)[at + 1] ?? `export const line${at + 1} = ${at + 1};`).join('\n');
+
+/** The frame of a held text in which line `line` alone was rewritten. */
+function rewritten(line: number): Placement {
+  return editedTo(LEDGER.split('\n').map((text, at) => (at + 1 === line ? '    globalThis.rewritten = 1;' : text)).join('\n'), LEDGER);
 }
 
 describe('a line the record holds at file grain', () => {
@@ -148,7 +153,7 @@ describe('an answer that leaves nothing open', () => {
 
 describe('a line written since the recording', () => {
   it('ends with a Record gap over the test files selection runs for the file, before any Deep one', async () => {
-    framed = mapped([20]);
+    framed = rewritten(20);
     const answer = await ask('--line', '19-20');
 
     // A record that names no commit says nothing of which text its cases ran over.
@@ -169,7 +174,7 @@ describe('a line written since the recording', () => {
 
 describe('a file whose recorded ranges were edited since', () => {
   it('ends with a Record gap over the test files selection runs for the file, every one that loaded it', async () => {
-    framed = mapped([], ['6-8']);
+    framed = rewritten(7);
     const answer = await ask();
 
     expect(answer.ranges?.some((range) => range.moved === true)).toBe(true);
@@ -185,7 +190,7 @@ describe('a file whose recorded ranges were edited since', () => {
   });
 
   it('prints no gap when no range was edited', async () => {
-    framed = mapped([]);
+    framed = editedTo(LEDGER, LEDGER);
 
     expect((await ask()).gap).toBeUndefined();
   });

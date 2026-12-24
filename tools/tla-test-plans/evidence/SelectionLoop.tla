@@ -1,9 +1,27 @@
 ------------------------- MODULE SelectionLoop -------------------------
-\* What a developer's next run selects, after any order of edits, undos, commits, runs, stopped
-\* runs, branch switches and pulls. A run leaves evidence that the next one skips tests on, and this
-\* follows how that evidence moves. Which source answers for one change is `SelectionHandover`'s.
+\* Part: the local loop, `variance select` run after run, while a developer edits, undoes,
+\*   commits, stops a run, switches branch and pulls. A run leaves evidence that the next one
+\*   skips tests on, and this follows how that evidence moves.
+\* Question: does each test's last run still speak for the text that is in the tree now?
+\* If wrong: a broken test is skipped and the loop says green, or finished work runs again.
+\* Leaves out: which source answers for one change (SelectionHandover), and moves of the record
+\*   onto a newer mainline (RecordMove).
+\* Held by: `selectSuite` in `packages/cli/src/commands/select-command.ts`, through
+\*   `select-loop.tla.integration.test.ts` beside it, in a real checkout. Histories of up to two
+\*   steps of the developer are replayed, and some of three. Those that issue 769 answers wrongly
+\*   are left out.
 EXTENDS Naturals, Sequences, TLC, Json
 
+\* `each-over-its-texts` is the right one. The wrong ones, but for those explained where they act:
+\*   `forgets-red`: a test that failed is taken as passed once it has run.
+\*   `credits-unfinished`: a test that a stopped run did not finish is taken as passed.
+\*   `commit-is-a-run`, `switch-is-a-run`, `pull-is-a-run`: that step alone clears the tests.
+\*   `compares-to-head`: the tree is compared with its commit, not with what a test ran over.
+\*   `keeps-no-text`: the record keeps no uncommitted text at all, not even of code.
+\*   `unknown-runs-all`: one text that is not known runs every test.
+\*   `charges-the-file`: an edit runs every test of the file, not of the function edited.
+\*   `dated-by-commit`: a test that a later run left out is taken to have run over its old
+\*     commit, and the uncommitted text it really ran over is lost.
 CONSTANTS Policy, Depth
 VARIABLES tree, mine, on, pulled, last, held, landed, phase, spoiled, history
 vars == <<tree, mine, on, pulled, last, held, landed, phase, spoiled, history>>
@@ -46,11 +64,13 @@ Selected(test) ==
        [] OTHER -> ~one.passed \/ \E piece \in rests : Unknown(piece) \/ one.over[piece] # tree[piece]
 Runs == {test \in Tests : Selected(test)}
 
+\* `landed` is what the last run's commit held. The right policy never asks it: it is here so that the
+\* histories which differ in it are all replayed, since the code reads its record at that commit.
 \* `last` is what truly ran. `held` is what the policy remembers of it, and the right one forgets nothing.
 Begun == [test \in Tests |-> [passed |-> TRUE, over |-> First, base |-> First]]
 Init ==
   /\ tree = First /\ mine = First /\ on = "mine" /\ pulled = FALSE
-  /\ last = Begun /\ held = Begun /\ landed = [commit |-> First, code |-> First.code]
+  /\ last = Begun /\ held = Begun /\ landed = First
   /\ phase = "start" /\ spoiled = FALSE /\ history = <<>>
 \* The first run of all four tests is over, and it passed.
 Begin ==
@@ -109,16 +129,6 @@ Missed == \E test \in Tests :
      /\ one.over.data # one.base.data /\ tree.data = one.base.data
      /\ "code" \in Rests[test] => one.over.code = tree.code
 
-\* Issue 3059: the code dates a test that the last run left out by the commit it last ran at. An edit
-\* that was committed since then is charged to it, although it ran over that same text before the commit.
-\* Where the record's own text of the code is not the commit's, "spare" is charged with the whole file.
-\* The same issue skips a test when the edit is taken back. That takes a third developer step, which
-\* TLC judges here and no saved case holds.
-\* `landed` is what the last run's commit held, and the text of the code that the record now holds.
-Recharged == \E test \in Tests \ (Runs \cup {"feeder"}) :
-  /\ last[test].base.code \notin {landed.commit.code, tree.code}
-  /\ test = "spare" => landed.code # landed.commit.code
-
 Run(kind) ==
   /\ phase = "selected"
   /\ kind = "stop" => Runs \cap (Early \cup Cut) # {}
@@ -131,11 +141,12 @@ Run(kind) ==
              CASE test \in done -> [Evidence(test) EXCEPT !.passed = @ \/ Policy = "forgets-red"]
                [] test \in Runs /\ Policy = "credits-unfinished" -> [Evidence(test) EXCEPT !.passed = TRUE]
                [] test \in cut -> Unfinished(test)
+               [] Policy = "dated-by-commit" /\ held[test].base # Committed -> [held[test] EXCEPT !.over = held[test].base]
                [] OTHER -> held[test]]
   /\ Runs # {}
   /\ phase' = "working"
-  /\ landed' = [commit |-> Committed, code |-> IF Runs \cap {"coder", "both"} = {} THEN landed.code ELSE tree.code]
-  /\ spoiled' = (spoiled \/ Missed \/ Recharged)
+  /\ landed' = Committed
+  /\ spoiled' = (spoiled \/ Missed)
   /\ Did(<<kind>>)
   /\ UNCHANGED <<tree, mine, on, pulled>>
 
@@ -178,11 +189,15 @@ AgainByName == published => \A test \in Runs :
   \/ \E piece \in Rests[test] : last[test].over[piece] # tree[piece]
   \/ "data" \in Rests[test] /\ last[test].over.data # last[test].base.data
 
-\* What is replayed: two steps of the developer at most, with every run that lands between and after them.
-\* TLC checks the longer histories.
+\* What is replayed: two steps of the developer at most, with every run that lands between and after them,
+\* and a third where it takes back an edit that a test ran over before its commit, and another test has
+\* run since. TLC checks the longer histories.
+TakenBack == \E test \in Tests :
+  /\ "code" \in Rests[test] /\ last[test].over.code # tree.code
+  /\ last[test].base.code = tree.code /\ landed.code # tree.code
 Landed(step) == step[1] \in {"run", "stop"}
-Short == Len(history) <= 2 + Len(SelectSeq(history, Landed))
+Short == Len(history) <= (IF TakenBack THEN 3 ELSE 2) + Len(SelectSeq(history, Landed))
 Export ==
-  IF ~published \/ spoiled \/ Missed \/ Recharged \/ ~Short THEN TRUE
+  IF ~published \/ spoiled \/ Missed \/ ~Short THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([question |-> [after |-> history], answers |-> [runs |-> Runs]]))
 ================================================================

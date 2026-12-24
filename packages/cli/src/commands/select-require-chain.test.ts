@@ -104,9 +104,9 @@ function snapshot(commit: string, index: string, indexText: string): TestCoverag
     instrumentation: 'fixture',
     commit,
     tests: [
-      { file: 'test/beta.test.ts', complete: true, preconditions: [] },
-      { file: 'test/load.test.ts', complete: true, preconditions: [] },
-      { file: 'test/sum.test.ts', complete: true, preconditions: [] },
+      { file: 'test/beta.test.ts', complete: true, startedPrograms: [], preconditions: [] },
+      { file: 'test/load.test.ts', complete: true, startedPrograms: [], preconditions: [] },
+      { file: 'test/sum.test.ts', complete: true, startedPrograms: [], preconditions: [] },
     ],
     modules: [
       {

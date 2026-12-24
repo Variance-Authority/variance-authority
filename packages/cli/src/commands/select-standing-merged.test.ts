@@ -134,7 +134,7 @@ function twoFunctionsRun(root: string, commit: string): TestCoverage {
   const near = run(root, commit, ['near']);
   return {
     ...near,
-    tests: [...near.tests, ...['alpha', 'beta'].map((name) => ({ file: `test/${name}.test.ts`, complete: true, preconditions: [] }))],
+    tests: [...near.tests, ...['alpha', 'beta'].map((name) => ({ file: `test/${name}.test.ts`, complete: true, startedPrograms: [], preconditions: [] }))],
     modules: [
       ...near.modules,
       {

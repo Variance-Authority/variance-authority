@@ -10,7 +10,7 @@ import { landedChecks, type ChecksSection } from './checks-record.js';
 import { commitOf } from './commit.js';
 import { landChecks } from './commit-runs.js';
 import { withIndexLock } from './index-lock.js';
-import type { RecordExecutionOptions } from './journal.js';
+import type { RecordExecutionOptions } from './record-execution.js';
 import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
 

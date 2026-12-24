@@ -1,0 +1,363 @@
+[
+  {
+    "question": {
+      "change": "cli",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watch": "not watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "a recording nobody watched",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unwatched",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "cli",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watch": "watched",
+          "whole": true
+        },
+        {
+          "started": [],
+          "watch": "watched",
+          "whole": false
+        }
+      ],
+      "now": [],
+      "scenario": "a run in part that started nothing",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfinished",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "cli",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a declared program changed",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "reached",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "cli",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "a declaration removed after the recording",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "cli"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "cli",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "an undeclared program changed",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "cli"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "cli",
+            "inline"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a program with no file, and a declaration of another",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "inline"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a declared program, and a change elsewhere",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": false,
+      "decision": "not reached",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "an undeclared program, and a change elsewhere",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "cli"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "inline"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a program with no file, and a declaration for it",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "inline"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "tool"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a program nothing parses, and a declaration for it",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "tool"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
+            "tool"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "a program nothing parses, and no declaration",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "tool"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "no Node program, and a change elsewhere",
+      "then": []
+    },
+    "answers": {
+      "admits": false,
+      "decision": "not reached",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "tool",
+      "history": [
+        {
+          "started": [
+            "tool"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a program nothing parses changed",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "tool"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "worker",
+      "history": [
+        {
+          "started": [
+            "cli",
+            "worker"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "one program of two declared, and the other changed",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "unfollowed",
+      "named": [
+        "worker"
+      ]
+    }
+  }
+]

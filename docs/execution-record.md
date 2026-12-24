@@ -563,7 +563,7 @@ in the record, so a test that starts one may depend on files its rows never
 name. `tests.watch` says what is known of those programs, and `tests.started`
 lists them.
 
-In Vitest, Rstest, Jest and `node:test`, the recorder watches the
+In Vitest, Rstest, Jest, `node:test` and Playwright, the recorder watches the
 `child_process` functions of the process a file's tests run in. It keeps each
 start whose command runs Node: the program, and the nearest repository module on
 the stack that asked for it, or the test file where the stack holds none. A
@@ -593,16 +593,35 @@ A file watched and seen to start nothing is not a file nobody watched, and
 `tests.watch` keeps them apart. Starting nothing is an answer only for a
 complete file: in an incomplete one, a case that did not run may have started a
 program. A case the file itself skips, as `test.skip` does, leaves it complete.
-A pytest or Cargo test runs in no Node process, so what it starts cannot be
-seen, and its file says so. Every other file reads as unwatched: a Playwright
-spec, a file whose tests run in a page, since its runner's server may start a
-program for it, a file that one of its projects ran without the recorder, a
-[JVM](jvm.md) test, and every file of a record written before `tests.watch`.
+A pytest, Cargo or [JVM](jvm.md) test runs in no Node process, so what it starts
+cannot be seen, and its file says so. So does a Vitest or Rstest file whose tests run in a
+page, and a story, since the server behind the page may start a program for it;
+a file that also ran in a worker keeps what it started there. Every other file
+reads as unwatched: a file that one of its projects ran without the recorder, and every file of a
+JavaScript record written before `tests.watch`.
+[Selection](selection-safety.md#a-test-that-starts-a-node-program-runs-until-you-name-it)
+runs an unwatched file, and answers for one that cannot be watched by its other
+evidence.
+
+A Playwright spec runs in Node and drives its page from there. The watch is set
+up where the configuration is wrapped in `withTestSelection`, and each attempt of
+a test answers for itself. One worker process runs many specs, and a worker
+fixture or a shared module may start a program once for all of them, so every spec
+a worker ran is given all the worker started. A spec's list therefore depends on
+which specs shared its worker, and may name a program only another one used. The
+spec reads as unwatched when the configuration is not wrapped, or when any attempt
+gave no answer:
+
+- its worker died
+- its test does not take the recording fixture
+- its test skipped itself before its fixtures were set up, from a `beforeAll` or a
+  condition such as `test.skip(({ browserName }) => browserName === 'webkit')`
 
 The watch runs from when the recorder's setup loads in the process to the end of
 the file, its last hook included. It does not see a program started:
 
-- by a global setup, a configuration file or a custom test environment
+- by a global setup, a configuration file or a custom test environment, or by
+  Playwright's `webServer` or a setup project
 - from a worker thread, or by a native addon such as `node-pty`
 - by a module that took `spawnSync`, `execSync` or `execFileSync` out of
   `child_process` before the recorder loaded
@@ -1391,7 +1410,9 @@ of the coverage sections and not the others is refused as broken.
 
 One older layout is read rather than refused: the one written before
 `tests.duration` existed, which the JVM agent still writes. It opens with every
-duration absent, and a merge over it writes the current layout. A duration
+duration absent, and a merge over it writes the current layout. The agent
+writes `tests.watch` in it, with every test marked as one that cannot be watched;
+without that column every test reads as unwatched. A duration
 column that is missing from a current file, or that does not have one row per
 test, is refused at open.
 

@@ -1,3 +1,4 @@
+/// <depends path="../../../help/src/bin.ts" />
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync } from 'node:fs';
 import { rm } from 'node:fs/promises';

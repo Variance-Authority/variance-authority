@@ -154,7 +154,7 @@ const BEFORE = 'in the record before the change';
 
 /**
  * What a part no case reached lacks, in the words of the record it was read
- * from, as the review comment words it. An `overwritten` or `left-out` part is
+ * from, as the review comment words it. An `overwritten` part is
  * not said to be one no case ran: which case ran it is not known.
  */
 function gapOf(part: Part): string {
