@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -254,16 +254,14 @@ describe('what a diff touched, named the way the run names files', () => {
     expect(diff).toContain('--- a/src/a.ts\n+++ b/src/a.ts\n');
   });
 
-  it('gives no diff, rather than one without the file, when git cannot open an untracked file', async () => {
+  it('names an untracked entry git shows no diff of, rather than leaving it out', async () => {
     const root = mkdtempSync(join(tmpdir(), 'va-since-'));
     repo(root);
     commit(root, { 'src/a.ts': 'export const a = 1;\n' }, 'first');
-    writeFileSync(join(root, 'src/a.ts'), 'export const a = 2;\n');
-    writeFileSync(join(root, 'src/new.ts'), 'export const fresh = 1;\n');
-    chmodSync(join(root, 'src/new.ts'), 0);
+    symlinkSync('.', join(root, 'src/linked'));
     process.chdir(root);
 
-    expect(await diffSince('main', ['src'])).toBeUndefined();
+    expect(await diffSince('main', ['src'])).toBe('\ndiff --git a/src/linked b/src/linked\n');
   });
 
   it('refuses rather than answering a broken git with an empty diff', async () => {

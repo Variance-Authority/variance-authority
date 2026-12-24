@@ -23,9 +23,7 @@ import {
   changedFiles,
   diffLines,
   GIT_PLAIN,
-  newFileDiff,
-  newFileShown,
-  unconfigured,
+  newFileDiffs,
   untrackedFiles,
 } from '@variance-authority/sense/checkout';
 import { OperatorError } from '../exit.js';
@@ -153,16 +151,10 @@ export async function diffSince(
       })).stdout)();
     // An untracked file has no diff of its own: it is shown as the addition it
     // is, so its every line is charged and the graph is asked who imports it.
-    // Each is a process of its own, so a few run at once, in the order listed.
     const untracked = options.to === undefined ? untrackedFiles(repository) : Promise.resolve<readonly string[]>([]);
     // Both are awaited before either is read, so a failed diff does not leave the listing unawaited.
     const [stdout, files] = await Promise.all([diffed, untracked]);
-    const added = Array.from<string>({ length: files.length });
-    let next = 0;
-    const diffing = async (): Promise<void> => {
-      for (let at = next++; at < files.length; at = next++) added[at] = await diffOfNew(run, repository, files[at]!);
-    };
-    await Promise.all(Array.from({ length: Math.min(NEW_AT_ONCE, files.length) }, diffing));
+    const added = newFileDiffs(repository, files);
 
     return inCoordinates([stdout, ...added].join('\n'), here, repository);
   } catch {
@@ -182,30 +174,12 @@ export async function diffToTree(from: string, tree: string, options: Reading = 
 
 type Run = (file: string, args: readonly string[], options: object) => Promise<{ stdout: string }>;
 
-/** How many untracked files are diffed at once, each by a process of its own. */
-const NEW_AT_ONCE = 8;
-
 /**
  * Each directory's top level, asked once per process: a selection asks it for
  * the diff and again for every commit it reads at, and where a checkout's top
  * is does not move while it runs.
  */
 const tops = new Map<string, Promise<string | undefined>>();
-
-/**
- * The whole of a new file as one hunk of additions. `--no-index` exits 1 when
- * the sides differ, which they always do, so the diff is read off the failure.
- */
-async function diffOfNew(run: Run, repository: string, file: string): Promise<string> {
-  const ended: unknown = await run('git', [...GIT_PLAIN, ...newFileDiff(file)], {
-    cwd: repository,
-    env: unconfigured(),
-    maxBuffer: 64 * 1024 * 1024,
-  }).catch((error: unknown) => error);
-  const shown = newFileShown(ended);
-  if (shown === undefined) throw ended;
-  return shown;
-}
 
 /**
  * Where `ref` and `HEAD` part: the commit a two-dot diff from it measures the

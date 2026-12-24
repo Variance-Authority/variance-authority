@@ -349,8 +349,11 @@ pub(crate) const NAMED_BYTES: usize = 16_000;
 /// Configuration a path is read under, whatever the operator's own says: `GIT_PLAIN` in `git-plain.ts`, and no optional lock.
 pub(crate) const PLAIN: [&str; 3] = ["--no-optional-locks", "-c", "core.quotePath=false"];
 
-/// A plain patch of changed lines alone: `DIFF_LINES` in `git-plain.ts`, and
-/// like it for `diff-index` and `diff-tree`, which then place every hunk alike whatever `diff.*` says.
+/// Git's options for a plain patch of changed lines alone, renames read as a
+/// removal and an addition; the package asks for them through `patch_options`.
+/// The algorithm and the indent heuristic, which say where a hunk starts, are
+/// stated because `diff-index` and `diff-tree` follow a file's diff driver for
+/// the one and `diff.indentHeuristic` for the other.
 pub(crate) const DIFF_LINES: [&str; 7] = ["-p", "--no-color", "--no-ext-diff", "--diff-algorithm=default", "--indent-heuristic", "--no-renames", "-U0"];
 
 /// [`answer`] under [`PLAIN`]: `gitRead` in `git-plain.ts`.
@@ -415,19 +418,20 @@ enum Refused {
     Ended(std::process::ExitStatus),
 }
 
-/// What `git diff -U0` prints for the directories `before` and `after` of
-/// `directory`, which no repository need hold; or why git could not say. Such a
-/// diff ends with 1 where the two differ, whatever it warned of. No plumbing
-/// compares two directories, so this is `git diff`, run [`unconfigured`].
+/// What `git diff -U0` prints for `before` and `after`, two files or two
+/// directories named from `directory`, which no repository need hold; or why git
+/// could not say. Such a diff ends with 1 where the two differ, whatever it
+/// warned of. No plumbing compares paths outside a tree, so this is `git diff`,
+/// run [`unconfigured`].
 pub(crate) fn unindexed_diff(directory: &str, before: &str, after: &str) -> Result<Vec<u8>, String> {
-    let args: Vec<&str> = ["diff", "--no-index"].into_iter().chain(DIFF_LINES).chain([before, after]).collect();
+    let args: Vec<&str> = PLAIN.into_iter().chain(["diff", "--no-index"]).chain(DIFF_LINES).chain(["--", before, after]).collect();
     let ended = finished(unconfigured(Command::new("git").args(&args).current_dir(directory)), None).and_then(|output| if output.status.code() == Some(1) { Ok(output.stdout) } else { printed(output) });
     ended.map_err(|refused| reason(&args, refused))
 }
 
 /// `command` with no git config to read: not the operator's, the machine's, a
 /// repository's or the one a parent git passed down, so no `diff.*` setting
-/// rewords what it prints. `unconfigured` in `new-file-diff.ts` is the package's.
+/// rewords what it prints.
 fn unconfigured(command: &mut Command) -> &mut Command {
     command
         .env("GIT_CONFIG_GLOBAL", "/dev/null")

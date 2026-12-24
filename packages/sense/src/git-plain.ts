@@ -1,6 +1,7 @@
 // compass: variance-authority.reach
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
+import { native, nativeRefusal } from './addon.js';
 
 /**
  * Git's option, before the command, that prints a path as it is: `core.quotePath`
@@ -10,15 +11,19 @@ import { promisify } from 'node:util';
 export const GIT_PLAIN: readonly string[] = ['-c', 'core.quotePath=false'];
 
 /**
- * A plain patch of changed lines alone, renames read as a removal and an
- * addition: the hunks `changeReadOf` and `changeInRecord` read. The algorithm and
- * the indent heuristic, which say where a hunk starts, are stated because plumbing
- * follows a file's diff driver for the one and `diff.indentHeuristic` for the other.
+ * Git's options for a plain patch of changed lines alone, the hunks
+ * `changeReadOf` and `changeInRecord` read, as the addon reads its own patches.
  */
-export const DIFF_LINES: readonly string[] = ['-p', '--no-color', '--no-ext-diff', '--diff-algorithm=default', '--indent-heuristic', '--no-renames', '-U0'];
+export function patchOptions(): readonly string[] {
+  const addon = native();
+  if (addon?.patchOptions === undefined) {
+    throw new Error(`a patch is read as the native addon reads one, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return addon.patchOptions();
+}
 
 /**
- * Git's arguments for the {@link DIFF_LINES} from commit `from` to the commit or
+ * Git's arguments for the patch, under {@link patchOptions}, from commit `from` to the commit or
  * tree `to`, or to the working tree git runs in.
  *
  * Plumbing, not `git diff`: the porcelain prints for a person, under that
@@ -26,7 +31,7 @@ export const DIFF_LINES: readonly string[] = ['-p', '--no-color', '--no-ext-diff
  * and writes the index it refreshed whatever `GIT_OPTIONAL_LOCKS` says.
  */
 export const diffLines = (from: string, to?: string): readonly string[] =>
-  to === undefined ? ['diff-index', ...DIFF_LINES, from] : ['diff-tree', '-r', ...DIFF_LINES, from, to];
+  to === undefined ? ['diff-index', ...patchOptions(), from] : ['diff-tree', '-r', ...patchOptions(), from, to];
 
 /**
  * Git's arguments for the files the commits or trees `from` and `to` hold
@@ -38,11 +43,10 @@ export const diffNames = (from: string, to: string, ...how: readonly string[]): 
 
 /**
  * What git prints, run in `at` under {@link GIT_PLAIN}, taking no optional
- * lock: a read beside the operator's own git never makes theirs wait. `env` is
- * the environment git runs in, this process's own when none is given.
+ * lock: a read beside the operator's own git never makes theirs wait.
  */
-export function gitRead(at: string, args: readonly string[], env: NodeJS.ProcessEnv = process.env): string {
-  return execFileSync('git', [...GIT_PLAIN, ...args], { ...reading(at, env), stdio: ['ignore', 'pipe', 'pipe'] });
+export function gitRead(at: string, args: readonly string[]): string {
+  return execFileSync('git', [...GIT_PLAIN, ...args], { ...reading(at), stdio: ['ignore', 'pipe', 'pipe'] });
 }
 
 /** {@link gitRead} beside other work: two reads that do not wait for each other. */
@@ -81,6 +85,6 @@ export async function changedAndNew(repository: string, base: string, names: Cha
 
 const named = (listed: string): readonly string[] => listed.split('\0').filter((file) => file !== '');
 
-function reading(at: string, env = process.env) {
-  return { cwd: at, encoding: 'utf8', maxBuffer: Infinity, env: { ...env, GIT_OPTIONAL_LOCKS: '0' } } as const;
+function reading(at: string) {
+  return { cwd: at, encoding: 'utf8', maxBuffer: Infinity, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } } as const;
 }

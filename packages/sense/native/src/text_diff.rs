@@ -1,9 +1,32 @@
-//! How texts nobody committed differ, by git's own `diff` over scratch files:
-//! git owns the hunk arithmetic every reading of a change here takes.
+//! How a change's lines are asked of git, which owns the hunk arithmetic every
+//! reading of a change here takes: the options a patch is read with, and the
+//! diffs of what no commit holds, texts in memory and files git does not track.
 
 // compass: variance-authority.reach
 
 use napi_derive::napi;
+use rayon::prelude::*;
+
+/// Git's options for the patch every reading of a change takes, for a caller that runs git itself.
+#[napi]
+pub fn patch_options() -> Vec<String> {
+    crate::git::DIFF_LINES.map(str::to_owned).to_vec()
+}
+
+/// Each of `files`, named from `root` and untracked by git, as the addition it
+/// is: its diff from nothing. One git shows no diff of, such as a nested
+/// repository, a link to a directory or a file it cannot open, is its header
+/// alone, which charges it by name: git ends with 1 for some of those too, so
+/// what it printed decides. Each is a git process of its own, as many at once
+/// as there are cores.
+/// bound: the change's own new files
+#[napi(catch_unwind)]
+pub fn new_file_diffs(root: String, files: Vec<String>) -> Vec<String> {
+    files.par_iter().map(|file| match crate::git::unindexed_diff(&root, "/dev/null", file) {
+        Ok(diff) if !diff.is_empty() => String::from_utf8_lossy(&diff).into_owned(),
+        _ => format!("diff --git a/{file} b/{file}\n"),
+    }).collect()
+}
 
 /// The `-U0` hunks from `before[at]` to `after[at]`, headers and bodies, empty
 /// where the two are equal.

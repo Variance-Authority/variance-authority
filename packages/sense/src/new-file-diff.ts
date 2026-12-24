@@ -5,35 +5,19 @@
 
 // compass: variance-authority.reach
 
-import { DIFF_LINES } from './git-plain.js';
-
-/** Git's arguments, after `GIT_PLAIN` and under {@link unconfigured}, that show the new `file` whole from `/dev/null`. */
-export const newFileDiff = (file: string): readonly string[] => ['diff', '--no-index', ...DIFF_LINES, '--', '/dev/null', file];
+import { native, nativeRefusal } from './addon.js';
 
 /**
- * This process's environment with no git config in it: not the operator's, the
- * machine's, the repository's or the one a parent git passed down. No plumbing
- * compares two files outside a tree, so `--no-index` is `git diff`, which
- * follows every `diff.*` setting it can read. `unconfigured` in `git.rs` is the
- * addon's.
+ * The diff from nothing of each of `files`, named from `root`, in the order
+ * asked, under no git config. One git shows no diff of, such as a nested
+ * repository or a file it cannot open, is its header alone, and `changedLines`
+ * charges it by name.
  */
-export const unconfigured = (): NodeJS.ProcessEnv => ({
-  ...process.env,
-  GIT_CONFIG_GLOBAL: '/dev/null',
-  GIT_CONFIG_NOSYSTEM: '1',
-  GIT_CONFIG_PARAMETERS: undefined,
-  GIT_CONFIG_COUNT: undefined,
-  GIT_DIR: '/dev/null',
-});
-
-/**
- * The diff a run of `newFileDiff` printed though it failed: `--no-index` exits 1
- * when the sides differ, which a new file's always do. Any other failure is
- * undefined, a file with no diff to read, and its caller decides what that means.
- */
-export function newFileShown(error: unknown): string | undefined {
-  const failed = error as { readonly status?: unknown; readonly code?: unknown; readonly stdout?: unknown };
-  // `execFileSync` names the exit status `status`; a promisified `execFile`, `code`.
-  const exit = failed.status ?? failed.code;
-  return exit === 1 && typeof failed.stdout === 'string' ? failed.stdout : undefined;
+export function newFileDiffs(root: string, files: readonly string[]): readonly string[] {
+  if (files.length === 0) return [];
+  const addon = native();
+  if (addon?.newFileDiffs === undefined) {
+    throw new Error(`a new file's diff is read by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return addon.newFileDiffs(root, [...files]);
 }
