@@ -26,3 +26,4 @@ export {
 } from '../test-selection/source-target.js';
 export { anyStopped } from '../test-selection/stopped.js';
 export { unenteredSaid, whyUnentered, type Unentered, type UnenteredSaid } from '../test-selection/unentered.js';
+export { NO_LINE } from '../test-selection/written-lines.js';

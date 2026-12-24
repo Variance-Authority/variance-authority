@@ -9,11 +9,10 @@
  * in, so `--cases`, `--where` and `--read` narrow it in one place.
  */
 
-import { coveringChange } from '@variance-authority/sense/covering';
+import { coveringChange, type CoveringChangeOptions } from '@variance-authority/sense/covering';
 import { coveringTestsInFile, type ExecutionIndex, type ExecutionTest } from '@variance-authority/sense/execution';
 import { keepsCases } from '@variance-authority/sense/cases';
 import type { LineRange } from '@variance-authority/sense/change';
-import type { RecordOfRows } from '@variance-authority/sense/grow-area';
 import { existedAt, existingAt } from '@variance-authority/sense/checkout-path';
 import { testFileEntered } from '@variance-authority/sense/journeys';
 import { OperatorError } from '../exit.js';
@@ -23,9 +22,9 @@ import { identities, nearbyWitnesses } from './covering-reach.js';
 import { addedSince, testFile, unloadedFile, unreadCommit, unreadPreconditions } from './covering-unloaded.js';
 import { heldAsPrecondition } from './held-as-precondition.js';
 import { listedIn } from './covering-where.js';
-import { leftOutFunctions } from './left-out.js';
 import { staleAnswer } from './covering-stale.js';
-import { placeRanges, type placementFor, type CoveringRange } from './covering-frame.js';
+import type { placementFor, CoveringRange } from './covering-frame.js';
+import { placedRanges } from './covering-ranges.js';
 import { changeSince, stated, stoodOn, withCommits } from './covering-since.js';
 import { coveringAt, countOf, loadersOf } from './covering-at.js';
 import type { AskedLines } from './covering-lines.js';
@@ -49,7 +48,6 @@ export async function ask(
   reach?: (tests: readonly ExecutionTest[]) => void,
 ): Promise<Covering> {
   const { from, at } = record;
-  const rows = rowsOf(record);
 
   if (request.since !== undefined) {
     // The snapshot's commit is the coordinate of what was recorded beside it,
@@ -59,7 +57,7 @@ export async function ask(
     const { index, before } = await readIndex(from, changed);
     // The graph carries the mocks: a case whose file mocked the changed module
     // is not listed under it, whatever it crossed there.
-    const every = recordedChange({ index, ...(before === undefined ? {} : { before }) }, changed, await graph(), { root: request.root, ...record }, reach);
+    const every = recordedChange({ index, ...(before === undefined ? {} : { before }) }, changed, { relations: await graph() }, { root: request.root, ...record }, reach);
     // Asked from the cases' side, the answer is the change they stood on, each file with the commits that changed it.
     const stood = request.cases === undefined ? { changed: every } : stoodOn(every, changed);
     return {
@@ -113,9 +111,8 @@ export async function ask(
     return staleAnswer(request as CoveringAt, { index, ...(before === undefined ? {} : { before }), from, near, graph, ...(placement.at === undefined ? {} : { at: placement.at }) }, held.entered, reach);
   }
 
-  const leftOut = leftOutFunctions(request.root, [file], rows).get(file) ?? [];
   const loaders = loadersOf(before ?? index, file, graph, from);
-  const narrower = await coveringAt(request as CoveringAt, { index, ...(before === undefined ? {} : { before }), module, from, ...(placement === undefined ? {} : { placement }), near, loaders, leftOut }, reach);
+  const narrower = await coveringAt(request as CoveringAt, { index, ...(before === undefined ? {} : { before }), module, from, ...(placement === undefined ? {} : { placement }), near, loaders }, reach);
   if (narrower !== undefined) held.lines(narrower.lines);
   if (narrower?.lines.unplaced.length === 0) return { ...narrower.answer, ...unheld };
 
@@ -138,14 +135,14 @@ export async function ask(
     before === undefined ? undefined : { index: before, tests: found.flatMap((range) => range.tests) });
   if (narrower !== undefined) return { ...narrower.answer, ...unheld };
   if (before !== undefined) reach?.(listedIn({ tests: found.flatMap((range) => range.tests).filter(near.keep) }));
-  if (near.whole) return { file: file, ranges: listing(placeRanges(found, placement, leftOut)), ...frame, from };
   // The narrowing is read inside the fold, so a range boundary still marks where the claim changes.
-  const narrowed = coveringTestsInFile(before ?? index, file, { ...loading, keep: near.keep });
+  const kept = near.whole ? loading : { ...loading, keep: near.keep };
+  const narrowed = near.whole ? found : coveringTestsInFile(before ?? index, file, kept);
+  const { ranges, unknown } = placedRanges(before ?? index, file, kept, narrowed, placement);
+  const answer = { file: file, ranges: listing(ranges), ...(unknown === undefined ? {} : { unknown }), ...frame, from };
+  if (near.whole) return answer;
   return {
-    file: file,
-    ranges: listing(placeRanges(narrowed, placement, leftOut)),
-    ...frame,
-    from,
+    ...answer,
     ...countOf(near, identities(listing(narrowed)), identities(listing(found))),
   };
 }
@@ -162,14 +159,12 @@ export async function ask(
 export function recordedChange(
   indexes: { readonly index: ExecutionIndex; readonly before?: ExecutionIndex },
   changed: ReadonlyMap<string, readonly LineRange[]>,
-  relations: Awaited<ReturnType<Graph>>,
+  options: CoveringChangeOptions,
   record: AskedRecord & { readonly root: string },
   reach?: (tests: readonly ExecutionTest[]) => void,
 ): readonly StatedChange[] {
   const { index, before } = indexes;
   const { root, from, at } = record;
-  const known = new Set(index.modules.map((module) => module.file));
-  const options = { relations, leftOut: leftOutFunctions(root, [...changed.keys()].filter((file) => known.has(file)), rowsOf(record)) };
   const answer = coveringChange(index, changed, options);
   // Both readings land on the same blocks in the same order: `--where` narrows the cases, never the regions.
   const reached = before === undefined ? answer : coveringChange(before, changed, options);
@@ -186,15 +181,10 @@ export function recordedChange(
   }));
 }
 
-/** The record a question reads: its case index, and the commit and the snapshot that name the text its rows were cut from. */
+/** The record a question reads: its case index, and the commit its rows were cut at. */
 export interface AskedRecord {
   readonly from: string;
   readonly at: string | undefined;
-  readonly snapshot?: string;
-}
-
-function rowsOf({ at, snapshot }: AskedRecord): RecordOfRows {
-  return { ...(at === undefined ? {} : { cut: at }), ...(snapshot === undefined ? {} : { snapshot }) };
 }
 
 /** The asked text of a question about one file, read once: absent when none is held. */

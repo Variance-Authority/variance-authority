@@ -245,8 +245,18 @@ On a pull request, a wrapped configuration can skip the test files the change
 cannot affect: set `VARIANCE_AUTHORITY_SINCE`, and the run removes the files
 [`variance select`](../packages/sense/README.md#let-the-runner-skip-them)
 leaves out before any starts. Set at all, even empty, it selects, and the change
-is measured from the commit the record names. Each shard reads the record from
-the share, as above, and places only the files the change selects.
+is measured from the commit the record names. Each shard places only the files
+the change selects.
+
+A shard that selects needs the plan's reading of the change, which
+`variance shards --since <ref> --hand <file>` writes and
+`VARIANCE_AUTHORITY_READING` names in every shard. Without it, each shard would
+read the change for itself, and two reads can differ: in a clone without trees,
+one whose fetch fails declines and places every file while its siblings place
+the selection, so a selected file could run in no shard while the build passes.
+A sharded run with `VARIANCE_AUTHORITY_SINCE` set and no reading stops before its
+first test, and its error names the variable to set and the command that writes
+the reading.
 
 `variance shards` takes these flags when it counts a selection:
 
@@ -262,21 +272,18 @@ the share, as above, and places only the files the change selects.
 - **`--hand <file>`** writes the reading `--since` made to that file. Hand the
   file to every shard in `VARIANCE_AUTHORITY_READING`, and each shard cuts its
   selection and its placement from it instead of reading the change from git
-  again. Shards that each read the change can read it differently: in a clone
-  without trees, one whose fetch fails declines and runs every file while its
-  siblings run the selection, so a file lands in two shards. A shard handed a
-  file it cannot read stops, naming the file. Give every shard the record the
-  plan read as well, with `carry hand` and `carry receive`: a shard that finds
-  no record where the plan read one, or one where the plan read none, stops
-  before any test, since it would split the files differently. Under Vitest and
-  Jest, a shard that runs several passes needs `carry receive` even when nothing
-  is recorded yet: without it, a later pass finds the record the first one
-  wrote, which the plan did not read, and stops. Run a handed Playwright shard
-  in one pass: its later pass reads the record its first one wrote, and stops
-  with or without `carry receive`. Each shard also starts its files by the
-  distances in that reading, so it builds no index and reads no git to order
-  them. When shards of a pull request run several passes, count with
-  `--at-distance 0-` so the reading carries every hop.
+  again. A shard handed a file it cannot read stops, naming the file. Give
+  every shard the record the plan read as well, with `carry hand` and
+  `carry receive`: a shard that finds no record where the plan read one, or one
+  where the plan read none, stops before any test, since it would split the
+  files differently. Under Vitest and Jest, a shard that runs several passes
+  needs `carry receive` even when nothing is recorded yet: without it, a later
+  pass finds the record the first one wrote, which the plan did not read, and
+  stops. Run a handed Playwright shard in one pass: its later pass reads the
+  record its first one wrote, and stops with or without `carry receive`. Made
+  with `--at-distance 0-`, the reading also carries every hop: each shard starts
+  its files by those distances, with no index to build and no git to read, and
+  the shards of a pull request can run several passes.
 
 In a [merge queue](selecting.md#a-pull-request-in-the-merge-queue), a shard
 uses the planner's decision about what already ran. See “Hand a merge queue

@@ -123,29 +123,28 @@ it.each([
 it.each([
   ['--line', '3', '--format', 'refs'],
   ['--line', '2-4', '--format', 'refs'],
-  ['--function', 'quiet', '--format', 'refs'],
+  ['--function', 'greet', '--format', 'refs'],
   ['--line', '3', '--format', 'json'],
   ['--line', '3'],
-])('says through the package bin that a comment leaves a function out of the recording, %s %s %s %s', (...flags) => {
+])('answers through the package bin for a file whose comment leaves a function out, %s %s %s %s', async (...flags) => {
   const previous = process.cwd();
   const file = 'packages/lib/src/greet.ts';
   const root = checkout({ [file]: "export const greet = () => 'a';\n// variance-disable\nexport const quiet = () => 'b';\n// variance-enable\n" });
   try {
+    expect((await run(['index', '--wait'])).code).toBe(0);
     const recording = join(root, 'record.bin');
     writeFileSync(recording, encodeAsSetExecutionIndex({
       tests: [{ id: 'greets', file: 'packages/lib/src/greet.test.ts', name: 'greets by name', stopped: false }],
       modules: [{ file, blocks: [
-        { kind: 'module', name: '', path: 'module', startLine: 1, endLine: 4, source: true, crossings: [] },
+        { kind: 'module', name: '', path: 'module', startLine: 1, endLine: 4, source: true, loaded: true, crossings: [] },
         { kind: 'function', name: 'greet', path: 'greet', startLine: 1, endLine: 1, source: true, crossings: [{ test: 0, distance: 0 }] },
-        { kind: 'function', name: 'quiet', path: 'quiet', startLine: 3, endLine: 3, source: true, crossings: [] },
       ] }],
     }));
     const args = ['covering', '--file', file, '--execution', recording, ...flags];
     const expected = spawnSync(process.execPath, [nodeEntry, ...args], { cwd: root, encoding: 'utf8' });
     const actual = spawnSync(executable, args, { cwd: root, encoding: 'utf8' });
     expect(expected.status, expected.stderr).toBe(0);
-    if (flags.includes('--format')) expect(expected.stdout).not.toMatch(/unwalked|"state"/);
-    else expect(expected.stdout).toContain('left out of the recording by a comment');
+    expect(expected.stdout).not.toMatch(/left out|leftOut/);
     expect([actual.status, actual.stdout]).toEqual([expected.status, expected.stdout]);
   } finally {
     process.chdir(previous);

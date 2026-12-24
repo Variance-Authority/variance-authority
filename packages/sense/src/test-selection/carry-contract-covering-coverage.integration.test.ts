@@ -9,6 +9,7 @@ import {
   renamedThenEdited,
 } from './__fixtures__/carry-stories.js';
 import { forgetKept } from './__fixtures__/carry-tree.js';
+import { lineWrittenAgainstThenRunElsewhere } from './__fixtures__/carry-written-against.js';
 
 // The same histories, each last answer asked of `variance covering` or
 // `variance coverage --against` in a process of its own: the record is opened
@@ -28,5 +29,9 @@ describe('a record carried through a history, asked by the CLI after a restart',
 
   it('compares a top level whose carried cases an import edit dropped as unmeasured, never as no longer run', async () => {
     await importEditedThenRunElsewhere(comparedByCli);
+  });
+
+  it('compares a region an edit only wrote a line against as the same region, unmeasured until its case runs again', async () => {
+    await lineWrittenAgainstThenRunElsewhere(comparedByCli);
   });
 });

@@ -31,6 +31,7 @@ import { ranOverThenCommittedThenRunInPart, ranOverThenCommittedThenTakenBack, t
 import { startedThenPartialRun } from './__fixtures__/carry-started.js';
 import { partialRunAfterCarry, timesInProcess } from './__fixtures__/carry-times.js';
 import { forgetKept, selectedFromTree } from './__fixtures__/carry-tree.js';
+import { lineWrittenAgainstThenRunElsewhere } from './__fixtures__/carry-written-against.js';
 
 describe('a record carried through a history, asked in-process', () => {
   it('keeps compact last-run membership through a carry and a later partial run', async () => {
@@ -111,6 +112,10 @@ describe('a record carried through a history, asked in-process', () => {
 
   it('compares a top level whose carried cases an import edit dropped as unmeasured, never as no longer run', async () => {
     await importEditedThenRunElsewhere(comparedInProcess);
+  });
+
+  it('compares a region an edit only wrote a line against as the same region, unmeasured until its case runs again', async () => {
+    await lineWrittenAgainstThenRunElsewhere(comparedInProcess);
   });
 
   it('keeps what a project entered when a run of another project of the same file lands, and owes the file until both run', async () => {
