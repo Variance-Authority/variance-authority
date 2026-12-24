@@ -1,6 +1,6 @@
-import { CORNERS, createDraft, type Corner, type Draft, type Kind, type Phase } from "./drafts";
+import { createDraft, type Draft, type Kind, type Phase } from "./drafts";
 
-/** The page saves this long after the last change, while the corner doesn't say "Saved". */
+/** The page saves this long after the last change, while the form is unsaved. */
 export const AUTOSAVE_AFTER = 500;
 const LETTER = 120;
 /** You type "Dear", stop until its save has started, and go on a moment later. */
@@ -17,8 +17,8 @@ export interface Request {
 
 export interface Moment {
   readonly at: number;
-  readonly corner: Corner;
-  /** The corner says "Saved" and the server has another text. */
+  readonly phase: Phase;
+  /** The form counts as saved, and the server has another text. */
   readonly wrong: boolean;
 }
 
@@ -27,7 +27,6 @@ export interface Frame {
   readonly busy: boolean;
   readonly text: string;
   readonly server: string;
-  readonly corner: Corner;
   readonly wrong: boolean;
   readonly phase: Phase;
   /** What ran inside the form the last time anything did. */
@@ -46,13 +45,12 @@ export const BLANK: Frame = {
   busy: false,
   text: "",
   server: "",
-  corner: "Saved",
   wrong: false,
   phase: "saved",
   ran: [],
   letters: [],
   requests: [],
-  moments: [{ at: 0, corner: "Saved", wrong: false }],
+  moments: [{ at: 0, phase: "saved", wrong: false }],
   closed: false,
 };
 
@@ -108,28 +106,19 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
   const draft: Draft = createDraft(kind, {
     repaired,
     ran: (...ids) => heard.push(...ids),
+    changed: () => changed(false),
     server: {
       put(sent) {
         const index = frame.requests.length;
         frame = { ...frame, requests: [...frame.requests, { sent, left: time() }] };
-        const arrive = () => {
-          const requests = frame.requests.map((request, at) =>
-            at === index ? { ...request, arrived: time() } : request,
-          );
-          frame = { ...frame, requests, server: sent };
-          // The form hears about it in its own promise callbacks, which run before this.
-          later(() => changed(false), 0);
-        };
-        const delay = latency();
-        if (delay === 0) {
-          arrive();
-          return Promise.resolve();
-        }
         return new Promise((resolve) => {
           later(() => {
-            arrive();
+            const requests = frame.requests.map((request, at) =>
+              at === index ? { ...request, arrived: time() } : request,
+            );
+            frame = { ...frame, requests, server: sent };
             resolve();
-          }, delay);
+          }, latency());
         });
       },
     },
@@ -137,15 +126,14 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
 
   function changed(typed: boolean) {
     const { text, phase } = draft.read();
-    const corner = CORNERS[phase];
     const now = time();
-    const wrong = corner === "Saved" && text !== frame.server;
+    const wrong = phase === "saved" && text !== frame.server;
     const last = frame.moments[frame.moments.length - 1];
     const moments =
-      last.corner === corner && last.wrong === wrong
+      last.phase === phase && last.wrong === wrong
         ? frame.moments
-        : [...frame.moments, { at: now, corner, wrong }];
-    if (typed || (autosave === undefined && corner === "Not saved")) {
+        : [...frame.moments, { at: now, phase, wrong }];
+    if (typed || (autosave === undefined && phase === "unsaved")) {
       cancel(autosave);
       autosave = later(() => {
         autosave = undefined;
@@ -154,7 +142,7 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
       }, AUTOSAVE_AFTER);
     }
     frame = {
-      ...frame, now, text, corner, phase, wrong, moments,
+      ...frame, now, text, phase, wrong, moments,
       ran: heard.length > 0 ? heard : frame.ran,
       busy: timers.size > 0,
     };

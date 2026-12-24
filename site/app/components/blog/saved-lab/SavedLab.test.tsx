@@ -3,7 +3,8 @@ import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import post from "../../../../../docs/blog/the-corner-says-saved.md?raw";
-import type { Kind } from "./drafts";
+import { graphEdges, type Kind } from "./drafts";
+import drafts from "./drafts.ts?raw";
 import { SAVED_FIGURES } from "./figures";
 import SavedLab from "./SavedLab";
 
@@ -91,6 +92,7 @@ it.each([
 });
 
 it.each([
+  ["code", "li", [1, 2, 5, 6, 8, 9, 10, 11, 13]],
   ["graph", "g", [0, 1, 2, 3, 4, 5]],
   ["phases", "td", [0, 1, 2, 3, 7, 11]],
 ] as const)("lights every part of the %s that a save goes through", async (kind, selector, parts) => {
@@ -106,13 +108,28 @@ it.each([
   await page.leave();
 });
 
-it.each(["as first written", "repaired"])("shows the code %s as the post lists it", async (version) => {
+it.each(["as first written", "repaired"])("shows the code %s that runs, as the post lists it", async (version) => {
   const inOneLine = (code: string) => code.replace(/\s+/g, " ").trim();
+  /** The same code with or without the calls that report it, and however its blocks are written. */
+  const bare = (code: string) => code.replace(/ran\([^)]*\)/g, "").replace(/[\s;{},]/g, "");
   const page = await open("code");
   await page.press(version);
   const [type, save] = inOneLine(page.inside("code").join("\n")).split(/ (?=async save)/);
   expect(inOneLine(post)).toContain(type);
   expect(inOneLine(post)).toContain(save);
+  expect(bare(drafts)).toContain(bare(type));
+  expect(bare(drafts)).toContain(bare(save));
+  await page.leave();
+});
+
+it.each([
+  ["as first written", ["TYPE", "TYPE", "SAVE", "TYPE", "done", "failed"]],
+  ["repaired", ["TYPE", "TYPE", "SAVE", "TYPE", "done [sameText]", "done, or failed"]],
+])("draws every edge of the machine %s", async (version, labels) => {
+  const page = await open("graph");
+  await page.press(version);
+  expect(page.inside("g:has(> path)")).toEqual(labels);
+  expect(graphEdges(version === "repaired")).toHaveLength(version === "repaired" ? 7 : 6);
   await page.leave();
 });
 
@@ -124,6 +141,22 @@ it("saves what a reader types, as late as the slider says", async () => {
   expect(page.corner()).toBe("Not saved");
   await page.wait(200);
   expect(page.corner()).toBe("Saved");
+  await page.leave();
+});
+
+it("lets the first text arrive last, for a reader who pulls the slider back within four seconds", async () => {
+  const page = await open("code");
+  await page.fill("range", "5000");
+  await page.fill("text", "Dear");
+  await page.wait(600);
+  await page.wait(3900);
+  await page.fill("range", "0");
+  await page.fill("text", "Dear Anna");
+  await page.wait(600);
+  expect(page.says()).toBe("");
+  expect(page.corner()).toBe("Saved");
+  await page.wait(1000);
+  expect(page.says()).toBe("The corner says “Saved”, and the server has “Dear”.");
   await page.leave();
 });
 

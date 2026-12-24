@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import type { Kind } from "./drafts";
+import { CORNERS, type Kind } from "./drafts";
 import { BLANK, createLab, onItsWay, type Frame, type Lab } from "./lab";
 import "./saved-lab.css";
 import { CodeInside, GraphInside, PhasesInside, Timeline } from "./views";
@@ -12,14 +12,14 @@ const PLACES = [
   { name: "on my machine", latency: 40 },
   { name: "in production", latency: 900 },
 ];
-const SLOWEST = 2000;
+const SLOWEST = 5000;
 
-function whatHappened({ closed, busy, text, server, corner, wrong }: Frame): string {
+function whatHappened({ closed, busy, text, server, phase, wrong }: Frame): string {
   if (closed) {
     const kept = server === "" ? "is empty" : `says “${server}”`;
-    return `You closed the tab, and the corner said “${corner}”. When you come back, the form ${kept}.`;
+    return `You closed the tab, and the corner said “${CORNERS[phase]}”. When you come back, the form ${kept}.`;
   }
-  if (wrong) return `The corner says “Saved”, and the server has “${server}”.`;
+  if (wrong) return `The corner says “${CORNERS[phase]}”, and the server has “${server}”.`;
   if (busy) return "";
   return text === "" ? "Let the page type for you, or type something yourself." : "The server has everything you typed.";
 }
@@ -97,7 +97,7 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
         <div>
           <div className="saved-lab-form" data-wrong={frame.wrong || undefined}>
             <label htmlFor={`${id}-text`}>your letter</label>
-            <output data-corner={frame.corner}>{frame.corner}</output>
+            <output data-phase={frame.phase}>{CORNERS[frame.phase]}</output>
             <input
               id={`${id}-text`} type="text" autoComplete="off" value={frame.text} disabled={frame.closed}
               onChange={(event) => lab.current?.type(event.target.value)}

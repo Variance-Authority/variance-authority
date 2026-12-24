@@ -71,7 +71,7 @@
 .saved-lab-form output {
   color: var(--color-quiet);
 }
-.saved-lab-form output[data-corner="Saved"] {
+.saved-lab-form output[data-phase="saved"] {
   color: var(--color-green);
 }
 .saved-lab-form[data-wrong] {

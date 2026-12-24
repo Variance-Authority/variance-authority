@@ -18,18 +18,18 @@ async function play(kind: Kind, repaired: boolean, latency: number) {
 describe.each<Kind>(["code", "graph", "phases"])("the form written as %s", (kind) => {
   it.each([0, 40])("as first written, saves everything when an answer takes %i ms", async (latency) => {
     const { frames, last } = await play(kind, false, latency);
-    expect(last).toMatchObject({ server: "Dear Anna", corner: "Saved", busy: false });
+    expect(last).toMatchObject({ server: "Dear Anna", phase: "saved", busy: false });
     expect(frames.some((frame) => frame.wrong)).toBe(false);
   });
 
   it("as first written, loses the second word when an answer takes 900 ms", async () => {
     const { last } = await play(kind, false, 900);
-    expect(last).toMatchObject({ text: "Dear Anna", server: "Dear", corner: "Saved", wrong: true, busy: false });
+    expect(last).toMatchObject({ text: "Dear Anna", server: "Dear", phase: "saved", wrong: true, busy: false });
   });
 
-  it.each([0, 40, 900, 2000])("repaired, is never wrong when an answer takes %i ms", async (latency) => {
+  it.each([0, 40, 900, 5000])("repaired, is never wrong when an answer takes %i ms", async (latency) => {
     const { frames, last } = await play(kind, true, latency);
-    expect(last).toMatchObject({ server: "Dear Anna", corner: "Saved", busy: false });
+    expect(last).toMatchObject({ server: "Dear Anna", phase: "saved", busy: false });
     expect(frames.some((frame) => frame.wrong)).toBe(false);
   });
 });
@@ -58,7 +58,7 @@ it("drops a save that is still on its way when the tab closes", async () => {
   await vi.advanceTimersByTimeAsync(700);
   lab.close();
   await vi.runAllTimersAsync();
-  expect(frame).toMatchObject({ closed: true, corner: "Not saved", server: "" });
+  expect(frame).toMatchObject({ closed: true, phase: "unsaved", server: "" });
   expect(frame.requests).toEqual([{ sent: "Dear", left: expect.any(Number) }]);
 });
 
@@ -82,6 +82,7 @@ it.each([
   const draft = createDraft(kind, {
     repaired: true,
     ran: (...ids) => heard.push(...ids),
+    changed: () => {},
     server: { put: () => Promise.reject(new Error("no network")) },
   });
   draft.type("Dear");

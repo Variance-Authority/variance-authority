@@ -1,6 +1,6 @@
 import { useId } from "react";
 import { Drawing, GREEN, IVORY, ORANGE, QUIET, WARM, Words } from "../parts";
-import type { Phase } from "./drafts";
+import { graphEdges, handlers, PHASES, type Edge } from "./drafts";
 import { onItsWay, type Frame, type Moment, type Request } from "./lab";
 
 interface InsideProps {
@@ -64,34 +64,42 @@ export function CodeInside({ frame, repaired }: InsideProps) {
   );
 }
 
-interface Edge {
-  readonly ids: readonly string[];
-  readonly path: string;
-  readonly label: string;
-  readonly at: readonly [number, number];
-  readonly anchor?: "start" | "middle" | "end";
-}
-
 const STATES = [
   { name: "saved", x: 14, y: 40 },
   { name: "unsaved", x: 276, y: 40 },
   { name: "saving", x: 145, y: 186 },
 ];
 
-const edges = (repaired: boolean): readonly Edge[] => [
-  { ids: ["saved:TYPE:unsaved"], path: "M124 58 H270", label: "TYPE", at: [197, 50], anchor: "middle" },
-  { ids: ["unsaved:TYPE:unsaved"], path: "M316 40 C306 10 356 10 346 35", label: "TYPE", at: [358, 22] },
-  { ids: ["unsaved:SAVE:saving"], path: "M356 76 C356 160 330 204 261 204", label: "SAVE", at: [348, 166] },
-  { ids: ["saving:TYPE:saving"], path: "M185 222 C175 252 225 252 215 227", label: "TYPE", at: [229, 246] },
-  {
-    ids: ["saving:done:saved"], path: "M166 186 L82 81",
-    label: repaired ? "done [same text]" : "done", at: [138, 168], anchor: "end",
-  },
-  {
-    ids: ["saving:done:unsaved", "saving:error:unsaved"], path: "M232 186 L304 81",
-    label: repaired ? "done, or failed" : "failed", at: [252, 118], anchor: "end",
-  },
-];
+interface Arrow {
+  readonly path: string;
+  readonly at: readonly [number, number];
+  readonly anchor?: "start" | "middle" | "end";
+}
+
+/** Where the arrow from one state to another is drawn. What it stands for comes from the machine. */
+const ARROWS: Readonly<Record<string, Arrow>> = {
+  "saved:unsaved": { path: "M124 58 H270", at: [197, 50], anchor: "middle" },
+  "unsaved:unsaved": { path: "M316 40 C306 10 356 10 346 35", at: [358, 22] },
+  "unsaved:saving": { path: "M356 76 C356 160 330 204 261 204", at: [348, 166] },
+  "saving:saving": { path: "M185 222 C175 252 225 252 215 227", at: [229, 246] },
+  "saving:saved": { path: "M166 186 L82 81", at: [138, 168], anchor: "end" },
+  "saving:unsaved": { path: "M232 186 L304 81", at: [252, 118], anchor: "end" },
+};
+
+function edgeLabel({ event, guard }: Edge): string {
+  const name = event === "error" ? "failed" : event;
+  return guard ? `${name} [${guard}]` : name;
+}
+
+/** The edges of the machine, with those that share an arrow together. */
+function arrows(repaired: boolean) {
+  const byEnds = Map.groupBy(graphEdges(repaired), ({ from, to }) => `${from}:${to}`);
+  return [...byEnds].map(([ends, edges]) => ({
+    ...ARROWS[ends],
+    ids: edges.map(({ id }) => id),
+    label: edges.map(edgeLabel).join(", or "),
+  }));
+}
 
 /** The states and transitions of the XState machine, with the one it took last. */
 export function GraphInside({ frame, repaired }: InsideProps) {
@@ -109,7 +117,7 @@ export function GraphInside({ frame, repaired }: InsideProps) {
           </marker>
         ))}
       </defs>
-      {edges(repaired).map(({ ids, path, label, at: [x, y], anchor }) => {
+      {arrows(repaired).map(({ ids, path, label, at: [x, y], anchor }) => {
         const lit = ids.some((name) => frame.ran.includes(name));
         return (
           <g key={path} data-lit={lit || undefined}>
@@ -137,20 +145,8 @@ export function GraphInside({ frame, repaired }: InsideProps) {
   );
 }
 
-const PHASES: readonly Phase[] = ["saved", "unsaved", "saving"];
-interface Handler {
-  readonly id: string;
-  readonly message: string;
-  readonly phases: readonly Phase[];
-  readonly does: string;
-}
-const handlers = (repaired: boolean): readonly Handler[] => [
-  { id: "write", message: "type", phases: PHASES, does: "keep the text" },
-  { id: "type", message: "type", phases: ["saved"], does: "→ unsaved" },
-  { id: "save", message: "save", phases: ["unsaved"], does: "send, → saving" },
-  { id: "arrived", message: "arrived", phases: ["saving"], does: repaired ? "same text? → saved, or → unsaved" : "→ saved" },
-  { id: "failed", message: "failed", phases: ["saving"], does: "→ unsaved" },
-];
+/** The figure only reads the rows, so nothing is ever sent from here. */
+const NOWHERE = { put: () => Promise.resolve() };
 
 /** Which message each faste phase listens to, the phase it is in, and the handlers it called last. */
 export function PhasesInside({ frame, repaired }: InsideProps) {
@@ -166,7 +162,7 @@ export function PhasesInside({ frame, repaired }: InsideProps) {
         </tr>
       </thead>
       <tbody>
-        {handlers(repaired).map(({ id, message, phases, does }) => (
+        {handlers(NOWHERE, repaired).map(({ id, message, phases, does }) => (
           <tr key={id}>
             <th scope="row">{message}</th>
             {PHASES.map((phase) => (
@@ -189,9 +185,9 @@ const LEFT = 64;
 const WIDTH = 330;
 const SHOWN = 4500;
 
-function cornerColour({ corner, wrong }: Moment): string {
+function cornerColour({ phase, wrong }: Moment): string {
   if (wrong) return ORANGE;
-  return corner === "Saved" ? GREEN : WARM;
+  return phase === "saved" ? GREEN : WARM;
 }
 
 /** What you typed, what was on its way, and what the corner said, over the last few seconds. */
