@@ -1,6 +1,7 @@
 ---
 "@variance-authority/sense": minor
 "@variance-authority/playwright-test": minor
+"@variance-authority/cli": patch
 ---
 
 A run under `--shard` that selects with `VARIANCE_AUTHORITY_SINCE` stops before
