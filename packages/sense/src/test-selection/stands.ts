@@ -51,7 +51,7 @@ import type { ExecutionNarrowing, SelectionReason } from './narrowing.js';
 import { changeInRecord, hunksByFile } from './placed.js';
 import { changedLines } from './diff-lines.js';
 import { native } from '../addon.js';
-import { diffLines, GIT_PLAIN } from '../git-plain.js';
+import { diffLines, diffNames, GIT_PLAIN } from '../git-plain.js';
 
 /** One git invocation, answering its stdout and throwing when git fails. */
 export type Git = (...args: string[]) => string;
@@ -287,7 +287,7 @@ export function readingFrom({
     try {
       // FIXME: a submodule's change lists only its gitlink path here, so neither a
       // test under it nor one that entered a file inside it is charged with that change.
-      const changed = since.get(stand) ?? [...new Set(paths(git('diff', '--name-only', '-z', '--no-renames', stand, commit)))].sort();
+      const changed = since.get(stand) ?? [...new Set(paths(git(...diffNames(stand, commit))))].sort();
       since.set(stand, changed);
       const installed = runs?.commit === commit ? installOfStand(runs, stand, standing) : undefined;
       const whole = stand === merged ? [...new Set([...changed, ...Object.keys(texts ?? {})])].sort() : [];

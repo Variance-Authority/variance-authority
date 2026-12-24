@@ -93,6 +93,25 @@ describe('a reading held to the merge base with a ref', () => {
       { commit: base, texts, tests: ['a.test.ts'], changed: ['src/near.ts'], whole: ['src/far.ts', 'src/near.ts'] },
     ]);
   });
+
+  it('reads what changed since a stand when the operator set an order file git cannot open', async () => {
+    const git = await repository();
+    const stood = git('rev-parse', 'HEAD').trim();
+    git('mv', 'src/near.ts', 'src/next.ts');
+    git('commit', '-qm', 'S');
+    const commit = git('rev-parse', 'HEAD').trim();
+    git('config', 'diff.orderFile', '/no/such/file');
+
+    const reading = readingFrom({
+      commit,
+      runs: { commit, latest: '2026-01-01T00:00:00.000Z', runs: 1, landings: [], standing: [{ commit: stood, files: ['a.test.ts'] }] },
+      tests: ['a.test.ts'],
+      git,
+    });
+
+    expect(reading.widened).toBeUndefined();
+    expect(reading.stands).toEqual([{ commit: stood, tests: ['a.test.ts'], changed: ['src/near.ts', 'src/next.ts'], whole: [] }]);
+  });
 });
 
 describe('the change from the snapshot’s commit back to a stand', () => {
@@ -112,5 +131,17 @@ describe('the change from the snapshot’s commit back to a stand', () => {
     git('config', key, value);
 
     expect(standDiff(git, 'HEAD', 'HEAD~1')).toContain('--- a/src/far.ts\n+++ b/src/far.ts\n@@ -2 +2 @@\n-20\n+2\n@@ -4 +4 @@\n-40\n+4\n');
+  });
+
+  it('starts an inserted function at its comment when the operator set `diff.indentHeuristic` off', async () => {
+    const git = await repository();
+    const documented = (name: string) => `/**\n * ${name}\n */\nfunction ${name}() {\n  one();\n}\n\n`;
+    await writeFile(resolve(at, 'src/far.ts'), documented('a') + documented('b') + documented('c'));
+    git('commit', '-qam', 'stand');
+    await writeFile(resolve(at, 'src/far.ts'), documented('a') + documented('c'));
+    git('commit', '-qam', 'record');
+    git('config', 'diff.indentHeuristic', 'false');
+
+    expect(standDiff(git, 'HEAD', 'HEAD~1')).toContain('@@ -7,0 +8,7 @@');
   });
 });

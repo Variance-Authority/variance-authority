@@ -101,7 +101,8 @@ pub(super) fn recorded_diff(root: &Path, commit: &str) -> Option<String> {
     git(&["add", "-A"], true)?;
     let tree = git(&["write-tree"], true)?;
     let tree = std::str::from_utf8(&tree).ok()?.trim();
-    let mut args = vec!["-c", "core.quotePath=false", "diff-tree", "-r"];
+    let mut args = crate::git::PLAIN.to_vec();
+    args.extend(["diff-tree", "-r"]);
     args.extend(crate::git::DIFF_LINES);
     args.extend([commit, tree, "--"]);
     String::from_utf8(git(&args, false)?).ok()

@@ -18,14 +18,15 @@ pub(crate) fn git(at: &Path, args: &[&str]) -> String {
 }
 
 /// Settings an operator may keep that reword `git diff`: the prefixes its
-/// headers open with, near hunks joined, and an order file git cannot open.
-pub(crate) const OPERATORS_DIFF: [(&str, &str); 6] = [
+/// headers open with, near hunks joined, an order file git cannot open, and where an inserted block starts.
+pub(crate) const OPERATORS_DIFF: [(&str, &str); 7] = [
     ("diff.noprefix", "true"),
     ("diff.mnemonicPrefix", "true"),
     ("diff.srcPrefix", "x/"),
     ("diff.dstPrefix", "y/"),
     ("diff.interHunkContext", "10"),
     ("diff.orderFile", "/no/such/file"),
+    ("diff.indentHeuristic", "false"),
 ];
 
 pub(crate) fn write(root: &Path, path: &str, bytes: &[u8]) {

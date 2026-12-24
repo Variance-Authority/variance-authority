@@ -11,10 +11,11 @@ export const GIT_PLAIN: readonly string[] = ['-c', 'core.quotePath=false'];
 
 /**
  * A plain patch of changed lines alone, renames read as a removal and an
- * addition: the hunks `changeReadOf` and `changeInRecord` read. The algorithm is
- * stated because a file's diff driver may name its own, which plumbing follows.
+ * addition: the hunks `changeReadOf` and `changeInRecord` read. The algorithm and
+ * the indent heuristic, which say where a hunk starts, are stated because plumbing
+ * follows a file's diff driver for the one and `diff.indentHeuristic` for the other.
  */
-export const DIFF_LINES: readonly string[] = ['-p', '--no-color', '--no-ext-diff', '--diff-algorithm=default', '--no-renames', '-U0'];
+export const DIFF_LINES: readonly string[] = ['-p', '--no-color', '--no-ext-diff', '--diff-algorithm=default', '--indent-heuristic', '--no-renames', '-U0'];
 
 /**
  * Git's arguments for the {@link DIFF_LINES} from commit `from` to the commit or
@@ -26,6 +27,14 @@ export const DIFF_LINES: readonly string[] = ['-p', '--no-color', '--no-ext-diff
  */
 export const diffLines = (from: string, to?: string): readonly string[] =>
   to === undefined ? ['diff-index', ...DIFF_LINES, from] : ['diff-tree', '-r', ...DIFF_LINES, from, to];
+
+/**
+ * Git's arguments for the files the commits or trees `from` and `to` hold
+ * differently, each path ended by a NUL, `how` narrowing them. Plumbing for the
+ * reason {@link diffLines} is, so a moved file is named under both its paths
+ * unless `how` holds `-M`.
+ */
+export const diffNames = (from: string, to: string, ...how: readonly string[]): readonly string[] => ['diff-tree', '-r', '--name-only', '-z', ...how, from, to];
 
 /**
  * What git prints, run in `at` under {@link GIT_PLAIN}, taking no optional

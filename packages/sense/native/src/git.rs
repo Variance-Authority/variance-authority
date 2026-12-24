@@ -347,11 +347,11 @@ fn reason(args: &[&str], refused: Refused) -> String {
 pub(crate) const NAMED_BYTES: usize = 16_000;
 
 /// Configuration a path is read under, whatever the operator's own says: `GIT_PLAIN` in `git-plain.ts`, and no optional lock.
-const PLAIN: [&str; 3] = ["--no-optional-locks", "-c", "core.quotePath=false"];
+pub(crate) const PLAIN: [&str; 3] = ["--no-optional-locks", "-c", "core.quotePath=false"];
 
 /// A plain patch of changed lines alone: `DIFF_LINES` in `git-plain.ts`, and
-/// like it for `diff-index` and `diff-tree`, which no `diff.*` setting rewords.
-pub(crate) const DIFF_LINES: [&str; 6] = ["-p", "--no-color", "--no-ext-diff", "--diff-algorithm=default", "--no-renames", "-U0"];
+/// like it for `diff-index` and `diff-tree`, which then place every hunk alike whatever `diff.*` says.
+pub(crate) const DIFF_LINES: [&str; 7] = ["-p", "--no-color", "--no-ext-diff", "--diff-algorithm=default", "--indent-heuristic", "--no-renames", "-U0"];
 
 /// [`answer`] under [`PLAIN`]: `gitRead` in `git-plain.ts`.
 pub(crate) fn plainly(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, String> {

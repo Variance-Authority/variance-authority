@@ -12,7 +12,7 @@ export {
   commitsTouching, firstParentChanges, firstParentChangesBetween, recentFixes, type CommitChange, type CommitChanges,
 } from '../commit-changes.js';
 export {
-  GIT_PLAIN, changedAndNew, changedFiles, diffLines, gitRead, gitReading, untrackedFiles,
+  GIT_PLAIN, changedAndNew, changedFiles, diffLines, diffNames, gitRead, gitReading, untrackedFiles,
 } from '../git-plain.js';
 export type { CheckoutLook, WorkspacePackage } from '../native-checkout.js';
 export { newFileDiff, newFileShown, unconfigured } from '../new-file-diff.js';

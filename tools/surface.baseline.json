@@ -3653,6 +3653,7 @@
         "changedFiles": "function",
         "commitsTouching": "function",
         "diffLines": "const",
+        "diffNames": "const",
         "firstParentChanges": "function",
         "firstParentChangesBetween": "function",
         "gitRead": "function",
