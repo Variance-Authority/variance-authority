@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -421,6 +421,14 @@ describe('the texts a run ran over, as its landing names them', () => {
         [GONE]: null,
         [NEW]: digestString('3\n'),
       });
+    });
+  });
+
+  it('names a link to itself as not known, and lands', async () => {
+    await checkout(async (at) => {
+      await symlink('new.json', resolve(at.root, NEW));
+
+      expect(ranOverTexts(await landedTree(at.root, at.cacheRoot, Date.now()), NONE)).toEqual({ [NEW]: null });
     });
   });
 

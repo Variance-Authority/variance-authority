@@ -24,7 +24,8 @@ export function textDigests(paths: Iterable<string>): ReadonlyMap<string, Digest
 
 /**
  * The test files written after a run began, at `startedAt` from `Date.now()`,
- * and the declared files written since the process started, or gone.
+ * and the declared files written since the process started. A file that is gone,
+ * or cannot be asked about, counts as written.
  *
  * A runner reads a test file in the run that runs it, but a file it loads once
  * — its configuration, what that imports — it reads before any run announces
@@ -52,13 +53,22 @@ export function movedSince(
   const moved = new Set<string>();
   const since = (paths: Iterable<string>, start: number): void => {
     for (const path of new Set(paths)) {
-      const written = statSync(path, { throwIfNoEntry: false })?.mtimeMs;
+      const written = writtenAt(path);
       if (written === undefined || Math.floor(written) > start) moved.add(path);
     }
   };
   since(tests, startedAt);
   since(declared, Math.floor(performance.timeOrigin));
   return moved;
+}
+
+/** When `path` was last written; `undefined` for one that is gone, or that the disk will not answer for, such as a link to itself. */
+function writtenAt(path: string): number | undefined {
+  try {
+    return statSync(path).mtimeMs;
+  } catch {
+    return undefined;
+  }
 }
 
 /** What a run's record rests on: each text's digest, and which test files rest on a text that moved. */

@@ -343,11 +343,18 @@ fn standing(file: &Path, commit: &str, coverage: &Coverage, text: &Text<'_>, han
         Ok(bytes) => bytes,
     };
     let runs: Value = serde_json::from_slice(&bytes).ok()?;
+    let files = ran_clean(&runs, commit)?;
+    coverage.test_path.iter().all(|id| files.contains(text.at(*id))).then(Vec::new)
+}
+
+/// The test files `runs` says ran at `commit` over its own texts and install,
+/// or none when any may have run over something else.
+fn ran_clean<'a>(runs: &'a Value, commit: &str) -> Option<HashSet<&'a str>> {
     if runs.get("commit")?.as_str()? != commit {
         return None;
     }
     let no_retained_text = no_retained;
-    if !no_retained_text(&runs, "installed") {
+    if !no_retained_text(runs, "installed") {
         return None;
     }
     let mut files = HashSet::new();
@@ -388,9 +395,12 @@ fn standing(file: &Path, commit: &str, coverage: &Coverage, text: &Text<'_>, han
         }
         files.extend(landed_files);
     } else {
-        files.extend(parse_files(runs.get("files")?)?);
+        // A flat list alone was written before a run named its edits.
+        if !parse_files(runs.get("files")?)?.is_empty() {
+            return None;
+        }
     }
-    coverage.test_path.iter().all(|id| files.contains(text.at(*id))).then(Vec::new)
+    Some(files)
 }
 
 /// Whether the runs of `value` say they ran over their commit's own texts.
@@ -413,7 +423,7 @@ fn parse_files(value: &Value) -> Option<HashSet<&str>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{no_retained, ran_over_commit};
+    use super::{no_retained, ran_clean, ran_over_commit};
     use serde_json::json;
 
     #[test]
@@ -423,5 +433,13 @@ mod tests {
         assert!(!ran_over_commit(&json!({"dirtyTexts": {"a.ts": null}})));
         assert!(!ran_over_commit(&json!({"texts": {}})));
         assert!(!no_retained(&json!({"installed": {"lock": "x"}}), "installed"));
+    }
+
+    #[test]
+    fn a_flat_list_an_older_build_wrote_is_not_clean() {
+        assert!(ran_clean(&json!({"commit": "c", "files": ["a.test.ts"]}), "c").is_none());
+        assert!(ran_clean(&json!({"commit": "c", "files": []}), "c").is_some());
+        let landed = json!({"commit": "c", "landings": [{"files": ["a.test.ts"], "dirtyTexts": {}}], "files": ["a.test.ts"]});
+        assert!(ran_clean(&landed, "c").is_some_and(|files| files.contains("a.test.ts")));
     }
 }
