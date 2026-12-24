@@ -213,6 +213,75 @@ Model checking completed. No error has been found.
 
 The zero at the end is the interesting part. With two texts to type, there are 21 different situations this form can be in, and whatever happens in any of them leads to another of the 21. So it doesn't matter whether you type for a minute or for a week, because there is no further situation left to look at.
 
+## The same form as a state machine
+
+Some libraries ask you about the order while you are still writing the code. In a *state machine* every situation has a name, and for each of them you list what can happen there. Our form has three situations: `saved`, `unsaved` and `saving`. This is the form in [XState](https://stately.ai/docs/xstate):
+
+```js
+import { assign, fromPromise, setup } from 'xstate'
+
+export const createDraftMachine = (server) =>
+  setup({
+    actors: {
+      put: fromPromise(async ({ input: sent }) => {
+        await server.put(sent)
+        return sent
+      }),
+    },
+    actions: { write: assign({ text: ({ event }) => event.text }) },
+    guards: { stillTheSame: ({ context, event }) => context.text === event.output },
+  }).createMachine({
+    context: { text: '' },
+    initial: 'saved',
+    states: {
+      saved: { on: { TYPE: { target: 'unsaved', actions: 'write' } } },
+      unsaved: { on: { TYPE: { actions: 'write' }, SAVE: 'saving' } },
+      saving: {
+        on: { TYPE: { actions: 'write' } },
+        invoke: {
+          src: 'put',
+          input: ({ context }) => context.text,
+          onDone: [{ guard: 'stillTheSame', target: 'saved' }, { target: 'unsaved' }],
+          onError: 'unsaved',
+        },
+      },
+    },
+  })
+```
+
+And this is the same form in [faste](https://github.com/theKashey/faste), a smaller library by Anton Korzunov, where the situations are called phases:
+
+```js
+import { faste } from 'faste'
+
+export const createDraftMachine = (server) =>
+  faste()
+    .withPhases(['saved', 'unsaved', 'saving'])
+    .withMessages(['type', 'save', 'arrived', 'failed'])
+    .withState({ text: '' })
+    .on('type', ({ setState }, text) => setState({ text }))
+    .on('type', ['saved'], ({ transitTo }) => transitTo('unsaved'))
+    .on('save', ['unsaved'], ({ state, transitTo, trigger }) => {
+      const sent = state.text
+      transitTo('saving')
+      server.put(sent).then(
+        () => trigger('arrived', sent),
+        () => trigger('failed'),
+      )
+    })
+    .on('arrived', ['saving'], ({ state, transitTo }, sent) => {
+      transitTo(state.text === sent ? 'saved' : 'unsaved')
+    })
+    .on('failed', ['saving'], ({ transitTo }) => transitTo('unsaved'))
+    .create()
+```
+
+In both of them the corner says "Saved" when the machine is in `saved`, and the arrival of a text is something that happens by itself, as it was in TLA+. It is `onDone` in the first and `arrived` in the second.
+
+We didn't have to write the second repair at all. Nothing under `saving` says what another save should do, so the machine ignores it, and two texts are never on their way together.
+
+The first repair we still had to know about. If a text arrives and the machine simply goes to `saved`, which is `onDone: 'saved'` in one and `transitTo('saved')` in the other, it reads just as well, and both forms lose "Anna" in the same four steps. The machine made us say what happens when a text arrives, but it couldn't tell us that we had said the wrong thing. For that we still need the promise, and something that tries the orders.
+
 ## What each one says
 
 | | It says | It can't see |
@@ -221,6 +290,7 @@ The zero at the end is the interesting part. With two texts to type, there are 2
 | Tests | In these situations, the answer was right | The situation nobody wrote |
 | Coverage | The tests ran these lines | Whether anybody looked at the answer |
 | Mutants | If this line is damaged, a test complains | An idea that is wrong with every line in order |
+| A state machine | What can happen in each situation | Whether the answer you gave there is right |
 | A written specification | What we want | Whether the code does it |
 | A description in TLA+ | The promise holds, in whatever order these things happen | The code, and whatever you left out |
 
@@ -258,4 +328,4 @@ You will see the four steps. Make the two repairs, watch them go away, and then 
 
 ## How this was run
 
-Run on 24 December 2026, on an Apple M4 Max with macOS 27.0.1 and Node 26.13.1. The form was written for this post, and its server is an object in memory. The tests and the coverage are Node's own test runner, and the mutants are StrykerJS 10.2.0. TLC is the one in TLA+ [1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), on OpenJDK 25.0.2. We played both failing orders on all three versions of the JavaScript: the first version loses the text in both, the second only in the longer one, and the third in neither. We didn't run Spec Kit; the two requirements are ours, written after its template.
+Run on 24 December 2026, on an Apple M4 Max with macOS 27.0.1 and Node 26.13.1. The form was written for this post, and its server is an object in memory. The tests and the coverage are Node's own test runner, and the mutants are StrykerJS 10.2.0. TLC is the one in TLA+ [1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0), on OpenJDK 25.0.2. We played both failing orders on all three versions of the JavaScript: the first version loses the text in both, the second only in the longer one, and the third in neither. The state machines are XState 5.33.5 and faste 2.0.0. We played every order of up to seven steps on both, more than nine thousand for each, with saves that arrive late or fail, and neither says "Saved" over an old text. We didn't run Spec Kit; the two requirements are ours, written after its template.
