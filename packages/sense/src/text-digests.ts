@@ -24,20 +24,13 @@ export function textDigests(paths: Iterable<string>): ReadonlyMap<string, Digest
 
 /**
  * The test files written after a run began, at `startedAt` from `Date.now()`,
- * and the declared files written since the process started. A file that is gone,
- * or cannot be asked about, counts as written.
+ * and the declared files written since the process started: a runner may load
+ * one, such as its configuration, before any run announces itself.
  *
- * A runner reads a test file in the run that runs it, but a file it loads once
- * — its configuration, what that imports — it reads before any run announces
- * itself and keeps for every run after, so only the process's start bounds it.
- * A precondition does not say which kind it is, so every one is judged so.
- *
- * {@link textDigests} reads a run's preconditions when the run ends, and a test
- * reads them while it runs. A file written in between is digested at a text
- * its test may never have run, which would read as ran over. Asked after the
- * digests are read, so a write that lands during the read is counted too. A
- * write in the run's first millisecond is not: no test has read a file yet by
- * then, so it runs the text written.
+ * A test reads these files while it runs, and {@link textDigests} reads them
+ * when the run ends, so one written in between may be digested at a text no
+ * test ran. Ask after the digests are read, to count a write during the read.
+ * A file that is gone or cannot be asked about counts as written.
  */
 // FIXME: a write time is as fine as the file system keeps it. On one that
 // keeps whole seconds (HFS+, FAT, some network mounts), or whose clock runs
