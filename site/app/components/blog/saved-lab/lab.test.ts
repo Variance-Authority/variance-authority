@@ -40,7 +40,7 @@ describe("what runs inside", () => {
       new Set([
         "saved:TYPE:unsaved", "unsaved:TYPE:unsaved", "unsaved:SAVE:saving",
         "saving:TYPE:saving", "saving:done:unsaved", "saving:done:saved",
-        "saved:TYPE", "unsaved:TYPE", "unsaved:SAVE", "saving:TYPE", "saving:done",
+        "saved:TYPE", "unsaved:TYPE", "unsaved:SAVE", "saving:TYPE", "saving:done", "put",
       ]),
     );
   });
@@ -48,7 +48,7 @@ describe("what runs inside", () => {
   it("is the faste handlers that were called", async () => {
     expect((await play("phases", true, 900)).ran).toEqual(new Set([
         "write:saved", "write:unsaved", "write:saving", "type:saved", "save:unsaved", "arrived:saving",
-        "write", "type", "save", "arrived",
+        "write", "type", "save", "arrived", "put",
       ]));
   });
 });

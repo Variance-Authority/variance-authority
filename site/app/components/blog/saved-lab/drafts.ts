@@ -1,12 +1,11 @@
-import { faste } from "faste";
-import { assign, createActor, fromPromise, setup } from "xstate";
-import * as brokenCode from "./listings/code-broken";
-import * as fixedCode from "./listings/code-fixed";
-import * as brokenGraph from "./listings/graph-broken";
-import * as fixedGraph from "./listings/graph-fixed";
-import * as brokenPhases from "./listings/phases-broken";
-import * as fixedPhases from "./listings/phases-fixed";
-import type { Machine, Message, Phase, Run, Server } from "./listings/shapes";
+import { createActor, type AnyStateMachine } from "xstate";
+import { createDraft as brokenCode } from "./listings/broken.code.js";
+import { createDraftMachine as brokenGraph } from "./listings/broken.graph.js";
+import { createDraftMachine as brokenPhases } from "./listings/broken.phases.js";
+import { createDraft as fixedCode } from "./listings/fixed.code.js";
+import { createDraftMachine as fixedGraph } from "./listings/fixed.graph.js";
+import { createDraftMachine as fixedPhases } from "./listings/fixed.phases.js";
+import type { Form, Listener, Message, Phase, Server } from "./listings/shapes";
 
 /** Which way the form is written: plain code, an XState graph, or faste phases. */
 export type Kind = "code" | "graph" | "phases";
@@ -39,10 +38,10 @@ export const CORNERS: Readonly<Record<Phase, string>> = {
 
 function codeDraft({ server, repaired, ran, changed }: Setting): Draft {
   let left = false;
-  const draft = (repaired ? fixedCode : brokenCode).createForm({
+  const draft = (repaired ? fixedCode : brokenCode)({
     put(sent) {
       left = true;
-      ran("start", "sent", "put");
+      ran("start", "sent");
       return server.put(sent);
     },
   });
@@ -67,25 +66,11 @@ function codeDraft({ server, repaired, ran, changed }: Setting): Draft {
   };
 }
 
-type Typed = { type: "TYPE"; text: string };
-
 /** For whoever only looks at a machine and never saves. */
 const NO_SERVER: Server = { put: () => Promise.resolve() };
 
-function draftGraph(repaired: boolean, server = NO_SERVER) {
-  const { guards, states } = repaired ? fixedGraph.graph : brokenGraph.graph;
-  return setup({
-    types: { context: {} as { text: string }, events: {} as Typed | { type: "SAVE" } },
-    actors: {
-      put: fromPromise(async ({ input: sent }: { input: string }) => {
-        await server.put(sent);
-        return sent;
-      }),
-    },
-    actions: { write: assign({ text: ({ event }) => (event as Typed).text }) },
-    guards: guards as {},
-  }).createMachine({ context: { text: "" }, initial: "saved", states: states as {} });
-}
+const draftGraph = (repaired: boolean, server = NO_SERVER): AnyStateMachine =>
+  (repaired ? fixedGraph : brokenGraph)(server);
 
 /** What this form reads of a transition of XState. */
 interface Transition {
@@ -144,51 +129,76 @@ function graphDraft({ server, repaired, ran, changed }: Setting): Draft {
 
 export const PHASES: readonly Phase[] = ["saved", "unsaved", "saving"];
 
-/** A row of the timetable: who listens to a message, and in which phases. */
+const draftPhases = (repaired: boolean, server: Server) => (repaired ? fixedPhases : brokenPhases)(server);
+
+/** A row of the timetable: who listens to a message, in which phases, and what comes of it. */
 export interface Handler {
   readonly id: string;
   readonly message: Message;
   readonly phases: readonly Phase[];
-  readonly run: Run;
+  readonly does: string;
 }
 
-/** The handlers of the faste form, as its listing adds them. The figure draws this list, and `createDraft` runs it. */
-export function handlers(repaired: boolean, server = NO_SERVER): readonly Handler[] {
-  const found: Handler[] = [];
-  const machine: Machine = {
-    on(message: Message, where: readonly Phase[] | Run, run?: Run) {
-      found.push(
-        typeof where === "function"
-          ? { id: "write", message, phases: PHASES, run: where }
-          : { id: message, message, phases: where, run: run! },
-      );
-      return machine;
-    },
+/** The two texts a handler may be asked to tell apart: the one the form shows, and another. */
+const TEXTS = ["same", "other"];
+
+/** What a handler does to a form that shows the first text, in the words of the table. */
+function outcome(listener: Listener, sent: string, seen: string[]): string {
+  seen.length = 0;
+  const form: Form = {
+    phase: "saving",
+    state: { text: TEXTS[0]! },
+    setState: () => seen.push("write"),
+    transitTo: (phase) => seen.push(`→ ${phase}`),
+    trigger: () => {},
   };
-  (repaired ? fixedPhases : brokenPhases).listen(machine, server);
+  listener.callback(form, sent);
+  return seen.join(", ");
+}
+
+const nameOf = (message: Message, { phases }: Listener) => (phases ? message : "write");
+
+/** Every handler of the machine that `createDraft` runs, read from the machine itself. */
+export function handlers(repaired: boolean): readonly Handler[] {
+  const seen: string[] = [];
+  const machine = draftPhases(repaired, {
+    put() {
+      seen.push("send");
+      return new Promise(() => {});
+    },
+  });
+  const found = Object.entries(machine.handlers.handlers).flatMap(([name, listeners]) =>
+    listeners.map((listener) => {
+      const message = name as Message;
+      const outcomes = new Set(TEXTS.map((text) => outcome(listener, text, seen)));
+      return {
+        id: nameOf(message, listener), message, phases: listener.phases ?? PHASES, does: [...outcomes].join(", or "),
+      };
+    }),
+  );
+  machine.destroy();
   return found;
 }
 
 function phasesDraft({ server, repaired, ran, changed }: Setting): Draft {
-  const phases = faste()
-    .withPhases([...PHASES])
-    .withMessages<Message>(["type", "save", "arrived", "failed"])
-    .withState({ text: "" })
-    .withMessageArguments<Record<Message, [text?: string]>>();
-  for (const { id, message, phases: where, run } of handlers(repaired, server)) {
-    phases.on(message, [...where], (form, text = "") => {
-      ran(id, `${id}:${form.phase}`);
-      run(form, text);
-    });
+  const machine = draftPhases(repaired, server);
+  // Faste has no public way to hear which handler it calls, so each one is told to say so.
+  for (const [message, listeners] of Object.entries(machine.handlers.handlers)) {
+    for (const listener of listeners) {
+      const { callback } = listener;
+      const id = nameOf(message as Message, listener);
+      listener.callback = (form, text) => {
+        ran(id, `${id}:${form.phase}`);
+        callback(form, text);
+      };
+    }
   }
-  const machine = phases.create().start("saved");
   const unobserve = machine.observe(changed);
 
   return {
     type: (text) => void machine.put("type", text),
     save: () => void machine.put("save"),
-    // The type of `phase()` also names the phases faste keeps for itself, which this machine never enters.
-    read: () => ({ text: machine.instance().state.text, phase: machine.phase() as Phase }),
+    read: () => ({ text: machine.instance().state.text, phase: machine.phase() }),
     stop() {
       unobserve();
       machine.destroy();
@@ -198,4 +208,13 @@ function phasesDraft({ server, repaired, ran, changed }: Setting): Draft {
 
 const WAYS = { code: codeDraft, graph: graphDraft, phases: phasesDraft };
 
-export const createDraft = (kind: Kind, setting: Setting): Draft => WAYS[kind](setting);
+/** The form of the post, which also says when it calls the server. */
+export function createDraft(kind: Kind, setting: Setting): Draft {
+  const server: Server = {
+    put(sent) {
+      setting.ran("put");
+      return setting.server.put(sent);
+    },
+  };
+  return WAYS[kind]({ ...setting, server });
+}

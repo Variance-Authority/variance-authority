@@ -85,6 +85,7 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
   let startedAt = 0;
   let heard: string[] = [];
   let steps: PageStep[] = [];
+  let acting = false;
 
   const later = (work: () => void, delay: number) => {
     const timer = setTimeout(() => {
@@ -113,7 +114,9 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
   const draft: Draft = createDraft(kind, {
     repaired,
     ran: (...ids) => heard.push(...ids),
-    changed: () => changed([]),
+    changed: () => {
+      if (!acting) changed([]);
+    },
     server: {
       put(sent) {
         const index = frame.requests.length;
@@ -130,6 +133,14 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
       },
     },
   });
+
+  /** Lets the page act, and shows what came of it once the page is done, with everything that ran. */
+  function act(work: () => void, page: readonly PageStep[]) {
+    acting = true;
+    work();
+    acting = false;
+    changed(page);
+  }
 
   function changed(page: readonly PageStep[]) {
     const { text, phase } = draft.read();
@@ -165,18 +176,18 @@ export function createLab({ kind, repaired, latency, show }: Options): Lab {
       setTimeout: (work, delay) =>
         later(() => {
           steps = [];
-          work();
-          changed(steps);
+          act(work, steps);
         }, delay),
     },
   );
 
   function write(text: string) {
     wake();
-    draft.type(text);
-    saveSoon();
     frame = { ...frame, letters: [...frame.letters, time()] };
-    changed(["wait"]);
+    act(() => {
+      draft.type(text);
+      saveSoon();
+    }, ["wait"]);
   }
 
   return {

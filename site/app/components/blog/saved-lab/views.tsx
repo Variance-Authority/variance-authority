@@ -17,30 +17,35 @@ interface ListingProps {
   /** The name of a line that shows the harm once the corner is wrong. */
   readonly wrong?: string;
   readonly notes?: Readonly<Record<string, string>>;
-  /** How many saves are on their way. */
-  readonly waiting?: number;
   /** The same code in the other version, and what became of a line that is not in it. */
   readonly other?: { readonly lines: readonly Line[]; readonly change: "added" | "removed" };
 }
 
-/** Which lines stand in the other version too, in the same order. Read from the end, where the versions agree. */
-function shared(lines: readonly Line[], other: readonly Line[]) {
-  const rest = other.map(({ code }) => code);
-  return lines.map(({ code }) => code).reduceRight<number[]>((found, code, index) => {
-    const at = rest.lastIndexOf(code);
-    if (at < 0) return found;
-    rest.length = at;
-    return [...found, index];
-  }, []);
+const longest = (runs: readonly (readonly number[])[]) =>
+  runs.reduce((best, run) => (run.length > best.length ? run : best));
+
+/** Which lines stand in the other version too, in the same order: the longest such run, and the earliest of equals. */
+function shared(lines: readonly Line[], other: readonly Line[]): readonly number[] {
+  // `runs[at]` is the run shared by the lines read so far and the first `at` lines of the other version.
+  let runs: (readonly number[])[] = [[], ...other.map(() => [])];
+  lines.forEach(({ code }, index) => {
+    const next: (readonly number[])[] = [[]];
+    other.forEach((line, at) => {
+      const without = [runs[at + 1]!, next[at]!];
+      next.push(longest(line.code === code ? [...without, [...runs[at]!, index]] : without));
+    });
+    runs = next;
+  });
+  return runs[other.length]!;
 }
 
-function Listing({ label, lines, ran, wrong, notes = {}, waiting = 0, other }: ListingProps) {
+function Listing({ label, lines, ran, wrong, notes = {}, other }: ListingProps) {
   const same = other && shared(lines, other.lines);
   return (
     <ol className="saved-lab-code" aria-label={label}>
-      {lines.map(({ code, id = "", waits }, index) => {
+      {lines.map(({ code, id = "" }, index) => {
         const lit = ran.includes(id);
-        const note = waits && waiting > 0 ? (waiting === 1 ? "waits here" : `${waiting} wait here`) : notes[id];
+        const note = notes[id];
         return (
           <li
             key={index} data-lit={lit || undefined} data-wrong={(lit && id === wrong) || undefined}
@@ -62,10 +67,12 @@ interface FormListingProps extends InsideProps {
 
 /** The code of the form in the version that runs, with the lines in which it differs from the other one. */
 function FormListing({ frame, repaired, code, wrong }: FormListingProps) {
+  const waiting = onItsWay(frame).length;
   return (
     <Listing
       label="The code of the form" lines={repaired ? code.fixed : code.broken} ran={frame.ran}
-      wrong={frame.wrong ? wrong : undefined} waiting={onItsWay(frame).length}
+      wrong={frame.wrong ? wrong : undefined}
+      notes={waiting > 0 ? { put: waiting === 1 ? "waits here" : `${waiting} wait here` } : {}}
       other={repaired ? { lines: code.broken, change: "added" } : { lines: code.fixed, change: "removed" }}
     />
   );
@@ -175,14 +182,11 @@ export function GraphMap({ frame, repaired }: InsideProps) {
   );
 }
 
-/** What a handler does, in the words of the table. */
-const DOES: Readonly<Record<string, string>> = {
-  write: "write", type: "→ unsaved", save: "send, → saving", failed: "→ unsaved",
-};
+/** The table of each version. It never changes, so the machines are read once. */
+const TABLES = { broken: handlers(false), fixed: handlers(true) };
 
 /** Which message each faste phase listens to, the phase it is in, and the handlers it called last. */
 export function PhasesMap({ frame, repaired }: InsideProps) {
-  const does = { ...DOES, arrived: repaired ? "→ saved, or → unsaved" : "→ saved" };
   return (
     <table className="saved-lab-phases" data-wrong={frame.wrong || undefined}>
       <caption className="sr-only">What each phase does with a message. The machine is in {frame.phase}.</caption>
@@ -195,7 +199,7 @@ export function PhasesMap({ frame, repaired }: InsideProps) {
         </tr>
       </thead>
       <tbody>
-        {handlers(repaired).map(({ id, message, phases }) => (
+        {TABLES[repaired ? "fixed" : "broken"].map(({ id, message, phases, does }) => (
           <tr key={id}>
             <th scope="row">{message}</th>
             {PHASES.map((phase) => (
@@ -204,7 +208,7 @@ export function PhasesMap({ frame, repaired }: InsideProps) {
                 data-active={phase === frame.phase || undefined}
                 data-lit={frame.ran.includes(`${id}:${phase}`) || undefined}
               >
-                {phases.includes(phase) ? does[id as keyof typeof does] : ""}
+                {phases.includes(phase) ? does : ""}
               </td>
             ))}
           </tr>

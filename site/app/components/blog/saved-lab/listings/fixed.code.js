@@ -1,9 +1,7 @@
-import type { PlainForm, Server } from "./shapes";
-
-export function createForm(server: Server) {
-  let saving = false;
-  const draft: PlainForm = {
-    text: "",
+export function createDraft(server) {
+  let saving = false
+  const draft = {
+    text: '',
     saved: true,
     //:
     type(text) {
@@ -15,14 +13,14 @@ export function createForm(server: Server) {
       saving = true //: start
       try {
         const sent = draft.text //: sent
-        await server.put(sent) //: put waits
+        await server.put(sent) //: put
         if (draft.text === sent) //: compare
           draft.saved = true //: saved
       } finally {
         saving = false //: end
       }
-    }
+    },
     //:
-  };
-  return draft;
+  }
+  return draft
 }

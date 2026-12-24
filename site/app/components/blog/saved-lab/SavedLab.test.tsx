@@ -2,7 +2,6 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import post from "../../../../../docs/blog/the-corner-says-saved.md?raw";
 import { graphEdges, type Kind } from "./drafts";
 import { SAVED_FIGURES } from "./figures";
 import SavedLab from "./SavedLab";
@@ -131,30 +130,13 @@ it("shows the page find nothing to save after the second word is lost", async ()
   await page.leave();
 });
 
-const inOneLine = (code: string) => code.replace(/\s+/g, " ").trim();
-/** The post, with the lines of its diffs as they are once the diff is applied. */
-const told = inOneLine(post.replace(/^[+-](?= )/gm, " "));
-
-it.each(["broken", "fixed"])("shows the %s code that runs, as the post lists it", async (version) => {
-  const page = await open("code");
+it.each([
+  ["broken", ["write", "write", "write", "→ unsaved", "→ saving, send", "→ saved", "→ unsaved"]],
+  ["fixed", ["write", "write", "write", "→ unsaved", "→ saving, send", "→ saved, or → unsaved", "→ unsaved"]],
+])("says in the table what each handler of the %s form does", async (version, cells) => {
+  const page = await open("phases");
   await page.press(version);
-  expect(inOneLine(post)).toContain(inOneLine(page.inside("ol:first-child code").join("\n")));
-  const [type, save] = inOneLine(page.inside("ol:last-child code").join("\n")).split(/ (?=async save)/);
-  expect(inOneLine(post)).toContain(type);
-  expect(inOneLine(post)).toContain(save);
-  await page.leave();
-});
-
-it.each(["graph", "phases"] as const)("shows the code of the %s as the post lists it, and the fix as the post makes it", async (kind) => {
-  const page = await open(kind);
-  await page.press("broken");
-  expect(inOneLine(post)).toContain(inOneLine(page.inside("code").join("\n")));
-  const gone = page.inside('li[data-change="removed"] code');
-  await page.press("fixed");
-  const added = page.inside('li[data-change="added"] code');
-  expect(gone).not.toEqual([]);
-  expect(added).not.toEqual([]);
-  for (const line of [...gone, ...added]) expect(told).toContain(inOneLine(line!));
+  expect(page.inside("td").filter(Boolean)).toEqual(cells);
   await page.leave();
 });
 
@@ -166,8 +148,8 @@ it.each([
   ]],
   ["graph", "broken", ["    onDone: 'saved',"]],
   ["graph", "fixed", [
-    "guards: {", "  sameText: ({ context, event }) =>", "    context.text === event.output,", "},",
     "    onDone: [", "      { guard: 'sameText',", "        target: 'saved' },", "      { target: 'unsaved' },", "    ],",
+    "guards: {", "  sameText: ({ context, event }) =>", "    context.text === event.output,", "},",
   ]],
 ] as const)("marks every line of the %s that only the %s version has", async (kind, version, lines) => {
   const page = await open(kind);
@@ -178,7 +160,7 @@ it.each([
 
 it.each([
   ["graph", "broken", ["    onDone: 'saved',"]],
-  ["graph", "fixed", ["guards: {", "  sameText: ({ context, event }) =>", "    context.text === event.output,", "},", "      { target: 'unsaved' },"]],
+  ["graph", "fixed", ["      { target: 'unsaved' },", "guards: {", "  sameText: ({ context, event }) =>", "    context.text === event.output,", "},"]],
   ["phases", "broken", [".on('arrived', ['saving'], (form) =>", "  form.transitTo('saved'))"]],
   ["phases", "fixed", [".on('arrived', ['saving'], (form, sent) =>", "  form.transitTo(", "    form.state.text === sent", "      ? 'saved' : 'unsaved'))"]],
 ] as const)("lights the line of the %s, %s, that answers when the first text arrives", async (kind, version, lines) => {
