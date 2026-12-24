@@ -4,14 +4,14 @@
 \*   and every start works out its own files. ShardFold comes after it, where records are folded.
 \* Question: do the starts, each alone on its machine, take every selected file exactly once?
 \* If wrong: a file falls between two shards, runs nowhere, and the build is green.
-\* Leaves out: how many shards start, which moves the duration and no file
-\*   (`shards-command.test.ts`); how far a test is from the change; whether a file that was
-\*   taken ran; recorded parts missing or left by an earlier attempt (ShardFold); the queue's
-\*   shards (QueueHandoff); Jest and Playwright, which place through the same `shardOf`; and
-\*   Rstest, which divides the files itself.
-\* Held by: `shardsOutput`, `selectSuite` and `shardOf` in `packages/cli/src/commands`, and the
-\*   Vitest sequencer, through `shard-selection.tla.test.ts` beside them. The replay asks each
-\*   start what it would take, and runs no tests.
+\* Leaves out: how many shards start, past two and three (`shards-command.test.ts`); a file whose
+\*   record is incomplete (`select-leg.test.ts`); how far a test is from the change; whether a file
+\*   that was taken ran; recorded parts missing or left by an earlier attempt (ShardFold); the
+\*   queue's shards (QueueHandoff); Jest and Playwright, which place through the same `shardOf`
+\*   and refuse in seams of their own; and Rstest, which divides the files itself.
+\* Held by: `shardsOutput` and `selectSuite` in `cli`, `shardOf` and the Vitest sequencer in
+\*   `sense`, through `packages/cli/src/commands/shard-selection.tla.test.ts`. The replay asks
+\*   each start what it would take, and runs no tests.
 EXTENDS Naturals, Sequences, TLC, Json
 
 \* `contract` is the right one. The wrong ones:

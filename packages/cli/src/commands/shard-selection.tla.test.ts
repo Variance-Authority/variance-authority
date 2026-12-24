@@ -111,7 +111,7 @@ replays('places each selected file in the start it belongs to, or stops: $scenar
   await handBase(plan, base, { env: {} });
   await indexOutput({ cwd: plan });
   await shardsOutput({ cwd: plan, suite: 'unit', since: commit, atDistance: { from: 0, to: Number.MAX_SAFE_INTEGER }, hand: reading, unrecorded: 1, format: 'json' });
-  await publish(line.starting);
+  if (line.starting !== line.plan) await publish(line.starting);
 
   const start = async (root: string, index: number, leg: (typeof legs)[number]) => {
     // `yarn test:loop` sets both for the run this replay may be part of; a shard in CI has neither.
