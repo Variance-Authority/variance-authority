@@ -140,26 +140,26 @@ export async function diffSince(
   const repository = await topLevel(roots[0] === undefined ? here : join(here, roots[0]));
   if (repository === undefined) return undefined;
 
-  try {
-    // FIXME: a changed submodule is one `Subproject commit` hunk under its gitlink
-    // path, so no test under it, or that entered a file inside it, is charged.
-    const diffed = (async () =>
-      (await run('git', [...GIT_PLAIN, ...diffLines(from ?? (await mergeBase(run, ref, repository)), options.to)], {
-        cwd: repository,
-        maxBuffer: 64 * 1024 * 1024,
-        ...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
-      })).stdout)();
-    // An untracked file has no diff of its own: it is shown as the addition it
-    // is, so its every line is charged and the graph is asked who imports it.
-    const untracked = options.to === undefined ? untrackedFiles(repository) : Promise.resolve<readonly string[]>([]);
-    // Both are awaited before either is read, so a failed diff does not leave the listing unawaited.
-    const [stdout, files] = await Promise.all([diffed, untracked]);
-    const added = newFileDiffs(repository, files);
+  // Only git's own failures answer `undefined`: the addon's refusal names itself.
+  const base = from ?? (await mergeBase(run, ref, repository).catch(() => undefined));
+  if (base === undefined) return undefined;
+  const asked = diffLines(base, options.to);
+  // FIXME: a changed submodule is one `Subproject commit` hunk under its gitlink
+  // path, so no test under it, or that entered a file inside it, is charged.
+  const diffed = run('git', [...GIT_PLAIN, ...asked], {
+    cwd: repository,
+    maxBuffer: 64 * 1024 * 1024,
+    ...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
+  });
+  // An untracked file has no diff of its own: it is shown as the addition it
+  // is, so its every line is charged and the graph is asked who imports it.
+  const untracked = options.to === undefined ? untrackedFiles(repository) : Promise.resolve<readonly string[]>([]);
+  // Both are awaited before either is read, so a failed diff does not leave the listing unawaited.
+  const read = await Promise.all([diffed, untracked]).catch(() => undefined);
+  if (read === undefined) return undefined;
+  const [{ stdout }, files] = read;
 
-    return inCoordinates([stdout, ...added].join('\n'), here, repository);
-  } catch {
-    return undefined;
-  }
+  return inCoordinates([stdout, ...newFileDiffs(repository, files)].join('\n'), here, repository);
 }
 
 /**
@@ -206,8 +206,7 @@ async function mergeBase(run: Run, ref: string, repository: string): Promise<str
  * `here` is read with its links resolved, because git spells the top level that
  * way: a run started under a link — every temporary directory on macOS, through
  * `/var` — would otherwise name each file by climbing out of the link and back.
- * Git has just run in or under `here`, so it resolves; were it removed since, the throw
- * is the caller's no-diff answer.
+ * Git has just run in or under `here`, so it resolves.
  */
 function inCoordinates(diff: string, here: string, repository: string): string {
   const from = realpathSync(here);
