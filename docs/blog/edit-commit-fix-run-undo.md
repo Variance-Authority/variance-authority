@@ -197,7 +197,7 @@ export function remember(results, repo, memory = {}) {
 }
 ```
 
-The four tests pass on this function as well, and they run every line of it, just as they did with the first one. So **our tests can't tell the wrong function from the right one**, and TLC can:
+The four tests pass on this function as well, and they run every line of it, just as they did with the first one. So **our tests can't tell the wrong function from the right one**, and TLC can tell their descriptions apart:
 
 ```text
 Model checking completed. No error has been found.
@@ -224,7 +224,7 @@ First, TLC checks that the rule we chose keeps the promise in every history, up 
 
 Second, we give it rules that are wrong on purpose, such as "a commit counts as a run" or "forget what failed". There are eleven of them today, TLC has to find a history that breaks each one, and if it can't, the check fails. Together with the first part this takes about six seconds. You may recognise it, because it is mutation testing again, except that now we damage the idea and not the line. Our old mistake has become one of the eleven.
 
-Third, since TLC has never seen our code, we play some of the histories on it and compare the answers. The ones that run into that open issue are left out, because there we already know that the answers differ. Engineers at Amazon, who have worked with such descriptions since 2011, TLA+ among them, were asked how they know that the code does what the checked design says, and [their answer](https://lamport.azurewebsites.net/tla/amazon-excerpt.html) was "we do not know". They use it anyway, and in DynamoDB it found a way to lose data that takes 35 steps. Playing the histories doesn't settle the question either, but it does answer it for the ones we play.
+Third, since TLC has never seen our code, we play some of the histories on it and compare the answers. The ones that run into that open issue are left out, because there we already know that the answers differ. That doesn't prove that the code does what the description says, but it does tell us so for the histories we play.
 
 ## What each one says
 
