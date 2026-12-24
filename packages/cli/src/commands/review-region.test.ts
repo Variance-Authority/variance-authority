@@ -14,7 +14,21 @@ import {
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { digestString } from '@variance-authority/core/format';
 import { hashObject } from './review-fixture.js';
-import { editOf, ranAsTree, regionsOf, removedText } from './review-region.js';
+import { editOf, ranAsTree, regionsOf, removedText, writtenLines } from './review-region.js';
+
+describe('the lines a diff wrote', () => {
+  const diff = (...lines: string[]) => ['diff --git a/src/pay.ts b/src/pay.ts', '--- a/src/pay.ts', '+++ b/src/pay.ts', ...lines, ''].join('\n');
+
+  it('counts them on the new side, below hunks that added, removed and only added lines', () => {
+    const wrote = writtenLines(diff('@@ -2 +2,2 @@', '-two', '+two', '+and', '@@ -4,0 +6 @@', '+after four', '@@ -8,2 +9,0 @@', '-eight', '-nine', '@@ -12,3 +12,3 @@', ' twelve', '-old', '+new', ' last'));
+    expect([...wrote]).toEqual([['src/pay.ts', [{ start: 2, end: 3 }, { start: 6, end: 6 }, { start: 13, end: 13 }]]]);
+  });
+
+  it.each([['a lone carriage return', '\r'], ['a line separator', '\u2028']])('reads no hunk header inside a written line, after %s', (_name, end) => {
+    const wrote = writtenLines(diff('@@ -1 +1 @@', '-old', `+a${end}@@ -1 +1 @@`));
+    expect([...wrote]).toEqual([['src/pay.ts', [{ start: 1, end: 1 }]]]);
+  });
+});
 
 /** `spill` leaves `src/old.ts` and is written into `src/caps.ts` under `cap`. */
 const MOVED = [

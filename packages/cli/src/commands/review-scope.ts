@@ -42,6 +42,12 @@ export function unproven(region: Pick<ReviewRegion, 'reach'>): boolean {
   return uncovered(region) || overwritten(region);
 }
 
+/** `region`, and beside it the part of it whose lines could not be placed: no case is known to have run that one. */
+export function withUnplacedPart(region: ReviewRegion): readonly ReviewRegion[] {
+  if (region.partUnplaced !== true) return [region];
+  return [region, { ...region, reach: 'overwritten', cases: 0, changedLineCases: 0, tests: [], called: [] }];
+}
+
 /** The regions a reader counts, `outermostOf` the file's. The JSON keeps every region. */
 export function outermost(file: ReviewFile): readonly ReviewRegion[] {
   return outermostOf(file.regions ?? []);
@@ -315,7 +321,7 @@ export function caseTree(titled: readonly { readonly path: readonly string[]; re
 export function located(review: Pick<Review, 'files'>): readonly (readonly [string, ReviewRegion])[] {
   return review.files
     .flatMap((file) => [
-      ...outermost(file).filter(unproven),
+      ...outermost(file).flatMap(withUnplacedPart).filter(unproven),
       ...(file.regions ?? []).filter((region) => region.kind === 'function' && !region.name.includes('/') && !unproven(region)),
     ].map((region) => [file.file, region] as const))
     .sort(([leftFile, left], [rightFile, right]) => order(leftFile, rightFile) || left.startLine - right.startLine);

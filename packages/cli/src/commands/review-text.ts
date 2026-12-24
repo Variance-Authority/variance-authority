@@ -174,7 +174,8 @@ function markdown(review: Review): string {
  */
 function calloutMarkdown(review: Review): readonly string[] {
   const regions = review.files.flatMap(outermost);
-  if (regions.length === 0) {
+  const unplaced = unplacedNote(review) !== undefined;
+  if (regions.length === 0 && !unplaced) {
     const inert = review.files.filter((file) => file.verdict === 'none').length;
     return [`${review.files.length} changed file${review.files.length === 1 ? '' : 's'}, and no changed region the record covers${
       inert > 0 ? `; ${inert} of them change nothing that runs` : ''
@@ -191,6 +192,7 @@ function calloutMarkdown(review: Review): readonly string[] {
     ];
   }
   if (lost.length > 0) return ['> [!NOTE]', ...lost];
+  if (unplaced) return ['> [!NOTE]', '> Some of the changed code could not be placed, so whether a case ran it is not known.'];
   const every = total === 0 ? `${regions.length} changed region${regions.length === 1 ? '' : 's'}` : `${total} changed function${total === 1 ? '' : 's'}`;
   const left = leftOutOfCount(review);
   return ['> [!TIP]', `> Every one of the ${every}${left.length === 0 ? '' : ' a run loaded'} ${ran ? 'ran under a case' : 'has a case in the record'}.`, ...left.map((said) => `> ${said}`)];

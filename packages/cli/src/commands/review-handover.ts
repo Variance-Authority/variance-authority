@@ -5,7 +5,7 @@ import { declaredSuites } from '@variance-authority/sense/suites';
 import { heardSplit } from '@variance-authority/sense/case-said';
 import type { ParsedReview } from '../review-args.js';
 import { review, type Reach, type Review, type ReviewRegion } from './review.js';
-import { FILES, functionOf, namedList, overwritten, TOP_LEVEL, unplacedNote, unproven, unrecordedSources } from './review-scope.js';
+import { FILES, functionOf, namedList, overwritten, TOP_LEVEL, unplacedNote, unproven, unrecordedSources, withUnplacedPart } from './review-scope.js';
 import { eachSuite, nearestOfEach, NEAREST, type MissedSuite } from './review-suites.js';
 import { FRESH_MARK, MARK, notKnown, REACH_WORD } from './review-words.js';
 
@@ -165,13 +165,7 @@ function gapOf(part: Part): string {
 
 /** Each changed region once, by {@link nearestOfEach}, without a module's own top level, which runs on any import: a near or loading one says nothing about the change, but the part of it no case is known to have run does. */
 function withoutTopLevel(parts: readonly Part[]): Part[] {
-  return nearestOfEach(parts, rank).flatMap(withUnplacedPart).filter(({ region }) => !(region.kind === 'module' && (region.reach === 'near' || region.reach === 'loaded')));
-}
-
-/** `part`, and beside it the part of it whose lines could not be placed: no case is known to have run that one. */
-function withUnplacedPart(part: Part): Part[] {
-  if (part.region.partUnplaced !== true) return [part];
-  return [part, { ...part, region: { ...part.region, reach: 'overwritten', cases: 0, changedLineCases: 0, tests: [], called: [] } }];
+  return nearestOfEach(parts, rank).flatMap((part) => withUnplacedPart(part.region).map((region) => ({ ...part, region }))).filter(({ region }) => !(region.kind === 'module' && (region.reach === 'near' || region.reach === 'loaded')));
 }
 
 /** A function's branches and closures on one line: the icon is its worst part, the test file its nearest reached one. */

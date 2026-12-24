@@ -21,11 +21,12 @@ import { resolve } from 'node:path';
 import { append } from '@variance-authority/core/append';
 import { coveringChange, distancesToSources, unheldLines, type CoveringRegion } from '@variance-authority/sense/covering';
 import { coveringTestsInFile, NO_LINE, type ExecutionBlock, type ExecutionIndex, type SourceTestRange } from '@variance-authority/sense/execution';
-import { hunksByFile, hunksOf, placeInTexts, type LineRange, type Placement } from '@variance-authority/sense/change';
+import { hunksOf, placeInTexts, type LineRange, type Placement } from '@variance-authority/sense/change';
 import { caseHeard } from '@variance-authority/sense/case-said';
 import type { Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder as order } from '@variance-authority/core/segment';
 import { placedRecord } from './covering-placed.js';
+import { TEXT_GONE } from './covering-stale.js';
 import { unrunOf } from './covering-frame.js';
 import { readExecutionFor } from './execution-input.js';
 import { rowsCut } from './record-rows-text.js';
@@ -69,19 +70,30 @@ export interface Removed {
  * config can join two hunks over the lines between them.
  */
 export function writtenLines(diff: string): ReadonlyMap<string, readonly LineRange[]> {
-  const bodies = hunksOf(diff);
-  return new Map([...hunksByFile(diff)].map(([file, hunks]) => [file, hunks.flatMap(({ newStart }, at) => {
-    const written: { start: number; end: number }[] = [];
-    let line = newStart;
-    for (const text of bodies.get(file)![at]!.lines) {
-      if (text.startsWith('-') || text.startsWith('\\')) continue;
-      const last = written.at(-1);
-      if (text.startsWith('+') && last?.end === line - 1) last.end = line;
-      else if (text.startsWith('+')) written.push({ start: line, end: line });
-      line += 1;
-    }
-    return written;
-  })]));
+  return new Map([...hunksOf(diff)].map(([file, hunks]) => {
+    // How far the hunks above moved the new side from the old one.
+    let moved = 0;
+    return [file, hunks.flatMap(({ at, count, lines }) => {
+      const written: { start: number; end: number }[] = [];
+      // A hunk that holds no old line stands after the line it names.
+      let line = at + moved + (count === 0 ? 1 : 0);
+      for (const text of lines) {
+        if (text.startsWith('\\')) continue;
+        if (text.startsWith('-')) {
+          moved -= 1;
+          continue;
+        }
+        if (text.startsWith('+')) {
+          const last = written.at(-1);
+          if (last?.end === line - 1) last.end = line;
+          else written.push({ start: line, end: line });
+          moved += 1;
+        }
+        line += 1;
+      }
+      return written;
+    })];
+  }));
 }
 
 /**
@@ -314,8 +326,7 @@ function placedIn({ cases, drifted }: PlacedCases, now: ReadonlyMap<string, read
     if (placement === undefined) return module;
     const placed = placedRecord(module, placement);
     if (placed.why === undefined) {
-      const made = placement.at === undefined ? '' : ` (the record was made at \`${placement.at.slice(0, 12)}\`: fetch that commit if this clone lacks it)`;
-      unplaced.set(module.file, `the text the record's lines are numbered in could not be found${made}, so none of the regions recorded there is named`);
+      unplaced.set(module.file, TEXT_GONE);
       return placed.module;
     }
     const written = now.get(module.file) ?? [];

@@ -152,6 +152,14 @@ describe('a review of a change its record was cut before', () => {
     }
   });
 
+  it('heads the comment with what is not known, and not with every region having a case, when an edited function could not be placed', async () => {
+    const { answer } = await editedSince(AFTER.replace('0.8', '0.7').replace('Math.round(price)', 'Math.floor(price'));
+
+    const comment = formatReview(answer, 'markdown');
+    expect(comment).toContain('> [!NOTE]\n> Some of the changed code could not be placed, so whether a case ran it is not known.');
+    expect(comment).not.toContain('Every one of the');
+  });
+
   it('names the edited function it can place beside the one it leaves out', async () => {
     const twice = 'export const a = { round(price: number) { return price + 1; } };\nexport const b = { round(price: number) { return price + 2; } };\n';
     const { answer } = await editedSince(`${AFTER.slice(0, AFTER.indexOf('export function round')).replace('0.8', '0.7')}${twice}`);
@@ -295,6 +303,9 @@ describe('a review of a change its record was cut before', () => {
     const { answer } = await over(text.replace(`${guard}  return Math.round(price);`, '  return price < 0 ? 0 : Math.round(price);'));
     expect(regions(answer)).toEqual([['round', 5, 7, 'modified', 1]]);
     expect(formatReview(answer, 'text')).toContain('the change wrote what may be code of `round`');
+    const comment = formatReview(answer, 'markdown');
+    expect(comment).toContain('> [!NOTE]\n> **1 of 1 changed function has code no case in the record is known to have run:** `round`.');
+    expect(comment).toContain('· 1 place no case is known to have run');
     const handed = formatHandover([{ review: answer }]);
     expect(handed).toContain('1 with code no case in the record is known to have run');
     expect(handed).toContain('`round` in `src/total.ts` — a part no case in the record is known to have run; the rest 1 case, near');
