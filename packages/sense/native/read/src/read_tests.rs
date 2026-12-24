@@ -225,7 +225,7 @@ fn an_import_exported_as_the_default_is_passed_on_as_the_export_list_passes_it()
 
 #[test]
 fn a_default_export_of_a_declaration_or_of_a_namespace_stays_the_file_s_own() {
-    for source in ["const a = 1;\nexport default a;\n", "import * as a from './a';\nexport default a;\n", "import a from './a';\nexport default a();\n"] {
+    for source in ["const a = 1;\nexport default a;\n", "import * as a from './a';\nexport default a;\n", "import a from './a';\nexport default a();\n", "import type { a } from './a';\nconst a = 1;\nexport default a;\n"] {
         let read = read(source);
         assert_eq!(read.exports[0].from, None, "{source}");
         assert!(read.requests.iter().all(|it| !it.republishes), "{source}");

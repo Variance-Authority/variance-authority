@@ -184,7 +184,8 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
     // export default a`, is passed on as `export { a as default }` passes it.
     // The record keeps it a local export, since the statement exports an
     // expression. A namespace exported so stays one: no reader follows a
-    // member through a module's default.
+    // member through a module's default. So does a name the file declares
+    // beside a type import of the same name: the default is that declaration.
     let bound: HashMap<_, _> = record.import_entries.iter().map(|entry| (entry.local_name.name.as_str(), entry)).collect();
 
     // For a local re-export of a named import, OXC keeps the import's type flag
@@ -215,7 +216,13 @@ pub fn read_module_and_tree<'a>(file: &str, source: &'a str, allocator: &'a Allo
         let mut local = entry.local_name.name().map(|name| name.to_string()).or_else(|| (from.is_none() && exported.as_deref() == Some("default")).then(|| "default".to_owned()));
         let local_export = local_exports.get(&entry.span.start);
         let mut type_only = entry.is_type || local_export == Some(&true);
-        let import = entry.local_name.name().and_then(|name| bound.get(name.as_str()));
+        let import = entry.local_name.name().and_then(|name| bound.get(name.as_str())).filter(|import| {
+            let mut declared = false;
+            if matches!(entry.local_name, ExportLocalName::Default(_)) {
+                crate::top_level::top_level(&parsed.program, |it| declared |= it.name == import.local_name.name.as_str());
+            }
+            !declared
+        });
         let passed = match (&entry.local_name, import.map(|it| &it.import_name)) {
             (ExportLocalName::Name(_), Some(ImportImportName::NamespaceObject)) => Some("*"),
             (ExportLocalName::Default(_), Some(ImportImportName::Name(name))) => Some(name.name.as_str()),
