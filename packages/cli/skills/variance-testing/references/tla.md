@@ -234,7 +234,9 @@ You need no temporal operators for this work.
   library's logic again in the test.
 - Assert that the file is not empty, so a failed export cannot pass.
 - Write the cases again in the change that edits the model or a `.cfg`. The
-  tests need no Java, so they stay green on cases from an old model.
+  tests need no Java, so they stay green on cases from an old model. To catch
+  that, run `right.cfg` in a CI job that has Java, then
+  `git diff --exit-code draft.cases.json`: the same model writes the same bytes.
 - `variance` selects the replay when the code it runs changes. For the cases,
   the test imports the JSON file, or names it in a comment at its top,
   `/// <depends path="./draft.cases.json" />`, when it reads it with `fs`.
@@ -272,7 +274,9 @@ A defect nobody has fixed yet makes many cases fail. Keep all of them in the
 file. Mark the ones it explains as expected failures, with the marker your
 runner has for that, such as `it.failing` in Jest or `it.fails` in Vitest. Choose
 them by a condition on the events, never by a list of the tests that fail today:
-the fix then turns exactly those red, and a new defect is not hidden among them.
+the fix then turns exactly those red. The marker accepts any failure, so a second
+defect can hide in a marked case. For those cases add an ordinary test that
+compares every observation before the step where the known defect shows.
 
 ## Install it
 
