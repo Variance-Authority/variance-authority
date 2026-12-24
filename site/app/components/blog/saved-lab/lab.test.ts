@@ -38,21 +38,37 @@ describe.each<Kind>(["code", "graph", "phases"])("the form written as %s", (kind
 });
 
 describe("what runs inside", () => {
-  it("is the edges XState reports", async () => {
+  it("is the steps of XState's own edges, and the save", async () => {
     expect((await play("graph", REPAIRED, 900)).ran).toEqual(
       new Set([
-        "saved:TYPE:unsaved", "unsaved:TYPE:unsaved", "unsaved:SAVE:saving",
-        "saving:TYPE:saving", "saving:done:unsaved", "saving:done:saved",
-        "saved:TYPE", "unsaved:TYPE", "unsaved:SAVE", "saving:TYPE", "saving:done", "put",
+        "saved:TYPE:unsaved", "unsaved:TYPE:unsaved", "unsaved:SAVE:saving", "saving:TYPE:saving",
+        "saving:xstate.done.actor.put:unsaved", "saving:xstate.done.actor.put:saved", "put", "arrived",
       ]),
     );
   });
 
-  it("is the faste handlers that were called", async () => {
-    expect((await play("phases", REPAIRED, 900)).ran).toEqual(new Set([
-        "write:saved", "write:unsaved", "write:saving", "type:saved", "save:unsaved", "arrived:saving",
-        "write", "type", "save", "arrived", "put",
-      ]));
+  it("is the changes of phase that faste reports, the messages it was sent, and the save", async () => {
+    expect((await play("phases", REPAIRED, 900)).ran).toEqual(
+      new Set([
+        "type", "saved:unsaved", "unsaved:saving", "put", "arrived", "saving:unsaved", "saving:saved",
+      ]),
+    );
+  });
+
+  it("is nothing when XState has no edge for what the page asks", () => {
+    const heard: string[] = [];
+    const draft = FORMS.graph[REPAIRED].open({
+      ran: (...ids) => heard.push(...ids),
+      changed: () => {},
+      server: { put: () => new Promise(() => {}) },
+    });
+    draft.type("Dear");
+    draft.save();
+    const before = [...heard];
+    draft.save();
+    expect(heard).toEqual(before);
+    expect(draft.read().phase).toBe("saving");
+    draft.stop();
   });
 });
 
@@ -64,7 +80,7 @@ it("drops a save that is still on its way when the tab closes", async () => {
   lab.close();
   await vi.runAllTimersAsync();
   expect(frame).toMatchObject({ closed: true, phase: "unsaved", server: "" });
-  expect(frame.requests).toEqual([{ sent: "Dear", left: expect.any(Number) }]);
+  expect(frame.requests).toEqual([{ sent: "Dear", arrived: false }]);
 });
 
 it("stops typing for the reader once the reader types", async () => {
@@ -78,21 +94,9 @@ it("stops typing for the reader once the reader types", async () => {
   lab.stop();
 });
 
-it("stands still while nothing is going on", async () => {
-  const show = vi.fn();
-  const lab = createLab({ open: FORMS.code[REPAIRED].open, latency: () => 900, show });
-  lab.type("Dear");
-  await vi.runAllTimersAsync();
-  const { now } = show.mock.lastCall![0];
-  await vi.advanceTimersByTimeAsync(5000);
-  lab.tick();
-  expect(show.mock.lastCall![0]).toMatchObject({ now, busy: false, server: "Dear" });
-  lab.stop();
-});
-
 it.each([
-  ["graph", "saving:error:unsaved"],
-  ["phases", "failed:saving"],
+  ["graph", "saving:xstate.error.actor.put:unsaved"],
+  ["phases", "saving:unsaved"],
 ] as const)("goes back to unsaved when a save fails in the form written as %s", async (kind, ran) => {
   const heard: string[] = [];
   const draft = FORMS[kind][REPAIRED].open({
@@ -104,6 +108,6 @@ it.each([
   draft.save();
   await vi.advanceTimersByTimeAsync(0);
   expect(draft.read().phase).toBe("unsaved");
-  expect(heard.at(-1)).toBe(ran);
+  expect(heard.slice(-2)).toEqual(["failed", ran]);
   draft.stop();
 });

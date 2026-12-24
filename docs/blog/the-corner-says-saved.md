@@ -149,7 +149,7 @@ const states = {
   saving: {
     on: { TYPE: { actions: 'write' } },
     invoke: {
-      src: 'put',
+      src: 'put', id: 'put',
       input: ({ context }) => context.text,
       onDone: 'saved',
       onError: 'unsaved',
@@ -204,7 +204,7 @@ The fix is the same question as before: is the text still the one we sent? In a 
    }).createMachine({
 
    invoke: {
-     src: 'put',
+     src: 'put', id: 'put',
      input: ({ context }) => context.text,
 -    onDone: 'saved',
 +    onDone: [
@@ -265,11 +265,11 @@ In XState we stood in a box and asked where we could go from it. Here we take a 
 | `arrived` | | | go to `saved` |
 | `failed` | | | go to `unsaved` |
 
-Here is the same table at work, with the code beside it. The message `type` has two rows here, because two handlers listen for it: one keeps the text in every phase, and the other leaves `saved`:
+Here is the same form at work, with its code. In the code `type` has two handlers, one that keeps the text in every phase and one that leaves `saved`. The bright box is the phase we are in, and the lit lines are what ran last:
 
 <!-- figure: saved-phases -->
 
-You can find our lost sentence in the last column. The row for `type` is the letter that comes while a text is on its way, and the row for `arrived` is the answer that comes after it and goes to `saved` whatever was typed. The message even brings the text it is about, because we wrote `trigger('arrived', sent)`, but our handler doesn't take it. The fix is to take it and ask:
+You can find our lost sentence in the last column of the table. The row for `type` is the letter that comes while a text is on its way, and the row for `arrived` is the answer that comes after it and goes to `saved` whatever was typed. The message even brings the text it is about, because we wrote `trigger('arrived', sent)`, but our handler doesn't take it. The fix is to take it and ask:
 
 ```diff
 -  .on('arrived', ['saving'], (form) =>

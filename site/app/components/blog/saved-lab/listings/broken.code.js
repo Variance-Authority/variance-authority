@@ -4,8 +4,8 @@ export function createDraft(server) {
     saved: true,
     //:
     type(text) {
-      draft.text = text //: write
-      draft.saved = false //: unsaved
+      draft.text = text //: type
+      draft.saved = false //: type
     },
     async save() {
       await server.put(draft.text) //: put

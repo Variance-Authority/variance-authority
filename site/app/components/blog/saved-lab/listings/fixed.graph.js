@@ -18,14 +18,14 @@ const states = {
   saving: {
     on: { TYPE: { actions: 'write' } }, //: saving:TYPE
     invoke: {
-      src: 'put', //: put
+      src: 'put', id: 'put', //: put
       input: ({ context }) => context.text,
       onDone: [
-        { guard: 'sameText', //: saving:done:saved
-          target: 'saved' }, //: saving:done:saved
-        { target: 'unsaved' }, //: saving:done:unsaved
+        { guard: 'sameText', //: saving:xstate.done.actor.put:saved
+          target: 'saved' }, //: saving:xstate.done.actor.put:saved
+        { target: 'unsaved' }, //: saving:xstate.done.actor.put:unsaved
       ],
-      onError: 'unsaved', //: saving:error
+      onError: 'unsaved', //: saving:xstate.error.actor.put
     },
   },
   //:
@@ -45,9 +45,9 @@ export const createDraftMachine = (server) => {
     actors: { put },
     actions: { write },
     //:
-    guards: { //: saving:done
-      sameText: ({ context, event }) => //: saving:done
-        context.text === event.output }, //: saving:done
+    guards: { //: saving:xstate.done.actor.put
+      sameText: ({ context, event }) => //: saving:xstate.done.actor.put
+        context.text === event.output }, //: saving:xstate.done.actor.put
     //:
   }).createMachine({
     context: { text: '' },

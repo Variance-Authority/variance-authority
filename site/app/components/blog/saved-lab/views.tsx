@@ -1,7 +1,7 @@
 import { useId } from "react";
-import { Drawing, GREEN, IVORY, ORANGE, QUIET, WARM, Words } from "../parts";
-import { PHASES, type Edge, type Handler } from "./drafts";
-import { onItsWay, type Frame, type Moment, type Request } from "./lab";
+import { Drawing, IVORY, ORANGE, QUIET, WARM, Words } from "../parts";
+import { PHASES, type Edge } from "./drafts";
+import { onItsWay, type Frame } from "./lab";
 import { PAGE, type Line } from "./listings";
 
 interface InsideProps {
@@ -11,7 +11,7 @@ interface InsideProps {
 interface ListingProps {
   readonly label: string;
   readonly lines: readonly Line[];
-  /** The names of the lines that ran last. */
+  /** What was done last. A line is lit when its name is one of these, or the beginning of one. */
   readonly ran: readonly string[];
   /** The name of a line that shows the harm once the corner is wrong. */
   readonly wrong?: string;
@@ -22,7 +22,7 @@ function Listing({ label, lines, ran, wrong, notes = {} }: ListingProps) {
   return (
     <ol className="saved-lab-code" aria-label={label}>
       {lines.map(({ code, id = "", change }, index) => {
-        const lit = ran.includes(id);
+        const lit = id !== "" && ran.some((done) => done === id || done.startsWith(`${id}:`));
         const note = notes[id];
         return (
           <li
@@ -89,8 +89,14 @@ const ARROWS: Readonly<Record<string, Arrow>> = {
   "saving:unsaved": { path: "M232 186 L304 81", at: [252, 118], anchor: "end" },
 };
 
+/** The names XState gives to the two answers of the `put` that the machine invokes, in shorter words. */
+const ANSWERS: Readonly<Record<string, string>> = {
+  "xstate.done.actor.put": "done",
+  "xstate.error.actor.put": "failed",
+};
+
 function edgeLabel({ event, guard }: Edge): string {
-  const name = event === "error" ? "failed" : event;
+  const name = ANSWERS[event] ?? event;
   return guard ? `${name} [${guard}]` : name;
 }
 
@@ -146,88 +152,13 @@ export function GraphMap({ frame, edges }: InsideProps & { readonly edges: reado
   );
 }
 
-/** Which message each faste phase listens to, the phase it is in, and the handlers it called last. */
-export function PhasesMap({ frame, table }: InsideProps & { readonly table: readonly Handler[] }) {
+/** The phases of the faste machine, with the one it is in. */
+export function PhasesMap({ frame }: InsideProps) {
   return (
-    <table className="saved-lab-phases" data-wrong={frame.wrong || undefined}>
-      <caption className="sr-only">What each phase does with a message. The machine is in {frame.phase}.</caption>
-      <thead>
-        <tr>
-          <th scope="col">message</th>
-          {PHASES.map((phase) => (
-            <th key={phase} scope="col" data-active={phase === frame.phase || undefined}>{phase}</th>
-          ))}
-        </tr>
-      </thead>
-      <tbody>
-        {table.map(({ id, message, phases, does }) => (
-          <tr key={id}>
-            <th scope="row">{message}</th>
-            {PHASES.map((phase) => (
-              <td
-                key={phase}
-                data-active={phase === frame.phase || undefined}
-                data-lit={frame.ran.includes(`${id}:${phase}`) || undefined}
-              >
-                {phases.includes(phase) ? does : ""}
-              </td>
-            ))}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-const LEFT = 64;
-const WIDTH = 330;
-const SHOWN = 4500;
-
-function cornerColour({ phase, wrong }: Moment): string {
-  if (wrong) return ORANGE;
-  return phase === "saved" ? GREEN : WARM;
-}
-
-/** What you typed, what was on its way, and what the corner said, over the last few seconds. */
-export function Timeline({ frame }: { readonly frame: Frame }) {
-  const from = Math.max(0, frame.now - SHOWN);
-  const x = (at: number) => LEFT + (Math.max(0, at - from) / SHOWN) * WIDTH;
-  const seconds = [0, 1, 2, 3, 4, 5].map((second) => Math.ceil(from / 1000) + second);
-  const row = (request: Request, index: number) => {
-    const end = request.arrived ?? frame.now;
-    if (end < from) return null;
-    return (
-      <g key={index}>
-        <rect
-          x={x(request.left)} y={32 + (index % 2) * 11} width={Math.max(3, x(end) - x(request.left))} height={9} rx={2}
-          fill={request.arrived === undefined ? "none" : QUIET} stroke={IVORY} strokeWidth={1}
-        />
-      </g>
-    );
-  };
-  return (
-    <Drawing height={104} label="Over time: when you typed, when a save was on its way, and what the corner said">
-      <Words x={0} y={20}>typing</Words>
-      <Words x={0} y={47}>saves</Words>
-      <Words x={0} y={76}>corner</Words>
-      {frame.letters.filter((at) => at >= from).map((at, index) => (
-        <line key={index} x1={x(at)} x2={x(at)} y1={10} y2={22} stroke={IVORY} strokeWidth={2} />
+    <ol className="saved-lab-phases" aria-label={`The machine is in the phase ${frame.phase}`} data-wrong={frame.wrong || undefined}>
+      {PHASES.map((phase) => (
+        <li key={phase} data-active={phase === frame.phase || undefined}>{phase}</li>
       ))}
-      {frame.requests.map(row)}
-      {frame.moments.map((moment, index) => {
-        const end = frame.moments[index + 1]?.at ?? frame.now;
-        if (end < from) return null;
-        return (
-          <rect
-            key={index} x={x(moment.at)} y={64} width={x(end) - x(moment.at)} height={16}
-            fill={cornerColour(moment)}
-          />
-        );
-      })}
-      <line x1={LEFT} x2={LEFT + WIDTH} y1={86} y2={86} stroke={WARM} strokeWidth={1} />
-      {seconds.filter((second) => second * 1000 <= from + SHOWN).map((second) => (
-        <Words key={second} x={x(second * 1000)} y={101} size={11} anchor={second === 0 ? "start" : "middle"}>{`${second} s`}</Words>
-      ))}
-    </Drawing>
+    </ol>
   );
 }

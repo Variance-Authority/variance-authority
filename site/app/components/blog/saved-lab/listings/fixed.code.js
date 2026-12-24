@@ -5,19 +5,19 @@ export function createDraft(server) {
     saved: true,
     //:
     type(text) {
-      draft.text = text //: write
-      draft.saved = false //: unsaved
+      draft.text = text //: type
+      draft.saved = false //: type
     },
     async save() {
-      if (saving) return //: busy
-      saving = true //: start
+      if (saving) return
+      saving = true
       try {
-        const sent = draft.text //: sent
+        const sent = draft.text
         await server.put(sent) //: put
-        if (draft.text === sent) //: compare
+        if (draft.text === sent) //: arrived
           draft.saved = true //: saved
       } finally {
-        saving = false //: end
+        saving = false
       }
     },
     //:

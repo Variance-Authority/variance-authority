@@ -5,7 +5,6 @@ import { CORNERS } from "./drafts";
 import { FORMS, type Kind } from "./forms";
 import { BLANK, createLab, onItsWay, type Frame, type Lab } from "./lab";
 import "./saved-lab.css";
-import { Timeline } from "./views";
 
 const PLACES = [
   { name: "in a test", latency: 0 },
@@ -50,12 +49,6 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
     return () => lab.current?.stop();
   }, [restart]);
 
-  useEffect(() => {
-    if (!frame.busy) return;
-    const next = requestAnimationFrame(() => lab.current?.tick());
-    return () => cancelAnimationFrame(next);
-  }, [frame]);
-
   const move = (to: number) => {
     away.current = to;
     setLatency(to);
@@ -65,6 +58,7 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
     lab.current?.play();
   };
   const travelling = onItsWay(frame);
+  const untouched = frame.phase === "saved" && frame.requests.length === 0;
 
   return (
     <div className="saved-lab">
@@ -112,13 +106,12 @@ export default function SavedLab({ kind, latency: startLatency }: SavedLabProps)
             </dl>
           </div>
           {version.map && <div className="saved-lab-inside saved-lab-map">{version.map(frame)}</div>}
-          <div className="saved-lab-time"><Timeline frame={frame} /></div>
         </div>
         <div className="saved-lab-inside">{version.code(frame)}</div>
       </div>
 
       <div className="saved-lab-actions">
-        <button type="button" onClick={() => (frame.closed ? restart() : lab.current?.close())} disabled={!frame.closed && frame.letters.length === 0}>
+        <button type="button" onClick={() => (frame.closed ? restart() : lab.current?.close())} disabled={!frame.closed && untouched}>
           {frame.closed ? "Start again" : "Close the tab"}
         </button>
         <p role="status">{whatHappened(frame)}</p>

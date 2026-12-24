@@ -7,13 +7,13 @@ export const createDraftMachine = (server) => faste()
   .withState({ text: '' })
 
   //:
-  .on('type', (form, text) => //: write
-    form.setState({ text })) //: write
-  .on('type', ['saved'], (form) => //: type
-    form.transitTo('unsaved')) //: type
-  .on('save', ['unsaved'], (form) => { //: save
-    const sent = form.state.text //: save
-    form.transitTo('saving') //: save
+  .on('type', (form, text) => //: type
+    form.setState({ text })) //: type
+  .on('type', ['saved'], (form) => //: saved:unsaved
+    form.transitTo('unsaved')) //: saved:unsaved
+  .on('save', ['unsaved'], (form) => { //: unsaved:saving
+    const sent = form.state.text //: unsaved:saving
+    form.transitTo('saving') //: unsaved:saving
     server.put(sent).then( //: put
       () => form.trigger('arrived', sent),
       () => form.trigger('failed'),

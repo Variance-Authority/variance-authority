@@ -20,31 +20,13 @@ export interface Clock {
   readonly clearTimeout: (timer: ReturnType<typeof setTimeout> | undefined) => void;
 }
 
-export type Message = "type" | "save" | "arrived" | "failed";
-
-/** The machine as faste hands it to a handler, as far as this form needs it. */
-export interface Form {
-  readonly phase: Phase;
-  readonly state: { readonly text: string };
-  setState(state: { readonly text: string }): void;
-  transitTo(phase: Phase): void;
-  trigger(message: "arrived" | "failed", sent?: string): void;
-}
-
-/** One `.on` as faste keeps it; without phases it is heard in all of them. */
-export interface Listener {
-  readonly phases?: readonly Phase[] | null;
-  callback: (form: Form, text: string) => void;
-}
-
 /** A running faste machine, as far as the figure needs it. */
 export interface Machine {
   phase(): Phase;
   instance(): { readonly state: { readonly text: string } };
-  put(message: Message, text?: string): unknown;
-  observe(changed: () => void): () => void;
+  put(message: "type" | "save", text?: string): unknown;
+  observe(changed: (phase: Phase) => void): () => void;
   destroy(): void;
-  readonly handlers: { readonly handlers: Readonly<Record<Message, readonly Listener[]>> };
 }
 
 /** What each kind of listing exports. */

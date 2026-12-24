@@ -2,13 +2,11 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { graphEdges, handlers } from "./drafts";
+import { graphEdges } from "./drafts";
 import { SAVED_FIGURES } from "./figures";
 import type { Kind } from "./forms";
 import { createDraftMachine as brokenGraph } from "./listings/broken.graph.js";
-import { createDraftMachine as brokenPhases } from "./listings/broken.phases.js";
 import { createDraftMachine as fixedGraph } from "./listings/fixed.graph.js";
-import { createDraftMachine as fixedPhases } from "./listings/fixed.phases.js";
 import SavedLab from "./SavedLab";
 
 beforeEach(() => {
@@ -40,7 +38,6 @@ async function show(page: ReactNode) {
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, value);
         field.dispatchEvent(new Event("input", { bubbles: true }));
       }),
-    letters: () => container.querySelectorAll(".saved-lab-stage line[y1='10']").length,
     corner: () => container.querySelector("output")!.textContent,
     says: () => container.querySelector('[role="status"]')!.textContent,
     inside: (selector: string) =>
@@ -97,7 +94,7 @@ it("starts over with the fixed form, which keeps both words", async () => {
 it.each([
   ["code", "li[data-lit]", ["    if (draft.saved) return", "    draft.save()", "    saveSoon()", "  await server.put(draft.text)waits here"]],
   ["graph", "[data-active]", ["saving"]],
-  ["phases", "thead [data-active]", ["saving"]],
+  ["phases", "[data-active]", ["saving"]],
 ] as const)("lights the part of the %s that waits for the server", async (kind, selector, lit) => {
   const page = await open(kind);
   await page.press("Type it for me");
@@ -107,9 +104,9 @@ it.each([
 });
 
 it.each([
-  ["code", "ol:last-child li", [1, 2, 5, 6, 8, 9, 10, 11, 13]],
+  ["code", "ol:last-child li", [1, 2, 9, 10, 11]],
   ["graph", "g", [0, 1, 2, 3, 4, 5]],
-  ["phases", "td", [0, 1, 2, 3, 7, 11]],
+  ["phases", ".saved-lab-code li", [0, 1, 2, 3, 4, 5, 6, 7, 12, 13, 14, 15]],
 ] as const)("lights every part of the %s that a save goes through", async (kind, selector, parts) => {
   const page = await open(kind);
   await page.press("fixed");
@@ -132,19 +129,6 @@ it("shows the page find nothing to save after the second word is lost", async ()
   await page.wait(100);
   expect(page.inside("ol:first-child li[data-lit]")).toEqual(["    if (draft.saved) return" + "nothing to save"]);
   expect(page.says()).toBe("The corner says “Saved”, and the server has “Dear”.");
-  await page.leave();
-});
-
-it.each([
-  ["broken", brokenPhases, 5, ["write", "write", "write", "→ unsaved", "→ saving, send", "→ saved", "→ unsaved"]],
-  ["fixed", fixedPhases, 5, ["write", "write", "write", "→ unsaved", "→ saving, send", "→ saved, or → unsaved", "→ unsaved"]],
-] as const)("says in the table what each handler of the %s form does", async (version, write, count, cells) => {
-  const listed = handlers(write);
-  expect(listed).toHaveLength(count);
-  expect(listed.find(({ message }) => message === "save")?.does).toBe("→ saving, send");
-  const page = await open("phases");
-  await page.press(version);
-  expect(page.inside("td").filter(Boolean)).toEqual(cells);
   await page.leave();
 });
 
@@ -182,7 +166,7 @@ it.each([
 });
 
 it.each([
-  ["graph", "    src: 'put',"],
+  ["graph", "    src: 'put', id: 'put',"],
   ["phases", "  server.put(sent).then("],
 ] as const)("says where the %s waits for the server", async (kind, line) => {
   const page = await open(kind);
@@ -243,18 +227,6 @@ it("starts again after the tab is closed, as far away as before", async () => {
   await page.press("Type it for me");
   await page.wait(4000);
   expect(page.says()).toBe("The server has everything you typed.");
-  await page.leave();
-});
-
-it("draws the last few seconds, and lets the older ones go", async () => {
-  const page = await open("code");
-  const words = ["D", "De", "Dea", "Dear", "Dear ", "Dear A", "Dear An"];
-  for (const text of words) {
-    await page.fill("text", text);
-    await page.wait(1000);
-  }
-  expect(page.letters()).toBeGreaterThan(0);
-  expect(page.letters()).toBeLessThan(words.length);
   await page.leave();
 });
 

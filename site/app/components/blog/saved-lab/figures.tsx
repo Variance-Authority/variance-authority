@@ -15,7 +15,7 @@ export const SAVED_FIGURES: Readonly<Record<string, ReactNode>> = {
     </Panel>
   ),
   "saved-phases": (
-    <Panel caption="The form in faste. The bright column is the phase it is in. The outlined cells and the lit lines are the handlers it called last. A minus marks what the fix removes, and a plus what it adds.">
+    <Panel caption="The form in faste. The bright box is the phase it is in. The lit lines ran last. A minus marks what the fix removes, and a plus what it adds.">
       <SavedLab kind="phases" latency={900} />
     </Panel>
   ),

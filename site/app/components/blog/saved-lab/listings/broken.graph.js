@@ -18,10 +18,10 @@ const states = {
   saving: {
     on: { TYPE: { actions: 'write' } }, //: saving:TYPE
     invoke: {
-      src: 'put', //: put
+      src: 'put', id: 'put', //: put
       input: ({ context }) => context.text,
-      onDone: 'saved', //: saving:done
-      onError: 'unsaved', //: saving:error
+      onDone: 'saved', //: saving:xstate.done.actor.put
+      onError: 'unsaved', //: saving:xstate.error.actor.put
     },
   },
   //:

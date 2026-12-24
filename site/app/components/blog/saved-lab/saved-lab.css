@@ -168,43 +168,32 @@
 .saved-lab-code li[data-wrong] span {
   color: inherit;
 }
-.saved-lab table.saved-lab-phases {
-  display: table;
-  width: 100%;
+.saved-lab ol.saved-lab-phases {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
   margin: 0;
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-size: 0.75rem;
+  padding: 0;
+  list-style: none;
 }
-.saved-lab-phases :is(th, td) {
+.saved-lab-phases li {
+  margin: 0;
   border: 1px solid var(--color-hairline);
-  padding: 0.4rem;
+  border-radius: 0.375rem;
+  padding: 0.5rem;
   color: var(--color-quiet);
-  font-weight: 400;
-  text-align: left;
-  vertical-align: top;
-  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+  text-align: center;
 }
-.saved-lab-phases [data-active] {
-  background: var(--color-hairline);
-  color: var(--color-ivory);
-}
-.saved-lab-phases thead [data-active] {
+.saved-lab-phases li[data-active] {
+  border-color: var(--color-ivory);
   background: var(--color-ivory);
   color: var(--color-deep);
   font-weight: 600;
 }
-.saved-lab-phases[data-wrong] thead [data-active] {
+.saved-lab-phases[data-wrong] li[data-active] {
+  border-color: var(--color-orange);
   background: var(--color-orange);
-}
-.saved-lab-phases td[data-lit] {
-  color: var(--color-ivory);
-  outline: 2px solid var(--color-ivory);
-  outline-offset: -2px;
-}
-.saved-lab-phases[data-wrong] td[data-lit] {
-  color: var(--color-orange);
-  outline-color: var(--color-orange);
 }
 .saved-lab-actions p {
   flex: 1 1 14rem;
@@ -242,9 +231,6 @@
   }
   .saved-lab-side {
     display: contents;
-  }
-  .saved-lab-stage .saved-lab-time {
-    order: 1;
   }
   .saved-lab-server {
     margin: 0.5rem 0 0;

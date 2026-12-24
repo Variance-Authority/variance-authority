@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { codeForm, graphEdges, graphForm, handlers, phasesForm, type OpenForm } from "./drafts";
+import { codeForm, graphEdges, graphForm, phasesForm, type OpenForm } from "./drafts";
 import type { Frame } from "./lab";
 import { createDraft as brokenCode } from "./listings/broken.code.js";
 import { createDraftMachine as brokenGraph } from "./listings/broken.graph.js";
@@ -34,20 +34,17 @@ function graph(name: string, write: GraphListing["createDraftMachine"], lines: r
   return {
     name,
     open: graphForm(write),
-    code: (frame) => <FormCode frame={frame} lines={lines} wrong="saving:done" />,
+    code: (frame) => <FormCode frame={frame} lines={lines} wrong="saving:xstate.done.actor.put" />,
     map: (frame) => <GraphMap frame={frame} edges={edges} />,
   };
 }
 
-function phases(name: string, write: PhasesListing["createDraftMachine"], lines: readonly Line[]): Version {
-  const table = handlers(write);
-  return {
-    name,
-    open: phasesForm(write),
-    code: (frame) => <FormCode frame={frame} lines={lines} wrong="arrived" />,
-    map: (frame) => <PhasesMap frame={frame} table={table} />,
-  };
-}
+const phases = (name: string, write: PhasesListing["createDraftMachine"], lines: readonly Line[]): Version => ({
+  name,
+  open: phasesForm(write),
+  code: (frame) => <FormCode frame={frame} lines={lines} wrong="arrived" />,
+  map: (frame) => <PhasesMap frame={frame} />,
+});
 
 /** The listings of the post, the one that loses text before the one that keeps it. */
 export const FORMS: Readonly<Record<Kind, readonly [Version, Version]>> = {

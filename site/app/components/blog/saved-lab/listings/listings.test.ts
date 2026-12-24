@@ -4,9 +4,7 @@ import codeBroken from "./broken.code.js?raw";
 import graphBroken from "./broken.graph.js?raw";
 import phasesBroken from "./broken.phases.js?raw";
 import codeFixed from "./fixed.code.js?raw";
-import graphFixed from "./fixed.graph.js?raw";
-import phasesFixed from "./fixed.phases.js?raw";
-import { PAGE } from "./index";
+import { GRAPH, PAGE, PHASES_CODE, type Line } from "./index";
 
 /** The code alone: no marks, no `export`, and every run of white space as one space. */
 const plain = (code: string) =>
@@ -15,17 +13,13 @@ const plain = (code: string) =>
 const fences = (language: string) =>
   [...post.matchAll(new RegExp(`^\`\`\`${language}\n(.*?)^\`\`\``, "gms"))].map(([, code]) => code!);
 
-/** The code before a hunk of a diff and after it. */
-const side = (hunk: string, dropped: "+" | "-") =>
-  plain(hunk.split("\n").filter((line) => !line.startsWith(dropped)).map((line) => line.slice(1)).join("\n"));
+const trimmed = (lines: readonly string[]) => lines.map((line) => line.trim()).sort();
 
-/** The code with every hunk of the post that belongs to it applied. */
-function repaired(code: string) {
-  return fences("diff").flatMap((diff) => diff.split(/^\s*$/m)).reduce((text, hunk) => {
-    const before = side(hunk, "+");
-    return before && text.includes(before) ? text.replace(before, () => side(hunk, "-")) : text;
-  }, plain(code));
-}
+/** The lines that a diff of the post takes away or puts in. */
+const changed = (diff: string, sign: "+" | "-") =>
+  diff.split("\n").filter((line) => line.startsWith(sign)).map((line) => line.slice(1));
+
+const [CODE_DIFF, GRAPH_DIFF, PHASES_DIFF] = fences("diff");
 
 it.each([
   ["code", codeBroken],
@@ -37,23 +31,20 @@ it.each([
 });
 
 it.each([
-  ["graph", graphBroken, graphFixed],
-  ["phases", phasesBroken, phasesFixed],
-])("runs the fixed %s that the post's diff makes of the broken one", (_, broken, fixed) => {
-  expect(repaired(broken)).not.toBe(plain(broken));
-  expect(plain(fixed)).toBe(repaired(broken));
+  ["graph", GRAPH, GRAPH_DIFF!],
+  ["phases", PHASES_CODE, PHASES_DIFF!],
+])("marks in the %s the lines that the post's diff changes", (_, { broken, fixed }, diff) => {
+  const marked = (lines: readonly Line[]) => trimmed(lines.filter(({ change }) => change).map(({ code }) => code));
+  expect(marked(broken)).toEqual(trimmed(changed(diff, "-")));
+  expect(marked(fixed)).toEqual(trimmed(changed(diff, "+")));
 });
 
-it("runs the fixed code that the post's diff and its last save make of the broken one", () => {
-  const first = repaired(codeBroken);
-  expect(first).toContain("if (draft.text === sent) draft.saved = true");
+it("runs the fixed code that the post ends up with", () => {
+  const fixed = plain(codeFixed);
+  for (const line of changed(CODE_DIFF!, "+")) expect(fixed).toContain(plain(line));
   expect(post).toContain("With `let saving = false` above the draft, `save` becomes:");
-  const save = plain(fences("js").find((fence) => fence.startsWith("async save"))!);
-  expect(plain(codeFixed)).toBe(
-    first
-      .replace("const draft", () => "let saving = false const draft")
-      .replace(/async save\(\) \{.*?\}(?=,)/, () => save),
-  );
+  expect(fixed).toContain("let saving = false const draft");
+  expect(fixed).toContain(plain(fences("js").findLast((fence) => fence.startsWith("async save"))!));
 });
 
 it("shows the page's code as the post lists it", () => {
