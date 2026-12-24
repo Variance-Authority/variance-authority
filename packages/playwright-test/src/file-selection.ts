@@ -18,11 +18,13 @@
 
 // compass: variance-authority.reach
 
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { kept, type SuiteSelection } from '@variance-authority/sense/suites';
+import type { FullProject } from '@playwright/test/reporter';
+import { kept, placed, type SuiteSelection } from '@variance-authority/sense/suites';
 import { playwrightMatchers } from './playwright-answers.js';
 import { fileOwner } from './test-coordinate.js';
+import { ranInEveryShard } from './whole-file-shard.js';
 
 /** The `globalSetup` that reads the selection, by the path Playwright loads it from. */
 export const SELECTION_SETUP = fileURLToPath(new URL('./selection-setup.js', import.meta.url));
@@ -86,4 +88,26 @@ export class SkippedFiles extends RegExp {
 export function keptFiles(asked: FileSelection, testMatches: readonly unknown[]): readonly string[] {
   const matchers = testMatches.map(playwrightMatchers().files);
   return [...asked.passed].filter((file) => matchers.some((matches) => matches(file))).map((file) => fileOwner(asked.root, resolve(file)));
+}
+
+/**
+ * The spec files this pass dropped that another pass of the shard runs, as the
+ * selection names them, when the run named its passes. A setup or teardown
+ * project's files are not among them: they run in every shard and none places them.
+ */
+export function otherPasses(asked: FileSelection, projects: readonly FullProject[]): readonly string[] {
+  if (asked.selection?.placing === undefined) return [];
+  const every = ranInEveryShard(projects);
+  const collects = projects.filter(({ name }) => !every.has(name)).map(collectedBy);
+  return placed(asked.selection, [...asked.dropped]).filter((name) => collects.some((takes) => takes(resolve(asked.root, name))));
+}
+
+/** Whether Playwright would collect a file for `project` had the selection not dropped it: its folder, its own ignores, its match. */
+function collectedBy({ testDir, testIgnore, testMatch }: FullProject): (file: string) => boolean {
+  const { files } = playwrightMatchers();
+  // By source: the configuration may hold another copy of this module's class.
+  const skips = new SkippedFiles().source;
+  const ignores = files([testIgnore].flat().filter((pattern) => typeof pattern === 'string' || pattern.source !== skips));
+  const matches = files(testMatch);
+  return (file) => file.startsWith(resolve(testDir) + sep) && !ignores(file) && matches(file);
 }
