@@ -5,8 +5,9 @@
 
 import { beforeEach, describe, expect, it } from 'vitest';
 import { PACKED_SNAPSHOT_HEADER, type Digest } from '@variance-authority/core/format';
+import type { D1Like, D1PreparedLike } from './bindings.js';
 import { createBucketStore } from './store.js';
-import type { ReviewStore } from './review.js';
+import { createReviewStore, type ReviewStore } from './review.js';
 import { IDENTITY, POSTED, ingest, openReview, report } from './__fixtures__/review.js';
 import type { MemoryR2, SqliteD1 } from './testing.js';
 
@@ -165,5 +166,53 @@ describe('a push of an unchanged subject whose baseline kept no snapshot', () =>
     await review.ingest(withAfter('ci-1002', { snapshot: 'v0:older' }));
 
     expect((await standing()).found?.raster).not.toHaveProperty('snapshot');
+  });
+});
+
+/** What Cloudflare refuses one database call past, counted at two bytes a character. */
+const CALL_LIMIT = 32 * 1024 * 1024;
+
+/** The same database, refusing a batch that binds more text than one call to D1 carries. */
+function limited(inner: D1Like): D1Like {
+  const bound = new WeakMap<D1PreparedLike, number>();
+  const measured = (statement: D1PreparedLike): D1PreparedLike => {
+    const bind = statement.bind.bind(statement);
+    statement.bind = (...values) => {
+      const next = bind(...values);
+      bound.set(next, values.reduce<number>((sum, value) => sum + (typeof value === 'string' ? value.length * 2 : 0), 0));
+      return next;
+    };
+    return statement;
+  };
+  return {
+    prepare: (sql) => measured(inner.prepare(sql)),
+    batch: async (statements) => {
+      const size = statements.reduce((sum, statement) => sum + (bound.get(statement) ?? 0), 0);
+      if (size > CALL_LIMIT) throw new Error(`D1_ERROR: limited to 32MiB, but the size of this value was: ${size} bytes.`);
+      return inner.batch(statements);
+    },
+  };
+}
+
+describe('a push whose snapshots fit one database call once and not twice', () => {
+  it('keeps every subject, and the snapshot on the baseline that kept none', async () => {
+    await approved();
+    const unchanged = withAfter('ci-1002', {});
+    const [observation] = unchanged.report.observations;
+    const image = unchanged.images![SUBJECT]!;
+    const subjects = [SUBJECT, ...Array.from({ length: 9 }, (_, index) => `story:large-${index}`)];
+    const large = PACKED_SNAPSHOT_HEADER + 'x'.repeat(1_000_000);
+
+    await createReviewStore({ db: limited(db), bucket, project: 'todomvc', now: () => new Date(POSTED) }).ingest({
+      ...unchanged,
+      report: { ...unchanged.report, observations: subjects.map((subject) => ({ ...observation!, subject })) },
+      images: Object.fromEntries(
+        subjects.map((subject) => [subject, { ...image, after: { ...image.after!, snapshot: large } }]),
+      ),
+    });
+
+    expect((await review.build('ci-1002'))?.subjects).toHaveLength(subjects.length);
+    // Compared as a boolean: a failure would print a million characters.
+    expect((await standing()).found?.raster.snapshot === large).toBe(true);
   });
 });

@@ -68,7 +68,8 @@ damage rather than as a run that kept nothing.
   `builds`, `build` and `image` operations
 - `packages/tribunal/src/review-ingest.ts` — objects before rows, the build's rows
   cleared before they are rewritten so a re-push cannot leave an old attribution
-  beside a new one, and every statement in one batch. Decisions are never cleared:
+  beside a new one, and every statement in one batch, which carries each
+  snapshot once because the call has a size limit on Cloudflare. Decisions are never cleared:
   a person put their name on those
 - `packages/tribunal/src/review-read.ts` — `summarize`, `latestDecisions` (the
   current decision is the highest sequence, never the newest timestamp),
