@@ -446,7 +446,8 @@ would run in two shards.
 
 A Playwright project that other projects name in `dependencies` or `teardown`
 is not placed: Playwright runs it in every shard that keeps a test depending on
-it, and gives a reporter no way to leave it out. `withTestSelection` records it
+it, and a selected run does too, whether or not the change reached its files.
+A shard that keeps no such test does not run it. `withTestSelection` records it
 in each of those shards, so combining their records refuses it as a file two
 shards ran, naming the file and both records.
 

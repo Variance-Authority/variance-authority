@@ -630,6 +630,15 @@ the run with the reason before any test starts. A selection that drops every
 file prints `selected none of M, so none of them runs` and why, and the run passes
 rather than failing on Playwright's "No tests found".
 
+A project that others name in `dependencies` or `teardown` runs when a kept spec
+needs it, though the change did not reach it, and when the change reached it.
+The lines above name each such file left for Playwright to run unselected.
+Otherwise it does not run, so a change that reaches no spec behind a sign-in does
+not sign in. That holds for a setup file that takes the recording `test`; one in
+no record runs every time, like any new spec. Before Playwright 1.62, or with a
+`--reporter` that leaves out `@variance-authority/playwright-test/reporter`, it
+runs either way.
+
 Three runs do not select, and say so on stderr: watch and UI mode, and
 `--list`, which runs no global setup.
 

@@ -391,6 +391,32 @@ describe('a configuration handed a selection', () => {
     expect(wrapped.projects[1]).not.toHaveProperty('testIgnore');
   });
 
+  it('lets a setup or teardown project keep its files, whichever level its own patterns come from', async () => {
+    testing();
+    const { projects } = withTestSelection(
+      {
+        testIgnore: '**/skip/**',
+        projects: [{ name: 'login', teardown: 'out' }, { name: 'out', testIgnore: /legacy/u }, { name: 'main', testIgnore: /old/u, dependencies: ['login'] }],
+      },
+      { selection, suite: 'chromium' },
+    ) as { projects: ReadonlyArray<{ testIgnore: readonly (string | RegExp)[] }> };
+    fileSelection()!.selection = { ...(await selection()), only: new Set() };
+    const drops = projects.map(({ testIgnore }) => (testIgnore.at(-1) as RegExp).test(resolve('tests/skipped.ts')));
+
+    expect(projects.map(({ testIgnore }) => testIgnore[0])).toEqual(['**/skip/**', /legacy/u, /old/u]);
+    expect(drops).toEqual([false, false, true]);
+  });
+
+  it('selects a setup project as any other under --no-deps, which runs none for another', () => {
+    vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'playwright', 'test', '--no-deps']);
+    const wrapped = withTestSelection(
+      { projects: [{ name: 'login' }, { name: 'main', dependencies: ['login'] }] },
+      { selection, suite: 'chromium' },
+    ) as { projects: ReadonlyArray<object> };
+
+    expect(wrapped.projects[0]).not.toHaveProperty('testIgnore');
+  });
+
   it('selects once when a configuration is wrapped twice', () => {
     testing();
     const twice = withTestSelection(withTestSelection({}, { selection, suite: 'chromium' }), { selection, suite: 'chromium' }) as {
