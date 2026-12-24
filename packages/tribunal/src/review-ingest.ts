@@ -402,25 +402,13 @@ function componentsBySubject(
 /**
  * The snapshot of an unchanged subject, onto the baseline that kept none.
  *
- * Approval is asked of a changed subject, so nothing a reviewer does records
- * this one, and `settle` renders a baseline that kept no snapshot on every run,
- * for somebody to record one. Recorded here instead, on the premise `settle`
- * skips a render on: a document that digests to what the baseline was painted
- * from, under the identity it was painted under, paints that image. What the
- * tree read off the page is that image's; what it read off the runtime that
- * drew it, authors and the state they held, is the recording push's: the first,
- * from a build on any branch, that drew the same document onto a baseline that
- * kept none, as it is the accepting run's on a baseline `variance accept`
- * re-stamps. Whatever verdict the run reported: the premise is the document.
+ * No approval records it: approval is asked of a changed subject. The premise is
+ * the one `settle` skips a render on, whatever the verdict: the same document
+ * under the same identity paints the baseline's image. The first push to draw it
+ * supplies the text, and a readable snapshot is never replaced.
  *
- * The row is the one an approval would overwrite, and only when it has an
- * image, as `settle` asks. A snapshot it kept is never replaced, and text this
- * code cannot read is never recorded. The image, the digest and the time the
- * baseline was written stay as they were: nothing about the picture moved.
- *
- * The text is read from the subject's row, which the same batch wrote just
- * before, and not bound a second time: a call to D1 is refused past 32 MiB, and
- * the snapshots are most of a build.
+ * Read from the subject's row the same batch wrote, never bound again: D1 refuses
+ * a call past 32 MiB, and snapshots are most of a build.
  */
 function recordSnapshot(
   db: D1Like,
