@@ -89,7 +89,7 @@ SpannerCG keeps the finished links and repairs them. It read the four files, and
 
 Variance Authority writes down less, and follows a name that was passed on when you ask. It read the four files and nothing else. Both then gave the right answer, which is all three users of the moved function.
 
-With Variance Authority we also tried the third row of the table, the shared map with your edits laid over it. We made a second checkout of ky beside the first, with the edits in it. It started from the map of the first one, read 4 files out of 100, and answered for its own copy, while the first checkout went on answering for the old code.
+With Variance Authority we also tried the third kind of map from the beginning, a shared one with your edits laid over it. We made a second checkout of ky beside the first, with the edits in it. It started from the map of the first one, read 4 files out of 100, and answered for its own copy, while the first checkout went on answering for the old code.
 
 So either way works, and what decides whether you get the old answer or the new one is something much simpler: has anybody told the map to update? Here is what happened when we asked right after the edit, in different ways:
 
