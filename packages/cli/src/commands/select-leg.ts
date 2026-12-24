@@ -57,9 +57,9 @@ export interface Leg {
    */
   readonly by?: 'environment';
   /**
-   * The legs are the waves of one shard, which read one record: a leg that
-   * starts past 0 hops runs only what the record placed in it, so no file runs
-   * in two waves (`TestSelection.only`).
+   * The legs are the waves of one shard, which read one record or cut one
+   * handed reading: a leg that starts past 0 hops runs only what the record
+   * placed in it, so no file runs in two waves (`TestSelection.only`).
    */
   readonly partition?: true;
   /**
@@ -141,7 +141,7 @@ export function inLeg(selection: TestSelection, input: SelectInput, leg: Leg | u
   // Each leg lands before the next is cut, so a later leg's reading can enter a
   // test nearer than its first hop that no earlier leg ran: one still standing
   // before HEAD is overdue, and this leg runs it. The waves of one shard read
-  // the record they were handed, so under `partition` nothing is overdue.
+  // the record or cut the reading they were handed, so under `partition` nothing is overdue.
   const before = new Set(leg.from === 0 ? [] : atDistance(measured, 0, leg.from - 1));
   const unrun = new Set(leg.partition === true ? [] : (input.ground.unrunAtHead ?? []));
   const elsewhere = remaining(measured, leg.from, leg.to);

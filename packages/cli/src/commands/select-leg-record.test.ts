@@ -7,7 +7,7 @@ import { digestString } from '@variance-authority/core/format';
 import { changeHops } from '@variance-authority/sense/selection-run';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
-import { shardOf } from '@variance-authority/sense/suites';
+import { kept, placed, shardOf } from '@variance-authority/sense/suites';
 import { notingRead } from '../../../sense/src/test-selection/record-base.js';
 import { parseArgs } from '../parse.js';
 import { answerConfigless, withoutConfig } from './configless.js';
@@ -401,17 +401,18 @@ describe('shards of one run handed the reading `plan` made', () => {
   // time, and both named the one record the reading names: `far` ran in neither.
   describe('and a record of its own to place by', () => {
     const MS = { [NEAR]: 100, [MID]: 9000, [FAR]: 200, [GHOST]: 300, [IDLE]: 50 };
+    const every = { from: 0, to: Number.MAX_SAFE_INTEGER };
     const emptyCache = () => { vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-select-hand-empty-'))); };
     const record = async (root: string, head: string) => {
       const recorded = snapshot(head);
       await writeTestCoverage(testCoverageFile(root), { ...recorded, tests: recorded.tests.map((test) => ({ ...test, duration: MS[test.file]! })) });
     };
-    const planned = async (root: string, head: string) => {
+    const planned = async (root: string, head: string, asked: { atDistance?: { from: number; to: number } } = {}) => {
       writeFileSync(join(root, 'src/widget.ts'), WIDGET.replace("return 'a';", "return 'z';"));
       process.chdir(root);
       await indexOutput({ cwd: root });
       const hand = join(mkdtempSync(join(tmpdir(), 'va-select-hand-')), 'unit.json');
-      await shardsOutput({ cwd: root, since: head, hand, unrecorded: 2, format: 'json' });
+      await shardsOutput({ cwd: root, since: head, ...asked, hand, unrecorded: 2, format: 'json' });
       return hand;
     };
     /** What shard `index` of 2 takes, its selection and its times noted as a runner's seam notes them. */
@@ -450,6 +451,31 @@ describe('shards of one run handed the reading `plan` made', () => {
 
       const taken = [...await start(root, hand, 1), ...await start(root, hand, 2)];
       expect(taken.sort()).toEqual([...WHOLE].sort());
+    });
+
+    it('places both passes as one in every shard, whether given the record or reading it for itself', async () => {
+      const { root, head } = checkout();
+      await record(root, head);
+      const reading = await planned(root, head, { atDistance: every });
+      const times = await suiteTimes({ root });
+
+      const taken: string[] = [];
+      for (const [index, given] of [[1, { beneath: true }], [2, {}]] as const) {
+        for (const pass of [{ from: 0, to: 2 }, { from: 3, to: every.to }]) {
+          const selection = await selectSuite({ root, reading, atDistance: pass, placeAtDistance: every, ...given });
+          const across = placed(selection, WHOLE);
+          const keeping = new Set(kept(selection, WHOLE));
+          taken.push(...shardOf(across, { index, count: 2 }, times).take.map((at) => across[at]!).filter((file) => keeping.has(file)));
+        }
+      }
+      expect(taken.sort()).toEqual([FAR, GHOST, MID, NEAR].sort());
+    });
+
+    it('runs a file new since the recording in a far pass that no other pass is named beside', async () => {
+      const { root, head } = checkout();
+      await record(root, head);
+      const reading = await planned(root, head, { atDistance: every });
+      expect(kept(await selectSuite({ root, reading, atDistance: { from: 3, to: every.to } }), ['src/new.test.ts'])).toEqual(['src/new.test.ts']);
     });
   });
 
