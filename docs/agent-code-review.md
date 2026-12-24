@@ -196,7 +196,8 @@ It hands over where to look, not the review. A changed function gets a line
 when there is something to look at: 🔴 means part of it ran under no case, or
 has no case in a record from before the change, ❔ that a case ran part of it in
 a text an edit wrote over, so no case is known to have run it, and 🔵 that the
-change wrote it and no case has run it yet. The other marks are the review
+change rewrote it whole and no case has run it yet. A function the change added
+has no line until a suite runs it. The other marks are the review
 comment's, for the furthest part a case reached: 🟡 from far, 🟠 from a distance
 not measured, ⚪ only while its module loaded. The line names how many cases and
 the test file to open. *Near* means a case came from a test file that imports
@@ -233,8 +234,19 @@ That is the case *Record before you review* warns about, made safe the same
 way: the record names the commit it was made at, and the changed lines are
 paired with it through the diff from that commit, not read as if they had not
 moved. So a line says which cases stood on the function before the change,
-which is the right place to start reading, and code the change wrote shows as
-*new, not run yet* rather than as uncovered. A suite you ran on the change
+which is the right place to start reading, and a function whose lines the
+change rewrote whole shows as *new, not run yet* rather than as uncovered. A
+function the change only took lines out of is not named. Where the change
+wrote what may be code of a recorded function, and the record cannot say which
+lines are that function's own now, the file has a line that names it and says
+why. That can happen when a function was renamed or moved past another, in a file
+that does not parse, and in a language whose functions the reader does not cut,
+such as Java. The function itself may be unedited. The line also names a
+function when the edit rewrote a part of it that no case ran, such as a branch,
+and that function is not counted as reached. A file none of whose
+recorded lines can be placed has a line that gives the reason. A summary with
+no function to name counts both: *no changed function named, 1 changed file
+with recorded lines that could not be placed*. A suite you ran on the change
 answers alone for every changed file it read, since an older record's cases reached
 the old code; where the block reads both, a summary with no gap counts what
 only an older record reached, and its lines say *in the record*. What CI's run did

@@ -52,7 +52,7 @@ checkout's HEAD is whatever was last pulled: sites already fixed, lines moved,
 Computing an answer yourself is a defect (ADR-0069). Before writing a loop, name
 the party that already knows: git owns what files exist, what they contain and
 what moved; the manifest and the configuration own what a specifier means; the
-parser owns what a module declares; the recording owns what ran. Four rules
+parser owns what a module declares; the recording owns what ran. Five rules
 follow, and none of them needs a measurement to apply.
 
 - **Carry, never recompute.** A value an upstream stage produced is propagated,
@@ -65,6 +65,12 @@ follow, and none of them needs a measurement to apply.
   second record, ask whether the first one already says it. A comparison of two
   case indexes read the runs record to guess which cases were not known to have
   run, while the index marked each of them.
+- **Settle the question before the read.** A read made before the fact that
+  decides what to ask is made again once the fact is known. When a diff reads
+  one record twice, or has a second route for what the first read could not
+  answer, ask which fact arrived late, and move it ahead of the read. `review`
+  read its cases by the tree's lines, then learned the record had run another
+  text, and read them whole.
 - **Never override an owner's configuration.** Sense passed
   `core.fsmonitor=false` to every `status` call, which is the control row of a
   benchmark script pasted into the shipped path. It made the watcher

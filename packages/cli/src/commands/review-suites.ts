@@ -6,7 +6,7 @@ import type { Relations } from '@variance-authority/core/relate';
 import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { readExecutionFor, recordedExecutionFile } from './execution-input.js';
-import { ranAsTree, recordedRegions, type RecordedRegions, type Removed } from './review-region.js';
+import { ranAsTree, recordedRegions, treeTexts, type RecordedRegions, type Removed } from './review-region.js';
 import type { Reach, ReviewRegion } from './review.js';
 import type { IndexNames } from './source-graph.js';
 
@@ -57,21 +57,28 @@ export interface SuitePart {
 /**
  * Each changed region once, answered for by the suite whose cases came nearest,
  * and between two as near by the one with more cases. A file a suite ran on the
- * change is answered by the runs on the change alone: a record from before the
- * change places the edit by its old lines, counts what the edit moved as
- * written, and its cases reached the old code.
+ * change is answered by the runs on the change alone: the cases of a record from
+ * before the change reached the old code. A part of it that could not be placed
+ * is said only when every suite whose cases ran it holds one: a suite that holds
+ * none ran every part.
  */
 export function nearestOfEach<P extends SuitePart>(parts: readonly P[], rank: (part: P) => number = (part) => NEAREST.indexOf(part.region.reach)): P[] {
   const keyOf = (part: P) => `${part.file}\0${part.region.startLine}\0${part.region.endLine}\0${part.region.name}`;
   const ran = new Set(parts.filter((part) => part.ran).map((part) => part.file));
   const nearest = new Map<string, P>();
+  const whole = new Set<string>();
   for (const part of parts) {
     const key = keyOf(part);
     if (!part.ran && ran.has(part.file)) continue;
+    if (part.region.partUnplaced !== true && (part.region.cases > 0 || part.region.reach === 'loaded')) whole.add(key);
     const held = nearest.get(key);
     if (held === undefined || rank(part) > rank(held) || (rank(part) === rank(held) && part.region.cases > held.region.cases)) nearest.set(key, part);
   }
-  return [...nearest.values()];
+  return [...nearest].map(([key, part]) => {
+    if (part.region.partUnplaced !== true || !whole.has(key)) return part;
+    const { partUnplaced: _, ...region } = part.region;
+    return { ...part, region };
+  });
 }
 
 /**
@@ -80,13 +87,13 @@ export function nearestOfEach<P extends SuitePart>(parts: readonly P[], rank: (p
  *
  * `own` is the named suite's answer, read from `named.index`. Another suite
  * answers for a changed file only when it ran the file as the tree holds it
- * ({@link ranAsTree}): its rows are then in the tree's lines, and a row
- * recorded over other text would name lines the change moved. The suites are joined as the handover joins them, by
- * {@link nearestOfEach}: each region is the part of the suite that came
- * nearest, and a named suite that ran the file as other text gives way to the
- * suites that ran it as the tree. When no other suite did, the named suite's
- * answer stands. A suite whose record cannot be read is left out here; the
- * coverage beside the review names it.
+ * ({@link ranAsTree}): its cases then ran the change, and a row recorded over
+ * other text holds those of the old code. The suites are joined as the
+ * handover joins them, by {@link nearestOfEach}: each region is the part of
+ * the suite that came nearest, and a named suite that ran the file as other
+ * text gives way to the suites that ran it as the tree. When no other suite
+ * did, the named suite's answer stands. A suite whose record cannot be read is
+ * left out here; the coverage beside the review names it.
  */
 export async function everySuiteRegions(
   root: string,
@@ -105,7 +112,8 @@ export async function everySuiteRegions(
     const ran = ranAsTree(record, files, index, names);
     if (ran.size === 0) return undefined;
     const lines = new Map([...now].filter(([file]) => ran.has(file)));
-    return { ran, regions: await recordedRegions(record, index, lines, relations, root, removed) };
+    const { regions } = await recordedRegions(record, { cases: index, texts: await treeTexts(root, ran), drifted: new Map() }, lines, relations, root, removed);
+    return { ran, regions };
   });
   const others = readings.flatMap((reading) => reading === undefined || 'missed' in reading ? [] : [reading]);
   if (others.length === 0) return own;

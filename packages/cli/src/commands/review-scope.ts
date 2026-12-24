@@ -10,6 +10,7 @@
  * titles are the JSON's: a comment has a length limit and a review does not.
  */
 
+import { append } from '@variance-authority/core/append';
 import { heardSplit, valued } from '@variance-authority/sense/case-said';
 import { outermostOf } from '@variance-authority/sense/execution';
 import { OperatorError } from '../exit.js';
@@ -18,6 +19,8 @@ import { notKnown } from './review-words.js';
 
 /** Functions named in the first line before the rest are counted. */
 const CALLOUT = 5;
+/** Files one sentence names before it counts the rest. */
+export const FILES = 12;
 /** Functions given a row before the rest are counted. */
 const ROWS = 100;
 /** Test files named on a row before the rest are counted. */
@@ -37,6 +40,12 @@ export function overwritten(region: Pick<ReviewRegion, 'reach'>): boolean {
 /** Whether the record names no case that ran the region: none did, or which one did is not known. */
 export function unproven(region: Pick<ReviewRegion, 'reach'>): boolean {
   return uncovered(region) || overwritten(region);
+}
+
+/** `region`, and beside it the part of it whose lines could not be placed: no case is known to have run that one. */
+export function withUnplacedPart(region: ReviewRegion): readonly ReviewRegion[] {
+  if (region.partUnplaced !== true) return [region];
+  return [region, { ...region, reach: 'overwritten', cases: 0, changedLineCases: 0, tests: [], called: [] }];
 }
 
 /** The regions a reader counts, `outermostOf` the file's. The JSON keeps every region. */
@@ -170,10 +179,19 @@ export function leftOutOfCount(review: Pick<Review, 'files'>): readonly string[]
   return unrecordedSources(review).map((file) => `\`${file}\` changed and no run loaded it, so the count says nothing of it.`);
 }
 
-/** The named functions as a sentence's tail: the first few, and the rest counted. */
-export function namedList(names: readonly string[]): string {
-  const said = names.slice(0, CALLOUT).map((name) => (name === TOP_LEVEL ? name : `\`${name}\``));
-  return names.length > CALLOUT ? `${said.join(', ')} and ${names.length - CALLOUT} more` : said.join(', ');
+/** Which changed files hold recorded lines with no place in the tree, a sentence for each reason; undefined when none does. */
+export function unplacedNote({ unplaced = [] }: Pick<Review, 'unplaced'>): string | undefined {
+  const byReason = new Map<string, string[]>();
+  for (const { file, reason } of unplaced) append(byReason, reason, file);
+  if (byReason.size === 0) return undefined;
+  return [...byReason].map(([reason, files]) =>
+    `${namedList(files, FILES)}${files.length > FILES ? ' (`--format json` lists every file)' : ''}: ${reason}.`).join(' ');
+}
+
+/** The names as a sentence's part: the first few, and the rest counted. */
+export function namedList(names: readonly string[], most: number = CALLOUT): string {
+  const said = names.slice(0, most).map((name) => (name === TOP_LEVEL ? name : `\`${name}\``));
+  return names.length > most ? `${said.join(', ')} and ${names.length - most} more` : said.join(', ');
 }
 
 /** Every location no case ran, then every one no case is known to have run, each folded under how many there are. */
@@ -298,12 +316,15 @@ export function caseTree(titled: readonly { readonly path: readonly string[]; re
 /**
  * The regions no case is known to have run, then every other changed function
  * by its own answer — not the outermost, which is the module's top level
- * whenever that ran. By file and line: the order a reviewer works in.
+ * whenever that ran. A part that could not be placed is its own region's, so
+ * it stands though that region reads as part of the one around it. By file and
+ * line: the order a reviewer works in.
  */
 export function located(review: Pick<Review, 'files'>): readonly (readonly [string, ReviewRegion])[] {
   return review.files
     .flatMap((file) => [
       ...outermost(file).filter(unproven),
+      ...(file.regions ?? []).filter((region) => region.partUnplaced === true).flatMap(withUnplacedPart).filter(unproven),
       ...(file.regions ?? []).filter((region) => region.kind === 'function' && !region.name.includes('/') && !unproven(region)),
     ].map((region) => [file.file, region] as const))
     .sort(([leftFile, left], [rightFile, right]) => order(leftFile, rightFile) || left.startLine - right.startLine);

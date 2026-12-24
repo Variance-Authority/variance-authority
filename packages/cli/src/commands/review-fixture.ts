@@ -10,7 +10,7 @@ import {
   type ExecutionBlock,
   type ExecutionIndex,
 } from '@variance-authority/sense/execution';
-import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
 import { withCaseSections } from '@variance-authority/sense/cases';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
@@ -35,7 +35,7 @@ export const ROUNDS = { id: 'test/total.test.ts > rounds', file: 'test/total.tes
 export const GONE = { id: 'test/round.test.ts > rounds up', file: 'test/round.test.ts', name: 'rounds up', stopped: false };
 
 export function block(name: string, startLine: number, endLine: number, tests: readonly number[]): ExecutionBlock {
-  return { kind: 'function', name, path: name, startLine, endLine, source: true, crossings: tests.map((test) => ({ test, distance: 0 })) };
+  return { kind: 'function', name, path: 'entry', startLine, endLine, source: true, crossings: tests.map((test) => ({ test, distance: 0 })) };
 }
 
 /** Where a text of `src/total.ts` holds its two functions, first line to last. */
@@ -115,6 +115,7 @@ export async function changed(options: {
       modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', ...indexed.applyDiscount, options.stopped === true ? [] : [0]), block('round', ...indexed.round, extra.length === 0 ? [] : [2])] }],
     },
   });
+  await keepText(root, options.text ?? tree);
   // What the pipeline's `variance index` step publishes after the run; under CI, review refuses to build it itself.
   await updateSourceIndex(root);
 
@@ -129,6 +130,13 @@ export async function changed(options: {
     last: Buffer.from(JSON.stringify({ commit: first, at: '2026-01-01T00:00:00.000Z', files: [], cases: [] })),
   });
   return { root, first, against };
+}
+
+/** Keep `text` where a landing keeps what its run ran over and no commit holds: by its digest's hex, in the layer's `.texts`. */
+export async function keepText(root: string, text: string): Promise<void> {
+  const kept = join(repositoryLayers(root).top, '.texts', digestString(text).replace(/^[^:]+:/u, ''));
+  await mkdir(dirname(kept), { recursive: true });
+  await writeFile(kept, text);
 }
 
 /**
@@ -186,8 +194,8 @@ export async function recordTotal(coverageFile: string, record: {
       sourceBlob: hashObject(record.text ?? AFTER),
       instrumented: true,
       blocks: [
-        { ordinal: 0, kind: 'function', digest: digestString('applyDiscount'), name: 'applyDiscount', path: 'applyDiscount', startLine: lines.applyDiscount[0], endLine: lines.applyDiscount[1], source: true, testFiles: record.entered.applyDiscount },
-        { ordinal: 1, kind: 'function', digest: digestString('round'), name: 'round', path: 'round', startLine: lines.round[0], endLine: lines.round[1], source: true, testFiles: record.entered.round, ...(record.roundLoadedBy === undefined ? {} : { loadedBy: record.roundLoadedBy }) },
+        { ordinal: 0, kind: 'function', digest: digestString('applyDiscount'), name: 'applyDiscount', path: 'entry', startLine: lines.applyDiscount[0], endLine: lines.applyDiscount[1], source: true, testFiles: record.entered.applyDiscount },
+        { ordinal: 1, kind: 'function', digest: digestString('round'), name: 'round', path: 'entry', startLine: lines.round[0], endLine: lines.round[1], source: true, testFiles: record.entered.round, ...(record.roundLoadedBy === undefined ? {} : { loadedBy: record.roundLoadedBy }) },
       ],
     }],
   });

@@ -78,7 +78,7 @@ describe('a review that fails on a changed function no case ran', () => {
   });
 
   it('is not green and calls nothing uncovered when the record is from before the change', async () => {
-    const { root, first, against } = await changed({ text: BEFORE });
+    const { root, first, against } = await changed({ text: AFTER.replace('Math.round(price)', 'price') });
     const at = await mkdtemp(join(tmpdir(), 'variance-review-out-'));
 
     const { code, err } = await reviewed(['--since', first, '--against', against, '--root', root, '--out', at, '--fail-on-uncovered']);
