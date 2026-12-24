@@ -1,4 +1,15 @@
 --------------------- MODULE QueueChain ---------------------
+\* Part: the merge queue from end to end, on the commit that is about to become `main`.
+\* Question: does every test file the queued commit needs end up run, answered by an earlier
+\*   run, or named as still open?
+\* If wrong: each step is right by itself and a file is lost between two of them. No shard
+\*   runs it, nobody is told, and its failure lands on `main`.
+\* Leaves out: how each step decides, which is QueueReuse, QueueHandoff, QueueCarry and
+\*   ShardFold, joined here; and whether a test passed, since the record says that it ran.
+\* Held by: `selectSuite`, `shardsOutput` and `landSuite` in `packages/cli/src/commands/`,
+\*   through `queue-chain.tla.integration.test.ts` there. The replay takes one history, a
+\*   change made and reverted on `main`, and three fates of the second shard: it runs, stops
+\*   or refuses. The other histories and fates are checked in the model only.
 EXTENDS Naturals, Sequences, TLC, Json
 
 \* One queued commit through four decisions, each made by its own model: which files an earlier
@@ -6,6 +17,11 @@ EXTENDS Naturals, Sequences, TLC, Json
 \* record holds. A step here takes the files, and the reading a part stands on, from the claims and
 \* gaps the last model published. The world gives the rest: one queued commit, and no pushed record
 \* under it. Every wrong policy is a join that loses or invents a file.
+\* `contract` is the right one. The wrong ones:
+\*   `place-recorded-files`: a test file the record has never seen is given to no shard.
+\*   `forget-refused-shard`: the files of a shard that refused are not reported open.
+\*   `forget-unrun-files`: the files of a shard that stopped early are not reported open.
+\*   `record-assigned-files`: the record says a shard ran all it was given.
 CONSTANT Policy
 VARIABLES reuse, handoff, first, second, fold, queue
 
@@ -82,6 +98,7 @@ PartOf(runClaims, shard) ==
   IN IF files = {} \/ FoldedUnder(runClaims) = {} THEN <<>>
      ELSE <<[commit |-> "same", read |-> CHOOSE read \in FoldedUnder(runClaims) : TRUE,
              base |-> "none", file |-> CHOOSE file \in files : TRUE]>>
+\* The files a shard took and did not run stay open, and the rest go to the fold.
 Land ==
   /\ queue.phase = "running" /\ Settled(first, First) /\ Settled(second, Second)
   /\ LET parts == PartOf(FirstRun!claims, First) \o PartOf(SecondRun!claims, Second)

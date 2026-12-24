@@ -1,37 +1,29 @@
 ------------------- MODULE ShardSelection -------------------
-\* Which test files each shard of a selected run takes, outside the merge queue.
-\*
-\* One job reads what the change selects and starts the shards. Each shard runs its part in two
-\* starts of the runner: near the change first, then the rest. Every start decides alone, from what
-\* its own machine holds, and nothing compares the starts afterwards when a build folds no record.
-\* So the starts have to agree, or stop.
-\*
-\* A shard run again later is a shard that starts after the mainline moved: base-received when it is
-\* given the plan's record again, base-moved when it reads the mainline for itself.
-\*
-\* Left out, and why:
-\*   how many shards start         `variance shards` writes the count and the reading in one command, and
-\*                                 answers zero only when no collected file is selected at the distance
-\*                                 it is asked for, so a count made from other times moves the duration
-\*                                 and no file.
-\*                                 shards-command.test.ts holds its arithmetic.
-\*   how the hops are measured     the reading carries them; change-hops.integration.test.ts holds the
-\*                                 measure.
-\*   whether an assigned file ran  the runner's exit code says so.
-\*   a shard's record missing, or  the records are folded after the starts. ShardFold refuses a file two
-\*   left by an earlier attempt    shards recorded, and `share --publish --collected` names the files a
-\*                                 mainline record lacks.
-\*   the merge queue's reading     QueueHandoff holds it.
-\*
-\*   Jest and Playwright           both call the shardOf used here, each from a seam of its own with its
-\*                                 own tests. The replay does not start them. A Playwright shard's second
-\*                                 start stops where record-landed says it runs.
-\*   Rstest                        variance does not place its shards.
-\*
-\* The code is withTestSelection for Vitest, over selectSuite, suiteTimes and shardOf. The replay is
-\* packages/cli/src/commands/shard-selection.tla.test.ts.
+\* Part: a split test run outside the merge queue. One job reads what the change selects and
+\*   starts the shards. Each shard starts the runner twice, near the change and then the rest,
+\*   and every start works out its own files. ShardFold comes after it, where records are folded.
+\* Question: do the starts, each alone on its machine, take every selected file exactly once?
+\* If wrong: a file falls between two shards, runs nowhere, and the build is green.
+\* Leaves out: how many shards start, which moves the duration and no file
+\*   (`shards-command.test.ts`); how far a test is from the change; whether a file that was
+\*   taken ran; recorded parts missing or left by an earlier attempt (ShardFold); the queue's
+\*   shards (QueueHandoff); Jest and Playwright, which place through the same `shardOf`; and
+\*   Rstest, which divides the files itself.
+\* Held by: `shardsOutput`, `selectSuite` and `shardOf` in `packages/cli/src/commands`, and the
+\*   Vitest sequencer, through `shard-selection.tla.test.ts` beside them. The replay asks each
+\*   start what it would take, and runs no tests.
 EXTENDS Naturals, Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `read-git-alone`: a shard works the change out from git, and selects every file if it cannot.
+\*   `run-unhanded`: the same, but only a shard that was not given the plan's reading.
+\*   `follow-latest`: a shard places by a newer record than the plan's.
+\*   `read-own`: a second start places by the record the first one wrote.
+\*   `count-alone`: a shard that finds no record splits by count while the others split by time.
+\*   `time-alone`: a shard that finds a record splits by time while the others split by count.
+\*   `whole-in-both`: when nothing is narrowed, both starts of a shard run every file it holds.
+\*   `place-starts-apart`: one shard splits each start's files alone; the others split them as one.
+\*   `drop-unrecorded`: a file no record holds is given to nobody.
 CONSTANT Policy
 VARIABLE state
 
@@ -41,7 +33,8 @@ Selected == {"far", "fresh", "ghost", "mid", "near"}
 Collected == Selected \cup {"idle"}
 Legs == {"near", "far"}
 
-\* Shard 1 is healthy except where the scenario is about every shard. The rest is what shard 2 meets:
+\* Shard 1 is healthy except where the scenario is about every shard. The rest is what shard 2 meets. A shard run again
+\* later starts after the mainline moved: base-received, or base-moved when it reads for itself.
 \*   git-unread       git cannot read the change
 \*   unhanded         no shard was given the plan's reading, and git cannot read the change here
 \*   base-received    the mainline published a new record, and the shard was given the plan's

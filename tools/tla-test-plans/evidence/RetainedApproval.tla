@@ -1,12 +1,30 @@
 ------------------------- MODULE RetainedApproval -------------------------
+\* Part: visual review in Tribunal, the server that keeps screenshots and decisions. It comes
+\*   after a reviewer approved a build's image and before the next build is compared with it.
+\* Question: once the build that an approval came from is cleaned up, does the approved image
+\*   still serve as the baseline, for the subject and the renderer it was approved for only?
+\* If wrong: an approved screen comes back as new or changed, or a screen nobody looked at
+\*   counts as approved.
+\* Leaves out: how two images are compared (VisualEvidence), whether a subject paints the same
+\*   way twice (StabilitySweep), and rejecting or withdrawing a decision.
+\* Held by: `createReviewStore` in `packages/tribunal/src/review.ts`, through
+\*   `review.retention.tla.test.ts` beside it, with and without the cleanup. That the approved
+\*   subject keeps its own decision is written into the test and is not in the exported answer.
 EXTENDS Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `use-build-renderer`: the image is filed under the scale the build named, not the one it
+\*     was painted at.
+\*   `borrow-approval`: approving one subject approves another too.
+\*   `drop-promoted-image`: the cleanup deletes the image that an approval made a baseline.
+\*   `omit-neighbor`: nothing is said about the subject that has no baseline.
 CONSTANT Policy
 VARIABLE state
 
 Subject == "story:todos--populated"
 Neighbor == "story:toolbar"
 Build == "ci-1001"
+\* The build says one pixel scale, and this subject was painted at another.
 PaintedScale == 2
 BuildScale == 1
 
@@ -22,9 +40,11 @@ Approve == /\ state.stage = "compared"
                          !.scale = IF Policy = "use-build-renderer" THEN BuildScale ELSE PaintedScale,
                          !.decision = Subject, !.alias = (Policy = "borrow-approval")]
 
+\* The server restarts, and has only what it stored.
 Reopen == /\ state.stage = "approved"
           /\ state' = [state EXCEPT !.stage = "opened"]
 
+\* The cleanup of old builds.
 Sweep == /\ state.stage = "opened"
          /\ state.expire
          /\ state' = [state EXCEPT !.stage = "swept", !.build = FALSE,

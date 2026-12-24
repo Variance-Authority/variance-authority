@@ -167,8 +167,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // way this checkout's own is. Anything else `--execution` names is a journey
   // file.
   // Under `--local`, a reading that cannot narrow falls to the changed files' importers; a moved `before` runs all.
-  // The waves of one shard read one record, so each runs only what it placed in them.
-  const leg = request.atDistance !== undefined && request.beneath === true
+  // The waves of one shard read one record, or cut one handed reading, so each runs only what it placed in them.
+  const leg = request.atDistance !== undefined && (request.beneath === true || request.reading !== undefined)
     ? { ...request.atDistance, partition: true as const, ...(request.placeAtDistance === undefined ? {} : { placing: request.placeAtDistance }) }
     : request.atDistance;
   if (request.reading !== undefined) {

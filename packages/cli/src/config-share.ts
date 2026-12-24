@@ -73,11 +73,11 @@ export interface HttpShare extends SharedFields {
   readonly kind: 'http';
   readonly endpoint: string;
   /**
-   * The bearer token, read from the environment when the share is used rather
-   * than when the file is parsed — see {@link declaredSecret}. It throws a
-   * `ConfigError` naming the variable when that variable is unset or empty, and
-   * every caller turns that into a share miss: a share never fails a run, so a
-   * missing share secret must not refuse the whole config.
+   * The bearer token, got when the share is used rather than when the file is
+   * parsed — see {@link declaredSecret}. It throws when the variable is unset or
+   * empty, and when the GitHub Actions runner issues none. Reading or writing a
+   * line turns that into a share miss: a share never fails a run, so a missing
+   * share secret must not refuse the whole config.
    */
   readonly token?: Credential;
   /** The verb a write uses. `PUT` for a bucket, `POST` for a deployment that routes on it. */

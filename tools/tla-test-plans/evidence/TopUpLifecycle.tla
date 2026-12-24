@@ -1,6 +1,25 @@
 ---- MODULE TopUpLifecycle ----
+\* Part: the record of one pull request over three pushes in CI, with a split run on the second
+\*   and `main` moving twice. TopUp is one of these steps, and ShardFold another.
+\* Question: after all of that, does each case's row still name the commit where the case last
+\*   ran, and does the record still know which runs were the pull request's own?
+\* If wrong: the third push skips a test whose edit was taken back, or runs tests again that an
+\*   earlier push already answered for.
+\* Leaves out: records that cannot be read (TopUp), parts that do not belong together
+\*   (ShardFold), and the merge queue (QueueChain).
+\* Held by: `takePushed` and `keepPushed` in `packages/cli/src/commands/carry-pushed.ts` and
+\*   `landSuite` in `journeys-command.ts`, through `carry-lifecycle.tla.integration.test.ts`
+\*   beside them, with real Vitest runs. The replay always has one of the two "B" cases
+\*   run and the first edit taken back; the other histories are the model's alone.
 EXTENDS Sequences, TLC, Json
 
+\* `persist` is the right one. The wrong ones:
+\*   `caller-only`: the restored record forgets which runs were the pull request's own.
+\*   `stale-fold-ledger`: joining the shards does not note that these cases ran just now.
+\*   `promote-partial-file`: one case of a file ran, and all of the file is taken as run.
+\*   `compare-pr-to-main`: the third push is compared with `main`, not with what each case last
+\*     ran over, so an edit taken back looks like no change.
+\*   `partial-loses-owner`: running one case of a file again forgets the file's other cases.
 CONSTANT Policy
 
 \* A observes the first PR edit. B1 and B2 observe the second PR edit.
@@ -9,6 +28,11 @@ Cases == {"A", "B1", "B2", "main"}
 B == {"B1", "B2"}
 PR == Cases \ {"main"}
 
+\* `obs` is the commit each case was last seen at. `ownedAt` is the ledger: where this pull
+\* request ran the case itself. `certified` are the cases that this checkout trusts the ledger
+\* for. `artifact` is what CI keeps from one push to the next. `ran` are the cases of B that the
+\* second push ran, `undo` that the first edit is taken back, and `viaRepin` that `main`'s third
+\* record comes only after the checkout took the kept one.
 VARIABLES phase, obs, ownedAt, certified, artifact, ran, undo, viaRepin, selected
 vars == <<phase, obs, ownedAt, certified, artifact, ran, undo, viaRepin, selected>>
 
@@ -30,6 +54,7 @@ MainObservation(o, claimed, milestone) ==
 Ledger(o, owned) == [c \in Cases |-> IF c \in owned THEN o[c] ELSE ""]
 Trusted(s) == {c \in PR : s.ledger[c] = s.observations[c]}
 
+\* The job takes the kept record, and `main`'s for every case the ledger does not vouch for.
 Restore(milestone) ==
     LET trusted == Trusted(artifact) IN
     /\ obs' = MainObservation(artifact.observations, trusted, milestone)

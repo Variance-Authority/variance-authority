@@ -26,8 +26,8 @@ export interface SuiteRequest {
   /** One leg of the selection, by import hops from the change. */
   readonly atDistance?: Leg;
   /**
-   * The hops of every wave this shard runs, when `beneath`: each wave places
-   * them as one, so the waves together take the part the run's plan priced.
+   * The hops of every wave this shard runs, when `beneath` or handed a
+   * `reading`: each wave places them as one, so the waves together take the part the run's plan priced.
    * Absent, a wave is placed alone.
    */
   readonly placeAtDistance?: { readonly from: number; readonly to: number };

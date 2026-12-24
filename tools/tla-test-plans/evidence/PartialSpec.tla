@@ -1,6 +1,25 @@
 ---------------------------- MODULE PartialSpec ----------------------------
+\* Part: recording a Playwright run. The recorder in `@variance-authority/playwright-test`
+\*   writes down what each test entered, and later selections skip tests by that record.
+\* Question: did this run get through the whole spec file, or only part of it?
+\* If wrong: a run cut short by a filter, a crash or a failed sibling is recorded as the
+\*   whole file. The tests it never reached look as if they enter nothing, so a later change
+\*   to their code skips them, and the failure ships.
+\* Leaves out: how other runners notice a partial run, what a selection does with an
+\*   incomplete file (SelectionLoop), and parts recorded on several shards (ShardFold).
+\* Held by: `packages/playwright-test/src/reporter.ts`, through `partial-spec.tla.test.ts`
+\*   beside it. The replay hands the reporter what Playwright would, and starts no browser.
+\*   Histories of up to two runs are replayed; histories of three are checked in the model only.
 EXTENDS Naturals, Sequences, TLC, Json
 
+\* Each wrong policy misreads one signal of whether the whole file ran:
+\*   `silence is whole`: nobody reported a miss, so there was none.
+\*   `a filter is the only gap`: every declared case was planned, so every one ran.
+\*   `the plan is the file`: what was planned ran, and nobody asks what a filter left out.
+\*   `any result is reached`: a case with any result, even a failure, was seen in full.
+\*   `a pass is evidence`: a passed case was recorded, though its worker died.
+\*   `a skip is a miss`: a case its own text skips makes the file partial for ever.
+\*   `the last record is the file`: a case missing from the last record is not missed.
 CONSTANTS Policy, Runs
 VARIABLE state
 
@@ -48,10 +67,12 @@ Seen(fate) ==
 Init == state = [history |-> <<>>, fate |-> "none", phase |-> "new",
                  record |-> [whole |-> FALSE, rows |-> [case \in Cases |-> 0]]]
 
+\* The next run begins, and one of the fates awaits "removes".
 Ask == /\ state.phase \in {"new", "answered"}
        /\ Len(state.history) < Runs
        /\ \E fate \in Fates : state' = [state EXCEPT !.fate = fate, !.phase = "asked"]
 
+\* The run ends, and the reporter has seen what it will see.
 Run == /\ state.phase = "asked"
        /\ state' = [state EXCEPT !.phase = "ran", !.history = Append(@, state.fate)]
 
@@ -77,6 +98,7 @@ Land(whole, finished) ==
    rows |-> [case \in Cases |-> IF case \in finished THEN Len(state.history)
                                 ELSE IF whole THEN 0 ELSE state.record.rows[case]]]
 
+\* The reporter writes the record: whether the file is whole, and what each case entered.
 Answer == /\ state.phase = "ran"
           /\ LET seen == Seen(state.fate)
                  finished == {"adds"} \cup (IF seen.marked = "finished" THEN {"removes"} ELSE {})
