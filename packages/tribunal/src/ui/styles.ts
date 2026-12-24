@@ -50,6 +50,7 @@ import { FINDING_STYLES } from './styles-findings.js';
 import { JOURNEY_STYLES } from './styles-journeys.js';
 import { MAP_STYLES } from './styles-map.js';
 import { SAME_IMAGE_STYLES } from './styles-same-image.js';
+import { SITE_STYLES } from './styles-site.js';
 import { STAGE_STYLES } from './styles-stage.js';
 import { VARIATION_PICTURE_STYLES } from './styles-variations.js';
 
@@ -108,18 +109,12 @@ export const REVIEW_STYLES = `
 .va-scroll { min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .va-page { flex: 1; margin: 0 auto; max-width: 72rem; min-width: 0; padding: 1.5rem 1.75rem 4rem; }
 
-.va-topbar { align-items: center; background: var(--va-surface); border-bottom: 1px solid var(--va-line); display: flex; flex: none; gap: 0.75rem; padding: 0.7rem 1rem; }
-.va-brand { color: var(--va-ink); flex: none; }
+.va-topbar { align-items: center; background: var(--va-surface); border-bottom: 1px solid var(--va-line); display: flex; flex: none; flex-wrap: wrap; gap: 0.5rem 0.75rem; padding: 0.7rem 1rem; }
 .va-topbar-title { display: flex; flex-direction: column; line-height: 1.2; }
 .va-topbar-title strong { font-size: 0.95rem; }
 .va-topbar-sub { color: var(--va-ink-3); font-size: 0.78rem; }
-.va-topbar-meta { align-items: center; color: var(--va-ink-3); display: flex; flex-wrap: wrap; font-size: 0.8rem; gap: 0.5rem; justify-content: flex-end; margin-left: auto; }
+.va-topbar-meta { align-items: center; color: var(--va-ink-3); display: flex; flex-wrap: wrap; font-size: 0.8rem; gap: 0.5rem; justify-content: flex-start; margin-left: auto; overflow-wrap: anywhere; }
 .va-topbar-meta .va-commit { background: var(--va-sunken); border-radius: 5px; color: var(--va-ink-2); padding: 0.1rem 0.35rem; }
-.va-back { flex: none; }
-
-.va-nav { display: flex; gap: 0.35rem; }
-.va-nav button.va-current { background: var(--va-accent-soft); border-color: var(--va-accent); color: var(--va-accent); cursor: default; }
-
 .va-pill { border-radius: 999px; flex: none; font-size: 0.75rem; font-weight: 600; padding: 0.15rem 0.6rem; white-space: nowrap; }
 .va-pill.va-warn { background: var(--va-warn-bg); color: var(--va-warn-ink); }
 .va-pill.va-good { background: var(--va-good-bg); color: var(--va-good-ink); }
@@ -153,6 +148,7 @@ export const REVIEW_STYLES = `
 .va-first p code { background: var(--va-sunken); border-radius: 5px; color: var(--va-ink); font-family: var(--va-mono); font-size: 0.82rem; padding: 0.1rem 0.35rem; }
 .va-first .va-note { margin-bottom: 0; }
 
+.va-page > h1 { margin-bottom: 1rem; }
 .va-builds { display: grid; gap: 0.85rem; }
 .va-build { background: var(--va-surface); border: 1px solid var(--va-line); border-radius: 12px; padding: 0.9rem 1.1rem; }
 .va-build-head { align-items: center; display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 0.45rem; }
@@ -310,6 +306,7 @@ export const REVIEW_STYLES = `
 .va-reach .va-band.va-alarm { border-left-color: var(--va-bad); }
 .va-journeys .va-band { border-left: 2px solid var(--va-line-firm); margin-top: 1.1rem; padding-left: 0.85rem; }
 .va-journeys .va-band h3 { font-family: var(--va-mono); letter-spacing: 0; text-transform: none; }
+${SITE_STYLES}
 ${JOURNEY_STYLES}
 ${SAME_IMAGE_STYLES}
 .va-reach .va-band.va-inert { border-left-color: var(--va-warn); }

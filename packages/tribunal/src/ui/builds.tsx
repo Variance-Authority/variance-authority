@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState, type ReactElement } from 'react';
 import type { BuildSummary } from '../review-types.js';
 import type { ReviewClient } from './client.js';
 import type { Route } from './route.js';
-import { Failure, Go, Skeleton, Topbar, messageOf, type Loaded } from './shell.js';
+import { Failure, Go, Skeleton, messageOf, type Loaded } from './shell.js';
 import { number, when } from './text.js';
 
 export function BuildsPage({
@@ -41,37 +41,16 @@ export function BuildsPage({
   }, [load]);
 
   return (
-    <div className="va-app">
-      <Topbar
-        crumbs={[]}
-        go={go}
-        title="Variance Authority"
-        subtitle={builds.state === 'ready' ? (builds.value[0]?.project ?? 'review') : 'review'}
-      >
-        <nav className="va-nav va-topbar-meta">
-          <Go to={{ page: 'catalog' }} go={go} className="va-mode">
-            Catalog
-          </Go>
-          <Go to={{ page: 'map' }} go={go} className="va-mode">
-            Map
-          </Go>
-          <Go to={{ page: 'notes' }} go={go} className="va-mode">
-            Notes
-          </Go>
-          <Go to={{ page: 'changelog' }} go={go} className="va-mode">
-            Changelog
-          </Go>
-        </nav>
-      </Topbar>
-
-      <div className="va-body va-scroll">
-        <div className="va-page">
-          {builds.state === 'loading' ? <Skeleton bars={3} label="Loading builds" /> : null}
-          {builds.state === 'failed' ? <Failure why={builds.why} retry={load} /> : null}
-          {builds.state === 'ready' ? (
+    <div className="va-body va-scroll">
+      <div className="va-page">
+        {builds.state === 'loading' ? <Skeleton bars={3} label="Loading builds" /> : null}
+        {builds.state === 'failed' ? <Failure why={builds.why} retry={load} /> : null}
+        {builds.state === 'ready' ? (
+          <>
+            {builds.value[0] === undefined ? null : <h1>{builds.value[0].project}</h1>}
             <BuildList builds={builds.value} go={go} endpoint={client.endpoint} />
-          ) : null}
-        </div>
+          </>
+        ) : null}
       </div>
     </div>
   );

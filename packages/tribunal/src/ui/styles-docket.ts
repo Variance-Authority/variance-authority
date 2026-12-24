@@ -15,14 +15,6 @@
  * scroll is a place a reviewer navigates.
  */
 export const DOCKET_STYLES = `
-/* The trail, which is the whole navigation. Five of the seven pages are *about*
-   the page above them, and a trail says that where a menu would assert they are
-   peers. */
-.va-crumbs { align-items: center; display: flex; gap: 0.3rem; min-width: 0; }
-.va-crumb { color: var(--va-ink-3); font-size: 0.8rem; text-decoration: none; white-space: nowrap; }
-.va-crumb:hover { color: var(--va-accent); }
-.va-crumb-sep { color: var(--va-line-firm); font-size: 0.8rem; }
-
 /* Changes or subjects: the two ways to work a build, as two addresses rather
    than as a piece of component state. */
 .va-switch { background: var(--va-sunken); border-radius: 9px; display: flex; flex: none; gap: 0.15rem; margin-bottom: 0.5rem; padding: 0.2rem; }
