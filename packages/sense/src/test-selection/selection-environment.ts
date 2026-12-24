@@ -47,7 +47,7 @@ export interface SelectionRequest {
 /** What a runner's seam says of its run; which record that run reads is decided here, for every runner. */
 export interface RunRequest extends Omit<SelectionRequest, 'beneath'> {
   /** Whether the run is one shard, asked when the record is read: a runner resolves its shard after its configuration loads. */
-  readonly sharded?: () => boolean;
+  readonly sharded: () => boolean;
 }
 
 /**
@@ -56,7 +56,7 @@ export interface RunRequest extends Omit<SelectionRequest, 'beneath'> {
  * the same record. Any other run reads the checkout's own.
  */
 function readingRecord({ sharded, ...request }: RunRequest, landing: () => string): SelectionRequest {
-  return { ...request, beneath: () => sharded?.() === true && handedRecord(request.root, landing()) };
+  return { ...request, beneath: () => sharded() && handedRecord(request.root, landing()) };
 }
 
 /** What `@variance-authority/cli` is asked for; its own types stay on its side of the cycle. */

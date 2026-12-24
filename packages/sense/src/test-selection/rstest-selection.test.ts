@@ -46,7 +46,7 @@ describe('the Rstest selection', () => {
     expect(selecting(['--shard=1/2'], {})).not.toThrow();
   });
 
-  // A second pass reading the shard's own record would select from what its first pass ran, which the plan never read.
+  // Without it a later pass runs again every file the record could not place, which its first pass already ran.
   it.each([
     ['the record it was handed, in a shard', ['--shard=1/2'], 'true'],
     ['its own record, in a run that is no shard', [], 'false'],

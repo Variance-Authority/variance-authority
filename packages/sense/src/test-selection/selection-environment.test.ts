@@ -21,7 +21,7 @@ describe('the selection the environment asks for', () => {
     const selection = { skip: new Set<string>(), notes: [], read: 'sha256:handed' };
     const handed = vi.fn(async () => selection);
     const landing = '/handed-selection/coverage.bin';
-    const ask = askedSelection(handed, () => landing, { root: '/checkout' }, {
+    const ask = askedSelection(handed, () => landing, { root: '/checkout', sharded: () => false }, {
       VARIANCE_AUTHORITY_SINCE: '',
       VARIANCE_AUTHORITY_BUDGET: '15',
     })!;
