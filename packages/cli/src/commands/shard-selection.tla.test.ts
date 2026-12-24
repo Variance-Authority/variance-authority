@@ -119,6 +119,9 @@ replays('places each selected file in the start it belongs to, or stops: $scenar
   await publish(line.starting);
 
   const start = async (root: string, index: number, leg: (typeof legs)[number]) => {
+    // `yarn test:loop` sets both for the run this replay may be part of; a shard in CI has neither.
+    vi.stubEnv('VARIANCE_AUTHORITY_LOCAL', undefined);
+    vi.stubEnv('VARIANCE_AUTHORITY_BUDGET', undefined);
     vi.stubEnv('VARIANCE_AUTHORITY_AT_DISTANCE', LEGS[leg]);
     const config = withTestSelection({}, { root, suite: 'unit', record: false });
     const Selecting = config.test!.sequence!.sequencer as unknown as Sequencer;
