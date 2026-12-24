@@ -1,38 +1,18 @@
 import { isAbsolute, resolve } from 'node:path';
-import { OperatorError } from './exit.js';
+import { ConfigError } from './config-error.js';
 import { githubActionsToken } from './github-actions-token.js';
 
 /**
- * The primitive checks every rule in the config is built out of, and the refusal
- * that names a field.
+ * The primitive checks every rule in the config is built out of.
  *
  * Separate from `config.ts` and `config-sections.ts` because these are the only
- * things both of them need, and because the alternative is a cycle: `ConfigError`
- * is a runtime value, so a section parser importing it from the file that imports
- * the section parsers would be a real edge rather than an erased one.
+ * things both of them need, and because the alternative is a cycle:
+ * `config.ts` imports the section parsers, which would import it back.
  *
  * Nothing here knows what a setting *means*. Each function answers one question
  * about one value and refuses by naming the field, which is what lets the rules
  * above be as detailed as they are without any of them having to write a message.
  */
-
-/**
- * A refusal that names the field.
- *
- * The field is a separate property and not only part of the message, so a caller
- * that wants to point at a line can, and so the message can never be assembled
- * without it. "Invalid configuration" sends the operator to read the whole file;
- * "`viewport.width` must be a positive integer" sends them to one line.
- */
-export class ConfigError extends OperatorError {
-  readonly field: string;
-
-  constructor(source: string, field: string, said: string) {
-    super(`${source}: \`${field}\` ${said}`);
-    this.name = 'ConfigError';
-    this.field = field;
-  }
-}
 
 export interface ParseOptions {
   /** Named in every message. The file path, or `<stdin>`, or a test's label. */
@@ -217,7 +197,7 @@ function issuedCredential(
   if (typeof audience !== 'string' || audience.trim() === '') {
     fail(`${field}.github-actions.audience`, `must name the deployment's audience, not ${quote(audience)}`, options);
   }
-  return githubActionsToken(audience, field);
+  return githubActionsToken(audience, options.source, field);
 }
 
 /** The one step {@link secret} and {@link declaredSecret} disagree about when to take. */

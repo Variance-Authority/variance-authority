@@ -96,3 +96,11 @@ which then says which question would have seen the test.
    collided, and each review found another way copies collide without
    differing. One run with nothing beside it says which it was. The fidelity
    reviewer asks it of every diff that infers a cause. #2957.
+21. **When an answer comes to cover more cases, does every reader still act
+   rightly on the new ones?** A miss that meant "this job was never given the
+   credential" was widened to "GitHub did not issue it this time". Test shards
+   read the first alike and divide the files by count; one shard reading the
+   second alone would divide them differently and drop a file. Name each reader
+   of the answer and what it does with it, and give a new case its own answer
+   where one of them would do wrong. The alignment reviewer asks it of every
+   diff that widens an answer. #3078.

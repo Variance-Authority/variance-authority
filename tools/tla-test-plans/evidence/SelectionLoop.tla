@@ -1,9 +1,27 @@
 ------------------------- MODULE SelectionLoop -------------------------
-\* What a developer's next run selects, after any order of edits, undos, commits, runs, stopped
-\* runs, branch switches and pulls. A run leaves evidence that the next one skips tests on, and this
-\* follows how that evidence moves. Which source answers for one change is `SelectionHandover`'s.
+\* Part: the local loop, `variance select` run after run, while a developer edits, undoes,
+\*   commits, stops a run, switches branch and pulls. A run leaves evidence that the next one
+\*   skips tests on, and this follows how that evidence moves.
+\* Question: does each test's last run still speak for the text that is in the tree now?
+\* If wrong: a broken test is skipped and the loop says green, or finished work runs again.
+\* Leaves out: which source answers for one change (SelectionHandover), and moves of the record
+\*   onto a newer mainline (RecordMove).
+\* Held by: `selectSuite` in `packages/cli/src/commands/select-command.ts`, through
+\*   `select-loop.tla.integration.test.ts` beside it, in a real checkout. Histories of up to two
+\*   steps of the developer are replayed, and some of three. Those that issue 769 answers wrongly
+\*   are left out.
 EXTENDS Naturals, Sequences, TLC, Json
 
+\* `each-over-its-texts` is the right one. The wrong ones, but for those explained where they act:
+\*   `forgets-red`: a test that failed is taken as passed once it has run.
+\*   `credits-unfinished`: a test that a stopped run did not finish is taken as passed.
+\*   `commit-is-a-run`, `switch-is-a-run`, `pull-is-a-run`: that step alone clears the tests.
+\*   `compares-to-head`: the tree is compared with its commit, not with what a test ran over.
+\*   `keeps-no-text`: the record keeps no uncommitted text at all, not even of code.
+\*   `unknown-runs-all`: one text that is not known runs every test.
+\*   `charges-the-file`: an edit runs every test of the file, not of the function edited.
+\*   `dated-by-commit`: a test that a later run left out is taken to have run over its old
+\*     commit, and the uncommitted text it really ran over is lost.
 CONSTANTS Policy, Depth
 VARIABLES tree, mine, on, pulled, last, held, landed, phase, history
 vars == <<tree, mine, on, pulled, last, held, landed, phase, history>>

@@ -28,7 +28,8 @@ import {
 import { createDirectoryLineCell, createGitLineCell, gitDescends } from '@variance-authority/store/share';
 import { countPast } from './clone-cut.js';
 import type { Config } from './config.js';
-import { ConfigError } from './config-values.js';
+import { ConfigError } from './config-error.js';
+import { messageOf } from './config-values.js';
 import { onGitHub } from './exit.js';
 import { shareRoot } from './commands/cache-of.js';
 
@@ -229,9 +230,10 @@ export function keepsByCommit(share: Config['share']): boolean {
  *
  * `git` needs the remote's URL, which is your clone's to answer; a clone with
  * no such remote is a share that cannot be reached, not a share that is empty.
- * `http` needs its token only here, so a job without the variable the config
- * names — a pull request from a fork — gets a miss that names it, and every
- * other command in that job runs.
+ * `http` needs its token only here, so a job that cannot get one gets a miss
+ * that says why, and every other command in that job runs. A credential the job
+ * was never given is `unconfigured`, which every shard reads alike; a runner
+ * that did not issue one this time is `unreachable`, since the next shard may get one.
  */
 export async function lineCellOf(
   config: Pick<Config, 'share' | 'cacheRoot'>,
@@ -245,8 +247,10 @@ export async function lineCellOf(
     try {
       token = await share.token?.();
     } catch (error) {
-      if (!(error instanceof ConfigError)) throw error;
-      return { kind: 'unconfigured', detail: error.message };
+      const said = messageOf(error);
+      return error instanceof ConfigError
+        ? { kind: 'unconfigured', detail: said }
+        : { kind: 'unreachable', detail: `no token for ${share.endpoint}: ${said}` };
     }
     return httpLineCell({
       endpoint: share.endpoint,

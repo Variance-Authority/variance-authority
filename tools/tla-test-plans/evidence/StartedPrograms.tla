@@ -1,6 +1,29 @@
 -------------------------- MODULE StartedPrograms --------------------------
+\* Part: choosing tests in `variance select`, for a test that starts other Node programs, such
+\*   as a command line tool or a worker. It adds to SelectionHandover, which reads what the
+\*   test's own process ran.
+\* Question: may the test be skipped, when what those programs load is not in its record, and
+\*   when is a `/// <depends>` comment enough to tell?
+\* If wrong: a tool breaks, the only test that runs it is skipped, and the failure lands on
+\*   `main`; or every test that starts a program runs on every change.
+\* Leaves out: what the test's own process entered (SelectionHandover), and a program that
+\*   one of the started programs starts in turn.
+\* Held by: `selectOutput` in `packages/cli/src/commands/select-command.ts`, through
+\*   `started-programs.tla.integration.test.ts` beside it, recorded with Vitest. A runner that
+\*   cannot watch what a test starts is in the model only.
 EXTENDS Sequences, FiniteSets, Naturals, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `follow-nothing-say-nothing`: started programs are ignored, and the answer is silent on it.
+\*   `any-declaration`: one declaration speaks for every program the test starts.
+\*   `absent-is-empty`: a record that did not watch is read as a test that starts nothing.
+\*   `cannot-is-empty`: a runner that cannot watch is read the same way.
+\*   `a-part-is-whole`: a run of some cases is taken to show all that the test starts.
+\*   `stored-discharge`: a declaration removed since the recording still counts.
+\*   `run-every-starter`: a test that starts a program always runs, whatever it declares.
+\*   `run-it-unnamed`: the test runs, and the program nobody could follow is not named.
+\*   `a-word-for-a-closed-program`: a declaration of some other file is taken to cover a
+\*     program whose imports cannot be read.
 CONSTANT Policy
 VARIABLE state
 
@@ -8,7 +31,7 @@ VARIABLE state
 \* own process. It is recorded once or twice, a `/// <depends>` may be added or
 \* removed, and somebody changes a file. May the test be left out of the run?
 \* The test's own process entered nothing the change touches: that row is
-\* `SourceGraphSelection`'s to read.
+\* `SelectionHandover`'s to read.
 \*
 \* `cli` and `worker` are source files, whose imports selection reads. It reads
 \* none of `tool`, a repository file nothing parses, or of `inline`, a program

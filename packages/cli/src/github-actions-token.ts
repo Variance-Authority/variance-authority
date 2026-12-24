@@ -1,3 +1,4 @@
+import { ConfigError } from './config-error.js';
 import { OperatorError } from './exit.js';
 
 /**
@@ -22,6 +23,7 @@ export interface GithubActionsTokenOptions {
 
 export function githubActionsToken(
   audience: string,
+  source: string,
   field: string,
   options: GithubActionsTokenOptions = {},
 ): () => Promise<string> {
@@ -34,8 +36,10 @@ export function githubActionsToken(
     const address = env['ACTIONS_ID_TOKEN_REQUEST_URL'];
     const bearer = env['ACTIONS_ID_TOKEN_REQUEST_TOKEN'];
     if (address === undefined || bearer === undefined) {
-      throw new OperatorError(
-        `\`${field}\` is a GitHub Actions credential and this job has none to ask for. ` +
+      throw new ConfigError(
+        source,
+        field,
+        'is a GitHub Actions credential and this job has none to ask for. ' +
           "Add `id-token: write` to the workflow's `permissions`",
       );
     }
@@ -47,7 +51,8 @@ export function githubActionsToken(
       throw new OperatorError(`\`${field}\`: the runner answered ${response.status} when asked for a token`);
     }
 
-    const { value } = (await response.json()) as { readonly value: string };
+    const { value } = (await response.json()) as { readonly value?: string };
+    if (value === undefined) throw new OperatorError(`\`${field}\`: the runner answered with no token`);
     held = { value, until: expiryOf(value) };
     return value;
   };

@@ -1,14 +1,36 @@
 ----------------------------- MODULE QueueCarry -----------------------------
+\* Part: the merge queue, and landing its results. A queued commit's tests are split over
+\*   shards; each shard runs its part, and what they ran is folded into the record the next
+\*   selection reads. It comes between QueueHandoff, which splits the files, and ShardFold.
+\* Question: which files did the shards run, and what does the record now say of each case?
+\* If wrong: a file nobody ran counts as run and its failure lands on `main`, or a case is
+\*   dated to a run that never ran it and is skipped on the next push.
+\* Leaves out: which files need no run (QueueReuse), several parts folded together
+\*   (ShardFold), the steps joined (QueueChain), and the later pushes (TopUpLifecycle).
+\* Held by: `handBase` and `receiveBase` in `packages/cli/src/commands/carry-handed.ts` and
+\*   `shardsOutput` in `shards-command.ts`, and `landSuite` in `journeys-command.ts`.
+\*   `queue-placement.tla.integration.test.ts` replays the split up to what each shard ran, and
+\*   `carry-lifecycle.tla.integration.test.ts` the one partial file. The rows after the base
+\*   moves, and the next selection, are held there by the cases of TopUpLifecycle, not of this.
 EXTENDS Sequences, TLC, Json
 
+\* `contract` is the right one. The wrong ones:
+\*   `count-on-mismatch`: a shard whose timings are not the planner's runs its share anyway,
+\*     though the two may split the files differently.
+\*   `hide-refusal-gaps`: the files of a shard that refused are not named.
+\*   `land-unbound-placement`: results are folded whichever timings the shard split by.
+\*   `promote-partial-file`: one case of a file ran, so the whole file is dated to this run.
+\*   `reset-carried-alpha`: when the base moves, a row that was carried is dated to the base.
 CONSTANTS Policy, Scenarios
 VARIABLE state
 
+\* The queue scenarios follow four test files; the carry scenario follows single cases.
 QueueCases == {"a", "b", "c", "d"}
 \* A stands for the last whole-file alpha run. B1 and B2 stand for two cases.
 CarryCases == {"A", "B1", "B2", "main"}
 
 \* The queue request comes from runner collection. Artifacts vary independently.
+\* Whether the planner and the shard each hold the recorded timings that the split uses.
 QueueInputs ==
   [matched |-> [plan |-> "known", shard |-> "known"],
    absent  |-> [plan |-> "none",  shard |-> "none"],
@@ -17,6 +39,7 @@ QueueInputs ==
 QueueScenarios == DOMAIN QueueInputs
 CarryScenarios == {"one case of an admitted file"}
 
+\* The commit each case last ran at, before this push. `P` is a push, `M` a mainline commit.
 Prior == [A |-> "P1", B1 |-> "M2", B2 |-> "M2", main |-> "M2"]
 Completed == {"B1"}
 
@@ -35,6 +58,7 @@ Ask == /\ state.phase = "new"
 AdmitFrom(files) ==
   /\ state.phase = "asked"
   /\ state' = [state EXCEPT !.phase = "admitted", !.plannedRead = Input.plan, !.admitted = files]
+\* The planner says which files still need a run.
 Admit == AdmitFrom(IF Queue THEN QueueCases ELSE {"B1", "B2"})
 
 \* Placement hands its actual read and observed cases to the fold. A
@@ -63,6 +87,7 @@ Fold ==
      IN state' = [state EXCEPT !.phase = "checked", !.foldRead = IF accepts THEN placed.read ELSE Unbound,
                   !.folded = [c \in CarryCases |-> IF c \in fresh THEN "P2" ELSE state.folded[c]]]
 
+\* The record is moved onto the newer mainline, where only the mainline's own row changes.
 UpdateBase ==
   /\ state.phase = "checked"
   /\ state' = [state EXCEPT !.phase = "ready",
@@ -78,6 +103,7 @@ Value(c, at) == CASE c = "A" -> IF at = "P1" THEN 1 ELSE 0
 NextValue(c) == CASE c = "A" -> 0
                   [] c \in {"B1", "B2"} -> 1
                   [] OTHER -> 2
+\* The next push selects: a case runs when what it covers differs from what it last ran on.
 Select ==
   /\ state.phase = "ready"
   /\ state' = [state EXCEPT !.phase = "answered",
@@ -132,12 +158,14 @@ gaps == IF published /\ Queue /\ Policy # "hide-refusal-gaps"
                \cup (IF state.foldRead = Unbound THEN {FoldedUnder} ELSE {})
           ELSE {}
 
+\* Results are folded only under the timings that the planner and the shard both used.
 BoundFold ==
   state.foldRead # Unbound =>
     /\ ~state.placement.refused
     /\ state.foldRead = state.plannedRead
     /\ state.foldRead = state.placement.read
 
+\* Only the case that ran takes the new date.
 PartialFold ==
   ~Queue /\ state.phase \in {"checked", "ready", "answered"} =>
     state.folded = [A |-> "P1", B1 |-> "P2", B2 |-> "M2", main |-> "M2"]
