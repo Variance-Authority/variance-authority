@@ -32,7 +32,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native, nativeRefusal } from '../addon.js';
 import { digestString } from '../digest.js';
 import type { NativeCommitTexts } from '../native-commit-text.js';
-import { movedSince } from '../text-digests.js';
+import { digestsOnDisk, movedSince } from '../text-digests.js';
 import { namesOnDisk } from '../tree.js';
 import { workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
 import { layeredFiles, repositoryLayers } from './cache-layers.js';
@@ -196,28 +196,14 @@ export function ranOverTexts(
   }
   const unmeasured = [...moved].filter((file) => !texts.has(file));
   const paths = unmeasured.map((file) => resolve(tree.repository, file));
-  const digests = textsOnDisk(paths);
-  const read = new Map(paths.map((path, at) => [path, digests[at]]));
+  const read = digestsOnDisk(paths);
   // Asked after the digests are read, so a write that lands during the read is counted too.
-  const written = movedSince(read.keys(), tree.startedAt);
+  const written = movedSince(paths, tree.startedAt);
   for (const file of unmeasured) {
     const path = resolve(tree.repository, file);
     texts.set(file, written.has(path) ? null : read.get(path) ?? null);
   }
   return Object.fromEntries([...texts].sort(([a], [b]) => codeUnitOrder(a, b)));
-}
-
-/**
- * The digest of the text at each of `paths`, in order; `null` for one there is
- * none to read at, as at a deleted file or a submodule's folder. One path that
- * cannot be read fails the whole call, so the others are then read one by one.
- */
-function textsOnDisk(paths: readonly string[]): readonly (string | null)[] {
-  try {
-    return native()?.readDigests?.([...paths]) ?? paths.map(() => null);
-  } catch {
-    return paths.length === 1 ? [null] : paths.flatMap((path) => textsOnDisk([path]));
-  }
 }
 
 /**

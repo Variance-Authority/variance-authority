@@ -24,6 +24,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { InstrumentMode, ModuleId } from '../instrument/index.js';
 import { native, nativeRefusal } from '../addon.js';
 import { readTexts } from '../checkout-texts.js';
+import { digestsOnDisk } from '../text-digests.js';
 import { captureModule, heldOriginal, pathOf } from './captured-modules.js';
 import type { CapturedModule } from './instrumented-modules.js';
 import { sameCut } from './region-landing.js';
@@ -131,16 +132,14 @@ function landed(table: readonly Placed[], placed: readonly (readonly Placed[])[]
  */
 export function ownCut(root: string, mode: InstrumentMode | undefined, run: ReadonlyMap<ModuleId, CapturedModule> = new Map()): OwnCut {
   return (files) => {
-    // A bundler's virtual module names no file: `\0` reads as no text, as `fileOrNone` has it.
     const paths = files.map((file) => resolve(root, file));
-    const read = paths.filter((path) => !path.includes('\0'));
-    const digested = digests(read);
-    const digest = new Map(read.map((path, at) => [path, digested[at]]));
+    // A bundler's virtual module, named with a `\0`, has no digest: it is no file.
+    const digest = digestsOnDisk(paths);
     const held = paths.map((path, at) => {
       const text = digest.get(path);
-      return text == null ? undefined : run.get(`${files[at]!}@${text.slice(text.indexOf(':') + 1)}`);
+      return text === undefined ? undefined : run.get(`${files[at]!}@${text.slice(text.indexOf(':') + 1)}`);
     });
-    const rest = paths.filter((path, at) => held[at] === undefined && digest.get(path) != null);
+    const rest = paths.filter((path, at) => held[at] === undefined && digest.has(path));
     const text = readTexts(rest, root);
     const texts = new Map(rest.map((path, at) => [path, text[at]]));
     return paths.map((path, at) => {
@@ -149,16 +148,4 @@ export function ownCut(root: string, mode: InstrumentMode | undefined, run: Read
       return held[at] ?? (disk === undefined ? undefined : captureModule(root, path, disk, () => true, mode, heldOriginal(path, disk))?.module);
     });
   };
-}
-
-/**
- * Each path's text digest, read by the addon on every core; `null` where no file is there.
- * Throws where the addon cannot read them, and says why.
- */
-function digests(paths: readonly string[]): readonly (string | null)[] {
-  const read = native()?.readDigests;
-  if (read === undefined) {
-    throw new Error(`cutting each file read twice requires the Sense native addon: ${nativeRefusal() ?? 'the loaded addon has no `readDigests`'}`);
-  }
-  return read([...paths]);
 }

@@ -211,7 +211,7 @@ describe('what changed after a test last ran is read region by region', () => {
 
     expect(said.out).toBe('test/near.test.ts\n');
     expect(said.err).toContain(`charged what changed from ${P.slice(0, 12)} to the tree`);
-    expect(said.err).toContain('The runs record does not say which uncommitted edits it ran over, so one taken back since is not seen: test/far.test.ts');
+    expect(said.err).toContain('the runs record does not say which uncommitted edits 1 test file ran over, so one taken back since may not be seen: test/far.test.ts');
   });
 
   it('runs a test whose shard ran over an edit the other shard did not, once the edit is committed, another run lands and the edit is taken back', async () => {

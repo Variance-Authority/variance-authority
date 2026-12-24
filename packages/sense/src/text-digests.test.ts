@@ -1,9 +1,9 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { digestString } from './digest.js';
-import { textDigests } from './text-digests.js';
+import { digestsOnDisk, textDigests } from './text-digests.js';
 
 const temporary: string[] = [];
 
@@ -38,4 +38,16 @@ it('names the file it could not read', async () => {
   const missing = join(await directory(), 'missing.ts');
 
   expect(() => textDigests([missing])).toThrow(missing);
+});
+
+it('digests each file it can read, and leaves out one that is gone, that the disk refuses, or that names no file', async () => {
+  const root = await directory();
+  const plain = join(root, 'plain.ts');
+  const itself = join(root, 'itself.ts');
+  await writeFile(plain, 'export const a = 1;\n');
+  await symlink('itself.ts', itself);
+
+  const digests = digestsOnDisk([join(root, 'gone.ts'), itself, root, `${root}/\0virtual`, plain]);
+
+  expect([...digests]).toEqual([[plain, digestString('export const a = 1;\n')]]);
 });

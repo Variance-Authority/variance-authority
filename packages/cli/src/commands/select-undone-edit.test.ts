@@ -106,7 +106,7 @@ describe('an edit undone while the record still stands at the commit it ran at',
     forgetTexts(repo.file);
     repo.git('checkout', '--', 'src/rate.json');
 
-    expect((await repo.select()).err).toContain("the runs record does not say which uncommitted edits 2 test files ran over at the journal's commit");
+    expect((await repo.select()).err).toContain("the runs record does not say which uncommitted edits 2 test files ran over, so one taken back since may not be seen: ");
   });
 
   it('runs a test that ran over an edit to a source file, and says so', async () => {

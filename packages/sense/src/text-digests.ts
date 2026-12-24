@@ -23,6 +23,20 @@ export function textDigests(paths: Iterable<string>): ReadonlyMap<string, Digest
 }
 
 /**
+ * The digest of the text on disk at each of `paths` that has one to read. A
+ * path left out is not known: it is gone, a folder, or the disk refuses it.
+ */
+export function digestsOnDisk(paths: Iterable<string>): ReadonlyMap<string, Digest> {
+  const unique = [...new Set(paths)];
+  const read = native()?.readDigests;
+  if (read === undefined) {
+    throw new NoDigester(`the texts on disk are digested by the native addon, ${nativeRefusal() ?? 'which has no `readDigests`; build it again'}`);
+  }
+  const digests = read(unique);
+  return new Map(unique.flatMap((path, at) => (digests[at] == null ? [] : [[path, digests[at] as Digest] as const])));
+}
+
+/**
  * The test files written after a run began, at `startedAt` from `Date.now()`,
  * and the declared files written since the process started: a runner may load
  * one, such as its configuration, before any run announces itself.
