@@ -7,7 +7,7 @@
 // compass: variance-authority.reach
 
 import type { CommitRuns, StandingEntry } from './commit-runs.js';
-import { keptTextsOf } from './kept-texts.js';
+import { keptTextsOf, type KeptTexts } from './kept-texts.js';
 import { whatLanded, type Landing } from './landings.js';
 import { machineOf } from './machine.js';
 import { recordDigest } from './record-digest.js';
@@ -67,16 +67,12 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
   }
   // An install, texts or a machine that are not one are left out, where they
   // stand and on a landing: an install not known compares from the record's
-  // commit, which runs more and skips nothing, and texts not known say so. The
-  // `texts` a build before `dirtyTexts` wrote named the measured files alone:
-  // the edits it names are read, and one that names none is not known, since it
-  // cannot say no other file was edited.
+  // commit, which skips nothing more, and texts not known say so.
   const storySnapshot = typeof parsed.storySnapshot === 'string' ? parsed.storySnapshot : undefined;
   const known = (of: Fields): Fields => {
     const { installed, texts: earlier, dirtyTexts, machine, storyRun, ...rest } = of;
     const install = keptTextsOf(installed);
-    const measured = keptTextsOf(earlier);
-    const ranOver = keptTextsOf(dirtyTexts) ?? (measured !== undefined && Object.keys(measured).length > 0 ? measured : undefined);
+    const ranOver = keptTextsOf(dirtyTexts) ?? earlierTexts(earlier);
     const ranOn = machineOf(machine);
     return {
       ...rest,
@@ -95,6 +91,16 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
     landings: (landings as Fields[]).map(known),
     ...(storySnapshot === undefined ? {} : { storySnapshot }),
   } as unknown as CommitRuns;
+}
+
+/**
+ * The `texts` a build before `dirtyTexts` wrote, which named the measured files
+ * alone. The edits it names are read; one that names none is not known, since
+ * it cannot say no other file was edited.
+ */
+function earlierTexts(texts: unknown): KeptTexts | undefined {
+  const measured = keptTextsOf(texts);
+  return measured !== undefined && Object.keys(measured).length > 0 ? measured : undefined;
 }
 
 /** Whether `files` lists what `landings` finished, as `commitRunsText` wrote it beside them. */
