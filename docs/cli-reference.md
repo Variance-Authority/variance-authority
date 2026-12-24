@@ -3114,7 +3114,7 @@ plan:
         npx --no-install variance index --fast-index
         npx vitest list --filesOnly > "$RUNNER_TEMP/collected.txt"
         mkdir -p "$RUNNER_TEMP/reading"
-        shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --collected "$RUNNER_TEMP/collected.txt" --hand "$RUNNER_TEMP/reading/unit.json" --format json | jq -c .matrix)
+        shards=$(npx --no-install variance shards --suite unit --setup 90 --since origin/main --at-distance 0- --collected "$RUNNER_TEMP/collected.txt" --hand "$RUNNER_TEMP/reading/unit.json" --format json | jq -c .matrix)
         echo "shards=$shards" >> "$GITHUB_OUTPUT"
     - uses: actions/upload-artifact@v7
       with:
@@ -3144,7 +3144,7 @@ test:
       with:
         name: variance-reading
         path: ${{ runner.temp }}/reading
-    - run: VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_READING="$RUNNER_TEMP/reading/unit.json" npx vitest run --shard ${{ matrix.shard }}
+    - run: VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0- VARIANCE_AUTHORITY_READING="$RUNNER_TEMP/reading/unit.json" npx vitest run --shard ${{ matrix.shard }}
 ```
 
 ### `reach`: what a diff reaches, for a pipe

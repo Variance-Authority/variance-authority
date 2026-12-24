@@ -251,8 +251,9 @@ the change selects.
 A shard that selects needs the plan's reading of the change, which
 `variance shards --since <ref> --hand <file>` writes and
 `VARIANCE_AUTHORITY_READING` names in every shard. Without it, each shard would
-read the change for itself, and two reads can differ, so a selected file could
-run in no shard while the build passes. A run under `--shard` with
+read the change for itself, and two reads can differ: in a clone without trees,
+one whose fetch fails declines and places every file while its siblings place
+the selection, so a selected file could run in no shard while the build passes. A run under `--shard` with
 `VARIANCE_AUTHORITY_SINCE` set and no reading stops before its first test and
 names both.
 
@@ -270,13 +271,10 @@ names both.
 - **`--hand <file>`** writes the reading `--since` made to that file. Hand the
   file to every shard in `VARIANCE_AUTHORITY_READING`, and each shard cuts its
   selection and its placement from it instead of reading the change from git
-  again. Shards that each read the change can read it differently: in a clone
-  without trees, one whose fetch fails declines and runs every file while its
-  siblings run the selection, so a file lands in two shards. A shard handed a
-  file it cannot read stops, naming the file. Each shard also starts its files
-  by the distances in that reading, so it builds no index and reads no git to
-  order them. When shards of a pull request run several passes, count with
-  `--at-distance 0-` so the reading carries every hop.
+  again. A shard handed a file it cannot read stops, naming the file. Made with
+  `--at-distance 0-`, the reading also carries every hop: each shard starts its
+  files by those distances, with no index to build and no git to read, and the
+  shards of a pull request can run several passes.
 
 In a [merge queue](selecting.md#a-pull-request-in-the-merge-queue), a shard
 uses the planner's decision about what already ran. See “Hand a merge queue

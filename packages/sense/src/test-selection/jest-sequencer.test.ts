@@ -194,27 +194,56 @@ describe('the Jest sequencer under --shard', () => {
   });
 
   // Each shard would read the change for itself, and two reads can differ, so a selected file could run in none.
-  it('refuses a shard that selects with no reading handed to it, as Jest makes the sequencer', async () => {
+  it('refuses a shard that selects with no reading handed to it, whichever sequencer Jest was given', async () => {
     const checkout = await mkdtemp(resolve(tmpdir(), 'variance-jest-shard-'));
     temporary.push(checkout);
-    const made = (shard?: object, options: object = {}) => () => {
-      withTestSelection({}, { root: checkout, coverageFile: resolve(checkout, 'coverage.bin'), ...options });
-      return new Sequencer({ contexts: [], globalConfig: { shard } } as never);
-    };
     await mkdir(resolve(checkout, 'node_modules'));
     await symlink(dirname(createRequire(import.meta.url).resolve('jest/package.json')), resolve(checkout, 'node_modules', 'jest'));
-    vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'jest']);
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const configured = (args: readonly string[], options: object = {}) => {
+      vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'jest', ...args]);
+      return withTestSelection({}, { root: checkout, coverageFile: resolve(checkout, 'coverage.bin'), ...options });
+    };
+    const made = (shard?: object) => new Sequencer({ contexts: [], globalConfig: { shard } } as never);
     const shard = { shardIndex: 1, shardCount: 2 };
+    const unhanded = /VARIANCE_AUTHORITY_READING.*variance shards .*--hand/u;
     vi.stubEnv('VARIANCE_AUTHORITY_READING', undefined);
-    expect(made(shard)).not.toThrow();
-
     vi.stubEnv('VARIANCE_AUTHORITY_SINCE', 'main');
-    expect(made(shard)).toThrow(/VARIANCE_AUTHORITY_READING.*variance shards .*--hand/u);
-    expect(made()).not.toThrow();
-    expect(made(shard, { selection: async () => ({ whole: new Set(), skip: new Set(), notes: [] }) })).not.toThrow();
 
+    // A shard `runCLI` was handed, which no command line spells.
+    configured([]);
+    made(shard);
+    await expect(filter([])).rejects.toThrow(unhanded);
+    // Under `--testSequencer` Jest never makes this package's sequencer.
+    configured(['--shard=1/2', '--testSequencer=other']);
+    await expect(filter([])).rejects.toThrow(unhanded);
+
+    // Past the refusal, the checkout has no cli to select with.
+    configured([]);
+    made();
+    await expect(filter([])).rejects.toThrow(/@variance-authority\/cli/u);
     vi.stubEnv('VARIANCE_AUTHORITY_READING', '/plan/reading.json');
-    expect(made(shard)).not.toThrow();
+    configured(['--shard=1/2']);
+    made(shard);
+    await expect(filter([])).rejects.toThrow(/@variance-authority\/cli/u);
+    vi.stubEnv('VARIANCE_AUTHORITY_READING', undefined);
+    configured(['--shard=1/2'], { selection: async () => ({ whole: new Set(), skip: new Set(), notes: [] }) });
+    made(shard);
+    await expect(filter([])).resolves.toEqual({ filtered: [] });
+  });
+
+  it('lets a shard whose command line turned the selection off run with no reading', async () => {
+    const checkout = await mkdtemp(resolve(tmpdir(), 'variance-jest-shard-'));
+    temporary.push(checkout);
+    await mkdir(resolve(checkout, 'node_modules'));
+    await symlink(dirname(createRequire(import.meta.url).resolve('jest/package.json')), resolve(checkout, 'node_modules', 'jest'));
+    vi.stubEnv('VARIANCE_AUTHORITY_READING', undefined);
+    vi.stubEnv('VARIANCE_AUTHORITY_SINCE', 'main');
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'jest', '--shard=1/2', '--skipFilter']);
+    expect(withTestSelection({}, { root: checkout, coverageFile: resolve(checkout, 'coverage.bin') }).filter).toBeUndefined();
+
+    expect(() => new Sequencer({ contexts: [], globalConfig: { shard: { shardIndex: 1, shardCount: 2 } } } as never)).not.toThrow();
   });
 
   it('places whole files by count when nothing is timed, and says why', async () => {

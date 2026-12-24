@@ -39,6 +39,7 @@ import { handedRecord } from './nearest-record.js';
 import { recordFileFor } from './record-location.js';
 import { recordsAlone } from './mainline-layer.js';
 import { repositoryRoot } from './repository-root.js';
+import { shardArgument } from './shard-placement.js';
 import { askedSelection, handedReadingFile, landingTimes, orderingTimes, refuseUnhandedShard } from './selection-environment.js';
 import { changeHops } from './change-hops.js';
 import type { SuiteSelection } from './suite-selection.js';
@@ -364,11 +365,16 @@ export function withTestSelection(
   // Whether the run is one is Jest's resolved `shard`, which the sequencer is
   // made with before anything asks for the selection.
   let alone = false;
+  // Under a `--testSequencer` of the command line's, the command line is all that says so.
+  let sharded = shardArgument(process.argv) !== undefined;
   const request = { root, from: rootDir, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   // Jest filters one project at a time. The shared budget prices known tests without a partial collection.
   const own = askedSelection(options.selection, () => coverageFile, request);
   const handed = askedSelection(options.selection, () => coverageFile, { ...request, beneath: true });
-  const selection = own && handed && (() => (alone ? handed : own)());
+  const selection = own && handed && (async () => {
+    if (sharded) refuseUnhandedShard(options.selection);
+    return (alone ? handed : own)();
+  });
   const asked = { ...request, byFile: options.coverageFile !== undefined };
   const times = () => landingTimes(coverageFile, { ...asked, ...(alone ? { beneath: true } : {}) })();
 
@@ -380,7 +386,7 @@ export function withTestSelection(
       root, rootDir, times, ordering: orderingTimes(coverageFile, asked), hops: (read) => changeHops(root, read, rootDir, handedReadingFile()),
       ...(selection === undefined ? {} : { placing: placingPaths }),
       sharded: (asked) => {
-        if (asked) refuseUnhandedShard(options.selection);
+        sharded = asked;
         alone = recordsAlone(asked, selection !== undefined, handedRecord(root, coverageFile));
       },
     }),
