@@ -156,6 +156,7 @@ export default class implements Reporter {
     const asked = {
       root: this.#root,
       from: this.#start,
+      sharded: () => params.config.shard !== null,
       ...(this.#options.suite === undefined ? {} : { suite: this.#options.suite }),
       byFile: this.#coverageFile !== undefined,
     };

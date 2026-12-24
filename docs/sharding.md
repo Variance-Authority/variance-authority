@@ -276,12 +276,11 @@ the reading.
   every shard the record the plan read as well, with `carry hand` and
   `carry receive`: a shard that finds no record where the plan read one, or one
   where the plan read none, stops before any test, since it would split the
-  files differently. Under Vitest and Jest, a shard that runs several passes
-  needs `carry receive` even when nothing is recorded yet: without it, a later
-  pass finds the record the first one wrote, which the plan did not read, and
-  stops. Run a handed Playwright shard in one pass: its later pass reads the
-  record its first one wrote, and stops with or without `carry receive`. Made
-  with `--at-distance 0-`, the reading also carries every hop: each shard starts
+  files differently. Under Vitest, Jest and Playwright, a shard that runs
+  several passes needs `carry receive` even when nothing is recorded yet:
+  without it, a later pass finds the record the first one wrote, which the plan
+  did not read, and stops. Made with
+  `--at-distance 0-`, the reading also carries every hop: each shard starts
   its files by those distances, with no index to build and no git to read, and
   the shards of a pull request can run several passes.
 
@@ -313,7 +312,9 @@ of every pass the shard runs in `VARIANCE_AUTHORITY_PLACE_AT_DISTANCE`, such as
 `0-` for a near and a far pass, and each pass places the files of all of them
 as one and runs its own of that shard's part, so the passes together take the
 one part the plan priced. Unset, each pass is placed alone, which is the part a
-plan that priced that pass alone expects. A pull
+plan that priced that pass alone expects. Playwright places each pass alone
+either way: every file still runs once, but a shard's passes together may take
+longer than the plan priced. A pull
 request's handed shards then fold over the record they selected from, and a test file
 or case no shard ran keeps the row it had. A shard killed before it lands
 leaves no record and fails the build; the others' still fold. A Playwright

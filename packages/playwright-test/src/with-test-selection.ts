@@ -181,7 +181,10 @@ export function selectingFiles(
   const suite = recording.suite === undefined ? {} : { suite: recording.suite };
   // Noted against the record the reporter folds into, which names it as the record this run started from.
   // Playwright reads the selection in global setup before spec discovery, so it supplies no collection.
-  const asked = askedSelection(handed, () => recordFileFor(root, start, recording), { root, from: start, ...suite }, env, say);
+  const landing = () => recordFileFor(root, start, recording);
+  let shard = false;
+  const request = { root, from: start, sharded: () => shard, ...suite };
+  const asked = askedSelection(handed, landing, request, env, say);
   if (asked === undefined) return undefined;
   const mode = runMode(argv, env);
   if (mode === 'watch') {
@@ -194,6 +197,7 @@ export function selectingFiles(
   }
   selectFiles(root, async (sharded) => {
     if (sharded) refuseUnhandedShard(handed, env);
+    shard = sharded;
     return asked();
   });
   return new SkippedFiles();

@@ -33,7 +33,7 @@ export async function runNodeTest(options: RunNodeTestOptions): Promise<{ readon
   const { files, selection: handed, ...recordingOptions } = options;
   const root = repositoryRoot(resolve(options.root ?? '.'));
   const say = (line: string): void => void process.stderr.write(`${line}\n`);
-  const request = { root, ...(options.suite === undefined ? {} : { suite: options.suite }) };
+  const request = { root, sharded: () => false, ...(options.suite === undefined ? {} : { suite: options.suite }) };
   const asked = askedSelection(handed, () => recordFileFor(root, process.cwd(), options), request, process.env, say);
   const all = files.map((file) => resolve(file));
   const name = (file: string): string => projectPath(root, file);

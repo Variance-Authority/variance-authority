@@ -3068,6 +3068,7 @@
         "readByInstall": "function",
         "readFetchedMainline": "function",
         "readableTestCoverage": "function",
+        "readsHanded": "function",
         "seedTestCoverage": "function",
         "shardsInstall": "function",
         "shardsTexts": "function",
