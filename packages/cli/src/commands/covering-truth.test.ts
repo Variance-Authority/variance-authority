@@ -48,10 +48,10 @@ describe('a source no probe reaches, which the suite declares a precondition of 
 
     const answer = await covering(parse(['--file', 'native/src/lib.rs', '--text', text, '--execution', execution]));
 
-    expect([answer.held, answer.preconditionOf, answer.among, answer.frame]).toEqual(['declared', TESTS, 3, undefined]);
+    expect([answer.held, answer.preconditionOf, answer.among, answer.frame]).toEqual(['unrecorded', TESTS, 3, undefined]);
     expect(formatCovering(answer, 'text', Date.now())).toBe(
       'native/src/lib.rs is not instrumented: it is a precondition of every one of the 3 test files these cases come from, ' +
-        'because the suite declares it or the test file imported it as text, so no case is recorded entering any line of it, and a change to it selects all of them.\n' +
+        'because the suite declares it or a module the test file loaded imported it as text, so no case is recorded entering any line of it, and a change to it selects all of them.\n' +
         'Where and when the 3 test files named here last ran is not known: the record names no commit.\n',
     );
     expect(formatCovering(answer, 'refs', Date.now())).toBe('native/src/lib.rs precondition of: every test file (3), declared or imported as text; no recorded line\n');

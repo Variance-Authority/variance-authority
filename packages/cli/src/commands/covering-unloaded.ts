@@ -158,13 +158,13 @@ export function unreadPreconditions(file: string, from: string): OperatorError {
 export function preconditionText(
   file: string,
   tests: readonly string[],
-  held: 'loaded' | 'declared' = 'loaded',
+  held: 'loaded' | 'unrecorded' = 'loaded',
   among = tests.length,
 ): string {
-  if (held === 'declared') {
-    const because = 'because the suite declares it or the test file imported it as text';
+  if (held === 'unrecorded') {
+    const because = 'because the suite declares it or a module the test file loaded imported it as text';
     const why = 'so no case is recorded entering any line of it';
-    if (tests.length === 0) return `No test file of these cases holds ${file} as a precondition: it is not instrumented, and is one of other test files, ${because}, ${why}.`;
+    if (tests.length === 0) return `No test file of these cases holds ${file} as a precondition: it is not instrumented, and other test files hold it as one, ${because}, ${why}.`;
     if (tests.length === among) {
       return `${file} is not instrumented: it is a precondition of ${
         among === 1 ? 'the one test file' : `every one of the ${among} test files`

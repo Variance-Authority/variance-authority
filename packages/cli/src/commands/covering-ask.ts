@@ -88,7 +88,7 @@ export async function ask(
       // No line of it is recorded, so nothing is framed; which text each test file holding it ran is the freshness's.
       if (holding !== undefined) held.ranOther(holding.ranOther);
       const unheld = text === undefined ? { unheld: true as const } : {};
-      return { file, preconditionOf, held: holding?.loaded.has(file) === true ? 'loaded' : 'declared', among: asked?.size ?? holding?.tests ?? 0, ...unheld, from };
+      return { file, preconditionOf, held: holding?.loaded.has(file) === true ? 'loaded' : 'unrecorded', among: asked?.size ?? holding?.tests ?? 0, ...unheld, from };
     }
     // An index with no coverage beside it, as a foreign tool writes, holds no preconditions to read.
     if (holding === undefined && keepsCases(from)) throw unreadPreconditions(file, from);

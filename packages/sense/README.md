@@ -1249,8 +1249,9 @@ too. An import of a variant of a file, such as a single-file component's
 does, as for `?url`, it is recorded as the file loaded, so an edit anywhere in the
 file selects every test that imported the variant. An import of the file's text as
 a string, such as `?raw`, runs none of its code. An edit anywhere in the file
-selects every test that imported the text, and a test that ran the file's
-code is still selected by the regions it ran. A region a compiler folded into
+selects every test that loaded the text, which in a build is every test of a
+page that evaluated it, and a test that ran the file's code is still selected by
+the regions it ran. A region a compiler folded into
 a neighbour, such as a style function inlined into its component, is carried by
 the code the map attributes it to: the code in front of it, inside a region
 that encloses it.

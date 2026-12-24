@@ -514,7 +514,7 @@ text, such as with `?raw`. It does not say which of the two a file is, so the
 answer names both:
 
 ```text
-native/src/lib.rs is not instrumented: it is a precondition of every one of the 212 test files these cases come from, because the suite declares it or the test file imported it as text, so no case is recorded entering any line of it, and a change to it selects all of them.
+native/src/lib.rs is not instrumented: it is a precondition of every one of the 212 test files these cases come from, because the suite declares it or a module the test file loaded imported it as text, so no case is recorded entering any line of it, and a change to it selects all of them.
 ```
 
 Over a whole module, each test file whose cases called into it is named once,

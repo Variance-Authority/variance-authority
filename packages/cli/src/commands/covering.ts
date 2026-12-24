@@ -179,7 +179,7 @@ export interface Covering {
    */
   readonly preconditionOf?: readonly string[];
   /** With `preconditionOf`: whether the run loaded the file uninstrumented, or no row holds it: the suite declares it (a native source no probe reaches), or a test file imported it as text (`?raw`). */
-  readonly held?: 'loaded' | 'declared';
+  readonly held?: 'loaded' | 'unrecorded';
   /** With `preconditionOf`: how many test files the reading holds, so that every one of them is said as that. */
   readonly among?: number;
   /**

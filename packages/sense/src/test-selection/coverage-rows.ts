@@ -51,14 +51,20 @@ export function rowed(modules: Iterable<readonly [ModuleId, CapturedModule]>): (
   return [...modules].filter(([id]) => !moduleIds.isText(id));
 }
 
+/** What a run says for the modules {@link rowed} leaves out, so that one that loaded nothing else is not read as a run no probe reached. */
+export function textsIn(modules: Iterable<readonly [ModuleId, CapturedModule]>): Pick<RunCoverage, 'texts'> {
+  return [...modules].some(([id]) => moduleIds.isText(id)) ? { texts: true } : {};
+}
+
 /**
  * A run's modules as its record holds them, in code-unit order of their files,
  * with the crossers left in the columns `crossings` folded (`RunCoverage`).
  */
-export function crossedModules(modules: Iterable<readonly [ModuleId, CapturedModule]>, crossings: RunCrossings): Pick<RunCoverage, 'modules' | 'crossed'> {
+export function crossedModules(modules: ReadonlyMap<ModuleId, CapturedModule>, crossings: RunCrossings): Pick<RunCoverage, 'modules' | 'texts' | 'crossed'> {
   const sorted = rowed(modules).sort(([, left], [, right]) => codeUnitOrder(left.file, right.file));
   return {
     modules: sorted.map(([, module]) => coverageModule(module, () => [])),
+    ...textsIn(modules),
     crossed: crossings.crossed(sorted.map(([id]) => id)),
   };
 }

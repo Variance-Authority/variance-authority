@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { instrument, type InstrumentMode } from '../instrument/index.js';
 import { instrumentTransformed } from '../instrument/transformed.js';
 import { carriesTheFile } from './carried-text.js';
-import { heldOriginal, loadsAll, markedId, markLoaded, placeModule, planModule, textId, type Captured } from './captured-modules.js';
+import { heldOriginal, holdsText, loadsAll, markedId, markLoaded, placeModule, planModule, textId, type Captured } from './captured-modules.js';
 import { recordedBlocks } from './coverage-rows.js';
 import { fileOrNone, insideRoot, mayTake, projectPath } from './instrumented-modules.js';
 import { comparedText } from './served-text.js';
@@ -167,18 +167,6 @@ export function captureAfter(
     mappings: done.mappings,
     ...(done.carried === undefined ? {} : { carried: done.carried }),
   };
-}
-
-/** Whether `code` does nothing but export one of `texts` as a string: what Vite writes for `?raw`, and a bundler's raw loader for the file. */
-function holdsText(code: string, texts: readonly string[]): boolean {
-  const string = /^export default (".*");?\s*$/s.exec(code)?.[1];
-  if (string === undefined) return false;
-  try {
-    return texts.includes(JSON.parse(string) as string);
-  } catch {
-    // More than one string, or an escape JSON has not: not that module.
-    return false;
-  }
 }
 
 /** The server's stand-in for an export of a `"use client"` module, as the instrumenter names it. */

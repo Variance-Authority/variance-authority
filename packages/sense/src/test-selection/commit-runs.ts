@@ -192,9 +192,12 @@ export type RecordedTests = Pick<TestCoverage, 'instrumentation' | 'commit'> & {
  * no module and has no incomplete test to say must run: it lands its cases alone
  * (`landUncovered`), over a record under any probes.
  */
-export function laidProbes(current: Pick<TestCoverage, 'instrumentation' | 'modules' | 'tests'>): string | undefined {
-  return current.modules.length === 0 && current.tests.every((test) => test.complete) ? undefined : current.instrumentation;
+export function laidProbes(current: Pick<RunCoverage, 'instrumentation' | 'modules' | 'texts' | 'tests'>): string | undefined {
+  return placedNothing(current) && current.tests.every((test) => test.complete) ? undefined : current.instrumentation;
 }
+
+/** Whether no probe of `current` reported a module, one that is a file's text included. */
+const placedNothing = ({ modules, texts }: Pick<RunCoverage, 'modules' | 'texts'>): boolean => modules.length === 0 && texts === undefined;
 
 /**
  * The files and the cases the record at `coverageFile` holds, none where there
@@ -251,10 +254,9 @@ export async function landRun(
   landing?: Promise<LandedTree | undefined>,
 ): Promise<void> {
   if (laidProbes(current) === undefined) return landUncovered(coverageFile, root, cases, checks);
-  if (current.modules.length === 0) {
-    // A complete row over no module would say its file reaches nothing. An
-    // incomplete one says its file must run, which is true without a module:
-    // probes fired where nothing could place them.
+  if (placedNothing(current)) {
+    // A complete row over no module would say its file reaches nothing. An incomplete one
+    // says its file must run, which is true without a module: probes fired where nothing could place them.
     const selecting = current.tests.filter((test) => !test.complete);
     if (selecting.length < current.tests.length) {
       return landRun(coverageFile, { ...current, tests: selecting }, root, cacheRoot, cases, checks, landing);

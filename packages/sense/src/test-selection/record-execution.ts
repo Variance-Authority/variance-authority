@@ -31,7 +31,7 @@ import {
   projectPath,
 } from './instrumented-modules.js';
 import { deriveModules } from './captured-modules.js';
-import { coverageModule, rowed } from './coverage-rows.js';
+import { coverageModule, rowed, textsIn } from './coverage-rows.js';
 import { recordFileFor } from './record-location.js';
 import { prepareRecord } from './replaced-record.js';
 import { readMachine } from './machine-read.js';
@@ -287,6 +287,7 @@ export async function recordExecution(
         ),
       )
       .sort((left, right) => codeUnitOrder(left.file, right.file)),
+    ...textsIn(byId),
     machine: readMachine(options.workers),
   };
 

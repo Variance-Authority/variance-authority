@@ -33,10 +33,11 @@ let coverageFile: string;
 let cart: CoverageModule | undefined;
 let cases: ExecutionIndex;
 
-const run = (...files: string[]) =>
+const run = (...files: string[]) => runInto(directory, ...files);
+const runInto = (into: string, ...files: string[]) =>
   execute(process.execPath, [vitest, 'run', '--config', resolve(fixture, 'vitest.config.ts'), ...files], {
     cwd: fixture,
-    env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: coverageFile, VARIANCE_AUTHORITY_CACHE: directory },
+    env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: resolve(into, 'coverage.bin'), VARIANCE_AUTHORITY_CACHE: into },
   });
 
 beforeAll(async () => {
@@ -76,17 +77,33 @@ describe('a module one test reaches as source and another as its build', () => {
 describe('a module another test shows the text of', () => {
   const holding = ({ tests }: TestCoverage) =>
     tests.filter(({ preconditions }) => preconditions.some(({ name }) => name === named('src/cart.ts'))).map(({ file }) => file);
+  const edited = (line: number) => {
+    const path = named('src/cart.ts');
+    return `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -${line} +${line} @@\n-old\n+new\n`;
+  };
 
   it('is held whole by the test that shows it, and by no test that ran it', async () => {
     expect(holding(decodeTestCoverage(await readFile(coverageFile)))).toEqual([named('test/shown.case.ts')]);
   });
 
-  it('selects that test on an edit to any line, beside the tests that ran the line', async () => {
-    const edited = (line: number) => {
-      const path = named('src/cart.ts');
-      return `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -${line} +${line} @@\n-old\n+new\n`;
-    };
+  it.each([
+    ['is the first in the record', []],
+    ['joins the record of the test that ran the source', ['test/source.case.ts']],
+  ])('is held by the test that shows it when a run of that test alone %s', async (_, first) => {
+    const alone = await mkdtemp(resolve(tmpdir(), 'variance-authority-shown-'));
+    try {
+      if (first.length > 0) await runInto(alone, ...first);
+      await runInto(alone, 'test/shown.case.ts');
 
+      const recorded = resolve(alone, 'coverage.bin');
+      expect(holding(decodeTestCoverage(await readFile(recorded)))).toEqual([named('test/shown.case.ts')]);
+      expect(await selectTestFiles(recorded, edited(5))).toContain(named('test/shown.case.ts'));
+    } finally {
+      await rm(alone, { recursive: true, force: true });
+    }
+  });
+
+  it('selects that test on an edit to any line, beside the tests that ran the line', async () => {
     expect(await selectTestFiles(coverageFile, edited(3))).toEqual([named('test/shown.case.ts'), named('test/source.case.ts')]);
     expect(await selectTestFiles(coverageFile, edited(5))).toContain(named('test/shown.case.ts'));
   });

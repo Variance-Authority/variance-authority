@@ -81,11 +81,11 @@ function bodyOf(answer: Covering, table: Table): readonly string[] {
     return lines;
   }
   if (answer.preconditionOf !== undefined) {
-    const every = answer.held === 'declared' && answer.preconditionOf.length > 0 && answer.preconditionOf.length === answer.among;
+    const every = answer.held === 'unrecorded' && answer.preconditionOf.length > 0 && answer.preconditionOf.length === answer.among;
     const of = answer.preconditionOf.length === 0
       ? 'no test file of these cases'
       : every ? `every test file (${answer.among})` : answer.preconditionOf.join(', ');
-    return [`${answer.file} precondition of: ${of}${answer.held === 'declared' ? ', declared or imported as text' : ''}; no recorded line`];
+    return [`${answer.file} precondition of: ${of}${answer.held === 'unrecorded' ? ', declared or imported as text' : ''}; no recorded line`];
   }
   const notKnown = answer.unknown === undefined ? '' : `; whether a case ran it not known at ${runsText(answer.unknown.lines)}`;
   const since = `${answer.written === undefined ? '' : `; written since ${runsText(answer.written)}`}${

@@ -18,7 +18,7 @@ import { digestString } from '../digest.js';
 import { instrument, type InstrumentMode, type ModuleId } from '../instrument/index.js';
 import { recordedBlocks } from './coverage-rows.js';
 import moduleIds from './module-id.cjs';
-import { insideRoot, isMissing, projectPath, type CapturedModule } from './instrumented-modules.js';
+import { fileOrNone, insideRoot, isMissing, projectPath, type CapturedModule } from './instrumented-modules.js';
 import { comparedText, peekedText } from './served-text.js';
 import { handedTexts, rawFrame, type RawFrame } from './source-lines.js';
 
@@ -129,7 +129,7 @@ export function markModule(
 
 /**
  * Place one module, as every seam's transform is handed it, where
- * {@link planModule} put it: marked as loaded, probed, or `undefined` when
+ * {@link planModule} put it: marked as loaded, as the file's text, probed, or `undefined` when
  * neither `include` nor `unprobed` accepts it.
  */
 export function placeModule(
@@ -145,7 +145,28 @@ export function placeModule(
     return placeModule(root, path, code, never, loadsAll(root, include, unprobed), undefined, original);
   }
   const plan = planModule(root, path, code, include, original, unprobed);
-  return plan === undefined ? undefined : placePlan(code, plan, mode);
+  if (plan === undefined) return undefined;
+  const text = plan.marked ? undefined : textOf(path, code, original);
+  return placePlan(code, text === undefined ? plan : { ...plan, id: textId(projectPath(root, path), text), marked: true }, mode);
+}
+
+/** The text of the file at `path`, where `code` is a module that is that text as a string. */
+function textOf(path: string, code: string, original: (path: string) => string): string | undefined {
+  if (!code.startsWith('export default "')) return undefined;
+  const disk = fileOrNone(path, original);
+  return disk !== undefined && holdsText(code, handedTexts(disk)) ? disk : undefined;
+}
+
+/** Whether `code` does nothing but export one of `texts` as a string: what Vite writes for `?raw`, and a bundler's raw loader for the file. */
+export function holdsText(code: string, texts: readonly string[]): boolean {
+  const string = /^export default (".*");?\s*$/s.exec(code)?.[1];
+  if (string === undefined) return false;
+  try {
+    return texts.includes(JSON.parse(string) as string);
+  } catch {
+    // More than one string, or an escape JSON has not: not that module.
+    return false;
+  }
 }
 
 function placePlan(code: string, plan: PlannedModule, mode: Exclude<InstrumentMode, 'loads'> | undefined): Captured {
@@ -313,6 +334,9 @@ async function deriveModule(
     if (isMissing(error)) return undefined;
     throw error;
   }
+  const unread = { file, id, sourceDigest: digestString(disk), instrumented: false, blocks: [] };
+  // The file's text holds none of its code: there is nothing to cut.
+  if (moduleIds.isText(id)) return unread;
   // The reporting module was accepted under one of the names its frame reads.
   const original = heldOriginal(path, disk);
   const unprobed = marked === MARKED ? () => true : undefined;
@@ -322,5 +346,5 @@ async function deriveModule(
     const plan = planModule(root, path, code, () => true, original, unprobed);
     if (plan?.id === id) return placePlan(code, plan, mode === 'loads' ? undefined : mode).module;
   }
-  return { file, id, sourceDigest: digestString(disk), instrumented: false, blocks: [] };
+  return unread;
 }
