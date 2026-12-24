@@ -3328,7 +3328,8 @@
         "handHops": "function",
         "handedReadingFile": "function",
         "landingTimes": "function",
-        "orderingTimes": "function"
+        "orderingTimes": "function",
+        "refuseUnhandedShard": "function"
       },
       "./sessions": {
         "NamedSession": "interface",

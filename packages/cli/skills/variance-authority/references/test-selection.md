@@ -79,7 +79,10 @@ shard that needs it. Each shard prints one stderr line before its first test:
 `shard k/n by file count` with the reason when it has none. `withTestSelection`
 refuses a sharded Playwright run, before any test starts, on Playwright older
 than 1.62, or when `--reporter` leaves out
-`@variance-authority/playwright-test/reporter`. The same three runners, sharded
+`@variance-authority/playwright-test/reporter`. It also refuses a shard, under
+any of the three, that selects through `VARIANCE_AUTHORITY_SINCE` when
+`VARIANCE_AUTHORITY_READING` names no reading: write it once for every shard
+with `variance shards --since <ref> --hand <file>`. The same three runners, sharded
 or not, selecting or not, and `runNodeTest` start files at most one import from the change first, then those
 two imports away, then the rest, longest recorded first in each, unless the project names its own sequencer.
 The distances come from the source index, so run `variance index --fast-index` first, or, for shards that run every file, once before `carry hand`, which hands the distances with the record; without either files start longest first, and the line ends with why.

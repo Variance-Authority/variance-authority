@@ -2,12 +2,14 @@
  * The wrapper's one job: the two halves cannot be given different answers.
  */
 
+import { mkdtempSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { relative, resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SELECTION_SETUP, SkippedFiles, fileSelection } from './file-selection.js';
+import readSelection from './selection-setup.js';
 import { SELECTION_REPORTER, selectingFiles, withTestSelection } from './with-test-selection.js';
 
 /** A package at `at` that installed Playwright `version`. */
@@ -302,6 +304,36 @@ describe('a configuration evaluated for a shard', () => {
     const from = process.cwd();
     vi.spyOn(process, 'argv', 'get').mockReturnValue(['node', 'playwright', 'test', '--shard', '1/2', `--reporter=./${relative(from, reporter)}`]);
     expect(project).not.toThrow();
+  });
+});
+
+describe('a shard that selects from the environment', () => {
+  const shard = { current: 1, total: 2 };
+  const handedSelection = async () => ({ whole: new Set<string>(), skip: new Set<string>(), notes: [] });
+  // Playwright hands a global setup the configuration it resolved, whose shard is the command line's or the project's own.
+  // Rooted in a directory that is no checkout, so a run let through reads nothing of this one.
+  const setup = async (resolved: { shard: typeof shard | null }, env: NodeJS.ProcessEnv, handed?: Parameters<typeof selectingFiles>[2]) => {
+    selectingFiles({}, { root: mkdtempSync(resolve(tmpdir(), 'va-unhanded-')) }, handed, { argv: ['node', 'playwright', 'test'], env, say: () => {} });
+    await readSelection(resolved);
+  };
+  const since = { VARIANCE_AUTHORITY_SINCE: 'main' };
+  const refusal = /VARIANCE_AUTHORITY_READING.*variance shards .*--hand/u;
+
+  // Each shard would read the change for itself, and two reads can differ, so a selected file could run in none.
+  it('is refused with no reading handed to it, whatever set the shard', async () => {
+    await expect(setup({ shard }, since)).rejects.toThrow(refusal);
+  });
+
+  it('is kept with a selection handed to it', async () => {
+    await expect(setup({ shard }, since, handedSelection)).resolves.toBeUndefined();
+  });
+
+  it('is kept with a reading handed to it, and so is a run with no shard', async () => {
+    // Neither names a record, so each goes on to its own read, whose outcome is not the refusal.
+    const outcome = (resolved: { shard: typeof shard | null }, env: NodeJS.ProcessEnv) =>
+      setup(resolved, env).then(() => 'read', (error: Error) => error.message);
+    expect(await outcome({ shard }, { ...since, VARIANCE_AUTHORITY_READING: '/plan/reading.json' })).not.toMatch(refusal);
+    expect(await outcome({ shard: null }, since)).not.toMatch(refusal);
   });
 });
 

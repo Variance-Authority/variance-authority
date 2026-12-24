@@ -92,11 +92,11 @@ runs`, or `declined: <why>` when the reading could not be made and the slice run
 Watch mode does not select.
 
 `yarn test:since` takes no arguments of its own: anything written after it
-reaches only the last slice, chromium. To hand Vitest `--shard`, a file filter
-or a reporter, run one slice with the variable set, and the flag is Vitest's:
+reaches only the last slice, chromium. To hand Vitest a file filter, a reporter
+or another flag, run one slice with the variable set, and the flag is Vitest's:
 
 ```bash
-VARIANCE_AUTHORITY_SINCE= yarn test:unit --shard=1/4
+VARIANCE_AUTHORITY_SINCE= yarn test:unit --reporter=verbose
 ```
 
 It selects on what the snapshot measured, and on nothing else. A changed file

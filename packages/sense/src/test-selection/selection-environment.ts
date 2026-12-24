@@ -217,6 +217,22 @@ export function handedReadingFile(env: NodeJS.ProcessEnv = process.env): string 
   return env['VARIANCE_AUTHORITY_READING'] || undefined;
 }
 
+/**
+ * Refuse one shard of a run that selects from the environment with no reading
+ * handed to it. Each shard would read the change for itself, and two reads can
+ * differ, so a selected file could be placed in no shard while every shard
+ * passes. A `selection` the caller made reads nothing from the environment, and
+ * is let through. A runner's seam calls this only where the run asked for a shard.
+ */
+export function refuseUnhandedShard(selection: (() => Promise<SuiteSelection>) | undefined, env: NodeJS.ProcessEnv = process.env): void {
+  if (selection !== undefined || env['VARIANCE_AUTHORITY_SINCE'] === undefined || handedReadingFile(env) !== undefined) return;
+  throw new Error(
+    'variance-authority: VARIANCE_AUTHORITY_SINCE selects under --shard, and VARIANCE_AUTHORITY_READING names no reading, ' +
+      'so each shard would read the change for itself and a selected file could run in none of them: ' +
+      'write the reading once with `variance shards --since <ref> --hand <file>`, and set VARIANCE_AUTHORITY_READING to that file in every shard',
+  );
+}
+
 /** The cli `from` resolves, or nothing when it resolves none. */
 export async function installed(from: string): Promise<Selector | undefined> {
   let entry: string;

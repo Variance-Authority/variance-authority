@@ -221,7 +221,7 @@ yarn variance select --suite unit                  # decide, explain, run nothin
 `test:since` takes no arguments of its own: it is three `vitest run` calls,
 and anything written after it reaches only the last one, the chromium slice. To
 hand Vitest a flag, run one slice with the variable set:
-`VARIANCE_AUTHORITY_SINCE= yarn test:unit --shard=1/4`.
+`VARIANCE_AUTHORITY_SINCE= yarn test:unit --reporter=verbose`.
 
 `test:since` is `yarn test` with `VARIANCE_AUTHORITY_SINCE` set. The seam
 each slice's config is wrapped in reads the selection, the runner drops the
