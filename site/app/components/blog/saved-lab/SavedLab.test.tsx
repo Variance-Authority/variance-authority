@@ -2,11 +2,13 @@
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { graphEdges } from "./drafts";
+import { graphEdges, handlers } from "./drafts";
 import { SAVED_FIGURES } from "./figures";
 import type { Kind } from "./forms";
 import { createDraftMachine as brokenGraph } from "./listings/broken.graph.js";
+import { createDraftMachine as brokenPhases } from "./listings/broken.phases.js";
 import { createDraftMachine as fixedGraph } from "./listings/fixed.graph.js";
+import { createDraftMachine as fixedPhases } from "./listings/fixed.phases.js";
 import SavedLab from "./SavedLab";
 
 beforeEach(() => {
@@ -134,9 +136,12 @@ it("shows the page find nothing to save after the second word is lost", async ()
 });
 
 it.each([
-  ["broken", ["write", "write", "write", "→ unsaved", "→ saving, send", "→ saved", "→ unsaved"]],
-  ["fixed", ["write", "write", "write", "→ unsaved", "→ saving, send", "→ saved, or → unsaved", "→ unsaved"]],
-])("says in the table what each handler of the %s form does", async (version, cells) => {
+  ["broken", brokenPhases, 5, ["write", "write", "write", "→ unsaved", "→ saving, send", "→ saved", "→ unsaved"]],
+  ["fixed", fixedPhases, 5, ["write", "write", "write", "→ unsaved", "→ saving, send", "→ saved, or → unsaved", "→ unsaved"]],
+] as const)("says in the table what each handler of the %s form does", async (version, write, count, cells) => {
+  const listed = handlers(write);
+  expect(listed).toHaveLength(count);
+  expect(listed.find(({ message }) => message === "save")?.does).toBe("→ saving, send");
   const page = await open("phases");
   await page.press(version);
   expect(page.inside("td").filter(Boolean)).toEqual(cells);
