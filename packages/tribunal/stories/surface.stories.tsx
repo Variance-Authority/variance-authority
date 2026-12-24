@@ -257,8 +257,6 @@ export const TimelineSuspense: Story = {
   render: () => card(drawn(SUSPENDED)),
 };
 
-const BUILDS = [{ at: { page: 'builds' } as const, say: 'Builds' }];
-
 /** The message `createReviewClient` throws for a service that answered 503. */
 const UNAVAILABLE = 'GET /review/builds/ci-102 answered 503: "the review database is not reachable"';
 
@@ -295,7 +293,7 @@ export const GoLink: Story = {
 export const TopbarBuild: Story = {
   parameters: { width: 1248 },
   render: () => (
-    <Topbar crumbs={BUILDS} go={go} title={`Build ${changed.build}`} subtitle={changed.project}>
+    <Topbar title={`Build ${changed.build}`} subtitle={changed.project}>
       <span className="va-pill va-warn">{changed.pending} awaiting review</span>
       <span className="va-topbar-meta">
         <code className="va-commit">{changed.commit.slice(0, 8)}</code>
@@ -311,7 +309,7 @@ export const TopbarBuild: Story = {
 
 export const TopbarBare: Story = {
   parameters: { width: 1248 },
-  render: () => <Topbar crumbs={[]} go={go} title="Variance Authority" subtitle={base.project} />,
+  render: () => <Topbar title="Compare" />,
 };
 
 export const SkeletonBars: Story = {
@@ -321,17 +319,29 @@ export const SkeletonBars: Story = {
 
 export const WaitingBuild: Story = {
   parameters: { page: true },
-  render: () => <Waiting crumbs={BUILDS} go={go} title={`Build ${CHANGED}`} bars={5} />,
+  render: () => (
+    <div className="va-app">
+      <Waiting title={`Build ${CHANGED}`} bars={5} />
+    </div>
+  ),
 };
 
 export const StalledBuild: Story = {
   parameters: { page: true },
-  render: () => <Stalled crumbs={BUILDS} go={go} title={`Build ${CHANGED}`} why={UNAVAILABLE} retry={go} />,
+  render: () => (
+    <div className="va-app">
+      <Stalled title={`Build ${CHANGED}`} why={UNAVAILABLE} retry={go} />
+    </div>
+  ),
 };
 
 export const NowherePage: Story = {
   parameters: { page: true },
-  render: () => <Nowhere go={go} />,
+  render: () => (
+    <div className="va-app">
+      <Nowhere go={go} />
+    </div>
+  ),
 };
 
 export const MarkGlyph: Story = {

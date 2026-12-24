@@ -1,120 +1,137 @@
 # Everybody loads it, hardly anybody calls it
 
-The repository that holds [Variance Authority](../README.md) has 1,386 unit test files, and running all of them after every small edit is safe, and slow. Running the right ones is much quicker, provided you know which ones they are. So we edited a single function in a file of 133 lines, asked which of the 1,386 needed to run, and got three answers:
+[MUI](https://github.com/mui/material-ui), a set of ready-made React components, has a small function called `emphasize`. Give it a light colour and it returns a slightly darker one, give it a dark colour and it returns a slightly lighter one, and thanks to it the little message at the bottom of a page stands out from the page behind it.
+
+Suppose you want to change how it does that. MUI has 452 files of unit tests, and running all of them after every small edit is safe, only you'd rather not wait for tests of things you didn't touch. So which of them should you run? There are several ways to ask, and they don't agree:
 
 | How we asked | Test files |
 | --- | --- |
-| Which tests import this file, says the test runner | 46 |
-| Which tests load this file, says a record of the last run | 1,063 |
-| Which tests run the function we changed, says the same record | 33 |
+| Which tests are connected to this file by imports? | 187 |
+| Which tests run `emphasize`? | 15 |
+| Which tests fail when `emphasize` stops working? | 1 |
 
-The first two sound like the same question asked twice, and yet one answer is 23 times the other. This post is about where the difference comes from, and what each kind of answer is good for.
+All three answers are right, and each of them would be a mistake if you took it for one of the others. This post is about where the differences come from, and what each answer is good for.
 
-## Two neighbours in one file
+## Neighbours in one file
 
-The file is called `hash.ts`, and it makes short codes out of things. Several small functions live in it, two of which matter for this story:
+`emphasize` lives in a file called `colorManipulator.ts`, together with about twenty other functions that do things to colours. Here are three of them, without their types:
 
 ```ts
-// hash.ts, much shortened
-export function digestString(text) { /* a short code for any text */ }
-export function fileNameFor(name)  { /* a safe file name */ }
+// colorManipulator.ts, much shortened
+export function getContrastRatio(foreground, background) { /* can you read this text? */ }
+export function emphasize(color, coefficient = 0.15) {
+  return getLuminance(color) > 0.5 ? darken(color, coefficient) : lighten(color, coefficient)
+}
+export function blend(background, overlay, opacity) { /* one colour seen through another */ }
 ```
 
-`digestString` is used all over the project, while `fileNameFor` is used in a few places, and `digestString` knows nothing about it. They are neighbours only because somebody put them into one file. The one we edit is `fileNameFor`.
+`getContrastRatio` is used wherever a colour gets text on top of it, while `emphasize` is used in a few places, and neither knows anything about the other. They are neighbours because both are about colours, and that is a perfectly good reason to put them into one file.
 
 ## Who met whom
 
 You can look for the tests without running anything, because every file says at its top what it needs:
 
 ```ts
-import { fileNameFor } from './hash.ts'
+import { emphasize } from '@mui/system/colorManipulator'
 ```
 
 So you start at the file you edited, ask who imports it, then who imports those, and go on until you arrive at tests. It works the way you would find everybody who could have caught a cold from one person: you list who they met, and then who those people met. Whoever you reach is connected to your edit, and the rest are not.
 
-This is simple and quick and needs no preparation, and so [Vitest](https://vitest.dev/config/changed) does it with `--changed`, [Jest](https://jestjs.io/docs/cli) does it with `--onlyChanged`, and many build tools do it in one form or another. What it answers is which tests *could reach* this file, and it has no opinion about what they do once they are there. A file is opened whole, so a test that needs `digestString` is connected to `fileNameFor` as well, whether it cares or not.
+This is simple and quick and needs no preparation, and so [Vitest](https://vitest.dev/config/changed) does it with `--changed`, [Jest](https://jestjs.io/docs/cli) does it with `--onlyChanged`, and many build tools do it in one form or another. What it answers is which tests *could reach* this file, and it has no opinion about what they do once they are there. A file is opened whole, so a test that needs `getContrastRatio` is connected to `emphasize` as well, whether it cares or not.
 
-### The barrel makes it worse
+In MUI that is most of the components. A button needs its colours, the colours come from a theme, and the theme is built with the help of `colorManipulator.ts`. So the test of the button is on the list of 187, and so are the tests of the checkbox, the slider and the menu.
 
-Then there is a pattern that connects nearly everything. A package often has one file, usually `index.ts`, that passes on all the others:
+### The barrel makes it wider
+
+Then there is a pattern that connects even those who don't need a colour at all. A package often has one file, usually `index.ts`, that passes on all the others:
 
 ```ts
 // index.ts
-export * from './hash.ts'
-export * from './colour.ts'
-export * from './clock.ts'
+export * from './colorManipulator'
+export { default as Box } from './Box'
+export { default as Stack } from './Stack'
 ```
 
-It is called a barrel, and it is convenient for people who use the package. But now a test that only wants the clock imports `index.ts`, and through it the hashes and the colours, and JavaScript really does open all of them and run each from top to bottom. The connection isn't imaginary, because if `hash.ts` contained a mistake that stops it from loading, the test of the clock would fail. It is only that nobody in that test calls `fileNameFor`, so you can change what it returns as often as you like, and the test of the clock can't notice.
-
-Knowing all this, we expected the import answer to be too large. It was 46, for a file that 1,063 test files load, so the list wasn't too long at all, it was far too short. To find out why, we first need to see where the 1,063 comes from.
+It is called a barrel, and it is convenient for people who use the package. But now a test that only wants a `Box` imports `index.ts`, and through it the colours, and in a test run JavaScript really does open all of them and run each from top to bottom. The connection isn't imaginary, because if `colorManipulator.ts` contained a mistake that stops it from loading, the test of the box would fail. It is only that nobody in that test calls `emphasize`, so you can change what it returns as often as you like, and the test of the box can't notice.
 
 ## A counter in every door
 
-How could anybody know that a test never called `fileNameFor`? Reading the code doesn't always tell you, because a call can depend on a value, or on a click. So let the program say it itself, by putting a counter at the beginning of every function before the tests run:
+How could anybody know that a test never called `emphasize`? Reading the code doesn't always tell you, because a call can depend on a value, or on a click. So let the program say it itself, by putting a counter at the beginning of every function before the tests run:
 
 ```ts
 let loaded = 0, a = 0, b = 0
 
-loaded++                                            // the file itself
-export function digestString(text) { a++; /* … */ }
-export function fileNameFor(name)  { b++; /* … */ }
+loaded++                                                  // the file itself
+export function getContrastRatio(/* … */) { a++; /* … */ }
+export function emphasize(/* … */)        { b++; /* … */ }
 ```
 
-Nobody does this by hand. A tool adds the counters while the files are being loaded, and your own files stay as they are. Classic coverage does the same, and then adds everything up into one number for the whole suite, which is precisely the step we would like to leave out. Instead we run one test file, read the counters, write them down, set them to zero, and go on to the next:
+Nobody has to do this by hand, because a coverage tool adds such counters for you and leaves your own files as they are. Usually it then adds everything up into one number for the whole suite, which is precisely the step we would like to leave out. Instead, you run one test file, write the counters down, set them to zero, and go on to the next. We did that with MUI, and this is what three of its test files say. (The `Box` is the one in `@mui/system`; the other two are in `@mui/material`.)
 
 ```text
-                      loaded    digestString    fileNameFor
-clock.test.ts            1            0              0
-report.test.ts           1            4              0
-file-name.test.ts        1            0              7
+                             loaded    getContrastRatio    emphasize
+Box.test.js                     1              0               0
+Button.test.js                  1             60               0
+SnackbarContent.test.js         1             70              14
 ```
 
-That is a record of which test ran what, and if you read it down a column instead of along a row, it answers our question. Who ran `fileNameFor`? Only `file-name.test.ts` did.
-
-And here is what the real record, for our repository, says about this one file:
+That is a record of which test ran what, and if you read it down a column instead of along a row, it answers our question. Here are the columns for the whole suite:
 
 | What | Test files |
 | --- | --- |
-| Loaded the file | 1,063 |
-| Ran `digestString` | 979 |
-| Ran `digestBytes`, another small function | 8 |
-| Ran `fileNameFor` | 33 |
+| Loaded the file | 184 |
+| Ran `getContrastRatio` | 174 |
+| Ran `alpha`, which makes a colour transparent | 50 |
+| Ran `emphasize` | 15 |
+| Ran `blend` | 1 |
 
-The first two rows show that "loaded" isn't a silly answer. Most tests that load the file do run something in it, and if you edit `digestString`, the counters give you 979 test files, which isn't far from everybody who loaded it. But if you edit `fileNameFor`, only 33 files can notice, and the other 1,030 came to this file for something else, or were just passing through.
+(It is 184 here and not 187, because three of the connected files skip all their tests in this run.) The first two rows show that the import list isn't a silly answer. If you edit `getContrastRatio`, the counters give you 174 test files, which is nearly everybody who loaded it. But if you edit `emphasize`, 15 files can notice, and if you edit `blend`, a single one can. The others came to this file for something else, or were just passing through.
 
-**An import tells you who could, as far as the imports go. A counter tells you who did.**
+**An import tells you who could. A counter tells you who did.**
 
-## So where did a thousand tests go?
+## The list that is too short
 
-Back to the 46. The record says that 1,063 test files load `hash.ts`, and it doesn't invent, because each of those files really loaded it. So the walk along the imports must have missed about a thousand of them.
+So far imports have only given us too many tests, which costs you time. There is an arrangement in which they give you too few, and it is a common one, so it's worth checking whether you have it.
 
-When we looked at who was in the 46, they were all from one package, `core`, which is where `hash.ts` lives. Not a single test from the other packages was there. So we took one of those missing tests and followed its imports by hand:
+Say you keep two packages in one repository, `colour` and `shop`, and the shop uses the colours the way it would after `npm install`, which is to say through the built copy in `dist/` and not through the source:
 
 ```text
-a test in another package
-  → import … from '@variance-authority/core/format'
-  → package.json of core says: that is dist/format/index.js
-  → dist/format/hash.js
+packages/shop/test/button.test.js
+  → import { darker } from 'colour'
+  → package.json of colour says: that is dist/index.js
+  → packages/colour/dist/index.js
 ```
 
-Our repository holds many packages, and they use each other the way you would use them after `npm install`, which is to say through the built copy in `dist/` and not through the source. We edited `src/format/hash.ts`, and the test imports `dist/format/hash.js`. These are two files with two names, and no import leads from one to the other. What connects them is the build, and the build isn't an import. The walk did its work perfectly, arrived at the edge of what imports can tell, and stopped there without a word.
+You edit `src/index.js` in `colour`, and the button imports `dist/index.js` from the same package. These are two files with two names, and no import leads from one to the other. What connects them is the build, and the build isn't an import. We made these two packages, with one test in each, changed the source, and asked Vitest which tests were affected:
 
-The record can cross that edge because TypeScript, when it builds a file, can leave a *source map* next to it, which is a table that says "this line came from that line". The counters in the built copy are translated back with that table, and so they are written down under `src/format/hash.ts`.
+```text
+packages/colour/test/colour.test.js
+```
 
-Now count what would have happened to us. 33 test files run `fileNameFor`, and the import walk names one of them. Had we trusted it and broken the function, 32 test files that could notice would never have been asked. Too many tests cost you minutes, while too few cost you the very thing you run tests for, and nothing on the screen looks any different.
+The test of the button isn't there. The walk did its work perfectly, arrived at the edge of what imports can tell, and stopped there without a word. If you then break the button, you'll have a short green list and no reason to doubt it.
 
-This isn't a defect of Vitest, because a walk over imports can only use imports, and the arrangement with `dist/` was entirely our own idea. In a project that is one package, or where packages import each other's source, the walk doesn't end there. The thing to know is where yours does.
+MUI has many packages too, and it doesn't fall into this, because its [test settings](https://github.com/mui/material-ui/blob/62a348bf47370d977c2c481c068b0eef353c0226/vitest.shared.mts) contain a table that says "when a test asks for `@mui/system`, give it the source". In our small example it takes one line in the Vitest settings, and with it the button's test appeared on the list:
+
+```js
+// vitest.config.js
+resolve: { alias: { colour: new URL('./packages/colour/src/index.js', import.meta.url).pathname } }
+```
+
+Counters can get across that edge as well, because a build can leave a *source map* next to the built file, which is a table that says "this line came from that line". Whatever is counted in `dist/` can be translated back with it.
 
 ## What the counter can't see
 
 It would be a nice end to say that you should use the counters, because they know. Unfortunately they have edges of their own.
 
-**Code that runs while loading.** At the top of `hash.ts`, above the functions we showed, there is a line that says `const PREFIX = 'v1'`. It runs once, when the file is loaded, before any test has begun, and since no function is running at that moment, no function's counter moves. Yet every code this file makes begins with `v1`, and an edit to that line can break hundreds of tests. For such a line the right answer is the large one, everybody who loaded the file, so a tool has to keep both columns and know which of them to read.
+**Code that runs while loading.** One file in MUI contains this line, outside of any function:
 
-**Another process.** Some tests start your program as a command and look at what it prints. The counters then move in the other process, and the test that started it knows nothing about them. Such tests need a note, written by a person, that says which program they start, and 28 of our test files have one.
+```js
+const defaultTheme = createTheme();
+```
 
-**One script for everybody.** Tests that run in a browser often load one big prepared script into the page, made of many files. We have 90 test files like that, and we decided that an edit to any part of the script reruns all 90. That is the import answer again, chosen on purpose this time, because a more careful answer was not worth its price there.
+It runs once, when the file is loaded, before any test has begun. If you edit that line, and ask the counters which tests ran the function you changed, there is no function to ask about. For such a line the right answer is the large one, everybody who loaded the file, so a tool has to keep both columns and know which of them to read.
+
+**Another process.** Some tests start your program as a command and look at what it prints. The counters then move in the other process, and the test that started it knows nothing about them, unless somebody carries the numbers over or writes a note that says which program this test starts.
 
 **Yesterday.** The record describes a run in the past, so the function you wrote this morning is in no column, and if your edit makes a test take another path, the record still shows the old one. A tool needs a rule for everything that is newer than the record, and the honest rule is usually "if you don't know, run it".
 
@@ -130,13 +147,17 @@ Side by side, then, neither of them wins:
 
 ## And did they check anything?
 
-One warning before you go. A test that ran your function is a test that *could* notice your edit, and it doesn't follow that it would, because it may run the function on the way to something else and never look at the result. Of our 33, some are about file names, and others only save a file somewhere and don't care what it is called.
+There was a third number in the table at the beginning. A test that ran your function is a test that *could* notice your edit, and it doesn't follow that it would, because it may run the function on the way to something else and never look at the result.
 
-So the record is good at telling you what you can leave out: if a test never ran the function, not even in another process, it won't notice the edit. In the other direction it is weaker, and finding out who is really looking is the subject of [another post](the-missing-line.md).
+So we broke `emphasize` in the plainest way, by making it return the colour it was given, and ran everything. Of the 15 test files that run it, one failed, and it was the function's own test. With that change the little message gets the same colour as the page behind it, and its tests still passed, because they are about other things a snackbar has to do: what it says, when it closes, what role it has for a screen reader. That isn't careless, since a colour is easier to check in a picture, and MUI compares pictures in a separate run that we left out.
+
+The same run says something good about the counters: of all the test files that don't run `emphasize`, none failed.
+
+So a record of what ran is good at telling you what you can leave out, and when you have no such record, the import list is the careful choice, as long as nothing of yours meets through `dist/`. In the other direction the record is weaker, and finding out who is really looking is the subject of [another post](the-missing-line.md).
 
 ## Where it stops working
 
-- **When the suite is quick.** If all your tests take 15 seconds, run all of them. Every tool that chooses can choose wrongly, and you would be taking that risk to save 10 seconds.
+- **When the suite is quick.** If all your tests finish while you are still reading your own edit, run all of them. Every tool that chooses can choose wrongly, and MUI itself is close to this line, because the whole run took us about half a minute.
 - **When the edit isn't code.** With a new version of a library, a setting, or a file with data that a test reads, no function has changed, and neither way sees it without extra rules.
 - **When tests depend on each other.** If one test passes only because another ran before it, then leaving out the first breaks the second. It isn't the tool's mistake, but you will meet it on the first day.
 
@@ -151,13 +172,14 @@ jest --listTests --onlyChanged
 
 If the list is far too long, look for a barrel. Pick one test that goes through it, import from the file directly, commit that, and ask again after your small edit. If the list is too *short*, look at how your packages find each other: open one `package.json` and see whether `exports` or `main` points to source or to something that was built.
 
-You can also find out who really runs the function without any new tool. Put `throw new Error('here')` on its first line and run everything once, and the tests that fail are your 33. If your packages use each other's built copies, build first, or you will repeat our 46. And do take the line out again.
+You can also find out who runs the function without any new tool. Put `throw new Error('here')` on its first line, run everything once, and see what fails. Expect a few too few, because an error can be caught on the way. In MUI 7 test files failed and not 15, since the other 8 call `emphasize` through a careful little function that catches the error and carries on with the colour it had. And do take the line out again.
 
 ## How this was run
 
-Run on 16 December 2026, on [our repository](https://github.com/Variance-Authority/variance-authority) at `3d51521a3`, with [Vitest](https://vitest.dev) 5.1.0.
+Run on 24 December 2026, on [MUI](https://github.com/mui/material-ui) at [`62a348bf4`](https://github.com/mui/material-ui/tree/62a348bf47370d977c2c481c068b0eef353c0226), with the [Vitest](https://vitest.dev) 4.1.10 that it uses, on Node 26.13.1.
 
-- The file is `packages/core/src/format/hash.ts`, and it has more functions than the three in the table. The 46 come from `vitest list --filesOnly --changed HEAD`, and are the same for an edit anywhere in the file.
-- "Ran" means in one recorded run of the whole suite, with our own tool, Variance Authority 0.39.0, built from source. We didn't break `fileNameFor` and run all 1,386 files to check that nobody outside the 33 notices. [Selection safety](../selection-safety.md) lists what can make a record like this go wrong.
-- With `throw` on the first line, a test that catches errors will not fail, so you may count a few too few.
+- We ran the tests that MUI runs in Node, with a simulated browser (`TEST_SCOPE=node`), and not those it runs in real browsers. The half a minute is for eight workers on an Apple M4 Max. 7 of the 452 files skip every test there. Three of those are among the 187, and that is the difference between 187 and 184.
+- The 187 come from `vitest list --filesOnly --changed HEAD`, and are the same for an edit anywhere in the file. The counters were put into `colorManipulator.ts` by a small script, in a copy of the repository.
+- "Stops working" means that `emphasize` returned its first argument. Another way of breaking it could be noticed by other tests.
+- The example with `colour` and `shop` was run with the same Vitest.
 - We did not run the Jest command. It is from its documentation.

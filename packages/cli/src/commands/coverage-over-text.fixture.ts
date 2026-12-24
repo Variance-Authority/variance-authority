@@ -74,7 +74,7 @@ export const made: string[] = [];
 
 export const landed = (files: readonly string[], texts: Record<string, string> = {}) => {
   const at = new Date().toISOString();
-  return { latest: at, runs: 1, landings: [{ files, first: at, latest: at, runs: 1, texts }] };
+  return { latest: at, runs: 1, landings: [{ files, first: at, latest: at, runs: 1, dirtyTexts: texts }] };
 };
 
 /** A checkout whose `unit` record ran `src/pay.ts` and `src/cart.ts`, at its first commit or its second. */

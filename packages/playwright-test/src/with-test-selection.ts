@@ -29,13 +29,13 @@ import { dirname, parse, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ExecutionRecording } from './execution-recording.js';
 import { stagingDirectory, watchStarted } from '@variance-authority/sense/journal';
-import { askedSelection, handedRecord, refuseUnhandedShard } from '@variance-authority/sense/selection-run';
+import { askedSelection, refuseUnhandedShard } from '@variance-authority/sense/selection-run';
 import { recordFileFor } from '@variance-authority/sense/record-location';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { shardArgument, type SuiteSelection } from '@variance-authority/sense/suites';
-import { SELECTION_SETUP, SkippedFiles, selectFiles } from './file-selection.js';
-import { runMode } from './run-scope.js';
-import { installedPlaywright, playwrightFrom, reporterArgument, shardRefusal, type PlaywrightShard } from './whole-file-shard.js';
+import { SELECTION_SETUP, SetupFiles, SkippedFiles, selectFiles } from './file-selection.js';
+import { flagged, runMode } from './run-scope.js';
+import { installedPlaywright, namedByOthers, playwrightFrom, reporterArgument, shardRefusal, type PlaywrightShard } from './whole-file-shard.js';
 
 /** The reporter entry, by the specifier a configuration names it with. */
 export const SELECTION_REPORTER = '@variance-authority/playwright-test/reporter';
@@ -62,7 +62,7 @@ type FilePatterns = string | RegExp | ReadonlyArray<string | RegExp>;
 export interface PlaywrightSelectionConfig {
   readonly use?: object;
   readonly reporter?: string | ReadonlyArray<readonly [string, unknown?]>;
-  readonly projects?: ReadonlyArray<{ readonly name?: string; readonly use?: object; readonly testIgnore?: FilePatterns }>;
+  readonly projects?: ReadonlyArray<{ readonly name?: string; readonly use?: object; readonly testIgnore?: FilePatterns; readonly dependencies?: readonly string[]; readonly teardown?: string }>;
   readonly testIgnore?: FilePatterns;
   readonly globalSetup?: string | readonly string[];
   readonly shard?: PlaywrightShard | null;
@@ -112,6 +112,8 @@ export function withTestSelection<Config extends object = PlaywrightSelectionCon
   const compile = config['@playwright/test'] as { readonly babelPlugins?: readonly unknown[] } | undefined;
   const build = config['build'] as { readonly external?: readonly string[] } | undefined;
   const drop = selectingFiles(config, recording, selection);
+  // `--no-deps` runs no project for another, so there a setup project is selected as any other is.
+  const setups = flagged(process.argv, '--no-deps') ? new Set<string>() : namedByOthers(config.projects ?? []);
   if (recording.cadence === false) uncutSpecs();
   watchWorker();
   return {
@@ -132,8 +134,7 @@ export function withTestSelection<Config extends object = PlaywrightSelectionCon
           projects: config.projects.map((project) => ({
             ...project,
             use: { ...project.use, varianceExecution: recording },
-            // A project's own `testIgnore` replaces the top level's rather than adding to it.
-            ...(drop === undefined || project.testIgnore === undefined ? {} : { testIgnore: [...listed(project.testIgnore), drop] }),
+            ...(drop === undefined ? {} : ignoring(project, config.testIgnore, drop, setups)),
           })),
         }),
     reporter: [...reporters, [SELECTION_REPORTER, { ...recording }] as const],
@@ -182,7 +183,8 @@ export function selectingFiles(
   // Noted against the record the reporter folds into, which names it as the record this run started from.
   // Playwright reads the selection in global setup before spec discovery, so it supplies no collection.
   const landing = () => recordFileFor(root, start, recording);
-  const request = { root, from: start, ...suite };
+  let shard = false;
+  const request = { root, from: start, sharded: () => shard, ...suite };
   const asked = askedSelection(handed, landing, request, env, say);
   if (asked === undefined) return undefined;
   const mode = runMode(argv, env);
@@ -196,12 +198,25 @@ export function selectingFiles(
   }
   selectFiles(root, async (sharded) => {
     if (sharded) refuseUnhandedShard(handed, env);
-    // A shard handed a record reads it, beneath what an earlier pass ran.
-    const beneath = sharded && handedRecord(root, landing());
-    const read = beneath ? askedSelection(handed, landing, { ...request, beneath }, env, say) : undefined;
-    return (read ?? asked)();
+    shard = sharded;
+    return asked();
   });
   return new SkippedFiles();
+}
+
+/**
+ * What `project` ignores once the run selects. Its own `testIgnore` replaces
+ * the top level's rather than adding to it, so a project without one takes the
+ * top level's, `drop` included; a setup project always gets its own, which drops nothing.
+ */
+function ignoring(
+  project: { readonly name?: string; readonly testIgnore?: FilePatterns },
+  top: FilePatterns | undefined,
+  drop: SkippedFiles,
+  setups: ReadonlySet<string>,
+): { readonly testIgnore?: FilePatterns } {
+  if (setups.has(project.name ?? '')) return { testIgnore: [...listed(project.testIgnore ?? top), new SetupFiles()] };
+  return project.testIgnore === undefined ? {} : { testIgnore: [...listed(project.testIgnore), drop] };
 }
 
 /** A configuration value that is one or a list of them, as a list. */

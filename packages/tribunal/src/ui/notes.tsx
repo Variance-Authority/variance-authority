@@ -15,7 +15,7 @@ import { ConcernTrail, useConcernWrite, withConcern } from './concerns.js';
 import { Rest, SearchForm, usePages } from './paged.js';
 import { useReading } from './reading.js';
 import type { Route } from './route.js';
-import { Go, Topbar } from './shell.js';
+import { Go } from './shell.js';
 
 const PAGE = 50;
 
@@ -52,39 +52,36 @@ export function NotesPage({
     change((had) => ({ ...had, concerns: withConcern(had.concerns, concern) }));
 
   return (
-    <div className="va-app">
-      <Topbar crumbs={[{ at: { page: 'builds' }, say: 'Builds' }]} go={go} title="Notes" />
-      <div className="va-body va-scroll">
-        <div className="va-page va-catalog">
-          <SearchForm
-            query={query}
-            label="Search the notes"
-            placeholder="Words in a note, its title or its subject"
-            onSearch={(words, form) => {
-              const asked = CONCERN_STATES.find((each) => each === form.get('state'));
-              go({ page: 'notes', ...words, ...(asked === undefined ? {} : { state: asked }) });
-            }}
-          >
-            <select name="state" defaultValue={state ?? ''} aria-label="State">
-              <option value="">any state</option>
-              {CONCERN_STATES.map((each) => (
-                <option key={each}>{each}</option>
-              ))}
-            </select>
-          </SearchForm>
+    <div className="va-body va-scroll">
+      <div className="va-page va-catalog">
+        <SearchForm
+          query={query}
+          label="Search the notes"
+          placeholder="Words in a note, its title or its subject"
+          onSearch={(words, form) => {
+            const asked = CONCERN_STATES.find((each) => each === form.get('state'));
+            go({ page: 'notes', ...words, ...(asked === undefined ? {} : { state: asked }) });
+          }}
+        >
+          <select name="state" defaultValue={state ?? ''} aria-label="State">
+            <option value="">any state</option>
+            {CONCERN_STATES.map((each) => (
+              <option key={each}>{each}</option>
+            ))}
+          </select>
+        </SearchForm>
 
-          {read === undefined || read.concerns.length > 0 ? null : (
-            <p>{query === undefined && state === undefined ? 'Nobody has written a note yet.' : 'No note matches.'}</p>
-          )}
-          {read === undefined ? null : (
-            <ul className="va-notes">
-              {[...read.concerns].reverse().map((concern) => (
-                <NoteView key={concern.id} concern={concern} client={client} reviewer={reviewer} go={go} onWritten={keep} />
-              ))}
-            </ul>
-          )}
-          <Rest pages={pages} label="Loading the notes" />
-        </div>
+        {read === undefined || read.concerns.length > 0 ? null : (
+          <p>{query === undefined && state === undefined ? 'Nobody has written a note yet.' : 'No note matches.'}</p>
+        )}
+        {read === undefined ? null : (
+          <ul className="va-notes">
+            {[...read.concerns].reverse().map((concern) => (
+              <NoteView key={concern.id} concern={concern} client={client} reviewer={reviewer} go={go} onWritten={keep} />
+            ))}
+          </ul>
+        )}
+        <Rest pages={pages} label="Loading the notes" />
       </div>
     </div>
   );

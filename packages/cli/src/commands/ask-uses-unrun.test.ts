@@ -159,16 +159,19 @@ describe('variance ask uses beside a recording', () => {
     expect(covering.out).toContain('No named test covered line 2');
   });
 
-  it('marks no line of a function a comment leaves out of the recording, as covering does', async () => {
-    const left = "import { format } from './format';\n// variance-disable\nexport const mocked = () => format('mocked');\n// variance-enable\n";
-    await record(await used({ more: { 'src/mocked.ts': left } }), { blocks: { 'src/mocked.ts': [region('module', '', 1, 4, [], true)] } });
+  it.each([
+    ['src/checks.ts', 'loaded', ''],
+    ['src/mocked.ts', 'never ran', '; no case ran line 3'],
+  ])('answers a line a comment disables in %s from the module around it, which %s, as covering does', async (file, _, mark) => {
+    const disabled = "import { format } from './format';\n// variance-disable\nexport const made = () => format('made');\n// variance-enable\n";
+    await record(await used({ more: { [file]: disabled } }), { blocks: { [file]: [region('module', '', 1, 4, [], true)] } });
 
     const answered = await run(['ask', 'uses', '--name', 'format']);
 
-    expect(rowOf(answered.out, 'src/mocked.ts')).toBe('src/mocked.ts:1; used on line 3');
-    const covering = await run(['covering', '--file', 'src/mocked.ts', '--line', '3']);
-    expect(covering.out).toContain('left out of the recording by a comment');
-    expect(covering.out).not.toContain('unwalked');
+    expect(rowOf(answered.out, file)).toBe(`${file}:1; used on line 3${mark}`);
+    const covering = await run(['covering', '--file', file, '--line', '3']);
+    expect(covering.out.includes('No named test covered line 3')).toBe(mark !== '');
+    expect(covering.out).not.toContain('left out');
   });
 
   it('leaves unmarked a line of a file no recording holds, and closes with that file', async () => {
@@ -245,6 +248,52 @@ describe('variance ask uses beside a recording', () => {
     writeFileSync(join(landed, 'src/page.ts'), above(3));
     await reindexed();
     expect(rowOf((await run(['ask', 'uses', '--name', 'format'])).out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10; no case ran line 10');
+  });
+
+  it.each([
+    { was: 'one no case ran', file: 'src/menu.ts', from: 'function menu(', to: 'function dish(' },
+    { was: 'one a case ran', file: 'src/page.ts', from: 'function page(', to: 'function sheet(' },
+  ])('says it does not know whether a case ran a line whose function was renamed, $was, as covering does', async ({ file, from, to }) => {
+    const root = await used();
+    await record(root);
+    writeFileSync(join(root, file), readFileSync(join(root, file), 'utf8').replace(from, to));
+    await reindexed();
+
+    const answered = await run(['ask', 'uses', '--name', 'format']);
+
+    const why = `the record does not say which code of ${file} as it is now is the recorded one`;
+    expect(rowOf(answered.out, file)).not.toMatch(/line 3 is a hole|no case ran line 3/);
+    expect(answered.out).toContain(why);
+    const covering = await run(['covering', '--file', file, '--line', '3']);
+    expect(covering.out).toContain(why);
+  });
+
+  it('marks a line of an edited function no case ran, below lines written in it, as covering does', async () => {
+    const root = await used();
+    await record(root, { blocks: { 'src/menu.ts': [{ ...region('function', 'menu', 2, 4, []), path: 'entry' }] } });
+    writeFileSync(join(root, 'src/menu.ts'), SOURCES['src/menu.ts']!.replace("  return format('menu');", "  void 0;\n  return format('menu');"));
+    await reindexed();
+
+    const answered = await run(['ask', 'uses', '--name', 'format']);
+
+    expect(rowOf(answered.out, 'src/menu.ts')).toBe('src/menu.ts:1; used on line 4; line 4 is a hole: a case that could have reached it stopped first');
+    const covering = await run(['covering', '--file', 'src/menu.ts', '--line', '4']);
+    expect(covering.out).toContain('a hole');
+  });
+
+  it('calls a line a hole where the stopped case that reached its file entered only a function an edit removed, as covering does', async () => {
+    const root = await used();
+    await record(root, { blocks: { 'src/member.ts': [region('function', 'first', 2, 4, [2]), region('function', 'second', 5, 7, [])] } });
+    writeFileSync(join(root, 'src/member.ts'), SOURCES['src/member.ts']!.split('\n').filter((_, at) => at < 1 || at > 3).join('\n'));
+    await reindexed();
+
+    const answered = await run(['ask', 'uses', '--name', 'Port.send']);
+
+    expect(rowOf(answered.out, 'src/member.ts')).toContain('line 3 is a hole: a case that could have reached it stopped first');
+    const line = await run(['covering', '--file', 'src/member.ts', '--line', '3']);
+    expect(line.out).toContain('a hole');
+    const file = JSON.parse((await run(['covering', '--file', 'src/member.ts', '--format', 'json'])).out);
+    expect(JSON.stringify(file)).toContain('"state":"hole"');
   });
 
   it('names a use line written since its file was recorded, and marks the lines the recording holds', async () => {

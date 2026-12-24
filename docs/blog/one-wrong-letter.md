@@ -83,11 +83,11 @@ You may have noticed something embarrassing in that last step: the lists named 3
 
 This is also what makes the lists cheap. If "maybe" is allowed to be wrong, a tool can store a list quite carelessly, in very little space, as long as it never says "no" by accident. The usual way to do this is called a [Bloom filter](https://en.wikipedia.org/wiki/Bloom_filter), and it is a lovely small machine for another day.
 
-## And then our own search found a user in "get used"
+## And then the search finds a user in "get used"
 
 Let us go back to the beginning and try `getUsr`. It folds to `getusr`, which has only four pieces: `get`, `etu`, `tus` and `usr`. One slip can spoil three or four of them, so the rule that said "at least so many must survive" now says "at least none". The halves are `get` and `sr`, and if the slip is in `get`, then `sr` must be somewhere in the file, but `sr` is two letters long, so it has no piece, and a list of pieces can't say whether it is there. Every file becomes a "maybe", and all 2,760 have to be opened.
 
-What we found when we opened them was not entirely what we had hoped for. Our own tool, [Variance Authority](../README.md), searches this way when the exact word is nowhere, and it came back with 215 lines from Django's main folder. The right ones were among them. The very first on the list was this:
+What you find when you open them is not entirely what you had hoped for. We ran such a search on Django's main folder with our own tool, [Variance Authority](../README.md), and it came back with 215 lines. The right ones were among them. The very first on the list was this:
 
 ```text
 # more appropriate, and the AllValuesFieldListFilter won't get used for it.
@@ -175,7 +175,7 @@ And if you would like to see the three-letter lists do something far more ambiti
 Run on 16 December 2026, on [Django](https://github.com/django/django) at `976cd713ff`.
 
 - The files are all the `.py` files except translations. The steps for `http_referrer` come from a short script that folds each line and does what the post describes. Its lists are exact sets, not Bloom filters. With a Bloom filter the second and third numbers would be a little larger.
-- Variance Authority 0.39.0, built from source, uses the same steps with a Bloom filter for each file, and opens the files directly when there are few. `variance ask grep --query getUsr --from django/` gives the 215 lines. It does not expand short forms: a search for `msg` finds only `msg`.
+- The search for `getUsr` was made with Variance Authority 0.39.0. It uses the same steps with a Bloom filter for each file, and opens the files directly when there are few. `variance ask grep --query getUsr --from django/` gives the 215 lines. It does not expand short forms: a search for `msg` finds only `msg`.
 - The 678 names are groups with the same words in the same order and more than one way of writing them, counting underscores at the start.
 - For the short forms, we split every name in the code into words, and counted how many times each word appears in the different names of each file. The 34 short forms are our own choice, and so is the opinion about which first choice is right.
 - We did not run ugrep. The option is from its documentation.

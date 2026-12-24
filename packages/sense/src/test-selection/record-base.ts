@@ -10,7 +10,7 @@ const READS = Symbol.for('variance-authority.test-selection.reads');
 /** What to do about a stop, for a shard the planner handed its reading. */
 const HANDED_REMEDY =
   " The plan's reading names the record to split the files by, and this shard found another. Lay the plan's record with `variance carry receive` " +
-  "before the shard's first pass.";
+  "before the shard's first pass. If a later pass still stops here, it reads the record an earlier pass wrote: run the shard in one pass.";
 
 interface RunRead {
   readonly digest: string | undefined;

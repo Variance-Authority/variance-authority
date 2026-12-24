@@ -160,13 +160,15 @@ the product refuses to conclude, and what it cannot reach — all in the present
 
 A post in `docs/blog/` is a lesson: one puzzle an engineer meets, the mechanism
 that explains it taken step by step on a small example, where that mechanism
-stops working, and something to try without our product. A tool is there to show
-the mechanism and is never the subject, ours included. The post reports runs its
-author made, so it names the date and the versions, and the machine when it
-gives a time, and it may say what was tried and what came out wrong. It links
-each tool where it is first named, and says nothing of how a tool behaved that
-nobody ran. It explains the foundations it stands on, where a docs page does
-not. The rest of this section applies to it too.
+stops working, and something to try without our product. The example is code the
+reader knows, can fetch or finds whole in the post, never this repository's own
+setup. A tool is there to show the mechanism and is never the subject, ours
+included. The post reports runs its author made, so it names the date and the
+versions, and the machine when it gives a time, and it may say what was tried
+and what came out wrong. It links each tool where it is first named, and says
+nothing of how a tool behaved that nobody ran. It explains the foundations it
+stands on, where a docs page does not. The rest of this section applies to it
+too.
 
 A post is told as a story, so it departs from [the register](#the-register):
 its prose is connected, with sentences of varied length joined by their

@@ -51,15 +51,8 @@ export function ComparePage({
   const alone = left ?? right;
 
   return (
-    <div className="va-app">
-      <Topbar
-        crumbs={[
-          { at: { page: 'builds' }, say: 'Builds' },
-          { at: { page: 'catalog' }, say: 'Catalog' },
-        ]}
-        go={go}
-        title="Compare"
-      />
+    <>
+      <Topbar title="Compare" />
       <div className="va-body va-scroll">
         <div className="va-page">
           <div className="va-pair">
@@ -92,7 +85,7 @@ export function ComparePage({
           )}
         </div>
       </div>
-    </div>
+    </>
   );
 }
 

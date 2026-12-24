@@ -8,6 +8,7 @@ import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { covering } from './covering.js';
 import { formatCovering } from './covering-text.js';
+import { editedTo } from './placement.fixture.js';
 
 /** The held text an edit wrote three lines into, above `total`; none when the case leaves it unset. */
 let held: Placement | undefined;
@@ -17,11 +18,16 @@ vi.mock('./covering-frame.js', async (original) => {
   return { ...frame, placementFor: async (...asked: Parameters<typeof frame.placementFor>) => held ?? frame.placementFor(...asked) };
 });
 
-const THREE_DOWN: Placement = {
-  frame: 'mapped',
-  place: (range) => ({ lines: { startLine: range.startLine + 3, endLine: range.endLine + 3 }, moved: true }),
-  recordedLine: (line) => (line <= 3 ? undefined : line - 3),
-};
+const CART = `import { rate } from './rate';
+
+const free = 0;
+export function total(price: number): number {
+  if (price === free)
+    return free;
+  return price * rate;
+}
+`;
+const THREE_DOWN = editedTo(`// one\n// two\n// three\n${CART}`, CART);
 
 /** `total` spans lines 4-8, and nobody took the one-line branch on line 6. */
 const INDEX = {

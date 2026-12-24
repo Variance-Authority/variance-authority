@@ -89,20 +89,23 @@ export function standingAfter(
  * a stand is compared from what its tests ran on at every select, and two runs
  * at one commit are two stands: one run's time is never another's.
  */
-export function standKey(stand: Pick<StandingEntry, 'commit' | 'assumed' | 'installed' | 'texts' | 'first' | 'latest' | 'machine' | 'storyRun'>): string {
+export function standKey(stand: Pick<StandingEntry, 'commit' | 'assumed' | 'installed' | 'texts' | 'measuredOnly' | 'first' | 'latest' | 'machine' | 'storyRun'>): string {
   const installed = stand.installed === undefined ? '' : ` ${installKey(stand.installed)}`;
-  const texts = stand.texts === undefined ? '' : ` texts ${installKey(stand.texts)}`;
+  const texts = stand.texts === undefined ? '' : ` ${stand.measuredOnly === true ? 'measured ' : ''}texts ${installKey(stand.texts)}`;
   const landed = stand.first === undefined || stand.latest === undefined ? '' : ` landed ${stand.first} ${stand.latest}`;
   const machine = stand.machine === undefined ? '' : ` on ${machineClass(stand.machine)}`;
   const story = stand.storyRun === undefined ? '' : ` story ${stand.storyRun}`;
   return `${stand.assumed === true ? 'assumed' : 'observed'} ${stand.commit}${installed}${texts}${landed}${machine}${story}`;
 }
 
+type RanOn = Pick<StandingEntry, 'installed' | 'texts' | 'measuredOnly' | 'machine'>;
+
 /** The install, texts and machine `of` holds, each where it holds one. */
-export function ranOn(of: Pick<StandingEntry, 'installed' | 'texts' | 'machine'>): Pick<StandingEntry, 'installed' | 'texts' | 'machine'> {
+export function ranOn(of: RanOn): RanOn {
   return {
     ...(of.installed === undefined ? {} : { installed: of.installed }),
     ...(of.texts === undefined ? {} : { texts: of.texts }),
+    ...(of.measuredOnly === undefined ? {} : { measuredOnly: of.measuredOnly }),
     ...(of.machine === undefined ? {} : { machine: of.machine }),
   };
 }

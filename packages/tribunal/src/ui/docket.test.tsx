@@ -72,10 +72,9 @@ describe('the header counts the concerns the build showed', () => {
  * The chrome a page wears before it has anything to put in it.
  *
  * A build that is still loading, or one that failed to load, used to render an
- * empty ground with a single grey line on it: no brand, no crumb, nothing to
- * click. A reader who arrived on a link and hit a slow or broken request had the
- * back button and nothing else, and the page they were promised had no shape
- * until it was all there.
+ * empty ground with a single grey line on it. A reader who arrived on a link and
+ * hit a slow or broken request was not told which build they were waiting for.
+ * The way out is the bar over every page, and `site-bar.test.tsx` holds it.
  */
 describe('a build that has not arrived still wears its chrome', () => {
   function pending(answer: () => Promise<BuildDetail>): ReviewClient {
@@ -109,27 +108,44 @@ describe('a build that has not arrived still wears its chrome', () => {
     });
   }
 
-  it('draws the topbar and the way back while it waits', async () => {
+  it('names the build while it waits', async () => {
     await show(pending(() => new Promise<BuildDetail>(() => undefined)));
 
-    expect(host.querySelector('.va-topbar')).not.toBeNull();
-    expect([...host.querySelectorAll('.va-crumb')].map((each) => each.textContent)).toContain(
-      'Builds',
-    );
+    expect(host.querySelector('.va-topbar')?.textContent).toBe('Build deploy-7');
     // Bars rather than a sentence, and the sentence kept for whoever is not
     // looking at them.
     expect(host.querySelectorAll('.va-waiting-bar').length).toBeGreaterThan(0);
     expect(host.querySelector('[role="status"]')?.textContent).toContain('Loading');
   });
 
-  it('keeps the way back when the build could not be read at all', async () => {
+  it('names the build when it could not be read at all', async () => {
     await show(pending(() => Promise.reject(new Error('GET /builds/deploy-7 answered 502'))));
 
     expect(host.textContent).toContain('answered 502');
-    expect([...host.querySelectorAll('.va-crumb')].map((each) => each.textContent)).toContain(
-      'Builds',
-    );
+    expect(host.querySelector('.va-topbar')?.textContent).toBe('Build deploy-7');
     expect(host.querySelector('.va-failure button')?.textContent).toBe('retry');
+  });
+});
+
+describe('a build and its run lead to each other', () => {
+  it.each([
+    ['build', 'run', 'The run', '/builds/6/run'],
+    ['run', 'build', 'The changes', '/builds/6'],
+  ] as const)('links from the %s to the %s', async (page, _to, said, address) => {
+    HTMLElement.prototype.scrollTo = () => undefined;
+    await act(async () => {
+      root.render(
+        <BuildPage
+          client={clientThat(build('6', [subject()]), build('5', []))}
+          reviewer="marina"
+          route={{ page, build: '6' }}
+          go={() => undefined}
+        />,
+      );
+    });
+
+    const link = host.querySelector('.va-topbar a');
+    expect([link?.textContent, link?.getAttribute('href')]).toEqual([said, address]);
   });
 });
 

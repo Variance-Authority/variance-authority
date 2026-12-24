@@ -326,12 +326,6 @@ describe('coveringChange', () => {
 
     expect(file?.regions.map((region) => [region.startLine, region.endLine])).toEqual([[1, 10]]);
   });
-
-  it('calls a region left out when it holds a left-out function, and not when they only share a line', () => {
-    const [file] = coveringChange(index, changed('src/cart/total.ts', 3, 3), { leftOut: new Map([['src/cart/total.ts', [[1, 3]]]]) });
-
-    expect(file?.regions.map((region) => [region.startLine, region.endLine, region.leftOut])).toEqual([[1, 10, true], [3, 5, undefined]]);
-  });
 });
 
 describe('a region that ran while its module evaluated', () => {

@@ -276,9 +276,10 @@ the reading.
   every shard the record the plan read as well, with `carry hand` and
   `carry receive`: a shard that finds no record where the plan read one, or one
   where the plan read none, stops before any test, since it would split the
-  files differently. A shard that runs several passes needs `carry receive`
-  even when nothing is recorded yet: without it, a later pass finds the record
-  the first one wrote, which the plan did not read, and stops. Made with
+  files differently. Under Vitest, Jest and Playwright, a shard that runs
+  several passes needs `carry receive` even when nothing is recorded yet:
+  without it, a later pass finds the record the first one wrote, which the plan
+  did not read, and stops. Made with
   `--at-distance 0-`, the reading also carries every hop: each shard starts
   its files by those distances, with no index to build and no git to read, and
   the shards of a pull request can run several passes.
@@ -446,7 +447,8 @@ would run in two shards.
 
 A Playwright project that other projects name in `dependencies` or `teardown`
 is not placed: Playwright runs it in every shard that keeps a test depending on
-it, and gives a reporter no way to leave it out. `withTestSelection` records it
+it, and a selected run does too, whether or not the change reached its files.
+A shard that keeps no such test does not run it. `withTestSelection` records it
 in each of those shards, so combining their records refuses it as a file two
 shards ran, naming the file and both records.
 

@@ -91,7 +91,7 @@ describe('a line the record has no place for', () => {
     // The landing names no texts, so whether `charges once` ran over the committed text, which holds line 5, is not known.
     const untold = (_: string, recorded: string | undefined) => {
       const { landings: [landing], ...run } = oneRun(iso(Date.now() - HOUR), ['src/pay.test.ts']);
-      const { texts: _texts, ...named } = landing!;
+      const { dirtyTexts: _texts, ...named } = landing!;
       return { commit: recorded, ...run, landings: [named] };
     };
     const { at } = await checkout({ ranOver: RECORDED, kept: true, runs: untold });

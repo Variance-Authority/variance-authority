@@ -60,21 +60,19 @@ pub(super) struct Witnesses {
 }
 
 impl Witnesses {
-    /// How the cases crossed these regions; `left_out` when a comment leaves the asked line out of the recording.
-    pub(super) fn crossed(&self, left_out: bool) -> Crossed {
+    /// How the cases crossed these regions.
+    fn crossed(&self) -> Crossed {
         Crossed {
             called: self.tests.len() as u32,
             overwritten: !self.overwritten.is_empty(),
-            left_out,
             loaded: self.loaded,
             stopped: self.stopped.as_ref().map(|stopped| !stopped.is_empty()),
         }
     }
-    /// The reach in a file no comment leaves code out of, the only ones `covering` answers here.
-    fn reach(&self) -> Reach { self.crossed(false).reach() }
+    pub(super) fn reach(&self) -> Reach { self.crossed().reach() }
     /// The state of a region nobody was in.
     fn nobody(&self) -> Option<Unseen> { self.reach().nobody().then(|| self.state()) }
-    pub(super) fn state(&self) -> Option<&'static str> { self.crossed(false).state() }
+    pub(super) fn state(&self) -> Option<&'static str> { self.crossed().state() }
 }
 
 /// The word a region nobody was in is painted with. None when whether a case stopped first was not recorded.

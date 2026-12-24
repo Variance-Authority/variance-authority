@@ -46,6 +46,7 @@ function suiteOf(projects: readonly Project[]): Suite {
       project: () => ({ name: project.name, dependencies: project.dependencies ?? [], teardown: undefined }),
       suites: [] as unknown[],
       entries: () => projectSuite.suites,
+      allTests: () => project.files.map((file) => ({ location: { file: resolve(root, file) } })),
     };
     projectSuite.suites = project.files.map((file) => ({
       type: 'file',
@@ -195,6 +196,22 @@ describe('the reporter that places a Playwright shard by whole files', () => {
     const without = parts.find((part) => !part.kept.includes('mobile:tests/a.spec.ts'))!;
 
     expect([...without.excluded].some((target) => (target as Suite).type === 'project')).toBe(true);
+  });
+
+  it('leaves out a setup project no kept file needs, and keeps the setup it shares with one that runs', async () => {
+    selectFiles(root, () => Promise.reject(new Error('the selection is set here')));
+    fileSelection()!.selection = { whole: new Set(), skip: new Set(['seed.ts', 'admin.ts', 'login.ts']), notes: [] };
+    const projects = [
+      { name: 'seed', files: ['seed.ts'] },
+      { name: 'admin', files: ['admin.ts'], dependencies: ['seed'] },
+      { name: 'login', files: ['login.ts'], dependencies: ['seed'] },
+      { name: 'chromium', files: ['tests/a.spec.ts'], dependencies: ['login'] },
+    ];
+
+    const { kept } = await shard(projects, undefined);
+
+    expect(kept).toEqual(['seed:seed.ts', 'login:login.ts', 'chromium:tests/a.spec.ts']);
+    expect(fileSelection()!.dropped).toEqual(new Set(['admin.ts']));
   });
 
   it('reads the reporters a command line names, which replace the configuration\'s', () => {

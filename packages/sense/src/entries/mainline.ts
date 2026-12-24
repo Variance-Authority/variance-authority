@@ -14,6 +14,6 @@ export {
   mainlineReadRoot, pinnedMainlines, pinnedRecord, readFetchedMainline, writeFetchedMainline, type FetchedMainline,
   type LastFetched,
 } from '../test-selection/mainline-layer.js';
-export { nearestRecord, readableTestCoverage, type RecordOrigin } from '../test-selection/nearest-record.js';
+export { nearestRecord, readableTestCoverage, readsHanded, type RecordOrigin } from '../test-selection/nearest-record.js';
 export { prepareRecord } from '../test-selection/replaced-record.js';
 export { seedTestCoverage, type PassedOver, type Seeded } from '../test-selection/seed-record.js';
