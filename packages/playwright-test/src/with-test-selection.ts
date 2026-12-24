@@ -198,7 +198,8 @@ export function selectingFiles(
     if (sharded) refuseUnhandedShard(handed, env);
     // A shard handed a record reads it, beneath what an earlier pass ran.
     const beneath = sharded && handedRecord(root, landing());
-    return ((beneath && askedSelection(handed, landing, { ...request, beneath }, env, say)) || asked)();
+    const read = beneath ? askedSelection(handed, landing, { ...request, beneath }, env, say) : undefined;
+    return (read ?? asked)();
   });
   return new SkippedFiles();
 }
