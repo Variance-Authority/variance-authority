@@ -266,3 +266,38 @@
     font-size: 16px;
   }
 }
+
+/* The post around the figures is laid out for a phone too, so nothing in it
+   scrolls sideways: tables shrink to the screen, and a long line of code wraps.
+   Only a post that holds a live figure: elsewhere a block of code may be
+   aligned in columns, and wrapping would break them. */
+@media (max-width: 639px) {
+  /* The post is read from top to bottom, so the bar gives its space back. */
+  :root:has(.saved-lab) .docs-mobile-navigation { position: static; }
+
+  .doc-copy:has(.saved-lab) pre {
+    margin-inline: -0.5rem;
+    padding: 0.8rem 0.7rem;
+    font-size: 0.75rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .doc-copy:has(.saved-lab) pre code { white-space: inherit; }
+
+  .doc-copy:has(.saved-lab) .doc-table-wrap { margin-inline: -0.5rem; }
+
+  .doc-copy:has(.saved-lab) .doc-table-wrap table {
+    min-width: 0;
+    font-size: 0.8rem;
+  }
+
+  .doc-copy:has(.saved-lab) .doc-table-wrap :is(th, td) {
+    padding: 0.5rem 0.35rem;
+    overflow-wrap: break-word;
+  }
+
+  .doc-copy:has(.saved-lab) .doc-figure figcaption { font-size: 0.75rem; }
+
+  .doc-copy:has(.saved-lab) .doc-figure-panel { margin-inline: -0.75rem; }
+}

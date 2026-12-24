@@ -45,9 +45,7 @@ export default async function Page({ params }: PageProps) {
       toc={documentToc(source)}
     >
       <DocumentFigure slug={slug} />
-      <div className="blog-copy">
-        <MarkdownDocument source={source} sourcePath={sourcePath} figures={BLOG_FIGURES[slug]} />
-      </div>
+      <MarkdownDocument source={source} sourcePath={sourcePath} figures={BLOG_FIGURES[slug]} />
     </DocsPage>
   );
 }
