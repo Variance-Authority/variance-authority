@@ -184,6 +184,11 @@ describe('variance_ran', () => {
     expect(text).toBe('No execution here ran a region named remove. 1 execution(s) have reported.');
   });
 
+  it('says an execution that loaded a module its build placed no probe in may have run the name', () => {
+    const text = ran.run(state({ executions: [execution(0, { 'lib/big.ts@~dd44': [], 'lib/big.ts@=dd44': [0] })], common: [] }), { name: 'remove' }, { modules: CUT });
+    expect(text).toContain('1 of them ran regions that could not be named, so one of those may have.');
+  });
+
   it('shows the newest up to the limit and says how many came before', () => {
     const text = ran.run(state(), { limit: 1 }, { modules: CUT });
     expect(text).toContain('request-1');

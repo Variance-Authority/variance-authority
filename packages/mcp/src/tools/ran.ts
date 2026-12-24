@@ -69,8 +69,10 @@ export const ran: Tool<VantageState> = {
       .filter((one) => one.regions.length > 0);
     if (matching.length === 0 && outside.length === 0 && name !== undefined) {
       // A name is matched against named regions only, so a miss is not proof where some were not.
+      // A file imported as text ran none of its code, so it leaves no doubt.
+      const code = (head: HeadRan): HeadRan => ({ ...head, modules: head.modules.filter((module) => !loadedAsText(module.id)) });
       const unnamed = executions.filter((execution) =>
-        execution.heads.some((head) => regionsOf(head, cut).some((region) => 'unnamed' in region && region.count > 0))).length;
+        execution.heads.some((head) => regionsOf(code(head), cut).some((region) => 'unnamed' in region))).length;
       return (
         `No execution here ran a region named ${name}. ${executions.length} execution(s) have reported.` +
         (unnamed === 0 ? '' : ` ${unnamed} of them ran regions that could not be named, so one of those may have.`)
