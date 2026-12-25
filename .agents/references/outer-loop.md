@@ -62,11 +62,11 @@ gh pr checks <n>
 
 CodeRabbit's code review is an opportunity, never a blocker: its check passes
 when it skipped a push or ran out of reviews, and neither is waited for.
-[Alignment](#6-validate) is worth reading on any change, and holds a finished PR
-for five minutes at most. The watch above does not see a verdict that is still
-due, so it ending is not Alignment passing: `yarn handover` refuses for those
-five minutes, and says when to run it again. A verdict that lands later still
-counts: a red one takes `agent:done` off a PR that is still open.
+[Alignment](#6-validate) is worth reading on any change, and is waited for until
+five minutes after CodeRabbit last wrote. The watch above does not see a verdict
+that is still due, so it ending is not Alignment passing: `yarn handover` refuses
+until then, and says when to run it again. A red verdict that lands later takes
+`agent:done` off while the PR is open.
 `yarn handover` puts `agent:done` on once nothing is in its way, so before the
 comments and findings are done, ask with `DRY_RUN=1 yarn handover <n>`, which
 changes no label.
