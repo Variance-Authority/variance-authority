@@ -167,7 +167,9 @@ Stands(test) == last[test].passed /\
     [] test = "both" -> CodeStands(test) /\ DataStands(test)
     [] OTHER -> TRUE
 readings == IF published THEN {Finding(test) : test \in {one \in Tests : Stands(one)}} ELSE {}
+\* Keeps: ../promises/evidence-belongs-to-its-text.md
 claims == IF published THEN {Finding(test) : test \in Tests \ Runs} ELSE {}
+\* Keeps: ../promises/nothing-lost-silently.md
 gaps == IF published THEN {Question(test) : test \in Runs} ELSE {}
 
 \* What a developer relies on, in plain facts and whatever the evidence is.

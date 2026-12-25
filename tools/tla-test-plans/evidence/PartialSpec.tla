@@ -1,4 +1,5 @@
 ---------------------------- MODULE PartialSpec ----------------------------
+\* Promises: ../record.md
 \* Part: recording a Playwright run. The recorder in `@variance-authority/playwright-test`
 \*   writes down what each test entered, and later selections skip tests by that record.
 \* Question: did this run get through the whole spec file, or only part of it?
@@ -128,10 +129,12 @@ readings == IF state.history = <<>> THEN {}
                   Finding("adds", Len(state.history))}
                  \cup {Finding("removes", run) : run \in Shown}
 
+\* Keeps: ../promises/a-run-speaks-only-for-what-it-reached.md
 claims == IF ~published THEN {}
           ELSE {Finding("reached whole", state.record.whole)}
                \cup {Finding(case, state.record.rows[case]) : case \in {one \in Cases : state.record.rows[one] # 0}}
 
+\* Keeps: ../promises/nobody-looked-is-said.md
 gaps == IF ~published THEN {}
         ELSE requested \ ({Question("reached whole")}
                           \cup {Question(case) : case \in {one \in Cases : state.record.rows[one] # 0}})

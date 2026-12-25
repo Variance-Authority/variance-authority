@@ -1,4 +1,5 @@
 ---- MODULE ShardFold ----
+\* Promises: ../split-runs.md
 \* Part: landing the results of a split test run. Each shard recorded its own files, and
 \*   `variance journeys <shards> --into <record>` makes one record of them, in the merge queue
 \*   or in any CI that splits its tests. It comes after QueueCarry and before the next select.
@@ -92,11 +93,13 @@ readings == IF requested = {} THEN {} ELSE
     [] OTHER -> Findings({"held"}, {}, {})
 \* A landed record lists the shards that named no start. A refusal lands nothing of the parts.
 Unchecked == {state.inputs[i].file : i \in state.unchecked}
+\* Keeps: ../promises/parts-of-one-run.md
 claims ==
   CASE state.status = "landed" ->
          Findings(state.files, Brought(state.inputs) \ Unchecked, {state.read} \ {"unknown"})
     [] state.status = "refused" -> Findings(state.files, {}, {})
     [] OTHER -> {}
+\* Keeps: ../promises/parts-of-one-run.md
 gaps ==
   CASE state.status = "landed" ->
          StartNamed(Unchecked) \cup (IF state.read = "unknown" THEN {Started} ELSE {})

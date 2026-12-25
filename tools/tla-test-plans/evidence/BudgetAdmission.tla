@@ -1,4 +1,5 @@
 -------------------- MODULE BudgetAdmission --------------------
+\* Promises: ../selection.md
 \* Part: the local loop. `VARIANCE_AUTHORITY_BUDGET` limits how many tests one run takes
 \*   beside the ones the change edits, by the time each took when it was last recorded. It is
 \*   not a deadline: a test may take longer than its record says. It comes after selection has ranked the tests
@@ -97,12 +98,16 @@ readings == IF state.phase = "start" THEN {}
 \* To run a file or to leave it for CI by name is to say that the change concerns it. What the
 \* plan does neither with is a gap, which the runner tells as a count: it selected 2 of 4 files.
 Spoken == state.runs \cup state.left
+\* Keeps: ../promises/every-run-has-a-reason.md
 claims == IF published THEN {Finding(file) : file \in Spoken} ELSE {}
+\* Keeps: ../promises/nothing-lost-silently.md
 gaps == IF published THEN {Question(file) : file \in OnDisk \ Spoken} ELSE {}
 
 \* An edit left for CI by name is accounted for, and the change still owes its own test a run here.
+\* Keeps: ../promises/the-budget-bounds-the-rest.md
 EditsRun == published => Touched \subseteq state.runs
 \* Running a file and leaving it say the same of the change, so the contract cannot tell them apart.
+\* Keeps: ../promises/the-budget-bounds-the-rest.md
 RunOrLeft == published => state.runs \cap state.left = {}
 
 \* A price bounds what is run beside the edit. No reading shows it, so the contract cannot say it.
@@ -110,9 +115,11 @@ RunOrLeft == published => state.runs \cap state.left = {}
 Own == CASE state.edit = "fast" -> 1 [] state.edit = "slow" -> 3 [] OTHER -> 0
 Beside == state.runs \cap {"near", "far"}
 Spent(files) == (IF "near" \in files THEN 1 ELSE 0) + (IF "far" \in files THEN 2 ELSE 0)
+\* Keeps: ../promises/the-budget-bounds-the-rest.md
 WithinBudget == published => Beside = {} \/ Own + Spent(Beside) <= Budget
 \* A file is left only when it, and everything nearer than it, would not have fitted.
 UpTo(file) == IF file = "near" THEN {"near"} ELSE {"near", "far"}
+\* Keeps: ../promises/the-budget-bounds-the-rest.md
 FillsBudget == published =>
   \A file \in {"near", "far"} \ state.runs : Own + Spent(UpTo(file)) > Budget
 

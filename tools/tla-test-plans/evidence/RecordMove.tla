@@ -1,4 +1,5 @@
 ---------------------------- MODULE RecordMove -----------------------------
+\* Promises: ../record.md
 \* Part: the local loop, when a checkout moves onto a newer mainline (a pull or a rebase) and
 \*   its record of what each test ran moves with it. It comes between a run here and the next
 \*   selection; TopUp asks the same of CI.
@@ -177,7 +178,9 @@ readings ==
 
 \* ---- What the record answers. The mainline ran every case, so none is a gap.
 ReadFrom(c) == state.rows[c] @@ [dated |-> Dated(c)]
+\* Keeps: ../promises/every-row-names-its-run.md
 claims == IF published THEN {Finding(c, ReadFrom(c)) : c \in Cases} ELSE {}
+\* Keeps: ../promises/answer-what-can-be-answered.md
 gaps == {}
 
 \* The histories the tests replay.

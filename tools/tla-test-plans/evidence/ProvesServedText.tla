@@ -1,4 +1,5 @@
 ------------------------- MODULE ProvesServedText -------------------------
+\* Promises: ../checking-tests.md
 \* Part: checking what tests protect. `variance proves` breaks a piece of code on purpose,
 \*   runs the tests that enter it, and says which of them notice. It comes after coverage has
 \*   said which tests enter the code, and before somebody trusts a test or writes one.
@@ -167,14 +168,18 @@ published == state.phase = "answered"
 \* Evidence is a run whose test was served that run's own text, and how the
 \* world says a test over that text ends.
 readings == {Finding(each, state.truth[each]) : each \in state.over}
+\* Keeps: ../promises/evidence-belongs-to-its-text.md
 claims == IF ~published THEN {} ELSE {Finding(each, Said(each)) : each \in {one \in Breaks : Said(one) # "nothing"}}
+\* Keeps: ../promises/nobody-looked-is-said.md
 gaps == IF ~published THEN {} ELSE {Question(each) : each \in {one \in Breaks : Said(one) = "nothing"}}
 
 \* With no server of anybody else's, a collision costs a run, not an answer.
+\* Keeps: ../promises/answer-what-can-be-answered.md
 CollisionsCostNoAnswer ==
   published /\ ~state.foreign =>
     \A each \in Breaks : Tells(each) => Question(each) \notin gaps
 \* Runs that share no place still go at once.
+\* Keeps: ../promises/wait-only-for-a-shared-place.md
 ApartRunsGoAtOnce == published /\ state.place = "none" => state.together
 
 \* The breaks are alike, so two pairs of ends show every way they meet.

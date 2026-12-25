@@ -1,4 +1,5 @@
 ------------------- MODULE QueueHandoff -------------------
+\* Promises: ../split-runs.md
 \* Part: the merge queue, where the planner hands the test files of a queued commit to
 \*   shards. It comes after QueueReuse has said which files need no run, and before the
 \*   shards run theirs (QueueCarry).
@@ -111,8 +112,10 @@ requested == IF state.phase = "new" THEN {} ELSE {Question(file) : file \in DOMA
 readings == IF state.phase = "new" THEN {}
             ELSE {Assigned(file, Placement[file]) : file \in {one \in DOMAIN Placement :
                     Placement[one] \in Supplied}}
+\* Keeps: ../promises/every-file-has-one-place.md
 claims == IF ~published THEN {}
           ELSE UNION {{Assigned(file, i) : file \in state.shards[i].files} : i \in Shards}
+\* Keeps: ../promises/every-file-has-one-place.md
 gaps == IF ~published THEN {}
         ELSE {Question(file) : file \in {one \in DOMAIN Placement :
                 state.shards[Placement[one]].result = "refused"}}

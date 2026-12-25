@@ -1,4 +1,5 @@
 ----------------------------- MODULE RunInPart -----------------------------
+\* Promises: ../record.md
 \* Part: reading the record. `variance covering --against` and `variance review` compare two to
 \*   say that a function lost tests. It comes after a test file was run again, often only one
 \*   case of it, and before somebody acts on the loss.
@@ -113,7 +114,11 @@ Answer(f) ==
   IN CASE Policy = "edited-is-unknown" /\ (\E n \in 1..N : state.history[n].edited = f) -> "unknown"
        [] motion # "kept" /\ Doubted(f) # {} -> IF Policy = "leave-out-unnamed" THEN "silent" ELSE "unknown"
        [] OTHER -> motion
+\* Keeps: ../promises/a-run-speaks-only-for-what-it-reached.md
+\* Keeps: ../promises/nobody-looked-is-said.md
 claims == IF ~published THEN {} ELSE {Finding(f, Answer(f)) : f \in {g \in Asked : Answer(g) \notin {"unknown", "silent"}}}
+\* Keeps: ../promises/nobody-looked-is-said.md
+\* Keeps: ../promises/answer-what-can-be-answered.md
 gaps == IF ~published THEN {} ELSE {Question(f) : f \in {g \in Asked : Answer(g) = "unknown"}}
 
 \* The comparisons the tests replay.

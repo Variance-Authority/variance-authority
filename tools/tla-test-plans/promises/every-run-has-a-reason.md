@@ -10,4 +10,8 @@ everything, and then it is not a selection.
 Broken when: one function is edited, and a test that never enters it runs with
 no other reason.
 
+Decided in:
+[ADR 0062](../../../docs/context/adr/0062-a-skip-list-is-bounded-by-what-the-record-witnessed.md),
+[spec 0047](../../../docs/specs/0047-a-skip-list-is-worth-what-it-skips.md).
+
 Rests on: [doubt costs what the place can pay](doubt-costs-what-the-place-can-pay.md)

@@ -1,4 +1,5 @@
 -------------------------- MODULE CoverageReport --------------------------
+\* Promises: ../record.md
 \* Part: reading the record. `variance covering --file` tells a developer or an agent which
 \*   tests entered each line of a file, before they change it or write a test for it.
 \* Question: after an edit and a run of only some tests, what may the report say of a line?
@@ -55,11 +56,13 @@ Publish == /\ state.stage = "partial"
 Next == RecordBase \/ RecordPart \/ Publish
 
 Rows == {state.answer[i] : i \in DOMAIN state.answer}
+\* Keeps: ../promises/nobody-looked-is-said.md
 claims ==
   {Finding(row.line, "current text", "unwalked") : row \in {r \in Rows : r.current = "unwalked"}}
   \cup (UNION {{Finding(row.line, "current text", row.cases[i]) : i \in DOMAIN row.cases} : row \in Rows})
   \cup (UNION {{Finding(row.line, "previous text", row.historical[i]) : i \in DOMAIN row.historical} : row \in Rows})
 
+\* Keeps: ../promises/nobody-looked-is-said.md
 gaps == {Question(row.line, "current text") : row \in {r \in Rows : r.current = "unknown"}}
 published == state.stage = "published"
 pending == state.stage = "partial"

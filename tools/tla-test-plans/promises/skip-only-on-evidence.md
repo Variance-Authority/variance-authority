@@ -7,3 +7,6 @@ Because: [a wrong skip looks exactly like a pass](../../../docs/context/adr/0062
 
 Broken when: a change reaches a test, and the test is skipped though nothing
 showed it to be clear.
+
+Decided in:
+[ADR 0062](../../../docs/context/adr/0062-a-skip-list-is-bounded-by-what-the-record-witnessed.md).

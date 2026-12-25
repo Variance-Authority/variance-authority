@@ -8,4 +8,7 @@ Because: [CI is the last to look, and the local loop runs after every edit](../.
 Broken when: one unclear file makes the local loop run the whole suite. Or CI
 skips a test that it knows nothing about.
 
+Decided in:
+[ADR 0102](../../../docs/context/adr/0102-a-doubt-on-a-local-seam-runs-only-what-evidence-reaches.md).
+
 Rests on: [nothing is lost silently](nothing-lost-silently.md)

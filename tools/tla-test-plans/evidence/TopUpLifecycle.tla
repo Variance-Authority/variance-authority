@@ -1,4 +1,5 @@
 ---- MODULE TopUpLifecycle ----
+\* Promises: ../record.md
 \* Part: the record of one pull request over three pushes in CI, with a split run on the second
 \*   and `main` moving twice. TopUp is one of these steps, and ShardFold another.
 \* Question: after all of that, does each case's row still name the commit where the case last
@@ -174,11 +175,15 @@ requested == IF pending \/ published
              ELSE {}
 readings == IF requested = {} THEN {}
             ELSE Findings(SeenAt, OwnRun, Judged \ Moved)
+\* Keeps: ../promises/every-row-names-its-run.md
 claims == IF published THEN Findings(obs, ownedAt, Judged \ selected) ELSE {}
+\* Keeps: ../promises/nobody-looked-is-said.md
+\* Keeps: ../promises/answer-what-can-be-answered.md
 gaps == IF published THEN (selected \cap Judged) \X {Push} \X {"as it was"} ELSE {}
 
 \* Keeping the fold for the next push answers nothing, and must leave this checkout's record alone.
 \* Main's third record is not there yet.
+\* Keeps: ../promises/a-run-speaks-only-for-what-it-reached.md
 KeptUntouched == phase = "kept-2" => \A c \in B : obs[c] = IF c \in ran THEN "P2" ELSE "M2"
 
 ReplayProfile == phase = "selected-3" /\ ran = {"B1"} /\ undo

@@ -1,4 +1,5 @@
 ------------------------------ MODULE TopUp ------------------------------
+\* Promises: ../record.md
 \* Part: a pull request's second push in CI. The job takes the record its last push left,
 \*   while `main` may have moved, and runs only what is left to run. ReviewActionSelection comes
 \*   before it; TopUpLifecycle follows the record over three pushes.
@@ -125,7 +126,9 @@ pending == phase = "carried"
 published == phase = "selected"
 requested == IF pending \/ published THEN Rows \cup Same(Tests) ELSE {}
 readings == IF requested = {} THEN {} ELSE Findings([test \in Tests |-> LastSeen(test)], Settled)
+\* Keeps: ../promises/evidence-belongs-to-its-text.md
 claims == IF published THEN Findings(baseOf, Tests \ selected) ELSE {}
+\* Keeps: ../promises/answer-what-can-be-answered.md
 gaps == IF published THEN Same(selected) ELSE {}
 
 Replay ==

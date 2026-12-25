@@ -1,4 +1,5 @@
 -------------------------- MODULE StabilitySweep --------------------------
+\* Promises: ../visual-review.md
 \* Part: visual review. `variance run` compares a story with its baseline, and with `--flakes`
 \*   it captures the story again to see whether it paints the same twice. SweepHistory then
 \*   keeps the result.
@@ -106,15 +107,18 @@ readings == (IF state.first = "matches" THEN {Finding("first pair", "unchanged")
                      [] state.second = "differs" -> {Finding("repeatability", "disagreed")}
                      [] OTHER -> {})
 
+\* Keeps: ../promises/nobody-looked-is-said.md
 claims == IF ~published THEN {}
           ELSE (IF state.reply.verdict = "gap" THEN {} ELSE {Finding("first pair", state.reply.verdict)})
                \cup (IF state.reply.stability \in {"agreed", "disagreed"}
                       THEN {Finding("repeatability", state.reply.stability)} ELSE {})
 
+\* Keeps: ../promises/nobody-looked-is-said.md
 gaps == IF ~published THEN {}
         ELSE (IF state.reply.verdict = "gap" THEN {Question("first pair")} ELSE {})
              \cup (IF state.reply.stability = "gap" THEN {Question("repeatability")} ELSE {})
 
+\* Keeps: ../promises/nobody-looked-is-said.md
 CompletedSingleSubjectSweepWasRead == published /\ state.reply.swept = TRUE => state.second # "unread"
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(

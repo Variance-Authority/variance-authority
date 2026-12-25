@@ -26,6 +26,9 @@ function configLines(lines) {
 /** The two laws of the evidence contract that a wrong policy can break in one state. */
 export const contractLaws = ['Grounded', 'Accounted'];
 
+/** What a model defines for each of them to judge. The laws are the contract's, so the links stand here. */
+const judged = [['claims', 'Grounded'], ['gaps', 'Accounted']];
+
 /**
  * Holds the plan to its other edge: a replay runs the cases the model wrote. Every case
  * file is imported by a replay, and every replay imports one and hands it whole to the
@@ -68,7 +71,7 @@ const comment = /^\\\*/;
 const shown = (path) => relative(process.cwd(), path).split(sep).join('/');
 
 /**
- * The laws a plan holds its model to, but for the contract's, which every model has.
+ * The laws a plan holds its model to, but for the contract's, which judge every model's `claims` and `gaps`.
  * It reads names on the line of their `INVARIANT`, the one form the plans use.
  */
 function ownLaws(plan) {
@@ -92,8 +95,10 @@ function keptBy(part) {
  * The promises that a model's laws keep, and those its part has to keep.
  *
  * A model links to the part that lists them, `\* Promises: ../selection.md`, and
- * each law of its own links to a promise in the comment right above it. A model
- * with neither line is not asked for links; one with a `Keeps:` line is.
+ * each law of its own links to a promise in the comment right above it. So do
+ * `claims` and `gaps`, which the contract's laws judge: most models have no law
+ * of their own. A model with neither line is not asked for links; one with a
+ * `Keeps:` line is.
  */
 export function promisesOf(file, model, plan) {
   const lines = readFileSync(model, 'utf8').split(/\r?\n/);
@@ -113,8 +118,9 @@ export function promisesOf(file, model, plan) {
     if (!existsSync(promise)) throw new Error(`${file}: ${shown(part)} keeps ${shown(promise)}, and there is no such promise`);
   }
   const linked = [];
-  for (const law of ownLaws(plan)) {
-    const at = lines.findIndex((line) => line.startsWith(`${law} ==`));
+  const places = [...judged.map(([name, law]) => [name, `${name}, which ${law} judges,`]), ...ownLaws(plan).map((law) => [law, law])];
+  for (const [name, law] of places) {
+    const at = lines.findIndex((line) => line.startsWith(`${name} ==`));
     let from = at;
     while (from > 0 && comment.test(lines[from - 1])) from -= 1;
     const promises = links('Keeps:', lines.slice(from, at));

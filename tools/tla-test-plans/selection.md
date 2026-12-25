@@ -9,6 +9,8 @@ Keeps:
 - [nothing is lost silently](promises/nothing-lost-silently.md)
 - [every run has a reason](promises/every-run-has-a-reason.md)
 - [doubt costs what the place can pay](promises/doubt-costs-what-the-place-can-pay.md)
+- [the budget bounds the rest](promises/the-budget-bounds-the-rest.md)
+- [answer what can be answered](promises/answer-what-can-be-answered.md)
 
 Here:
 

@@ -1,4 +1,5 @@
 ------------------------- MODULE RetainedApproval -------------------------
+\* Promises: ../visual-review.md
 \* Part: visual review in Tribunal, the server that keeps screenshots and decisions. It comes
 \*   after a reviewer approved a build's image and before the next build is compared with it.
 \* Question: once the build that an approval came from is cleaned up, does the approved image
@@ -89,8 +90,10 @@ pending == state.stage = "asked"
 published == state.stage = "answered"
 \* Each of these scoped queries has a definite answer, including a lookup
 \* that finds no baseline or decision for the other subject.
+\* Keeps: ../promises/nobody-looked-is-said.md
 gaps == {}
 
+\* Keeps: ../promises/approval-holds-for-what-was-approved.md
 claims ==
   IF ~published THEN {}
   ELSE {Finding(Subject, "painted renderer", Painted),
