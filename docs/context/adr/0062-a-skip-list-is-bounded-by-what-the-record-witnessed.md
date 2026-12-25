@@ -101,12 +101,11 @@ changed file is a step's output.
 
 The exception is a file in a format that loads no other file: Markdown, text,
 CSV, JSON, YAML, TOML or a snapshot. Outside the graph it keeps only the tests
-whose record names it. The formats are listed rather than the ones that are code,
+whose record names it and those the last three points above keep. The formats are listed rather than the ones that are code,
 so a format nobody thought of costs a run and not a miss. A test that reads one
 through `fs` and declares nothing is not kept. It is not selected where the
 record is at M either, so leaving here loses no test a record at M would run.
-A checkout that changed only Markdown no test reads leaves every test, the four
-kinds above included.
+A checkout that changed only Markdown no test reads leaves every test.
 
 The push to the mainline runs what was left. Where that push runs every file,
 it runs there; where it runs a selection, that selection reads the mainline's
