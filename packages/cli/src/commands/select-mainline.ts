@@ -14,8 +14,8 @@
  * - a file it is, entered when it was recorded or declares is one the checkout
  *   changed, or imports one by the graph of the working tree, however many
  *   files away;
- * - such a file is, or imports, one the mainline changed that has a load the
- *   graph could not read and no `/// <depends>` declares;
+ * - a file that selected it, or one the mainline added that it leads to in the
+ *   same way, has a load the graph could not read and no `/// <depends>` declares;
  * - the mainline moved a precondition it declares, since a configuration may
  *   name a setup file no graph follows.
  *
@@ -24,16 +24,16 @@
  * suite rests on. Any other file the graph has no place for, such as Markdown or a
  * baseline, reaches only the tests whose record names it, as it does at M.
  *
- * Not guarded: the mainline moves a value that a computed load in a file it left
- * alone reads, which turns the load onto a file this checkout changed and the
- * test had not entered. The push to the mainline runs that test.
+ * Not guarded: the mainline passes another name to a computed load in a file it
+ * left alone, which turns the load onto a file this checkout changed and the test
+ * had not entered. The push to the mainline runs that test.
  */
 
 import { extname } from 'node:path';
 import { EDGE_KINDS, RUNTIME_EDGES, affectedBy, idOf, type Relations } from '@variance-authority/core/relate';
 import { isTestPath } from '@variance-authority/sense/checkout';
 import { changeOfFiles } from '@variance-authority/sense/change';
-import type { ExecutionNarrowing, SelectionCause } from '@variance-authority/sense/narrowing';
+import type { ExecutionNarrowing, SelectionCause, SelectionReason } from '@variance-authority/sense/narrowing';
 import type { Snapshot } from '@variance-authority/sense/record-location';
 import { recordAgainst } from './resources.js';
 import { restsOf } from './select-before.js';
@@ -53,9 +53,9 @@ export interface PastRecord {
   readonly own: readonly string[];
   /** Those of `own` that are still there, no code and nothing the install is read from: the only ones that may be read by no test. */
   readonly data: readonly string[];
-  /** The files the mainline changed from the record to `base`. */
-  readonly moved: readonly string[];
-  /** The files named or placed as tests that the mainline added past the record, so no record holds them. */
+  /** The files the mainline added past the record, so no record holds them. */
+  readonly landed: readonly string[];
+  /** Those of `landed` named or placed as tests. */
   readonly added: readonly string[];
 }
 
@@ -97,14 +97,15 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
     if (own.length === 0) return undefined;
     // A deleted file, a rename's old name included, is in no graph of the tree, so an import it breaks names nobody.
     const data = own.filter((file) => !readByInstall(file) && !CODE_EXTENSIONS.includes(extname(file)));
+    const landed = changedBetween(git, recorded, base, '--diff-filter=A');
     const deleted = data.length === 0 ? new Set<string>() : new Set(changedBetween(git, base, snapshot.tree, '--diff-filter=D'));
     return {
       recorded,
       base,
       own,
       data: data.filter((file) => !deleted.has(file)),
-      moved: changedBetween(git, recorded, base),
-      added: changedBetween(git, recorded, base, '--diff-filter=A').filter(isTestPath),
+      landed,
+      added: landed.filter(isTestPath),
     };
   } catch {
     return undefined;
@@ -131,13 +132,14 @@ export async function readable({ here, root, at, relations }: Omit<Asked, 'suite
  *
  * What a test loads is asked of the graph and the record together: every file
  * whose imports lead to the change, and every test the record saw enter or
- * declare one of those. A file the mainline moved that loads a name the graph
- * could not read may load the change, so it is asked about as the change is.
+ * declare one of those. A load the graph could not read may lead to the change
+ * too. It keeps a test selected by the file that holds it, and one that leads to
+ * a file the mainline added with such a load, which no record can name.
  */
-export async function reachedByOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], { data, moved }: PastRecord): Promise<((cause: SelectionCause) => boolean) | undefined> {
+export async function reachedByOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], { data, landed }: PastRecord): Promise<((cause: SelectionCause) => boolean) | undefined> {
   const { readByInstall } = await import('@variance-authority/sense/mainline');
   if (own.some(readByInstall)) return undefined;
-  const { files, missing } = affectedBy(relations, [...own, ...moved.filter((file) => loadsUnread(relations, file))], { through: RUNTIME_EDGES });
+  const { files, missing } = affectedBy(relations, [...own, ...landed.filter((file) => loadsUnread(relations, file))], { through: RUNTIME_EDGES });
   // Data the graph has no place for keeps no other test: the record names who reads it.
   if (missing.some((file) => !data.includes(file)) || (await restsOf(here, suite, own)).rests.length > 0) return undefined;
   // A test's own file is one of its preconditions, so this finds a test by its imports too.
@@ -145,7 +147,18 @@ export async function reachedByOwn({ here, root, suite, at, relations }: Asked, 
   if (answer === undefined) return undefined;
   const loads = new Set(answer.narrowing.entered);
   // A setup file or a configuration that moved may name another file by string.
-  return ({ test, via }) => via.length === 0 || loads.has(test) || via.some((reason) => reason.kind === 'precondition' && reason.name !== test);
+  return ({ test, via }) => via.length === 0 || loads.has(test) || via.some((reason) =>
+    (reason.kind === 'precondition' && reason.name !== test) || filesOf(reason).some((file) => loadsUnread(relations, file)));
+}
+
+/** The files `reason` says a test was selected by. */
+function filesOf(reason: SelectionReason): readonly string[] {
+  switch (reason.kind) {
+    case 'precondition': return [reason.name];
+    case 'region': return [reason.file];
+    case 'reader': return [reason.file, reason.reader];
+    case 'importer': return reason.trail;
+  }
 }
 
 /** Whether `file` loads something the graph could not name and no `/// <depends>` in it declares. `select-tested.ts` does not take that word: it narrows the mainline's own run, and no later one catches a miss. */

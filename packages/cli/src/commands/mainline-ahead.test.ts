@@ -63,17 +63,19 @@ describe('`variance select` a commit past the record its mainline published', ()
   });
 
   it('leaves to the mainline a test whose computed load the mainline turned onto the checkout\'s change, which neither the record nor the graph sees', async () => {
-    // At the record `total` loads `w`. The mainline moves the name, and the graph follows no computed path.
+    // At the record `total` has `load` load `w`. The mainline passes another name, and the graph follows no computed path.
+    const load = 'export const load = async (name: string) => (await import(`./${name}`)).run;\n';
+    const loading = (name: string) => `import { load } from './load';\nexport async function total(price: number): Promise<number> {\n  return (await load('${name}'))(price);\n}\n`;
     const ci = await mainline({
-      total: "import { target } from './target';\nexport async function total(price: number): Promise<number> {\n  return (await import(`./${target}`)).run(price);\n}\n",
+      total: loading('w'),
       files: {
-        'src/target.ts': "export const target = 'w';\n",
+        'src/load.ts': load,
         'src/w.ts': 'export const run = (price: number) => price;\n',
         'src/x.ts': 'export const run = (price: number) => price;\n',
       },
-      entered: { 'src/target.ts': "export const target = 'w';\n" },
+      entered: { 'src/load.ts': load },
     });
-    await landed(ci.dir, { 'src/target.ts': "export const target = 'x';\n" });
+    await landed(ci.dir, { 'src/total.ts': loading('x') });
     const clone = await branched(ci.origin, 'src/x.ts', 'export const run = (price: number) => price * 2;\n');
 
     const here = await selectedIn(clone);

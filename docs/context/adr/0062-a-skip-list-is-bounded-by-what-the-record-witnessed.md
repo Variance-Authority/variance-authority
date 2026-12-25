@@ -83,8 +83,9 @@ checkout when that change may reach it:
 - the test, a file it entered when it was recorded, or a file it is declared to
   run under is one the checkout changed, or its imports lead to one in the
   working tree's graph;
-- one of those is, or its imports lead to, a file the mainline changed that
-  loads something the graph could not name and declares no `/// <depends>`;
+- a file that selected it, or one the mainline added that it leads to in the
+  same way, loads something the graph could not name and declares no
+  `/// <depends>`;
 - a file it is declared to run under, other than itself, moved;
 - the record gives no reason for selecting it.
 
@@ -103,9 +104,9 @@ The push to the mainline runs what was left. Where that push runs every file,
 it runs there; where it runs a selection, that selection reads the mainline's
 own record, which is charged with the same commits and so holds the same tests.
 
-What this does not guard: the mainline changes a value in one file, a computed
-load in a file it left alone reads it, and the load now lands on a file the
-checkout changed and the test had not entered. Neither the graph nor the record
+What this does not guard: the mainline passes another name to a computed load in
+a file it left alone, and the load now lands on a file the checkout changed and
+the test had not entered. Neither the graph nor the record
 says the two meet. That test fails on the push to the mainline and not on the
 branch.
 

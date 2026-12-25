@@ -102,6 +102,20 @@ describe('`variance select` on a branch cut past the record its mainline publish
       { 'src/load.ts': LOADS, 'src/total.ts': loading('x') },
     ],
     [
+      'the mainline changed the value a path built at run time is read from',
+      {
+        total: "import { target } from './target';\nexport const total = async (price: number) => (await import(`./${target}`)).run(price);\n",
+        files: { 'src/x.ts': RUN },
+        entered: { 'src/target.ts': "export const target = 'w';\n" },
+      },
+      { 'src/target.ts': "export const target = 'x';\n" },
+    ],
+    [
+      'the mainline gave a module the test loads a function that loads a path built at run time',
+      { total: "import { rate } from './load';\nexport const total = (price: number) => price * rate;\n", files: { 'src/x.ts': RUN }, entered: { 'src/load.ts': 'export const rate = 1;\n' } },
+      { 'src/load.ts': `export const rate = 1;\n${LOADS}`, 'src/total.ts': loading('x') },
+    ],
+    [
       'the test ran the file the branch changes, through a load the mainline left alone, and not the function changed',
       { total: loading('x'), files: { 'src/load.ts': LOADS }, entered: { 'src/x.ts': RUN } },
       { 'src/total.ts': loading('x').replace('(price);', '(price * 10);') },
@@ -117,6 +131,14 @@ describe('`variance select` on a branch cut past the record its mainline publish
     const clone = await branched(ci.origin, 'src/x.ts', BIG);
 
     expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
+  });
+
+  it('leaves a test to the mainline when a `/// <depends>` declares what the module the mainline added loads', async () => {
+    const ci = await mainline({ files: { 'src/w.ts': RUN, 'src/x.ts': RUN } });
+    await landed(ci.dir, { 'src/load.ts': `/// <depends path="./w.ts" />\n${LOADS}`, 'src/total.ts': loading('w') });
+    const clone = await branched(ci.origin, 'src/x.ts', BIG);
+
+    expect((await selectedIn(clone)).out).toContain('test/total.test.ts\n');
   });
 
   it('leaves nothing to the mainline when the branch deletes a code file, which the graph then does not hold', async () => {
