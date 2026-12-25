@@ -2,23 +2,21 @@
 
 **Date:** 2026-12-25
 
-`scip-typescript` turns a TypeScript project into a SCIP index, the file
-Sourcegraph reads to answer "go to definition" and "find references". The
-question here is what Variance Authority can learn from it.
-
-**There is little to learn about names, and one thing to fix about values.** For
-"who uses this exported function", `variance ask uses` named every line the
-TypeScript checker named for `capitalize` in Material UI. It did so without an
-install, and it reads JavaScript whatever the tsconfig says. On a small copy of
-the same chain the checker named one line more, a call through a variable set by
-`require`. The checker pulls ahead on members, such as `props.size`, because it
-knows the type of every value. Most of that difference is a boundary this
-project chose. One part is not: an imported variable that writes its own type,
-as in `const sliderClasses: SliderClasses = …`. The answer says it lists a use
-where the type is written "on the value's declaration", and it leaves these uses
-out. They are the largest of the groups missed in Material UI, mostly in tests,
-and the smallest of the four named ones in Kibana. The index already stores
-every one of those reads, and
+**From `scip-typescript` there is little to learn about names, and one thing to
+fix about values.** It is the tool that turns a TypeScript project into a SCIP
+index, the file Sourcegraph reads to answer "go to definition" and "find
+references". For "who uses this exported function", `variance ask uses` named
+every line the TypeScript checker named for `capitalize` in Material UI. It did
+so without an install, and it reads JavaScript whatever the tsconfig says. On a
+small copy of the same chain the checker named one line more, a call through a
+variable set by `require`. The checker pulls ahead on members, such as
+`props.size`, because it knows the type of every value. Most of that difference
+is a boundary this project chose. One part is not: an imported variable that
+writes its own type, as in `const sliderClasses: SliderClasses = …`. The answer
+says it lists a use where the type is written "on the value's declaration", and
+it leaves these uses out. They are the largest of the groups missed in Material
+UI, mostly in tests, and the smallest of the four named ones in Kibana. The
+index already stores every one of those reads, and
 [#3127](https://github.com/Variance-Authority/variance-authority/issues/3127)
 holds the fix.
 
@@ -27,9 +25,11 @@ its source at
 [`a5c1dc2`](https://github.com/sourcegraph/scip-typescript/tree/a5c1dc2f409da61a18923fa064ab984a4afdbe26),
 seven commits after v0.6.2, and from the SCIP schema at
 [`a554fa9`](https://github.com/scip-code/scip/tree/a554fa9298e9406e7c3afba8aaf379c6418f7e60).
-The counts below come from TypeScript 5.9.3's own checker, which is what the
-indexer asks too. They show what a checker can answer, not what the indexer
-printed.
+The counts below come from TypeScript's own checker, which is what the indexer
+asks too. They were taken with 5.9.3, and with 6.0.3,
+[the version it depends on](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/package.json#L47),
+every `capitalize` line and every member count was the same. They show what a
+checker can answer, not what the indexer printed.
 
 ## How it works
 
@@ -69,13 +69,13 @@ symbol in it.
 [files in the project's `fileNames`](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/ProjectIndexer.ts#L174-L184)
 are written. JavaScript therefore needs `allowJs`, the compiler option that lets
 a project include `.js` files. The indexer turns it on itself in three cases:
-[a `jsconfig.json`](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/main.ts#L241-L253),
+[a `jsconfig.json` that has `compilerOptions`](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/main.ts#L241-L253),
 [a project with `.svelte` files](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/main.ts#L211-L219),
 and a folder with no TypeScript when
 [`--infer-tsconfig`](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/inferTsconfig.ts#L10-L14)
 writes the config.
 [Project references are indexed first](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/main.ts#L153-L162).
-Without that flag, a project with no tsconfig is
+Without `--infer-tsconfig`, a project with no tsconfig is
 [printed and skipped](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/main.ts#L139-L145),
 a file over 1 MB is
 [printed and skipped](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/FileIndexer.ts#L74-L88),
@@ -135,10 +135,11 @@ The checker names no line that `variance` leaves out. A package's own tsconfig
 misses 11 lines in the docs and in other packages, and the root one finds them.
 The last line is in
 [a docs example in JavaScript](https://github.com/mui/material-ui/blob/8f19b1009bcf46699ddcaaecfb0c42e51ee15ac9/docs/data/material/customization/palette/ManuallyProvidePaletteColor.js#L30)
-that no tsconfig lists. `variance` also lists five lines that hand on the whole
-module holding `capitalize`, as `export *` does, and says that they *may* read
-it. Material UI's root tsconfig sets `allowJs`. On a small copy of the same
-chain, the checker without `allowJs` lost every place in a `.js` file.
+that no tsconfig lists. `variance` also lists five lines that pass on, whole, an
+`import * as` namespace holding `capitalize`, and says that they *may* read it.
+Material UI's root tsconfig sets `allowJs`. On a small copy of the same chain,
+the checker without `allowJs` lost every place in a `.js` file, and a call in a
+`.ts` file that imports the function through a `.js` one.
 
 The checker did win one line on that copy: a call through `const capitalize =
 require('./capitalize').default`. `variance` lists the `require` line, not the
@@ -204,9 +205,9 @@ reads `sliderClasses.valueLabelOpen`. Asked about
 | A parse kept by content digest | On an M4 Max, indexing the whole Material UI checkout from nothing took 586 ms, and 320 ms after four edits ([performance](../../performance.md)). Theirs starts over, and no time of theirs is known here |
 | [An index CI can publish and checkouts complete](../../sharing.md), off by default | A SCIP file can be shared too, but the next commit needs a whole new one |
 | `dist` read as [the source it came from](../adr/0080-built-output-is-read-as-its-source.md) | One function has one name, built or not |
-| Files no tsconfig lists, and other languages, in one graph | The one extra `capitalize` line, and no tsconfig to choose |
-| Holes stated in the answer | A skipped file is visible to the reader, not only in a CI log |
-| Which tests ran each line | A compiler has no such fact |
+| Files no tsconfig lists, and [other languages](../../agent-questions.md), in one graph | The one extra `capitalize` line, and no tsconfig to choose |
+| [Holes stated](../../source.md#limits) in the answer | A skipped file is visible to the reader, not only in a CI log |
+| [Which tests ran each line](../../execution-record.md) | A compiler has no such fact |
 
 The compiler has a price in time, memory and reuse that this design avoids. On
 an M4 Max with TypeScript 5.9.3, the `capitalize` script took 7 s and 1.8 GB for
@@ -262,17 +263,17 @@ Not worth taking now:
 The counts were taken on 2026-12-25, with this repository at `41ea44114`, and
 the member counts were the same on every run. Material UI was a clone with no
 dependencies installed when `variance` read it, and a checkout with them when
-the checker did. `<typescript>` is any TypeScript 5.9.3 package. Version 7 does
-not export `createProgram` from its main entry. The small copy without `allowJs`
-is one default-exported function in a `.ts` file, reached through `export {
-default } from`, a `paths` alias, `require` and a `.js` file that imports it and
-exports it again.
+the checker did. `<typescript>` is a TypeScript 5.9.3 or 6.0.3 package. Version
+7 does not export `createProgram` from its main entry. The small copy without
+`allowJs` is one default-exported function in a `.ts` file, reached through
+`export { default } from`, a `paths` alias, `require` and a `.js` file that
+imports it and exports it again.
 
 ```bash
 variance index && variance ask uses --name capitalize --file packages/mui-utils/src/capitalize/capitalize.ts --limit 1000
 variance ask uses --name SliderClasses.valueLabelOpen
-node call-lines.cjs <typescript> <material-ui> packages/mui-material/tsconfig.json
-node --max-old-space-size=16384 call-lines.cjs <typescript> <material-ui> tsconfig.json
+/usr/bin/time -l node call-lines.cjs <typescript> <material-ui> packages/mui-material/tsconfig.json
+/usr/bin/time -l node --max-old-space-size=16384 call-lines.cjs <typescript> <material-ui> tsconfig.json
 node member-reads.mjs <typescript> <variance> <material-ui> packages/mui-material/tsconfig.json packages/
 node member-reads.mjs <typescript> <variance> <kibana> src/platform/plugins/shared/dashboard/tsconfig.json src/platform/plugins/shared/dashboard/ tsconfig.base.json
 ```
@@ -376,6 +377,7 @@ function declaredOnWrittenType(value, name) {
 
 const count = { filesLoaded: program.getSourceFiles().length, filesListed: fileNames.length, reads: 0, tied: 0 };
 const imported = { missed: 0, inTests: 0, declaredOnWrittenType: 0, lineAlreadyStored: 0 };
+const variables = {};
 const tied = {};
 const missed = {};
 for (const file of program.getSourceFiles()) {
@@ -407,11 +409,13 @@ for (const file of program.getSourceFiles()) {
       let value = expression;
       while (ts.isParenthesizedExpression(value) || ts.isNonNullExpression(value)) value = value.expression;
       if (declaredOnWrittenType(value, name)) imported.declaredOnWrittenType += 1;
+      variables[value.text] = (variables[value.text] ?? 0) + 1;
     }
   };
   visit(file);
 }
-console.log(JSON.stringify({ typescript: ts.version, ...count, imported, tiedFrom: tied, missedFrom: missed }, null, 1));
+const mostRead = Object.entries(variables).sort((a, b) => b[1] - a[1]).slice(0, 3);
+console.log(JSON.stringify({ typescript: ts.version, ...count, imported, mostRead, tiedFrom: tied, missedFrom: missed }, null, 1));
 ```
 
 </details>
