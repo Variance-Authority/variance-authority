@@ -597,6 +597,11 @@ things follow for us:
   agent that greps well). None of the three reads **what ran** — the
   `refreshToken → SSR` kind of question is a reach and journey question, and no
   static layer answers it.
+  `scip-typescript` is the compiler end of that commodity: its answers are
+  TypeScript's own, so it knows the type of every value, and it rebuilds the
+  whole index on every run. [Journal
+  0082](journal/0082-scip-typescript-follows-names-no-further-than-we-do.md)
+  reads its source and sets its answers beside ours.
 - Codemaps failed at adoption as much as at architecture: a tool the agent must
   know to call is a `@codemap` step. Skills and the session daemon (spec 0056)
   are what put `ask` inside the loop, and whether they do is unmeasured —
