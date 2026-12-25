@@ -117,6 +117,17 @@ describe('a condition only the tsconfig names', () => {
     expect(oracle(root)).toBe(TARGET);
   });
 
+  it('keeps its own option beside a base that is not there, and none when a base cannot be read', async () => {
+    const root = await workspace({
+      'tsconfig.json': JSON.stringify({ extends: '@missing/base', compilerOptions: { customConditions: ['@acme/source'] } }),
+      'broken/base.json': '{ nope',
+      'broken/tsconfig.json': JSON.stringify({ extends: ['./base.json', '@missing/base'], compilerOptions: { customConditions: ['@acme/source'] } }),
+    });
+
+    expect(customConditionsFor(join(root, 'tsconfig.json'))(join(root, IMPORTER))).toEqual(['@acme/source']);
+    expect(customConditionsFor(join(root, 'broken/tsconfig.json'))(join(root, IMPORTER))).toEqual([]);
+  });
+
   it('lets a child clear what it inherits with null or an empty list', async () => {
     for (const cleared of ['null', '[]']) {
       const root = await workspace({

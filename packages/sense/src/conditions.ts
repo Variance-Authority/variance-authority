@@ -131,8 +131,9 @@ export function customConditionsFor(tsconfig: string): (file: string) => readonl
 /**
  * What each config asks of a resolution, with everything it extends folded in:
  * the conditions it adds, whether it maps `paths`, and whether it sets
- * `baseUrl`, through which the resolver answers a bare specifier. Undefined for a config
- * that cannot be read, or that extends one that cannot.
+ * `baseUrl`, through which the resolver answers a bare specifier. A base that is
+ * not there adds nothing. Undefined for a config that cannot be read, or that
+ * extends one that is there and cannot.
  */
 export function declaredOptionsReader(): (
   path: string,
@@ -185,7 +186,8 @@ function chainOf(
   const bases = typeof extended === 'string' ? [extended] : Array.isArray(extended) ? strings(extended) : [];
   for (const base of bases.reverse()) {
     const found = extendedFile(dirname(path), base);
-    if (found === undefined) return undefined;
+    // A base that is not there adds nothing, as TypeScript has it; one that is there and cannot be read fails the config.
+    if (found === undefined) continue;
     const inherited = chainOf(found, chains, new Set([...seen, path]));
     if (inherited === undefined) return undefined;
     chain = {

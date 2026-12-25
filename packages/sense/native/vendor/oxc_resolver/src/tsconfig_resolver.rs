@@ -218,31 +218,8 @@ impl ResolverImpl {
                 ));
             }
 
-            // Extend tsconfig.
-            //
-            // Per TypeScript spec, when the `extends` field is an array later
-            // configurations take precedence over earlier ones. Since
-            // `extend_tsconfig` only fills `None` fields, we iterate in reverse
-            // so that the last base sets fields first and earlier bases can no
-            // longer override them — net effect: later wins.
-            let extended_tsconfig_paths = tsconfig
-                .extends()
-                .map(|specifier| self.get_extended_tsconfig_path(&directory, tsconfig, specifier))
-                .collect::<Result<Vec<_>, _>>()?;
-            if !extended_tsconfig_paths.is_empty() {
-                ctx.with_extended_file(tsconfig.path().to_owned(), |ctx| {
-                    for extended_tsconfig_path in extended_tsconfig_paths.into_iter().rev() {
-                        let extended_tsconfig = self.load_tsconfig(
-                            /* root */ false,
-                            &extended_tsconfig_path,
-                            TsconfigReferences::Disabled,
-                            ctx,
-                        )?;
-                        tsconfig.extend_tsconfig(&extended_tsconfig);
-                    }
-                    Result::Ok::<(), ResolveError>(())
-                })?;
-            }
+            let path = tsconfig.path().to_path_buf();
+            ctx.with_extended_file(path, |ctx| self.extend_tsconfig(&directory, tsconfig, ctx))?;
 
             if tsconfig.load_references(references) {
                 let path = tsconfig.path().to_path_buf();
@@ -273,26 +250,36 @@ impl ResolverImpl {
         })
     }
 
+    /// Inherits every base `extends` names that is there.
+    ///
+    /// A base that cannot be found adds nothing, and the config keeps its own
+    /// options and its other bases', as TypeScript keeps them. A base that is
+    /// there and cannot be read, or that extends this config, fails the config.
     fn extend_tsconfig(
         &self,
         directory: &CachedPath,
         tsconfig: &mut TsConfig,
         ctx: &mut TsconfigResolveContext,
     ) -> Result<(), ResolveError> {
-        let extended_tsconfig_paths = tsconfig
+        let bases = tsconfig
             .extends()
             .map(|specifier| self.get_extended_tsconfig_path(directory, tsconfig, specifier))
-            .collect::<Result<Vec<_>, _>>()?;
-        // Iterate in reverse so that later `extends` entries take precedence —
-        // see comment in `load_tsconfig`.
-        for extended_tsconfig_path in extended_tsconfig_paths.into_iter().rev() {
-            let extended_tsconfig = self.load_tsconfig(
-                /* root */ false,
-                &extended_tsconfig_path,
-                TsconfigReferences::Disabled,
-                ctx,
-            )?;
-            tsconfig.extend_tsconfig(&extended_tsconfig);
+            .collect::<Vec<_>>();
+        // Per TypeScript spec, when the `extends` field is an array later
+        // configurations take precedence over earlier ones. Since
+        // `extend_tsconfig` only fills `None` fields, iterate in reverse so
+        // that the last base sets fields first.
+        for base in bases.into_iter().rev() {
+            // `Disabled` loads no reference, and a base passes over its own
+            // absent bases here, so a `TsconfigNotFound` names this base.
+            let loaded = base.and_then(|path| {
+                self.load_tsconfig(/* root */ false, &path, TsconfigReferences::Disabled, ctx)
+            });
+            match loaded {
+                Ok(base) => tsconfig.extend_tsconfig(&base),
+                Err(ResolveError::TsconfigNotFound(_)) => tsconfig.absent_base = true,
+                Err(error) => return Err(error),
+            }
         }
         Ok(())
     }

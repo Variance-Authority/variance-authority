@@ -15,7 +15,10 @@
 # a `paths` map and expose its candidates separately from `baseUrl`.
 # Package-map resolution can report an active blocked target separately from
 # unmatched conditions, and the `AvailablePackageTarget` restriction lets an
-# active declaration give way to an executable. The upstream tests need fixtures
+# active declaration give way to an executable. A base that `extends` names and
+# that is not there adds nothing in `src/tsconfig_resolver.rs`, where upstream
+# fails the config; `src/tsconfig.rs` then leaves out a `paths` target that only
+# its `baseUrl` could place. The upstream tests need fixtures
 # absent from the published crate and are left out.
 edition = "2024"
 rust-version = "1.95.0"

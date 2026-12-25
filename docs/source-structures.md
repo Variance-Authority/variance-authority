@@ -107,13 +107,25 @@ still contributes its candidate
 directory, so creating it invalidates the importer's record. Configurations
 that govern unrelated files contribute nothing to that record.
 
-When the resolver cannot read the governing configuration or a required base,
-it has no alias candidates to retain for that file. An import that only the
-unreadable configuration would map may therefore have no directory to watch for
-its intended target. Adding that target alone cannot refresh the record. Fix
-the configuration, then edit the importing file or rebuild the index: delete
-the index and run `variance index`, as [Source index](source-index.md) says.
-Configuration edits alone rebuild only the configuration file's own record.
+The scan opens a base only where Git lists it. A base that an install puts under
+`node_modules`, that a build generates, or that a link reaches outside the
+checkout adds nothing: the project's own `paths` and its other bases still
+apply, in the order `extends` names them. What only that base declares is not
+taken, so an import through its `paths` stays unresolved. A `paths` target
+written without a leading `./` starts from `baseUrl`. When only such a base
+could set the `baseUrl`, the target and those listed after it are not tried. A
+`./` target is then read from the config's own directory, so where the base does
+set a `baseUrl` it may name a different file. Set `baseUrl` in the project's own
+`tsconfig`.
+
+A configuration that does not parse, that extends itself through a chain, or
+that extends a base that does not parse gives the scan no aliases for the files
+it governs. An import that only it would map may therefore have no directory to
+watch for its intended target, and adding that target alone cannot refresh the
+record. Fix the configuration, then edit the importing file or rebuild the
+index: delete the index and run `variance index`, as [Source
+index](source-index.md) says. Configuration edits alone rebuild only the
+configuration file's own record.
 
 Kibana keeps its base in a workspace package: 1,527 of its 1,534 `tsconfig`
 files extend `@kbn/tsconfig-base/tsconfig.json`, whose link leads back to

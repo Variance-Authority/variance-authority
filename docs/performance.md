@@ -683,8 +683,8 @@ measurement, records watching that directory made up 35% of the index.
 
 For imports using project mappings, one repository shape removes the
 per-directory bound for a project's patterns. If its `tsconfig` or a base it
-`extends` is unreadable, a package name mapped only there can miss a newly
-added target until the importing file is edited. [A `tsconfig` the scan cannot
+`extends` does not parse, or Git does not list the base, a package name mapped
+only there can miss a newly added target until the importing file is edited. [A `tsconfig` the scan cannot
 follow](source-structures.md#a-tsconfig-the-scan-cannot-follow) lists the cases.
 
 ### Where the third of a second is

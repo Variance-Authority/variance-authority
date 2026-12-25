@@ -2,7 +2,7 @@ use std::{
     borrow::Cow,
     fmt::Debug,
     hash::BuildHasherDefault,
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::{Arc, Mutex},
 };
 
@@ -35,14 +35,22 @@ fn shared_paths<'de, D: Deserializer<'de>>(
 
 /// The key a built `paths` map is shared under: the raw map it was built
 /// from (by address, kept alive by the entry), the base it was normalised
-/// against, and the config directory when a target spells `${configDir}`.
-type BuiltPathsKey = (usize, PathBuf, Option<PathBuf>);
+/// against, the config directory when a target spells `${configDir}`, and
+/// whether a target that needs `baseUrl` was cut for want of one.
+type BuiltPathsKey = (usize, PathBuf, Option<PathBuf>, bool);
 
 /// A raw map, the map built from it, and the matcher compiled from that.
 type BuiltPaths =
     (Arc<CompilerOptionsPathsMap>, Arc<CompilerOptionsPathsMap>, Arc<CompiledTsconfigPaths>);
 
-/// Every built `paths` map, one per distinct (raw map, base, template dir).
+/// Whether a `paths` target means a file only under a `baseUrl`: it is
+/// neither relative, nor absolute, nor placed by `${configDir}`.
+fn needs_base_url(target: &Path) -> bool {
+    matches!(target.components().next(), Some(Component::Normal(_)))
+        && !target.to_string_lossy().starts_with(TEMPLATE_VARIABLE)
+}
+
+/// Every built `paths` map, one per distinct [`BuiltPathsKey`].
 ///
 /// A monorepo whose base config declares thousands of aliases and whose
 /// packages each extend it builds the same normalised map once per package
@@ -81,6 +89,11 @@ pub struct TsConfig {
     /// Path to `tsconfig.json`. Contains the `tsconfig.json` filename.
     #[serde(skip)]
     pub path: PathBuf,
+
+    /// Whether a base this config extends, directly or through another, was
+    /// not there, so an option it may set is not known.
+    #[serde(skip)]
+    pub(crate) absent_base: bool,
 
     #[serde(default)]
     pub files: Option<Vec<PathBuf>>,
@@ -237,6 +250,8 @@ impl TsConfig {
     /// Inherits settings from the given tsconfig into `self`.
     #[expect(clippy::too_many_lines, reason = "field-by-field merge of every inherited setting")]
     pub(crate) fn extend_tsconfig(&mut self, tsconfig: &Self) {
+        self.absent_base |= tsconfig.absent_base;
+
         if self.files.is_none()
             && let Some(files) = &tsconfig.files
         {
@@ -471,16 +486,23 @@ impl TsConfig {
                 path.to_string_lossy().starts_with(TEMPLATE_VARIABLE)
             });
             let paths_base = &self.compiler_options.paths_base;
+            // The absent base may set the `baseUrl` such a target is read from,
+            // so it, and each target tried after it, names no file.
+            let cut = self.absent_base && self.compiler_options.base_url.is_none();
             let key = (
                 Arc::as_ptr(&raw) as usize,
                 paths_base.clone(),
                 templated.then(|| config_dir.clone()),
+                cut,
             );
             let mut memo = memo.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             let (_, built, compiled) = memo.entry(key).or_insert_with(|| {
                 let mut paths_map = (*raw).clone();
                 // Substitute template variable in `tsconfig.compilerOptions.paths`.
                 for paths in paths_map.values_mut() {
+                    if cut && let Some(at) = paths.iter().position(|path| needs_base_url(path)) {
+                        paths.truncate(at);
+                    }
                     for path in paths {
                         *path = if let Some(stripped_path) =
                             path.to_string_lossy().strip_prefix(TEMPLATE_VARIABLE)
