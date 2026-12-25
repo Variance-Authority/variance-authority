@@ -12,7 +12,7 @@
 
 import { extname } from 'node:path';
 import { isCI } from 'ci-info';
-import { RUNTIME_EDGES, affectedBy, idOf, type Relations } from '@variance-authority/core/relate';
+import { EDGE_KINDS, RUNTIME_EDGES, affectedBy, idOf, type NodeId, type Relations } from '@variance-authority/core/relate';
 import { isTestPath } from '@variance-authority/sense/checkout';
 import { changeOfFiles } from '@variance-authority/sense/change';
 import type { ExecutionNarrowing, SelectionCause, SelectionReason } from '@variance-authority/sense/narrowing';
@@ -139,7 +139,7 @@ export async function reachedByOwn({ here, root, suite, at, relations }: Asked, 
   const loads = new Set(answer.narrowing.entered);
   // A setup file or a configuration that moved may name another file by string.
   return ({ test, via }) => via.length === 0 || loads.has(test) || via.some((reason) =>
-    (reason.kind === 'precondition' && reason.name !== test) || namedBy(reason).some((file) => loadsUnread(relations, file)));
+    (reason.kind === 'precondition' && reason.name !== test) || mayLoadElsewhere(relations, reason));
 }
 
 /** The files `reason` selects a test by. */
@@ -152,10 +152,29 @@ function namedBy(reason: SelectionReason): readonly string[] {
   }
 }
 
-/** Whether `file` holds a load the graph could not read. A `/// <depends>` beside it may declare another. */
-function loadsUnread(relations: Relations, file: string): boolean {
-  const id = idOf(relations, 'file', file);
-  return id !== undefined && relations.unknown[id] === 1;
+/**
+ * Whether what moved may have pointed a load the graph could not read at
+ * another file. A module whose only link to what moved is a `/// <depends>` is
+ * as the record saw it, so the record holds what it loads.
+ */
+function mayLoadElsewhere(relations: Relations, reason: SelectionReason): boolean {
+  const files = namedBy(reason);
+  return files.some((file, at) => {
+    const id = idOf(relations, 'file', file);
+    if (id === undefined || relations.unknown[id] !== 1) return false;
+    return reason.kind !== 'importer' || at === 0 || !onlyDeclares(relations, id, files[at - 1]!);
+  });
+}
+
+/** Whether every edge from `id` to `name` is a `/// <depends>`. */
+function onlyDeclares({ depends, names }: Relations, id: NodeId, name: string): boolean {
+  let declared = false;
+  for (let edge = depends.offset[id]!; edge < depends.offset[id + 1]!; edge++) {
+    if (names[depends.target[edge]!] !== name) continue;
+    if (EDGE_KINDS[depends.kind[edge]!] !== 'depends') return false;
+    declared = true;
+  }
+  return declared;
 }
 
 /**

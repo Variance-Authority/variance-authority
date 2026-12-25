@@ -161,6 +161,24 @@ ${LOADS}`;
     expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
   });
 
+  it('leaves a test to the mainline when it moved a file a module declares it reads, and not the module, whose load the graph cannot read', async () => {
+    const declares = `/// <depends path="./table.rs" />\n${LOADS}`;
+    const ci = await mainline({ total: loading('w'), files: { 'src/x.ts': RUN, 'src/table.rs': 'fn one() {}\n' }, entered: { 'src/load.ts': declares, 'src/w.ts': RUN } });
+    await landed(ci.dir, { 'src/table.rs': 'fn two() {}\n' });
+    const clone = await branched(ci.origin, 'src/x.ts', BIG);
+
+    expect((await selectedIn(clone)).out).toContain('test/total.test.ts\n');
+  });
+
+  it('runs a test when the file a module declares it reads is one it imports too, and may build its path from', async () => {
+    const declares = `/// <depends path="./target.ts" />\nimport { target } from './target';\nexport const total = async (price: number) => (await import(\`./\${target}\`)).run(price);\n`;
+    const ci = await mainline({ total: declares, files: { 'src/x.ts': RUN, 'src/target.ts': "export const target = 'w';\n" } });
+    await landed(ci.dir, { 'src/target.ts': "export const target = 'x';\n" });
+    const clone = await branched(ci.origin, 'src/x.ts', BIG);
+
+    expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
+  });
+
   it('leaves nothing on the mainline\'s own run, whose checkout holds a file a step wrote and no commit of its own', async () => {
     const ci = await mainline();
     await landed(ci.dir, CHEAPER);

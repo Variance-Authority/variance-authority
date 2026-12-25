@@ -83,8 +83,9 @@ checkout when that change may reach it:
 - the test, a file it entered when it was recorded, or a file it is declared to
   run under is one the checkout changed, or its imports lead to one in the
   working tree's graph;
-- a file that selected it loads something the graph could not name, whatever else
-  a `/// <depends>` in it declares;
+- a file that selected it loads something the graph could not name, unless what
+  moved is a file it only declares in a `/// <depends>`. The module is then as the
+  record saw it, and the record holds what it loads;
 - a file it is declared to run under, other than itself, moved;
 - the record gives no reason for selecting it, as for a test file the mainline
   added.
@@ -109,7 +110,8 @@ it runs there; where it runs a selection, that selection reads the mainline's
 own record, which is charged with the same commits and so holds the same tests.
 
 What this does not guard: a load the graph could not name, in a file that is not
-one of the test's reasons, may land on a file the checkout changed. The mainline
+one of the test's reasons, may land on a file the checkout changed. So may one
+whose path is read out of a file the module only declares. The mainline
 may have changed the value the path is built from, or sent the test to the file
 that holds the load. The same holds for an import the graph takes for a package,
 such as an alias declared only in a bundler's configuration or a workspace
