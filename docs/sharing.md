@@ -694,26 +694,22 @@ wider run, never a narrower one. In CI, [merge the pull request with
 that commit](#a-pull-request-that-runs-the-mainlines-changes-too) and the diff
 is the pull request's alone.
 
-`select` reads a record behind your merge base the same way: the mainline's
-commits between it and your merge base count as changed, and the tests they
-reach run with yours. That record cannot say what those commits made a test
-load, so a test they touch is never skipped on its word. The run grows with the
-distance until the merge base's own job publishes. `covering --since` lists no
-such commit: a selection widens to stay safe, and `covering` answers what your
-change changed, so its files come from your merge base. A file no record holds and no import
-reaches selects nothing, here as for a file your branch adds: a directory scan
-onto a file added after the record is seen once the merge base's record is read.
+When the record is behind your merge base, `select` runs the tests your own
+change needs. The mainline's commits between the record and your merge base are
+the mainline's to test: `select` leaves out the tests that only they reach, and
+says how many test files it left and between which commits. A test runs when your
+change reaches it, when you added it, or when it reaches a file where your change
+and the mainline's meet: both changed it, or it imports what you changed. A
+change to a file your suite names in `before` still runs every test. On the
+mainline itself nothing is left out.
 
-A branch that changes only Markdown no test reads is the exception: it selects no
-test because of those commits, and `select` says how many test files it left to
-the mainline and between which commits. Every `.md` file you changed, untracked
-ones included, must be one that the record holds nothing about, no import
-reaches, no recorded test declares as a precondition and no suite names in
-`before`. One file that is not, or that you deleted or renamed, and the branch
-selects as above. `select` cannot see one case: the mainline's commits since the
-record make a test read, through `fs` or a path built at run time, the same
-Markdown you change. That test runs against your change after the merge, not on
-your branch.
+`select` cannot see one case: a mainline commit since the record makes a test
+read, through `fs` or a path built at run time, a file you change. That test
+runs against your change after the merge, not on your branch. Declare a file a
+test reads by its path with `/// <depends>`, and `select` knows it.
+`covering --since` lists no file from those commits either: its files come from
+your merge base. A file no record holds and no import reaches selects nothing,
+here as for a file your branch adds.
 
 `review` diffs from the merge base of that
 commit and `HEAD`. It compares the cases, the tests each test file declares,

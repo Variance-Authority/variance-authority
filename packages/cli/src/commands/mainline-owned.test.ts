@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { snapshotTree } from '@variance-authority/sense/record-location';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { leftToMainline, markdownOnly } from './select-markdown.js';
+import { leftToMainline, pastRecord } from './mainline-owned.js';
 
 let dir: string;
 const git = (...args: string[]) =>
@@ -17,16 +17,16 @@ const commit = async (file: string, text: string) => {
 };
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(join(tmpdir(), 'select-markdown-')));
+  dir = await realpath(await mkdtemp(join(tmpdir(), 'mainline-owned-')));
   git('init', '--quiet', '-b', 'main');
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
-describe('a checkout that changed only Markdown', () => {
+describe('a checkout whose merge base is past its record', () => {
   it.each([
     ['', undefined],
     [', with `diff.orderFile` naming a missing file', 'missing-order'],
-  ])('is one past a record in its merge base\'s history, and not past a record its own run made%s', async (_, orderFile) => {
+  ])('is parted into its own files and the mainline\'s, and not where its own run made the record%s', async (_, orderFile) => {
     const recorded = await commit('total.ts', 'export const total = 1;\n');
     const base = await commit('total.ts', 'export const total = 2;\n');
     git('update-ref', 'refs/remotes/origin/main', base);
@@ -38,18 +38,18 @@ describe('a checkout that changed only Markdown', () => {
     if (orderFile !== undefined) git('config', 'diff.orderFile', join(dir, orderFile));
 
     try {
-      expect(await markdownOnly(dir, recorded, snapshot, ['README.md'])).toEqual({ recorded, base, own: ['README.md'], added: [] });
-      expect(await markdownOnly(dir, own, snapshot, ['README.md'])).toBeUndefined();
+      expect(await pastRecord(dir, recorded, snapshot)).toEqual({ recorded, base, ours: ['README.md'], theirs: ['total.ts'], added: [] });
+      expect(await pastRecord(dir, own, snapshot)).toBeUndefined();
     } finally {
       snapshot.close();
     }
   });
 
   it('leaves nothing to the mainline when its commits reach no test, or when no test is recorded whole and the suite runs', () => {
-    const markdown = { recorded: 'c'.repeat(40), base: 'd'.repeat(40), own: ['README.md'], added: [] };
+    const owned = { past: { recorded: 'c'.repeat(40), base: 'd'.repeat(40), ours: ['README.md'], theirs: ['total.ts'], added: [] }, added: [] };
     const narrowing = { whole: ['test/total.test.ts'], entered: [], unread: [], stale: [] };
 
-    expect(leftToMainline(narrowing, markdown)).toBeUndefined();
-    expect(leftToMainline({ ...narrowing, whole: [] }, { ...markdown, added: ['test/added.test.ts'] })).toBeUndefined();
+    expect(leftToMainline(narrowing, [], owned)).toBeUndefined();
+    expect(leftToMainline({ ...narrowing, whole: [] }, [], { ...owned, added: ['test/added.test.ts'] })).toBeUndefined();
   });
 });

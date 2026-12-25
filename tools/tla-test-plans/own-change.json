@@ -1,0 +1,52 @@
+{
+  "model": "tools/tla-test-plans/evidence/OwnChange.tla",
+  "replays": [
+    "packages/cli/src/commands/own-change.tla.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted Export"
+  ],
+  "checks": [
+    {
+      "name": "own change",
+      "config": [
+        "CONSTANT Policy = \"contract\""
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/own-change.cases.json",
+        "count": 8
+      }
+    },
+    {
+      "name": "charge-all",
+      "config": [
+        "CONSTANT Policy = \"charge-all\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "trust-recorded-reach",
+      "config": [
+        "CONSTANT Policy = \"trust-recorded-reach\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "leave-unsaid",
+      "config": [
+        "CONSTANT Policy = \"leave-unsaid\""
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "leave-on-main",
+      "config": [
+        "CONSTANT Policy = \"leave-on-main\""
+      ],
+      "violates": "Grounded"
+    }
+  ]
+}

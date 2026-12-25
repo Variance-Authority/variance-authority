@@ -74,24 +74,29 @@ the tests that entered the module* — was built and measured: it dropped 3 of
 the answer, and `stale` and `unread` are reported by name. A widening a caller
 cannot see is a widening nobody will ever narrow again.
 
-**A cause the mainline's commits gave still selects.** A record behind the
-checkout's merge base M is charged with every commit the mainline merged since
-the record, and every test those commits reach runs. Those commits can add a
-load no record saw and no graph follows, so a test they reach has no standing
-record: dropping it can skip a test the checkout's own change breaks. The cost
-is the mainline's reach since the record, and it ends when M's record publishes.
+**A checkout answers for its own change.** A record behind the checkout's merge
+base M is read through a diff that holds the mainline's commits since the record
+as well as the checkout's own. The tests are charged with the checkout's part:
+what differs from M to the working tree, untracked files included. A test that
+only the mainline's commits reach is the mainline's to run, and the answer
+counts how many were left and between which commits. Charging them all made a
+pull request that edits one page run a whole suite because the record was five
+commits old.
 
-**A checkout that changed only Markdown no test reads is the exception.** When
-every file changed from M to the working tree, untracked ones included, is
-Markdown that the record holds nothing about, no edge of the working tree's graph
-reaches, no recorded test declares as a precondition and no suite names in
-`before`, the tree runs as M does. The tests M's commits reach are left to the
-mainline, and the answer counts them. One file that fails any of these, or that
-the checkout deleted or renamed, and the selection is as above; so is a checkout
-that changed nothing, which is the mainline's own job. What this does not guard:
-the mainline's commits past the record make a test read, through `fs` or a
-computed load, the Markdown the checkout changes. No record holds that read yet,
-so the test runs at the mainline's next record, not on the branch.
+A file the mainline changed joins the checkout's part where the two meet: both
+changed it, or it reaches a file the checkout changed through a runtime import
+of the working tree's graph. Neither was ever tested with the other. A test the
+checkout added runs. A checkout that changes a file its suite names in `before`,
+or an install nothing can compare, runs every test. A mainline's own run leaves
+nothing, since there is nobody after it, and an index that is not current leaves
+nothing either, since it cannot say where the two meet.
+
+What this does not guard: the mainline's commits past the record make a test
+load, through `fs` or a name built at run time, the file the checkout changes.
+No record holds that load yet, so the test runs at the mainline's next record,
+not on the branch. A test that reads a file by its path declares it with
+`/// <depends>`. An occasional red mainline is the accepted price, and each one
+is a reason to correct the setup.
 
 ## Consequences
 

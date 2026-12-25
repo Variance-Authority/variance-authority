@@ -104,14 +104,16 @@ readings == IF state.phase = "new" THEN {}
 \* Keeps: ../promises/evidence-belongs-to-its-text.md
 claims == IF published THEN {Pass(file) : file \in state.skip} ELSE {}
 \* Keeps: ../promises/nobody-looked-is-said.md
+\* Keeps: ../promises/the-merge-queue-is-fast.md
 gaps == IF published THEN {Question(file) : file \in state.run} ELSE {}
 
-\* What the ordinary selection skips in a checkout of this scenario. The laws hold from every
-\* starting selection; the exported cases are the ones a replay can build.
-CheckedOut(scenario) == IF scenario = "wrong-mainline" THEN {"total"} ELSE {}
+\* What the ordinary selection skips in every checkout a replay builds: the pull request reaches
+\* "other" alone, and what only the mainline changed is the mainline's to test (OwnChange). The
+\* laws hold from every starting selection.
+CheckedOut == {"total"}
 
 Export ==
-  IF ~published \/ state.ordinary # CheckedOut(state.scenario) THEN TRUE
+  IF ~published \/ state.ordinary # CheckedOut THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
     question |-> [scenario |-> state.scenario],
     answers |-> [

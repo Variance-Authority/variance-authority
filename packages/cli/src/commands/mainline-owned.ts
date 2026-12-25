@@ -1,0 +1,181 @@
+// compass: variance-authority.reach
+/**
+ * Which tests a checkout runs when its record is behind its merge base.
+ *
+ * The diff from the record's commit C holds two changes: the mainline's, from
+ * C to the merge base M, and the checkout's own, from M to the working tree. A
+ * test only the mainline's commits reach is the mainline's to run, and it did
+ * or will, at M. So a checkout is charged its own change, and runs a test the
+ * mainline's commits reach only where its own change reaches that test too
+ * (ADR-0062).
+ *
+ * A file the mainline changed belongs to the checkout as well when the checkout
+ * changed it, or when it reaches a file the checkout changed: the two changes
+ * meet there, and neither side ran them together.
+ *
+ * The run on a mainline itself leaves nothing, because nobody else runs it.
+ */
+
+import { RUNTIME_EDGES, affectedBy, type Relations } from '@variance-authority/core/relate';
+import { diffNames, isTestPath } from '@variance-authority/sense/checkout';
+import { changeOfDiff, changeOfPaths, withWholeFiles, type Change } from '@variance-authority/sense/change';
+import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
+import type { Snapshot } from '@variance-authority/sense/record-location';
+import { lineOfRun } from '../share-lines.js';
+import { installDiffs } from './installed.js';
+import { selectMainline } from './mainline-selected.js';
+import type { recordAgainst } from './resources.js';
+import { restingOf } from './select-before.js';
+import { beyondOf } from './select-beyond.js';
+import type { Group } from './select-groups.js';
+import { mainlineFork } from './select-local.js';
+import { commitPoint, gitIn } from './since.js';
+
+/** Both sides of a checkout whose merge base is past its record. */
+export interface PastRecord {
+  /** The commit the record was made at. */
+  readonly recorded: string;
+  /** The checkout's merge base with the mainline. */
+  readonly base: string;
+  /** The files the checkout changed from `base` to the working tree, untracked ones included. */
+  readonly ours: readonly string[];
+  /** The files that differ between `recorded` and `base`. */
+  readonly theirs: readonly string[];
+  /** Those of `theirs` the mainline added as tests, so no record holds them. */
+  readonly added: readonly string[];
+}
+
+/** The checkout's own part of the change, charged in the record's coordinates. */
+export interface OwnChange {
+  readonly past: PastRecord;
+  readonly change: Change;
+  /** The test files the mainline added that the checkout's change does not reach. */
+  readonly added: readonly string[];
+}
+
+/** The test files a selection leaves to the mainline, and the commits they are left between. */
+export interface LeftToMainline {
+  /** Those the suite's record holds whole, which are the ones counted. */
+  readonly tests: readonly string[];
+  /** Those the mainline added. They may be another suite's, as only its runner can say, so they are skipped and not counted. */
+  readonly added: readonly string[];
+  readonly says: readonly string[];
+}
+
+/**
+ * The two sides of the checkout at `here`, or `undefined` where its merge base
+ * is not past `recorded`, it changed nothing, it is a mainline's own run, or
+ * git cannot say.
+ */
+export async function pastRecord(here: string, recorded: string, snapshot: Extract<Snapshot, { tree: string }>): Promise<PastRecord | undefined> {
+  const base = await mainlineFork(here);
+  if (base === undefined || base === recorded) return undefined;
+  const git = gitIn(here, snapshot.env);
+  const names = (from: string, to: string, ...how: string[]) => git(...diffNames(from, to, ...how)).split('\0').filter(Boolean);
+  try {
+    // The commit both histories hold is `base` when the record is at or past it.
+    if (git('merge-base', recorded, base).trim() === base) return undefined;
+    const ours = names(base, snapshot.tree);
+    if (ours.length === 0) return undefined;
+    const theirs = names(recorded, base);
+    const added = names(recorded, base, '--diff-filter=A').filter(isTestPath);
+    const chosen = await selectMainline(here);
+    if ('unconfigured' in chosen) return undefined;
+    const run = await lineOfRun(chosen.share === undefined ? {} : { share: chosen.share }, process.env, here);
+    return 'line' in run && run.line.kind === 'mainline' ? undefined : { recorded, base, ours, theirs, added };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The checkout's own part of `groups`, whose diff from the record is `diff`.
+ * `undefined` where none of it is the mainline's alone, and where the
+ * checkout's own change runs the whole suite: it moved an install that cannot
+ * be compared, or what the suite rests on before reach.
+ */
+export async function ownChange(
+  here: string,
+  suite: string | undefined,
+  ignore: readonly string[] | undefined,
+  relations: Relations,
+  past: PastRecord,
+  { diff, groups }: { readonly diff: string; readonly groups: readonly Group[] },
+): Promise<OwnChange | undefined> {
+  // Nothing says what a group git could not diff ran over.
+  if (groups.some((group) => group.diff === undefined)) return undefined;
+  const met = new Set([...past.ours, ...affectedBy(relations, past.ours, { through: RUNTIME_EDGES }).files]);
+  const theirs = new Set(past.theirs.filter((file) => !met.has(file)));
+  if (theirs.size === 0) return undefined;
+  const own = [...new Set(groups.flatMap((group) => [...group.changed, ...group.undone ?? []]))].filter((file) => !theirs.has(file));
+
+  // The mainline's install is its own to test, so the checkout's is compared from the merge base.
+  const [install] = await installDiffs([{ point: await commitPoint(past.base, [], here), changed: past.ours }], here);
+  if (install !== undefined && 'whole' in install) return undefined;
+  const installed = beyondOf(relations, install).files;
+  if ((await restingOf(here, suite, [...own, ...installed], ignore)).whole !== undefined) return undefined;
+
+  const change = changeOfDiff(diff);
+  // A file a stand ran over that the diff does not name has no hunk, so it is charged whole.
+  const unnamed = own.filter((file) => !change.lines.has(file));
+  return {
+    past,
+    change: withWholeFiles(changeOfPaths(change, own), [...unnamed, ...installed]),
+    added: past.added.filter((file) => theirs.has(file)),
+  };
+}
+
+/**
+ * The tests of `narrowing`, charged the whole diff, that `reached`, the ones
+ * the checkout's own change enters, does not hold, and apart from them the
+ * files the mainline added as tests: `undefined` when there are neither. A test
+ * the record never saw whole runs whatever changed, so it is not left.
+ */
+export function leftToMainline(
+  narrowing: ExecutionNarrowing,
+  reached: readonly string[],
+  { past: { recorded, base }, added: files }: Pick<OwnChange, 'past' | 'added'>,
+): LeftToMainline | undefined {
+  // With nothing recorded whole the suite runs whatever changed.
+  if (narrowing.whole.length === 0) return undefined;
+  const entered = new Set(narrowing.entered);
+  const ours = new Set(reached);
+  const tests = narrowing.whole.filter((test) => entered.has(test) && !ours.has(test));
+  // A run of this checkout's own may have recorded one since.
+  const held = new Set([...narrowing.whole, ...narrowing.incomplete ?? []]);
+  const added = files.filter((file) => !held.has(file));
+  if (tests.length === 0 && added.length === 0) return undefined;
+  const commits = `from ${recorded.slice(0, 12)} to ${base.slice(0, 12)}`;
+  const why = 'nothing this checkout changed since then reaches';
+  const [count, them] = tests.length === 1 ? ['1 test file is', 'it'] : [`${tests.length} test files are`, 'them'];
+  return {
+    tests,
+    added,
+    says: [
+      ...(tests.length === 0 ? [] : [`${count} left to the mainline, whose commits ${commits} selected ${them}: ${why} ${them}`]),
+      ...(added.length === 0 ? [] : [`a test file the mainline added ${commits} is left to it too, where this suite collects one: ${why} it`]),
+    ],
+  };
+}
+
+/** What a change was read to enter, as `recordAgainst` answers it. */
+type Charged = NonNullable<Awaited<ReturnType<typeof recordAgainst>>>;
+
+/**
+ * `charged` without the tests `left` names. A test both changes enter is
+ * explained and placed by `mine`, the checkout's own, since that is why it runs.
+ */
+export function withoutLeft(charged: Charged, mine: Charged, left: LeftToMainline): Charged {
+  const gone = new Set(left.tests);
+  const ours = new Set(mine.narrowing.entered);
+  const merged = <Row extends { readonly test: string }>(all: readonly Row[] | undefined, own: readonly Row[] | undefined) =>
+    [...(own ?? []), ...(all ?? []).filter(({ test }) => !ours.has(test) && !gone.has(test))];
+  return {
+    narrowing: {
+      ...charged.narrowing,
+      entered: charged.narrowing.entered.filter((test) => !gone.has(test)),
+      because: merged(charged.narrowing.because, mine.narrowing.because),
+    },
+    ...(charged.distances === undefined ? {} : { distances: merged(charged.distances, mine.distances) }),
+  };
+}

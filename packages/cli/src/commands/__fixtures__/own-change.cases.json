@@ -1,0 +1,140 @@
+[
+  {
+    "question": {
+      "place": "branch",
+      "record": "at the base",
+      "setup": "branch"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "clear",
+        "main-new",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "at the base",
+      "setup": "nobody"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "mine",
+        "both",
+        "bridged",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "behind",
+      "setup": "branch"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "clear",
+        "main-new",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "behind",
+      "setup": "main"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "clear",
+        "main-new"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "behind",
+      "setup": "nobody"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "main-new"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "main",
+      "record": "at the base",
+      "setup": "nobody"
+    },
+    "answers": {
+      "left": [],
+      "run": []
+    }
+  },
+  {
+    "question": {
+      "place": "main",
+      "record": "behind",
+      "setup": "main"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "clear",
+        "main-new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "main",
+      "record": "behind",
+      "setup": "nobody"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "both",
+        "bridged",
+        "main-new"
+      ]
+    }
+  }
+]

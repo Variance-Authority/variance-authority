@@ -4,7 +4,9 @@
       "scenario": "checked-tree"
     },
     "answers": {
-      "ordinary": [],
+      "ordinary": [
+        "total"
+      ],
       "shardFiles": 0,
       "skip": [
         "other",
@@ -18,9 +20,13 @@
       "scenario": "dirty-tree"
     },
     "answers": {
-      "ordinary": [],
-      "shardFiles": 2,
-      "skip": [],
+      "ordinary": [
+        "total"
+      ],
+      "shardFiles": 1,
+      "skip": [
+        "total"
+      ],
       "wholeTreeProof": false
     }
   },
@@ -29,7 +35,9 @@
       "scenario": "disjoint"
     },
     "answers": {
-      "ordinary": [],
+      "ordinary": [
+        "total"
+      ],
       "shardFiles": 0,
       "skip": [
         "other",
@@ -43,7 +51,9 @@
       "scenario": "historical-revert"
     },
     "answers": {
-      "ordinary": [],
+      "ordinary": [
+        "total"
+      ],
       "shardFiles": 2,
       "skip": [
         "total"
@@ -56,9 +66,13 @@
       "scenario": "superseded-head"
     },
     "answers": {
-      "ordinary": [],
-      "shardFiles": 2,
-      "skip": [],
+      "ordinary": [
+        "total"
+      ],
+      "shardFiles": 1,
+      "skip": [
+        "total"
+      ],
       "wholeTreeProof": false
     }
   },
@@ -67,9 +81,13 @@
       "scenario": "two-prs"
     },
     "answers": {
-      "ordinary": [],
-      "shardFiles": 2,
-      "skip": [],
+      "ordinary": [
+        "total"
+      ],
+      "shardFiles": 1,
+      "skip": [
+        "total"
+      ],
       "wholeTreeProof": false
     }
   },
@@ -78,7 +96,9 @@
       "scenario": "unrecorded-file"
     },
     "answers": {
-      "ordinary": [],
+      "ordinary": [
+        "total"
+      ],
       "shardFiles": 1,
       "skip": [
         "other",

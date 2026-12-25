@@ -9,8 +9,10 @@
         "main-advance",
         "new-push"
       ],
+      "left": [
+        "main-advance"
+      ],
       "selected": [
-        "main-advance",
         "new-push"
       ]
     }
@@ -21,6 +23,7 @@
     },
     "answers": {
       "kept": [],
+      "left": [],
       "selected": [
         "pull-request",
         "new-push"
@@ -37,8 +40,10 @@
         "main-advance",
         "new-push"
       ],
+      "left": [
+        "main-advance"
+      ],
       "selected": [
-        "main-advance",
         "new-push",
         "older",
         "untouched"
