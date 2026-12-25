@@ -12,7 +12,10 @@ const BROWSER_AVAILABLE = (() => {
 })();
 
 if (!BROWSER_AVAILABLE) {
-  console.warn('\nexamples/mobile-case: every case skipped.\n  no browser — npx playwright install chromium\n');
+  console.warn(
+    '\nexamples/mobile-case: every case skipped.' +
+      '\n  no browser — npx playwright install chromium\n',
+  );
 }
 
 interface Observed {
