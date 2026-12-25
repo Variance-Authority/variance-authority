@@ -138,7 +138,8 @@ Two Playwright projects run one test as one subject. When they differ only in a
 device scale factor, a colour scheme or a viewport, they paint two images for
 one path, and the run stops naming both projects. Put `{project}` into the
 fixture's `varianceBaselinePath`, such as `{project}/{title}/{name}-{engine}`,
-and each project keeps its own. Only the fixture takes `{project}`: the CLI and
+and each project keeps its own, as in the
+[guide to mobile screens](mobile-visual-testing.md). Only the fixture takes `{project}`: the CLI and
 the Vitest plugin have no projects to fill it with, and refuse it.
 
 The record names the project too, and the fixture knows which projects the

@@ -89,6 +89,7 @@ import polyglot from "../../../docs/polyglot.md?raw";
 import presentation from "../../../docs/presentation.md?raw";
 import presentationReference from "../../../docs/presentation-reference.md?raw";
 import performance from "../../../docs/performance.md?raw";
+import mobileVisualTesting from "../../../docs/mobile-visual-testing.md?raw";
 import replacing from "../../../docs/replacing.md?raw";
 import reasoning from "../../../docs/reasoning.md?raw";
 import runRelevantWork from "../../../docs/run-relevant-work.md?raw";
@@ -201,6 +202,7 @@ const documents = [
   ["surface", surface, "docs/surface.md"],
   ["flows", flows, "docs/flows.md"],
   ["cases", cases, "docs/cases.md"],
+  ["mobile-visual-testing", mobileVisualTesting, "docs/mobile-visual-testing.md"],
   ["replacing", replacing, "docs/replacing.md"],
   ["gates", gates, "docs/gates.md"],
   ["comparison", comparison, "docs/comparison.md"],

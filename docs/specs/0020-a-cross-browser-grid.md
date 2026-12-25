@@ -44,7 +44,8 @@ matching it — it is finding which rules are Chromium-shaped.
 
 ## What is out of scope
 
-No Edge, no mobile, no real devices. Those are a device farm, which is a supplier
+No Edge and no real devices. Playwright's emulated phones are supported and need
+no grid ([guide](../mobile-visual-testing.md)). Real devices are a device farm, which is a supplier
 relationship rather than a feature, and pretending otherwise is how a config
 field becomes a promise.
 

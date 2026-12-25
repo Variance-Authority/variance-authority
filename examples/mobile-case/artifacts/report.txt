@@ -1,0 +1,23 @@
+3 subject(s) observed, durable run at 2026-12-25T23:10:28.237Z
+rendered by playwright-chromium (chromium@156.0.8078.4, darwin/arm64, 1x)
+1 unchanged, 2 changed
+names of 3 subject(s) written down over 7 field(s); `variance_locate {query}` finds a subject from a description
+
+[changed] checkout-pixel-7: 0 pixels differ across 0 regions; 52 pixel rows removed in 2 places, moving the content under them by up to 52 rows, and the subject resized from 1082×987 to 1082×935; the collection of this subject reported unverified-fonts (warn) ×2, so what was compared may be less than the whole subject
+[changed] checkout-pixel-7-landscape: 42,689 pixels differ across 1 region, its shape changed; the collection of this subject reported unverified-fonts (warn) ×2, so what was compared may be less than the whole subject
+
+coverage: every planned subject was observed.
+findings: none in 3 inspected subject(s).
+
+no component named in 3 subject(s) — these subjects carry no component provenance, so a change in them can be located in the image but not attributed to what rendered it
+
+1 variation(s) — 1 measured; 0 declared with a tag, 1 read off the names
+
+named — nobody declared these pairs; each subject’s id extends its parent’s id, so the link is only as good as the naming convention
+
+checkout-pixel-7-landscape ← checkout-pixel-7 (geometry, token)
+  `checkout-pixel-7-landscape` differs from `checkout-pixel-7` in geometry and token. The difference is `v1:3d6f3e930`, and it is unchanged for as long as the two subjects keep moving together. Nothing declared this pair: `checkout-pixel-7-landscape` is `checkout-pixel-7` plus a name, which is a convention being read rather than a statement being kept.
+
+
+report: .variance/run.json
+renders: 0.5 MiB cached in /Users/marinakorzunova/dev/variance-authority/.claude/worktrees/mobile-profiles/node_modules/.cache/variance-authority/renders

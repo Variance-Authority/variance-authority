@@ -5374,6 +5374,19 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@variance-authority/example-mobile-case@workspace:examples/mobile-case":
+  version: 0.0.0-use.local
+  resolution: "@variance-authority/example-mobile-case@workspace:examples/mobile-case"
+  dependencies:
+    "@variance-authority/cli": "workspace:^"
+    "@variance-authority/core": "workspace:^"
+    "@variance-authority/playwright-test": "workspace:^"
+    "@variance-authority/tribunal": "workspace:^"
+    playwright: "npm:^1.64.1"
+    vitest: "npm:^5.1.0"
+  languageName: unknown
+  linkType: soft
+
 "@variance-authority/example-readme-case@workspace:examples/readme-case":
   version: 0.0.0-use.local
   resolution: "@variance-authority/example-readme-case@workspace:examples/readme-case"

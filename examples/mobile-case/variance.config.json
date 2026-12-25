@@ -1,0 +1,15 @@
+{
+  "project": "mobile-case",
+  "profile": "chromium",
+  "viewport": { "width": 1280, "height": 720, "deviceScaleFactor": 1, "colorScheme": "light" },
+  "retention": "durable",
+  "subjects": { "kind": "collector", "collector": "collector/index.mjs" },
+  "baselines": { "kind": "directory", "root": ".variance/baselines" },
+  "fonts": ["Arial/400/normal/system", "Arial/700/normal/system"],
+  "report": ".variance/run.json",
+  "images": ".variance/images",
+  "review": {
+    "endpoint": "http://127.0.0.1:7793",
+    "token": { "env": "VARIANCE_TRIBUNAL_INGEST_TOKEN" }
+  }
+}
