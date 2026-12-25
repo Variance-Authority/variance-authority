@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { snapshotTree } from '@variance-authority/sense/record-location';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { leftToMainline, markdownOnly } from './select-markdown.js';
+import { leftToMainline, pastRecord } from './select-mainline.js';
 
 let dir: string;
 const git = (...args: string[]) =>
@@ -17,12 +17,12 @@ const commit = async (file: string, text: string) => {
 };
 
 beforeEach(async () => {
-  dir = await realpath(await mkdtemp(join(tmpdir(), 'select-markdown-')));
+  dir = await realpath(await mkdtemp(join(tmpdir(), 'select-mainline-')));
   git('init', '--quiet', '-b', 'main');
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
-describe('a checkout that changed only Markdown', () => {
+describe('a checkout whose mainline is past the record', () => {
   it.each([
     ['', undefined],
     [', with `diff.orderFile` naming a missing file', 'missing-order'],
@@ -38,18 +38,18 @@ describe('a checkout that changed only Markdown', () => {
     if (orderFile !== undefined) git('config', 'diff.orderFile', join(dir, orderFile));
 
     try {
-      expect(await markdownOnly(dir, recorded, snapshot, ['README.md'])).toEqual({ recorded, base, own: ['README.md'], added: [] });
-      expect(await markdownOnly(dir, own, snapshot, ['README.md'])).toBeUndefined();
+      expect(await pastRecord(dir, recorded, snapshot)).toEqual({ recorded, base, own: ['README.md'], data: ['README.md'], added: [] });
+      expect(await pastRecord(dir, own, snapshot)).toBeUndefined();
     } finally {
       snapshot.close();
     }
   });
 
   it('leaves nothing to the mainline when its commits reach no test, or when no test is recorded whole and the suite runs', () => {
-    const markdown = { recorded: 'c'.repeat(40), base: 'd'.repeat(40), own: ['README.md'], added: [] };
+    const onlyData = { recorded: 'c'.repeat(40), base: 'd'.repeat(40), own: ['README.md'], data: ['README.md'], added: [] };
     const narrowing = { whole: ['test/total.test.ts'], entered: [], unread: [], stale: [] };
 
-    expect(leftToMainline(narrowing, markdown)).toBeUndefined();
-    expect(leftToMainline({ ...narrowing, whole: [] }, { ...markdown, added: ['test/added.test.ts'] })).toBeUndefined();
+    expect(leftToMainline(narrowing, onlyData)).toBeUndefined();
+    expect(leftToMainline({ ...narrowing, whole: [] }, { ...onlyData, added: ['test/added.test.ts'] })).toBeUndefined();
   });
 });

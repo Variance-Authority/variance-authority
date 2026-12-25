@@ -1,20 +1,19 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { digestString } from '@variance-authority/core/format';
-import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { indexOutput } from './index-command.js';
-import { PUSH, cloneOf, git, publishTo, selectedIn, shareConfig } from './mainline-fixture.js';
+import { OTHER, PADDED, TOTAL, branchedAt, landed, mainlineAt } from './mainline-ahead-fixture.js';
+import { cloneOf, git, selectedIn } from './mainline-fixture.js';
 import { selectOutput } from './select-command.js';
 import { npmLock } from './select-install-fixture.js';
 
 /**
  * A checkout whose mainline moved past the record it published: a pull
  * brought commits CI has not recorded yet. The record cannot say what those
- * commits made a test load, so they count as changed with the checkout's own,
- * and a test either reaches runs.
+ * commits made a test load, so they count as changed with the checkout's own.
+ * A test they reach runs when the checkout's own change can reach it too, and
+ * is left to the mainline when it cannot (`mainline-owned.test.ts`).
  *
  * Two folders, one test each: `total` (package A) and `other` (package B).
  */
@@ -33,118 +32,10 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-const TOTAL = 'export function total(price: number): number {\n  return price * 0.9;\n}\n';
-const OTHER = 'export function other(price: number): number {\n  return price + 1;\n}\n';
-const TOTAL_TEST = "import { total } from '../src/total';\nit('totals', () => total(1));\n";
-const OTHER_TEST = "import { other } from '../src/other';\nit('others', () => other(1));\n";
-const PADDED = "import pad from 'left-pad';\nexport function total(price: number): number {\n  return pad(price) * 0.9;\n}\n";
-
-/**
- * The mainline at its published record: both folders committed, pushed, and
- * the record a whole run there made published, in which each test entered its
- * own folder's module and nothing else. `total` replaces its module, and
- * `files` are written beside; so are `entered`, which `total`'s test entered.
- * `preconditions` are the files `total`'s test declared.
- */
-async function mainline(
-  { total = TOTAL, files = {}, entered = {}, before, preconditions = [] }: {
-    total?: string; files?: Readonly<Record<string, string>>; entered?: Readonly<Record<string, string>>; before?: readonly string[]; preconditions?: readonly string[];
-  } = {},
-): Promise<{ dir: string; origin: string; recorded: string }> {
-  const origin = join(home, 'origin.git');
-  const dir = join(home, 'ci');
-  await git(home, 'init', '--quiet', '--bare', '--initial-branch', 'main', origin);
-  await git(home, 'init', '--quiet', '--initial-branch', 'main', dir);
-  await git(dir, 'config', 'user.email', 'fixture@example.test');
-  await git(dir, 'config', 'user.name', 'Fixture');
-  await mkdir(join(dir, 'src'));
-  await mkdir(join(dir, 'test'));
-  await writeFile(join(dir, 'src/total.ts'), total);
-  for (const [file, source] of Object.entries({ ...files, ...entered })) await writeFile(join(dir, file), source);
-  await writeFile(join(dir, 'src/other.ts'), OTHER);
-  await writeFile(join(dir, 'test/total.test.ts'), TOTAL_TEST);
-  await writeFile(join(dir, 'test/other.test.ts'), OTHER_TEST);
-  await writeFile(join(dir, 'variance.config.json'), JSON.stringify({
-    suites: { unit: { kind: 'unit', carry: 'share', ...(before === undefined ? {} : { before }) } },
-    share: shareConfig(home).share,
-  }));
-  await git(dir, 'add', '-A');
-  await git(dir, 'commit', '--quiet', '-m', 'recorded');
-  const recorded = await git(dir, 'rev-parse', 'HEAD');
-  await git(dir, 'remote', 'add', 'origin', origin);
-  await git(dir, 'push', '--quiet', 'origin', 'main');
-  await git(dir, 'fetch', '--quiet', 'origin');
-
-  await writeTestCoverage(testCoverageFile(dir, { suite: 'unit' }), {
-    version: 3,
-    instrumentation: 'fixture',
-    commit: recorded,
-    tests: [
-      { file: 'test/other.test.ts', complete: true, preconditions: [] },
-      { file: 'test/total.test.ts', complete: true, preconditions: preconditions.map((file) => ({ name: file, digest: digestString(file) })) },
-    ],
-    modules: [
-      moduleOf('src/other.ts', 'other', OTHER, 'test/other.test.ts'),
-      moduleOf('src/total.ts', 'total', total, 'test/total.test.ts'),
-      ...Object.entries(entered).map(([file, source]) => moduleOf(file, file, source, 'test/total.test.ts')),
-    ],
-  });
-  await publishTo(home, dir, recorded, PUSH, 'mainline main');
-  return { dir, origin, recorded };
-}
-
-/** `file` holding `source`: its module and the function `name` in it, both entered by `test` alone. */
-function moduleOf(file: string, name: string, source: string, test: string) {
-  return {
-    file,
-    sourceDigest: digestString(source),
-    instrumented: true,
-    blocks: [{
-      ordinal: 0, kind: 'module' as const, digest: digestString('module'), name: '', path: 'module',
-      startLine: 1, endLine: 3, source: true, testFiles: [test],
-    }, {
-      ordinal: 1, owner: 0, kind: 'function' as const, digest: digestString(name), name, path: name,
-      startLine: 1, endLine: 3, source: true, testFiles: [test],
-    }],
-  };
-}
-
-/** A commit on the mainline past its record, pushed and not recorded: each file written with its source. */
-async function landed(dir: string, files: Readonly<Record<string, string>>): Promise<void> {
-  for (const [file, source] of Object.entries(files)) {
-    await mkdir(dirname(join(dir, file)), { recursive: true });
-    await writeFile(join(dir, file), source);
-  }
-  await git(dir, 'add', '-A');
-  await git(dir, 'commit', '--quiet', '-m', `lands ${Object.keys(files).join(', ')}`);
-  await git(dir, 'push', '--quiet', 'origin', 'main');
-}
-
-/** A clone of the mainline as it is now, on a branch of its own with one commit: `file` rewritten to `source`, or deleted. */
-async function branched(origin: string, file: string, source: string | undefined): Promise<string> {
-  const clone = await cloneOf(home, origin);
-  await git(clone, 'checkout', '--quiet', '-b', 'mine');
-  if (source === undefined) await git(clone, 'rm', '--quiet', file);
-  else {
-    await writeFile(join(clone, file), source);
-    await git(clone, 'add', file);
-  }
-  await git(clone, '-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', 'commit', '--quiet', '-am', `mine ${file}`);
-  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'laptop-cache'));
-  return clone;
-}
+const mainline = (recorded?: Parameters<typeof mainlineAt>[1]) => mainlineAt(home, recorded);
+const branched = (origin: string, file: string, source: string | undefined) => branchedAt(home, origin, file, source);
 
 describe('`variance select` a commit past the record its mainline published', () => {
-  it('runs a test only the mainline\'s change reaches, whose record cannot say what that change made it load', async () => {
-    const ci = await mainline();
-    await landed(ci.dir, { 'src/total.ts': TOTAL.replace('0.9', '0.8') });
-    const clone = await branched(ci.origin, 'src/other.ts', OTHER.replace('+ 1', '+ 2'));
-
-    const here = await selectedIn(clone);
-
-    expect(here.out).toBe('');
-  });
-
   it('runs a test the mainline changed when it reaches the checkout\'s change, though its record never entered it', async () => {
     const ci = await mainline();
     // The mainline's change sends `total` into `other`; the record, made before it, says `total` never entered `other`.
@@ -171,7 +62,7 @@ describe('`variance select` a commit past the record its mainline published', ()
     expect(here.out).toBe('test/other.test.ts\n');
   });
 
-  it('runs a test a computed load the mainline moved turns onto the checkout\'s change, which neither the record nor the graph sees', async () => {
+  it('leaves to the mainline a test whose computed load the mainline turned onto the checkout\'s change, which neither the record nor the graph sees', async () => {
     // At the record `total` loads `w`. The mainline moves the name, and the graph follows no computed path.
     const ci = await mainline({
       total: "import { target } from './target';\nexport async function total(price: number): Promise<number> {\n  return (await import(`./${target}`)).run(price);\n}\n",
@@ -187,8 +78,9 @@ describe('`variance select` a commit past the record its mainline published', ()
 
     const here = await selectedIn(clone);
 
-    // Plain output is what to skip.
-    expect(here.out).not.toContain('test/total.test.ts');
+    // The mainline changed only the name: the push to it, which runs every file, is what meets the two together.
+    expect(here.out).toContain('test/total.test.ts\n');
+    expect(here.err).toContain('1 test file is left to the mainline');
   });
 
   it.each([
@@ -294,14 +186,14 @@ describe('`variance select` a commit past the record its mainline published', ()
     expect(here.out).toBe('test/other.test.ts\n');
   });
 
-  it('runs a test only a package the mainline bumped reaches', async () => {
+  it('leaves to the mainline a test only a package it bumped reaches', async () => {
     const ci = await mainline({ total: PADDED, files: { 'package-lock.json': npmLock('1.3.0') } });
     await landed(ci.dir, { 'package-lock.json': npmLock('1.4.0') });
     const clone = await branched(ci.origin, 'src/other.ts', OTHER.replace('+ 1', '+ 2'));
 
     const here = await selectedIn(clone);
 
-    expect(here.out).toBe('');
+    expect(here.out).toBe('test/total.test.ts\n');
   });
 
   it('runs a test the mainline added, which no record holds', async () => {
@@ -448,7 +340,7 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     expect(here.err).not.toMatch(/\d+ test files? (is|are) left to the mainline|\d+ left to the mainline/);
   });
 
-  it('runs what the mainline\'s commits reach when the checkout changes a code file beside it', async () => {
+  it('leaves them to the mainline when the checkout changes a code file beside it that reaches no test', async () => {
     const ci = await mainline({ files: { ...README, 'src/unread.ts': 'export const unread = 1;\n' } });
     await landed(ci.dir, MOVED);
     const clone = await branched(ci.origin, 'README.md', '# Prices, rounded\n');
@@ -456,13 +348,10 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
 
     const here = await selectedIn(clone);
 
-    expect(here.out).toBe('test/other.test.ts\n');
+    expect(here.out).toBe(NONE);
   });
 
   it.each([
-    ['the record holds', { entered: { 'src/notes.md': '# Notes\n' } }],
-    ['a module imports', { total: `import './notes.md';\n${TOTAL}`, files: { 'src/notes.md': '# Notes\n' } }],
-    ['a test declares as a precondition', { files: { 'src/notes.md': '# Notes\n' }, preconditions: ['src/notes.md'] }],
     ['the suite declares in `before`', { files: { 'src/notes.md': '# Notes\n' }, before: ['src/notes.md'] }],
     ['a module imports, and the mainline moved a lockfile nobody can compare', { total: `import './notes.md';\n${PADDED}`, files: { 'src/notes.md': '# Notes\n', 'package-lock.json': npmLock('1.3.0') } }, { 'package-lock.json': '{' }],
   ])('runs what the mainline\'s commits reach when it is Markdown %s', async (_why, recorded, moved = {}) => {
@@ -474,6 +363,18 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     const here = await selectedIn(clone);
 
     expect(here.out).toBe('');
+  });
+
+  it.each([
+    ['imports', { total: `import './notes.md';\n${TOTAL}`, files: { 'src/notes.md': '# Notes\n' } }],
+    ['entered when it was recorded', { entered: { 'src/notes.md': '# Notes\n' } }],
+    ['declares as a precondition', { files: { 'src/notes.md': '# Notes\n' }, preconditions: ['src/notes.md'] }],
+  ])('runs only the test that %s the Markdown, and leaves the other to the mainline', async (_how, recorded) => {
+    const ci = await mainline(recorded);
+    await landed(ci.dir, { 'src/other.ts': OTHER.replace('+ 1', '+ 2') });
+    const clone = await branched(ci.origin, 'src/notes.md', '# Notes, longer\n');
+
+    expect((await selectedIn(clone)).out).toBe('test/other.test.ts\n');
   });
 
   it('runs a test the mainline made import Markdown the checkout deletes, which fails at the checkout', async () => {

@@ -21,7 +21,7 @@ import { many } from './prose-counts.js';
 import { declinedNotes, ignoredNotes, recordingNotes, unreadNotes } from './select-notes.js';
 import type { LocalAnswer } from './select-local.js';
 import type { SelectInstall } from './select-beyond.js';
-import type { LeftToMainline } from './select-markdown.js';
+import type { LeftToMainline } from './select-mainline.js';
 import type { RecordSource } from './suite-base.js';
 
 /** How the answer is written for whoever is about to run the tests. */
@@ -54,7 +54,7 @@ export type SelectGround =
        * which then cuts nothing by hops.
        */
       readonly stale?: string;
-      /** The test files left to the mainline, which `narrowing.entered` no longer holds (`select-markdown.ts`). */
+      /** The test files left to the mainline, which `narrowing.entered` no longer holds (`select-mainline.ts`). */
       readonly mainline?: LeftToMainline;
     }
   | { readonly kind: 'no-journal' }

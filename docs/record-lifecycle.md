@@ -7,9 +7,9 @@ included, selects from the runs made on that machine plus, when the machine has
 one, a record of your mainline, the branch the others merge into. This page describes that record's
 life on a team's machines and CI, and lists every way to get the mainline's
 record to them: no transport at all, your CI host's cache, or a share, a store
-your mainline's CI publishes to. An old record never skips a test it should
-run. It runs more: every mainline commit between the record and your branch
-counts as part of your change. So the choice in front of you is how many
+your mainline's CI publishes to. An old record runs more: every mainline
+commit between the record and your branch counts as changed, and `select` leaves
+out only the tests your own change cannot reach. So the choice in front of you is how many
 commits behind each machine's record may fall, and what you pay to keep that
 number small.
 
@@ -29,15 +29,16 @@ cost:
 | The record | What `select` runs |
 | --- | --- |
 | at your merge base with the mainline | the tests your change needs |
-| behind your merge base, as when a pull request's check merges into a mainline tip newer than the last publish | those, plus the tests the mainline's commits between the record and your merge base change; a branch that changes [only Markdown no test reads](sharing.md#a-suite-your-checkout-has-not-recorded) leaves those to the mainline |
+| behind your merge base, as when a pull request's check merges into a mainline tip newer than the last publish | those, plus the tests that both the mainline's commits since the record and your change [may reach](sharing.md#a-suite-your-checkout-has-not-recorded); the rest are left to the mainline |
 | past your merge base, as when your branch has not taken the mainline's latest commits | those, plus the tests the mainline's commits between your merge base and the record change |
 | none, or one this version cannot read | every test file |
 
 A run made on the same machine since then narrows it again: a test file you ran
 after the record is selected from the commit it last ran at.
 
-None of these rows skips a test the change needs on the record's word, so a
-stale record costs time. One case it cannot see: a file added after the record
+A stale record costs time, and it cannot see two cases. The mainline's commits
+can turn a path built at run time onto a file you changed, and the test that
+loads it then runs on the push to the mainline. And a file added after the record
 that a test reaches by scanning a directory, not by an import, selects nothing
 until a record that holds it is read, as [sharing](sharing.md#a-suite-your-checkout-has-not-recorded)
 describes. How much time depends on which tests the mainline's

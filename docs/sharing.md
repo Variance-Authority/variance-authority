@@ -694,26 +694,41 @@ wider run, never a narrower one. In CI, [merge the pull request with
 that commit](#a-pull-request-that-runs-the-mainlines-changes-too) and the diff
 is the pull request's alone.
 
-`select` reads a record behind your merge base the same way: the mainline's
-commits between it and your merge base count as changed, and the tests they
-reach run with yours. That record cannot say what those commits made a test
-load, so a test they touch is never skipped on its word. The run grows with the
-distance until the merge base's own job publishes. `covering --since` lists no
-such commit: a selection widens to stay safe, and `covering` answers what your
-change changed, so its files come from your merge base. A file no record holds and no import
-reaches selects nothing, here as for a file your branch adds: a directory scan
-onto a file added after the record is seen once the merge base's record is read.
+When the record is behind your merge base, the mainline's commits between the
+two count as changed as well. A test those commits reach runs on your branch
+only when your own change may reach it too. `select` leaves the rest to the
+mainline, and says how many test files it left and between which commits. The
+push to the mainline runs them: a push that runs the whole suite runs every
+file, and one that runs a selection reads the mainline's record, which those
+commits are charged to as well.
 
-A branch that changes only Markdown no test reads is the exception: it selects no
-test because of those commits, and `select` says how many test files it left to
-the mainline and between which commits. Every `.md` file you changed, untracked
-ones included, must be one that the record holds nothing about, no import
-reaches, no recorded test declares as a precondition and no suite names in
-`before`. One file that is not, or that you deleted or renamed, and the branch
-selects as above. `select` cannot see one case: the mainline's commits since the
-record make a test read, through `fs` or a path built at run time, the same
-Markdown you change. That test runs against your change after the merge, not on
-your branch.
+`select` keeps such a test on your branch when any of these holds:
+
+- The test, or a setup file it is declared to run under, imports a file you
+  changed, directly or through other files.
+- The test ran a file you changed when it was recorded.
+- A setup or configuration file it is declared to run under changed.
+- It ran a changed file that loads a path built at run time and has no
+  `/// <depends>` comment naming what it loads.
+
+It leaves nothing when you deleted a file, or changed a lockfile, a
+`package.json`, a file the suite names in `before`, or a code file its import
+graph does not hold.
+
+Any other file outside the import graph, such as Markdown, a shell script or a
+fixture read from disk, keeps only the tests recorded as reading it or declared
+to. If a test reads such a file from disk, name the file in a `/// <depends>`
+comment.
+
+`select` cannot see one case: the mainline changes a value in one file, and a
+load in another file reads that value and now lands on a file you changed. That
+test runs against your change on the push to the mainline, not on your branch.
+
+`covering --since` lists none of these commits, because it answers what your
+change changed: its files come from your merge base. A file no record holds and
+no import reaches selects nothing, here as for a file your branch adds: a
+directory scan onto a file added after the record is seen once the merge base's
+record is read.
 
 `review` diffs from the merge base of that
 commit and `HEAD`. It compares the cases, the tests each test file declares,
@@ -1345,14 +1360,15 @@ When a pull request runs more tests than its change should, read the
 `record of "<name>":` line `select` prints on stderr. When it names a miss, such as nothing published,
 the mainline has no record of the suite and `select` runs every test file:
 publish one, as the section above does. When it reads
-`read from mainline <name>, published at <commit>`, the extra tests are the
-mainline's.
+`read from mainline <name>, published at <commit>`, the extra tests are those the
+mainline's commits reach and your change may reach too.
 
 GitHub checks a pull request out as its head merged into the base branch's
 tip. The mainline's record is at an older commit whenever the mainline gained
 a commit after its last publish, so every commit in between is in the diff
-`select` measures, charged to your pull request. One that touches a file every
-test enters runs every test.
+`select` measures. It leaves to the mainline the tests that only those commits
+reach, and runs the ones your change [may reach as
+well](#a-suite-your-checkout-has-not-recorded).
 
 Merge the head with the record's commit instead, and the diff is the pull
 request alone. With `--format github`, `share --suite <name>` prints that

@@ -1,0 +1,201 @@
+// compass: variance-authority.reach
+/**
+ * The tests a checkout leaves to its mainline: those only the mainline's
+ * commits past the record selected.
+ *
+ * A record behind the checkout's merge base M charges every test the
+ * mainline's commits since it reach (ADR-0062). One that nothing the checkout
+ * changed since M can reach runs here as it runs at M, so its result is the
+ * mainline's and the push to it is what reports it.
+ *
+ * A charged test stays when any of these holds:
+ *
+ * - it was selected for no reason the record names;
+ * - a reason names a file the checkout changed;
+ * - it imports one, by the graph of the working tree, however many files away;
+ * - it declares a precondition that imports one, or the mainline moved one it
+ *   declares, since a configuration may name a setup file no graph follows;
+ * - it entered a changed region of a file with a load the graph could not read
+ *   and no `/// <depends>` declares.
+ *
+ * Nothing is left at all when the checkout changed a code file the graph has no
+ * place for, deleted a file, or changed one the install is read from or the
+ * suite rests on. Any other file the graph has no place for, such as Markdown or a
+ * baseline, reaches only the tests whose record names it, as it does at M.
+ *
+ * Not guarded: the mainline moves a value that a computed load in another file
+ * reads, which turns the load onto what this checkout changes. The push to the
+ * mainline runs that test.
+ */
+
+import { extname } from 'node:path';
+import { EDGE_KINDS, RUNTIME_EDGES, affectedBy, idOf, type Relations } from '@variance-authority/core/relate';
+import { diffNames, isTestPath } from '@variance-authority/sense/checkout';
+import { changeOfFiles } from '@variance-authority/sense/change';
+import type { ExecutionNarrowing, SelectionCause } from '@variance-authority/sense/narrowing';
+import type { Snapshot } from '@variance-authority/sense/record-location';
+import { recordAgainst } from './resources.js';
+import { restsOf } from './select-before.js';
+import { mainlineFork } from './select-local.js';
+import { gitIn } from './since.js';
+
+const DEPENDS = EDGE_KINDS.indexOf('depends');
+
+/** A checkout whose mainline is past the record. */
+export interface PastRecord {
+  /** The commit the record was made at. */
+  readonly recorded: string;
+  /** The checkout's merge base with the mainline. */
+  readonly base: string;
+  /** The files the checkout changed from `base` to the working tree, untracked ones included. */
+  readonly own: readonly string[];
+  /** Those of `own` that are still there, no code and nothing the install is read from: the only ones that may be read by no test. */
+  readonly data: readonly string[];
+  /** The files named or placed as tests that the mainline added past the record, so no record holds them. */
+  readonly added: readonly string[];
+}
+
+/** The test files a selection leaves to the mainline, and the commits they are left between. */
+export interface LeftToMainline {
+  /** Those the suite's record holds whole, which are the ones counted. */
+  readonly tests: readonly string[];
+  /** Those the mainline added. They may be another suite's, as only its runner can say, so they are skipped and not counted. */
+  readonly added: readonly string[];
+  readonly says: readonly string[];
+}
+
+/** What the questions below are asked of: the checkout, its suite's record and the graph of its working tree. */
+export interface Asked {
+  readonly here: string;
+  readonly root: string;
+  readonly suite: string | undefined;
+  /** The record. */
+  readonly at: string;
+  readonly relations: Relations;
+}
+
+/**
+ * What the checkout at `here` changed from its merge base to `snapshot`, when
+ * `recorded` is behind that merge base; `undefined` when it is not, when the
+ * checkout changed nothing, and when git cannot say. A checkout that changed
+ * nothing is the mainline's own job, and nobody else runs what it would leave.
+ */
+export async function pastRecord(here: string, recorded: string, snapshot: Extract<Snapshot, { tree: string }>): Promise<PastRecord | undefined> {
+  const [base, { readByInstall }, { CODE_EXTENSIONS }] = await Promise.all([
+    mainlineFork(here), import('@variance-authority/sense/mainline'), import('@variance-authority/sense/names'),
+  ]);
+  if (base === undefined || base === recorded) return undefined;
+  const git = gitIn(here, snapshot.env);
+  const names = (from: string, to: string, ...how: string[]) => git(...diffNames(from, to, ...how)).split('\0').filter(Boolean);
+  try {
+    // Exits 1, and so throws, when the record is not in the merge base's history.
+    git('merge-base', '--is-ancestor', recorded, base);
+    const own = names(base, snapshot.tree);
+    if (own.length === 0) return undefined;
+    // A deleted file, a rename's old name included, is in no graph of the tree, so an import it breaks names nobody.
+    const data = own.filter((file) => !readByInstall(file) && !CODE_EXTENSIONS.includes(extname(file)));
+    const deleted = data.length === 0 ? new Set<string>() : new Set(names(base, snapshot.tree, '--diff-filter=D'));
+    return {
+      recorded,
+      base,
+      own,
+      data: data.filter((file) => !deleted.has(file)),
+      added: names(recorded, base, '--diff-filter=A').filter(isTestPath),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The files the checkout changed that a test may read: all but the data the
+ * record holds nothing about, as a module or a precondition, that the graph has
+ * no place for and that no suite rests on. A suite's `ignore` and `unmeasured`
+ * are not asked: they say what a change selects, not what a test reads.
+ */
+export async function readable({ here, root, at, relations }: Omit<Asked, 'suite'>, { own, data }: PastRecord): Promise<readonly string[]> {
+  if (data.length === 0) return own;
+  const answer = await recordAgainst(here, changeOfFiles(data), { relations, at, checkout: root, undone: false });
+  const rests = new Set((await restsOf(here, undefined, data)).rests);
+  const quiet = new Set((answer?.narrowing.unread ?? []).filter((file) => !rests.has(file)));
+  return own.filter((file) => !quiet.has(file));
+}
+
+/**
+ * Whether a test charged for `via` stays in this checkout, whose change a test
+ * may read is `own`; `undefined` when every test does. One of `data` that the
+ * graph has no place for is no reason for that: the record names who reads it.
+ */
+export async function reachedByOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], data: readonly string[]): Promise<((cause: SelectionCause) => boolean) | undefined> {
+  const { readByInstall } = await import('@variance-authority/sense/mainline');
+  if (own.some(readByInstall)) return undefined;
+  const { files, missing } = affectedBy(relations, own, { through: RUNTIME_EDGES });
+  if (missing.some((file) => !data.includes(file)) || (await restsOf(here, suite, own)).rests.length > 0) return undefined;
+  const mine = new Set(own);
+  // The record names a precondition and not what it imports, so each file the change reaches is asked about as one.
+  // A test's own file is one of its preconditions, so this finds the tests that import the change too.
+  const declared = await recordAgainst(here, changeOfFiles(files), { relations, at, checkout: root, undone: false });
+  if (declared === undefined) return undefined;
+  const governed = new Set(
+    (declared.narrowing.because ?? []).filter(({ via }) => via.some(({ kind }) => kind === 'precondition')).map(({ test }) => test),
+  );
+  return ({ test, via }) =>
+    via.length === 0 || governed.has(test) || via.some((reason) => {
+      switch (reason.kind) {
+        case 'precondition': return reason.name !== test;
+        case 'region': return mine.has(reason.file) || loadsUnread(relations, reason.file);
+        case 'reader': return mine.has(reason.file) || mine.has(reason.reader);
+        case 'importer': return reason.trail.some((file) => mine.has(file));
+      }
+    });
+}
+
+/** Whether `file` loads something the graph could not name and no `/// <depends>` in it declares. */
+function loadsUnread(relations: Relations, file: string): boolean {
+  const id = idOf(relations, 'file', file);
+  if (id === undefined || relations.unknown[id] !== 1) return false;
+  const { offset, kind } = relations.depends;
+  return !kind.subarray(offset[id], offset[id + 1]).includes(DEPENDS);
+}
+
+/**
+ * The tests of `narrowing` the mainline's commits reach and `stays` does not
+ * keep: `undefined` when there are none. A test the record never saw whole runs
+ * whatever changed, so it is not left. With no `stays` the checkout changes only
+ * files no test reads, so every charged test is left, and with them the files
+ * the mainline added as tests, which no record holds.
+ */
+export function leftToMainline(narrowing: ExecutionNarrowing, { recorded, base, added: files }: PastRecord, stays?: (cause: SelectionCause) => boolean): LeftToMainline | undefined {
+  // With nothing recorded whole the suite runs whatever changed.
+  if (narrowing.whole.length === 0) return undefined;
+  const entered = new Set(narrowing.entered);
+  // A test two stands or a whole reading answered for has more than one cause.
+  const via = new Map<string, SelectionCause['via'][number][]>();
+  for (const cause of stays === undefined ? [] : narrowing.because ?? []) via.set(cause.test, [...via.get(cause.test) ?? [], ...cause.via]);
+  const tests = narrowing.whole.filter((test) => entered.has(test) && stays?.({ test, via: via.get(test) ?? [] }) !== true);
+  // A run of this checkout's own may have recorded one since.
+  const held = new Set([...narrowing.whole, ...narrowing.incomplete ?? []]);
+  const added = stays === undefined ? files.filter((file) => !held.has(file)) : [];
+  if (tests.length === 0 && added.length === 0) return undefined;
+  const commits = `from ${recorded.slice(0, 12)} to ${base.slice(0, 12)}`;
+  const [count, them] = tests.length === 1 ? ['1 test file is', 'it'] : [`${tests.length} test files are`, 'them'];
+  const why = stays === undefined ? 'this checkout changes only files that no test reads' : `nothing this checkout changed since reaches ${them}`;
+  return {
+    tests,
+    added,
+    says: [
+      ...(tests.length === 0 ? [] : [`${count} left to the mainline, whose commits ${commits} selected ${them}: ${why}`]),
+      ...(added.length === 0 ? [] : [`a test file the mainline added ${commits} is left to it too, where this suite collects one: ${why}`]),
+    ],
+  };
+}
+
+/** `narrowing` without the tests `left` names, and why they were selected. */
+export function withoutLeft(narrowing: ExecutionNarrowing, left: LeftToMainline): ExecutionNarrowing {
+  const gone = new Set(left.tests);
+  return {
+    ...narrowing,
+    entered: narrowing.entered.filter((test) => !gone.has(test)),
+    ...(narrowing.because === undefined ? {} : { because: narrowing.because.filter(({ test }) => !gone.has(test)) }),
+  };
+}
