@@ -94,7 +94,7 @@ describe('variance shards', () => {
     expect((await updateSourceIndex(root)).refused).toBeUndefined();
     const publish = (duration: number) => writeTestCoverage(testCoverageFile(root), {
       version: 3, instrumentation: 'fixture', commit: since,
-      tests: [{ file: 'a.test.ts', complete: true, preconditions: [], duration, startedPrograms: [] }], modules: [],
+      tests: [{ file: 'a.test.ts', complete: true, preconditions: [], duration }], modules: [],
     });
     if (held) await publish(40);
     const suiteTimes = timing.suiteTimes;

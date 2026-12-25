@@ -336,7 +336,7 @@ function snapshot(commit: string): TestCoverage {
     version: 3,
     instrumentation: 'fixture',
     commit,
-    tests: WHOLE.map((file) => ({ file, complete: true, startedPrograms: [], preconditions: [], duration: TIMES[file] })),
+    tests: WHOLE.map((file) => ({ file, complete: true, preconditions: [], duration: TIMES[file] })),
     modules: [moduleOf('src/widget.ts', WIDGET, 3, [MID, NEAR, SELF], 'widget'), moduleOf('src/caller.ts', CALLER, 2, [MID])],
   };
 }

@@ -103,7 +103,7 @@ export async function pushedNext(ci: string): Promise<string> {
 
 /** A run of `file` at `commit` that entered one module the fixture's source does not hold. */
 export function ranAlone(commit: string, file: string): TestCoverage {
-  return { version: 3, instrumentation: 'fixture', commit, tests: [{ file, complete: true, startedPrograms: [], preconditions: [] }], modules: [probedModule([file])] };
+  return { version: 3, instrumentation: 'fixture', commit, tests: [{ file, complete: true, preconditions: [] }], modules: [probedModule([file])] };
 }
 
 /** The worktree fetches the mainline again, and finds its snapshot at `commit`. */

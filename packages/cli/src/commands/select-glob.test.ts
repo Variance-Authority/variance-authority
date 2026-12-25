@@ -128,8 +128,8 @@ async function recorded(glob: string, loaded: readonly string[] = ['src/parts/a.
     instrumentation: 'fixture',
     commit: git(['rev-parse', 'HEAD']),
     tests: [
-      { file: 'src/other.test.ts', complete: true, startedPrograms: [], preconditions: [] },
-      { file: 'src/registry.test.ts', complete: true, startedPrograms: [], preconditions: [] },
+      { file: 'src/other.test.ts', complete: true, preconditions: [] },
+      { file: 'src/registry.test.ts', complete: true, preconditions: [] },
     ],
     modules: [
       module('src/other.ts', OTHER, 'src/other.test.ts'),

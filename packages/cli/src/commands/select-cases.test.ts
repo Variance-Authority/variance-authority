@@ -191,7 +191,7 @@ async function recorded(options: { cases?: false } = {}): Promise<string> {
     version: 3,
     instrumentation: 'fixture',
     commit,
-    tests: ['alpha', 'beta'].map((name) => ({ file: `test/${name}.test.ts`, complete: true, startedPrograms: [], preconditions: [] })),
+    tests: ['alpha', 'beta'].map((name) => ({ file: `test/${name}.test.ts`, complete: true, preconditions: [] })),
     modules: [{
       file: 'src/widget.ts',
       sourceDigest: digestString(SOURCE),
