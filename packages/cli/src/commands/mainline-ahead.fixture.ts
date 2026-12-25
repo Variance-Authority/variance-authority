@@ -1,10 +1,10 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { vi } from 'vitest';
-import { PUSH, cloneOf, git, publishTo, shareConfig } from './mainline-fixture.js';
+import { PUSH, cloneOf, git, publishTo, pushedMainline, shareConfig, writeAll } from './mainline-fixture.js';
 import { moduleOf } from './select-leg-record.fixture.js';
 
 /**
@@ -32,29 +32,18 @@ export async function mainlineAt(
     total?: string; files?: Readonly<Record<string, string>>; entered?: Readonly<Record<string, string>>; before?: readonly string[]; preconditions?: readonly string[];
   } = {},
 ): Promise<{ dir: string; origin: string; recorded: string }> {
-  const origin = join(home, 'origin.git');
-  const dir = join(home, 'ci');
-  await git(home, 'init', '--quiet', '--bare', '--initial-branch', 'main', origin);
-  await git(home, 'init', '--quiet', '--initial-branch', 'main', dir);
-  await git(dir, 'config', 'user.email', 'fixture@example.test');
-  await git(dir, 'config', 'user.name', 'Fixture');
-  await mkdir(join(dir, 'src'));
-  await mkdir(join(dir, 'test'));
-  await writeFile(join(dir, 'src/total.ts'), total);
-  for (const [file, source] of Object.entries({ ...files, ...entered })) await writeFile(join(dir, file), source);
-  await writeFile(join(dir, 'src/other.ts'), OTHER);
-  await writeFile(join(dir, 'test/total.test.ts'), TOTAL_TEST);
-  await writeFile(join(dir, 'test/other.test.ts'), OTHER_TEST);
-  await writeFile(join(dir, 'variance.config.json'), JSON.stringify({
-    suites: { unit: { kind: 'unit', carry: 'share', ...(before === undefined ? {} : { before }) } },
-    share: shareConfig(home).share,
-  }));
-  await git(dir, 'add', '-A');
-  await git(dir, 'commit', '--quiet', '-m', 'recorded');
-  const recorded = await git(dir, 'rev-parse', 'HEAD');
-  await git(dir, 'remote', 'add', 'origin', origin);
-  await git(dir, 'push', '--quiet', 'origin', 'main');
-  await git(dir, 'fetch', '--quiet', 'origin');
+  const { dir, origin, commit: recorded } = await pushedMainline(home, 'recorded', {
+    'src/total.ts': total,
+    ...files,
+    ...entered,
+    'src/other.ts': OTHER,
+    'test/total.test.ts': TOTAL_TEST,
+    'test/other.test.ts': OTHER_TEST,
+    'variance.config.json': JSON.stringify({
+      suites: { unit: { kind: 'unit', carry: 'share', ...(before === undefined ? {} : { before }) } },
+      share: shareConfig(home).share,
+    }),
+  });
 
   await writeTestCoverage(testCoverageFile(dir, { suite: 'unit' }), {
     version: 3,
@@ -76,10 +65,7 @@ export async function mainlineAt(
 
 /** A commit on the mainline past its record, pushed and not recorded: each file written with its source. */
 export async function landed(dir: string, files: Readonly<Record<string, string>>): Promise<void> {
-  for (const [file, source] of Object.entries(files)) {
-    await mkdir(dirname(join(dir, file)), { recursive: true });
-    await writeFile(join(dir, file), source);
-  }
+  await writeAll(dir, files);
   await git(dir, 'add', '-A');
   await git(dir, 'commit', '--quiet', '-m', `lands ${Object.keys(files).join(', ')}`);
   await git(dir, 'push', '--quiet', 'origin', 'main');

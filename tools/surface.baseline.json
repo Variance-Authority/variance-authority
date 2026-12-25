@@ -3737,6 +3737,7 @@
         "StorePackage": "interface",
         "StoreUse": "interface",
         "TextSpan": "interface",
+        "UNREAD_CODE_EXTENSIONS": "const",
         "WalkedHelp": "interface",
         "aliasesOf": "function",
         "answerGaps": "function",

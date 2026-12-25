@@ -89,6 +89,36 @@ export function parseReview(argv: readonly string[]) {
   return parseReviewArgs(readFlags(argv, 'review', flagsFor('review'), synopsisFor('review')));
 }
 
+/** Each of `files` written under `dir` with its source. */
+export async function writeAll(dir: string, files: Readonly<Record<string, string>>): Promise<void> {
+  for (const [file, source] of Object.entries(files)) {
+    await mkdir(dirname(join(dir, file)), { recursive: true });
+    await writeFile(join(dir, file), source);
+  }
+}
+
+/** `files` as the one commit of a mainline, pushed to a bare `origin` under `home`. */
+export async function pushedMainline(
+  home: string,
+  message: string,
+  files: Readonly<Record<string, string>>,
+): Promise<{ readonly dir: string; readonly origin: string; readonly commit: string }> {
+  const origin = join(home, 'origin.git');
+  const dir = join(home, 'ci');
+  await git(home, 'init', '--quiet', '--bare', '--initial-branch', 'main', origin);
+  await git(home, 'init', '--quiet', '--initial-branch', 'main', dir);
+  await git(dir, 'config', 'user.email', 'fixture@example.test');
+  await git(dir, 'config', 'user.name', 'Fixture');
+  await writeAll(dir, files);
+  await git(dir, 'add', '-A');
+  await git(dir, 'commit', '--quiet', '-m', message);
+  const commit = await git(dir, 'rev-parse', 'HEAD');
+  await git(dir, 'remote', 'add', 'origin', origin);
+  await git(dir, 'push', '--quiet', 'origin', 'main');
+  await git(dir, 'fetch', '--quiet', 'origin');
+  return { dir, origin, commit };
+}
+
 /**
  * A mainline whose one commit declares `unit` and gives it to a directory
  * share, with the record CI made there published to the share unless told not
@@ -99,27 +129,15 @@ export async function published(
   home: string,
   options: { readonly publish?: boolean; readonly record?: (dir: string) => Promise<void> } = {},
 ): Promise<Published> {
-  const origin = join(home, 'origin.git');
-  const dir = join(home, 'ci');
-  await git(home, 'init', '--quiet', '--bare', '--initial-branch', 'main', origin);
-  await git(home, 'init', '--quiet', '--initial-branch', 'main', dir);
-  await git(dir, 'config', 'user.email', 'fixture@example.test');
-  await git(dir, 'config', 'user.name', 'Fixture');
-  await mkdir(join(dir, 'src'));
-  await mkdir(join(dir, 'test'));
-  await writeFile(join(dir, 'src/total.ts'), BEFORE);
-  await writeFile(join(dir, 'test/total.test.ts'), TOTAL);
-  await writeFile(join(dir, 'test/other.test.ts'), OTHER);
-  await writeFile(join(dir, 'variance.config.json'), JSON.stringify({
-    suites: { unit: { kind: 'unit', carry: 'share' } },
-    share: shareConfig(home).share,
-  }));
-  await git(dir, 'add', '-A');
-  await git(dir, 'commit', '--quiet', '-m', 'first');
-  const first = await git(dir, 'rev-parse', 'HEAD');
-  await git(dir, 'remote', 'add', 'origin', origin);
-  await git(dir, 'push', '--quiet', 'origin', 'main');
-  await git(dir, 'fetch', '--quiet', 'origin');
+  const { dir, origin, commit: first } = await pushedMainline(home, 'first', {
+    'src/total.ts': BEFORE,
+    'test/total.test.ts': TOTAL,
+    'test/other.test.ts': OTHER,
+    'variance.config.json': JSON.stringify({
+      suites: { unit: { kind: 'unit', carry: 'share' } },
+      share: shareConfig(home).share,
+    }),
+  });
 
   await recordIn(dir, first, ['test/total.test.ts'], [DISCOUNTS]);
   await options.record?.(dir);

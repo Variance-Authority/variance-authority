@@ -1,35 +1,13 @@
 // compass: variance-authority.reach
 /**
  * The tests a checkout leaves to its mainline: those only the mainline's
- * commits past the record selected.
+ * commits past the record selected (ADR-0062, which holds the rule and what it
+ * does not guard).
  *
- * A record behind the checkout's merge base M charges every test the
- * mainline's commits since it reach (ADR-0062). One that nothing the checkout
- * changed since M can reach runs here as it runs at M, so its result is the
- * mainline's and the push to it is what reports it.
- *
- * A charged test stays when any of these holds:
- *
- * - it was selected for no reason the record names;
- * - a file it is, entered when it was recorded or declares is one the checkout
- *   changed, or imports one by the graph of the working tree, however many
- *   files away;
- * - a file that selected it has a load the graph could not read, a component of
- *   a format no reader here opens included;
- * - the mainline added or changed a file with such a load, the test leads to it
- *   in the same way, and had not entered it when it was recorded;
- * - the mainline moved a precondition it declares, since a configuration may
- *   name a setup file no graph follows.
- *
- * Nothing is left at all when the checkout changed a code or component file the
- * graph has no place for, deleted a file, or changed one the install is read from or the
- * suite rests on. Any other file the graph has no place for, such as Markdown or a
- * baseline, reaches only the tests whose record names it, as it does at M.
- *
- * Not guarded: the mainline sends a test to a computed load in a file it left
- * alone, or in a part the test had not run of a file it had entered, and the load
- * lands on a file this checkout changed. Holding every test that leads to such a
- * file would leave next to nothing to the mainline, whose push runs that test.
+ * A test nothing the checkout changed can reach runs here as it runs at the
+ * merge base, so its result is the mainline's and the push there reports it.
+ * One stays when the checkout's change, or a load no graph could read, may
+ * reach it, and nothing is left when the graph cannot place the change.
  */
 
 import { extname } from 'node:path';
