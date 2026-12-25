@@ -640,6 +640,31 @@
     "count": 1
   },
   {
+    "idiom": "timer",
+    "at": "site/app/components/Attribution.tsx",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
+    "at": "site/app/components/Since.tsx",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
+    "at": "site/app/components/blog/saved-lab/lab.ts",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
+    "at": "site/app/components/blog/saved-lab/listings/page.ts",
+    "count": 1
+  },
+  {
+    "idiom": "digest",
+    "at": "site/app/content/agent-skills.ts",
+    "count": 1
+  },
+  {
     "idiom": "fresh-page",
     "at": "cases/event-announcement-case/src/spec/announcement.spec.mjs",
     "count": 7

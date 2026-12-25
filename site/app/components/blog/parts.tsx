@@ -68,3 +68,13 @@ export function Box({ x, y, width, height, stroke = WARM, dashed = false }: BoxP
     />
   );
 }
+
+/** A figure on its own panel, with its caption under it. */
+export function Panel({ children, caption }: { readonly children: ReactNode; readonly caption: string }) {
+  return (
+    <figure className="doc-figure doc-figure-panel">
+      {children}
+      <figcaption>{caption}</figcaption>
+    </figure>
+  );
+}

@@ -112,6 +112,8 @@ export function skillArchives(files: ReadonlyMap<string, Uint8Array>): readonly 
       description: frontmatterDescription(name, own.get("SKILL.md")),
       archiveName: `${name}.zip`,
       archive,
+      // The discovery index publishes the whole SHA-256, for a reader to check the
+      // download with any tool. `digestBytes` shortens it and adds our own prefix.
       digest: `sha256:${createHash("sha256").update(archive).digest("hex")}`,
     };
   });
