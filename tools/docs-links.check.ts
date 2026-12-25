@@ -173,6 +173,19 @@ describe('every link resolves', () => {
   });
 });
 
+/** The folder the CLI's package ships its skills in, and the root of every link one can follow once installed. */
+const SKILLS = 'packages/cli/skills/';
+
+describe('a shipped skill links only to files that ship with it', () => {
+  it.each(MARKDOWN.filter((file) => file.startsWith(SKILLS)))('%s', (file) => {
+    const unshipped = linksIn(file)
+      .filter(({ inside }) => inside !== undefined && !inside.startsWith(SKILLS))
+      .map(({ target, line }) => `${file}:${line} → ${target}`);
+
+    expect(unshipped).toEqual([]);
+  });
+});
+
 /** The action's own directory: the root of `Variance-Authority/action`, which a release publishes. */
 const ACTION = '.github/actions/variance';
 
