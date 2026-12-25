@@ -37,6 +37,11 @@
       "name": "record-assigned-files",
       "config": ["CONSTANT Policy = \"record-assigned-files\""],
       "violates": "Grounded"
+    },
+    {
+      "name": "forget-left-to-main",
+      "config": ["CONSTANT Policy = \"forget-left-to-main\""],
+      "violates": "Accounted"
     }
   ]
 }

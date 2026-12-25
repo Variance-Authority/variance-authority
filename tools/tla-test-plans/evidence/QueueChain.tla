@@ -23,6 +23,7 @@ EXTENDS Naturals, Sequences, TLC, Json
 \*   `forget-refused-shard`: the files of a shard that refused are not reported open.
 \*   `forget-unrun-files`: the files of a shard that stopped early are not reported open.
 \*   `record-assigned-files`: the record says a shard ran all it was given.
+\*   `forget-left-to-main`: the files left to `main` are not reported open.
 CONSTANT Policy
 VARIABLES reuse, handoff, first, second, fold, queue
 
@@ -48,30 +49,32 @@ Init == /\ Reuse!Init /\ Handoff!Init /\ FirstRun!Init /\ SecondRun!Init /\ Fold
 \* The world also decides which shards stop before they run what they took.
 Ask == /\ Reuse!Ask
        /\ reuse'.ordinary = Reuse!CheckedOut
+       /\ reuse'.left = Reuse!LeftOnCheckout(reuse'.scenario)
        /\ \E died \in SUBSET Handoff!Shards : queue' = [queue EXCEPT !.phase = "placing", !.died = died]
        /\ UNCHANGED <<handoff, first, second, fold>>
 
 PlanReuse == Reuse!Plan /\ UNCHANGED <<handoff, first, second, fold, queue>>
 
-\* Reuse to handoff: the files to place are the ones reuse left open. A planner that missed the
-\* tested commit reused nothing, which is a scenario of the reuse here.
+\* Reuse to handoff: the files to place are the ones reuse left open, without those left to `main`.
+\* A planner that missed the tested commit reused nothing, which is a scenario of the reuse here.
+ToPlace == Open(Reuse!gaps) \ Reuse!LeftOpen
 HandOn ==
   /\ Reuse!published
   /\ \E scenario \in Handoff!Scenarios \ {"planner-misses-ref"} :
-       Handoff!PlanFrom(scenario, Open(Reuse!gaps),
-                        IF Policy = "place-recorded-files" THEN Open(Reuse!gaps) \ {"extra"}
-                        ELSE Open(Reuse!gaps))
+       Handoff!PlanFrom(scenario, ToPlace,
+                        IF Policy = "place-recorded-files" THEN ToPlace \ {"extra"} ELSE ToPlace)
   /\ UNCHANGED <<reuse, first, second, fold, queue>>
 
 Take == Handoff!Consume /\ UNCHANGED <<reuse, first, second, fold, queue>>
 
-\* Handoff to carry: a shard is asked about the files it was assigned, and the files of a shard
-\* that refused stay open.
+\* Handoff to carry: a shard is asked about the files it was assigned. The files of a shard that
+\* refused stay open, and so do the ones left to `main`, which no shard was given.
 StartRuns ==
   /\ queue.phase = "placing"
   /\ Handoff!published
   /\ queue' = [queue EXCEPT !.phase = "running",
-               !.open = IF Policy = "forget-refused-shard" THEN {} ELSE Open(Handoff!gaps)]
+               !.open = (IF Policy = "forget-refused-shard" THEN {} ELSE Open(Handoff!gaps))
+                          \cup (IF Policy = "forget-left-to-main" THEN {} ELSE Reuse!LeftOpen)]
   /\ UNCHANGED <<reuse, handoff, first, second, fold>>
 
 Completed(shard) == IF shard \in queue.died THEN {} ELSE AssignedTo(shard)
@@ -121,8 +124,8 @@ Next == Ask \/ PlanReuse \/ HandOn \/ Take \/ StartRuns \/ RunFirst \/ RunSecond
 Left ==
   CASE reuse.scenario = "historical-revert" -> [other |-> 1, extra |-> 2]
     [] reuse.scenario = "unrecorded-file" -> [extra |-> 1]
-    [] reuse.scenario = "wrong-mainline" -> [other |-> 1]
-    [] reuse.scenario \in {"superseded-head", "dirty-tree", "two-prs"} -> [other |-> 1, total |-> 2]
+    [] reuse.scenario \in {"wrong-mainline", "superseded-head", "dirty-tree", "two-prs"} ->
+         [other |-> 1]
     [] OTHER -> [file \in {} |-> 1]
 \* The second shard alone may lack the reading or stand at another checkout.
 Working == (IF handoff.scenario \in {"healthy", "consumer-misses-ref"} THEN {1, 2} ELSE {1}) \ queue.died

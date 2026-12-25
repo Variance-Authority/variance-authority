@@ -22,6 +22,8 @@ EXTENDS Sequences, TLC, Json
 \*     test that `main` added, and that imports the package, is missed.
 \*   `own-from-record`: the pull request's change is read from the diff since the record, so a
 \*     file it answers for that has its recorded text again is missed.
+\*   `own-parts-from-record`: the same mistake inside a file that still differs from the record:
+\*     the part that has its recorded text again is missed.
 \*   `main-from-record`: everything between the record and `main` is taken for the commits of
 \*     `main`, so an edit that the pull request undid is left to `main`.
 \*   `leave-unsaid`: a test is left to `main`, and the output does not count it.
@@ -29,10 +31,11 @@ EXTENDS Sequences, TLC, Json
 CONSTANT Policy
 VARIABLE state
 
-\* `place` is who asks. `record` is where the record stands: at the commit the branch left,
-\* behind it, or on the branch itself, which took newer commits of `main` in afterwards. `setup`
-\* is who changed the file that the suite declares to run before each test. "put back" is a
-\* setup that `main` changed and the branch returned to its recorded text.
+\* `place` is who asks: a pull request's branch, or a run on `main`, whatever started that run and
+\* whatever it generated into the checkout. `record` is where the record stands: at the commit
+\* the branch left, behind it, or on the branch itself, which took newer commits of `main` in
+\* afterwards. `setup` is who changed the file that the suite declares to run before each test.
+\* "put back" is a setup that `main` changed and the branch returned to its recorded text.
 Worlds == {world \in [place : {"branch", "main"},
                       record : {"at the base", "behind", "on the branch"},
                       setup : {"nobody", "branch", "main", "put back"}] :
@@ -45,30 +48,32 @@ Worlds == {world \in [place : {"branch", "main"},
 \* updates, and every file that imports it counts as changed. "same" is a file that differs from
 \* `main` and has its recorded text: behind, `main` changed it and the branch put it back, and on
 \* the branch it was edited before the record. "undone" is a file that the branch edited before
-\* the record and put back after it, so it is as `main` has it and not as recorded.
+\* the record and put back after it, so it is as `main` has it and not as recorded. "half.ts" is
+\* one file in two parts: the first went the way of "same", and the branch edited the second, so
+\* the file differs from the record and its first part does not.
 ByBranch(world) ==
   IF world.place = "main" THEN {}
-  ELSE {"mine.ts", "new.test", "package"}
-         \cup (IF world.record = "at the base" THEN {} ELSE {"same.ts"})
+  ELSE {"mine.ts", "new.test", "package", "half.ts, edited"}
+         \cup (IF world.record = "at the base" THEN {} ELSE {"same.ts", "half.ts, put back"})
          \cup (IF world.record = "on the branch" THEN {"undone.ts"} ELSE {})
          \cup (IF world.setup \in {"branch", "put back"} THEN {"setup"} ELSE {})
 ByMain(world) ==
   IF world.record = "at the base" THEN {}
   ELSE {"main.ts", "bridge.ts", "main-new.test", "bumped.test"}
-         \cup (IF world.record = "behind" THEN {"same.ts"} ELSE {})
+         \cup (IF world.record = "behind" THEN {"same.ts", "half.ts, put back"} ELSE {})
          \cup (IF world.setup \in {"main", "put back"} THEN {"setup"} ELSE {})
-\* The files somebody changed whose text is the recorded one.
+\* What somebody changed and whose text is the recorded one.
 AsRecorded(world) ==
   IF world.place = "main" \/ world.record = "at the base" THEN {}
-  ELSE {"same.ts"} \cup (IF world.setup = "put back" THEN {"setup"} ELSE {})
+  ELSE {"same.ts", "half.ts, put back"} \cup (IF world.setup = "put back" THEN {"setup"} ELSE {})
 SinceRecord(world) == (ByBranch(world) \cup ByMain(world)) \ AsRecorded(world)
 \* The change that the asking checkout answers for. `main` answers for all of its commits.
 Own(world) == IF world.place = "main" THEN ByMain(world) ELSE ByBranch(world)
 
 \* A test for each way to meet the two changes. "new" is one that the pull request adds, and
 \* "main-new" and "bumped" ones that `main` added after the record. "bumped" imports the package.
-Tests(world) == {"mine", "main", "both", "bridged", "clear", "same", "mixed", "undone",
-                 "main-new", "bumped"}
+Tests(world) == {"mine", "main", "both", "bridged", "clear", "same", "mixed", "half",
+                 "undone", "main-new", "bumped"}
                   \cup (IF world.place = "branch" THEN {"new"} ELSE {})
 \* What a test reads now, itself and the setup included.
 Reads(test) ==
@@ -79,6 +84,7 @@ Reads(test) ==
     [] test = "bridged" -> {"bridge.ts", "mine.ts"}
     [] test = "same" -> {"same.ts"}
     [] test = "mixed" -> {"same.ts", "main.ts"}
+    [] test = "half" -> {"half.ts, put back", "main.ts"}
     [] test = "undone" -> {"undone.ts"}
     [] test = "new" -> {"new.test"}
     [] test = "main-new" -> {"main-new.test"}
@@ -103,6 +109,7 @@ Select ==
          change == CASE Policy = "charge-all" -> ByBranch(world) \cup ByMain(world)
                      [] Policy = "leave-on-main" -> ByBranch(world)
                      [] Policy = "own-from-record" -> Own(world) \ AsRecorded(world)
+                     [] Policy = "own-parts-from-record" -> Own(world) \ {"half.ts, put back"}
                      [] Policy = "main-from-record" -> Own(world) \ {"undone.ts"}
                      [] OTHER -> Own(world)
          run == {test \in Tests(world) : Moved(test, world) /\ Meets(reach(test), change)}

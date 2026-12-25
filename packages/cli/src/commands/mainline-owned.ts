@@ -6,34 +6,36 @@
  * base M, and the checkout's own, from M to the working tree. The mainline's
  * starts at the commit it shares with the record, which is older than the
  * record when the checkout made that itself. A test only the mainline's commits
- * reach is the mainline's to run, and it did or will, at M. So a checkout is charged its own change, and runs a test the
- * mainline's commits reach only where its own change reaches that test too
- * (ADR-0062).
+ * reach is the mainline's to run, and it did or will, at M. So a checkout is
+ * charged its own change, and runs a test the mainline's commits reach only
+ * where its own change reaches that test too (ADR-0062).
  *
  * Neither side is read from the diff since the record alone: a file the checkout
- * answers for may have its recorded text again, put back over the mainline's.
+ * answers for, or a part of one, may have its recorded text again, put back over
+ * the mainline's.
  *
  * A file the mainline changed belongs to the checkout as well when the checkout
  * changed it, or when it reaches a file the checkout changed or one importing a
  * package it moved: the two changes meet there, and neither side ran them
  * together.
  *
- * The run on a mainline itself leaves nothing, because nobody else runs it.
+ * A CI run of a mainline's own commit leaves nothing, whatever started it and
+ * whatever it wrote into the checkout, because nobody else runs it.
  */
 
 import { RUNTIME_EDGES, affectedBy, type Relations } from '@variance-authority/core/relate';
 import { diffNames, isTestPath } from '@variance-authority/sense/checkout';
-import { changeOfDiff, changeOfPaths, withWholeFiles, type Change } from '@variance-authority/sense/change';
+import { changeOfDiff, withWholeFiles, type Change } from '@variance-authority/sense/change';
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { Snapshot } from '@variance-authority/sense/record-location';
-import { lineOfRun } from '../share-lines.js';
+import { onGitHub } from '../exit.js';
 import { installDiffs } from './installed.js';
 import { selectMainline, sharedWithMainline } from './mainline-selected.js';
 import type { recordAgainst } from './resources.js';
 import { restingOf } from './select-before.js';
 import { beyondOf } from './select-beyond.js';
 import type { Group } from './select-groups.js';
-import { commitPoint, gitIn } from './since.js';
+import { commitPoint, diffToTree, gitIn } from './since.js';
 
 /** Both sides of a checkout whose merge base is past its record. */
 export interface PastRecord {
@@ -47,6 +49,10 @@ export interface PastRecord {
   readonly theirs: readonly string[];
   /** Those of `theirs` the mainline added as tests, so no record holds them. */
   readonly added: readonly string[];
+  /** The files the record's commit and `base` hold differently. */
+  readonly apart: readonly string[];
+  /** The diff from `base` to the working tree. */
+  readonly diff: string;
 }
 
 /** The checkout's own part of the change, charged in the record's coordinates. */
@@ -68,8 +74,8 @@ export interface LeftToMainline {
 
 /**
  * The two sides of the checkout at `here`, or `undefined` where its merge base
- * is not past `recorded`, it changed nothing, it is a mainline's own run, or
- * git cannot say.
+ * is not past `recorded`, it changed nothing, it is a CI run of a mainline's own
+ * commit, or git cannot say.
  */
 export async function pastRecord(here: string, recorded: string, snapshot: Extract<Snapshot, { tree: string }>): Promise<PastRecord | undefined> {
   const chosen = await selectMainline(here);
@@ -82,12 +88,13 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
     // The commit both histories hold is `base` when the record is at or past it.
     const fork = await sharedWithMainline(here, recorded, base);
     if (fork === base) return undefined;
+    if (onGitHub() && git('rev-parse', 'HEAD').trim() === base) return undefined;
     const ours = names(base, snapshot.tree);
     if (ours.length === 0) return undefined;
     const theirs = names(fork, base);
     const added = names(fork, base, '--diff-filter=A').filter(isTestPath);
-    const run = await lineOfRun(chosen.share === undefined ? {} : { share: chosen.share }, process.env, here);
-    return 'line' in run && run.line.kind === 'mainline' ? undefined : { fork, base, ours, theirs, added };
+    const diff = await diffToTree(base, snapshot.tree, { cwd: here, env: snapshot.env });
+    return diff === undefined ? undefined : { fork, base, ours, theirs, added, apart: names(recorded, base), diff };
   } catch {
     return undefined;
   }
@@ -122,14 +129,32 @@ export async function ownChange(
 
   if ((await restingOf(here, suite, [...own, ...installed], ignore)).whole !== undefined) return undefined;
 
-  const change = changeOfDiff(diff);
-  // A file the diff does not name, put back to its recorded text or run over by a stand, has no hunk, so it is charged whole.
-  const unnamed = own.filter((file) => !change.lines.has(file));
+  const { standChange } = await import('@variance-authority/sense/stands');
+  // The merge base is one more commit the tree is read from, beside the record's and each stand's.
+  const stands = [
+    standChange(diff, past.diff, past.apart),
+    ...groups.flatMap(({ stand, diff: since, undone }) => (stand === undefined ? [] : [standChange(diff, since!, undone ?? stand.changed)])),
+  ];
+  const undone = groups.flatMap((group) => group.undone ?? []);
   return {
     past,
-    change: withWholeFiles(changeOfPaths(change, own), [...unnamed, ...installed]),
+    change: withWholeFiles(changeOfSides(changeOfDiff(diff), stands, own), [...undone.filter((file) => !theirs.has(file)), ...installed]),
     added: past.added.filter((file) => theirs.has(file)),
   };
+}
+
+/**
+ * What `record` or any of `stands`, each in the record's lines, moves of
+ * `files`. A file none of them names is changed whole, and one that a stand
+ * names with no hunks is read by its lines alone.
+ */
+function changeOfSides(record: Change, stands: readonly Change[], files: readonly string[]): Change {
+  const lines = new Map(files.map((file) => {
+    const named = [record, ...stands].flatMap((side) => (side.lines.has(file) ? [side.lines.get(file)!] : []));
+    return [file, named.some((ranges) => ranges.length === 0) ? [] : named.flat().sort((a, b) => a.start - b.start || a.end - b.end)] as const;
+  }));
+  const hunks = [...record.hunks].filter(([file]) => lines.has(file) && stands.every((side) => !side.lines.has(file) || side.hunks.has(file)));
+  return { lines, hunks: new Map(hunks) };
 }
 
 /**

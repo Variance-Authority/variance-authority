@@ -15,6 +15,7 @@
         "clear",
         "same",
         "mixed",
+        "half",
         "undone",
         "main-new",
         "bumped",
@@ -55,6 +56,7 @@
         "clear",
         "same",
         "mixed",
+        "half",
         "undone",
         "main-new",
         "bumped",
@@ -81,6 +83,7 @@
         "bridged",
         "same",
         "mixed",
+        "half",
         "bumped",
         "new"
       ]
@@ -102,6 +105,7 @@
         "both",
         "bridged",
         "mixed",
+        "half",
         "bumped",
         "new"
       ]
@@ -121,6 +125,7 @@
         "both",
         "bridged",
         "mixed",
+        "half",
         "main-new",
         "bumped",
         "new"
@@ -143,6 +148,7 @@
         "clear",
         "same",
         "mixed",
+        "half",
         "undone",
         "main-new",
         "bumped",
@@ -168,6 +174,7 @@
         "bridged",
         "same",
         "mixed",
+        "half",
         "undone",
         "bumped",
         "new"
@@ -190,6 +197,7 @@
         "both",
         "bridged",
         "mixed",
+        "half",
         "undone",
         "bumped",
         "new"
@@ -210,6 +218,7 @@
         "both",
         "bridged",
         "mixed",
+        "half",
         "undone",
         "main-new",
         "bumped",
@@ -244,6 +253,7 @@
         "clear",
         "same",
         "mixed",
+        "half",
         "undone",
         "main-new",
         "bumped"
@@ -264,6 +274,7 @@
         "bridged",
         "same",
         "mixed",
+        "half",
         "main-new",
         "bumped"
       ]

@@ -49,6 +49,13 @@
       "violates": "Grounded"
     },
     {
+      "name": "own-parts-from-record",
+      "config": [
+        "CONSTANT Policy = \"own-parts-from-record\""
+      ],
+      "violates": "Grounded"
+    },
+    {
       "name": "main-from-record",
       "config": [
         "CONSTANT Policy = \"main-from-record\""

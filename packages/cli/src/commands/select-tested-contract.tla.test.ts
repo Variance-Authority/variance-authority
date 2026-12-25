@@ -75,6 +75,7 @@ replays('reuses what the merge queue may for $scenario', cases, async ({ scenari
   expect(shards.shards === 0).toBe(shards.files === 0);
   if (hasUnrecorded) expect(shards.untimed).toBe(1);
   return {
+    left: kindsOf(testFiles, new Set(ordinary.reading.mainline ?? [])),
     ordinary: kindsOf(testFiles, ordinary.skip),
     skip: kindsOf(testFiles, asked.skip),
     wholeTreeProof: asked.notes.some((note) => note.includes('skips every test file: HEAD\'s tree')),

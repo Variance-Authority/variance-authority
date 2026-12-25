@@ -22,6 +22,8 @@ const sourceOf = (name: string, returned: number) => `export function ${name}() 
 const bridge = (over: boolean) => over
   ? "import { mine } from './mine';\nexport function bridge() {\n  return mine();\n}\n"
   : sourceOf('bridge', 0);
+/** One file of two functions: `half`, which a test enters, and `rest`, which none does. */
+const halves = (half: number, rest: number) => sourceOf('half', half) + sourceOf('rest', rest);
 const testing = (...names: readonly string[]) =>
   `${names.map((name) => `import { ${name} } from '../src/${name}';\n`).join('')}it('runs', () => [${names.map((name) => `${name}()`).join(', ')}]);\n`;
 
@@ -60,6 +62,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     'src/clear.ts': sourceOf('clear', 0),
     'src/same.ts': sourceOf('same', 0),
     'src/undone.ts': sourceOf('undone', 0),
+    'src/half.ts': halves(0, 0),
     'src/bridge.ts': bridge(!behind),
     [testOf('mine')]: testing('mine'),
     [testOf('main')]: testing('main'),
@@ -69,6 +72,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     [testOf('same')]: testing('same'),
     [testOf('mixed')]: testing('same', 'main'),
     [testOf('undone')]: testing('undone'),
+    [testOf('half')]: testing('half', 'main'),
     ...(behind ? {} : { [testOf('main-new')]: "it('runs', () => {});\n", [testOf('bumped')]: BUMPED }),
   });
   await git(ci, 'push', '--quiet', 'origin', 'main');
@@ -82,6 +86,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     same: { 'src/same.ts': ['same'] },
     mixed: { 'src/main.ts': ['main'], 'src/same.ts': ['same'] },
     undone: { 'src/undone.ts': ['undone'] },
+    half: { 'src/half.ts': ['half'], 'src/main.ts': ['main'] },
     ...(behind ? {} : { 'main-new': {}, bumped: {} }),
   };
   const writeRecord = (root: string, at: string) =>
@@ -94,7 +99,9 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     await publishTo(home, ci, left, PUSH, 'mainline main', Object.keys(entered).map(testOf).sort());
   } else {
     await git(asking, 'checkout', '--quiet', '-b', 'mine');
-    const ran = await commit(asking, 'edited, then run', { 'src/same.ts': sourceOf('same', 1), 'src/undone.ts': sourceOf('undone', 1) });
+    const ran = await commit(asking, 'edited, then run', {
+      'src/same.ts': sourceOf('same', 1), 'src/undone.ts': sourceOf('undone', 1), 'src/half.ts': halves(1, 0),
+    });
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'asking-cache'));
     await writeRecord(asking, ran);
   }
@@ -104,7 +111,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
       'src/main.ts': sourceOf('main', 1),
       'src/bridge.ts': bridge(true),
       [testOf('main-new')]: "it('runs', () => {});\n", [testOf('bumped')]: BUMPED,
-      ...(onBranch ? {} : { 'src/same.ts': sourceOf('same', 1) }),
+      ...(onBranch ? {} : { 'src/same.ts': sourceOf('same', 1), 'src/half.ts': halves(1, 0) }),
       ...(mainSetup ? { [SETUP]: 'globalThis.ready = 1;\n' } : {}),
     });
     await git(ci, 'push', '--quiet', 'origin', 'main');
@@ -118,6 +125,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
   if (place === 'branch') {
     await commit(root, 'mine', {
       'src/mine.ts': sourceOf('mine', 1),
+      'src/half.ts': halves(0, 1),
       'package-lock.json': npmLock('1.4.0'),
       [testOf('new')]: "it('runs', () => {});\n",
       ...(record === 'behind' ? { 'src/same.ts': sourceOf('same', 0) } : {}),
@@ -126,11 +134,16 @@ replays('on $place with a record $record, where $setup changed the setup', cases
       ...(setup === 'put back' ? { [SETUP]: 'globalThis.ready = 0;\n' } : {}),
     });
   }
+  if (place === 'main') {
+    // The mainline's nightly run, over a file its own build wrote.
+    for (const [name, value] of Object.entries({ ...PUSH, GITHUB_EVENT_NAME: 'schedule' })) vi.stubEnv(name, value);
+    await writeFile(join(root, 'generated.txt'), 'built\n');
+  }
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'asking-cache'));
   await updateSourceIndex(root);
   const { skip, reading } = await selectSuite({ root, ...SUITE });
 
-  const tests = ['mine', 'main', 'both', 'bridged', 'clear', 'same', 'mixed', 'undone', 'main-new', 'bumped', ...(place === 'branch' ? ['new'] : [])];
+  const tests = ['mine', 'main', 'both', 'bridged', 'clear', 'same', 'mixed', 'undone', 'half', 'main-new', 'bumped', ...(place === 'branch' ? ['new'] : [])];
   const mainline = new Set([...reading.mainline ?? [], ...reading.added ?? []]);
   return {
     run: distinct(tests.filter((name) => !skip.has(testOf(name)))),

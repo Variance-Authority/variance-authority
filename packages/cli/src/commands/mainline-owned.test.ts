@@ -39,7 +39,10 @@ describe('a checkout whose merge base is past its record', () => {
     if (orderFile !== undefined) git('config', 'diff.orderFile', join(dir, orderFile));
 
     try {
-      expect(await pastRecord(dir, recorded, snapshot)).toEqual({ fork: recorded, base, ours: ['README.md'], theirs: ['total.ts'], added: [] });
+      expect(await pastRecord(dir, recorded, snapshot)).toEqual({
+        fork: recorded, base, ours: ['README.md'], theirs: ['total.ts'], added: [], apart: ['total.ts'],
+        diff: expect.stringContaining('+# Total'),
+      });
       expect(await pastRecord(dir, own, snapshot)).toBeUndefined();
     } finally {
       snapshot.close();
