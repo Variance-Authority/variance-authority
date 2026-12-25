@@ -71,6 +71,7 @@
     "ajv": "^8.20.0",
     "ci-info": "^4.4.0",
     "esbuild": "^0.28.2",
+    "faste": "^2.0.0",
     "jsdom": "^31.3.0",
     "mdast-util-to-string": "^4.0.0",
     "oxc-parser": "^0.157.0",
@@ -89,6 +90,7 @@
     "unified": "^11.0.5",
     "vite": "^8.3.5",
     "vitest": "^5.1.0",
+    "xstate": "^5.33.5",
     "yaml": "^2.9.0"
   },
   "resolutions": {

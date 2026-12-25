@@ -26,18 +26,18 @@ const SECTIONS = [
 export default function SiteHeader() {
   return (
     <header className="sticky top-0 z-50 border-b border-hairline/70 bg-deep/80 backdrop-blur-md">
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-6">
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 max-[359px]:px-4 sm:px-6">
         <Link href="/" className="flex items-center gap-2 sm:gap-3">
           <Mark />
           {/* The wordmark tightens rather than disappears: a phone-width header
               carries the name, the search control and the repository at once. */}
-          <span className="text-xs font-medium tracking-[0.1em] text-ivory sm:text-sm sm:tracking-[0.22em]">
+          <span className="text-xs font-medium tracking-[0.1em] text-ivory max-[359px]:tracking-normal sm:text-sm sm:tracking-[0.22em]">
             VARIANCE&nbsp;AUTHORITY
           </span>
         </Link>
         <nav
           aria-label="Site"
-          className="flex items-center gap-2.5 text-sm text-quiet sm:gap-6"
+          className="flex items-center gap-2.5 text-sm text-quiet sm:gap-4 md:gap-6"
         >
           {SECTIONS.map((section) => (
             <Link

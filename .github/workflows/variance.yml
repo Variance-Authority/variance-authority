@@ -188,7 +188,7 @@ jobs:
 
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:33602dc5866e9770c88223131f3057d61611d121
+      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
       # Chromium's renderer processes need more shared memory than a container's
       # default 64MB, and the failure without this is a browser that dies partway
       # through a suite — which arrives as a coverage hole, not as a crash.
@@ -489,7 +489,7 @@ jobs:
 
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:33602dc5866e9770c88223131f3057d61611d121
+      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
       options: --ipc=host
 
     steps:
