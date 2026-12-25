@@ -697,11 +697,12 @@ is the pull request's alone.
 When the record is behind your merge base, `select` runs the tests your own
 change needs. The mainline's commits between the record and your merge base are
 the mainline's to test: `select` leaves out the tests that only they reach, and
-says how many test files it left and between which commits. A test runs when your
-change reaches it, when you added it, or when it reaches a file where your change
-and the mainline's meet: both changed it, or it imports what you changed, a
-package you updated included. A change to a file your suite names in `before` still runs every test. On the
-mainline itself nothing is left out.
+says how many test files it left and between which commits. In a file you both
+changed, each side answers for the parts it changed. A test the mainline's
+commits reach still runs on your branch when those commits added an import that
+leads to what you changed, a package you updated included. A change to a file
+your suite names in `before` still runs every test. On the mainline itself
+nothing is left out.
 
 `select` cannot see what a mainline commit since the record made a test do that
 nothing recorded yet:

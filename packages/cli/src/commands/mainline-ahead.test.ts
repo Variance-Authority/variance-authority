@@ -237,7 +237,7 @@ describe('`variance select` a commit past the record its mainline published', ()
     expect(here.out).toBe('test/other.test.ts\n');
   });
 
-  it('runs a test that entered a file both the mainline and the checkout changed', async () => {
+  it('runs a test that entered a function both the mainline and the checkout changed', async () => {
     const ci = await mainline();
     await landed(ci.dir, { 'src/total.ts': TOTAL.replace('0.9', '0.8') });
     const clone = await branched(ci.origin, 'src/total.ts', TOTAL.replace('0.9', '0.7'));

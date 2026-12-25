@@ -40,8 +40,8 @@ None of these rows skips a test the change needs on the record's word. One case
 it cannot see: a file added after the record that a test reaches by scanning a
 directory, not by an import, selects nothing until a record that holds it is
 read, as [sharing](sharing.md#a-suite-your-checkout-has-not-recorded) describes.
-An old record costs time where you and the mainline changed the same file: the
-tests that the mainline's part of it reaches run as well. On the mainline itself
+An old record costs time where the mainline's commits started to import what you
+changed: the tests those commits reach run as well. On the mainline itself
 nothing is left out, so there one commit to a module every test imports runs
 every test. [Where selection widens](selecting.md#where-selection-widens) lists
 the other changes that run more than the diff.

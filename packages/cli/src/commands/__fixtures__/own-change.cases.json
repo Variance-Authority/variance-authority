@@ -19,6 +19,8 @@
         "undone",
         "main-new",
         "bumped",
+        "beside",
+        "importer",
         "new"
       ]
     }
@@ -60,6 +62,8 @@
         "undone",
         "main-new",
         "bumped",
+        "beside",
+        "importer",
         "new"
       ]
     }
@@ -75,7 +79,9 @@
         "main",
         "clear",
         "undone",
-        "main-new"
+        "main-new",
+        "beside",
+        "importer"
       ],
       "run": [
         "mine",
@@ -98,7 +104,9 @@
     "answers": {
       "left": [
         "main",
-        "main-new"
+        "main-new",
+        "beside",
+        "importer"
       ],
       "run": [
         "mine",
@@ -128,6 +136,8 @@
         "half",
         "main-new",
         "bumped",
+        "beside",
+        "importer",
         "new"
       ]
     }
@@ -152,6 +162,8 @@
         "undone",
         "main-new",
         "bumped",
+        "beside",
+        "importer",
         "new"
       ]
     }
@@ -166,7 +178,9 @@
       "left": [
         "main",
         "clear",
-        "main-new"
+        "main-new",
+        "beside",
+        "importer"
       ],
       "run": [
         "mine",
@@ -190,7 +204,9 @@
     "answers": {
       "left": [
         "main",
-        "main-new"
+        "main-new",
+        "beside",
+        "importer"
       ],
       "run": [
         "mine",
@@ -222,6 +238,8 @@
         "undone",
         "main-new",
         "bumped",
+        "beside",
+        "importer",
         "new"
       ]
     }
@@ -256,7 +274,9 @@
         "half",
         "undone",
         "main-new",
-        "bumped"
+        "bumped",
+        "beside",
+        "importer"
       ]
     }
   },
@@ -276,7 +296,9 @@
         "mixed",
         "half",
         "main-new",
-        "bumped"
+        "bumped",
+        "beside",
+        "importer"
       ]
     }
   }

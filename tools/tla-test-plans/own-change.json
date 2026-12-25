@@ -28,6 +28,13 @@
       "violates": "Grounded"
     },
     {
+      "name": "charge-whole-files",
+      "config": [
+        "CONSTANT Policy = \"charge-whole-files\""
+      ],
+      "violates": "Grounded"
+    },
+    {
       "name": "trust-recorded-reach",
       "config": [
         "CONSTANT Policy = \"trust-recorded-reach\""

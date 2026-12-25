@@ -83,10 +83,13 @@ counts how many were left and between which commits. Charging them all made a
 pull request that edits one page run a whole suite because the record was five
 commits old.
 
-A file the mainline changed joins the checkout's part where the two meet: both
-changed it, or it reaches, through a runtime import of the working tree's
-graph, a file the checkout changed or one importing a package it updated. Neither was ever tested with the other. A test the
-checkout added runs. A checkout that changes a file its suite names in `before`,
+The part is cut by lines, so by region, and never by file. In a file both sides
+changed, a test that entered only what the mainline wrote is the mainline's. What
+the mainline wrote joins the checkout's part where its commits added an import
+that leads, through the runtime imports of the working tree's graph, to a file
+the checkout changed or one importing a package it updated: neither was ever
+tested with the other. A file whose imports cannot be read joins it too. A test
+the checkout added runs. A checkout that changes a file its suite names in `before`,
 or an install nothing can compare, runs every test. A mainline's own run leaves
 nothing, since there is nobody after it, and an index that is not current leaves
 nothing either, since it cannot say where the two meet.

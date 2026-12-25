@@ -8,14 +8,17 @@
 \*   leaves out a test that its own change can break.
 \* Leaves out: a branch that never lags behind the record, which is SelectionHandover's; an
 \*   install that cannot be compared, which runs every test; an import graph that is out of
-\*   date; and an import that `main` did not change, that no run entered, and that a value
-\*   `main` changed now turns on.
+\*   date; and a way into the pull request's change that `main` opened without adding an import:
+\*   a value that now turns on an import no run entered, or a new call to a function that was
+\*   already imported or that stands in the same file.
 \* Held by: `readSuite` in `packages/cli/src/commands/select-command.ts`, through
 \*   `own-change.tla.test.ts` beside it.
 EXTENDS Sequences, TLC, Json
 
 \* `contract` is the right one. The wrong ones:
 \*   `charge-all`: everything since the record is taken for the pull request's change.
+\*   `charge-whole-files`: what `main` changed in a file is taken for the pull request's change
+\*     because the pull request changed another part of that file, or a file that it imports.
 \*   `trust-recorded-reach`: the reach is the one recorded, so an import that `main` added
 \*     since, and that leads to the pull request's change, is missed.
 \*   `forget-install`: a package that the pull request updates is not taken for a change, so a
@@ -49,8 +52,9 @@ Worlds == {world \in [place : {"branch", "main"},
 \* `main` and has its recorded text: behind, `main` changed it and the branch put it back, and on
 \* the branch it was edited before the record. "undone" is a file that the branch edited before
 \* the record and put back after it, so it is as `main` has it and not as recorded. "half.ts" is
-\* one file in two parts: the first went the way of "same", and the branch edited the second, so
-\* the file differs from the record and its first part does not.
+\* one file in three parts: the first went the way of "same", the branch edited the second, and
+\* `main` changed the third. So the file differs from the record and its first part does not.
+\* "importer.ts" is a file that `main` changed and that imported "mine.ts" before that too.
 ByBranch(world) ==
   IF world.place = "main" THEN {}
   ELSE {"mine.ts", "new.test", "package", "half.ts, edited"}
@@ -59,7 +63,7 @@ ByBranch(world) ==
          \cup (IF world.setup \in {"branch", "put back"} THEN {"setup"} ELSE {})
 ByMain(world) ==
   IF world.record = "at the base" THEN {}
-  ELSE {"main.ts", "bridge.ts", "main-new.test", "bumped.test"}
+  ELSE {"main.ts", "bridge.ts", "main-new.test", "bumped.test", "half.ts, main's", "importer.ts"}
          \cup (IF world.record = "behind" THEN {"same.ts", "half.ts, put back"} ELSE {})
          \cup (IF world.setup \in {"main", "put back"} THEN {"setup"} ELSE {})
 \* What somebody changed and whose text is the recorded one.
@@ -72,8 +76,10 @@ Own(world) == IF world.place = "main" THEN ByMain(world) ELSE ByBranch(world)
 
 \* A test for each way to meet the two changes. "new" is one that the pull request adds, and
 \* "main-new" and "bumped" ones that `main` added after the record. "bumped" imports the package.
+\* "beside" enters only what `main` changed of the file that both changed, and "importer" never
+\* enters the file of the pull request that "importer.ts" imports.
 Tests(world) == {"mine", "main", "both", "bridged", "clear", "same", "mixed", "half",
-                 "undone", "main-new", "bumped"}
+                 "undone", "main-new", "bumped", "beside", "importer"}
                   \cup (IF world.place = "branch" THEN {"new"} ELSE {})
 \* What a test reads now, itself and the setup included.
 Reads(test) ==
@@ -85,6 +91,8 @@ Reads(test) ==
     [] test = "same" -> {"same.ts"}
     [] test = "mixed" -> {"same.ts", "main.ts"}
     [] test = "half" -> {"half.ts, put back", "main.ts"}
+    [] test = "beside" -> {"half.ts, main's"}
+    [] test = "importer" -> {"importer.ts"}
     [] test = "undone" -> {"undone.ts"}
     [] test = "new" -> {"new.test"}
     [] test = "main-new" -> {"main-new.test"}
@@ -107,6 +115,8 @@ Select ==
                         ELSE IF Policy = "forget-install" THEN Reads(test) \ {"package"}
                         ELSE Reads(test)
          change == CASE Policy = "charge-all" -> ByBranch(world) \cup ByMain(world)
+                     [] Policy = "charge-whole-files" ->
+                          Own(world) \cup {"half.ts, main's", "importer.ts"}
                      [] Policy = "leave-on-main" -> ByBranch(world)
                      [] Policy = "own-from-record" -> Own(world) \ AsRecorded(world)
                      [] Policy = "own-parts-from-record" -> Own(world) \ {"half.ts, put back"}

@@ -10,20 +10,21 @@
  * charged its own change, and runs a test the mainline's commits reach only
  * where its own change reaches that test too (ADR-0062).
  *
- * A file the mainline changed belongs to the checkout as well when the checkout
- * changed it, or when it reaches a file the checkout changed or one importing a
- * package it moved: the two changes meet there, and neither side ran them
- * together.
+ * The cut is by lines, so by region, and never by file. In a file both sides
+ * changed, the parts only the mainline wrote stay the mainline's. They become
+ * the checkout's as well where the mainline's commits added an import that
+ * reaches what the checkout changed, as neither side ran the two together.
  */
 
-import { RUNTIME_EDGES, affectedBy, type Relations } from '@variance-authority/core/relate';
+import { RUNTIME_EDGES, affectedBy, idOf, type Relations } from '@variance-authority/core/relate';
 import { diffNames, isTestPath } from '@variance-authority/sense/checkout';
-import { changeOfDiff, withWholeFiles, type Change } from '@variance-authority/sense/change';
+import { changeInRecord, changeOfDiff, changeReadOf, withWholeFiles, type Change } from '@variance-authority/sense/change';
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { Snapshot } from '@variance-authority/sense/record-location';
 import { onGitHub } from '../exit.js';
 import { installDiffs } from './installed.js';
 import { selectMainline, sharedWithMainline } from './mainline-selected.js';
+import { blobs } from './patch-blobs.js';
 import type { recordAgainst } from './resources.js';
 import { restingOf } from './select-before.js';
 import { beyondOf } from './select-beyond.js';
@@ -32,6 +33,8 @@ import { commitPoint, diffToTree, gitIn } from './since.js';
 
 /** Both sides of a checkout whose merge base is past its record. */
 export interface PastRecord {
+  /** The record's own commit. */
+  readonly recorded: string;
   /** The commit the record's history shares with the mainline: the record's own, unless the checkout made the record. */
   readonly fork: string;
   /** The checkout's merge base with the mainline. */
@@ -88,7 +91,7 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
     const theirs = names(fork, base);
     const added = names(fork, base, '--diff-filter=A').filter(isTestPath);
     const diff = await diffToTree(base, snapshot.tree, { cwd: here, env: snapshot.env });
-    return diff === undefined ? undefined : { fork, base, ours, theirs, added, apart: names(recorded, base), diff };
+    return diff === undefined ? undefined : { recorded, fork, base, ours, theirs, added, apart: names(recorded, base), diff };
   } catch {
     return undefined;
   }
@@ -117,25 +120,70 @@ export async function ownChange(
   // A file importing a package the checkout moved is the checkout's change, so the two meet at whatever reaches it.
   const seeds = [...past.ours, ...installed];
   const met = new Set([...seeds, ...affectedBy(relations, seeds, { through: RUNTIME_EDGES }).files]);
-  const theirs = new Set(past.theirs.filter((file) => !met.has(file)));
-  if (theirs.size === 0) return undefined;
+  const joined = await joinedIn(here, relations, past, met);
+  const kept = past.theirs.filter((file) => !joined.has(file));
+  if (kept.length === 0) return undefined;
+  const changed = new Set(past.ours);
+  const theirs = new Set(kept.filter((file) => !changed.has(file)));
   const own = [...new Set([...past.ours, ...groups.flatMap((group) => [...group.changed, ...group.undone ?? []])])].filter((file) => !theirs.has(file));
 
   if ((await restingOf(here, suite, [...own, ...installed], ignore)).whole !== undefined) return undefined;
 
   const { standChange } = await import('@variance-authority/sense/stands');
+  const written = await writtenByMainline(here, past, kept.filter((file) => changed.has(file)));
+  if (written === undefined) return undefined;
   // The merge base is one more commit the tree is read from, beside the record's and each stand's: a part the checkout
   // put back over the mainline's has its recorded text again, so the diff since the record does not name it.
   const stands = [
     standChange(diff, past.diff, past.apart),
-    ...groups.flatMap(({ stand, diff: since, undone }) => (stand === undefined ? [] : [standChange(diff, since!, undone ?? stand.changed)])),
+    ...groups.flatMap(({ stand, diff: since, undone }) => (stand === undefined ? [] : [withoutWritten(standChange(diff, since!, undone ?? stand.changed), written)])),
   ];
   const undone = groups.flatMap((group) => group.undone ?? []);
   return {
     past,
-    change: withWholeFiles(changeOfSides(changeOfDiff(diff), stands, own), [...undone.filter((file) => !theirs.has(file)), ...installed]),
-    added: past.added.filter((file) => theirs.has(file)),
+    change: withWholeFiles(changeOfSides(withoutWritten(changeOfDiff(diff), written), stands, own), [...undone.filter((file) => !theirs.has(file)), ...installed]),
+    added: past.added.filter((file) => !met.has(file)),
   };
+}
+
+/**
+ * Of the files both the mainline changed and `met` holds, those where it added
+ * an import of another `met` file, and those whose imports cannot be read.
+ */
+async function joinedIn(here: string, relations: Relations, past: PastRecord, met: ReadonlySet<string>): Promise<ReadonlySet<string>> {
+  const files = past.theirs.filter((file) => met.has(file));
+  if (files.length === 0) return new Set();
+  const { baseEdgesOf } = await import('@variance-authority/sense/mainline');
+  const texts = await blobs(files.flatMap((file) => [`${past.fork}:${file}`, `${past.base}:${file}`]), here);
+  const { added, unknown } = baseEdgesOf(here, relations, files.map((file) => {
+    const [before, after] = [texts.get(`${past.fork}:${file}`), texts.get(`${past.base}:${file}`)];
+    return { file, ...(before === undefined ? {} : { before }), ...(after === undefined ? {} : { after }) };
+  }));
+  const into = new Set([...met].map((file) => idOf(relations, 'file', file)));
+  const joins = (file: string) => [...added.get(idOf(relations, 'file', file)!) ?? []].some((target) => into.has(target));
+  return new Set(files.filter((file) => unknown.has(file) || joins(file)));
+}
+
+/** The lines the mainline's commits changed in `files`, in the record's numbers; `undefined` when git cannot say. */
+async function writtenByMainline(here: string, { recorded, fork, base }: PastRecord, files: readonly string[]): Promise<Change['lines'] | undefined> {
+  if (files.length === 0) return new Map();
+  const [theirs, since] = await Promise.all([fork, recorded].map((from) => diffToTree(from, base, { cwd: here })));
+  if (theirs === undefined || since === undefined) return undefined;
+  const written = changeInRecord(since, changeReadOf(theirs));
+  // A file the record already holds as the merge base does, or one changed whole, has no lines to take away.
+  return new Map(files.flatMap((file) => (written.get(file)?.length ? [[file, written.get(file)!] as const] : [])));
+}
+
+/** `side` without the ranges `written` covers whole: one that holds a line more is the checkout's as well. */
+function withoutWritten(side: Change, written: Change['lines']): Change {
+  const lines = [...side.lines].flatMap(([file, ranges]) => {
+    const theirs = written.get(file);
+    if (theirs === undefined) return [[file, ranges] as const];
+    const left = ranges.filter(({ start, end }) => !theirs.some((one) => one.start <= start && end <= one.end));
+    // A file named with no ranges is changed whole, so one whose every range is the mainline's is not named.
+    return ranges.length > 0 && left.length === 0 ? [] : [[file, left] as const];
+  });
+  return { lines: new Map(lines), hunks: side.hunks };
 }
 
 /**

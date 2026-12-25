@@ -40,7 +40,7 @@ describe('a checkout whose merge base is past its record', () => {
 
     try {
       expect(await pastRecord(dir, recorded, snapshot)).toEqual({
-        fork: recorded, base, ours: ['README.md'], theirs: ['total.ts'], added: [], apart: ['total.ts'],
+        recorded, fork: recorded, base, ours: ['README.md'], theirs: ['total.ts'], added: [], apart: ['total.ts'],
         diff: expect.stringContaining('+# Total'),
       });
       expect(await pastRecord(dir, own, snapshot)).toBeUndefined();
