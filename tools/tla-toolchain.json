@@ -1,4 +1,4 @@
 {
-  "url": "https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar",
-  "sha256": "146093074e502bcb04763af8c32bb70d29f7ce7bc1a0f1107b139725385dcf89"
+  "url": "https://raw.githubusercontent.com/tlaplus/vscode-tlaplus/96ad1f0b73619c56909928f4e1c2d7437060b8b3/tools/tla2tools.jar",
+  "sha256": "c953c663948041f6b198935952233aacc09bef81784c929acb26eae07bedc72c"
 }
