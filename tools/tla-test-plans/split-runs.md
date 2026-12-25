@@ -15,8 +15,9 @@ Keeps:
 Here:
 
 - "a part" is one shard, or one start of the runner in a shard
-- "started from the same record" is that the parts placed the files by the same
-  timings, and laid their results over the same mainline commit
+- "started from the same record" is that the parts chose and placed their files
+  by one record, the same to the byte, and laid their results over one record.
+  Two records with the same timings are still two records
 - "nobody looked" is that a file was given to a shard which refused or did not
   finish, or that no earlier run stands for it
 - what this part does not keep yet is in the gap column of
