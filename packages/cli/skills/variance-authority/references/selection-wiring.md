@@ -49,7 +49,10 @@ Take it in this order, and read rather than assume:
    render.
 5. **The environment**: `.nvmrc`, the file behind the `engines` block if there
    is one, the CI workflow directory, a `Dockerfile` the suite runs inside.
-6. **Nothing else.** A README, a changelog, an editor setting and a fixture JSON
+6. **What another process reads.** A server, a CLI or a script the tests start is
+   recorded by no runner. Do not guess its files: record it, as
+   [below](#find-what-another-process-reads).
+7. **Nothing else.** A README, a changelog, an editor setting and a fixture JSON
    are not entry points. Adding them buys whole runs and no information.
 
 Write them into `variance.config.json` as repository-root-relative paths. A
@@ -88,6 +91,46 @@ a `.nvmrc` or a workflow, which have nothing under them to read. It is not
 normal for the harness config: it means the setup files below it still narrow to
 nothing, and the usual cause is a path that does not exist or an extension the
 scan has no reader for.
+
+## Find what another process reads
+
+Use this when tests start a server, a CLI or a script, and its inputs belong in
+the suite's `before`. It needs Linux with `strace`; without it `variance job`
+says `Not recorded` on stderr and still runs the command.
+
+1. Declare a job beside the suite, under its own name:
+   `"e2e-server": { "kind": "job", "relations": false }`.
+2. Commit, then run `variance job --suite e2e-server -- <command>`. The command
+   starts the program, uses it as the tests do and stops it: the recording waits
+   for any process left running, so wrap a server in a script that kills it and
+   exits with the status of the requests.
+3. Print the files it read. No `variance` command prints them; run this from the
+   repository root, where `@variance-authority/sense` is installed:
+
+   ```bash
+   node --input-type=module -e "
+   import { readTestCoverage } from '@variance-authority/sense/coverage';
+   import { testCoverageFile } from '@variance-authority/sense/record-location';
+   const { tests: [job] } = await readTestCoverage(testCoverageFile(process.cwd(), { suite: 'e2e-server' }));
+   console.log(job.complete ? 'whole' : 'not whole');
+   for (const { name } of job.preconditions) console.log(name);"
+   ```
+
+   After `not whole`, delete the job's record, whose path `variance doctor`
+   prints, and record again from a clean commit. Recordings add up, so delete it
+   to start a new list too.
+4. Write `before` from the list: the program's entry file, whose imports `before`
+   follows by itself, and each file it read without importing. Prefer a directory
+   to a long list of its files. Leave out what cannot change a result: the list is
+   of files opened, not used.
+5. Change a file that is read and not imported, run `variance select --suite e2e`,
+   and confirm it skips nothing and names the entry.
+
+`before` takes paths, never a job's name. If the list is too long to keep, leave
+the job recorded on the mainline and run the suite whole unless
+`variance select --suite e2e-server` prints `e2e-server`. Files the run never
+opened, and what the program reads through `git` or `watchman`, are in neither:
+name them by hand.
 
 ## Record a build as one job
 

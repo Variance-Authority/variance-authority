@@ -138,6 +138,11 @@ config names. Name a recorded file too when its change must run the whole suite.
 For example, the `before` entry for `vitest.config.ts` also runs test files the
 record has yet to see.
 
+When the tests start a server or another program, no runner records what that
+process reads. Do not work its files out by hand:
+[record the program with `variance job`](file-tracer.md#find-what-a-suite-rests-on)
+and choose the entries from the files it read.
+
 Each entry is matched against the diff by path, so naming a directory of
 workflows is one line rather than one per file. A directory is also walked: every
 file under it is an entry point, so a `test/` that holds the setup brings in

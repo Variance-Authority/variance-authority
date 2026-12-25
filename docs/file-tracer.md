@@ -3,7 +3,9 @@
 A build runs through no test host, so nothing records what it used, and tools
 that skip builds ask you to declare each task's inputs, a list that drifts from
 what the task does. `variance job` runs the build under a file tracer instead:
-the files it and every process it starts read are its inputs.
+the files it and every process it starts read are its inputs. The same record
+shows [what a test suite rests on](#find-what-a-suite-rests-on) when its tests
+start a server or another program.
 
 ## Record a job, then ask about a change
 
@@ -61,6 +63,119 @@ pick up once it is added. Declare those under the suite's
 `before`, with what a job leaves running, such as a server, or the workflow
 that starts it, as [a change before reach](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
 shows.
+
+## Find what a suite rests on
+
+A test that starts a server or a command-line program cannot record what that
+other process reads. The suite has to name those files in its
+[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
+so that a change to one runs every test. Record the program as a job, and the
+files it read are what to choose from.
+
+Declare a job beside the suite. Give it a name of its own, because this record is
+the program's and not the tests':
+
+```json
+{
+  "suites": {
+    "e2e": { "kind": "e2e", "relations": false },
+    "e2e-server": { "kind": "job", "relations": false }
+  }
+}
+```
+
+The recorded command must start the program, use it as the tests do, and stop
+it, because the tracer waits for every process the command leaves running. For a
+server, that is a short script, here `scripts/visit-server.sh`:
+
+```sh
+#!/bin/sh
+node server/main.js &
+server=$!
+curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 1 \
+  --output /dev/null http://localhost:4173/
+visited=$?
+kill "$server"
+exit "$visited"
+```
+
+Commit first, then record on Linux. A program that ends by itself needs no
+script: put its own command after the `--`.
+
+```bash
+variance job --suite e2e-server -- sh scripts/visit-server.sh
+variance view --suite e2e-server
+```
+
+[`variance view`](view.md) prints the path of a page. Open it, and **Record**,
+then **Preconditions**, lists every repository file the command read. No command
+prints that list in the terminal, so in a CI log or for an agent, print it with a
+script, here `scripts/job-reads.mjs`. It needs `@variance-authority/sense`, which
+a recorded runner already has:
+
+```js
+import { readTestCoverage } from '@variance-authority/sense/coverage';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
+
+const file = testCoverageFile(process.cwd(), { suite: process.argv[2] });
+const { tests: [job] } = await readTestCoverage(file);
+
+if (!job.complete) console.error('This recording is not whole, so files may be missing.');
+for (const { name } of job.preconditions) console.log(name);
+```
+
+```console
+$ node scripts/job-reads.mjs e2e-server
+config/routes.json
+server/main.js
+shared/price.js
+```
+
+Now choose the entries for `before`:
+
+- **Start with the program's entry file.** `before` follows imports, so
+  `server/main.js` already covers `shared/price.js`, which it imports.
+- **Add what the program reads without importing it**, such as
+  `config/routes.json`, a template or a schema.
+- **Name a directory instead of a long list of its files.** It also covers a
+  file added there later, which no recording has seen.
+- **Leave out what cannot change a result.** The list is every file opened, and
+  each entry runs the whole suite when it changes.
+
+```json
+"e2e": { "kind": "e2e", "relations": false, "before": ["server/main.js", "config/routes.json"] }
+```
+
+Check it: edit `config/routes.json` and run `variance select --suite e2e`. It
+skips nothing, and names the file and the entry:
+
+```text
+skipping nothing: the suite e2e rests on config/routes.json before any test imports it, through its `before` entry `config/routes.json`, and this diff moves it.
+```
+
+The list is only as complete as the run. A route the script never visits leaves
+its files out, and so does everything under
+[what a tracer cannot see](#what-a-tracer-cannot-see). `before` does not follow
+the record either, so record again when the program starts reading other files.
+Recordings add up: to start a new list, or after a failed one, first delete the
+job's record, whose path `variance doctor` prints.
+
+### Ask the job instead of keeping a list
+
+`before` takes paths, not the name of a job. When the list is too long or changes
+too often to keep, keep the job recorded on the mainline and ask it on each
+change. `select` prints the job's name when no file it read has changed:
+
+```bash
+if variance select --suite e2e-server | grep -qx e2e-server; then
+  VARIANCE_AUTHORITY_SINCE= npx playwright test
+else
+  npx playwright test
+fi
+```
+
+The first branch lets the suite select its own tests. The second runs all of
+them, and is also taken when the job has no record.
 
 ## Next to declared inputs
 
