@@ -33,6 +33,47 @@ The record answers these questions about the code and its tests:
 | Would a test notice this code broken? | `variance proves --file <test file> -- <command>` |
 | Which test files can this edit skip? | `variance select` |
 
+## Know what the rule is for
+
+TLC checks that a decision keeps a rule. It never asks whether anybody wanted
+the rule, so a perfect model can guard a mistake. Read upwards before you write
+one. Each level exists for the level above it:
+
+| Level | Says | Where to look |
+|---|---|---|
+| The purpose | why people use the product | the README's opening, a statement of principles |
+| What people are told | what they can expect from it, and where it stops | the user documentation |
+| A promise | one rule that keeps a part of that true | the files described below |
+| A model | what happens to the rule in every order of events | the `.tla` file |
+| The code and its tests | what really happens | the source |
+
+An example. A tool skips the tests that a change does not concern, so that
+people wait less. Some tests start another program, and the tool cannot see
+which files that program reads. So an agent added a rule: such a test always
+runs. The rule was modelled, its cases were replayed, and everything passed. The
+next change to one page of documentation ran 136 of 194 test files, where 1 had
+a reason to run.
+
+Every level agreed with the one beside it, and nobody had looked at the top. The
+rule kept "never skip a test you are unsure about" and broke "people wait less",
+which is why the tool exists. The project also had a place to name such files by
+hand. The rule was removed, not improved.
+
+These questions find that early:
+
+- Which sentence that people are told does this rule keep true? If there is none,
+  the rule may not be needed, and a model of it is wasted work.
+- What does the rule cost somebody who does not have the problem? Try it on a
+  change that has nothing to do with it, and count.
+- Which other promise does it work against? Safety usually pulls against speed.
+  The purpose decides between them. When it does not, ask the owner of the
+  product, and give both costs.
+- Is there already a way to do this that the user controls?
+
+This is a way to think and not a list of steps. A small repair inside a rule that
+everybody accepts needs none of it. A new rule, or one that makes the product do
+more for everybody, does.
+
 ## Write the promises before you read the code
 
 A model says how a rule is checked. It does not say why the rule exists, and a
@@ -360,27 +401,22 @@ compares every observation before the step where the known defect shows.
 ## Install it
 
 TLC needs Java 11 or newer and one file, `tla2tools.jar`. Ask before you
-download it, and keep it out of git:
+download it:
 
 ```bash
-curl -fL -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
-curl -fsS https://api.github.com/repos/tlaplus/tlaplus/releases/tags/v1.8.0 |
-  node -p 'JSON.parse(fs.readFileSync(0)).assets.find((a) => a.name === "tla2tools.jar").digest.slice(7) + "  tla2tools.jar"' > tla2tools.jar.sha256
-shasum -a 256 -c tla2tools.jar.sha256
+curl -fL -o tla2tools.jar https://raw.githubusercontent.com/Variance-Authority/variance-authority/9d307c853d34fb74daacc77961a3752e3cc0ac11/tools/tla2tools.jar
+echo "146093074e502bcb04763af8c32bb70d29f7ce7bc1a0f1107b139725385dcf89  tla2tools.jar" | shasum -a 256 -c
 ```
 
-The second command asks GitHub for the sum of the file it serves today. No sum is
-printed here, because the TLA+ project puts new builds under the same version and
-a printed one stops matching. The check proves that you have the file the release
-holds, not that anybody reviewed that build.
+This is the build that Variance Authority checks its own models with, at a fixed
+commit, so the file and its sum do not change. The TLA+ project replaces the file
+in its own `v1.8.0` release with newer builds, so a sum of that one stops
+matching.
 
-Commit `tla2tools.jar.sha256` beside the model: it is the build your cases were
-written with. On another machine run only the first and the last command. When the
-sum no longer matches, the release has a newer build: ask the user before you take
-it, run all three commands, then every policy again. Take the new sum if each
-policy ends as before and the cases file does not change. A CI job must not
-download from the release, or it fails on the day of the next build: give it the
-jar from a place your project controls, and let it check the same sum.
+When only you run the models, keep the jar out of git. When a CI job runs them,
+offer to commit it, about 4.5 MB, so that the job downloads nothing. To take
+another build, ask the user, run every policy again, and keep it if each one ends
+as before and the cases file does not change.
 
 The JSON module used above is inside the jar. The older 1.7.4 has neither it nor
 the option `-noGenerateSpecTE`.
