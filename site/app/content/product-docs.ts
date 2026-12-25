@@ -35,6 +35,7 @@ import evidenceField from "../../../docs/evidence-field.md?raw";
 import explainVariance from "../../../docs/explain-variance.md?raw";
 import eyes from "../../../docs/eyes.md?raw";
 import firstPrinciples from "../../../docs/first-principles.md?raw";
+import whatToExpect from "../../../docs/what-to-expect.md?raw";
 import flakiness from "../../../docs/flakiness.md?raw";
 import flows from "../../../docs/flows.md?raw";
 import framework from "../../../docs/framework.md?raw";
@@ -218,6 +219,7 @@ const documents = [
   ["stabilization", stabilization, "docs/stabilization.md"],
   ["late-content", lateContent, "docs/late-content.md"],
   ["first-principles", firstPrinciples, "docs/first-principles.md"],
+  ["what-to-expect", whatToExpect, "docs/what-to-expect.md"],
   ["flakiness", flakiness, "docs/flakiness.md"],
   ["framework", framework, "docs/framework.md"],
   ["framework-reference", frameworkReference, "docs/framework-reference.md"],

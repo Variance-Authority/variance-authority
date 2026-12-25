@@ -1,0 +1,100 @@
+# What you can expect
+
+[Variance Authority](README.md) records which code your tests run, and compares
+screenshots of your screens. It is a command-line tool with plugins for test
+runners. Here is what you can expect when you add it to a project that already
+has tests. Each section says what you get, then what it needs and where it
+stops. The [last section](#keep-the-tests-you-have-and-run-it-yourself) has the
+requirements that several parts share.
+
+## Wait less for your tests
+
+On a pull request, tests can be left out when their last recorded run did not
+touch the code you changed. CI jobs can be split by how long the tests took,
+so they finish closer together. Keep a full run on your main branch as the
+backstop.
+
+- Record the whole suite once first.
+  [Set up your runner](test-an-edit.md#wrap-once-then-set-one-variable) shows how.
+- How much you save depends on the project. Some tests run on every change,
+  because the recording cannot show what they depend on.
+  [What a skipped test promises](selection-safety.md) says which, and what you
+  can do about them.
+- A test you needed can be left out. A changed file that nothing connects to a
+  test runs no test, and the output names the file. The full run on main shows
+  the miss only if a test fails there, after the merge.
+- With some test runners the skipping is built in. With others you get a list of
+  tests to skip, and your script applies it. [Splitting by time](sharding.md)
+  works with fewer runners than skipping does.
+  [Supported frameworks](supported-frameworks.md) compares them.
+
+## Find your way around a codebase, whether you or your agent does the work
+
+Ask where something is, what uses it and what a change can affect. You get the
+answer in the terminal, and your coding agent can ask the same questions there
+or [through MCP](agent-workflows.md). This works before you record a single test.
+
+- It searches JavaScript, TypeScript, stylesheets, Python, Rust, Java, Kotlin
+  and Swift in [one index](polyglot.md). Vue and Svelte single-file components are
+  not indexed.
+- A list of uses can be incomplete, for example when code is loaded by a name
+  worked out while it runs. Treat it as a place to start, not as proof that
+  nothing else uses the code.
+- Some answers describe the code as it was when the index was last built.
+
+## Learn more from the tests you already have
+
+See which tests ran a line of code, which tests cover the same code, and which
+code does much more work as its data grows. Use that to decide what to test,
+trim or speed up.
+
+- It needs a recorded run of your tests.
+  [Supported frameworks](supported-frameworks.md) says what is recorded under
+  each runner. Some record a whole class or file, not each test.
+- You get candidates, and you decide. Two tests that cover the same code can
+  check different things, so [read both before you delete one](own-fewer-tests.md).
+- Finding [code whose work grows too fast](quadratic-complexity.md) covers
+  JavaScript, TypeScript and Rust. It needs its own recording, and tests that use
+  different amounts of data.
+
+## See what a change did to the screen, and what caused it
+
+Compare a screen before and after a change. In a React app, the review
+separates the components that changed from those that only moved, such as
+content pushed down the page. Your team can approve the change with a tick box on
+a GitHub pull request, by committing the new images, or in a review app you host.
+
+- [Supported frameworks](supported-frameworks.md) lists the ways to take the
+  screenshots. Vitest browser mode needs Vitest 5 for this.
+- Exact component names need a development build of React. Without one you still
+  see [the regions that changed](attribution.md).
+- The tick box needs a workflow you add, and accepts every changed screen at
+  once. To approve screen by screen, commit the new images to the branch, or host
+  a review service such as [Tribunal](../packages/tribunal/README.md).
+- A pull request from a fork gets no comment and no approval box.
+  [Who accepts a change](placement.md#who-accepts-a-change) compares the ways to
+  approve.
+
+## Keep the tests you have, and run it yourself
+
+Add it to a supported test runner you already use, and start with the one part
+you need. Recordings and screenshots stay in storage you choose, and there is
+no account to open.
+
+- Running it and storing its files is your job. There is
+  [no hosted service](compare-visual-review.md).
+- It needs a recent Node and a recent version of your test runner.
+  [Supported frameworks](supported-frameworks.md) links to the page for each
+  runner, and [Native code](native-code.md#platforms-and-architectures) gives the
+  Node version and platforms.
+- Indexing code, and recording tests under most runners, need a binary. On some
+  platforms, such as an Intel Mac or Alpine Linux, none comes ready and you
+  [build it from our source](native-code.md#when-a-binary-does-not-arrive) with
+  Rust.
+- On GitLab CI and other CI systems, pull requests can still leave tests out,
+  using a [recording kept in that system's cache](record-lifecycle.md#the-ci-hosts-cache).
+  You write the steps yourself, and the job needs the full Git history.
+- Some parts work only on GitHub Actions: the tick box, reusing what the last
+  push to a pull request ran, and publishing your main branch's recording for
+  laptops and agents, which is a step you add. Elsewhere each laptop records its
+  own, and you post the screen report to the pull request yourself.
