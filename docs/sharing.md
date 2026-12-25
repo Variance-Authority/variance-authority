@@ -718,12 +718,11 @@ lockfile, a `package.json` or a file the suite names in `before`. The same holds
 for a file the import graph does not hold, such as a shell script or an `.mdx`
 page.
 
-Markdown, text, CSV, JSON, YAML, TOML and snapshot files import no other file. One
-outside the import graph keeps only the tests recorded as reading it or declared
-to, and those the mainline selected in one of the last three ways above. A
-branch that changes only Markdown no test reads keeps none. If a test reads such
-a file from disk, name it in a `/// <depends>` comment in the module that reads
-it.
+Markdown, text, CSV, JSON, YAML, TOML and snapshot files are data. One outside
+the import graph keeps only the tests recorded as reading it or declared to, and
+those the mainline selected in one of the last three ways above. A branch that
+changes only Markdown no test reads keeps none. If a test reads such a file from
+disk, name it in a `/// <depends>` comment in the module that reads it.
 
 A CI job whose checkout has no commit of its own is the mainline's own run, and
 runs every test its commits reach.
@@ -735,6 +734,9 @@ changed through:
 - a path read out of a file named only in a `/// <depends>`
 - an alias declared only in your bundler's configuration
 - an import that the `tsconfig.json` you changed points at another file
+- a test runner or transform configuration in JSON or YAML that you changed and
+  `before` does not name
+- a snapshot file you changed, which the runner reads and not the test
 - a workspace package whose built entry does not lead `select` back to its source
 - an import in a `.vue`, `.svelte` or other component file `select` does not read
 - a mock that replaces a module with the file beside it in `__mocks__`

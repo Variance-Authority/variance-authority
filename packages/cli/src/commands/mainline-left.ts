@@ -11,16 +11,16 @@
  */
 
 import { extname } from 'node:path';
-import type { Relations } from '@variance-authority/core/relate';
-import type { ExecutionNarrowing, SelectionCause, SelectionReason } from '@variance-authority/sense/narrowing';
-import { loadsUnread, onlyDeclares } from './change-reach.js';
-import type { PastRecord } from './select-mainline.js';
+import type { ExecutionNarrowing, SelectionCause } from '@variance-authority/sense/narrowing';
+import type { OwnChange, PastRecord } from './select-mainline.js';
 
 const MARKDOWN: readonly string[] = ['.md', '.markdown'];
 
 /**
- * The formats that import no other file. One that no graph holds and no record
- * names selects no test at the merge base, so it keeps none here either. Any
+ * The formats of data. A file of one that no graph holds and no record names
+ * selects no test at the merge base, so it keeps none here either. A tool's
+ * configuration in one, such as a `tsconfig.json`, may still point a test at
+ * another file: ADR-0062 names that among what the rule does not guard. Any
  * other format outside the graph may import what a test reaches, and keeps
  * every test: a format missing here costs a run, not a miss.
  */
@@ -38,7 +38,7 @@ export interface LeftToMainline {
   readonly says: readonly string[];
 }
 
-/** The files the checkout changed that may be read by no test, because their format imports nothing. */
+/** The files the checkout changed that may be read by no test, because their format is one of data. */
 export function mayGoUnread({ there }: PastRecord): readonly string[] {
   return there.filter((file) => DATA.has(formatOf(file)));
 }
@@ -48,44 +48,16 @@ export function onlyMarkdown({ own, there }: PastRecord): boolean {
   return there.length === own.length && there.every((file) => MARKDOWN.includes(formatOf(file)));
 }
 
-/** What the checkout changed that a test may read, and the tests that load it. */
-export interface OwnChange {
-  readonly relations: Relations;
-  readonly own: readonly string[];
-  readonly loads: ReadonlySet<string>;
-}
-
 /**
  * Whether a test charged for `via` stays in this checkout. A change of Markdown
  * alone that no test reads keeps none. A load the graph could not read may lead
  * to the change, so it keeps a test selected by the file that holds it.
  */
-function stays({ relations, own, loads }: OwnChange, past: PastRecord, { test, via }: SelectionCause): boolean {
+function stays({ own, loads, blind }: OwnChange, past: PastRecord, { test, via }: SelectionCause): boolean {
   if (own.length === 0 && onlyMarkdown(past)) return false;
   // A setup file or a configuration that moved may name another file by string.
-  return via.length === 0 || loads.has(test) || via.some((reason) =>
-    (reason.kind === 'precondition' && reason.name !== test) || mayLoadElsewhere(relations, reason));
-}
-
-/** The files `reason` selects a test by. */
-function namedBy(reason: SelectionReason): readonly string[] {
-  switch (reason.kind) {
-    case 'precondition': return [reason.name];
-    case 'region': return [reason.file];
-    case 'importer': return reason.trail;
-    case 'reader': return [reason.file, reason.reader];
-  }
-}
-
-/**
- * Whether what moved may have pointed a load the graph could not read at
- * another file. A module whose only link to what moved is a `/// <depends>` is
- * as the record saw it, so the record holds what it loads.
- */
-function mayLoadElsewhere(relations: Relations, reason: SelectionReason): boolean {
-  const files = namedBy(reason);
-  return files.some((file, at) => loadsUnread(relations, file)
-    && (reason.kind !== 'importer' || at === 0 || !onlyDeclares(relations, file, files[at - 1]!)));
+  return via.length === 0 || loads.has(test) || blind.has(test)
+    || via.some((reason) => reason.kind === 'precondition' && reason.name !== test);
 }
 
 /**

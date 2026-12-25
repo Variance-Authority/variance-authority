@@ -9,8 +9,9 @@
 import type { Relations } from '@variance-authority/core/relate';
 import { isTestPath } from '@variance-authority/sense/checkout';
 import { changeOfFiles } from '@variance-authority/sense/change';
+import type { SelectionCause } from '@variance-authority/sense/narrowing';
 import type { Snapshot } from '@variance-authority/sense/record-location';
-import { reachOfChange } from './change-reach.js';
+import { reachOfChange, selectedBlind } from './change-reach.js';
 import { recordAgainst } from './resources.js';
 import { restsOf } from './select-before.js';
 import { mainlineFork } from './select-local.js';
@@ -28,6 +29,15 @@ export interface PastRecord {
   readonly there: readonly string[];
   /** The files it added that are named or placed as tests, so no record holds them. */
   readonly added: readonly string[];
+}
+
+/** What the checkout changed that a test may read, and the tests that may load it. */
+export interface OwnChange {
+  readonly own: readonly string[];
+  /** The tests an import or a recording leads from to `own`. */
+  readonly loads: ReadonlySet<string>;
+  /** The tests selected by way of a load the graph could not read. */
+  readonly blind: ReadonlySet<string>;
 }
 
 /** What the questions below are asked of: the checkout, its suite's record and the graph of its working tree. */
@@ -90,7 +100,7 @@ export async function readable({ here, root, at, relations }: Omit<Asked, 'suite
  * to the change, and every test the record saw enter or declare one of those.
  * `undefined` when the graph cannot place the change, or a suite rests on it.
  */
-export async function loadingOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], data: readonly string[]): Promise<ReadonlySet<string> | undefined> {
+async function loadingOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], data: readonly string[]): Promise<ReadonlySet<string> | undefined> {
   if (own.length === 0) return new Set();
   const { readByInstall } = await import('@variance-authority/sense/mainline');
   if (own.some(readByInstall)) return undefined;
@@ -100,4 +110,22 @@ export async function loadingOwn({ here, root, suite, at, relations }: Asked, ow
   // A test's own file is one of its preconditions, so this finds a test by its imports too.
   const answer = await recordAgainst(here, changeOfFiles([...new Set([...own, ...files])]), { relations, at, checkout: root, undone: false });
   return answer === undefined ? undefined : new Set(answer.narrowing.entered);
+}
+
+/**
+ * What the checkout changed since `past.base`, against the tests selected for
+ * `because`. `data` are the files of it that may go unread, and `reads` its
+ * {@link readable} files where they were already asked for. `undefined` when
+ * the graph or the record cannot say, which keeps every test.
+ */
+export async function ownChange(
+  asked: Asked,
+  past: PastRecord,
+  data: readonly string[],
+  because: readonly SelectionCause[],
+  reads?: readonly string[],
+): Promise<OwnChange | undefined> {
+  const own = reads ?? await readable(asked, past.own, data);
+  const loads = await loadingOwn(asked, own, data);
+  return loads === undefined ? undefined : { own, loads, blind: selectedBlind(asked.relations, because) };
 }

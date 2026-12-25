@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { snapshotTree } from '@variance-authority/sense/record-location';
 import { relationsOfFiles } from '@variance-authority/core/relate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { loadingOwn, pastRecord } from './select-mainline.js';
+import { ownChange, pastRecord } from './select-mainline.js';
 
 let dir: string;
 const git = (...args: string[]) =>
@@ -67,6 +67,8 @@ describe('a checkout whose mainline is past the record', () => {
     await commit('other.ts', 'export const other = 1;\n');
     const relations = relationsOfFiles([{ file: 'other.ts' }]);
 
-    expect(await loadingOwn({ here: dir, root: dir, suite: undefined, at: join(dir, 'gone.sqlite'), relations }, ['other.ts'], [])).toBeUndefined();
+    const past = { recorded: 'c'.repeat(40), base: 'd'.repeat(40), own: ['other.ts'], there: ['other.ts'], added: [] };
+
+    expect(await ownChange({ here: dir, root: dir, suite: undefined, at: join(dir, 'gone.sqlite'), relations }, past, [], [])).toBeUndefined();
   });
 });

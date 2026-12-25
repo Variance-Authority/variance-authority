@@ -1,6 +1,7 @@
 import { relationsOfFiles, type EdgeKind } from '@variance-authority/core/relate';
 import type { SelectionReason } from '@variance-authority/sense/narrowing';
 import { describe, expect, it } from 'vitest';
+import { selectedBlind } from './change-reach.js';
 import { leftToMainline, mayGoUnread, onlyMarkdown } from './mainline-left.js';
 
 const TEST = 'test/total.test.ts';
@@ -18,8 +19,9 @@ const leftWith = (edges: readonly EdgeKind[], via: readonly SelectionReason[], l
       edges: [{ to: 'src/other.ts', kind: 'import' }, ...edges.map((kind) => ({ to: 'src/table.rs', kind }))],
     },
   ]);
-  const change = { relations, own: past.own, loads: new Set(loads) };
-  return leftToMainline({ ...narrowing, because: [{ test: TEST, via }] }, past, change)?.tests;
+  const because = [{ test: TEST, via }];
+  const change = { own: past.own, loads: new Set(loads), blind: selectedBlind(relations, because) };
+  return leftToMainline({ ...narrowing, because }, past, change)?.tests;
 };
 const led: SelectionReason = { kind: 'importer', trail: ['src/table.rs', 'src/total.ts'] };
 
@@ -43,7 +45,7 @@ describe('the tests a checkout leaves to its mainline', () => {
   });
 
   it('leaves nothing when the mainline\'s commits reach no test, or when no test is recorded whole and the suite runs', () => {
-    const change = { relations: relationsOfFiles([]), own: [], loads: new Set<string>() };
+    const change = { own: [], loads: new Set<string>(), blind: new Set<string>() };
     const docs = { ...past, own: ['README.md'], there: ['README.md'] };
 
     expect(leftToMainline({ ...narrowing, entered: [] }, docs, change)).toBeUndefined();
@@ -52,7 +54,7 @@ describe('the tests a checkout leaves to its mainline', () => {
 });
 
 describe('what a checkout changed', () => {
-  it('may go unread only in a format that imports no other file, however its extension is spelled', () => {
+  it('may go unread only in a format of data, however its extension is spelled', () => {
     expect(mayGoUnread({ ...past, there: ['README.MD', 'rates.json', 'src/x.ts', 'App.vue'] })).toEqual(['README.MD', 'rates.json']);
   });
 

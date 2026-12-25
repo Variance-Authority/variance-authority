@@ -99,12 +99,13 @@ stays on the mainline's own job too, since nobody else runs what it would leave:
 a checkout that changed nothing, or one on CI with no commit of its own, where a
 changed file is a step's output.
 
-The exception is a file in a format that imports no other file: Markdown, text,
-CSV, JSON, YAML, TOML or a snapshot. Outside the graph it keeps only the tests
-whose record names it and those the last three points above keep. The formats are listed rather than the ones that are code,
-so a format nobody thought of costs a run and not a miss. A test that reads one
-through `fs` and declares nothing is not kept. It is not selected where the
-record is at M either, so leaving here loses no test a record at M would run.
+The exception is a file in a format of data: Markdown, text, CSV, JSON, YAML,
+TOML or a snapshot. Outside the graph it keeps only the tests whose record names
+it and those the last three points above keep. The formats are listed rather
+than the ones that are code, so a format nobody thought of costs a run and not a
+miss. A test that reads one through `fs` and declares nothing is not kept. It is
+not selected where the record is at M either, so leaving here loses no test a
+record at M would run.
 A checkout that changed only Markdown no test reads leaves every test.
 
 The push to the mainline runs what was left. Where that push runs every file,
@@ -113,17 +114,18 @@ own record, which is charged with the same commits and so holds the same tests.
 
 What this does not guard: a load the graph could not name, in a file that is not
 one of the test's reasons, may land on a file the checkout changed. So may one
-whose path is read out of a file the module only declares. The mainline
-may have changed the value the path is built from, or sent the test to the file
-that holds the load. The same holds for an import the graph takes for a package,
-such as an alias declared only in a bundler's configuration or a workspace
-package whose built entry does not lead back to its source, for an import
-the checkout's own `tsconfig.json` points at another file, for one in a
-component file no reader here opens, and for a mock that puts the file in
-`__mocks__` in a module's place. Neither the graph nor the record says the
-two meet. Keeping every test that leads to a file with such a load would leave
-almost nothing to the mainline, so that test fails on the push to the mainline
-and not on the branch.
+whose path is read out of a file the module only declares. The mainline may have
+changed the value the path is built from, or sent the test to the file that
+holds the load. The same holds for an import the graph takes for a package, such
+as an alias declared only in a bundler's configuration or a workspace package
+whose built entry does not lead back to its source, for an import the checkout's
+own `tsconfig.json` points at another file, for a runner's or a transform's
+configuration in JSON or YAML that `before` does not name, for a snapshot, which
+the runner reads and not the test, for one in a component file no reader here
+opens, and for a mock that puts the file in `__mocks__` in a module's place.
+Neither the graph nor the record says the two meet. Keeping every test that
+leads to a file with such a load would leave almost nothing to the mainline, so
+that test fails on the push to the mainline and not on the branch.
 
 ## Consequences
 

@@ -53,7 +53,7 @@ import { handedChange, isHanded, journeyReading } from './select-journey.js';
 import type { Leg } from './select-leg.js';
 import { localAnswer, type Held } from './select-local.js';
 import { leftToMainline, mayGoUnread, onlyMarkdown, withoutLeft } from './mainline-left.js';
-import { loadingOwn, pastRecord, readable, type PastRecord } from './select-mainline.js';
+import { ownChange, pastRecord, readable, type PastRecord } from './select-mainline.js';
 import { handedNotes, standingNotes, standsOf } from './select-stands.js';
 import { suiteOf, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import { selectionOf } from './select-tested-state.js';
@@ -331,6 +331,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   if (changes === undefined) return said({ ...recorded, ground: { kind: 'no-diff', from: base } });
   const { diff, groups, past } = changes;
   const docsOnly = past !== undefined && onlyMarkdown(past);
+  const data = past === undefined ? [] : mayGoUnread(past);
   const stands = groups.flatMap(({ stand }) => stand ?? []);
 
   // Each group's install is read from the commit it last ran at, through the
@@ -372,7 +373,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit, groups.flatMap((group) => group.changed));
   // A change no test reads can outrank an unread install only through a current graph.
   const docsGraph = docsOnly && stale === undefined ? await graph() : undefined;
-  const reads = docsGraph === undefined ? undefined : await readable({ here, root: request.root, at, relations: docsGraph }, past!.own, mayGoUnread(past!));
+  const reads = docsGraph === undefined ? undefined : await readable({ here, root: request.root, at, relations: docsGraph }, past!.own, data);
   const unreadChange = reads?.length === 0;
   if (unread?.kind === 'install' && !unreadChange) {
     return said(withEdits({ ...recorded, ground: { kind: 'no-install', whole: unread.whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
@@ -443,17 +444,13 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     return hit === undefined || answer === undefined ? answer : everyTest([], hit, answer);
   };
   const charged = stands.length === 0 ? await ask({ read: 'tree', at: undefined, whole: [] }) : await recordPerStand(stands, ask);
-  const left = async () => {
-    if (past === undefined || charged === undefined) return undefined;
-    // An older graph cannot say what the checkout's change reaches.
-    if (charged.narrowing.entered.length + past.added.length === 0 || (request.relations === undefined && await indexRefusal() !== undefined)) return undefined;
-    const asked = { here, root: request.root, suite, at, relations };
-    const data = mayGoUnread(past);
-    const own = reads ?? await readable(asked, past.own, data);
-    const loads = await loadingOwn(asked, own, data);
-    return loads === undefined ? undefined : leftToMainline(charged.narrowing, past, { relations, own, loads });
-  };
-  const mainline = await left();
+  // An older graph cannot say what the checkout's change reaches.
+  const asks = past !== undefined && charged !== undefined && charged.narrowing.entered.length + past.added.length > 0
+    && (request.relations !== undefined || await indexRefusal() === undefined);
+  const change = asks
+    ? await ownChange({ here, root: request.root, suite, at, relations }, past, data, charged.narrowing.because ?? [], reads)
+    : undefined;
+  const mainline = change === undefined ? undefined : leftToMainline(charged!.narrowing, past!, change);
   const gone = new Set(mainline?.tests);
   const narrowing = mainline === undefined ? charged?.narrowing : withoutLeft(charged!.narrowing, mainline);
   const unplaced = [...beyond.values()].flatMap((one) => one.unplaced);

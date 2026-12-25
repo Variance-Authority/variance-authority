@@ -143,12 +143,13 @@ export async function published(
 /** A share on the checkout's own `origin`, whose mainline is `main`, as GitHub carries it. */
 export const GIT_SHARE = { kind: 'git', mainlines: ['main'] } as const;
 
-/** A bare `origin` under `home`, and an empty `ci` checkout beside it that commits as the fixture. */
+/** A bare `origin` under `home`, and an empty `ci` checkout beside it that commits as the fixture. Neither repacks itself while a clone copies it. */
 export async function originAndCi(home: string): Promise<{ origin: string; ci: string }> {
   const origin = join(home, 'origin.git');
   const ci = join(home, 'ci');
   await git(home, 'init', '--quiet', '--bare', '--initial-branch', 'main', origin);
   await git(home, 'init', '--quiet', '--initial-branch', 'main', ci);
+  for (const dir of [origin, ci]) await git(dir, 'config', 'maintenance.auto', 'false');
   await git(ci, 'config', 'user.email', 'fixture@example.test');
   await git(ci, 'config', 'user.name', 'Fixture');
   return { origin, ci };
