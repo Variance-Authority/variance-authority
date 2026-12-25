@@ -79,8 +79,8 @@ starts it, as
 change to the program, or to anything it imports, then runs only the tests that
 load that module. The line does not cover a file the program reads without
 importing, such as a JSON file: give each one a line of its own, and record the
-program as below if you do not know them all. A suite with `"relations": false` ignores that line, so it needs
-`before`.
+program as below if you do not know them all. A suite with `"relations": false`
+follows the line too.
 
 Declare a job beside the suite. Give it a name of its own, because this record is
 the program's and not the tests':
