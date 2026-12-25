@@ -219,16 +219,15 @@ loads by path — declare the dependency:
   it, such as compiler settings: from the next recording on, a change to the
   file runs every test.
 
-A suite with `"relations": false` declines the graph, so a `/// <depends>` reaches
-none of its tests: there the file goes in `before` or `preconditions`. A file the
-suite's `ignore` matches is the exception: the declaration still selects its
-readers, and `before` does not.
+A suite with `"relations": false` follows a `/// <depends>` to the tests that ran the
+module holding it, and no further. A file the suite's `ignore` matches is still
+selected through its declaration, and not through `before`.
 
 Two settings narrow on purpose, and print a line when they do:
 
 | Setting | What the output says |
 |---|---|
-| `relations: false`: the suite asks the file graph nothing | `the suite declines relations, so N changed files its record did not measure keep no test in the run; a file the suite rests on is declared in its \`before\`` |
+| `relations: false`: the suite asks the file graph for nothing but a `/// <depends>` | `the suite declines relations, so N changed files its record did not measure keep no test in the run; a file the suite rests on is declared in its \`before\`` |
 | `ignore` globs | `the suite ignores N changed files by its \`ignore\`, so only a \`/// <depends>\` on one runs a test for them, or a \`preconditions\` entry, which runs every test of its run` |
 
 In the JSON answer these files are under `unread`, `declined` and `ignored`.
@@ -264,9 +263,8 @@ trace a record or a file graph can read:
   line in the module that starts it runs the tests that load that module, and an
   entry in [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
   runs the whole suite. Either one follows the program's written imports only:
-  name each file it reads, or loads by a path built at run time, the same way. A
-  suite with `"relations": false` declines the first and needs the second. A command you run as a check of its own can be a
-  [`variance job`](file-tracer.md) suite, which is recorded and asked about by
+  name each file it reads, or loads by a path built at run time, the same way.
+  A command you run as a check of its own can be a [`variance job`](file-tracer.md) suite, which is recorded and asked about by
   itself.
 - **A change inside a git submodule.** The diff shows a submodule as one
   `Subproject commit` line, so no test that entered a file inside it is

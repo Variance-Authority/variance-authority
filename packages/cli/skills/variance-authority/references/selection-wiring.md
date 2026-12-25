@@ -99,8 +99,8 @@ Use this for a server that Playwright's `webServer` or a global setup starts, an
 for a program that is not Node. For a Node program a test starts itself, write
 `/// <depends path="…" />` in the module that starts it instead: `before` would run
 the whole suite. Add a line for each file the program reads without importing,
-which the first line does not cover; record it as below to find them. A suite with `"relations": false` ignores that line and needs
-`before`. Recording needs Linux with
+which the first line does not cover; record it as below to find them. A suite with
+`"relations": false` follows the line to the tests that ran the module holding it. Recording needs Linux with
 `strace`; without it `variance job` says `Not recorded` on stderr and still runs
 the command.
 
