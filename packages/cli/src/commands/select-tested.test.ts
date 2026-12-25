@@ -48,7 +48,7 @@ describe('`variance select --ran-at` in a merge queue', () => {
       expect(here.err).toContain('the pull request and the mainline it meets reach no test in common');
       expect(here.err).toContain(`test/other.test.ts: only the pull request reaches it; \`--ran-at\` names its tree ${queue.tested.slice(0, 12)} as tested`);
       if (recordAt === 'fork') {
-        expect(here.err).toContain(`test/total.test.ts: only the mainline reaches it; \`--since\` names its tree ${queue.base.slice(0, 12)} as tested`);
+        expect(here.err).toContain(`1 test file is left to the mainline, whose commits from ${queue.fork.slice(0, 12)} to ${queue.base.slice(0, 12)} selected it: nothing this checkout changed since reaches it`);
       }
     },
   );
@@ -115,9 +115,10 @@ describe('`variance select --ran-at` in a merge queue', () => {
   });
 
   it.each([
-    ['the pull request', 'base', { 'src/other.ts': OTHER.replace('+ 1', '+ 2') }, { 'package-lock.json': npmLock('1.4.0') }],
-    ['the mainline', 'fork', { 'package-lock.json': npmLock('1.4.0') }, { 'src/other.ts': OTHER.replace('+ 1', '+ 2') }],
-  ] as const)('runs the tests a package %s bumped reaches, though the other side reaches none of them', async (_, recordAt, base, pr) => {
+    ['runs the tests a package the pull request bumped reaches, though the mainline reaches none of them', 'base', { 'src/other.ts': OTHER.replace('+ 1', '+ 2') }, { 'package-lock.json': npmLock('1.4.0') }, 'test/other.test.ts\n'],
+    // The mainline's own run at `--since` passed `total` on the package it bumped, and the pull request does not reach it.
+    ['leaves the tests only a package the mainline bumped reaches to the mainline', 'fork', { 'package-lock.json': npmLock('1.4.0') }, { 'src/other.ts': OTHER.replace('+ 1', '+ 2') }, 'test/other.test.ts\ntest/total.test.ts\n'],
+  ] as const)('%s', async (_, recordAt, base, pr, skipped) => {
     const queue = await queued(home(), {
       start: { 'src/total.ts': PADDED, 'package-lock.json': npmLock('1.3.0') },
       base,
@@ -127,7 +128,7 @@ describe('`variance select --ran-at` in a merge queue', () => {
 
     const here = await selected(queue.dir, queue.base, queue.tested);
 
-    expect(here.out).toBe('test/other.test.ts\n');
+    expect(here.out).toBe(skipped);
   });
 
   it('runs a test the pull request reaches through an import it adds to a module the mainline changed', async () => {

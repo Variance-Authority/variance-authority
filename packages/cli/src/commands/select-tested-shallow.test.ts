@@ -27,8 +27,8 @@ describe('`variance select --ran-at` over a mainline history the clone holds onl
 
     const here = await selected(queue.dir, queue.base, queue.tested);
 
-    // Without `--ran-at` both tests run: the selection skips nothing.
-    expect(here.out).toBe('');
+    // Without `--ran-at` the pull request's test runs, and the one only the mainline reaches is left to it.
+    expect(here.out).toBe('test/total.test.ts\n');
     expect(here.err).toContain(`\`--ran-at ${queue.tested}\` selects as without it: the clone holds no parent of `);
   });
 });

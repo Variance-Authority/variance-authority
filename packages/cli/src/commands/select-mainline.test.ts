@@ -3,8 +3,9 @@ import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { snapshotTree } from '@variance-authority/sense/record-location';
+import { relationsOfFiles } from '@variance-authority/core/relate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { leftToMainline, pastRecord } from './select-mainline.js';
+import { leftToMainline, pastRecord, reachedByOwn } from './select-mainline.js';
 
 let dir: string;
 const git = (...args: string[]) =>
@@ -43,6 +44,14 @@ describe('a checkout whose mainline is past the record', () => {
     } finally {
       snapshot.close();
     }
+  });
+
+  it('keeps every test in the checkout when the record is gone before it is asked what the checkout\'s change reaches', async () => {
+    await commit('other.ts', 'export const other = 1;\n');
+    const past = { recorded: 'c'.repeat(40), base: 'd'.repeat(40), own: ['other.ts'], data: [], landed: ['total.ts'], added: [] };
+    const relations = relationsOfFiles([{ file: 'other.ts' }]);
+
+    expect(await reachedByOwn({ here: dir, root: dir, suite: undefined, at: join(dir, 'gone.sqlite'), relations }, past.own, past)).toBeUndefined();
   });
 
   it('leaves nothing to the mainline when its commits reach no test, or when no test is recorded whole and the suite runs', () => {

@@ -237,10 +237,14 @@ must name the commit whose run of the suite passed, and `--since` the mainline
 commit the queue merges onto, whose run passed too — never the base of a queue
 that stacks one group on another, which no run tested.
 
+The tests only the mainline reaches may be gone from that list. When the
+record is behind the merge base, `select` leaves them to the mainline with or
+without `--ran-at`, and says how many in a line of its own.
+
 A side reaches a test through the record's lines, and through the imports HEAD
 holds, since the record predates the pull request's own. A lockfile or
-`package.json` change on either side runs every test it reaches, whatever the
-other side did. When the two sides reach no test in common, no test file runs,
+`package.json` change on either side runs every test it reaches that was not
+already left to the mainline, whatever the other side did. When the two sides reach no test in common, no test file runs,
 and the report says so.
 
 The pull request's check ran merged with the mainline of its day, which may

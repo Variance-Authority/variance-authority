@@ -121,8 +121,7 @@ Next == Ask \/ PlanReuse \/ HandOn \/ Take \/ StartRuns \/ RunFirst \/ RunSecond
 Left ==
   CASE reuse.scenario = "historical-revert" -> [other |-> 1, extra |-> 2]
     [] reuse.scenario = "unrecorded-file" -> [extra |-> 1]
-    [] reuse.scenario = "wrong-mainline" -> [other |-> 1]
-    [] reuse.scenario \in {"superseded-head", "dirty-tree", "two-prs"} -> [other |-> 1, total |-> 2]
+    [] reuse.scenario \in {"wrong-mainline", "superseded-head", "dirty-tree", "two-prs"} -> [other |-> 1]
     [] OTHER -> [file \in {} |-> 1]
 \* The second shard alone may lack the reading or stand at another checkout.
 Working == (IF handoff.scenario \in {"healthy", "consumer-misses-ref"} THEN {1, 2} ELSE {1}) \ queue.died
