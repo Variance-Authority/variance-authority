@@ -86,12 +86,8 @@ describe('a law of a model that links to its promises', () => {
     expect(unlinked([one, read({ onBudget: keeps('says-what-it-left') })])).toEqual([]);
   });
 
-  it('is not asked for a link in a model that links to no promises', () => {
-    expect(unlinked([read({ header: '', onBudget: '', named: '', claims: '', gaps: '' })])).toEqual([]);
-  });
-
-  it('is refused when it keeps a promise and the model links to no part', () => {
-    expect(() => read({ header: '' })).toThrow('plan.json: a law has a "Keeps:" line, and the model has no "Promises:" line that links to its part');
+  it('is refused when the model links to no part', () => {
+    expect(() => read({ header: '', onBudget: '', named: '', claims: '', gaps: '' })).toThrow('plan.json: the model has no "Promises:" line that links to its part');
   });
 
   it.each(['', '../gone.md', '`../budget.md`', '[budget](../budget.md)', '../budget.md.'])('is refused when there is no part at %s', (link) => {

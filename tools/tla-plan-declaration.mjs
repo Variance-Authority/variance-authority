@@ -23,11 +23,11 @@ function configLines(lines) {
   return Array.isArray(lines) && lines.every((line) => typeof line === 'string' && !/[\r\n]/.test(line));
 }
 
-/** The two laws of the evidence contract that a wrong policy can break in one state. */
-export const contractLaws = ['Grounded', 'Accounted'];
-
-/** What a model defines for each of them to judge. The laws are the contract's, so the links stand here. */
+/** What a model defines, and the law of the evidence contract that judges it. */
 const judged = [['claims', 'Grounded'], ['gaps', 'Accounted']];
+
+/** The two laws of the contract that a wrong policy can break in one state. */
+export const contractLaws = judged.map(([, law]) => law);
 
 /**
  * Holds the plan to its other edge: a replay runs the cases the model wrote. Every case
@@ -97,18 +97,14 @@ function keptBy(part) {
  * A model links to the part that lists them, `\* Promises: ../selection.md`, and
  * each law of its own links to a promise in the comment right above it. So do
  * `claims` and `gaps`, which the contract's laws judge: most models have no law
- * of their own. A model with neither line is not asked for links; one with a
- * `Keeps:` line is.
+ * of their own.
  */
 export function promisesOf(file, model, plan) {
   const lines = readFileSync(model, 'utf8').split(/\r?\n/);
   const links = (key, among) => among.flatMap((line) => comment.test(line) && line.slice(2).trim().startsWith(key)
     ? [line.slice(2).trim().slice(key.length).trim()] : []);
   const [link] = links('Promises:', lines);
-  if (link === undefined) {
-    if (links('Keeps:', lines).length === 0) return undefined;
-    throw new Error(`${file}: a law has a "Keeps:" line, and the model has no "Promises:" line that links to its part`);
-  }
+  if (link === undefined) throw new Error(`${file}: the model has no "Promises:" line that links to its part`);
   const beside = (path) => resolve(dirname(model), path);
   const part = beside(link);
   if (!statSync(part, { throwIfNoEntry: false })?.isFile()) throw new Error(`${file}: there is no part at ${link}`);
@@ -136,8 +132,8 @@ export function promisesOf(file, model, plan) {
 
 /** The promises a part keeps that no law of these plans links to. Plans of one part are read together. */
 export function unlinked(read) {
-  const linked = new Set(read.flatMap((one) => one?.linked ?? []));
-  const missing = read.flatMap((one) => (one?.kept ?? []).filter((promise) => !linked.has(promise))
+  const linked = new Set(read.flatMap((one) => one.linked));
+  const missing = read.flatMap((one) => one.kept.filter((promise) => !linked.has(promise))
     .map((promise) => `${shown(one.part)} keeps ${shown(promise)}, and no law of these plans links to it`));
   return [...new Set(missing)];
 }

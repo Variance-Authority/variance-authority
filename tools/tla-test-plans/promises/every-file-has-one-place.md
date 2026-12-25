@@ -10,7 +10,8 @@ Broken when: one shard splits the files by time and the others by count. A file
 falls between them, runs nowhere, and the build is green.
 
 Decided in:
-[spec 0079](../../../docs/specs/0079-shards-steal-from-each-other.md),
-[spec 0098](../../../docs/specs/0098-the-runner-is-handed-its-selection.md).
+[spec 0098](../../../docs/specs/0098-the-runner-is-handed-its-selection.md), for the one
+list that every part slices. Nowhere yet for the part that cannot tell which
+files are its own.
 
 Rests on: [nothing is lost silently](nothing-lost-silently.md)

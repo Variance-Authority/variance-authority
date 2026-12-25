@@ -10,7 +10,8 @@ Broken when: the edited test itself is left out because it is slow. Or a test is
 left out for lack of time, and nobody is told.
 
 Decided in:
-[ADR 0096](../../../docs/context/adr/0096-the-edit-loop-answers-for-one-edit.md),
-[ADR 0102](../../../docs/context/adr/0102-a-doubt-on-a-local-seam-runs-only-what-evidence-reaches.md).
+[ADR 0102](../../../docs/context/adr/0102-a-doubt-on-a-local-seam-runs-only-what-evidence-reaches.md),
+for the edited test files, which run while the rest is left for CI. Nowhere yet
+for "nearest first", or for naming the ones that do not fit.
 
 Rests on: [nothing is lost silently](nothing-lost-silently.md)

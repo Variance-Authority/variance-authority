@@ -179,6 +179,7 @@ readings ==
 \* ---- What the record answers. The mainline ran every case, so none is a gap.
 ReadFrom(c) == state.rows[c] @@ [dated |-> Dated(c)]
 \* Keeps: ../promises/every-row-names-its-run.md
+\* Keeps: ../promises/answer-what-can-be-answered.md
 claims == IF published THEN {Finding(c, ReadFrom(c)) : c \in Cases} ELSE {}
 \* Keeps: ../promises/answer-what-can-be-answered.md
 gaps == {}

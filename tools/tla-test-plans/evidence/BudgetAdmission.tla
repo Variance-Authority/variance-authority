@@ -101,6 +101,7 @@ Spoken == state.runs \cup state.left
 \* Keeps: ../promises/every-run-has-a-reason.md
 claims == IF published THEN {Finding(file) : file \in Spoken} ELSE {}
 \* Keeps: ../promises/nothing-lost-silently.md
+\* Keeps: ../promises/the-budget-bounds-the-rest.md
 gaps == IF published THEN {Question(file) : file \in OnDisk \ Spoken} ELSE {}
 
 \* An edit left for CI by name is accounted for, and the change still owes its own test a run here.
