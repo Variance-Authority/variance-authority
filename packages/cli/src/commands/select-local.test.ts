@@ -82,6 +82,14 @@ describe('a selection that cannot narrow, asked `--local`', () => {
     expect(local.reading.only).toEqual(['packages/a/src/a.ts', A]);
   });
 
+  it('leaves a test that mocks the change, whose own code it does not run', async () => {
+    const mocks = 'packages/b/test/mocks.test.ts';
+    const { root } = checkout({ [mocks]: "import { a } from '../../a/src/a';\nvi.mock('../../a/src/a', () => ({ a: 3 }));\nexport const seen = a;\n" });
+    const { local } = await both(root, editA(root));
+
+    expect(kept(local, [A, B, mocks])).toEqual([A]);
+  });
+
   it('runs a changed test file that nothing imports, as its own evidence', async () => {
     const { root } = checkout();
     const { local } = await both(root, () => write(root, B, "import { b } from '../src/b';\nexport const seen = b + 1;\n"));

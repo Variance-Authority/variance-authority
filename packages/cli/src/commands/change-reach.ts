@@ -1,7 +1,9 @@
 // compass: variance-authority.reach
 /**
- * What a change may reach through the runtime imports of a source graph. A
- * branch asks it of its own change
+ * What a change may reach through the runtime imports of a source graph, asked
+ * before a recorded test is left to another run. `select --local` asks what is
+ * worth running now, and leaves a test that mocks the change
+ * ([`select-local.ts`](./select-local.ts)). A branch asks this of its own change
  * ([`select-mainline.ts`](./select-mainline.ts)) and a merge queue of each side
  * of a merge ([`select-tested.ts`](./select-tested.ts)); each decides for
  * itself what a load the graph could not read costs.

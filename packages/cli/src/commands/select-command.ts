@@ -51,7 +51,8 @@ import { withCases } from './select-cases.js';
 import { handedChange, isHanded, journeyReading } from './select-journey.js';
 import type { Leg } from './select-leg.js';
 import { localAnswer, type Held } from './select-local.js';
-import { leftToMainline, onlyMarkdown, pastRecord, reachedByOwn, readable, withoutLeft, type PastRecord } from './select-mainline.js';
+import { leftToMainline, mayGoUnread, onlyMarkdown, withoutLeft } from './mainline-left.js';
+import { loadingOwn, pastRecord, readable, type PastRecord } from './select-mainline.js';
 import { handedNotes, standingNotes, standsOf } from './select-stands.js';
 import { suiteOf, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import { selectionOf } from './select-tested-state.js';
@@ -370,7 +371,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit, groups.flatMap((group) => group.changed));
   // A change no test reads can outrank an unread install only through a current graph.
   const docsGraph = docsOnly && stale === undefined ? await graph() : undefined;
-  const reads = docsGraph === undefined ? undefined : await readable({ here, root: request.root, at, relations: docsGraph }, past!);
+  const reads = docsGraph === undefined ? undefined : await readable({ here, root: request.root, at, relations: docsGraph }, past!.own, mayGoUnread(past!));
   const unreadChange = reads?.length === 0;
   if (unread?.kind === 'install' && !unreadChange) {
     return said(withEdits({ ...recorded, ground: { kind: 'no-install', whole: unread.whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
@@ -446,8 +447,10 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     // An older graph cannot say what the checkout's change reaches.
     if (charged.narrowing.entered.length + past.added.length === 0 || (request.relations === undefined && await indexRefusal() !== undefined)) return undefined;
     const asked = { here, root: request.root, suite, at, relations };
-    const stays = await reachedByOwn(asked, reads ?? await readable(asked, past), past);
-    return stays === undefined ? undefined : leftToMainline(charged.narrowing, past, stays);
+    const data = mayGoUnread(past);
+    const own = reads ?? await readable(asked, past.own, data);
+    const loads = await loadingOwn(asked, own, data);
+    return loads === undefined ? undefined : leftToMainline(charged.narrowing, past, { relations, own, loads });
   };
   const mainline = await left();
   const gone = new Set(mainline?.tests);
