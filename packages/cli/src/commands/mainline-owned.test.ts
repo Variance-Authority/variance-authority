@@ -85,6 +85,19 @@ describe('a checkout whose merge base is past its record', () => {
     expect(await ownChange(dir, undefined, undefined, relationsOf({ relations: [] }), past, { diff: '', groups })).toBeUndefined();
   });
 
+  it('owns whole a file its tests ran over an edit of and it then undid, and not one the mainline changed', async () => {
+    const base = await commit('total.ts', 'export const total = 2;\n');
+    await commit('README.md', '# Total\n');
+    const past = { fork: base, base, ours: ['README.md'], theirs: ['total.ts'], added: [], apart: [], diff: '' };
+    const undid = (file: string) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -3 +3 @@\n-edited\n+undone\n`;
+    const stand = { commit: base, tests: ['test/total.test.ts'], changed: [], whole: [] };
+    const groups = [{ stand, diff: undid('tax.ts') + undid('total.ts'), changed: ['tax.ts', 'total.ts'], undone: ['tax.ts', 'total.ts'] }];
+
+    const own = await ownChange(dir, undefined, undefined, relationsOf({ relations: [] }), past, { diff: '', groups });
+
+    expect(own?.change.lines).toEqual(new Map([['README.md', []], ['tax.ts', []]]));
+  });
+
   it('leaves nothing to the mainline when its commits reach no test, or when no test is recorded whole and the suite runs', () => {
     const owned = { past: { fork: 'c'.repeat(40), base: 'd'.repeat(40), ours: ['README.md'], theirs: ['total.ts'], added: [] }, added: [] };
     const narrowing = { whole: ['test/total.test.ts'], entered: [], unread: [], stale: [] };
