@@ -47,21 +47,28 @@ replays('on $place with a record $record, where $setup changed the setup', cases
   await git(ci, 'remote', 'add', 'origin', origin);
   await mkdir(join(ci, 'src'));
   await mkdir(join(ci, 'test'));
-  const behind = record === 'behind';
+  const behind = record !== 'at the base';
+  const onBranch = record === 'on the branch';
+  const mainSetup = setup === 'main' || setup === 'put back';
 
-  const recorded = await commit(ci, 'recorded', {
+  const left = await commit(ci, 'the branch leaves here', {
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share', before: [SETUP] } }, share: shareConfig(home).share }),
     [SETUP]: 'globalThis.ready = 0;\n',
     'package-lock.json': npmLock('1.3.0'),
     'src/mine.ts': sourceOf('mine', 0),
     'src/main.ts': sourceOf('main', 0),
     'src/clear.ts': sourceOf('clear', 0),
+    'src/same.ts': sourceOf('same', 0),
+    'src/undone.ts': sourceOf('undone', 0),
     'src/bridge.ts': bridge(!behind),
     [testOf('mine')]: testing('mine'),
     [testOf('main')]: testing('main'),
     [testOf('both')]: testing('mine', 'main'),
     [testOf('bridged')]: testing('bridge'),
     [testOf('clear')]: testing('clear'),
+    [testOf('same')]: testing('same'),
+    [testOf('mixed')]: testing('same', 'main'),
+    [testOf('undone')]: testing('undone'),
     ...(behind ? {} : { [testOf('main-new')]: "it('runs', () => {});\n", [testOf('bumped')]: BUMPED }),
   });
   await git(ci, 'push', '--quiet', 'origin', 'main');
@@ -72,41 +79,61 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     both: { 'src/main.ts': ['main'], 'src/mine.ts': ['mine'] },
     bridged: { 'src/bridge.ts': ['bridge'], ...(behind ? {} : { 'src/mine.ts': ['mine'] }) },
     clear: { 'src/clear.ts': ['clear'] },
+    same: { 'src/same.ts': ['same'] },
+    mixed: { 'src/main.ts': ['main'], 'src/same.ts': ['same'] },
+    undone: { 'src/undone.ts': ['undone'] },
     ...(behind ? {} : { 'main-new': {}, bumped: {} }),
   };
-  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'ci-cache'));
-  await writeTestCoverage(testCoverageFile(ci, SUITE), recordOfRun(ci, recorded, Object.entries(entered)
-    .map(([name, files]) => ({ test: { file: testOf(name), complete: true, preconditions: [] }, entered: files }))));
-  await publishTo(home, ci, recorded, PUSH, 'mainline main', Object.keys(entered).map(testOf).sort());
+  const writeRecord = (root: string, at: string) =>
+    writeTestCoverage(testCoverageFile(root, SUITE), recordOfRun(root, at, Object.entries(entered)
+      .map(([name, files]) => ({ test: { file: testOf(name), complete: true, preconditions: [] }, entered: files }))));
+  const asking = onBranch ? await cloneOf(home, origin) : undefined;
+  if (asking === undefined) {
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'ci-cache'));
+    await writeRecord(ci, left);
+    await publishTo(home, ci, left, PUSH, 'mainline main', Object.keys(entered).map(testOf).sort());
+  } else {
+    await git(asking, 'checkout', '--quiet', '-b', 'mine');
+    const ran = await commit(asking, 'edited, then run', { 'src/same.ts': sourceOf('same', 1), 'src/undone.ts': sourceOf('undone', 1) });
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'asking-cache'));
+    await writeRecord(asking, ran);
+  }
 
   if (behind) {
     await commit(ci, 'main moves on', {
       'src/main.ts': sourceOf('main', 1),
       'src/bridge.ts': bridge(true),
       [testOf('main-new')]: "it('runs', () => {});\n", [testOf('bumped')]: BUMPED,
-      ...(setup === 'main' ? { [SETUP]: 'globalThis.ready = 1;\n' } : {}),
+      ...(onBranch ? {} : { 'src/same.ts': sourceOf('same', 1) }),
+      ...(mainSetup ? { [SETUP]: 'globalThis.ready = 1;\n' } : {}),
     });
     await git(ci, 'push', '--quiet', 'origin', 'main');
   }
 
-  const asking = await cloneOf(home, origin);
+  const root = asking ?? await cloneOf(home, origin);
+  if (asking !== undefined) {
+    await git(root, 'fetch', '--quiet', 'origin');
+    await git(root, '-c', 'user.name=Dev', '-c', 'user.email=dev@example.test', 'merge', '--quiet', '--no-edit', 'origin/main');
+  } else if (place === 'branch') await git(root, 'checkout', '--quiet', '-b', 'mine');
   if (place === 'branch') {
-    await git(asking, 'checkout', '--quiet', '-b', 'mine');
-    await commit(asking, 'mine', {
+    await commit(root, 'mine', {
       'src/mine.ts': sourceOf('mine', 1),
       'package-lock.json': npmLock('1.4.0'),
       [testOf('new')]: "it('runs', () => {});\n",
+      ...(record === 'behind' ? { 'src/same.ts': sourceOf('same', 0) } : {}),
+      ...(onBranch ? { 'src/undone.ts': sourceOf('undone', 0) } : {}),
       ...(setup === 'branch' ? { [SETUP]: 'globalThis.ready = 2;\n' } : {}),
+      ...(setup === 'put back' ? { [SETUP]: 'globalThis.ready = 0;\n' } : {}),
     });
   }
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'asking-cache'));
-  await updateSourceIndex(asking);
-  const { skip, reading } = await selectSuite({ root: asking, ...SUITE });
+  await updateSourceIndex(root);
+  const { skip, reading } = await selectSuite({ root, ...SUITE });
 
-  const tests = ['mine', 'main', 'both', 'bridged', 'clear', 'main-new', 'bumped', ...(place === 'branch' ? ['new'] : [])];
-  const left = new Set([...reading.mainline ?? [], ...reading.added ?? []]);
+  const tests = ['mine', 'main', 'both', 'bridged', 'clear', 'same', 'mixed', 'undone', 'main-new', 'bumped', ...(place === 'branch' ? ['new'] : [])];
+  const mainline = new Set([...reading.mainline ?? [], ...reading.added ?? []]);
   return {
     run: distinct(tests.filter((name) => !skip.has(testOf(name)))),
-    left: distinct(tests.filter((name) => left.has(testOf(name)))),
+    left: distinct(tests.filter((name) => mainline.has(testOf(name)))),
   };
 });

@@ -17,7 +17,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/own-change.cases.json",
-        "count": 8
+        "count": 13
       }
     },
     {
@@ -38,6 +38,20 @@
       "name": "forget-install",
       "config": [
         "CONSTANT Policy = \"forget-install\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "own-from-record",
+      "config": [
+        "CONSTANT Policy = \"own-from-record\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "main-from-record",
+      "config": [
+        "CONSTANT Policy = \"main-from-record\""
       ],
       "violates": "Grounded"
     },

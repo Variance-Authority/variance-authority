@@ -13,6 +13,9 @@
         "both",
         "bridged",
         "clear",
+        "same",
+        "mixed",
+        "undone",
         "main-new",
         "bumped",
         "new"
@@ -50,6 +53,9 @@
         "both",
         "bridged",
         "clear",
+        "same",
+        "mixed",
+        "undone",
         "main-new",
         "bumped",
         "new"
@@ -66,12 +72,15 @@
       "left": [
         "main",
         "clear",
+        "undone",
         "main-new"
       ],
       "run": [
         "mine",
         "both",
         "bridged",
+        "same",
+        "mixed",
         "bumped",
         "new"
       ]
@@ -92,6 +101,117 @@
         "mine",
         "both",
         "bridged",
+        "mixed",
+        "bumped",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "behind",
+      "setup": "put back"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "mixed",
+        "main-new",
+        "bumped",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "on the branch",
+      "setup": "branch"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "clear",
+        "same",
+        "mixed",
+        "undone",
+        "main-new",
+        "bumped",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "on the branch",
+      "setup": "main"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "clear",
+        "main-new"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged",
+        "same",
+        "mixed",
+        "undone",
+        "bumped",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "on the branch",
+      "setup": "nobody"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "main-new"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged",
+        "mixed",
+        "undone",
+        "bumped",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "on the branch",
+      "setup": "put back"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "mixed",
+        "undone",
+        "main-new",
         "bumped",
         "new"
       ]
@@ -122,6 +242,9 @@
         "both",
         "bridged",
         "clear",
+        "same",
+        "mixed",
+        "undone",
         "main-new",
         "bumped"
       ]
@@ -139,6 +262,8 @@
         "main",
         "both",
         "bridged",
+        "same",
+        "mixed",
         "main-new",
         "bumped"
       ]

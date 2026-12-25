@@ -47,7 +47,7 @@ Init == /\ Reuse!Init /\ Handoff!Init /\ FirstRun!Init /\ SecondRun!Init /\ Fold
 
 \* The world also decides which shards stop before they run what they took.
 Ask == /\ Reuse!Ask
-       /\ reuse'.ordinary = Reuse!CheckedOut(reuse'.scenario)
+       /\ reuse'.ordinary = Reuse!CheckedOut
        /\ \E died \in SUBSET Handoff!Shards : queue' = [queue EXCEPT !.phase = "placing", !.died = died]
        /\ UNCHANGED <<handoff, first, second, fold>>
 

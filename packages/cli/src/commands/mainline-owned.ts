@@ -2,12 +2,16 @@
 /**
  * Which tests a checkout runs when its record is behind its merge base.
  *
- * The diff from the record's commit C holds two changes: the mainline's, from
- * C to the merge base M, and the checkout's own, from M to the working tree. A
- * test only the mainline's commits reach is the mainline's to run, and it did
- * or will, at M. So a checkout is charged its own change, and runs a test the
+ * The diff from the record holds two changes: the mainline's, up to the merge
+ * base M, and the checkout's own, from M to the working tree. The mainline's
+ * starts at the commit it shares with the record, which is older than the
+ * record when the checkout made that itself. A test only the mainline's commits
+ * reach is the mainline's to run, and it did or will, at M. So a checkout is charged its own change, and runs a test the
  * mainline's commits reach only where its own change reaches that test too
  * (ADR-0062).
+ *
+ * Neither side is read from the diff since the record alone: a file the checkout
+ * answers for may have its recorded text again, put back over the mainline's.
  *
  * A file the mainline changed belongs to the checkout as well when the checkout
  * changed it, or when it reaches a file the checkout changed or one importing a
@@ -33,13 +37,13 @@ import { commitPoint, gitIn } from './since.js';
 
 /** Both sides of a checkout whose merge base is past its record. */
 export interface PastRecord {
-  /** The commit the record was made at. */
-  readonly recorded: string;
+  /** The commit the record's history shares with the mainline: the record's own, unless the checkout made the record. */
+  readonly fork: string;
   /** The checkout's merge base with the mainline. */
   readonly base: string;
   /** The files the checkout changed from `base` to the working tree, untracked ones included. */
   readonly ours: readonly string[];
-  /** The files that differ between `recorded` and `base`. */
+  /** The files that the mainline changed from `fork` to `base`. */
   readonly theirs: readonly string[];
   /** Those of `theirs` the mainline added as tests, so no record holds them. */
   readonly added: readonly string[];
@@ -76,13 +80,14 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
   const names = (from: string, to: string, ...how: string[]) => git(...diffNames(from, to, ...how)).split('\0').filter(Boolean);
   try {
     // The commit both histories hold is `base` when the record is at or past it.
-    if (git('merge-base', recorded, base).trim() === base) return undefined;
+    const fork = git('merge-base', recorded, base).trim();
+    if (fork === base) return undefined;
     const ours = names(base, snapshot.tree);
     if (ours.length === 0) return undefined;
-    const theirs = names(recorded, base);
-    const added = names(recorded, base, '--diff-filter=A').filter(isTestPath);
+    const theirs = names(fork, base);
+    const added = names(fork, base, '--diff-filter=A').filter(isTestPath);
     const run = await lineOfRun(chosen.share === undefined ? {} : { share: chosen.share }, process.env, here);
-    return 'line' in run && run.line.kind === 'mainline' ? undefined : { recorded, base, ours, theirs, added };
+    return 'line' in run && run.line.kind === 'mainline' ? undefined : { fork, base, ours, theirs, added };
   } catch {
     return undefined;
   }
@@ -113,12 +118,12 @@ export async function ownChange(
   const met = new Set([...seeds, ...affectedBy(relations, seeds, { through: RUNTIME_EDGES }).files]);
   const theirs = new Set(past.theirs.filter((file) => !met.has(file)));
   if (theirs.size === 0) return undefined;
-  const own = [...new Set(groups.flatMap((group) => [...group.changed, ...group.undone ?? []]))].filter((file) => !theirs.has(file));
+  const own = [...new Set([...past.ours, ...groups.flatMap((group) => [...group.changed, ...group.undone ?? []])])].filter((file) => !theirs.has(file));
 
   if ((await restingOf(here, suite, [...own, ...installed], ignore)).whole !== undefined) return undefined;
 
   const change = changeOfDiff(diff);
-  // A file a stand ran over that the diff does not name has no hunk, so it is charged whole.
+  // A file the diff does not name, put back to its recorded text or run over by a stand, has no hunk, so it is charged whole.
   const unnamed = own.filter((file) => !change.lines.has(file));
   return {
     past,
@@ -136,7 +141,7 @@ export async function ownChange(
 export function leftToMainline(
   narrowing: ExecutionNarrowing,
   reached: readonly string[],
-  { past: { recorded, base }, added: files }: Pick<OwnChange, 'past' | 'added'>,
+  { past: { fork, base }, added: files }: Pick<OwnChange, 'past' | 'added'>,
 ): LeftToMainline | undefined {
   // With nothing recorded whole the suite runs whatever changed.
   if (narrowing.whole.length === 0) return undefined;
@@ -147,7 +152,7 @@ export function leftToMainline(
   const held = new Set([...narrowing.whole, ...narrowing.incomplete ?? []]);
   const added = files.filter((file) => !held.has(file));
   if (tests.length === 0 && added.length === 0) return undefined;
-  const commits = `from ${recorded.slice(0, 12)} to ${base.slice(0, 12)}`;
+  const commits = `from ${fork.slice(0, 12)} to ${base.slice(0, 12)}`;
   const why = 'nothing this checkout changed since then reaches';
   const [count, them] = tests.length === 1 ? ['1 test file is', 'it'] : [`${tests.length} test files are`, 'them'];
   return {
@@ -166,12 +171,14 @@ type Charged = NonNullable<Awaited<ReturnType<typeof recordAgainst>>>;
 /**
  * `charged` without the tests `left` names. A test both changes enter is
  * explained and placed by `mine`, the checkout's own, since that is why it runs.
+ * One only `mine` enters ran over the text it reads now, so it has no row.
  */
 export function withoutLeft(charged: Charged, mine: Charged, left: LeftToMainline): Charged {
   const gone = new Set(left.tests);
-  const ours = new Set(mine.narrowing.entered);
+  const entered = new Set(charged.narrowing.entered);
+  const ours = new Set(mine.narrowing.entered.filter((test) => entered.has(test)));
   const merged = <Row extends { readonly test: string }>(all: readonly Row[] | undefined, own: readonly Row[] | undefined) =>
-    [...(own ?? []), ...(all ?? []).filter(({ test }) => !ours.has(test) && !gone.has(test))];
+    [...(own ?? []).filter(({ test }) => ours.has(test)), ...(all ?? []).filter(({ test }) => !ours.has(test) && !gone.has(test))];
   return {
     narrowing: {
       ...charged.narrowing,

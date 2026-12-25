@@ -7,11 +7,11 @@ included, selects from the runs made on that machine plus, when the machine has
 one, a record of your mainline, the branch the others merge into. This page describes that record's
 life on a team's machines and CI, and lists every way to get the mainline's
 record to them: no transport at all, your CI host's cache, or a share, a store
-your mainline's CI publishes to. An old record never skips a test it should
-run. It runs more: every mainline commit between the record and your branch
-counts as part of your change. So the choice in front of you is how many
-commits behind each machine's record may fall, and what you pay to keep that
-number small.
+your mainline's CI publishes to. An old record never skips a test your
+change needs. The tests that only the mainline's later commits reach are left
+to the mainline's own run, and the output counts them. So the choice in front
+of you is how many commits behind each machine's record may fall, and what you
+pay to keep that number small.
 
 ## What an old record costs
 
@@ -36,12 +36,13 @@ cost:
 A run made on the same machine since then narrows it again: a test file you ran
 after the record is selected from the commit it last ran at.
 
-None of these rows skips a test the change needs on the record's word, so a
-stale record costs time. One case it cannot see: a file added after the record
-that a test reaches by scanning a directory, not by an import, selects nothing
-until a record that holds it is read, as [sharing](sharing.md#a-suite-your-checkout-has-not-recorded)
-describes. How much time depends on which tests the mainline's
-commits in between change, so one commit to a module every test imports runs
+None of these rows skips a test the change needs on the record's word. One case
+it cannot see: a file added after the record that a test reaches by scanning a
+directory, not by an import, selects nothing until a record that holds it is
+read, as [sharing](sharing.md#a-suite-your-checkout-has-not-recorded) describes.
+An old record costs time where you and the mainline changed the same file: the
+tests that the mainline's part of it reaches run as well. On the mainline itself
+nothing is left out, so there one commit to a module every test imports runs
 every test. [Where selection widens](selecting.md#where-selection-widens) lists
 the other changes that run more than the diff.
 

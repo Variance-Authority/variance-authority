@@ -20,34 +20,55 @@ EXTENDS Sequences, TLC, Json
 \*     since, and that leads to the pull request's change, is missed.
 \*   `forget-install`: a package that the pull request updates is not taken for a change, so a
 \*     test that `main` added, and that imports the package, is missed.
+\*   `own-from-record`: the pull request's change is read from the diff since the record, so a
+\*     file it answers for that has its recorded text again is missed.
+\*   `main-from-record`: everything between the record and `main` is taken for the commits of
+\*     `main`, so an edit that the pull request undid is left to `main`.
 \*   `leave-unsaid`: a test is left to `main`, and the output does not count it.
 \*   `leave-on-main`: `main` itself leaves tests to `main`, and nobody runs them.
 CONSTANT Policy
 VARIABLE state
 
-\* `place` is who asks. `record` is where the record stands: at the commit the branch left, or
-\* behind it. `setup` is who changed the file that the suite declares to run before each test.
-Worlds == {world \in [place : {"branch", "main"}, record : {"at the base", "behind"},
-                      setup : {"nobody", "branch", "main"}] :
-             /\ world.setup = "branch" => world.place = "branch"
-             /\ world.setup = "main" => world.record = "behind"}
+\* `place` is who asks. `record` is where the record stands: at the commit the branch left,
+\* behind it, or on the branch itself, which took newer commits of `main` in afterwards. `setup`
+\* is who changed the file that the suite declares to run before each test. "put back" is a
+\* setup that `main` changed and the branch returned to its recorded text.
+Worlds == {world \in [place : {"branch", "main"},
+                      record : {"at the base", "behind", "on the branch"},
+                      setup : {"nobody", "branch", "main", "put back"}] :
+             /\ world.place = "main" => /\ world.record # "on the branch"
+                                       /\ world.setup \in {"nobody", "main"}
+             /\ world.setup \in {"main", "put back"} => world.record # "at the base"}
 
-\* What the files are named for: who changed them since the record. "bridge" is a file that
-\* `main` changed so that it now imports "mine.ts". "package" is an installed package that the
-\* pull request updates, and every file that imports it counts as changed.
+\* What the files are named for: who changed them. "bridge" is a file that `main` changed so
+\* that it now imports "mine.ts". "package" is an installed package that the pull request
+\* updates, and every file that imports it counts as changed. "same" is a file that differs from
+\* `main` and has its recorded text: behind, `main` changed it and the branch put it back, and on
+\* the branch it was edited before the record. "undone" is a file that the branch edited before
+\* the record and put back after it, so it is as `main` has it and not as recorded.
 ByBranch(world) ==
   IF world.place = "main" THEN {}
-  ELSE {"mine.ts", "new.test", "package"} \cup (IF world.setup = "branch" THEN {"setup"} ELSE {})
+  ELSE {"mine.ts", "new.test", "package"}
+         \cup (IF world.record = "at the base" THEN {} ELSE {"same.ts"})
+         \cup (IF world.record = "on the branch" THEN {"undone.ts"} ELSE {})
+         \cup (IF world.setup \in {"branch", "put back"} THEN {"setup"} ELSE {})
 ByMain(world) ==
   IF world.record = "at the base" THEN {}
   ELSE {"main.ts", "bridge.ts", "main-new.test", "bumped.test"}
-         \cup (IF world.setup = "main" THEN {"setup"} ELSE {})
+         \cup (IF world.record = "behind" THEN {"same.ts"} ELSE {})
+         \cup (IF world.setup \in {"main", "put back"} THEN {"setup"} ELSE {})
+\* The files somebody changed whose text is the recorded one.
+AsRecorded(world) ==
+  IF world.place = "main" \/ world.record = "at the base" THEN {}
+  ELSE {"same.ts"} \cup (IF world.setup = "put back" THEN {"setup"} ELSE {})
+SinceRecord(world) == (ByBranch(world) \cup ByMain(world)) \ AsRecorded(world)
 \* The change that the asking checkout answers for. `main` answers for all of its commits.
 Own(world) == IF world.place = "main" THEN ByMain(world) ELSE ByBranch(world)
 
 \* A test for each way to meet the two changes. "new" is one that the pull request adds, and
 \* "main-new" and "bumped" ones that `main` added after the record. "bumped" imports the package.
-Tests(world) == {"mine", "main", "both", "bridged", "clear", "main-new", "bumped"}
+Tests(world) == {"mine", "main", "both", "bridged", "clear", "same", "mixed", "undone",
+                 "main-new", "bumped"}
                   \cup (IF world.place = "branch" THEN {"new"} ELSE {})
 \* What a test reads now, itself and the setup included.
 Reads(test) ==
@@ -56,12 +77,17 @@ Reads(test) ==
     [] test = "main" -> {"main.ts"}
     [] test = "both" -> {"mine.ts", "main.ts"}
     [] test = "bridged" -> {"bridge.ts", "mine.ts"}
+    [] test = "same" -> {"same.ts"}
+    [] test = "mixed" -> {"same.ts", "main.ts"}
+    [] test = "undone" -> {"undone.ts"}
     [] test = "new" -> {"new.test"}
     [] test = "main-new" -> {"main-new.test"}
     [] test = "bumped" -> {"bumped.test", "package"}
     [] OTHER -> {"clear.ts"}
 Recorded(test) == IF test = "bridged" THEN Reads(test) \ {"mine.ts"} ELSE Reads(test)
 Meets(files, change) == files \cap change # {}
+\* A test whose files all have their recorded text has its answer in the record.
+Moved(test, world) == Meets(Reads(test), SinceRecord(world))
 
 Init == state = [phase |-> "new"]
 Ask == /\ state.phase = "new"
@@ -70,15 +96,17 @@ Ask == /\ state.phase = "new"
 Select ==
   /\ state.phase = "asked"
   /\ LET world == state.world
-         reach(test) == IF Policy = "trust-recorded-reach" /\ world.record = "behind"
+         reach(test) == IF Policy = "trust-recorded-reach" /\ world.record # "at the base"
                         THEN Recorded(test)
                         ELSE IF Policy = "forget-install" THEN Reads(test) \ {"package"}
                         ELSE Reads(test)
          change == CASE Policy = "charge-all" -> ByBranch(world) \cup ByMain(world)
                      [] Policy = "leave-on-main" -> ByBranch(world)
+                     [] Policy = "own-from-record" -> Own(world) \ AsRecorded(world)
+                     [] Policy = "main-from-record" -> Own(world) \ {"undone.ts"}
                      [] OTHER -> Own(world)
-         run == {test \in Tests(world) : Meets(reach(test), change)}
-         left == {test \in Tests(world) \ run : Meets(Reads(test), ByMain(world))}
+         run == {test \in Tests(world) : Moved(test, world) /\ Meets(reach(test), change)}
+         left == {test \in Tests(world) \ run : Moved(test, world)}
      IN state' = [phase |-> "selected", world |-> world, run |-> run, left |-> left]
 
 Next == Ask \/ Select
@@ -97,11 +125,10 @@ published == state.phase = "selected"
 asked == IF pending \/ published THEN Tests(state.world) ELSE {}
 requested == {<<test, "own change", "concerned">> : test \in asked}
                \cup {Unanswered(test) : test \in asked}
-Truth(test) == Meets(Reads(test), Own(state.world))
-Moved(test) == Meets(Reads(test), ByBranch(state.world) \cup ByMain(state.world))
+Truth(test) == Moved(test, state.world) /\ Meets(Reads(test), Own(state.world))
 readings == {Concerns(test, IF Truth(test) THEN "yes" ELSE "no") : test \in asked}
               \cup {Answered(test, "this run") : test \in {t \in asked : Truth(t)}}
-              \cup {Answered(test, "the record") : test \in {t \in asked : ~Moved(t)}}
+              \cup {Answered(test, "the record") : test \in {t \in asked : ~Moved(t, state.world)}}
 \* Keeps: ../promises/a-pull-request-runs-its-own-tests.md
 \* Keeps: ../promises/skip-only-on-evidence.md
 claims ==
@@ -111,7 +138,8 @@ claims ==
          \cup {Answered(test, "the record") : test \in asked \ (state.run \cup state.left)}
 \* Keeps: ../promises/the-main-branch-stays-green.md
 \* Keeps: ../promises/nothing-lost-silently.md
-gaps == IF published /\ Policy # "leave-unsaid" THEN {Unanswered(test) : test \in state.left} ELSE {}
+gaps == IF ~published \/ Policy = "leave-unsaid" THEN {}
+        ELSE {Unanswered(test) : test \in state.left}
 
 Export ==
   IF ~published THEN TRUE

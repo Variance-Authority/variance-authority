@@ -38,7 +38,7 @@ describe('a checkout whose merge base is past its record', () => {
     if (orderFile !== undefined) git('config', 'diff.orderFile', join(dir, orderFile));
 
     try {
-      expect(await pastRecord(dir, recorded, snapshot)).toEqual({ recorded, base, ours: ['README.md'], theirs: ['total.ts'], added: [] });
+      expect(await pastRecord(dir, recorded, snapshot)).toEqual({ fork: recorded, base, ours: ['README.md'], theirs: ['total.ts'], added: [] });
       expect(await pastRecord(dir, own, snapshot)).toBeUndefined();
     } finally {
       snapshot.close();
@@ -46,7 +46,7 @@ describe('a checkout whose merge base is past its record', () => {
   });
 
   it('leaves nothing to the mainline when its commits reach no test, or when no test is recorded whole and the suite runs', () => {
-    const owned = { past: { recorded: 'c'.repeat(40), base: 'd'.repeat(40), ours: ['README.md'], theirs: ['total.ts'], added: [] }, added: [] };
+    const owned = { past: { fork: 'c'.repeat(40), base: 'd'.repeat(40), ours: ['README.md'], theirs: ['total.ts'], added: [] }, added: [] };
     const narrowing = { whole: ['test/total.test.ts'], entered: [], unread: [], stale: [] };
 
     expect(leftToMainline(narrowing, [], owned)).toBeUndefined();
