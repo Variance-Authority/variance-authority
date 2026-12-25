@@ -3,11 +3,8 @@ description: Run the declared model checks with the TLC build in this repository
 runs:
   using: composite
   steps:
-    - uses: actions/setup-java@v6
-      with:
-        distribution: temurin
-        java-version: '21'
-
+    # Java is the machine's own: `docker/ci.Dockerfile` installs it in the CI
+    # image, and GitHub's Ubuntu runner carries it. Nothing is downloaded here.
     - name: Run TLC
       shell: bash
       run: |
