@@ -66,7 +66,7 @@ when it skipped a push or ran out of reviews, and neither is waited for.
 for five minutes at most. The watch above does not see a verdict that is still
 due, so it ending is not Alignment passing: `yarn handover` refuses for those
 five minutes, and says when to run it again. A verdict that lands later still
-counts: a red one takes `agent:done` off, and the next cycle picks it up.
+counts: a red one takes `agent:done` off a PR that is still open.
 `yarn handover` puts `agent:done` on once nothing is in its way, so before the
 comments and findings are done, ask with `DRY_RUN=1 yarn handover <n>`, which
 changes no label.
