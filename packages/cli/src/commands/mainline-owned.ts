@@ -28,7 +28,7 @@ import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { Snapshot } from '@variance-authority/sense/record-location';
 import { lineOfRun } from '../share-lines.js';
 import { installDiffs } from './installed.js';
-import { selectMainline } from './mainline-selected.js';
+import { selectMainline, sharedWithMainline } from './mainline-selected.js';
 import type { recordAgainst } from './resources.js';
 import { restingOf } from './select-before.js';
 import { beyondOf } from './select-beyond.js';
@@ -80,7 +80,7 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
   const names = (from: string, to: string, ...how: string[]) => git(...diffNames(from, to, ...how)).split('\0').filter(Boolean);
   try {
     // The commit both histories hold is `base` when the record is at or past it.
-    const fork = git('merge-base', recorded, base).trim();
+    const fork = await sharedWithMainline(here, recorded, base);
     if (fork === base) return undefined;
     const ours = names(base, snapshot.tree);
     if (ours.length === 0) return undefined;

@@ -2,9 +2,10 @@ import { execFileSync } from 'node:child_process';
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { relationsOf } from '@variance-authority/core/relate';
 import { snapshotTree } from '@variance-authority/sense/record-location';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { leftToMainline, pastRecord } from './mainline-owned.js';
+import { leftToMainline, ownChange, pastRecord } from './mainline-owned.js';
 
 let dir: string;
 const git = (...args: string[]) =>
@@ -43,6 +44,42 @@ describe('a checkout whose merge base is past its record', () => {
     } finally {
       snapshot.close();
     }
+  });
+
+  it.each([
+    ['the share section does not parse', () => writeFile(join(dir, 'variance.config.json'), '{ "share": { "kind": "nowhere" } }\n')],
+    ['git finds no commit the record shares with the mainline', async () => {
+      git('checkout', '--quiet', '--orphan', 'apart');
+      return commit('total.ts', 'export const total = 3;\n');
+    }],
+  ])('is not parted when %s', async (_, arrange) => {
+    const recorded = await commit('total.ts', 'export const total = 1;\n');
+    const base = await commit('total.ts', 'export const total = 2;\n');
+    git('update-ref', 'refs/remotes/origin/main', base);
+    git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    const apart = await arrange();
+    git('checkout', '--quiet', '-B', 'mine', base);
+    await commit('README.md', '# Total\n');
+    const snapshot = snapshotTree(dir);
+    if ('unwritten' in snapshot) throw new Error(snapshot.unwritten);
+
+    try {
+      expect(await pastRecord(dir, apart ?? recorded, snapshot)).toBeUndefined();
+    } finally {
+      snapshot.close();
+    }
+  });
+
+  it.each([
+    ['git could not diff a group of its tests', 'README.md', [{ changed: [] }]],
+    ['it moved a lockfile nobody can compare', 'package-lock.json', []],
+  ])('owns no part it can name when %s', async (_, ours, groups) => {
+    await commit('package-lock.json', '{ "lockfileVersion": 3, "packages": {} }\n');
+    const base = await commit('total.ts', 'export const total = 2;\n');
+    await writeFile(join(dir, ours), '{');
+    const past = { fork: base, base, ours: [ours], theirs: ['total.ts'], added: [] };
+
+    expect(await ownChange(dir, undefined, undefined, relationsOf({ relations: [] }), past, { diff: '', groups })).toBeUndefined();
   });
 
   it('leaves nothing to the mainline when its commits reach no test, or when no test is recorded whole and the suite runs', () => {
