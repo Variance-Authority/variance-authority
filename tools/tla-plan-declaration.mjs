@@ -134,7 +134,7 @@ export function promisesOf(file, model, plan) {
 export function unlinked(read) {
   const linked = new Set(read.flatMap((one) => one.linked));
   const missing = read.flatMap((one) => one.kept.filter((promise) => !linked.has(promise))
-    .map((promise) => `${shown(one.part)} keeps ${shown(promise)}, and no law of these plans links to it`));
+    .map((promise) => `${shown(one.part)} keeps ${shown(promise)}, and nothing in these plans links to it`));
   return [...new Set(missing)];
 }
 

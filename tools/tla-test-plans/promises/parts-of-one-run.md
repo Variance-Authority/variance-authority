@@ -1,8 +1,8 @@
 # Only parts of one run are joined
 
-Parts of a split run that are known to have started from different records are not
-joined, and neither are parts that ran the same file. The record that was there
-stays. A part that cannot name its start is joined, and the answer says so.
+Parts of a split run are not joined when they ran at different commits, are known
+to have started from different records, or ran the same file. The record that was
+there stays. A part that cannot name its start is joined, and the answer says so.
 
 Because: two parts that started from different records may each be right, and
 wrong together.

@@ -11,7 +11,8 @@ left out for lack of time, and nobody is told.
 
 Decided in:
 [ADR 0102](../../../docs/context/adr/0102-a-doubt-on-a-local-seam-runs-only-what-evidence-reaches.md),
-for the edited test files, which run while the rest is left for CI. Nowhere yet
-for "nearest first", or for naming the ones that do not fit.
+for one case: a file that a test declares has changed, so the edited test files
+run and the rest is left for CI. Nowhere yet for any other edit, for "nearest
+first", or for naming the ones that do not fit.
 
 Rests on: [nothing is lost silently](nothing-lost-silently.md)

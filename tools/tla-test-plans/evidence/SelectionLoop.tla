@@ -169,7 +169,7 @@ Stands(test) == last[test].passed /\
 readings == IF published THEN {Finding(test) : test \in {one \in Tests : Stands(one)}} ELSE {}
 \* Keeps: ../promises/evidence-belongs-to-its-text.md
 claims == IF published THEN {Finding(test) : test \in Tests \ Runs} ELSE {}
-\* Keeps: ../promises/nothing-lost-silently.md
+\* Keeps: ../promises/every-run-has-a-reason.md
 gaps == IF published THEN {Question(test) : test \in Runs} ELSE {}
 
 \* What a developer relies on, in plain facts and whatever the evidence is.

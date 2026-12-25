@@ -1,7 +1,8 @@
 # A run speaks only for what it reached
 
 A run changes what is known about the tests it reached. About every other test,
-what was known before still stands.
+what was known before still stands, for as long as the code it speaks about is
+the same.
 
 Because: a run is often only part of a suite: a filter, a crash, a shard, or a
 choice of tests stops it before the rest.

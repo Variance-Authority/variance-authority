@@ -78,7 +78,7 @@ describe('a law of a model that links to its promises', () => {
   });
 
   it('leaves a promise that no law links to reported and not refused', () => {
-    expect(unlinked([read({ named: keeps('spends-no-more'), gaps: keeps('spends-no-more') })])).toEqual(['budget.md keeps promises/says-what-it-left.md, and no law of these plans links to it']);
+    expect(unlinked([read({ named: keeps('spends-no-more'), gaps: keeps('spends-no-more') })])).toEqual(['budget.md keeps promises/says-what-it-left.md, and nothing in these plans links to it']);
   });
 
   it('counts the laws of every model of the part', () => {
