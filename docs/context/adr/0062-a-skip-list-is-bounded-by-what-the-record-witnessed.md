@@ -85,8 +85,8 @@ commits old.
 
 The part is cut by lines, so by region, and never by file. In a file both sides
 changed, a test that entered only what the mainline wrote is the mainline's. What
-the mainline wrote joins the checkout's part where its commits added an import
-that leads, through the runtime imports of the working tree's graph, to a file
+the mainline wrote joins the checkout's part where its commits added an import, or
+created a file an import already led to, that leads, through the runtime imports of the working tree's graph, to a file
 the checkout changed or one importing a package it updated: neither was ever
 tested with the other. A file whose imports cannot be read joins it too. A test
 the checkout added runs. A checkout that changes a file its suite names in `before`,
