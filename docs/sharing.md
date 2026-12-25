@@ -727,6 +727,7 @@ changed through:
 
 - a path built at run time, in a file whose change did not select the test
 - an alias declared only in your bundler's configuration
+- a workspace package whose built entry does not lead `select` back to its source
 - an import in a `.vue`, `.svelte` or other component file `select` does not read
 - a program the test starts, a `Worker` it opens, or a code file it reads from disk
 

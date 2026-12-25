@@ -108,7 +108,8 @@ What this does not guard: a load the graph could not name, in a file that is not
 one of the test's reasons, may land on a file the checkout changed. The mainline
 may have changed the value the path is built from, or sent the test to the file
 that holds the load. The same holds for an import the graph takes for a package,
-such as an alias declared only in a bundler's configuration, and for one in a
+such as an alias declared only in a bundler's configuration or a workspace
+package whose built entry does not lead back to its source, and for one in a
 component file no reader here opens. Neither the graph nor the record says the
 two meet. Keeping every test that leads to a file with such a load would leave
 almost nothing to the mainline, so that test fails on the push to the mainline
