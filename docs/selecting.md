@@ -788,8 +788,8 @@ TypeScript and your runtime read it as a comment. The scan reads it as a
 the module. A directive with no `path` is reported as a gap in that file. A suite
 with `"relations": false` follows the edge to the tests that ran the module holding
 the line, and no further; if no test ran that module, name the file in `before`. A
-file the suite's `ignore` matches keeps the edge, and
-`before` does not move it.
+file the suite's `ignore` matches keeps the edge, but `before` does not move it:
+take it out of `ignore` first.
 
 A test that runs a program in another process names the program's entry the same
 way, because the record sees only the process the test runs in:

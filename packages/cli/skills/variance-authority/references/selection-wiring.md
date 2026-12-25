@@ -23,7 +23,8 @@ Take it in this order, and read rather than assume:
    answers for every file it measured, and the build it drives must carry
    `testSelectionProbes()` for it to measure any. A file it did not measure,
    such as one added after the recording, selects only the tests that ran a
-   module declaring it with `/// <depends>`, and `select` names it declined.
+   module declaring it, or a program that loads it, with `/// <depends>`, and
+   `select` names it declined.
 2. **The harness.** Whatever starts the suite: `vitest.config.*`,
    `jest.config.*`, `playwright.config.*`, and any file they extend. Confirm
    from `package.json`'s `scripts` which one runs, and follow a `--config` flag
@@ -381,8 +382,8 @@ nothing: if a test reads that file without importing it, name it by a
 nothing and is not reported. A bumped package selects the tests of its measured
 importers; one with none selects nothing and is not reported. In a suite with
 `"relations": false` the graph is not asked for importers: an unmeasured path
-selects only the tests that ran a module declaring it with `/// <depends>`, and
-is reported as declined.
+selects only the tests that ran a module declaring it, or a program that loads
+it, with `/// <depends>`, and is reported as declined.
 
 ## Ask one stage without a diff
 

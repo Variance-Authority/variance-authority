@@ -222,7 +222,7 @@ loads by path — declare the dependency:
 A suite with `"relations": false` follows a `/// <depends>` to the tests that ran the
 module holding it, and no further. If no test ran that module, name the file in
 `before`. A change to a file the suite's `ignore` matches still selects tests through
-its declaration, and not through `before`.
+its declaration, but not through `before`: take the file out of `ignore` first.
 
 Two settings narrow on purpose, and print a line when they do:
 
