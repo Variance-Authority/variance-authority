@@ -718,7 +718,7 @@ lockfile, a `package.json` or a file the suite names in `before`. The same holds
 for a file the import graph does not hold, such as a shell script or an `.mdx`
 page.
 
-Markdown, text, CSV, JSON, YAML, TOML and snapshot files load no other file. One
+Markdown, text, CSV, JSON, YAML, TOML and snapshot files import no other file. One
 outside the import graph keeps only the tests recorded as reading it or declared
 to, and those the mainline selected in one of the last three ways above. A
 branch that changes only Markdown no test reads keeps none. If a test reads such
@@ -734,6 +734,7 @@ changed through:
 - a path built at run time, in a file whose change did not select the test
 - a path read out of a file named only in a `/// <depends>`
 - an alias declared only in your bundler's configuration
+- an import that the `tsconfig.json` you changed points at another file
 - a workspace package whose built entry does not lead `select` back to its source
 - an import in a `.vue`, `.svelte` or other component file `select` does not read
 - a mock that replaces a module with the file beside it in `__mocks__`

@@ -52,7 +52,7 @@ describe('the tests a checkout leaves to its mainline', () => {
 });
 
 describe('what a checkout changed', () => {
-  it('may go unread only in a format that loads no other file, however its extension is spelled', () => {
+  it('may go unread only in a format that imports no other file, however its extension is spelled', () => {
     expect(mayGoUnread({ ...past, there: ['README.MD', 'rates.json', 'src/x.ts', 'App.vue'] })).toEqual(['README.MD', 'rates.json']);
   });
 

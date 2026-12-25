@@ -99,7 +99,7 @@ stays on the mainline's own job too, since nobody else runs what it would leave:
 a checkout that changed nothing, or one on CI with no commit of its own, where a
 changed file is a step's output.
 
-The exception is a file in a format that loads no other file: Markdown, text,
+The exception is a file in a format that imports no other file: Markdown, text,
 CSV, JSON, YAML, TOML or a snapshot. Outside the graph it keeps only the tests
 whose record names it and those the last three points above keep. The formats are listed rather than the ones that are code,
 so a format nobody thought of costs a run and not a miss. A test that reads one
@@ -117,7 +117,8 @@ whose path is read out of a file the module only declares. The mainline
 may have changed the value the path is built from, or sent the test to the file
 that holds the load. The same holds for an import the graph takes for a package,
 such as an alias declared only in a bundler's configuration or a workspace
-package whose built entry does not lead back to its source, for one in a
+package whose built entry does not lead back to its source, for an import
+the checkout's own `tsconfig.json` points at another file, for one in a
 component file no reader here opens, and for a mock that puts the file in
 `__mocks__` in a module's place. Neither the graph nor the record says the
 two meet. Keeping every test that leads to a file with such a load would leave

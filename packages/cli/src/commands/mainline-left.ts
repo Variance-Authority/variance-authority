@@ -38,7 +38,7 @@ export interface LeftToMainline {
   readonly says: readonly string[];
 }
 
-/** The files the checkout changed that may be read by no test, because their format loads nothing. */
+/** The files the checkout changed that may be read by no test, because their format imports nothing. */
 export function mayGoUnread({ there }: PastRecord): readonly string[] {
   return there.filter((file) => DATA.has(formatOf(file)));
 }
