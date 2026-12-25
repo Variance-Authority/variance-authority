@@ -263,8 +263,9 @@ trace a record or a file graph can read:
   [`/// <depends path="…" />`](selecting.md#where-sourcedirs-starts-the-answer)
   line in the module that starts it runs the tests that load that module, and an
   entry in [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
-  runs the whole suite. A suite with `"relations": false` declines the first and
-  needs the second. A command you run as a check of its own can be a
+  runs the whole suite. Either one follows the program's written imports only:
+  name each file it reads, or loads by a path built at run time, the same way. A
+  suite with `"relations": false` declines the first and needs the second. A command you run as a check of its own can be a
   [`variance job`](file-tracer.md) suite, which is recorded and asked about by
   itself.
 - **A change inside a git submodule.** The diff shows a submodule as one
