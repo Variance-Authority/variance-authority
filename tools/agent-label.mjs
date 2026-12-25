@@ -19,11 +19,11 @@ const UNWAITED = 'site';
 const PASSING = new Set(['pass', 'skipping']);
 
 /**
- * How long after CodeRabbit last wrote or began its check its Alignment is still awaited. It
- * posts no verdict on some heads at all, and 95% of 157 it did post had landed
- * within 22 minutes.
+ * How long after CodeRabbit last wrote or began its check its Alignment is still awaited.
+ * Many verdicts land later than this: a late red one takes `agent:done` off, so
+ * a finished pull request need not wait for it.
  */
-const VERDICT_DUE = 30 * 60_000;
+const VERDICT_DUE = 5 * 60_000;
 
 const named = (checks) => checks.map((check) => check.name).join(', ');
 const failing = (checks) => checks.filter((check) => check.bucket !== 'pending' && !PASSING.has(check.bucket));

@@ -116,13 +116,13 @@ describe('whether `agent:debugging` comes off', () => {
     });
 
     it('does not while the verdict is still due, counted from what CodeRabbit last wrote', () => {
-      const { done, reason } = handover(labelled, finished, { wrote: WROTE }, at('2026-12-11T06:12:00Z'));
+      const { done, reason } = handover(labelled, finished, { wrote: '2026-12-11T06:08:00Z' }, at('2026-12-11T06:12:00Z'));
       expect(done).toBe(false);
       expect(reason).toContain('run this again after 2026-12-11T06:13:00.000Z');
     });
 
     it('does on a head the verdict never came to, and says to name it', () => {
-      const { done, reason } = handover(labelled, finished, { wrote: WROTE }, at('2026-12-11T06:14:00Z'));
+      const { done, reason } = handover(labelled, finished, { wrote: '2026-12-11T06:08:00Z' }, at('2026-12-11T06:14:00Z'));
       expect(done).toBe(true);
       expect(reason).toContain("the Alignment gate gave no verdict: report it as missing, never as skipped");
     });
