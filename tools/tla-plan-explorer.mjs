@@ -12,8 +12,8 @@ const contract = 'EvidenceClaims.tla';
 
 /**
  * TLC, kept in this repository: the TLA+ project replaces the file its release serves, and a
- * committed case is only as stable as the build that printed it. It is an unmodified build of
- * tlaplus/tlaplus at 865079098f, under the MIT licence that the jar carries.
+ * committed case is only as stable as the build that printed it. The jar is that project's own
+ * build, unmodified: its manifest names the commit, and it carries its licence files.
  */
 const tlcJar = planPath('tools/tla2tools.jar');
 

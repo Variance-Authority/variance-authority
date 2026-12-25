@@ -71,8 +71,7 @@ contract. The same check then runs over every model below it.
 
 Run these from the repository root, with Java 21 on your PATH. TLC is
 [in the repository](../../tools/tla2tools.jar), so there is nothing to download.
-To take a newer build, replace that file, name its commit in
-`tools/tla-plan-explorer.mjs` and verify every plan.
+To take a newer build, replace that file and verify every plan.
 
 ```bash
 node tools/tla-plan.mjs --java java tools/tla-test-plans/shard-fold.json
