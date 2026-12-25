@@ -4,8 +4,8 @@
 \*   a setup file, a harness, the Node version, or an npm package that moved in the lockfile.
 \* Question: which tests rest on such a piece, and what is said when nobody can tell?
 \* Leaves out: who answers for ordinary code (SelectionHandover; one piece of it is here, to
-\*   show that an answer to one piece never hides another's), and programs that a test starts
-\*   (StartedPrograms).
+\*   show that an answer to one piece never hides another's), and programs that a test starts,
+\*   which selection does not follow.
 \* Held by: `selectSuite` in `packages/cli/src/commands/select-command.ts`, through
 \*   `select-reach.tla.integration.test.ts` beside it. The code does not yet name a file that
 \*   nothing leads from (issue 2973), so the replay does not compare that. A package that only

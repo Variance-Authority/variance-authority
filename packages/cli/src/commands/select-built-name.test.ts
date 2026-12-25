@@ -159,7 +159,7 @@ function snapshot(commit: string, own: boolean): TestCoverage {
     version: 3,
     instrumentation: 'fixture',
     commit,
-    tests: tests.map((file) => ({ file, complete: true, startedPrograms: [], preconditions: [] })),
+    tests: tests.map((file) => ({ file, complete: true, preconditions: [] })),
     modules: [
       ...(own ? [moduleOf('packages/lib/src/kinds.ts', KINDS, [OWN])] : []),
       moduleOf('packages/lib/dist/kinds.js', BUILT, [VIA_BUILD]),

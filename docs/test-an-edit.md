@@ -299,12 +299,6 @@ doubt and the files it left; it is
 the module that reads it, as `/// <depends path="…" />`, and a change to it runs
 the tests that load that module.
 
-A test that starts a Node program, such as your own command line, runs when a
-module that program imports changes, is renamed or is deleted. Where selection
-cannot read all the program loads, that part runs no test, and the output names
-the program with the declaration that connects it:
-[a test that starts a Node program](selection-safety.md#a-test-that-starts-a-node-program-runs-when-that-program-changes).
-
 ## What a selection costs
 
 On this repository's own unit suite, 686 recorded test files, reading the

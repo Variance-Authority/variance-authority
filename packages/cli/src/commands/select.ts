@@ -18,7 +18,7 @@ import { readingLines, type FileReading } from '@variance-authority/sense/change
 import type { ExecutionNarrowing, SelectionCause, TestDistance } from '@variance-authority/sense/narrowing';
 import { jsonOf } from './select-json.js';
 import { many } from './prose-counts.js';
-import { declinedNotes, ignoredNotes, recordingNotes, startedNotes, unreadNotes } from './select-notes.js';
+import { declinedNotes, ignoredNotes, recordingNotes, unreadNotes } from './select-notes.js';
 import type { LocalAnswer } from './select-local.js';
 import type { SelectInstall } from './select-beyond.js';
 import type { LeftToMainline } from './select-markdown.js';
@@ -149,9 +149,6 @@ export interface TestSelection {
   /** Recorded tests whose observation was not whole, so absence is no evidence and they run. */
   readonly incomplete?: readonly string[];
 
-  /** Tests recorded whole that started a Node program selection cannot read, which runs none of them, or that nobody watched for one, which runs each. */
-  readonly unfollowed?: ExecutionNarrowing['unfollowed'];
-
   /** Facts about the recording itself that survive the answer. */
   readonly notes: readonly string[];
 
@@ -275,7 +272,7 @@ export function skippableTests(input: SelectInput): TestSelection {
     };
   }
 
-  const { whole, entered, unread, declined, ignored, stale, readings, because, incomplete, unfollowed } = input.ground.narrowing;
+  const { whole, entered, unread, declined, ignored, stale, readings, because, incomplete } = input.ground.narrowing;
   const { mainline } = input.ground;
   const notes = [
     ...base.notes,
@@ -283,7 +280,6 @@ export function skippableTests(input: SelectInput): TestSelection {
     ...unreadNotes(unread),
     ...declinedNotes(declined ?? []),
     ...ignoredNotes(ignored ?? []),
-    ...startedNotes(input.ground.narrowing),
     ...recordingNotes(stale, input.commit, input.given === true),
   ];
   const measured = {
@@ -295,7 +291,6 @@ export function skippableTests(input: SelectInput): TestSelection {
     stale,
     ...(readings === undefined ? {} : { readings }),
     ...(incomplete === undefined ? {} : { incomplete }),
-    ...(unfollowed === undefined ? {} : { unfollowed }),
     recorded: { whole: whole.length, entered: entered.length },
   };
 

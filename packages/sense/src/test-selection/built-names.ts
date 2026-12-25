@@ -16,8 +16,9 @@
 
 // compass: variance-authority.reach
 
+import { statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
-import { emittedFrom, isFile } from '../emitted.js';
+import { emittedFrom } from '../emitted.js';
 import type { TestCoverageView } from './format-view.js';
 
 /** `file` and every recorded name built from it, the file first; `changed` are the diff's files, deleted ones among them. */
@@ -34,17 +35,8 @@ export function builtNamesOf(
   };
 }
 
-/** Asks which source file a built one is made from, both named from `root`; `changed` are the diff's files, which count as held. */
-export function sourceNamed(root: string, changed: ReadonlySet<string> = new Set()): (name: string) => string | undefined {
-  const emitted = emittedFrom((path) => changed.has(path) || isFile(path));
-  return (name) => {
-    const source = emitted(resolve(root, name));
-    return typeof source === 'string' ? relative(root, source).split(sep).join('/') : undefined;
-  };
-}
-
 function builtFrom(coverage: TestCoverageView, root: string, changed: ReadonlySet<string>): Map<string, string[]> {
-  const sourceOf = sourceNamed(root, changed);
+  const emitted = emittedFrom((path) => changed.has(path) || statSync(path, { throwIfNoEntry: false })?.isFile() === true);
   const built = new Map<string, string[]>();
   let previous: number | undefined;
   // The paths are sorted, so a path two rows share is asked once.
@@ -53,8 +45,10 @@ function builtFrom(coverage: TestCoverageView, root: string, changed: ReadonlySe
     if (id === previous) continue;
     previous = id;
     const name = coverage.string(id);
-    const file = sourceOf(name);
-    if (file === undefined || file === name) continue;
+    const source = emitted(resolve(root, name));
+    if (typeof source !== 'string') continue;
+    const file = relative(root, source).split(sep).join('/');
+    if (file === name) continue;
     const names = built.get(file);
     if (names === undefined) built.set(file, [name]);
     else names.push(name);

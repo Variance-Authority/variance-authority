@@ -13,8 +13,6 @@ import { withGraph } from './precision.js';
 import { arrivedAt, chargeMeasured, namedAs, readUnmeasured, routed, runOf, seenThrough, selectAnswered, walked } from './stages.js';
 import type { ExecutionNarrowing, ExecutionNarrowingOptions } from './narrowing.js';
 import { withEveryReading } from './reading-lines.js';
-import { startedAt } from './started-programs.js';
-import { unfollowedIn, type UnfollowedTest } from './unfollowed.js';
 
 /** Both halves of the question, from one pass over the same columns. */
 export function narrowByExecutionFromView(
@@ -39,24 +37,13 @@ export function narrowByChangeFromView(
 ): ExecutionNarrowing {
   const whole: string[] = [];
   const incomplete: string[] = [];
-  const unfollowed: UnfollowedTest[] = [];
-  let unwatchable = 0;
-  const gapsOf = unfollowedIn(options.relations, options.root);
   for (let test = 0; test < coverage.testPath.length; test += 1) {
-    const path = testPathOf(coverage, test);
-    const complete = coverage.testComplete.at(test) === 1;
-    const started = complete ? startedAt(coverage.testStarted, (id) => coverage.string(id), test).startedPrograms : [];
-    const open = gapsOf(started);
-    if (started === 'unwatchable') unwatchable += 1;
-    if (open.length > 0) unfollowed.push({ test: path, started: open });
-    (complete && open !== 'unwatched' ? whole : incomplete).push(path);
+    (coverage.testComplete.at(test) === 1 ? whole : incomplete).push(testPathOf(coverage, test));
   }
 
   return {
     whole: whole.sort(codeUnitOrder),
     incomplete: incomplete.sort(codeUnitOrder),
-    ...(unfollowed.length === 0 ? {} : { unfollowed: unfollowed.sort((a, b) => codeUnitOrder(a.test, b.test)) }),
-    ...(unwatchable === 0 ? {} : { unwatchable }),
     ...readDiff(coverage, change, options),
   };
 }

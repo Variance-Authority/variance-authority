@@ -8,7 +8,6 @@ import type { TestCoverageView } from './format-view.js';
 import { findModules, findTest, testsGovernedBy } from './lookup.js';
 import type { ExecutionNarrowingOptions } from './narrowing.js';
 import type { Disowned } from './shadowed.js';
-import { startedBehind } from './started-behind.js';
 
 /**
  * Answering a changed file the record holds no row for from the files that
@@ -152,15 +151,8 @@ export function answerByImporters(
   const { relations } = options;
   // A suite that declines relations still follows what a module declares it reads of an ignored file.
   const declines = options.unmeasured === 'nothing';
-  const starting = changed.length === 0 ? undefined : startedBehind(coverage, relations, options.root);
-  // What a started program loads runs the test that started it, whatever answers the change otherwise.
-  const starts = new Map(changed.map((file) => [file, ignoring.has(file) ? [] : starting?.(file) ?? []]));
-  if (relations === undefined || changed.length + wholes.length === 0 || (declines && ignoring.size === 0 && [...starts.values()].every((behind) => behind.length === 0) && declaredBehindFiles(relations, changed).length === 0)) {
-    // Without a graph the record alone still links a test to the program it started.
-    const selected = new Map<number, Set<ImporterReason>>();
-    for (const { test, trail } of [...starts.values()].flat()) include(selected, test, { kind: 'importer', trail });
-    const unread = changed.filter((file) => !ignoring.has(file) && (declines || starts.get(file)!.length === 0));
-    return { selected, unread, governed: testsGovernedBy(coverage, [...also], arrived), wholes: new Map(), unheld: [] };
+  if (relations === undefined || changed.length + wholes.length === 0 || (declines && ignoring.size === 0 && declaredBehindFiles(relations, changed).length === 0)) {
+    return { selected: new Map(), unread: changed.filter((file) => !ignoring.has(file)), governed: testsGovernedBy(coverage, [...also], arrived), wholes: new Map(), unheld: [] };
   }
   const knownAs = options.knownAs ?? ((file: string): readonly string[] => [file]);
   // Every test a walk reached, with what reached it — held rather than
@@ -245,7 +237,7 @@ export function answerByImporters(
     const ignored = ignoring.has(file);
     const behind = id === undefined ? [] : declaredBehind(relations, id);
     if (id === undefined || (declines && !ignored && behind.length === 0)) {
-      if (!ignored && (declines || starts.get(file)!.length === 0)) unread.push(file);
+      if (!ignored) unread.push(file);
       continue;
     }
     const seed = knownAs(file);
@@ -305,13 +297,6 @@ export function answerByImporters(
   for (const [test, names] of held.tests) {
     for (const name of names) {
       for (const entry of governing.get(name) ?? []) keep(test, entry);
-    }
-  }
-  for (const [file, behind] of starts) {
-    for (const { test, trail } of behind) {
-      // Where the module that starts the program also declares it, the walk above has said this, and gone on to the test.
-      const told = [...(selected.get(test) ?? [])].some((reason) => trail.every((name, at) => reason.trail[at] === name));
-      if (!told) keep(test, { reason: { kind: 'importer', trail }, seed: knownAs(file), from: undefined });
     }
   }
 

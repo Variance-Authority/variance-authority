@@ -3280,7 +3280,6 @@
         "Route": "type",
         "SelectionCause": "interface",
         "SelectionReason": "type",
-        "StartedProgram": "interface",
         "TestDistance": "interface",
         "Unmeasured": "type",
         "atDistance": "function",

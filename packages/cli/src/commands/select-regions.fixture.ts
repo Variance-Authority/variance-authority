@@ -43,7 +43,7 @@ export function shared(far: string, near: string): string {
 export function run(root: string, commit: string, names: readonly string[], loads: Readonly<Record<string, string>> = {}, own = false) {
   const itself = (file: string) => [{ name: file, digest: digestString(readFileSync(join(root, file), 'utf8')) }];
   return recordOfRun(root, commit, names.map((name) => ({
-    test: { file: `test/${name}.test.ts`, complete: true, startedPrograms: [], preconditions: own ? itself(`test/${name}.test.ts`) : [] },
+    test: { file: `test/${name}.test.ts`, complete: true, preconditions: own ? itself(`test/${name}.test.ts`) : [] },
     entered: { [loads[name] ?? 'src/shared.ts']: [`for${name[0]!.toUpperCase()}${name.slice(1)}`] },
   })));
 }

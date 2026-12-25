@@ -790,11 +790,8 @@ tests read goes in its `before`, or in `preconditions` when every test of the ru
 rests on it. A file the suite's `ignore` matches keeps the edge, and `before` does
 not move it.
 
-A test that starts a Node program needs no line where selection can read the
-program: [its imports are followed](selection-safety.md#a-test-that-starts-a-node-program-runs-when-that-program-changes).
-Where it cannot read all of it, as for inline code, an installed runner or a
-module loaded by a path built at run time, the test names the
-source the program loads the same way:
+A test that runs a program in another process names the program's entry the same
+way, because the record sees only the process the test runs in:
 
 ```ts
 /// <depends path="../src/bin.ts" />
@@ -802,8 +799,8 @@ source the program loads the same way:
 
 The declaration covers what the named file loads, at any depth, whatever the
 record holds about those files: a change to a module `bin.ts` imports selects the
-test as surely as a change to `bin.ts` does. Until the line is there, the test is
-not run for such a change, and the run names it.
+test as surely as a change to `bin.ts` does. Without the line,
+[such a change skips the test](selection-safety.md#what-no-record-shows).
 
 ## A change nothing has been seen rendering
 

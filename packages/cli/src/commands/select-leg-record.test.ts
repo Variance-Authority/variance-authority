@@ -171,7 +171,7 @@ describe('a leg read from a real record and a real graph', () => {
     const recorded = snapshot(head);
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: BOTH, complete: true, startedPrograms: [], preconditions: [] }].map((test) => ({ ...test, duration: 1_000 })),
+      tests: [...recorded.tests, { file: BOTH, complete: true, preconditions: [] }].map((test) => ({ ...test, duration: 1_000 })),
       modules: [
         moduleOf('src/widget.ts', WIDGET, 3, [BOTH, FAR, GHOST, MID, NEAR], 'widget'),
         moduleOf('src/caller.ts', CALLER, 2, [BOTH, FAR, MID]),
@@ -202,7 +202,7 @@ describe('a leg read from a real record and a real graph', () => {
     const recorded = snapshot(head);
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: PARTIAL, complete: false, startedPrograms: [], preconditions: [] }],
+      tests: [...recorded.tests, { file: PARTIAL, complete: false, preconditions: [] }],
       modules: [...recorded.modules, spareModule()],
     });
     writeFileSync(join(root, 'src/spare.ts'), SPARE.replace("return 'b';", "return 'y';"));
@@ -232,7 +232,7 @@ describe('a leg read from a real record and a real graph', () => {
     const recorded = snapshot(head);
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: PARTIAL, complete: false, startedPrograms: [], preconditions: [] }].map((test) => ({ ...test, duration: 1_000 })),
+      tests: [...recorded.tests, { file: PARTIAL, complete: false, preconditions: [] }].map((test) => ({ ...test, duration: 1_000 })),
       modules: [
         ...recorded.modules,
         spareModule(),
@@ -268,7 +268,7 @@ describe('a leg read from a real record and a real graph', () => {
     const spare = spareModule();
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: LOADED, complete: false, startedPrograms: [], preconditions: [] }],
+      tests: [...recorded.tests, { file: LOADED, complete: false, preconditions: [] }],
       modules: [...recorded.modules, { ...spare, blocks: spare.blocks.map((block) => ({ ...block, testFiles: [], loadedBy: [LOADED] })) }],
     });
     writeFileSync(join(root, 'src/spare.ts'), SPARE.replace("return 'b';", "return 'y';"));
@@ -299,7 +299,7 @@ describe('a leg read from a real record and a real graph', () => {
     const recorded = snapshot(head);
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: FRESH, complete: true, startedPrograms: [], preconditions: [] }],
+      tests: [...recorded.tests, { file: FRESH, complete: true, preconditions: [] }],
       modules: [...recorded.modules, moduleOf('src/fresh.ts', WIDGET.replace('widget', 'fresh'), 3, [FRESH], 'fresh')],
     });
     writeFileSync(join(root, 'src/fresh.ts'), WIDGET.replace('widget', 'fresh').replace("return 'a';", "return 'z';"));
@@ -322,7 +322,7 @@ describe('a leg read from a real record and a real graph', () => {
     const recorded = snapshot(head);
     await writeTestCoverage(testCoverageFile(root), {
       ...recorded,
-      tests: [...recorded.tests, { file: PARTIAL, complete: false, startedPrograms: [], preconditions: [] }],
+      tests: [...recorded.tests, { file: PARTIAL, complete: false, preconditions: [] }],
       modules: [...recorded.modules, spareModule()],
     });
     writeFileSync(join(root, 'src/spare.ts'), SPARE.replace("return 'b';", "return 'y';"));

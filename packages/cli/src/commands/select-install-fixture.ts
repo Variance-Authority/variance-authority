@@ -83,9 +83,9 @@ export function snapshot(commit: string): TestCoverage {
     instrumentation: 'fixture',
     commit,
     tests: [
-      { file: 'test/alpha.test.ts', complete: true, startedPrograms: [], preconditions: [] },
-      { file: 'test/beta.test.ts', complete: true, startedPrograms: [], preconditions: [] },
-      { file: 'test/gamma.test.ts', complete: true, startedPrograms: [], preconditions: [] },
+      { file: 'test/alpha.test.ts', complete: true, preconditions: [] },
+      { file: 'test/beta.test.ts', complete: true, preconditions: [] },
+      { file: 'test/gamma.test.ts', complete: true, preconditions: [] },
     ],
     modules: [
       {

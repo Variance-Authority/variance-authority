@@ -1,19 +1,11 @@
 /**
  * What `variance select` says beside its skip list about the files it read no
- * further: unread, declined, ignored, and recorded from a text nobody kept; and
- * about the tests that started a Node program.
+ * further: unread, declined, ignored, and recorded from a text nobody kept.
  */
 
 // compass: variance-authority.reach
 
-import type { ExecutionNarrowing, StartedProgram } from '@variance-authority/sense/narrowing';
-import { listed, many } from './prose-counts.js';
-
-/** Programs named in the notes; the rest are counted, and `--format json` holds every one. */
-const NAMED = 5;
-
-/** What the notes call a program that is inline code or a path outside the tree. */
-const NO_FILE = 'a program with no file in the source';
+import { many } from './prose-counts.js';
 
 /**
  * The changed paths the journal, the preconditions and the file graph all say
@@ -53,55 +45,6 @@ export function ignoredNotes(ignored: readonly string[]): readonly string[] {
   ];
 }
 
-/** One started program selection cannot read, and the tests left out though they started it. */
-interface HeldBy extends StartedProgram {
-  readonly tests: string[];
-}
-
-/**
- * What the Node programs the tests started leave open, for the tests the change
- * gave no reason to run: one note a program selection cannot read, with the
- * declaration that would connect it. What such a program loads is as unknown
- * for one change as for the next, so it runs no test, and the gap is named
- * instead.
- */
-export function startedNotes({ unfollowed, unwatchable = 0, entered }: ExecutionNarrowing): readonly string[] {
-  const reached = new Set(entered);
-  const unwatched: string[] = [];
-  const programs = new Map<string, HeldBy>();
-  for (const { test, started } of unfollowed ?? []) {
-    if (reached.has(test)) continue;
-    if (started === 'unwatched') unwatched.push(test);
-    else for (const start of started) {
-      const key = `${start.caller}\0${start.program ?? ''}`;
-      const held = programs.get(key) ?? { ...start, tests: [] };
-      programs.set(key, held);
-      held.tests.push(test);
-    }
-  }
-
-  const notes = [...programs.values()].slice(0, NAMED).map(programNote);
-  if (programs.size > NAMED) {
-    notes.push(`${programs.size - NAMED} more started programs leave tests that are not run for this change; \`--format json\` names each`);
-  }
-  if (unwatched.length > 0) {
-    notes.push(`${listed(unwatched)} ${unwatched.length === 1 ? 'was' : 'were'} not watched for the Node programs a test starts, ` +
-      `so ${unwatched.length === 1 ? 'it' : 'each'} cannot be ruled out until this version's recorder records it`);
-  }
-  if (unwatchable > 0) {
-    notes.push(`${many(unwatchable, 'test file')} ran where a started Node program cannot be seen, ` +
-      `so a change to what such a program loads selects ${unwatchable === 1 ? 'it' : 'them'} only by its other evidence`);
-  }
-  return notes;
-}
-
-/** The tests one program leaves out, who starts it, and the declaration that would connect them to its source. */
-function programNote({ caller, program, tests }: HeldBy): string {
-  const one = tests.length === 1;
-  return `${listed(tests)} ${one ? 'is' : 'are'} not run for this change: ${caller} starts ${program ?? NO_FILE}, whose imports selection cannot all read; ` +
-    `a \`/// <depends>\` in ${caller}, naming the source the program loads, makes a change there run ${one ? 'it' : 'them'}; only what such a line names is followed`;
-}
-
 /**
  * What the recording says about itself, which outlives whichever way the answer
  * went.
@@ -121,13 +64,6 @@ export function recordingNotes(
   given: boolean,
 ): readonly string[] {
   const notes: string[] = [];
-
-  if (given) {
-    notes.push(
-      'a journey file does not hold which Node programs a test started, ' +
-        'so a change to what such a program loads selects the test only by its other evidence',
-    );
-  }
 
   if (commit === undefined && !given) {
     notes.push(

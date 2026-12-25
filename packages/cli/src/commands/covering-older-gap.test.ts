@@ -88,7 +88,7 @@ async function checkout(carry?: 'share'): Promise<{ readonly at: string; readonl
   const file = testCoverageFile(at, { suite: 'unit' });
   await mkdir(dirname(file), { recursive: true });
   // Both recorded test files ran whole, and `pay.ts` is the one source file the record holds a row of.
-  const observed = (test: string) => ({ file: test, complete: true, startedPrograms: [], preconditions: [] });
+  const observed = (test: string) => ({ file: test, complete: true, preconditions: [] });
   const pay = {
     file: 'src/pay.ts',
     sourceDigest: digestString('export const pay = 1;\n'),

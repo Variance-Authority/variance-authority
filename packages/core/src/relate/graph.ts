@@ -164,10 +164,8 @@ export interface Relations {
    * `1` where this node's outgoing edges could not be enumerated.
    *
    * A parse failure, a specifier that was not a literal, a file in a language
-   * nothing here reads. Kept for whoever reports on the scan, and for test
-   * selection, which names a started program that loads such a file. No walk
-   * runs a test for it: the edge a reader could not see is one a recorded run
-   * sees load.
+   * nothing here reads. Kept for whoever reports on the scan. No walk reads it:
+   * the edge a reader could not see is one a recorded run sees load.
    */
   readonly unknown: Uint8Array;
 

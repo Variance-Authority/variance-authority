@@ -17,4 +17,3 @@ export type {
 } from '../test-selection/narrowing.js';
 export { importReferences, type FileReferences } from '../test-selection/references.js';
 export { ignoredBy, unmeasuredOf, type Route, type Unmeasured } from '../test-selection/route.js';
-export type { StartedProgram } from '../test-selection/started-programs.js';

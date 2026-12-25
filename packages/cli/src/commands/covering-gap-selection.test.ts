@@ -130,8 +130,8 @@ function coverage(commit: string, partly: readonly string[]): TestCoverage {
     instrumentation: 'fixture',
     commit,
     tests: [
-      { file: 'test/beta.test.ts', complete: !partly.includes('test/beta.test.ts'), startedPrograms: [], preconditions: [] },
-      { file: 'test/gamma.test.ts', complete: !partly.includes('test/gamma.test.ts'), startedPrograms: [], preconditions: [] },
+      { file: 'test/beta.test.ts', complete: !partly.includes('test/beta.test.ts'), preconditions: [] },
+      { file: 'test/gamma.test.ts', complete: !partly.includes('test/gamma.test.ts'), preconditions: [] },
     ],
     modules: [row('src/pad.ts', 'test/beta.test.ts'), row('src/other.ts', 'test/gamma.test.ts')],
   };

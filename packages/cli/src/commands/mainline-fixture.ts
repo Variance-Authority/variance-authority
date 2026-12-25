@@ -346,7 +346,7 @@ export function totalCoverage(commit: string, tests: readonly string[], blocks: 
     version: 3,
     instrumentation: 'fixture',
     commit,
-    tests: tests.map((file) => ({ file, complete: true, startedPrograms: [], preconditions: [] })),
+    tests: tests.map((file) => ({ file, complete: true, preconditions: [] })),
     modules: [{ file: 'src/total.ts', sourceDigest: digestString(BEFORE), instrumented: true, blocks: [...blocks] }],
   };
 }
@@ -385,8 +385,8 @@ export async function wholeRecord(dir: string): Promise<void> {
     instrumentation: 'fixture',
     commit,
     tests: [
-      { file: 'test/other.test.ts', complete: true, startedPrograms: [], preconditions: [] },
-      { file: 'test/total.test.ts', complete: true, startedPrograms: [], preconditions: [] },
+      { file: 'test/other.test.ts', complete: true, preconditions: [] },
+      { file: 'test/total.test.ts', complete: true, preconditions: [] },
     ],
     modules: [{
       file: 'src/total.ts',
@@ -416,7 +416,7 @@ export async function ranHere(dir: string, at: string): Promise<void> {
     version: 3,
     instrumentation: 'fixture',
     commit: at,
-    tests: [{ file: 'test/total.test.ts', complete: true, startedPrograms: [], preconditions: [] }],
+    tests: [{ file: 'test/total.test.ts', complete: true, preconditions: [] }],
     modules: [{
       file: 'src/total.ts',
       sourceDigest: digestString(after),

@@ -219,89 +219,19 @@ loads by path — declare the dependency:
   it, such as compiler settings: from the next recording on, a change to the
   file runs every test.
 
-A suite with `"relations": false` asks the graph for no importers of a changed
-file. It still follows two things: a `/// <depends>`, to the tests that ran the
-module holding it, and the imports of a
-[Node program a test started](#a-test-that-starts-a-node-program-runs-when-that-program-changes).
-Any other file its tests rest on goes in `before` or `preconditions`. In every
-suite, a file that `ignore` matches selects only through a `/// <depends>` or
-`preconditions`, never through `before`.
+A suite with `"relations": false` declines the graph, so a `/// <depends>` reaches
+none of its tests: there the file goes in `before` or `preconditions`. A file the
+suite's `ignore` matches is the exception: the declaration still selects its
+readers, and `before` does not.
 
 Two settings narrow on purpose, and print a line when they do:
 
 | Setting | What the output says |
 |---|---|
-| `relations: false`: the suite asks the file graph for no importers | `the suite declines relations, so N changed files its record did not measure keep no test in the run; a file the suite rests on is declared in its \`before\`` |
+| `relations: false`: the suite asks the file graph nothing | `the suite declines relations, so N changed files its record did not measure keep no test in the run; a file the suite rests on is declared in its \`before\`` |
 | `ignore` globs | `the suite ignores N changed files by its \`ignore\`, so only a \`/// <depends>\` on one runs a test for them, or a \`preconditions\` entry, which runs every test of its run` |
 
 In the JSON answer these files are under `unread`, `declined` and `ignored`.
-
-## A test that starts a Node program runs when that program changes
-
-A test can run your code in a process of its own: it starts a command line with
-`spawnSync(process.execPath, [script])`, or a runner over a fixture. The record
-holds what the test's own process ran, so it names nothing the program loaded.
-It does name the program, and the module that started it, when the test ran
-under Vitest, Rstest, Jest, `node:test` or Playwright. Selection follows the
-program's imports from there: a change to the program, or to any module its
-imports reach, runs the test, and the reason it prints is that path. A module you
-rename or delete is a change to every program that loaded it. You declare
-nothing. A built program is followed as its source: when the test starts
-`dist/bin.js` and the [source index](source-index.md) finds the source it was
-built from, a change to that source runs the test.
-
-**What selection cannot read of a program runs no test.** It is as unknown for one
-change as for the next, so it says nothing about yours. When a test that started
-such a program is left out, the run names it:
-
-```text
-test/cli.test.ts is not run for this change: test/helpers/run.ts starts bin/tool, whose imports selection cannot all read; a `/// <depends>` in test/helpers/run.ts, naming the source the program loads, makes a change there run it; only what such a line names is followed
-```
-
-Such a program is inline code, an installed runner, a script the test writes, a
-file of yours in a form the source index does not parse, such as an
-extensionless `bin/tool`, or one that loads a module by a path built at run time.
-A program that imports such a file, at any depth, is named the same way, and a
-change to a module selection can still reach from it runs the test. A file that
-needs a loader, such as a `.vue` component, counts as data: a change to it runs the
-test, but what it imports is neither followed nor named. To connect the
-rest, name the source it loads, in the module that starts it or in the test:
-
-```ts
-/// <depends path="../../src/cli.ts" />
-```
-
-From then on a change to `src/cli.ts`, or to any module its imports reach, runs
-the test. No new recording is needed: the line is read from the tree you select
-in. A test that starts a runner with your own plugin inside needs the line for
-the plugin. Until it is there, a change that breaks the plugin passes selection,
-and the note is where you see that the test did not run.
-
-A line connects the source it names, not the whole program, so the program stays
-named after you add one.
-
-The output names five such programs and counts the rest; `--format json` holds
-every one under `unfollowed`.
-
-- **A program that reads a file without importing it**, such as an entry it
-  hands to a bundler, names that file in its own `/// <depends>`.
-- **Playwright runs several spec files in one worker**, and each of them answers
-  for every program that worker started. A declaration in the module that starts
-  the program answers for all of them.
-- **A command counts as a Node program** when it is `node`, a script whose first
-  line names Node, or reached through `npx`, `yarn` and the like.
-  [What the watch does not see](execution-record.md#the-coverage-file) lists the
-  rest, and gets no note.
-- **A test that starts only `git`**, or another program that is not Node, gets no
-  note either; what that program reads is
-  [a read the code does not import](#what-no-record-shows).
-
-A test file recorded before its recorder could watch for programs runs once, and
-that run records the answer. For a JUnit suite, build [the agent's jars](jvm.md) again before
-that run: an older agent does not say that its tests cannot be watched. pytest, Cargo, the JVM, a journey file, a
-test that runs in a page and a story cannot say what they started, so a change to such a program selects their tests only
-by the other evidence; one line of the output says so. A suite of kind
-`job` is not affected: its recorder follows every process the command starts.
 
 ## What no record shows
 
@@ -327,16 +257,14 @@ trace a record or a file graph can read:
 - **A read the code does not import.** A fixture, an environment variable, a
   network response, a file a tool writes and a test reads. Declared, it selects;
   undeclared, it is an unread file and keeps no test.
-- **A Node program started where no test is watched.** A program started by a
-  global setup, by Playwright's `webServer` or a setup project is charged to no
-  test and gets no [note](#a-test-that-starts-a-node-program-runs-when-that-program-changes):
-  name what it loads in `before`.
-- **What a started program runs beyond its imports.** Selection follows the
-  program your test starts, and prints no note for a program that one starts in
-  turn, a worker thread, or a hook registered with `module.register`. Name it with
-  a `/// <depends>` in the module that starts or registers it. The same goes for a
-  file of yours that an installed package loads, and for what a file that needs a
-  loader, such as a `.vue` component, imports.
+- **Another process a test starts.** Selection does not see into it: a change
+  that only the started program loads skips the test. Name the program: a
+  [`/// <depends path="…" />`](selecting.md#where-sourcedirs-starts-the-answer)
+  line in the module that starts it runs the tests that load that module, and an
+  entry in [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
+  runs the whole suite. A command you run as a check of its own can be a
+  [`variance job`](file-tracer.md) suite, which is recorded and asked about by
+  itself.
 - **A change inside a git submodule.** The diff shows a submodule as one
   `Subproject commit` line, so no test that entered a file inside it is
   charged.

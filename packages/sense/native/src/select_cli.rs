@@ -199,7 +199,7 @@ struct Answer<'a> {
     ground: &'static str,
     skip: Vec<String>,
     because: String,
-    notes: [&'static str; 2],
+    notes: [&'static str; 1],
     journal: Journal<'a>,
     unread: [(); 0],
     stale: [(); 0],
@@ -230,11 +230,7 @@ fn render(
         "this repository declares nothing before reach, so a change to its runner config or the setup it loads ",
         "is read like any other file; name them in `before` in variance.config.json to run the whole suite when they change"
     );
-    let started = concat!(
-        "a journey file does not hold which Node programs a test started, ",
-        "so a change to what such a program loads selects the test only by its other evidence"
-    );
-    let mut err = format!("{because}.\n{note}.\n{started}.\n");
+    let mut err = format!("{because}.\n{note}.\n");
     let mut seen = HashSet::new();
     for reading in &readings {
         let (said, key, gloss) = reading.reading.said();
@@ -247,7 +243,7 @@ fn render(
                 ground: "read",
                 skip,
                 because,
-                notes: [note, started],
+                notes: [note],
                 journal: Journal { at, recorded },
                 unread: [],
                 stale: [],

@@ -155,8 +155,8 @@ export async function checkoutNames(root: string, files: readonly string[], ci =
 
 /**
  * {@link relationsFor}, with the files the source index read, from the one read
- * of it. A `changed` file the index no longer lists keeps the edges of the
- * modules that loaded it.
+ * of it. A `changed` file the index no longer lists keeps the edges the
+ * `import.meta.glob` patterns that could load it gave it.
  */
 export async function sourceGraphFor(
   root: string,
@@ -167,7 +167,7 @@ export async function sourceGraphFor(
   changed: readonly string[] = [],
 ): Promise<SourceGraph> {
   const read = await publishedWithin(root, dirs, before, noGit);
-  const records = await withChangedMatches(root, read.path, read.records, changed);
+  const records = await withChangedMatches(read.path, read.records, changed);
 
   // The mocks are read unasked, as every reader of the checkout's graph reads
   // them; a table named in the config is answered here too, and what it adds

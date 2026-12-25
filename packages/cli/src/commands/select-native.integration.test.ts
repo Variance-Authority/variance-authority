@@ -1,7 +1,7 @@
 /// <depends path="../bin.ts" />
 import { execFileSync, spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
-import { delimiter, dirname, join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digestString } from '@variance-authority/core/format';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
@@ -86,15 +86,13 @@ function commands(root: string) {
   if (windows) copyFileSync(git, join(gitPath, 'git.exe'));
   else symlinkSync(git, join(gitPath, 'git'));
   return {
-    native: (args: readonly string[], node = false) => spawnSync(executable, args, {
-      cwd: root, env: { ...env, PATH: node ? [gitPath, dirname(process.execPath)].join(delimiter) : gitPath }, encoding: 'utf8',
-    }),
+    native: (args: readonly string[]) => spawnSync(executable, args, { cwd: root, env: { ...env, PATH: gitPath }, encoding: 'utf8' }),
     oracle: (args: readonly string[]) => spawnSync(process.execPath, [nodeEntry, ...args], { cwd: root, env, encoding: 'utf8' }),
   };
 }
 
-it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked', 'started', 'unwatched'] as const)(
-  'reads the named suite coverage against a %s change, with Node absent from PATH unless a test started a program or nobody watched',
+it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked'] as const)(
+  'reads the named suite coverage against a %s change with Node absent from PATH',
   async (edit) => {
     const previous = process.cwd();
     const file = 'src/widget.ts';
@@ -119,7 +117,7 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       const coverage: TestCoverage = {
         version: 3, instrumentation: INSTRUMENTATION_ID, commit,
         tests: tests.map((file, index) => ({
-          file, complete: index !== 1, ...(edit === 'unwatched' ? {} : { startedPrograms: edit === 'started' && index === 2 ? [{ caller: file, program: null }] : [] }),
+          file, complete: index !== 1,
           preconditions: edit === 'precondition' && index === 2 ? [{ name: 'src/widget.ts', digest: digestString(source) }] : [],
         })),
         modules: [{
@@ -152,11 +150,11 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       } else {
         expect(JSON.parse(expected.stdout)).toMatchObject({
           ground: 'read',
-          skip: edit === 'clean' || edit === 'comment' || edit === 'mocked' ? [tests[0], tests[2]] : edit === 'stale' || edit === 'precondition' || edit === 'file-use' || edit === 'unwatched' ? [] : [tests[2]],
+          skip: edit === 'clean' || edit === 'comment' || edit === 'mocked' ? [tests[0], tests[2]] : edit === 'stale' || edit === 'precondition' || edit === 'file-use' ? [] : [tests[2]],
           journal: { at: journal, commit },
         });
       }
-      const actual = native(args, edit === 'started' || edit === 'unwatched');
+      const actual = native(args);
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
     } finally {
       process.chdir(previous);

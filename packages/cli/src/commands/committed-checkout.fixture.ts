@@ -1,9 +1,7 @@
-import { execFile } from 'node:child_process';
 import { mkdir, mkdtemp, realpath, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { git } from './review-fixture.js';
 
 /** The repository this package lives in, whose modules a checkout reads. */
@@ -28,10 +26,4 @@ export async function committedCheckout(prefix: string, files: Readonly<Record<s
   git(root, ['add', '-A']);
   git(root, ['commit', '--quiet', '-m', 'first']);
   return root;
-}
-
-/** Runs Vitest in a checkout without what this run's own environment says of a selection. */
-export function runVitest(root: string, args: readonly string[] = []) {
-  const { VARIANCE_AUTHORITY_SINCE: _since, VARIANCE_AUTHORITY_LOCAL: _local, VARIANCE_AUTHORITY_BUDGET: _budget, ...env } = process.env;
-  return promisify(execFile)(process.execPath, [join(repository, 'node_modules/vitest/vitest.mjs'), 'run', ...args], { cwd: root, env });
 }

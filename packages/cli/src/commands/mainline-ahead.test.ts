@@ -80,8 +80,8 @@ async function mainline(
     instrumentation: 'fixture',
     commit: recorded,
     tests: [
-      { file: 'test/other.test.ts', complete: true, startedPrograms: [], preconditions: [] },
-      { file: 'test/total.test.ts', complete: true, startedPrograms: [], preconditions: preconditions.map((file) => ({ name: file, digest: digestString(file) })) },
+      { file: 'test/other.test.ts', complete: true, preconditions: [] },
+      { file: 'test/total.test.ts', complete: true, preconditions: preconditions.map((file) => ({ name: file, digest: digestString(file) })) },
     ],
     modules: [
       moduleOf('src/other.ts', 'other', OTHER, 'test/other.test.ts'),

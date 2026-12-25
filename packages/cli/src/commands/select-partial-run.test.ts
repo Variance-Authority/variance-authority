@@ -224,7 +224,6 @@ function snapshot(commit: string): TestCoverage {
     tests: ['alpha', 'beta', 'delta', 'gamma'].map((name) => ({
       file: `test/${name}.test.ts`,
       complete: true,
-      startedPrograms: [],
       preconditions: [],
     })),
     modules: [

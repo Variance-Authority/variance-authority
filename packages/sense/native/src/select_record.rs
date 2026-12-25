@@ -11,7 +11,6 @@ use crate::emitted::{Emitted, Origin};
 use crate::journey_columns::FileFrame;
 use crate::read_any::{language_of, Language};
 use crate::record_coverage::{self, Coverage, Text};
-use crate::record_coverage_started::Started;
 use crate::recorded_text::{cut_from, Cut};
 use crate::source_query::RuntimeTree;
 
@@ -137,10 +136,6 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let recipe = dictionary.at(coverage.instrumentation);
     use variance_sense_instrument::Mode;
     if recipe != Mode::Presence.instrumentation() && recipe != Mode::Entries.instrumentation() {
-        return None;
-    }
-    // What a started program loads, and whether selection can read it, is Node's answer (`started-behind.ts`, `unfollowed.ts`).
-    if (0..coverage.test_path.len()).any(|test| coverage.started(test) != Started::Watched(Vec::new())) {
         return None;
     }
     let commit = coverage.commit.map(|id| dictionary.at(id))?;
