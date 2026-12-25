@@ -165,9 +165,11 @@ Supports(piece) ==
 readings == IF state.phase = "start" THEN {}
             ELSE UNION {{Finding(piece, tests) : tests \in Supports(piece)} : piece \in Change}
 
+\* Keeps: ../promises/skip-only-on-evidence.md
 claims ==
   IF ~published THEN {}
   ELSE {Finding(piece, state.ends[piece].tests) : piece \in {one \in Change : state.ends[one].found}}
+\* Keeps: ../promises/nothing-lost-silently.md
 gaps ==
   IF ~published THEN {}
   ELSE {Question(piece) : piece \in state.named

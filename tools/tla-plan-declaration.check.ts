@@ -7,6 +7,8 @@ import { declaration } from './tla-plan-declaration.mjs';
 const SRC = 'packages/budget/src';
 const HARNESS = "import { replays } from '../../../tools/tla-replay.js';\n";
 const CASES = "import cases from './__fixtures__/budget.cases.json';\n";
+const KEEPS = '\\* Keeps: spends-no-more.md\n';
+const MODEL = `\\* Promises: budget.md\n${KEEPS}OnBudget == TRUE\n${KEEPS}claims == {}\n${KEEPS}gaps == {}\n`;
 const RUN = "replays('answers', cases, () => ({}));\n";
 
 describe('what a plan has to declare', () => {
@@ -16,7 +18,9 @@ describe('what a plan has to declare', () => {
     root = mkdtempSync(join(tmpdir(), 'tla-plan-'));
     vi.spyOn(process, 'cwd').mockReturnValue(root);
     mkdirSync(join(root, SRC), { recursive: true });
-    writeFileSync(join(root, 'Budget.tla'), '');
+    writeFileSync(join(root, 'Budget.tla'), MODEL);
+    writeFileSync(join(root, 'budget.md'), 'Keeps:\n\n- [spends no more](spends-no-more.md)\n');
+    writeFileSync(join(root, 'spends-no-more.md'), '');
     writeFileSync(join(root, SRC, 'budget.tla.test.ts'), HARNESS + CASES + RUN);
     writeFileSync(join(root, SRC, 'other.tla.test.ts'), `${HARNESS}// ${CASES}const cases = './__fixtures__/budget.cases.json';`);
   });

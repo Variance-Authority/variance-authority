@@ -1,4 +1,5 @@
 ------------------- MODULE ShardSelection -------------------
+\* Promises: ../split-runs.md
 \* Part: a split test run outside the merge queue. One job reads what the change selects and
 \*   starts the shards. Each shard starts the runner twice, near the change and then the rest,
 \*   and every start works out its own files. ShardFold comes after it, where records are folded.
@@ -166,8 +167,10 @@ requested == IF state.phase = "new" THEN {} ELSE {Question(file) : file \in DOMA
 readings == IF state.phase = "new" THEN {}
             ELSE {Assigned(file, Placement[file]) : file \in
                     {one \in DOMAIN Placement : Placement[one] \in Supplied}}
+\* Keeps: ../promises/every-file-has-one-place.md
 claims == IF ~published THEN {}
           ELSE UNION {{Assigned(file, start) : file \in state.starts[start].files} : start \in DOMAIN state.starts}
+\* Keeps: ../promises/every-file-has-one-place.md
 gaps == IF ~published THEN {}
         ELSE {Question(file) : file \in
                 {one \in DOMAIN Placement : state.starts[Placement[one]].result = "refused"}}

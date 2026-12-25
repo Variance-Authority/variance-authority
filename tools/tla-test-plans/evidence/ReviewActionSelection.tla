@@ -1,4 +1,5 @@
 ---- MODULE ReviewActionSelection ----
+\* Promises: ../selection.md
 \* Part: a pull request's CI job, where the review action prepares the checkout before the
 \*   project's own test command. It comes after the record is restored and before the review.
 \* Question: does the test command have all it needs to run only the affected files, and does a
@@ -86,8 +87,11 @@ requested == IF pending \/ published THEN {Question(file) : file \in Suite} ELSE
 readings == IF state.phase # "restore"
                /\ state.scenario = [event |-> "pull_request", restored |-> "mainline"]
             THEN {Needed("affected", TRUE), Needed("other", FALSE)} ELSE {}
+\* Keeps: ../promises/skip-only-on-evidence.md
 claims == IF state.outcome = "selected"
           THEN {Needed(file, file \in state.files) : file \in Suite \cup state.files} ELSE {}
+\* Keeps: ../promises/nothing-lost-silently.md
+\* Keeps: ../promises/every-run-has-a-reason.md
 gaps == IF state.outcome = "full" THEN {Question(file) : file \in state.files} ELSE {}
 
 Export ==

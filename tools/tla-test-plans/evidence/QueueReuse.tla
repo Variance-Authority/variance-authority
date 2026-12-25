@@ -1,4 +1,5 @@
 -------------------- MODULE QueueReuse --------------------
+\* Promises: ../split-runs.md
 \* Part: the merge queue, before anything runs. The pull request was tested already;
 \*   `variance select --ran-at` asks which of its results still hold for the commit the queue
 \*   is about to land. QueueHandoff then gives the other files to shards.
@@ -100,7 +101,9 @@ requested == IF state.phase = "new" THEN {}
              ELSE {Question(file) : file \in OnDisk}
 readings == IF state.phase = "new" THEN {}
             ELSE {Pass(file) : file \in state.ordinary \cup StillPasses(state.scenario)}
+\* Keeps: ../promises/evidence-belongs-to-its-text.md
 claims == IF published THEN {Pass(file) : file \in state.skip} ELSE {}
+\* Keeps: ../promises/nobody-looked-is-said.md
 gaps == IF published THEN {Question(file) : file \in state.run} ELSE {}
 
 \* What the ordinary selection skips in a checkout of this scenario. The laws hold from every

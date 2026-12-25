@@ -1,4 +1,5 @@
 ----------------------------- MODULE QueueCarry -----------------------------
+\* Promises: ../split-runs.md
 \* Part: the merge queue, and landing its results. A queued commit's tests are split over
 \*   shards; each shard runs its part, and what they ran is folded into the record the next
 \*   selection reads. It comes between QueueHandoff, which splits the files, and ShardFold.
@@ -148,17 +149,20 @@ readings ==
                                     evidence.ran, evidence.refused)
                         \cup (IF evidence.refused THEN {} ELSE {Finding(FoldedUnder, Input.shard)})
   ELSE BaseFindings(CarryEvidence, Needed)
+\* Keeps: ../promises/a-run-speaks-only-for-what-it-reached.md
 claims ==
   IF ~published THEN {}
   ELSE IF Queue THEN RunFindings(state.admitted, Unanswered, state.placement.ran, state.placement.refused)
                      \cup (IF state.foldRead = Unbound THEN {} ELSE {Finding(FoldedUnder, state.foldRead)})
   ELSE BaseFindings(state.base, state.selected)
+\* Keeps: ../promises/nobody-looked-is-said.md
 gaps == IF published /\ Queue /\ Policy # "hide-refusal-gaps"
           THEN {Question(c, "run") : c \in Unanswered}
                \cup (IF state.foldRead = Unbound THEN {FoldedUnder} ELSE {})
           ELSE {}
 
 \* Results are folded only under the timings that the planner and the shard both used.
+\* Keeps: ../promises/parts-of-one-run.md
 BoundFold ==
   state.foldRead # Unbound =>
     /\ ~state.placement.refused
@@ -166,6 +170,7 @@ BoundFold ==
     /\ state.foldRead = state.placement.read
 
 \* Only the case that ran takes the new date.
+\* Keeps: ../promises/every-row-names-its-run.md
 PartialFold ==
   ~Queue /\ state.phase \in {"checked", "ready", "answered"} =>
     state.folded = [A |-> "P1", B1 |-> "P2", B2 |-> "M2", main |-> "M2"]

@@ -1,4 +1,5 @@
 --------------------- MODULE QueueChain ---------------------
+\* Promises: ../split-runs.md
 \* Part: the merge queue from end to end, on the commit that is about to become `main`.
 \* Question: does every test file the queued commit needs end up run, answered by an earlier
 \*   run, or named as still open?
@@ -139,8 +140,10 @@ requested == {Question(question[1]) : question \in Reuse!requested}
 readings ==
   {Observed(one.subject, "an earlier run") : one \in Reuse!readings} \cup
   (IF ~published THEN {} ELSE {Observed(file, "the queue") : file \in {one \in DOMAIN Left : Left[one] \in Working}})
+\* Keeps: ../promises/a-run-speaks-only-for-what-it-reached.md
 claims == IF ~published THEN {}
           ELSE {Observed(file, "an earlier run") : file \in Reused} \cup {Observed(file, "the queue") : file \in Recorded}
+\* Keeps: ../promises/nobody-looked-is-said.md
 gaps == IF ~published THEN {} ELSE {Question(file) : file \in queue.open}
 
 \* One checkout, three fates of its second shard.

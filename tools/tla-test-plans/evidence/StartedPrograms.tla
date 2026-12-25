@@ -1,4 +1,5 @@
 -------------------------- MODULE StartedPrograms --------------------------
+\* Promises: ../selection.md
 \* Part: choosing tests in `variance select`, for a test that starts other Node programs, such
 \*   as a command line tool or a worker. It adds to SelectionHandover, which reads what the
 \*   test's own process ran.
@@ -126,13 +127,18 @@ Admits == Decision \notin {"not reached", "unwatchable"}
 Named == IF Decision = "unfollowed" /\ Policy # "run-it-unnamed" THEN Unfollowed ELSE {}
 Open == Decision \in {"unfinished", "unwatched", "unwatchable"} \/ (Decision = "unfollowed" /\ Named # {})
 
+\* Keeps: ../promises/skip-only-on-evidence.md
 claims == IF published /\ Decision \in {"reached", "not reached"} THEN {Finding(Decision)} ELSE {}
+\* Keeps: ../promises/nothing-lost-silently.md
+\* Keeps: ../promises/every-run-has-a-reason.md
 gaps == IF published /\ Open THEN {Question} ELSE {}
 
 \* A program the test starts broke, and a full run fails. The test runs, or its
 \* starts cannot be watched and the answer names it.
+\* Keeps: ../promises/skip-only-on-evidence.md
 NoMissedFailure == published /\ state.change \in Started =>
   Admits \/ (Decision = "unwatchable" /\ Question \in gaps)
+\* Keeps: ../promises/answer-what-can-be-answered.md
 UnwatchableOnlyWhereItCannotBe == published /\ Decision = "unwatchable" =>
   Last.watch = "cannot be watched"
 

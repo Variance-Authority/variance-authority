@@ -1,4 +1,5 @@
 --------------------------- MODULE VisualEvidence --------------------------
+\* Promises: ../visual-review.md
 \* Part: visual review, the comparison of two captures of one story, which `variance run` makes
 \*   before StabilitySweep asks for a second capture and RetainedApproval keeps a decision.
 \* Question: the markup changed and the picture did not. What may be said of each, and of what
@@ -48,7 +49,9 @@ pending == state.stage = "read"
 requested == IF state.stage # "new" THEN {<<Subject, "baseline and candidate", signal>> : signal \in {"document", "pixels"}}
              ELSE {}
 readings == state.readings
+\* Keeps: ../promises/each-signal-speaks-for-itself.md
 claims == state.claims
+\* Keeps: ../promises/answer-what-can-be-answered.md
 gaps == {}
 
 Export == IF state.stage # "compared" THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([

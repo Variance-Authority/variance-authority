@@ -1,4 +1,5 @@
 --------------------------- MODULE SweepHistory ---------------------------
+\* Promises: ../visual-review.md
 \* Part: the history of visual checks, `GET /v1/flakiness` of the history server. StabilitySweep
 \*   makes one entry, and SweepHistoryRead reads them while others are written.
 \* Question: over all the runs logged, how many really captured this story twice, how many of
@@ -108,12 +109,14 @@ published == phase = "answered"
 requested == IF phase = "recording" THEN {} ELSE Questions(Ids(logged))
 \* The history counts a run among the disagreements or the sweeps that held, and among the sweeps
 \* since or not. The page cut to one run shows the last, and says again whether it disagreed.
+\* Keeps: ../promises/a-rate-counts-the-runs-that-looked.md
 claims == IF ~published THEN {} ELSE
   {Finding(id, "disagreed", id \in Occurrences) : id \in Examined \cup Occurrences}
   \cup {Finding(id, "disagreed", Unstable(Capped)) : id \in Ids(Capped)}
   \cup {Finding(id, "held since", id \in LaterExaminations) : id \in Examined}
   \cup {Finding(id, "swept last", id \in Ids(Capped)) : id \in Examined}
 \* A run that did not examine the test is counted among the runs and not among the sweeps.
+\* Keeps: ../promises/nobody-looked-is-said.md
 gaps == IF published THEN Questions(Ids(logged) \ Examined) ELSE {}
 
 Replayed(run) == run.id # 8

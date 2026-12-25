@@ -68,7 +68,9 @@ pending == state.phase \in {"asked", "observed"}
 published == state.phase = "answered"
 readings == IF state.phase \in {"observed", "answered"} /\ state.input.evidence # "gap"
             THEN {Finding(state.input.evidence)} ELSE {}
+\* Keeps: ../promises/skip-only-on-evidence.md
 claims == IF published /\ state.decision # "gap" THEN {Finding(state.decision)} ELSE {}
+\* Keeps: ../promises/nothing-lost-silently.md
 gaps == IF published /\ state.decision = "gap" THEN {Question} ELSE {}
 
 \* A test runs when nobody can say that it is clear.

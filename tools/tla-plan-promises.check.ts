@@ -43,14 +43,22 @@ describe('a law of a model that links to its promises', () => {
 
   const keeps = (...names: string[]) => names.map((name) => `\\* Keeps: ../promises/${name}.md\n`).join('');
 
-  function read({ header = '\\* Promises: ../budget.md\n', onBudget = keeps('spends-no-more'), named = keeps('says-what-it-left') }) {
+  function read({ header = '\\* Promises: ../budget.md\n', onBudget = keeps('spends-no-more'), named = keeps('says-what-it-left'), claims = keeps('spends-no-more'), gaps = keeps('says-what-it-left') }) {
     const model = join(root, 'evidence', 'Budget.tla');
-    writeFileSync(model, `\\* Part: paying a bill, see budget.md.\n${header}${onBudget}\\* The bill, in full.\nOnBudget == TRUE\n${named}Named == TRUE\n`);
+    writeFileSync(model, `\\* Part: paying a bill, see budget.md.\n${header}${onBudget}\\* The bill, in full.\nOnBudget == TRUE\n${named}Named == TRUE\n${claims}claims == {}\n${gaps}gaps == {}\n`);
     return promisesOf('plan.json', model, plan);
   }
 
-  it('links to the promises it keeps, and the contract\'s laws and the export need no link', () => {
+  it('links to the promises it keeps, and the export needs no link', () => {
     expect(unlinked([read({})])).toEqual([]);
+  });
+
+  it.each([['claims', 'Grounded'], ['gaps', 'Accounted']])('is refused without a link above %s, which %s of the contract judges', (name, law) => {
+    expect(() => read({ [name]: '\n' })).toThrow(`plan.json: ${name}, which ${law} judges, has no "Keeps:" line above it`);
+  });
+
+  it('counts a promise that only the contract holds the model to', () => {
+    expect(unlinked([read({ named: keeps('spends-no-more') })])).toEqual([]);
   });
 
   it('may keep two promises', () => {
@@ -70,24 +78,20 @@ describe('a law of a model that links to its promises', () => {
   });
 
   it('leaves a promise that no law links to reported and not refused', () => {
-    expect(unlinked([read({ named: keeps('spends-no-more') })])).toEqual(['budget.md keeps promises/says-what-it-left.md, and no law of these plans links to it']);
+    expect(unlinked([read({ named: keeps('spends-no-more'), gaps: keeps('spends-no-more') })])).toEqual(['budget.md keeps promises/says-what-it-left.md, and nothing in these plans links to it']);
   });
 
   it('counts the laws of every model of the part', () => {
-    const one = read({ named: keeps('spends-no-more') });
+    const one = read({ named: keeps('spends-no-more'), gaps: keeps('spends-no-more') });
     expect(unlinked([one, read({ onBudget: keeps('says-what-it-left') })])).toEqual([]);
   });
 
-  it('is not asked for a link in a model that links to no promises', () => {
-    expect(unlinked([read({ header: '', onBudget: '', named: '' })])).toEqual([]);
-  });
-
-  it('is refused when it keeps a promise and the model links to no part', () => {
-    expect(() => read({ header: '' })).toThrow('plan.json: a law has a "Keeps:" line, and the model has no "Promises:" line that links to its part');
+  it('is refused when the model links to no part', () => {
+    expect(() => read({ header: '', onBudget: '', named: '', claims: '', gaps: '' })).toThrow('plan.json: the model has no "Promises:" line that links to its part');
   });
 
   it.each(['', '../gone.md', '`../budget.md`', '[budget](../budget.md)', '../budget.md.'])('is refused when there is no part at %s', (link) => {
-    expect(() => read({ header: `\\* Promises: ${link}\n`, onBudget: '', named: '' })).toThrow(`plan.json: there is no part at ${link}`);
+    expect(() => read({ header: `\\* Promises: ${link}\n`, onBudget: '', named: '', claims: '', gaps: '' })).toThrow(`plan.json: there is no part at ${link}`);
   });
 
   it('is held to a part link with stray spaces', () => {

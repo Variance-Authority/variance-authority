@@ -1,4 +1,5 @@
 ------------------------ MODULE SweepHistoryRead ------------------------
+\* Promises: ../visual-review.md
 \* Part: the history page of Tribunal, `GET /v1/flakiness`, while a CI job writes a new run to
 \*   it. What the figures count is SweepHistory's.
 \* Question: do the three figures on the page, runs, disagreements and sweeps, all come from one
@@ -58,7 +59,9 @@ requested == IF read = <<>> THEN {} ELSE {<<Counts[i], asked, "how many">> : i \
 \* A version holds all of the commit or none of it, and a later one leaves the earlier as it was.
 readings == IF read = <<>> THEN {}
             ELSE {Finding(i, version, version) : i \in 1..3, version \in {FALSE, committed}}
+\* Keeps: ../promises/an-answer-is-read-from-one-version.md
 claims == IF published THEN {Finding(i, asked, read[i]) : i \in DOMAIN read} ELSE {}
+\* Keeps: ../promises/answer-what-can-be-answered.md
 gaps == {}
 
 Export == IF committed /\ published THEN PrintT("VARIANCE_TEST_PLAN " \o ToJson(

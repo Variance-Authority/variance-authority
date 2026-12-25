@@ -1,4 +1,5 @@
 ---------------------------- MODULE TestGrowth ----------------------------
+\* Promises: ../checking-tests.md
 \* Part: writing the test that is missing. `variance covering` says which cases enter a
 \*   function and `variance grow` where one is missing; it comes after an edit is recorded and
 \*   before the pull request. ProvesServedText then breaks the code at scale.
@@ -102,7 +103,9 @@ readings == {Reached(name, "original") : name \in state.baselineReach \cup state
                     one \in {test \in state.probes : test.end = "failed"
                              /\ [name |-> test.name, end |-> "passed"] \in state.restored}}
 
+\* Keeps: ../promises/entering-is-not-checking.md
 claims == IF state.pending THEN {} ELSE state.claims
+\* Keeps: ../promises/nobody-looked-is-said.md
 gaps == IF state.pending THEN {} ELSE state.gaps
 published == state.stage > 0 /\ ~state.pending
 

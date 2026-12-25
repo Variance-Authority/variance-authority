@@ -161,10 +161,12 @@ readings == IF state.phase = "start" THEN {}
 \* A piece ends answered, named, or in a run of everything. A test whose record is not whole ends
 \* run or left by name, and to do neither is to say that no piece concerns it.
 Spoken == state.runs \cup state.left
+\* Keeps: ../promises/skip-only-on-evidence.md
 claims ==
   IF ~published THEN {}
   ELSE {Finding(piece, state.ends[piece].tests) : piece \in {one \in Change : state.ends[one].found}}
        \cup {Finding(file, {}) : file \in Doubted \ Spoken}
+\* Keeps: ../promises/nothing-lost-silently.md
 gaps ==
   IF ~published THEN {}
   ELSE {Question(subject) : subject \in state.named \cup (Doubted \cap Spoken)
