@@ -1,6 +1,6 @@
 {
   "runVersion": 1,
-  "at": "2026-12-25T23:10:28.237Z",
+  "at": "2026-12-25T23:20:10.641Z",
   "identity": {
     "renderer": "playwright-chromium",
     "engine": "chromium@156.0.8078.4",
@@ -18,30 +18,18 @@
     {
       "subject": "checkout-desktop",
       "verdict": "unchanged",
-      "because": "the document this run assembled is byte-identical to the one the baseline was painted from, under the same renderer identity, so no image was produced; the collection of this subject reported unverified-fonts (warn) ×2, so what was compared may be less than the whole subject",
+      "because": "the document this run assembled is byte-identical to the one the baseline was painted from, under the same renderer identity, so no image was produced",
       "changedPixels": 0,
       "regions": [],
       "signals": {
         "pixels": "unchanged"
       },
       "findings": [],
-      "diagnostics": [
-        {
-          "severity": "warn",
-          "code": "unverified-fonts",
-          "message": "no font identities supplied; a renderer substituting a font changes every metric in the image and nothing in this document would say so"
-        },
-        {
-          "severity": "warn",
-          "code": "unverified-fonts",
-          "message": "no font content hashes supplied; the environment key cannot detect a font substitution, which changes metrics and therefore geometry without changing code"
-        }
-      ],
-      "costMs": 105.424125,
+      "costMs": 100.77245800000003,
       "steps": [
         {
           "step": "compose",
-          "ms": 2.7
+          "ms": 2.5
         },
         {
           "step": "inspect",
@@ -56,7 +44,7 @@
     {
       "subject": "checkout-pixel-7",
       "verdict": "changed",
-      "because": "0 pixels differ across 0 regions; 52 pixel rows removed in 2 places, moving the content under them by up to 52 rows, and the subject resized from 1082×987 to 1082×935; the collection of this subject reported unverified-fonts (warn) ×2, so what was compared may be less than the whole subject",
+      "because": "0 pixels differ across 0 regions; 52 pixel rows removed in 2 places, moving the content under them by up to 52 rows, and the subject resized from 1082×987 to 1082×935",
       "changedPixels": 0,
       "signals": {
         "document": "changed",
@@ -76,19 +64,7 @@
         "reproduced": true,
         "because": "not re-run alone: collector has no `collectAlone`"
       },
-      "diagnostics": [
-        {
-          "severity": "warn",
-          "code": "unverified-fonts",
-          "message": "no font identities supplied; a renderer substituting a font changes every metric in the image and nothing in this document would say so"
-        },
-        {
-          "severity": "warn",
-          "code": "unverified-fonts",
-          "message": "no font content hashes supplied; the environment key cannot detect a font substitution, which changes metrics and therefore geometry without changing code"
-        }
-      ],
-      "costMs": 329.66366600000003,
+      "costMs": 428.867334,
       "steps": [
         {
           "step": "compose",
@@ -104,34 +80,74 @@
         },
         {
           "step": "baseline",
-          "ms": 0.7
+          "ms": 0.9
         },
         {
           "step": "cache.get",
-          "ms": 0.5
+          "ms": 0.2
+        },
+        {
+          "step": "render.lease",
+          "ms": 27.3
+        },
+        {
+          "step": "render.load",
+          "ms": 2.7
+        },
+        {
+          "step": "render.hold",
+          "ms": 4.7
+        },
+        {
+          "step": "render.no-focus",
+          "ms": 5.1
+        },
+        {
+          "step": "render.wait-for-fonts",
+          "ms": 0.8
+        },
+        {
+          "step": "render.wait-for-images",
+          "ms": 0.7
+        },
+        {
+          "step": "render.fonts",
+          "ms": 1.7
+        },
+        {
+          "step": "render.screenshot",
+          "ms": 54.4
+        },
+        {
+          "step": "render.frame",
+          "ms": 3.3
+        },
+        {
+          "step": "cache.put",
+          "ms": 0.8
         },
         {
           "step": "decode",
-          "ms": 7.4
+          "ms": 7.3
         },
         {
           "step": "compare",
-          "ms": 23.4
+          "ms": 20.8
         },
         {
           "step": "write",
-          "ms": 109.1
+          "ms": 110.6
         },
         {
           "step": "again.collect",
-          "ms": 85.1
+          "ms": 83.5
         }
       ]
     },
     {
       "subject": "checkout-pixel-7-landscape",
       "verdict": "changed",
-      "because": "42,689 pixels differ across 1 region, its shape changed; the collection of this subject reported unverified-fonts (warn) ×2, so what was compared may be less than the whole subject",
+      "because": "42,689 pixels differ across 1 region, its shape changed",
       "changedPixels": 42689,
       "signals": {
         "document": "changed",
@@ -164,23 +180,11 @@
         "reproduced": true,
         "because": "not re-run alone: collector has no `collectAlone`"
       },
-      "diagnostics": [
-        {
-          "severity": "warn",
-          "code": "unverified-fonts",
-          "message": "no font identities supplied; a renderer substituting a font changes every metric in the image and nothing in this document would say so"
-        },
-        {
-          "severity": "warn",
-          "code": "unverified-fonts",
-          "message": "no font content hashes supplied; the environment key cannot detect a font substitution, which changes metrics and therefore geometry without changing code"
-        }
-      ],
-      "costMs": 325.6195419999999,
+      "costMs": 412.01970800000004,
       "steps": [
         {
           "step": "compose",
-          "ms": 1.4
+          "ms": 1.3
         },
         {
           "step": "inspect",
@@ -192,27 +196,67 @@
         },
         {
           "step": "baseline",
-          "ms": 0.3
-        },
-        {
-          "step": "cache.get",
           "ms": 0.4
         },
         {
+          "step": "cache.get",
+          "ms": 0.1
+        },
+        {
+          "step": "render.lease",
+          "ms": 25
+        },
+        {
+          "step": "render.load",
+          "ms": 2.5
+        },
+        {
+          "step": "render.hold",
+          "ms": 4
+        },
+        {
+          "step": "render.no-focus",
+          "ms": 4.7
+        },
+        {
+          "step": "render.wait-for-fonts",
+          "ms": 0.8
+        },
+        {
+          "step": "render.wait-for-images",
+          "ms": 0.6
+        },
+        {
+          "step": "render.fonts",
+          "ms": 1.7
+        },
+        {
+          "step": "render.screenshot",
+          "ms": 51.1
+        },
+        {
+          "step": "render.frame",
+          "ms": 2.1
+        },
+        {
+          "step": "cache.put",
+          "ms": 0.6
+        },
+        {
           "step": "decode",
-          "ms": 6.9
+          "ms": 6.7
         },
         {
           "step": "compare",
-          "ms": 23.4
+          "ms": 26.3
         },
         {
           "step": "write",
-          "ms": 108.8
+          "ms": 98.4
         },
         {
           "step": "again.collect",
-          "ms": 87
+          "ms": 87.6
         }
       ]
     }
@@ -223,32 +267,37 @@
   "steps": [
     {
       "step": "again.collect",
-      "ms": 172.1,
+      "ms": 171.1,
       "subjects": 2
     },
     {
       "step": "baseline",
-      "ms": 1,
+      "ms": 1.3,
       "subjects": 2
     },
     {
       "step": "cache.get",
-      "ms": 0.9,
+      "ms": 0.3,
+      "subjects": 2
+    },
+    {
+      "step": "cache.put",
+      "ms": 1.4,
       "subjects": 2
     },
     {
       "step": "compare",
-      "ms": 46.8,
+      "ms": 47.1,
       "subjects": 2
     },
     {
       "step": "compose",
-      "ms": 5.5,
+      "ms": 5.2,
       "subjects": 3
     },
     {
       "step": "decode",
-      "ms": 14.3,
+      "ms": 14,
       "subjects": 2
     },
     {
@@ -257,13 +306,58 @@
       "subjects": 3
     },
     {
+      "step": "render.fonts",
+      "ms": 3.4,
+      "subjects": 2
+    },
+    {
+      "step": "render.frame",
+      "ms": 5.4,
+      "subjects": 2
+    },
+    {
+      "step": "render.hold",
+      "ms": 8.7,
+      "subjects": 2
+    },
+    {
+      "step": "render.lease",
+      "ms": 52.3,
+      "subjects": 2
+    },
+    {
+      "step": "render.load",
+      "ms": 5.2,
+      "subjects": 2
+    },
+    {
+      "step": "render.no-focus",
+      "ms": 9.8,
+      "subjects": 2
+    },
+    {
+      "step": "render.screenshot",
+      "ms": 105.5,
+      "subjects": 2
+    },
+    {
+      "step": "render.wait-for-fonts",
+      "ms": 1.6,
+      "subjects": 2
+    },
+    {
+      "step": "render.wait-for-images",
+      "ms": 1.3,
+      "subjects": 2
+    },
+    {
       "step": "settle",
       "ms": 1.7,
       "subjects": 3
     },
     {
       "step": "write",
-      "ms": 217.9,
+      "ms": 209,
       "subjects": 2
     }
   ],

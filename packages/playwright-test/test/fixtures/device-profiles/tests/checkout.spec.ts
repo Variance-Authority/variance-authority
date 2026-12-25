@@ -1,23 +1,26 @@
 import { appendFileSync } from 'node:fs';
 import { test as base } from '@playwright/test';
 import { createPlaywrightRenderer } from '@variance-authority/playwright/renderer';
-import type { Renderer } from '@variance-authority/raster';
 import { varianceFixtures, type VarianceFixtures, type VarianceWorkerFixtures } from '@variance-authority/playwright-test';
 
-// A page read in WebKit is painted in WebKit: each worker holds one renderer, in
-// its project's own browser.
+// A page read in WebKit is painted in WebKit: the renderers the guide has a
+// reader write, for the timezone and locale of each page.
 const test = base
   .extend<VarianceFixtures, VarianceWorkerFixtures>(varianceFixtures)
-  .extend<object, { projectRenderer: Renderer }>({
-    projectRenderer: [
-      async ({ browserName }, use) => {
-        const renderer = await createPlaywrightRenderer({ browser: browserName });
-        await use(renderer);
-        await renderer.close();
-      },
-      { scope: 'worker' },
-    ],
-    varianceRenderer: async ({ projectRenderer }, use) => use(projectRenderer),
+  .extend<object, Pick<VarianceWorkerFixtures, 'varianceRenderers'>>({
+    varianceRenderers: [async ({ browserName }, use) => {
+      const launched = new Map<string, ReturnType<typeof createPlaywrightRenderer>>();
+      await use({
+        // One for each timezone and locale your tests set.
+        for: (region) => {
+          const key = `${region.timezoneId} ${region.locale}`;
+          const renderer = launched.get(key) ?? createPlaywrightRenderer({ ...region, browser: browserName });
+          launched.set(key, renderer);
+          return renderer;
+        },
+      });
+      for (const renderer of launched.values()) await (await renderer).close();
+    }, { scope: 'worker' }],
   });
 
 // Each case opens the same page. A run with REGRESSED set adds the case's own
@@ -29,6 +32,7 @@ const STYLES = {
   'narrow windows': '@media (max-width: 600px) { button { padding: 24px } }',
   'phones on their side': '@media (orientation: landscape) and (max-height: 500px) { button { padding: 24px } }',
   'wide windows': '@media (min-width: 1000px) { button { padding: 24px } }',
+  'a page after a tap': 'button[data-paying-by=touch] { padding: 24px }',
 };
 
 const page = (regression: string): string => `<!doctype html>
@@ -43,7 +47,7 @@ const page = (regression: string): string => `<!doctype html>
 <main><p>Total 42.00</p><button>Pay now</button></main>
 <script>
   document.querySelector('button').addEventListener('pointerdown', (event) => {
-    event.target.textContent = 'Paying by ' + event.pointerType;
+    event.target.dataset.payingBy = event.pointerType;
   });
 </script>`;
 
@@ -57,7 +61,7 @@ test.describe('checkout', () => {
       await (hasTouch ? button.tap() : button.click());
 
       const { verdict } = await variance(tab.locator('main'));
-      const answer = { project: testInfo.project.name, name, verdict, button: await button.textContent() };
+      const answer = { project: testInfo.project.name, name, verdict };
       appendFileSync(process.env['ANSWERS'] ?? '', `${JSON.stringify(answer)}\n`);
     });
   }

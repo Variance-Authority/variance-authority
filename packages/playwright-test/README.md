@@ -15,9 +15,9 @@ returns an observation. In-place capture screenshots the live locator instead.
 available, the result can name components behind changed pixels. To run one test
 for desktops and phones, see [Mobile visual regression testing](https://variance-authority.dev/docs/mobile-visual-testing).
 
-A changed subject reads like this:
-
 ## What an observation returns
+
+A changed subject reads like this:
 
 ```
 cart/empty: changed — 1530 pixels differ

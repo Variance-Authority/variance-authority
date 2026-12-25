@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,11 +42,15 @@ interface Answer {
   readonly project: string;
   readonly name: string;
   readonly verdict: string;
-  readonly button: string;
 }
 
 /** What every test of one run of the suite answered. */
-async function answers(baselines: string, update: 'all' | 'none', env: NodeJS.ProcessEnv): Promise<readonly Answer[]> {
+async function answers(
+  baselines: string,
+  update: 'all' | 'changed' | 'none',
+  env: NodeJS.ProcessEnv,
+  only: readonly string[] = [],
+): Promise<readonly Answer[]> {
   const said = await directory();
   await promisify(execFile)(
     process.execPath,
@@ -56,6 +60,7 @@ async function answers(baselines: string, update: 'all' | 'none', env: NodeJS.Pr
       '--config',
       resolve(fixture, 'playwright.config.mjs'),
       `--update-snapshots=${update}`,
+      ...only.map((project) => `--project=${project}`),
       '--output',
       join(said, 'output'),
     ],
@@ -75,12 +80,11 @@ function projects(said: readonly Answer[], name: string, verdict: string): reado
 
 describe.runIf(BROWSER_AVAILABLE)('a spec run on a desktop and on phones', () => {
   let baselines = '';
-  let accepted: readonly Answer[] = [];
   let regressed: readonly Answer[] = [];
 
   beforeAll(async () => {
     baselines = await directory();
-    accepted = await answers(baselines, 'all', PER_PROJECT);
+    await answers(baselines, 'all', PER_PROJECT);
     regressed = await answers(baselines, 'none', { ...PER_PROJECT, REGRESSED: '1' });
   }, 120_000);
 
@@ -102,11 +106,6 @@ describe.runIf(BROWSER_AVAILABLE)('a spec run on a desktop and on phones', () =>
     ]);
   });
 
-  it('photographs the page after a tap on a phone and a click on a desktop', () => {
-    const buttons = new Set(accepted.map(({ project, button }) => `${project}: ${button}`));
-    expect(buttons).toEqual(new Set(['desktop: Paying by mouse', ...PHONES.map((name) => `${name}: Paying by touch`)]));
-  });
-
   it('finds nothing changed on any of them when nothing was', () => {
     expect(projects(regressed, 'as it was', 'unchanged')).toEqual(EVERY);
   });
@@ -117,10 +116,21 @@ describe.runIf(BROWSER_AVAILABLE)('a spec run on a desktop and on phones', () =>
     ['narrow windows', [...IPHONE, 'pixel-7']],
     ['phones on their side', ['pixel-7-landscape']],
     ['wide windows', ['desktop']],
+    ['a page after a tap', PHONES],
   ])('finds a style meant for %s where it applies, and nowhere else', (name, where) => {
     expect(projects(regressed, name, 'changed')).toEqual(where);
     expect(projects(regressed, name, 'unchanged')).toEqual(EVERY.filter((project) => !where.includes(project)));
   });
+
+  it('approves the images of one phone and leaves the others failing', async () => {
+    const approved = await directory();
+    await cp(baselines, approved, { recursive: true });
+    const regression = { ...PER_PROJECT, REGRESSED: '1' };
+    await answers(approved, 'changed', regression, ['pixel-7']);
+    const said = await answers(approved, 'none', regression);
+    expect(projects(said, 'touch screens', 'unchanged')).toEqual(['desktop', 'pixel-7']);
+    expect(projects(said, 'touch screens', 'changed')).toEqual([...IPHONE, 'pixel-7-landscape']);
+  }, 120_000);
 
   it('refuses the run when the projects would share one baseline', async () => {
     await expect(answers(await directory(), 'all', {})).rejects.toMatchObject({

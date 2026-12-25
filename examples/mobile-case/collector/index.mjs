@@ -21,7 +21,7 @@ async function checkout() {
   return page.replace('/* touch */', touch);
 }
 
-export default async function mobileCollector() {
+export default async function mobileCollector({ config }) {
   const agent = await bundlePageAgent();
   const html = await checkout();
   const browser = await chromium.launch();
@@ -34,6 +34,7 @@ export default async function mobileCollector() {
 
     async collect({ subject }) {
       const { defaultBrowserType: _, ...device } = DEVICES[subject.id.slice('checkout-'.length)];
+      // A context per subject: Playwright sets density, touch and `isMobile` when it opens one.
       const context = await browser.newContext(device);
       try {
         const page = await context.newPage();
@@ -43,7 +44,7 @@ export default async function mobileCollector() {
           .locator('main')
           .evaluate((root, [name, request]) => globalThis[name].acquire(root, request), [
             AGENT,
-            { subject, engine: `chromium@${browser.version()}` },
+            { subject, engine: `chromium@${browser.version()}`, fonts: config.fonts },
           ]);
         const { document, capture } = JSON.parse(acquired);
         return { ok: true, document, snapshot: normalize(capture) };

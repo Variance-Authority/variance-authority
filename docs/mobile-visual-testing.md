@@ -28,7 +28,7 @@ desktop and for a phone held both ways, reports this:
 
 ```text
 ✓ [desktop] checkout
-✘ [pixel-7] checkout: changed — 0 pixels differ across 0 regions; 53 pixel rows removed in 3 places, …
+✘ [pixel-7] checkout: changed — 0 pixels differ across 0 regions; 52 pixel rows removed in 2 places, …
 ✘ [pixel-7-landscape] checkout: changed — 42,689 pixels differ across 1 region, its shape changed
 ```
 
@@ -116,10 +116,10 @@ suggests `{project}`. [Where images are kept and rendered](placement.md)
 describes the other parts of the path.
 
 A team can approve images in [Tribunal](../packages/tribunal/README.md), the
-review service in the picture above. Tribunal does not read the images that the
-steps above save. It needs a second setup, in which the command line tool takes
-the images and sends them. The [mobile example](../examples/mobile-case) has that
-setup, with one image and one decision for each device.
+review service. Tribunal does not read the images that the steps above save. It
+needs a second setup, in which the command line tool takes the images and sends
+them. The [mobile example](../examples/mobile-case) has that setup, with one
+image and one decision for each device.
 
 ## Draw iPhone pages in WebKit
 
@@ -137,17 +137,22 @@ npx playwright install webkit
 ```ts
 import { createPlaywrightRenderer } from '@variance-authority/playwright/renderer';
 
-type Renderer = Awaited<ReturnType<typeof createPlaywrightRenderer>>;
-
 const test = base
   .extend<VarianceFixtures, VarianceWorkerFixtures>(varianceFixtures)
-  .extend<object, { projectRenderer: Renderer }>({
-    projectRenderer: [async ({ browserName }, use) => {
-      const renderer = await createPlaywrightRenderer({ browser: browserName });
-      await use(renderer);
-      await renderer.close();
+  .extend<object, Pick<VarianceWorkerFixtures, 'varianceRenderers'>>({
+    varianceRenderers: [async ({ browserName }, use) => {
+      const launched = new Map<string, ReturnType<typeof createPlaywrightRenderer>>();
+      await use({
+        // One for each timezone and locale your tests set.
+        for: (region) => {
+          const key = `${region.timezoneId} ${region.locale}`;
+          const renderer = launched.get(key) ?? createPlaywrightRenderer({ ...region, browser: browserName });
+          launched.set(key, renderer);
+          return renderer;
+        },
+      });
+      for (const renderer of launched.values()) await (await renderer).close();
     }, { scope: 'worker' }],
-    varianceRenderer: async ({ projectRenderer }, use) => use(projectRenderer),
   });
 ```
 
@@ -249,6 +254,7 @@ phone.
   one. For a real phone, use a screenshot.
 - **Use a new name for a new device.** If you change the device or orientation
   of an existing project, the old and new images are compared and reported as
-  `changed`. The report does not say that the device is the cause.
+  `changed`. If only the window size, the orientation or the touch input is
+  different, the report does not say that the device is the cause.
 - **Accessibility trees of native apps are not read.** Neither is the page
   inside a native app: only its screenshot is compared.

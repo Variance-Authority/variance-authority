@@ -11,7 +11,8 @@ await rm(ARTIFACT_ROOT, { recursive: true, force: true });
 await mkdir(ARTIFACT_ROOT, { recursive: true });
 await cp(join(RUN_ROOT, 'run.json'), join(ARTIFACT_ROOT, 'run.json'));
 await cp(join(RUN_ROOT, 'images'), join(ARTIFACT_ROOT, 'images'), { recursive: true });
-await writeFile(join(ARTIFACT_ROOT, 'report.txt'), text, 'utf8');
+// The last line names the render cache by its path on this machine.
+await writeFile(join(ARTIFACT_ROOT, 'report.txt'), text.replace(/^renders: .*\n/m, ''), 'utf8');
 
 await reviewed(async (url) => {
   const browser = await chromium.launch();
