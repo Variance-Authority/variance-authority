@@ -103,12 +103,7 @@ export async function pushedMainline(
   message: string,
   files: Readonly<Record<string, string>>,
 ): Promise<{ readonly dir: string; readonly origin: string; readonly commit: string }> {
-  const origin = join(home, 'origin.git');
-  const dir = join(home, 'ci');
-  await git(home, 'init', '--quiet', '--bare', '--initial-branch', 'main', origin);
-  await git(home, 'init', '--quiet', '--initial-branch', 'main', dir);
-  await git(dir, 'config', 'user.email', 'fixture@example.test');
-  await git(dir, 'config', 'user.name', 'Fixture');
+  const { origin, ci: dir } = await originAndCi(home);
   await writeAll(dir, files);
   await git(dir, 'add', '-A');
   await git(dir, 'commit', '--quiet', '-m', message);
@@ -171,20 +166,12 @@ export async function gitPublished(
   home: string,
   options: { readonly publish?: boolean; readonly instrumentation?: string; readonly suites?: Readonly<Record<string, unknown>>; readonly readings?: Uint8Array } = {},
 ): Promise<{ ci: string; origin: string; first: string; record: Buffer }> {
-  const { origin, ci } = await originAndCi(home);
-  await mkdir(join(ci, 'src'));
-  await mkdir(join(ci, 'test'));
-  await writeFile(join(ci, 'src/total.ts'), BEFORE);
-  await writeFile(join(ci, 'test/total.test.ts'), "it('discounts', () => {});\n");
-  await writeFile(join(ci, 'test/other.test.ts'), "it('stands alone', () => {});\n");
-  const suites = options.suites ?? { unit: { kind: 'unit', carry: 'share' } };
-  await writeFile(join(ci, 'variance.config.json'), JSON.stringify({ suites, share: GIT_SHARE }));
-  await git(ci, 'add', '-A');
-  await git(ci, 'commit', '--quiet', '-m', 'first');
-  const first = await git(ci, 'rev-parse', 'HEAD');
-  await git(ci, 'remote', 'add', 'origin', origin);
-  await git(ci, 'push', '--quiet', 'origin', 'main');
-  await git(ci, 'fetch', '--quiet', 'origin');
+  const { origin, dir: ci, commit: first } = await pushedMainline(home, 'first', {
+    'src/total.ts': BEFORE,
+    'test/total.test.ts': "it('discounts', () => {});\n",
+    'test/other.test.ts': "it('stands alone', () => {});\n",
+    'variance.config.json': JSON.stringify({ suites: options.suites ?? { unit: { kind: 'unit', carry: 'share' } }, share: GIT_SHARE }),
+  });
 
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'ci-cache'));
   await recordIn(ci, first, ['test/total.test.ts'], [DISCOUNTS], options.instrumentation, options.readings);
