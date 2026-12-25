@@ -148,19 +148,23 @@ export async function ownChange(
 
 /**
  * Of the files both the mainline changed and `met` holds, those where it added
- * an import of another `met` file, and those whose imports cannot be read.
+ * an import of another `met` file, those it created, since an import that
+ * stood may now lead to one, and those whose imports cannot be read.
  */
 async function joinedIn(here: string, relations: Relations, past: PastRecord, met: ReadonlySet<string>): Promise<ReadonlySet<string>> {
   const files = past.theirs.filter((file) => met.has(file));
   if (files.length === 0) return new Set();
   const { baseEdgesOf } = await import('@variance-authority/sense/mainline');
   const texts = await blobs(files.flatMap((file) => [`${past.fork}:${file}`, `${past.base}:${file}`]), here);
-  const { added, unknown } = baseEdgesOf(here, relations, files.map((file) => {
+  const { added, created, unknown } = baseEdgesOf(here, relations, files.map((file) => {
     const [before, after] = [texts.get(`${past.fork}:${file}`), texts.get(`${past.base}:${file}`)];
     return { file, ...(before === undefined ? {} : { before }), ...(after === undefined ? {} : { after }) };
   }));
   const into = new Set([...met].map((file) => idOf(relations, 'file', file)));
-  const joins = (file: string) => [...added.get(idOf(relations, 'file', file)!) ?? []].some((target) => into.has(target));
+  const joins = (file: string) => {
+    const id = idOf(relations, 'file', file)!;
+    return created.has(id) || [...added.get(id) ?? []].some((target) => into.has(target));
+  };
   return new Set(files.filter((file) => unknown.has(file) || joins(file)));
 }
 

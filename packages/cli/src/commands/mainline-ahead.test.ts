@@ -146,10 +146,12 @@ describe('`variance select` a commit past the record its mainline published', ()
     expect(here.err).toContain('1 test file is left to the mainline');
   });
 
-  it('runs a test the mainline changed when it reaches the checkout\'s change, though its record never entered it', async () => {
-    const ci = await mainline();
-    // The mainline's change sends `total` into `other`; the record, made before it, says `total` never entered `other`.
-    await landed(ci.dir, { 'src/total.ts': "import { other } from './other';\nexport function total(price: number): number {\n  return other(price) * 0.9;\n}\n" });
+  it.each([
+    ['a file it changed', {}, { 'src/total.ts': "import { other } from './other';\nexport function total(price: number): number {\n  return other(price) * 0.9;\n}\n" }],
+    ['a file it created where an import already led', { total: "import { rate } from './rate';\nexport function total(price: number): number {\n  return price * rate;\n}\n", files: { 'src/rate.js': 'export const rate = 0.9;\n' } }, { 'src/rate.ts': "import { other } from './other';\nexport const rate = other(1);\n" }],
+  ])('runs a test the mainline sent into the checkout\'s change through %s, though its record never entered it', async (_, at, lands) => {
+    const ci = await mainline(at);
+    await landed(ci.dir, lands);
     const clone = await branched(ci.origin, 'src/other.ts', OTHER.replace('+ 1', '+ 2'));
 
     const here = await selectedIn(clone);

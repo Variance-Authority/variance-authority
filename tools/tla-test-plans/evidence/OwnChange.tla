@@ -46,15 +46,16 @@ Worlds == {world \in [place : {"branch", "main"},
                                        /\ world.setup \in {"nobody", "main"}
              /\ world.setup \in {"main", "put back"} => world.record # "at the base"}
 
-\* What the files are named for: who changed them. "bridge" is a file that `main` changed so
-\* that it now imports "mine.ts". "package" is an installed package that the pull request
-\* updates, and every file that imports it counts as changed. "same" is a file that differs from
-\* `main` and has its recorded text: behind, `main` changed it and the branch put it back, and on
-\* the branch it was edited before the record. "undone" is a file that the branch edited before
-\* the record and put back after it, so it is as `main` has it and not as recorded. "half.ts" is
-\* one file in three parts: the first went the way of "same", the branch edited the second, and
-\* `main` changed the third. So the file differs from the record and its first part does not.
-\* "importer.ts" is a file that `main` changed and that imported "mine.ts" before that too.
+\* What the files are named for: who changed them. "bridge" is a file that `main` changed, or
+\* created where an import already led, so that a test now reaches "mine.ts" through it.
+\* "package" is an installed package that the pull request updates, and every file that imports
+\* it counts as changed. "same" is a file that differs from `main` and has its recorded text:
+\* behind, `main` changed it and the branch put it back, and on the branch it was edited before
+\* the record. "undone" is a file that the branch edited before the record and put back after
+\* it, so it is as `main` has it and not as recorded. "half.ts" is one file in three parts: the
+\* first went the way of "same", the branch edited the second, and `main` changed the third. So
+\* the file differs from the record and its first part does not. "importer.ts" is a file that
+\* `main` changed and that imported "mine.ts" before that too.
 ByBranch(world) ==
   IF world.place = "main" THEN {}
   ELSE {"mine.ts", "new.test", "package", "half.ts, edited"}
