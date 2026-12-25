@@ -98,7 +98,8 @@ scan has no reader for.
 Use this for a server that Playwright's `webServer` or a global setup starts, and
 for a program that is not Node. For a Node program a test starts itself, write
 `/// <depends path="…" />` in the module that starts it instead: `before` would run
-the whole suite. A suite with `"relations": false` ignores that line and needs
+the whole suite. Add a line for each file the program reads without importing,
+which the first line does not cover; record it as below to find them. A suite with `"relations": false` ignores that line and needs
 `before`. Recording needs Linux with
 `strace`; without it `variance job` says `Not recorded` on stderr and still runs
 the command.
@@ -110,7 +111,7 @@ the command.
    for any process left running, so wrap a server in a script that kills it and
    exits with the status of the requests. Free its port first, or another server
    may answer. If the program runs from built output,
-   delete that output and record its build into the same job first: files git does
+   delete that output and the build's caches, and record its build into the same job first: files git does
    not track are not listed, so its sources would be missing.
 3. Print the files it read. No `variance` command prints them; run this from the
    repository root, where `@variance-authority/sense` is installed (add it as a

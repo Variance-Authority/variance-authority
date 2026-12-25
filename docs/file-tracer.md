@@ -73,11 +73,13 @@ has to name those files in its
 so that a change to one runs every test. Record the program as a job, and the
 files it read are what to choose from.
 
-A Node program that a test starts itself needs no job: name it in the module that
+A Node program that a test starts itself does not need `before`: name it in the module that
 starts it, as
 [`/// <depends path="…" />`](selecting.md#where-sourcedirs-starts-the-answer). A
 change to the program, or to anything it imports, then runs only the tests that
-load that module. A suite with `"relations": false` ignores that line, so it needs
+load that module. The line does not cover a file the program reads without
+importing, such as a JSON file: give each one a line of its own, and record the
+program as below if you do not know them all. A suite with `"relations": false` ignores that line, so it needs
 `before`.
 
 Declare a job beside the suite. Give it a name of its own, because this record is
@@ -109,7 +111,8 @@ exit "$visited"
 
 Commit first, then record on Linux. A program that ends by itself needs no
 script: put its own command after the `--`. If the program runs from built
-output, delete that output and record its build into the same job first. Files
+output, delete that output and the build's caches, and record its build into the
+same job first: a build restored from a cache reads no sources. Files
 git does not track are not listed, so without the build its sources are missing.
 Free the server's port too: if another server answers on it, the visit succeeds
 and the record misses the pages yours never served.
