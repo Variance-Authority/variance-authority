@@ -18,5 +18,9 @@ export const graphql = (query, variables, ...flags) => {
 /** A query rooted at the repository, answered by that root. */
 export const graph = (query, variables) => graphql(query, variables).data.repository;
 
+/** Every page of a REST list. */
+export const everyPage = (path) =>
+  JSON.parse(execFileSync('gh', ['api', '--paginate', '--slurp', path], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })).flat();
+
 /** When the label last went on an issue or a pull request, from its timeline's labelled events. */
 export const labelledAt = (item, label) => item.timelineItems.nodes.filter((event) => event.label?.name === label).at(-1)?.createdAt;

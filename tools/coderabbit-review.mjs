@@ -4,10 +4,9 @@
  * nothing.
  *
  * It answers twice. Its check says whether it did the code review, which it may
- * skip for many reasons. Alignment is a gate `.coderabbit.yaml` declares, owed on
- * every head whether or not the code was reviewed: it lands in the summary
- * comment minutes after a skip, so the report opens with it, and one not there
- * yet is due. Every place it writes is then
+ * skip for many reasons. Alignment is a gate `.coderabbit.yaml` declares, whether
+ * or not the code was reviewed: it lands in the summary comment minutes after a
+ * skip, so the report opens with it. Every place it writes is then
  * printed as it wrote it: the summary comment, each review's body, where
  * comments outside the diff and nitpicks go, and each inline comment. A code
  * review skipped, rate limited or failed is named from its check's own title and
@@ -16,7 +15,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { graphql } from './github.mjs';
+import { everyPage, graphql } from './github.mjs';
 
 const BOT = 'coderabbitai[bot]';
 
@@ -87,7 +86,7 @@ const judged = (commit, head) => (commit && commit !== head ? ` — judged ${com
  */
 export const report = ({ number, head, check, comments, reviews, inline }) => {
   const state = alignmentOf({ check, comments })?.state;
-  const alignment = state ? (ALIGNMENT[state] ?? `${state} on the head, which is no pass`) : "no verdict on the head yet: it is due, whatever the code review did, until `DRY_RUN=1 yarn handover <n>` says it is missing. Any table below is an older push's, so read again";
+  const alignment = state ? (ALIGNMENT[state] ?? `${state} on the head, which is no pass`) : "no verdict on the head yet, whatever the code review did: `DRY_RUN=1 yarn handover <n>` tells whether one is waited for. Any table below is an older push's, so read again";
   const parts = [`Alignment on #${number}: ${alignment}.`, `Code review on #${number}: ${verdict(check)}.`];
   for (const comment of comments) parts.push(`== comment, last written ${comment.at}\n${unfurnished(comment.body)}`);
   for (const review of reviews) {
@@ -112,7 +111,6 @@ export const inlineOf = (one) => ({
 });
 
 const gh = (args) => JSON.parse(execFileSync('gh', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }));
-const all = (path) => gh(['api', '--paginate', '--slurp', path]).flat();
 
 const EDITS = `query($id: ID!, $endCursor: String) { node(id: $id) { ... on IssueComment {
   userContentEdits(first: 100, after: $endCursor) { nodes { editedAt diff } pageInfo { hasNextPage endCursor } } } } }`;
@@ -132,7 +130,7 @@ export const read = (n) => {
     number: n,
     head,
     check: last && { status: last.status, conclusion: last.conclusion, title: last.output?.title, startedAt: runs[0].started_at },
-    comments: all(`repos/{owner}/{repo}/issues/${n}/comments`)
+    comments: everyPage(`repos/{owner}/{repo}/issues/${n}/comments`)
       .filter(mine)
       .map((one) => ({
         at: one.updated_at,
@@ -148,10 +146,10 @@ const main = () => {
   console.log(
     report({
       ...read(number),
-      reviews: all(`repos/{owner}/{repo}/pulls/${number}/reviews`)
+      reviews: everyPage(`repos/{owner}/{repo}/pulls/${number}/reviews`)
         .filter(mine)
         .map((one) => ({ at: one.submitted_at, state: one.state, commit: one.commit_id, body: one.body ?? '' })),
-      inline: all(`repos/{owner}/{repo}/pulls/${number}/comments`)
+      inline: everyPage(`repos/{owner}/{repo}/pulls/${number}/comments`)
         .filter(mine)
         .map(inlineOf),
     }),

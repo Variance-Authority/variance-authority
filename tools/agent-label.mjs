@@ -49,8 +49,25 @@ const running = (pr, checks) => {
   return pending.length > 0 ? `${named(pending)} still running` : undefined;
 };
 
-/** Whether `agent:done` may go on at `now`, and what is in the way when it may not. `head` is the commit the verdict was read for, and `alignment` the verdict in CodeRabbit's comment, which its status on the head can trail, and `wrote` when CodeRabbit last wrote or began its check. */
-export const handover = (pr, all, { head, alignment, wrote }, now) => {
+/**
+ * A file no Alignment verdict is waited for on: Markdown, a changeset included,
+ * tests, the fixture folders, and TypeScript directly in `tools/`: the
+ * repository's checks and their helpers, and the test suites' setup files and
+ * replay harness. The TLA scripts import one of them too, `markdown.ts`, and
+ * none is published or run by an adopter.
+ */
+const UNWAITED_FILE = /\.md$|\.test\.[^/]+$|^tools\/[^/]+\.ts$|(?:^|\/)(?:__fixtures__|fixtures)\//;
+/** Where GitHub stops listing a pull request's files, so a list this long may be short. */
+const LISTED = 3000;
+
+/** Whether an Alignment verdict is waited for on a pull request, from its files as GitHub lists them: unless every one, by both names of a rename, is of a kind none is waited for on. */
+export const awaitsAlignment = (files) =>
+  files.length === 0 ||
+  files.length >= LISTED ||
+  files.some((file) => [file.filename, file.previous_filename ?? file.filename].some((name) => !UNWAITED_FILE.test(name)));
+
+/** Whether `agent:done` may go on at `now`, and what is in the way when it may not. `head` is the commit the verdict was read for, and `alignment` the verdict in CodeRabbit's comment, which its status on the head can trail, `awaited` whether one is waited for, and `wrote` when CodeRabbit last wrote or began its check. */
+export const handover = (pr, all, { head, alignment, awaited, wrote }, now) => {
   const checks = all.filter((check) => check.name !== UNWAITED);
   const say = (done, why) => ({ done, reason: `#${pr.number}: ${why}.` });
   if (pr.state !== 'OPEN' || pr.isDraft) return say(false, pr.isDraft ? 'it is a draft' : 'it is not open');
@@ -62,6 +79,7 @@ export const handover = (pr, all, { head, alignment, wrote }, now) => {
   const passed = `every check but '${UNWAITED}' passed`;
   if (alignment === 'passed') return say(true, passed);
   if (alignment) return say(false, `CodeRabbit's Alignment verdict is ${alignment}`);
+  if (awaited === false) return say(true, `${passed}, and it changes only Markdown, tests, fixtures and \`tools/*.ts\`, so no Alignment verdict is waited for`);
   const due = wrote ? Date.parse(wrote) + VERDICT_DUE : now;
   if (now < due) return say(false, `CodeRabbit has given no Alignment verdict on the head yet: run this again after ${new Date(due).toISOString()}`);
   return say(true, `${passed}, but the Alignment gate gave no verdict: report it as missing, never as skipped`);

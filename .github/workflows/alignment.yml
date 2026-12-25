@@ -7,7 +7,7 @@ name: alignment
 # posts the row as the `alignment` status of the head it judged, and takes
 # `agent:done` off if it failed: a status posted with this token starts no
 # other workflow. It posts nothing while the verdict is due: `yarn handover`
-# refuses until then. `tools/coderabbit-review.mjs` reads the row.
+# refuses until then where one is waited for. `tools/coderabbit-review.mjs` reads the row.
 #
 # `issue_comment` runs only from the default branch, with its copy of this
 # file, so nothing a pull request changes runs here.

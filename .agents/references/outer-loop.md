@@ -2,8 +2,8 @@
 
 Phases 6 and 7 of [`AGENTS.md`](../../AGENTS.md). Once the PR is open, other
 parties answer: CI, CodeRabbit and Codex. A PR is handed over only
-when every check except a running `site` is green, Alignment has passed the head
-or is [reported as missing](#handing-over), every comment on the head
+when every check except a running `site` is green, Alignment has passed the head,
+is [reported as missing](#handing-over) or is [not waited for](#6-validate), every comment on the head
 handed over has been read, and every finding is classified.
 
 **`site` reports; it is not waited for.** It photographs variance-authority.dev,
@@ -35,7 +35,7 @@ yarn handover <n>
 ```
 
 `agent:done` means what handing over means: every check except a running
-`site` green, Alignment passed or reported as missing, every comment on the head read, and every finding classified. A cycle that stops short of that,
+`site` green, Alignment passed, reported as missing or not waited for, every comment on the head read, and every finding classified. A cycle that stops short of that,
 because you are blocked on something outside the repository, takes
 `agent:debugging` off and does not put `agent:done` on. A PR with neither label is one nobody is working on and nobody
 has finished, and the report says why.
@@ -62,8 +62,8 @@ gh pr checks <n>
 
 CodeRabbit's code review is an opportunity, never a blocker: its check passes
 when it skipped a push or ran out of reviews, and neither is waited for.
-[Alignment](#6-validate) is a gate, and is waited for. The watch above does not
-see a verdict that is still due, so it ending is not Alignment passing:
+[Alignment](#6-validate) is a gate, and is waited for unless every changed file is of a
+kind named there. The watch above does not see a verdict that is still due, so it ending is not Alignment passing:
 `yarn handover` refuses while one is due, and says when to run it again. It also
 puts `agent:done` on once nothing is in its way, so before the comments and
 findings are done, ask with `DRY_RUN=1 yarn handover <n>`, which changes no label.
@@ -93,9 +93,9 @@ is still reviewed: the public pages are the project's face.
 | | Code review | Alignment |
 |---|---|---|
 | What it is | comments on the code | a pre-verification gate on the change's shape, by CodeRabbit and not our `alignment` reviewer |
-| When it happens | when CodeRabbit chooses: it skips for many reasons | always: every head is owed a verdict, whatever the code review did |
+| When it happens | when CodeRabbit chooses: it skips for many reasons | on every head, whatever the code review did |
 | Where it shows | the `CodeRabbit` check | the `alignment` check, once there is a verdict |
-| When it is absent | skipped: name it and go on | due, until `DRY_RUN=1 yarn handover <n>` stops refusing; then missing, which is a fault to report and never a skip |
+| When it is absent | skipped: name it and go on | not waited for where only Markdown, tests, fixtures and `tools/*.ts` change; otherwise due, until `DRY_RUN=1 yarn handover <n>` stops refusing; then missing, which is a fault to report and never a skip |
 
 **Code review.** It reports as the `CodeRabbit` check, and the check says
 whether it reviewed the push, not whether it said anything: a push it skipped
@@ -125,6 +125,12 @@ push's table, so the first line of `yarn review:coderabbit <n>` says whether the
 head has a verdict. The [`alignment`](../../.github/workflows/alignment.yml) workflow posts
 it as the `alignment` check on the head. A red one, failed or inconclusive,
 opens [a postmortem](#a-red-alignment-is-a-postmortem), not a fix.
+The owner asked on 2026-12-25 that not every change wait for a verdict, so
+`yarn handover` waits unless every changed file is Markdown, a `.test.`
+file, in a fixture folder or `tools/*.ts`: the repository's checks and their
+helpers, and the test suites' setup files and replay harness. `awaitsAlignment`
+in `tools/agent-label.mjs` holds the line; a failed verdict on the head still
+refuses, whatever changed.
 
 **Codex.** The reviewers before the push and the agent that wrote the change
 share a model family, and they share its blind spots. Codex reads the open PR
@@ -268,7 +274,7 @@ is contested.
 `yarn handover <n>` swaps `agent:debugging` for `agent:done` when you hand over,
 and not before. It refuses a draft, a head with a check red or running, a failed
 Alignment, and one whose verdict is still due, with the time to run it again. A
-head that has none by then is handed over, and the report names the verdict as
+head that has none by then, where one is waited for, is handed over, and the report names the verdict as
 missing, never as skipped.
 
 **Before the swap, read the comments again on the head you hand over**, once

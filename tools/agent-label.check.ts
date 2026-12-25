@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { handover, lapsed, verdict } from './agent-label.mjs';
+import { awaitsAlignment, handover, lapsed, verdict } from './agent-label.mjs';
 
 /**
  * `agent:debugging` says a session is working on a pull request. The session
@@ -127,6 +127,17 @@ describe('whether `agent:debugging` comes off', () => {
       expect(reason).toContain("the Alignment gate gave no verdict: report it as missing, never as skipped");
     });
 
+    it('does without waiting for a verdict that is not waited for, and says so', () => {
+      expect(handover(labelled, finished, { awaited: false, wrote: WROTE }, at('2026-12-11T06:12:00Z'))).toEqual({
+        done: true,
+        reason: "#7: every check but 'site' passed, and it changes only Markdown, tests, fixtures and `tools/*.ts`, so no Alignment verdict is waited for.",
+      });
+    });
+
+    it('does not over a failed verdict that was not waited for', () => {
+      expect(handover(labelled, finished, { awaited: false, alignment: 'failed', wrote: WROTE }, at('2026-12-11T07:00:00Z')).done).toBe(false);
+    });
+
     it('does not where a push landed between the checks it read and the verdict', () => {
       const moved = { ...labelled, headRefOid: 'older' };
       expect(handover(moved, judged, { head: 'newer', alignment: 'passed', wrote: WROTE }, at('2026-12-11T06:11:00Z'))).toEqual({
@@ -137,6 +148,62 @@ describe('whether `agent:debugging` comes off', () => {
 
     it('does not on a draft', () => {
       expect(handover({ ...labelled, isDraft: true }, judged, { alignment: 'passed', wrote: WROTE }, at('2026-12-11T06:11:00Z')).done).toBe(false);
+    });
+  });
+
+  describe('and whether an Alignment verdict is waited for', () => {
+    const changed = (...names: string[]) => names.map((filename) => ({ filename }));
+
+    it.each([
+      ['Markdown', 'packages/cli/skills/variance-testing/SKILL.md'],
+      ['a changeset', '.changeset/a-change.md'],
+      ['a test', 'packages/cli/src/commands/doctor-skills.test.ts'],
+      ['a check', 'tools/docs-links.check.ts'],
+      ['a file in `__fixtures__`', 'packages/cli/src/commands/__fixtures__/QueueReuse.tla'],
+      ['a file in `fixtures`', 'editors/fixtures/covering-suites.json'],
+      ['a helper of the repository checks', 'tools/markdown.ts'],
+      ['a setup file of the suites', 'tools/process-per-file.ts'],
+    ])('is not on %s alone', (_, file) => {
+      expect(awaitsAlignment(changed(file, 'docs/index.md'))).toBe(false);
+    });
+
+    it.each([
+      ['a module of a package', 'packages/core/src/judge/scope.ts'],
+      ['the site', 'site/app/components/SiteHeader.tsx'],
+      ['a tool', 'tools/codex-review.mjs'],
+      ['TypeScript below a folder of `tools`', 'tools/tla-test-plans/plan.ts'],
+      ['a workflow', '.github/workflows/check.yml'],
+      ['an example', 'examples/kitchen-sink/src/browser.ts'],
+      ['a config', '.changeset/config.json'],
+      ['a check outside `tools`', 'site/app/links.check.ts'],
+      ['a measure', 'packages/sense/src/index.measure.ts'],
+      ['a Rust test', 'packages/sense/native/src/story_answer_tests.rs'],
+      ['a fixture', 'packages/cli/src/bin.fixture.ts'],
+      ['a folder nobody named', 'somewhere/new.txt'],
+      ['a name that only holds the word', 'packages/core/src/fixtures.ts'],
+    ])('is on %s among tests and Markdown', (_, file) => {
+      expect(awaitsAlignment(changed('docs/index.md', 'packages/core/src/judge/scope.test.ts', file))).toBe(true);
+    });
+
+    it('is not on #3130, a test, a check and its helper', () => {
+      const files = [
+        '.changeset/skill-links-are-a-repository-check.md',
+        'packages/cli/src/commands/doctor-skills.test.ts',
+        'tools/docs-links.check.ts',
+        'tools/markdown.ts',
+      ];
+      expect(awaitsAlignment(changed(...files))).toBe(false);
+    });
+
+    it('is on a file renamed out of the code, or into it', () => {
+      expect(awaitsAlignment([{ filename: 'a/__fixtures__/b.ts', previous_filename: 'a/b.ts' }])).toBe(true);
+      expect(awaitsAlignment([{ filename: 'a/b.ts', previous_filename: 'a/__fixtures__/b.ts' }])).toBe(true);
+    });
+
+    it('is on a list that is empty, or as long as GitHub lists', () => {
+      expect(awaitsAlignment([])).toBe(true);
+      expect(awaitsAlignment(changed(...Array.from({ length: 2999 }, (_, at) => `docs/${at}.md`)))).toBe(false);
+      expect(awaitsAlignment(changed(...Array.from({ length: 3000 }, (_, at) => `docs/${at}.md`)))).toBe(true);
     });
   });
 
