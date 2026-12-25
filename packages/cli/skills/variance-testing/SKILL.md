@@ -45,8 +45,9 @@ they are reminders, not a checklist or a ranking of test kinds.
   starts from a red test that reproduces it. A region no task touches and no
   caller reaches needs no test.
 - **Know what a rule is for before you guard it.** A test can protect a rule that
-  works against the product. When a task adds a rule, find what people are told
-  that it keeps true, and count what it costs those who do not have the problem.
+  works against the product. When a task adds a rule, find the sentence in the user
+  documentation that it keeps true, and count what it costs those who do not have
+  the problem. A repair inside a rule that everybody accepts does not need this.
   [Know what the rule is for](references/tla.md#know-what-the-rule-is-for) has an
   example, and needs no TLA+.
 - [Choose the test boundary](references/writing.md#choose-the-test-boundary)

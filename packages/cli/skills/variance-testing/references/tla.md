@@ -36,8 +36,8 @@ The record answers these questions about the code and its tests:
 ## Know what the rule is for
 
 TLC checks that a decision keeps a rule. It never asks whether anybody wanted
-the rule, so a perfect model can guard a mistake. Read upwards before you write
-one. Each level exists for the level above it:
+the rule, so a perfect model can guard a mistake. Before you write a model, read
+this table from the bottom up. Each level exists for the level above it:
 
 | Level | Says | Where to look |
 |---|---|---|
@@ -50,19 +50,19 @@ one. Each level exists for the level above it:
 An example. A tool skips the tests that a change does not concern, so that
 people wait less. Some tests start another program, and the tool cannot see
 which files that program reads. So an agent added a rule: such a test always
-runs. The rule was modelled, its cases were replayed, and everything passed. The
-next change to one page of documentation ran 136 of 194 test files, where 1 had
-a reason to run.
+runs. The rule was modelled, its cases were replayed, and everything passed. A later
+change to documentation ran 136 of 194 test files, and none of them had a reason
+to run.
 
 Every level agreed with the one beside it, and nobody had looked at the top. The
 rule kept "never skip a test you are unsure about" and broke "people wait less",
 which is why the tool exists. The project also had a place to name such files by
-hand. The rule was removed, not improved.
+hand. The right repair was to remove the rule, not to improve it.
 
 These questions find that early:
 
-- Which sentence that people are told does this rule keep true? If there is none,
-  the rule may not be needed, and a model of it is wasted work.
+- Which sentence in the user documentation does this rule keep true? If there is
+  none, the rule may not be needed, and a model of it is wasted work.
 - What does the rule cost somebody who does not have the problem? Try it on a
   change that has nothing to do with it, and count.
 - Which other promise does it work against? Safety usually pulls against speed.
@@ -409,7 +409,8 @@ echo "146093074e502bcb04763af8c32bb70d29f7ce7bc1a0f1107b139725385dcf89  tla2tool
 ```
 
 This is the build that Variance Authority checks its own models with, at a fixed
-commit, so the file and its sum do not change. The TLA+ project replaces the file
+commit, so the file and its sum do not change. If the check fails, delete the
+file and do not run it. The TLA+ project replaces the file
 in its own `v1.8.0` release with newer builds, so a sum of that one stops
 matching.
 
