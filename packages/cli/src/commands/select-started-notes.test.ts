@@ -17,29 +17,15 @@ describe('the notes about started programs', () => {
     const started = [TOOL];
     expect(startedNotes(read({ unfollowed: [{ test: 'test/a.test.ts', started }, { test: 'test/b.test.ts', started }] }))).toEqual([
       'test/a.test.ts and test/b.test.ts are not run for this change: test/helper.ts starts bin/tool, whose imports selection cannot all read; ' +
-        'a `/// <depends>` in test/helper.ts, naming the source the program loads, makes a change there run them',
+        'a `/// <depends>` in test/helper.ts, naming the source the program loads, makes a change there run them; only what such a line names is followed',
     ]);
   });
 
   it('says so of a program that has no file', () => {
     expect(startedNotes(read({ unfollowed: [{ test: 'test/a.test.ts', started: [INLINE] }] }))).toEqual([
       'test/a.test.ts is not run for this change: test/a.test.ts starts a program with no file in the source, whose imports selection cannot all read; ' +
-        'a `/// <depends>` in test/a.test.ts, naming the source the program loads, makes a change there run it',
+        'a `/// <depends>` in test/a.test.ts, naming the source the program loads, makes a change there run it; only what such a line names is followed',
     ]);
-  });
-
-  it('asks for no declaration where one stands, and says it is all that is followed', () => {
-    expect(startedNotes(read({ unfollowed: [{ test: 'test/a.test.ts', started: [{ ...TOOL, declared: true }] }] }))).toEqual([
-      'test/a.test.ts is not run for this change: test/helper.ts starts bin/tool, whose imports selection cannot all read, ' +
-        'so only the source a `/// <depends>` already names is followed',
-    ]);
-  });
-
-  it('names the programs nobody declared anything for first', () => {
-    const declared = Array.from({ length: 5 }, (_, at) => ({ test: `test/${at}.test.ts`, started: [{ ...INLINE, caller: `test/${at}.test.ts`, declared: true as const }] }));
-    const notes = startedNotes(read({ unfollowed: [...declared, { test: 'test/z.test.ts', started: [INLINE] }] }));
-    expect(notes[0]).toContain('test/z.test.ts is not run');
-    expect(notes[5]).toContain('1 more started program');
   });
 
   it('names five programs and counts the rest', () => {

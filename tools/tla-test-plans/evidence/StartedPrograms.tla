@@ -24,6 +24,8 @@ EXTENDS Sequences, FiniteSets, Naturals, TLC, Json
 \*     program whose imports cannot be read.
 \*   `absent-is-empty`: a record that did not watch is read as a test that starts nothing.
 \*   `cannot-is-empty`: a runner that cannot watch is read the same way.
+\*   `the-tree-after-only`: what loaded a file is asked of the tree the change left, where
+\*     nothing loads a file that is gone.
 \*   `a-part-is-whole`: a run of some cases is taken to show all that the test starts.
 CONSTANT Policy
 VARIABLE state
@@ -42,11 +44,15 @@ VARIABLE state
 \* and is not all of it. Selection reads none of `tool`, a repository file nothing parses, or of `inline`, a program
 \* with no file, such as `node -e` or a package's own command. A change to `tool`
 \* itself is still a change to what the test started.
+\* A file can be edited, or be gone: deleted, or renamed with nothing that loads it
+\* updated. What loaded it before the change loads it no more, and is broken by that.
+\* What a second run adds to the record does not depend on it, so a file is gone after one.
 Files == {"cli", "worker"}
 Closed == {"tool", "inline"}
 Partly == {"loader"}
 Programs == Files \cup Closed \cup Partly
 Changes == Files \cup Partly \cup {"tool", "elsewhere"}
+Removable == Files \cup {"tool"}
 Nobody == {"nobody watched"}
 Cannot == {"cannot be watched"}
 
@@ -73,16 +79,17 @@ Landed(run) ==
 \* what they declare on the tree the question is asked of. `cli` and `worker`
 \* are alike, so what was declared then is one of them or none.
 Init == \E then \in SUBSET {"cli"} :
-  state = [phase |-> "running", history |-> <<>>, record |-> Unrecorded, then |-> then, now |-> then, change |-> "elsewhere"]
+  state = [phase |-> "running", history |-> <<>>, record |-> Unrecorded, then |-> then, now |-> then, change |-> "elsewhere", gone |-> FALSE]
 Run(run) ==
   /\ state.phase = "running" /\ Len(state.history) < 2
   /\ state' = [state EXCEPT !.history = Append(@, run), !.record = Landed(run)]
-Ask(now, change) ==
+Ask(now, change, gone) ==
   /\ state.phase = "running" /\ state.history # <<>>
-  /\ state' = [state EXCEPT !.phase = "asked", !.now = now, !.change = change]
+  /\ gone => change \in Removable /\ Len(state.history) = 1
+  /\ state' = [state EXCEPT !.phase = "asked", !.now = now, !.change = change, !.gone = gone]
 Publish == /\ state.phase = "asked"
            /\ state' = [state EXCEPT !.phase = "answered"]
-Next == (\E run \in Runs : Run(run)) \/ (\E now \in SUBSET Files, change \in Changes : Ask(now, change)) \/ Publish
+Next == (\E run \in Runs : Run(run)) \/ (\E now \in SUBSET Files, change \in Changes, gone \in BOOLEAN : Ask(now, change, gone)) \/ Publish
 
 published == state.phase = "answered"
 pending == state.phase = "asked"
@@ -99,10 +106,12 @@ Started == UNION {state.history[n].started : n \in Since}
 SeenStarted == IF \A n \in Since : state.history[n].watch = "watched" THEN Started ELSE {}
 
 \* Nothing reads a closed program, or all of a `loader`: a declaration of another
-\* file does not say that the file is all the program loads.
-Unread(started) == started \cap (Closed \cup Partly)
+\* file does not say that the file is all the program loads. A program whose module is
+\* gone imports a name that leads nowhere now, so it is not read whole either.
+Broken == IF state.gone THEN {state.change} ELSE {}
+Unread(started) == started \cap (Closed \cup Partly \cup Broken)
 
-Scope == <<state.history, state.now, state.change>>
+Scope == <<state.history, state.now, state.change, state.gone>>
 Question == <<"the test", Scope, "reaches the change">>
 Finding(outcome) == [subject |-> Question[1], scope |-> Scope, question |-> Question[3], outcome |-> outcome]
 Connected == state.change \in state.now \cup SeenStarted
@@ -123,8 +132,9 @@ Unfollowed ==
     [] Policy = "a-word-for-a-closed-program" /\ state.now \ Known # {} -> {}
     [] Policy = "a-readable-start-is-whole" -> Known \cap Closed
     [] OTHER -> Unread(Known)
+Loaded == state.change \in state.now \cup Followed /\ ~(state.gone /\ Policy = "the-tree-after-only")
 Decision ==
-  CASE state.change \in state.now \cup Followed -> "reached"
+  CASE Loaded -> "reached"
     [] ~state.record.whole -> "unfinished"
     [] Starts = Nobody -> "unwatched"
     [] Starts = Cannot -> "unwatchable"
@@ -163,7 +173,9 @@ UnwatchableOnlyWhereItCannotBe == published /\ Decision = "unwatchable" =>
 Whole(started) == [whole |-> TRUE, watch |-> "watched", started |-> started]
 Part(started) == [Whole(started) EXCEPT !.whole = FALSE]
 Unwatched(started) == [Whole(started) EXCEPT !.watch = "not watched"]
-Journey(history, then, now, change) == [history |-> history, then |-> then, now |-> now, change |-> change]
+Asked(history, then, now, change, gone) == [history |-> history, then |-> then, now |-> now, change |-> change, gone |-> gone]
+Journey(history, then, now, change) == Asked(history, then, now, change, FALSE)
+Removal(history, then, change) == Asked(history, then, then, change, TRUE)
 Journeys ==
   "an undeclared program changed" :> Journey(<<Whole({"cli"})>>, {}, {}, "cli")
   @@ "an undeclared program, and a change elsewhere" :> Journey(<<Whole({"cli"})>>, {}, {}, "elsewhere")
@@ -181,9 +193,13 @@ Journeys ==
   @@ "a program nothing parses, and its declared source changed" :> Journey(<<Whole({"tool"})>>, {"cli"}, {"cli"}, "cli")
   @@ "a program whose import loads by a built name, and that import changed" :> Journey(<<Whole({"loader"})>>, {}, {}, "loader")
   @@ "a program whose import loads by a built name, and what it loads changed" :> Journey(<<Whole({"loader"})>>, {}, {}, "elsewhere")
+  @@ "a module an undeclared program loads is gone" :> Removal(<<Whole({"cli"})>>, {}, "cli")
+  @@ "a module a declared source loads is gone" :> Removal(<<Whole({"tool"})>>, {"cli"}, "cli")
+  @@ "a program nothing parses is gone" :> Removal(<<Whole({"tool"})>>, {}, "tool")
+  @@ "a module another program loads is gone" :> Removal(<<Whole({"cli"})>>, {}, "worker")
   @@ "a recording nobody watched" :> Journey(<<Unwatched({"cli"})>>, {}, {}, "cli")
 Export == published => \A scenario \in DOMAIN Journeys :
-  Journeys[scenario] = Journey(state.history, state.then, state.now, state.change) => PrintT("VARIANCE_TEST_PLAN " \o ToJson(
-    [question |-> [scenario |-> scenario, history |-> state.history, then |-> state.then, now |-> state.now, change |-> state.change],
+  Journeys[scenario] = Asked(state.history, state.then, state.now, state.change, state.gone) => PrintT("VARIANCE_TEST_PLAN " \o ToJson(
+    [question |-> [scenario |-> scenario, history |-> state.history, then |-> state.then, now |-> state.now, change |-> state.change, gone |-> state.gone],
      answers |-> [admits |-> Admits, decision |-> Decision, named |-> Named]]))
 =============================================================================

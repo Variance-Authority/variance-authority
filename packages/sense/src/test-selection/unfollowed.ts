@@ -21,19 +21,9 @@ import type { StartedProgram, StartedPrograms } from './started-programs.js';
 
 const CODE: ReadonlySet<string> = new Set(CODE_EXTENSIONS);
 const ASSET = EDGE_KINDS.indexOf('asset');
-const DEPENDS = EDGE_KINDS.indexOf('depends');
-
-/**
- * A program selection cannot read whole. `declared` where the test, the module
- * that starts it or the program carries a `/// <depends>`: a change to what that
- * names is followed, and nothing says it names all the program loads.
- */
-export interface UnfollowedProgram extends StartedProgram {
-  readonly declared?: true;
-}
 
 /** The programs of one test selection cannot read, or that nobody watched for them, which one run answers. */
-export type UnfollowedStarts = readonly UnfollowedProgram[] | 'unwatched';
+export type UnfollowedStarts = readonly StartedProgram[] | 'unwatched';
 
 /** One recorded test that started what selection cannot follow. */
 export interface UnfollowedTest {
@@ -45,26 +35,18 @@ export interface UnfollowedTest {
 export function unfollowedIn(
   relations: Relations | undefined,
   root: string | undefined,
-): (started: StartedPrograms | undefined, test: string) => UnfollowedStarts {
+): (started: StartedPrograms | undefined) => UnfollowedStarts {
   const startsOf = startsIn(root);
   let open: Uint8Array | undefined;
   const follows = (file: string): boolean => {
     const id = relations !== undefined && CODE.has(extname(file)) ? idOf(relations, 'file', file) : undefined;
     return id !== undefined && (open ??= loadingUnread(relations!))[id] !== 1;
   };
-  const declares = (file: string | null): boolean => {
-    const id = relations === undefined || file === null ? undefined : idOf(relations, 'file', file);
-    if (id === undefined) return false;
-    const { offset, kind } = relations!.depends;
-    return kind.subarray(offset[id]!, offset[id + 1]!).includes(DEPENDS);
-  };
 
-  return (started, test) => {
+  return (started) => {
     if (started === undefined) return 'unwatched';
     if (started === 'unwatchable') return [];
-    return startsOf(started)
-      .filter(({ program }) => program === null || !follows(program))
-      .map((start) => ([test, start.caller, start.program].some(declares) ? { ...start, declared: true } : start));
+    return startsOf(started).filter(({ program }) => program === null || !follows(program));
   };
 }
 

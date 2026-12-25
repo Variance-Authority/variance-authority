@@ -78,7 +78,6 @@ mod git_fixture;
 mod git_inputs;
 mod git_store;
 mod git_tree;
-mod glob_importers;
 pub use git_tree::{git_tree, git_tree_for, GitTree};
 mod graph_components;
 mod graph_dominators;
@@ -90,6 +89,7 @@ mod grep_signatures;
 mod chain_lookup;
 mod change_names;
 mod change_tree;
+mod changed_importers;
 mod held;
 mod file_stamp;
 #[cfg(unix)]

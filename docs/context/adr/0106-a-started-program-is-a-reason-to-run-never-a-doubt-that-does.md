@@ -37,7 +37,8 @@ changed file for none.
 record, a declaration, and, new here, the imports of a program it started. The
 index holds what a source file imports, so a changed file such a program loads
 runs the test, and the reason is the path through the program to the module that
-started it. #3070 left this out because the recorded list is one run's. Every row
+started it. A file the change deletes or renames is one the program loaded before
+the change, so the request that named it is resolved with the file in place. #3070 left this out because the recorded list is one run's. Every row
 in the record has that limit, and an edit to the module that starts the program
 reaches the test through the record.
 
@@ -49,14 +50,16 @@ does follow from that program still runs the test.
 
 **The gap is named whenever it leaves a test out**, for every program the record
 holds, with the tests, the module and the program. The note gives the declaration
-that would connect them, or says that one is there and only what it names is
-followed. The first five programs are printed, those with no declaration first,
-and JSON holds all. A skip nobody can see is the failure ADR-0062 was written
+that would connect them, and says that only what such a line names is followed.
+The first five programs are printed, and JSON holds all. A skip nobody can see is the failure ADR-0062 was written
 against, and this one is seen.
 
-**Two gaps stay unseen.** The record holds what a test's process started, not what
-that program starts in turn, and the index does not open installed packages, so it
-cannot say that one loads a file of the repository. Neither is named.
+**Some gaps stay unseen, and are not named.** The record holds what a test's
+process started, not what that program starts in turn, nor a worker thread or a
+`module.register` hook it runs. The index does not open installed packages, so it
+cannot say that one loads a file of the repository. A file that needs a loader,
+such as `.vue`, counts as data: a change to it runs the test, and what it imports
+is not followed.
 
 A row from before starts were recorded is a different doubt: nobody watched. It
 still runs, once, and that run records the answer. A test that failed or ran in
@@ -71,9 +74,10 @@ repository's own plugins inside, unless a module declares the plugin. #2956 and
 
 Three things bound it. The run names the test. One `/// <depends>` ends it for the
 source it names and all that source imports, in a second-level program too, when
-the line is in the module that starts the first or in the first itself. The push to `main` skips nothing here, so the test fails there, late
-and by name; a project with no such run has only the first two. The cost is
-measured in this repository alone.
+the line is in the module that starts the first or in the first itself. The push
+to `main` skips nothing here, so the test fails there, late and by name; a project
+with no such run has only the first two. The cost is measured in this repository
+alone.
 
 ## What this forecloses
 

@@ -12,7 +12,7 @@
     {
       "name": "a test runs for a program that loads the change, and an unread program is named",
       "config": ["CONSTANT Policy = \"contract\"", "INVARIANTS NoSilentMiss RunsForAReason UnwatchableOnlyWhereItCannotBe Export"],
-      "cases": { "file": "packages/cli/src/commands/__fixtures__/started-programs.cases.json", "count": 17 }
+      "cases": { "file": "packages/cli/src/commands/__fixtures__/started-programs.cases.json", "count": 21 }
     },
     { "name": "follow-nothing-say-nothing", "config": ["CONSTANT Policy = \"follow-nothing-say-nothing\""], "violates": "Accounted" },
     { "name": "run-what-cannot-be-read", "config": ["CONSTANT Policy = \"run-what-cannot-be-read\"", "INVARIANT RunsForAReason"], "violates": "RunsForAReason" },
@@ -21,6 +21,7 @@
     { "name": "a-word-for-a-closed-program", "config": ["CONSTANT Policy = \"a-word-for-a-closed-program\""], "violates": "Grounded" },
     { "name": "absent-is-empty", "config": ["CONSTANT Policy = \"absent-is-empty\""], "violates": "Grounded" },
     { "name": "cannot-is-empty", "config": ["CONSTANT Policy = \"cannot-is-empty\""], "violates": "Grounded" },
+    { "name": "the-tree-after-only", "config": ["CONSTANT Policy = \"the-tree-after-only\""], "violates": "Accounted" },
     { "name": "a-part-is-whole", "config": ["CONSTANT Policy = \"a-part-is-whole\""], "violates": "Grounded" }
   ]
 }

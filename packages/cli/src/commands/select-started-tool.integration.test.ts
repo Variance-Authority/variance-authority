@@ -73,8 +73,9 @@ async function afterChanging(file: string) {
   }
 }
 
-const UNDECLARED = 'test/undeclared.test.ts is not run for this change: test/undeclared-helper.ts starts bin/tool, whose imports selection cannot all read; ' +
-  'a `/// <depends>` in test/undeclared-helper.ts, naming the source the program loads, makes a change there run it';
+const noteOn = (name: string): string =>
+  `test/${name}.test.ts is not run for this change: test/${name}-helper.ts starts bin/tool, whose imports selection cannot all read; ` +
+  `a \`/// <depends>\` in test/${name}-helper.ts, naming the source the program loads, makes a change there run it; only what such a line names is followed`;
 
 it('names the test of a tool selection cannot follow, and runs the one whose helper declares the source', async () => {
   const said = await afterChanging('src/commands/init.ts');
@@ -87,19 +88,12 @@ it('names the test of a tool selection cannot follow, and runs the one whose hel
   expect(said.unfollowed).toContainEqual({
     test: 'test/undeclared.test.ts', started: [{ caller: 'test/undeclared-helper.ts', program: 'bin/tool' }],
   });
-  expect(said.notes).toContainEqual(UNDECLARED);
+  expect(said.notes).toContainEqual(noteOn('undeclared'));
 });
 
-it('asks for no declaration that is already there when what it names did not change', async () => {
+it('names both when nothing either helper declares changed', async () => {
   const said = await afterChanging('src/other.ts');
 
   expect(said.skip).toEqual(['test/declared.test.ts', 'test/undeclared.test.ts']);
-  expect(said.unfollowed).toContainEqual({
-    test: 'test/declared.test.ts', started: [{ caller: 'test/declared-helper.ts', program: 'bin/tool', declared: true }],
-  });
-  expect(said.notes.filter((note: string) => note.includes('bin/tool'))).toEqual([
-    UNDECLARED,
-    'test/declared.test.ts is not run for this change: test/declared-helper.ts starts bin/tool, whose imports selection cannot all read, ' +
-      'so only the source a `/// <depends>` already names is followed',
-  ]);
+  expect(said.notes.filter((note: string) => note.includes('bin/tool'))).toEqual([noteOn('declared'), noteOn('undeclared')]);
 });

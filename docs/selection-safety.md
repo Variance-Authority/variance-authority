@@ -244,7 +244,8 @@ holds what the test's own process ran, so it names nothing the program loaded.
 It does name the program, and the module that started it, when the test ran
 under Vitest, Rstest, Jest, `node:test` or Playwright. Selection follows the
 program's imports from there: a change to the program, or to any module its
-imports reach, runs the test, and the reason it prints is that path. You declare
+imports reach, runs the test, and the reason it prints is that path. A module you
+rename or delete is a change to every program that loaded it. You declare
 nothing. A built program is followed as its source: when the test starts
 `dist/bin.js` and the [source index](source-index.md) finds the source it was
 built from, a change to that source runs the test.
@@ -254,14 +255,16 @@ change as for the next, so it says nothing about yours. When a test that started
 such a program is left out, the run names it:
 
 ```text
-test/cli.test.ts is not run for this change: test/helpers/run.ts starts bin/tool, whose imports selection cannot all read; a `/// <depends>` in test/helpers/run.ts, naming the source the program loads, makes a change there run it
+test/cli.test.ts is not run for this change: test/helpers/run.ts starts bin/tool, whose imports selection cannot all read; a `/// <depends>` in test/helpers/run.ts, naming the source the program loads, makes a change there run it; only what such a line names is followed
 ```
 
 Such a program is inline code, an installed runner, a script the test writes, a
 file of yours in a form the source index does not parse, such as an
 extensionless `bin/tool`, or one that loads a module by a path built at run time.
 A program that imports such a file, at any depth, is named the same way, and a
-change to a module selection can still reach from it runs the test. To connect the
+change to a module selection can still reach from it runs the test. A file that
+needs a loader, such as a `.vue` component, counts as data: a change to it runs the
+test, but what it imports is neither followed nor named. To connect the
 rest, name the source it loads, in the module that starts it or in the test:
 
 ```ts
@@ -275,8 +278,7 @@ the plugin. Until it is there, a change that breaks the plugin passes selection,
 and the note is where you see that the test did not run.
 
 A line connects the source it names, not the whole program, so the program stays
-named. Its note then reads `so only the source a /// <depends> already names is
-followed`, and programs with no line come first.
+named after you add one.
 
 The output names five such programs and counts the rest; `--format json` holds
 every one under `unfollowed`.
@@ -329,10 +331,12 @@ trace a record or a file graph can read:
   global setup, by Playwright's `webServer` or a setup project is charged to no
   test and gets no [note](#a-test-that-starts-a-node-program-runs-when-that-program-changes):
   name what it loads in `before`.
-- **A program that another program starts.** Selection follows the program your
-  test starts, not the one that program starts in turn, and prints no note for
-  it. Name it with a `/// <depends>` in the program that starts it. The same goes
-  for a file of yours that an installed package loads.
+- **What a started program runs beyond its imports.** Selection follows the
+  program your test starts, and prints no note for a program that one starts in
+  turn, a worker thread, or a hook registered with `module.register`. Name it with
+  a `/// <depends>` in the module that starts or registers it. The same goes for a
+  file of yours that an installed package loads, and for what a file that needs a
+  loader, such as a `.vue` component, imports.
 - **A change inside a git submodule.** The diff shows a submodule as one
   `Subproject commit` line, so no test that entered a file inside it is
   charged.

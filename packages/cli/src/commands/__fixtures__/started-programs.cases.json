@@ -2,6 +2,7 @@
   {
     "question": {
       "change": "cli",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -24,6 +25,7 @@
   {
     "question": {
       "change": "cli",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -51,6 +53,7 @@
   {
     "question": {
       "change": "cli",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -77,6 +80,7 @@
   {
     "question": {
       "change": "cli",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -101,6 +105,7 @@
   {
     "question": {
       "change": "cli",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -123,6 +128,7 @@
   {
     "question": {
       "change": "cli",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -150,7 +156,62 @@
   },
   {
     "question": {
+      "change": "cli",
+      "gone": true,
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "a module an undeclared program loads is gone",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "reached",
+      "named": [
+        "cli"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "cli",
+      "gone": true,
+      "history": [
+        {
+          "started": [
+            "tool"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [
+        "cli"
+      ],
+      "scenario": "a module a declared source loads is gone",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "reached",
+      "named": [
+        "tool"
+      ]
+    }
+  },
+  {
+    "question": {
       "change": "elsewhere",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -180,6 +241,7 @@
   {
     "question": {
       "change": "elsewhere",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -206,6 +268,7 @@
   {
     "question": {
       "change": "elsewhere",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -228,6 +291,7 @@
   {
     "question": {
       "change": "elsewhere",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -256,6 +320,7 @@
   {
     "question": {
       "change": "elsewhere",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -280,6 +345,7 @@
   {
     "question": {
       "change": "elsewhere",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -308,6 +374,7 @@
   {
     "question": {
       "change": "elsewhere",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -332,6 +399,7 @@
   {
     "question": {
       "change": "elsewhere",
+      "gone": false,
       "history": [
         {
           "started": [],
@@ -352,6 +420,7 @@
   {
     "question": {
       "change": "loader",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -376,6 +445,7 @@
   {
     "question": {
       "change": "tool",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -403,7 +473,33 @@
   },
   {
     "question": {
+      "change": "tool",
+      "gone": true,
+      "history": [
+        {
+          "started": [
+            "tool"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "a program nothing parses is gone",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "reached",
+      "named": [
+        "tool"
+      ]
+    }
+  },
+  {
+    "question": {
       "change": "worker",
+      "gone": false,
       "history": [
         {
           "started": [
@@ -425,6 +521,29 @@
     "answers": {
       "admits": true,
       "decision": "reached",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "worker",
+      "gone": true,
+      "history": [
+        {
+          "started": [
+            "cli"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "a module another program loads is gone",
+      "then": []
+    },
+    "answers": {
+      "admits": false,
+      "decision": "not reached",
       "named": []
     }
   }

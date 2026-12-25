@@ -135,14 +135,17 @@ replaysTogether('runs a test for a started program that loads the change, and na
     for (const [at, { history, now }] of questions.entries()) {
       await writeFile(join(root, callerOf(at)), caller(history[0]!.started, now));
     }
-    const readings: Record<string, Reading> = {};
-    for (const [change, file] of Object.entries(changed)) {
-      const before = await readFile(join(root, file), 'utf8');
-      await writeFile(join(root, file), before.replace('return 0;', 'return 1;'));
-      readings[change] = JSON.parse((await selectOutput({ cwd: root, format: 'json' })).out) as Reading;
-      await writeFile(join(root, file), before);
+    const readings = new Map<string, Reading>();
+    for (const { change, gone } of questions) {
+      if (readings.has(`${change} ${gone}`)) continue;
+      const file = join(root, changed[change]!);
+      const before = await readFile(file, 'utf8');
+      if (gone) await rm(file);
+      else await writeFile(file, before.replace('return 0;', 'return 1;'));
+      readings.set(`${change} ${gone}`, JSON.parse((await selectOutput({ cwd: root, format: 'json' })).out) as Reading);
+      await writeFile(file, before);
     }
-    return questions.map(({ change }, at) => decided(readings[change]!, testOf(at)));
+    return questions.map(({ change, gone }, at) => decided(readings.get(`${change} ${gone}`)!, testOf(at)));
   } finally {
     if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
     else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;
