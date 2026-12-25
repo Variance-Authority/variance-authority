@@ -1,5 +1,5 @@
 name: Verify TLA+ test plans
-description: Run the declared model checks with the locked TLC release and hold the committed cases to its output
+description: Run the declared model checks with the pinned TLC build and hold the committed cases to its output
 runs:
   using: composite
   steps:

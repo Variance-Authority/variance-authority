@@ -17,7 +17,6 @@ function verifiedJar(file) {
     throw new Error('tools/tla-toolchain.json must declare an HTTPS URL and SHA-256 digest');
   }
   const jar = resolve(file);
-  // GitHub release assets declare full-width SHA-256 checksums.
   const actual = sha256HexBytes(readFileSync(jar));
   if (actual !== lock.sha256) throw new Error(`${jar}: SHA-256 differs from tools/tla-toolchain.json`);
   return jar;
