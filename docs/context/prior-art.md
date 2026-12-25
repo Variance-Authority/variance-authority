@@ -600,7 +600,7 @@ things follow for us:
   `scip-typescript` is the compiler end of that commodity: its answers are
   TypeScript's own, so it knows the type of every value, and it rebuilds the
   whole index on every run. [Journal
-  0082](journal/0082-scip-typescript-follows-names-no-further-than-we-do.md)
+  0082](journal/0082-scip-typescript-knows-the-type-of-every-value.md)
   reads its source and sets its answers beside ours.
 - Codemaps failed at adoption as much as at architecture: a tool the agent must
   know to call is a `@codemap` step. Skills and the session daemon (spec 0056)

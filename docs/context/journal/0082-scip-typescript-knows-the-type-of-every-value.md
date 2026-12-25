@@ -1,4 +1,4 @@
-# SCIP's TypeScript indexer follows names no further than we do, and values further
+# SCIP's TypeScript indexer knows the type of every value, and we know only the written ones
 
 **Date:** 2026-12-25
 
@@ -7,15 +7,20 @@ Sourcegraph reads to answer "go to definition" and "find references". The
 question here is what Variance Authority can learn from it.
 
 **There is little to learn about names, and one thing to fix about values.** For
-"who uses this exported function", `variance ask uses` already names every line
-the TypeScript checker names in the case measured below, and needs no install
-and no `allowJs`. The checker pulls ahead on members, such as `props.size`,
-because it knows the type of every value. Most of that difference is a boundary
-this project chose. One part breaks the rule the answer itself states. When an
-imported variable writes its own type, as in `const sliderClasses: SliderClasses
-= …`, the answer's rule covers its member reads, and the answer omits them. That
-is the largest single group of missed reads in Material UI, and the index
-already stores every one of those reads.
+"who uses this exported function", `variance ask uses` named every line the
+TypeScript checker named for `capitalize` in Material UI. It did so without an
+install, and it reads JavaScript whatever the tsconfig says. On a small copy of
+the same chain the checker named one line more, a call through a variable set by
+`require`. The checker pulls ahead on members, such as `props.size`, because it
+knows the type of every value. Most of that difference is a boundary this
+project chose. One part is not: an imported variable that writes its own type,
+as in `const sliderClasses: SliderClasses = …`. The answer says it lists a use
+where the type is written "on the value's declaration", and it leaves these uses
+out. They are the largest of the groups missed in Material UI, mostly in tests,
+and the smallest of the four named ones in Kibana. The index already stores
+every one of those reads, and
+[#3127](https://github.com/Variance-Authority/variance-authority/issues/3127)
+holds the fix.
 
 `scip-typescript` was not installed or run. What is said about it is read from
 its source at
@@ -62,16 +67,21 @@ symbol in it.
 
 **What it covers is what the tsconfig lists.** Only
 [files in the project's `fileNames`](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/ProjectIndexer.ts#L174-L184)
-are written, so JavaScript needs `allowJs`, which it
-[turns on itself only for a `jsconfig.json`](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/main.ts#L241-L253).
+are written. JavaScript therefore needs `allowJs`, the compiler option that lets
+a project include `.js` files. The indexer turns it on itself in three cases:
+[a `jsconfig.json`](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/main.ts#L241-L253),
+[a project with `.svelte` files](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/main.ts#L211-L219),
+and a folder with no TypeScript when
+[`--infer-tsconfig`](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/inferTsconfig.ts#L10-L14)
+writes the config.
 [Project references are indexed first](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/main.ts#L153-L162).
-A project with no tsconfig is
+Without that flag, a project with no tsconfig is
 [printed and skipped](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/main.ts#L139-L145),
 a file over 1 MB is
 [printed and skipped](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/FileIndexer.ts#L74-L88),
 and an exception in one file is
-[printed and the run continues](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/ProjectIndexer.ts#L249-L256).
-None of the three is written into the index, so a reader of the index cannot see
+[printed, and what was found before it is still written](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/ProjectIndexer.ts#L249-L262).
+None of the three is recorded in the index, so a reader of the index cannot see
 the hole.
 
 **It writes one file, from the beginning, every time.** Each document is
@@ -87,16 +97,23 @@ It gives no measured time or size.
 
 **A consumer inverts it.** The index lists occurrences by document. To find
 references, something must turn that into a list by symbol. The `scip` command's
-own SQLite conversion stores
+own SQLite conversion, marked experimental, stores
 [occurrences in compressed chunks of 200](https://github.com/scip-code/scip/blob/a554fa9298e9406e7c3afba8aaf379c6418f7e60/cmd/scip/convert.go#L26)
 and
 [a table of which chunk mentions which symbol](https://github.com/scip-code/scip/blob/a554fa9298e9406e7c3afba8aaf379c6418f7e60/cmd/scip/convert.go#L176-L210).
 
-**It has no answer to "who calls".** The schema's roles are
-[definition, import, read, write, generated, test and forward definition](https://github.com/scip-code/scip/blob/a554fa9298e9406e7c3afba8aaf379c6418f7e60/scip.proto#L524-L546).
-There is none for a call. `scip-typescript` sets
-[only the definition role](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/FileIndexer.ts#L238-L267),
-so a call, an import and a function passed as a value are all plain references.
+**It does not mark a call.** The schema's roles are
+[definition, import, read, write, generated, test and forward definition](https://github.com/scip-code/scip/blob/a554fa9298e9406e7c3afba8aaf379c6418f7e60/scip.proto#L524-L546),
+and `scip-typescript` sets
+[only the definition role](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/FileIndexer.ts#L238-L267).
+A call, an import and a function passed as a value are all plain references. The
+schema does offer a way to the function *around* a reference. A definition can
+carry
+[the range of its whole body, for call hierarchies among other uses](https://github.com/scip-code/scip/blob/a554fa9298e9406e7c3afba8aaf379c6418f7e60/scip.proto#L747-L751),
+and the indexer
+[writes it for functions, methods and classes](https://github.com/sourcegraph/scip-typescript/blob/a5c1dc2f409da61a18923fa064ab984a4afdbe26/src/FileIndexer.ts#L270-L304).
+A consumer can derive "which functions mention `capitalize`" from that. It
+cannot tell which of them call it.
 
 ## The two readings side by side
 
@@ -105,18 +122,23 @@ so a call, an import and a function passed as a value are all plain references.
 Material UI is at `8f19b1009b`, the commit
 [the performance page](../../performance.md) uses. `capitalize` is a default
 export in a `.ts` file. It reaches its users through `export { default } from`,
-a `paths` alias and a `.js` file that imports it and exports it again.
+a `paths` alias, which is a tsconfig rule that maps an import name to a folder,
+and a `.js` file that imports it and exports it again.
 
 | | Lines that use it |
 | --- | --- |
-| The checker, over the `mui-material` project | 130, every one a call |
-| `variance ask uses` | the same 130, and 12 more |
+| The checker, over the `mui-material` tsconfig | 130, every one a call |
+| The checker, over the root tsconfig | 141, every one a call |
+| `variance ask uses` | the same 141, and one more |
 
-The checker names no line that `variance` leaves out. Of the 12, five are in the
-docs and seven in packages or tests outside that project. `variance` also lists
-five lines where a namespace holding `capitalize` is passed on whole, and says
-that they *may* read it. The root tsconfig sets `allowJs`. On a small copy of
-the same chain, the checker without `allowJs` lost every place in a `.js` file.
+The checker names no line that `variance` leaves out. A package's own tsconfig
+misses 11 lines in the docs and in other packages, and the root one finds them.
+The last line is in
+[a docs example in JavaScript](https://github.com/mui/material-ui/blob/8f19b1009bcf46699ddcaaecfb0c42e51ee15ac9/docs/data/material/customization/palette/ManuallyProvidePaletteColor.js#L30)
+that no tsconfig lists. `variance` also lists five lines that hand on the whole
+module holding `capitalize`, as `export *` does, and says that they *may* read
+it. Material UI's root tsconfig sets `allowJs`. On a small copy of the same
+chain, the checker without `allowJs` lost every place in a `.js` file.
 
 The checker did win one line on that copy: a call through `const capitalize =
 require('./capitalize').default`. `variance` lists the `require` line, not the
@@ -125,23 +147,30 @@ later call.
 ### A member: `sliderClasses.valueLabelOpen`
 
 The checker was asked about every `value.member` in a project whose member is
-declared in the repository, without `this.member`. Each was looked up in what
-`variance` records for that line.
+declared in the repository, without `this.member`. Each was looked up by name
+and line in the uses that `variance` stores with a type when it parses the file.
+`ask uses` answers from those, and it was not run once per member.
 
 | | Material UI, `mui-material` | Kibana, `dashboard` plugin |
 | --- | --- | --- |
 | Member reads the checker resolves | 6,960 | 3,180 |
-| Recorded by `variance` | 221 (3%) | 542 (17%) |
+| Tied to a type by `variance` | 221 (3%) | 542 (17%) |
 | Missed: imported variable that writes its type | 2,107 | 345 |
 | Missed: member of a member whose type is written | 1,443 | 469 |
 | Missed: destructured value | 1,123 | 358 |
 | Missed: result of a call whose return type is written | 588 | 530 |
 | Missed: everything else | 1,478 | 936 |
 
+"Member of a member" is a read such as `props.user.name`, where the type of
+`props` writes `user: User`. "Destructured" is `const { user } = props` and then
+`user.name`.
+
 Three limits on these counts:
 
-- They are upper bounds for a fix. A member can be declared on a type that the
-  written one extends.
+- The first missed row is close to what a fix would add. The written type itself
+  declares the member in 2,104 of the 2,107 reads and 300 of the 345. In the
+  rest the member comes from another type, such as one it extends. The other
+  rows were not checked this way.
 - 1,623 of the 2,107 are in tests, and 1,289 of the 2,107 read a variable named
   `classes`. In Kibana 121 of 345 are in tests, and the variable read most is
   `coreServices`, so the group is not one project's habit.
@@ -151,11 +180,12 @@ Three limits on these counts:
 JSX attributes are not in the table. The checker needs a separate question for
 them, and this script does not ask it.
 
-The first missed row is a gap in the rule `variance` states. Its answer says
+The first missed row is where the answer's words and its behaviour disagree. It
+says
 [a use is listed "where the value's type is written, on its line or on the value's declaration"](https://github.com/Variance-Authority/variance-authority/blob/41ea44114/packages/sense/native/src/help_uses_kept.rs#L180).
-[`sliderClasses.ts:67`](https://github.com/mui/material-ui/blob/8f19b1009bcf46699ddcaaecfb0c42e51ee15ac9/packages/mui-material/src/Slider/sliderClasses.ts#L67)
+[Material UI's `sliderClasses.ts`](https://github.com/mui/material-ui/blob/8f19b1009bcf46699ddcaaecfb0c42e51ee15ac9/packages/mui-material/src/Slider/sliderClasses.ts#L67)
 declares `const sliderClasses: SliderClasses`, and
-[`SliderValueLabel.tsx:13`](https://github.com/mui/material-ui/blob/8f19b1009bcf46699ddcaaecfb0c42e51ee15ac9/packages/mui-material/src/Slider/SliderValueLabel.tsx#L13)
+[its `SliderValueLabel.tsx`](https://github.com/mui/material-ui/blob/8f19b1009bcf46699ddcaaecfb0c42e51ee15ac9/packages/mui-material/src/Slider/SliderValueLabel.tsx#L13)
 reads `sliderClasses.valueLabelOpen`. Asked about
 `SliderClasses.valueLabelOpen`, it says that no line uses it.
 
@@ -163,7 +193,7 @@ reads `sliderClasses.valueLabelOpen`. Asked about
 
 | They have, we do not | What it is |
 | --- | --- |
-| Reads through an imported variable that writes its type | A gap in our own rule, shown above |
+| Reads through an imported variable that writes its type | A gap against what our own answer says, shown above |
 | Reads through inferred types, JSX attributes, `extends` | A decided boundary. [#423](https://github.com/Variance-Authority/variance-authority/pull/423) built nine such cases and was closed: `variance` does not copy the checker or run it, and names where to ask instead |
 | A symbol for every local variable and parameter | A trade-off. The question here is about names other files can reach |
 | Exact columns, checker signatures, `@deprecated` at each use | A trade-off. An editor needs a column, and an agent opens a line |
@@ -171,39 +201,46 @@ reads `sliderClasses.valueLabelOpen`. Asked about
 
 | We have, they do not | Why it matters |
 | --- | --- |
-| A parse kept by content digest | A new index of Material UI takes 586 ms, and 320 ms after four edits ([performance](../../performance.md)). Theirs starts over, and no time of theirs is known here |
-| [An index CI publishes and checkouts complete](../../sharing.md) | A SCIP file can be shared too, but the next commit needs a whole new one |
+| A parse kept by content digest | On an M4 Max, indexing the whole Material UI checkout from nothing took 586 ms, and 320 ms after four edits ([performance](../../performance.md)). Theirs starts over, and no time of theirs is known here |
+| [An index CI can publish and checkouts complete](../../sharing.md), off by default | A SCIP file can be shared too, but the next commit needs a whole new one |
 | `dist` read as [the source it came from](../adr/0080-built-output-is-read-as-its-source.md) | One function has one name, built or not |
-| Files outside any tsconfig, and other languages, in one graph | The 12 extra `capitalize` lines |
+| Files no tsconfig lists, and other languages, in one graph | The one extra `capitalize` line, and no tsconfig to choose |
 | Holes stated in the answer | A skipped file is visible to the reader, not only in a CI log |
 | Which tests ran each line | A compiler has no such fact |
 
-The compiler has a price in memory and reuse that this design avoids. Loading
-the Kibana plugin's 491 files made the checker load 16,355. What a file's index
-says depends on the types of everything it imports, so its own digest is not
-enough to reuse it. `variance` stores what one file's text says and joins files
-when asked, which is why an unchanged file stays valid.
+The compiler has a price in time, memory and reuse that this design avoids. On
+an M4 Max with TypeScript 5.9.3, the `capitalize` script took 7 s and 1.8 GB for
+the `mui-material` tsconfig. For the root one it took 46 s and 5.4 GB, and it
+ran out of memory at Node's default heap of about 4 GB. Each is one run, taken
+side by side, of a script that loads the project and asks about one name. It is
+not a time for `scip-typescript`, which does more. Loading the Kibana plugin's
+491 files made the checker load 16,355.
+
+Reuse is the harder part. What a file's index says depends on the types of
+everything it imports, so its own digest is not enough to reuse it. `variance`
+stores what one file's text says and joins files when asked, which is why an
+unchanged file stays valid.
 
 ## What to take, by value
 
-1. **Join a member read to the type its imported variable writes.** Value: the
-   largest group of missed reads in Material UI, up to 2,107 of 6,739, and 345
-   of 2,638 in the Kibana plugin. Cost: a few days. For all 2,107 and all 345,
-   the index already stores
+1. **Join a member read to the type its imported variable writes.** Value: 2,107
+   of the 6,739 missed reads in Material UI, 77% of them in tests, and 345 of
+   2,638 in the Kibana plugin. Cost: medium. It takes one more stored fact, one
+   more step in a join and a new index format. For all 2,107 and all 345, the
+   index already stores
    [the read, its line and its import](https://github.com/Variance-Authority/variance-authority/blob/41ea44114/packages/sense/src/cache.ts#L76-L105).
    It lacks the type an exported variable writes, as a stored name, and
    [the query that joins uses](https://github.com/Variance-Authority/variance-authority/blob/41ea44114/packages/sense/native/src/help_members.rs#L249)
-   needs one more step. The index format changes. No type is inferred. #423
-   leaves to TypeScript a type the source does not write *on the binding*, and
-   here the variable's own declaration writes it, in another file. Whether that
-   is inside the line is for the idea review of
-   [#3127](https://github.com/Variance-Authority/variance-authority/issues/3127).
-   If it is not, the answer's sentence has to change.
+   needs to follow the import of the value. No type is inferred.
+   [#3127](https://github.com/Variance-Authority/variance-authority/issues/3127)
+   holds the brief, and its review passed it: the variable's own declaration
+   writes the type, so it is inside the line #423 drew.
 2. **Then consider the written return type of a called function.** Value: up to
-   588 and 530 reads. Cost: medium, and a decision first, because today's answer
-   calls these inferred. The type is written, but on the function and not on the
-   value. Following members of members would be the next step after that, and it
-   is where a checker begins. It is not proposed.
+   588 and 530 reads. Cost: medium, and a decision first. The type is written,
+   but on the function and not on the value, and #423 left to TypeScript a use
+   whose type the source does not spell on the binding. Following members of
+   members would be the next step after that, and it is where a checker begins.
+   It is not proposed.
 3. **Fixtures annotated in place.** SCIP tests an indexer with
    [source files that carry the expected answer under each name](https://github.com/scip-code/scip/blob/a554fa9298e9406e7c3afba8aaf379c6418f7e60/docs/CLI.md).
    Value: a resolver case that reads at a glance. Cost: small. No failure here
@@ -211,18 +248,19 @@ when asked, which is why an unchanged file stays valid.
 
 Not worth taking now:
 
-- **A mark for a call.** SCIP has none to copy, and all 130 checked `capitalize`
-  lines are calls, so it would have added nothing in this case.
+- **A mark for a call.** SCIP has none to copy, and all 141 `capitalize` lines
+  the checker found are calls, so it would have added nothing in this case.
 - **Writing or reading SCIP.** It would need columns the index does not keep and
   names that carry a path and a version. Nobody has asked for it.
-- **A checker behind `ask uses`.** #423 decided it. The hand-over that names the
-  lines to check is already planned in
+- **A checker behind `ask uses`.** #423 decided it. A printed search command
+  that finds candidate lines by the member's name, for TypeScript to sort out,
+  is already planned in
   [#707](https://github.com/Variance-Authority/variance-authority/issues/707).
 
 ## How it was measured
 
 The counts were taken on 2026-12-25, with this repository at `41ea44114`, and
-were the same each time they were run. Material UI was a clone with no
+the member counts were the same on every run. Material UI was a clone with no
 dependencies installed when `variance` read it, and a checkout with them when
 the checker did. `<typescript>` is any TypeScript 5.9.3 package. Version 7 does
 not export `createProgram` from its main entry. The small copy without `allowJs`
@@ -233,7 +271,8 @@ exports it again.
 ```bash
 variance index && variance ask uses --name capitalize --file packages/mui-utils/src/capitalize/capitalize.ts --limit 1000
 variance ask uses --name SliderClasses.valueLabelOpen
-node call-lines.cjs <typescript> <material-ui>
+node call-lines.cjs <typescript> <material-ui> packages/mui-material/tsconfig.json
+node --max-old-space-size=16384 call-lines.cjs <typescript> <material-ui> tsconfig.json
 node member-reads.mjs <typescript> <variance> <material-ui> packages/mui-material/tsconfig.json packages/
 node member-reads.mjs <typescript> <variance> <kibana> src/platform/plugins/shared/dashboard/tsconfig.json src/platform/plugins/shared/dashboard/ tsconfig.base.json
 ```
@@ -241,19 +280,19 @@ node member-reads.mjs <typescript> <variance> <kibana> src/platform/plugins/shar
 <details><summary><code>call-lines.cjs</code></summary>
 
 ```js
-// node call-lines.cjs <typescript 5.9.3> <Material UI checkout>
+// node call-lines.cjs <typescript 5.9.3> <Material UI checkout> <tsconfig>
 const path = require('node:path');
 const ts = require(process.argv[2]);
 const root = process.argv[3];
 const declared = path.join(root, 'packages/mui-utils/src/capitalize/capitalize.ts');
-const config = path.join(root, 'packages/mui-material/tsconfig.json');
+const config = path.join(root, process.argv[4]);
 const { fileNames, options } = ts.parseJsonConfigFileContent(ts.readConfigFile(config, ts.sys.readFile).config, ts.sys, path.dirname(config), undefined, config);
 const program = ts.createProgram(fileNames, { ...options, noEmit: true });
 const checker = program.getTypeChecker();
 const calls = new Set();
 const values = new Set();
 for (const file of program.getSourceFiles()) {
-  if (!file.fileName.startsWith(`${root}/packages/`) || file.fileName.includes('/node_modules/')) continue;
+  if (!file.fileName.startsWith(`${root}/`) || file.fileName.includes('/node_modules/')) continue;
   const visit = (node) => {
     ts.forEachChild(node, visit);
     if (!ts.isIdentifier(node)) return;
@@ -323,12 +362,28 @@ function origin(value) {
   return `variable = ${origin(declared.initializer)}`;
 }
 
-const count = { reads: 0, listed: 0, importedInTests: 0 };
-const listed = {};
+// Whether the type a variable writes declares the member itself, and not a type it extends.
+function declaredOnWrittenType(value, name) {
+  let symbol = checker.getSymbolAtLocation(value);
+  if (symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+  const { type } = symbol.valueDeclaration;
+  return (ts.isUnionTypeNode(type) ? type.types.filter(ts.isTypeReferenceNode) : [type]).some((one) => {
+    let named = checker.getSymbolAtLocation(one.typeName);
+    if (named && named.flags & ts.SymbolFlags.Alias) named = checker.getAliasedSymbol(named);
+    return checker.getSymbolAtLocation(name).declarations.some((member) => named?.declarations?.some((at) => at === member.parent || at === member.parent?.parent));
+  });
+}
+
+const count = { filesLoaded: program.getSourceFiles().length, filesListed: fileNames.length, reads: 0, tied: 0 };
+const imported = { missed: 0, inTests: 0, declaredOnWrittenType: 0, lineAlreadyStored: 0 };
+const tied = {};
 const missed = {};
 for (const file of program.getSourceFiles()) {
   if (file.isDeclarationFile || !file.fileName.startsWith(path.join(root, scope)) || file.fileName.includes('/node_modules/')) continue;
-  const ours = new Set((readModule(file.fileName, file.text).memberUses ?? []).map((use) => `${use.name}:${use.line}`));
+  const parsed = readModule(file.fileName, file.text);
+  const lines = (uses = []) => uses.map((use) => `${use.name}:${use.line}`);
+  const ours = new Set(lines(parsed.memberUses));
+  const stored = new Set([...lines(parsed.members), ...lines(parsed.bindingMembers)]);
   const seen = new Set();
   const visit = (node) => {
     if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.name)) read(node);
@@ -342,14 +397,21 @@ for (const file of program.getSourceFiles()) {
     const from = origin(expression);
     if (from === 'this') return;
     count.reads += 1;
-    const into = ours.has(key) ? listed : missed;
+    const into = ours.has(key) ? tied : missed;
     into[from] = (into[from] ?? 0) + 1;
-    if (into === listed) count.listed += 1;
-    else if (from === 'imported variable, type written' && /\.(test|spec)\.|\/test\//.test(file.fileName)) count.importedInTests += 1;
+    if (into === tied) count.tied += 1;
+    else if (from === 'imported variable, type written') {
+      imported.missed += 1;
+      if (/\.(test|spec)\.|\/test\//.test(file.fileName)) imported.inTests += 1;
+      if (stored.has(key)) imported.lineAlreadyStored += 1;
+      let value = expression;
+      while (ts.isParenthesizedExpression(value) || ts.isNonNullExpression(value)) value = value.expression;
+      if (declaredOnWrittenType(value, name)) imported.declaredOnWrittenType += 1;
+    }
   };
   visit(file);
 }
-console.log(JSON.stringify({ typescript: ts.version, ...count, namesListed: listed, namesMissed: missed }, null, 1));
+console.log(JSON.stringify({ typescript: ts.version, ...count, imported, tiedFrom: tied, missedFrom: missed }, null, 1));
 ```
 
 </details>
