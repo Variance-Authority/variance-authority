@@ -583,7 +583,7 @@ jobs:
         include: ${{ fromJSON(needs.base.outputs.legs) }}
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:33602dc5866e9770c88223131f3057d61611d121
+      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
       # Chromium's renderers need more shared memory than a container's default.
       options: --ipc=host
 
@@ -1153,7 +1153,7 @@ jobs:
     if: github.event_name == 'merge_group'
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:33602dc5866e9770c88223131f3057d61611d121
+      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
       options: --ipc=host
     outputs:
       legs: ${{ steps.count.outputs.legs }}
@@ -1288,7 +1288,7 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.legs) }}
     runs-on: ubuntu-24.04
     container:
-      image: ghcr.io/variance-authority/ci:33602dc5866e9770c88223131f3057d61611d121
+      image: ghcr.io/variance-authority/ci:5ed9efbe4d89b243163e31eca11aaeb629f7f863
       options: --ipc=host
 
     steps:

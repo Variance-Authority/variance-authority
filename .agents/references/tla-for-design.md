@@ -69,16 +69,12 @@ tests with the harness alone.
 Where the contract is too weak to refuse a wrong belief, strengthen the
 contract. The same check then runs over every model below it.
 
-From the repository root, put Java 21 on your PATH and download the TLC
-artifact pinned in [tools/tla-toolchain.json](../../tools/tla-toolchain.json).
-The [CI action](../../.github/actions/tla-test-plans/action.yml) provisions both.
+Run these from the repository root, with Java 21 on your PATH. TLC is
+[in the repository](../../tools/tla2tools.jar), so there is nothing to download.
+To take a newer build, replace that file and verify every plan.
 
 ```bash
-tla_jar="$PWD/node_modules/.cache/variance-authority/tla2tools.jar"
-mkdir -p "$(dirname "$tla_jar")"
-tla_url=$(node -p "require('./tools/tla-toolchain.json').url")
-curl --fail --silent --show-error --location "$tla_url" --output "$tla_jar"
-node tools/tla-plan.mjs --java java --jar "$tla_jar" tools/tla-test-plans/shard-fold.json
+node tools/tla-plan.mjs --java java tools/tla-test-plans/shard-fold.json
 yarn vitest run packages/cli/src/commands/shard-fold.tla.test.ts
 ```
 
@@ -102,11 +98,11 @@ desk machine. When a model takes seconds here, ask which histories no law can
 tell apart, and leave out all but one of each. Show that the larger and the
 smaller model give the same answers before the larger one goes.
 
-After a deliberate contract change, regenerate the affected witnesses in the
-same shell, inspect the fixture diff, then verify and replay again.
+After a deliberate contract change, regenerate the affected witnesses,
+inspect the fixture diff, then verify and replay again.
 
 ```bash
-node tools/tla-plan-regenerate.mjs --java java --jar "$tla_jar" tools/tla-test-plans/shard-fold.json
+node tools/tla-plan-regenerate.mjs --java java tools/tla-test-plans/shard-fold.json
 ```
 
 Report model states, counterexamples and actual implementation replays

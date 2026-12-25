@@ -21,6 +21,9 @@
 #   `.github/actions/build`, which installs Rust through rustup.
 # - strace, for `variance job`, which records what the site's job read and wrote
 #   from under the job, whatever language each of its commands is written in.
+# - openjdk-21-jre-headless, for TLC, which `.github/actions/tla-test-plans`
+#   runs. Installing Java in the job made the merge queue depend on a download
+#   service being up.
 #
 # The image is published by `.github/workflows/ci-image.yml` under this file's
 # git blob id, so a workflow names the image by the content it was built from,
@@ -28,7 +31,7 @@
 FROM mcr.microsoft.com/playwright:v1.64.1-noble
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends git-lfs build-essential curl ca-certificates strace \
+  && apt-get install -y --no-install-recommends git-lfs build-essential curl ca-certificates strace openjdk-21-jre-headless \
   && rm -rf /var/lib/apt/lists/* \
   && git lfs uninstall --system \
   && ! git config --system --get-regexp '^filter\.lfs\.'
