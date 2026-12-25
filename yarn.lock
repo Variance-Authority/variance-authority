@@ -7698,6 +7698,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"faste@npm:^2.0.0":
+  version: 2.0.0
+  resolution: "faste@npm:2.0.0"
+  dependencies:
+    tslib: "npm:^1.9.3"
+  checksum: 10c0/d999a455b49d7d5dbe311562f5a8420df31d70d9723d5f42a2d79c0961a3315e8eb24c863a10e3f480c250738582c59b03e400309c04f4564da92207439543a2
+  languageName: node
+  linkType: hard
+
 "fb-watchman@npm:^2.0.2":
   version: 2.0.2
   resolution: "fb-watchman@npm:2.0.2"
@@ -12441,6 +12450,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tslib@npm:^1.9.3":
+  version: 1.14.1
+  resolution: "tslib@npm:1.14.1"
+  checksum: 10c0/69ae09c49eea644bc5ebe1bca4fa4cc2c82b7b3e02f43b84bd891504edf66dbc6b2ec0eef31a957042de2269139e4acff911e6d186a258fb14069cd7f6febce2
+  languageName: node
+  linkType: hard
+
 "tslib@npm:^2.0.0, tslib@npm:^2.0.1, tslib@npm:^2.0.3, tslib@npm:^2.1.0, tslib@npm:^2.2.0, tslib@npm:^2.3.1, tslib@npm:^2.4.0, tslib@npm:^2.6.2, tslib@npm:^2.8.0":
   version: 2.8.1
   resolution: "tslib@npm:2.8.1"
@@ -12942,6 +12958,7 @@ __metadata:
     ajv: "npm:^8.20.0"
     ci-info: "npm:^4.4.0"
     esbuild: "npm:^0.28.2"
+    faste: "npm:^2.0.0"
     jsdom: "npm:^31.3.0"
     mdast-util-to-string: "npm:^4.0.0"
     oxc-parser: "npm:^0.157.0"
@@ -12960,6 +12977,7 @@ __metadata:
     unified: "npm:^11.0.5"
     vite: "npm:^8.3.5"
     vitest: "npm:^5.1.0"
+    xstate: "npm:^5.33.5"
     yaml: "npm:^2.9.0"
   languageName: unknown
   linkType: soft
@@ -13469,6 +13487,13 @@ __metadata:
   version: 2.2.0
   resolution: "xmlchars@npm:2.2.0"
   checksum: 10c0/b64b535861a6f310c5d9bfa10834cf49127c71922c297da9d4d1b45eeaae40bf9b4363275876088fbe2667e5db028d2cd4f8ee72eed9bede840a67d57dab7593
+  languageName: node
+  linkType: hard
+
+"xstate@npm:^5.33.5":
+  version: 5.33.5
+  resolution: "xstate@npm:5.33.5"
+  checksum: 10c0/fbb84b2a7cd37084384456bb86259345f883957e1ca075b843a3ca971cd7b1d34e49a5a806411a606a8c336d0cd2ae22a45eed7a8654fc6398275539e20ba968
   languageName: node
   linkType: hard
 

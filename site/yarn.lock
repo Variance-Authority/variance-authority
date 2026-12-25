@@ -2724,6 +2724,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"faste@npm:^2.0.0":
+  version: 2.0.0
+  resolution: "faste@npm:2.0.0"
+  dependencies:
+    tslib: "npm:^1.9.3"
+  checksum: 10c0/d999a455b49d7d5dbe311562f5a8420df31d70d9723d5f42a2d79c0961a3315e8eb24c863a10e3f480c250738582c59b03e400309c04f4564da92207439543a2
+  languageName: node
+  linkType: hard
+
 "fastq@npm:^1.6.0":
   version: 1.20.1
   resolution: "fastq@npm:1.20.1"
@@ -4664,6 +4673,7 @@ __metadata:
     "@vinext/cloudflare": "npm:^1.3.3"
     "@vitejs/plugin-react": "npm:^6.2.1"
     "@vitejs/plugin-rsc": "npm:^0.5.38"
+    faste: "npm:^2.0.0"
     mdast-util-to-string: "npm:^4.0.0"
     mermaid: "npm:^12.3.0"
     minisearch: "npm:^7.2.0"
@@ -4681,6 +4691,7 @@ __metadata:
     vinext: "npm:^1.4.3"
     vite: "npm:^8.3.5"
     wrangler: "npm:^4.157.0"
+    xstate: "npm:^5.33.5"
   dependenciesMeta:
     esbuild:
       built: true
@@ -4857,6 +4868,13 @@ __metadata:
   version: 2.3.0
   resolution: "ts-dedent@npm:2.3.0::__archiveUrl=https%3A%2F%2Fpackages.atlassian.com%2Fapi%2Fnpm%2Fnpm-remote%2Fts-dedent%2F-%2Fts-dedent-2.3.0.tgz"
   checksum: 10c0/bfc3331e0740191c0134fb526e7f01e16657e50955c9395de14703c6ef17119c91651fa044cf558dc9c1dbb0fe1b2a74e303aeebcbd5e3b31acd14f72f545a54
+  languageName: node
+  linkType: hard
+
+"tslib@npm:^1.9.3":
+  version: 1.14.1
+  resolution: "tslib@npm:1.14.1"
+  checksum: 10c0/69ae09c49eea644bc5ebe1bca4fa4cc2c82b7b3e02f43b84bd891504edf66dbc6b2ec0eef31a957042de2269139e4acff911e6d186a258fb14069cd7f6febce2
   languageName: node
   linkType: hard
 
@@ -5496,6 +5514,13 @@ __metadata:
     utf-8-validate:
       optional: true
   checksum: 10c0/7304d14ef38898dd366a528a85e2da389c4eebf30f4ce8a007bd2dce6025f9b619cefe44fe2354f0bad0ec541b1c9a4da06a3f3e046ab56f01fd52d5784ecfb2
+  languageName: node
+  linkType: hard
+
+"xstate@npm:^5.33.5":
+  version: 5.33.5
+  resolution: "xstate@npm:5.33.5"
+  checksum: 10c0/fbb84b2a7cd37084384456bb86259345f883957e1ca075b843a3ca971cd7b1d34e49a5a806411a606a8c336d0cd2ae22a45eed7a8654fc6398275539e20ba968
   languageName: node
   linkType: hard
 

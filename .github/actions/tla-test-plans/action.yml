@@ -1,18 +1,12 @@
 name: Verify TLA+ test plans
-description: Run the declared model checks with the locked TLC release and hold the committed cases to its output
+description: Run the declared model checks with the TLC build in this repository and hold the committed cases to its output
 runs:
   using: composite
   steps:
-    - uses: actions/setup-java@v6
-      with:
-        distribution: temurin
-        java-version: '21'
-
-    - name: Download and run TLC
+    # Java is the machine's own: `docker/ci.Dockerfile` installs it in the CI
+    # image, and GitHub's Ubuntu runner carries it. Nothing is downloaded here.
+    - name: Run TLC
       shell: bash
       run: |
-        jar="$RUNNER_TEMP/tla2tools.jar"
-        url=$(node -p "require('./tools/tla-toolchain.json').url")
-        curl --fail --silent --show-error --location --retry 3 "$url" --output "$jar"
         shopt -s failglob
-        node tools/tla-plan.mjs --java java --jar "$jar" tools/tla-test-plans/*.json
+        node tools/tla-plan.mjs --java java tools/tla-test-plans/*.json

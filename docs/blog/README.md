@@ -14,7 +14,7 @@ You don't need any particular tool to read the posts or to try what they suggest
 | [One comment, three different answers](what-counts-as-a-change.md) | Whether the code changed when you edited a comment, and what Python sees: letters, words, a tree, a program |
 | [Full marks for a broken function](the-missing-line.md) | How a bug survives when every line is tested: inputs that nobody chose, and rules that any answer must obey |
 | [The chair that doesn't exist](one-more-step.md) | Where a bug hides when the tests visit every branch: the order of steps, and random walks |
-| [The corner says Saved](the-corner-says-saved.md) | How a form that saves itself can lose your last sentence with every test green, and what coverage, mutants, a written specification and TLA+ each say about it |
+| [The corner says Saved](the-corner-says-saved.md) | How a form that saves itself can lose your last sentence when the server is slow: the same form in plain code, XState and faste, and then all three in TLA+ |
 | [Two detectives and a method called `match`](who-calls-this.md) | How a tool knows which of many methods with one name you meant: following types, and guessing by names |
 | [The map was right this morning](did-the-map-change.md) | What a map of your code says after an edit: why the old answer comes back, and how links go wrong in files you didn't touch |
 | [The test that left ten seconds early](passes-without-the-code.md) | Why a test passes with the code deleted: it stops looking too early |

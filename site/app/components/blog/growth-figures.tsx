@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Box, Drawing, GREEN, IVORY, ORANGE, QUIET, WARM, Words } from "./parts";
+import { Box, Drawing, GREEN, IVORY, ORANGE, Panel, QUIET, WARM, Words } from "./parts";
+import { SAVED_FIGURES } from "./saved-lab/figures";
 
 const PARENTS = [
   { name: "body", y: 8 },
@@ -139,17 +140,9 @@ export function Growth() {
   );
 }
 
-function Panel({ children, caption }: { readonly children: ReactNode; readonly caption: string }) {
-  return (
-    <figure className="doc-figure doc-figure-panel">
-      {children}
-      <figcaption>{caption}</figcaption>
-    </figure>
-  );
-}
-
 /** Each post's figures inside the text, keyed by its slug and then by the name its `<!-- figure: name -->` comment gives. */
 export const BLOG_FIGURES: Readonly<Record<string, Readonly<Record<string, ReactNode>>>> = {
+  "the-corner-says-saved": SAVED_FIGURES,
   "slower-than-it-grows": {
     climb: (
       <Panel caption="Four buttons in one form. Each climbs to the top on its own, so every parent is asked four times. More buttons ask each parent more often, and a deeper page has more parents to ask.">
