@@ -179,6 +179,33 @@ ${LOADS}`;
     expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
   });
 
+  it('runs a test the mainline made mock the file the branch changes, whose shape the runner reads by loading it', async () => {
+    const ci = await mainline({ files: { 'src/x.ts': RUN } });
+    await landed(ci.dir, { 'test/total.test.ts': "import { run } from '../src/x';\nvi.mock('../src/x');\nit('totals', () => run(1));\n" });
+    const clone = await branched(ci.origin, 'src/x.ts', BIG);
+
+    expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
+  });
+
+  it('runs a test when the mainline changed a load built at run time and the branch changes only data', async () => {
+    const reads = (rate: string) => `export const total = async (name: string) => (await import(\`./r/\${name}.json\`)).rate * ${rate};\n`;
+    const ci = await mainline({ total: reads('1'), files: { 'src/r/x.json': '{ "rate": 1 }\n' } });
+    await landed(ci.dir, { 'src/total.ts': reads('2') });
+    const clone = await branched(ci.origin, 'src/r/x.json', '{ "rate": 2 }\n');
+
+    expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
+  });
+
+  it('runs a test the mainline added when the branch changes only data', async () => {
+    const ci = await mainline({ files: { 'src/r/x.json': '{ "rate": 1 }\n' } });
+    await landed(ci.dir, { ...CHEAPER, 'test/fresh.test.ts': "it('is new', () => {});\n" });
+    const clone = await branched(ci.origin, 'src/r/x.json', '{ "rate": 2 }\n');
+
+    const { out } = await selectedIn(clone);
+    expect(out).toContain('test/total.test.ts\n');
+    expect(out).not.toContain('test/fresh.test.ts');
+  });
+
   it('leaves nothing on the mainline\'s own run, whose checkout holds a file a step wrote and no commit of its own', async () => {
     const ci = await mainline();
     await landed(ci.dir, CHEAPER);

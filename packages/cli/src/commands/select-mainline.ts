@@ -118,21 +118,22 @@ export async function readable({ here, root, at, relations }: Omit<Asked, 'suite
 
 /**
  * Whether a test charged for `via` stays in this checkout, whose change a test
- * may read is `own`; `undefined` when every test does. Nothing leads to an
- * empty `own`, so it keeps none.
+ * may read is `own`; `undefined` when every test does. A change of Markdown alone
+ * that no test reads keeps none.
  *
  * What a test loads is asked of the graph and the record together: every file
  * whose imports lead to the change, and every test the record saw enter or
  * declare one of those. A load the graph could not read may lead to the change
- * too, so it keeps a test selected by the file that holds it.
+ * too, so it keeps a test selected by the file that holds it. A mock cuts no
+ * import here: a runner loads the module to learn the shape of a mock given none.
  */
-export async function reachedByOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], { data }: PastRecord): Promise<((cause: SelectionCause) => boolean) | undefined> {
-  if (own.length === 0) return () => false;
+export async function reachedByOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], past: PastRecord): Promise<((cause: SelectionCause) => boolean) | undefined> {
+  if (own.length === 0 && onlyMarkdown(past)) return () => false;
   const { readByInstall } = await import('@variance-authority/sense/mainline');
   if (own.some(readByInstall)) return undefined;
-  const { files, missing } = affectedBy(relations, own, { through: RUNTIME_EDGES });
+  const { files, missing } = affectedBy(relations, own, { through: RUNTIME_EDGES, shadows: new Map() });
   // Data the graph has no place for keeps no other test: the record names who reads it.
-  if (missing.some((file) => !data.includes(file)) || (await restsOf(here, suite, own)).rests.length > 0) return undefined;
+  if (missing.some((file) => !past.data.includes(file)) || (await restsOf(here, suite, own)).rests.length > 0) return undefined;
   // A test's own file is one of its preconditions, so this finds a test by its imports too.
   const answer = await recordAgainst(here, changeOfFiles([...new Set([...own, ...files])]), { relations, at, checkout: root, undone: false });
   if (answer === undefined) return undefined;

@@ -720,7 +720,9 @@ page.
 
 Markdown, text, CSV, JSON, YAML, TOML and snapshot files load no other file. One
 outside the import graph keeps only the tests recorded as reading it or declared
-to. If a test reads such a file from disk, name it in a `/// <depends>` comment
+to, and those the mainline selected in one of the last three ways above. A
+branch that changes only Markdown no test reads keeps none. If a test reads such
+a file from disk, name it in a `/// <depends>` comment
 in the module that reads it.
 
 A CI job whose checkout has no commit of its own is the mainline's own run, and

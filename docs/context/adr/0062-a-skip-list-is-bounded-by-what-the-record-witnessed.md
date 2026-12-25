@@ -82,7 +82,8 @@ checkout when that change may reach it:
 
 - the test, a file it entered when it was recorded, or a file it is declared to
   run under is one the checkout changed, or its imports lead to one in the
-  working tree's graph;
+  working tree's graph. A mock cuts no import here: a runner loads the module
+  behind a mock that is given no factory;
 - a file that selected it loads something the graph could not name, unless what
   moved is a file it only declares in a `/// <depends>`. The module is then as the
   record saw it, and the record holds what it loads;
@@ -104,6 +105,8 @@ whose record names it. The formats are listed rather than the ones that are code
 so a format nobody thought of costs a run and not a miss. A test that reads one
 through `fs` and declares nothing is not kept. It is not selected where the
 record is at M either, so leaving here loses no test a record at M would run.
+A checkout that changed only Markdown no test reads leaves every test, the four
+kinds above included.
 
 The push to the mainline runs what was left. Where that push runs every file,
 it runs there; where it runs a selection, that selection reads the mainline's
