@@ -18,6 +18,9 @@ import { npmLock } from './select-install-fixture.js';
  * Two folders, one test each: `total` (package A) and `other` (package B).
  */
 
+// A developer's machine: uncommitted work on a fresh clone is theirs, and CI still runs the mainline.
+vi.mock('ci-info', () => ({ isCI: false }));
+
 let home: string;
 const cwd = process.cwd();
 

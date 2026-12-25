@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OTHER, TOTAL, branchedAt, landed, mainlineAt } from './mainline-ahead.fixture.js';
-import { git, selectedIn } from './mainline-fixture.js';
+import { cloneOf, git, selectedIn } from './mainline-fixture.js';
 import { npmLock } from './select-install-fixture.js';
 
 /**
@@ -12,6 +12,9 @@ import { npmLock } from './select-install-fixture.js';
  * branch can reach is the mainline's to run: its result would be the same on
  * the branch as on the mainline.
  */
+
+// Every checkout here is a CI job's. On CI, one with no commit of its own is the mainline's.
+vi.mock('ci-info', () => ({ isCI: true }));
 
 let home: string;
 const cwd = process.cwd();
@@ -150,12 +153,30 @@ ${LOADS}`;
     expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
   });
 
-  it('leaves a test to the mainline when the load that reaches the mainline\'s change declares its path, in a module the mainline left alone', async () => {
+  it('runs a test selected by a module with an unread load when that module declares some other file it reads', async () => {
     const ci = await mainline({ total: loading('w'), files: { 'src/x.ts': RUN }, entered: { 'src/load.ts': DECLARED, 'src/w.ts': 'export const rate = 1;\nexport const run = (price: number) => price * rate;\n' } });
-    await landed(ci.dir, { 'src/w.ts': 'export const rate = 2;\nexport const run = (price: number) => price * rate;\n' });
+    await landed(ci.dir, { 'src/load.ts': `${DECLARED}export const more = 1;\n` });
     const clone = await branched(ci.origin, 'src/x.ts', BIG);
 
-    expect((await selectedIn(clone)).out).toContain('test/total.test.ts\n');
+    expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
+  });
+
+  it('leaves nothing on the mainline\'s own run, whose checkout holds a file a step wrote and no commit of its own', async () => {
+    const ci = await mainline();
+    await landed(ci.dir, CHEAPER);
+    const clone = await cloneOf(home, ci.origin);
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'laptop-cache'));
+    await writeFile(join(clone, 'results.json'), '{ "a": 1 }\n');
+
+    expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
+  });
+
+  it.each(['seed.sh', 'page.mdx', 'part.gts', 'part.unheard'])('leaves nothing to the mainline when the branch changes %s, a format that may load another file and no graph reads', async (file) => {
+    const ci = await mainline({ files: { [file]: 'one\n' } });
+    await landed(ci.dir, CHEAPER);
+    const clone = await branched(ci.origin, file, 'two\n');
+
+    expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
   });
 
   it('leaves nothing to the mainline when the branch deletes a code file, which the graph then does not hold', async () => {
@@ -166,7 +187,7 @@ ${LOADS}`;
     expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
   });
 
-  it.each(['seed.sh', 'budget.json', 'check.yml'])('leaves a test to the mainline when no test reads the %s the branch changes beside its code', async (file) => {
+  it.each(['notes.md', 'budget.json', 'check.yml'])('leaves a test to the mainline when no test reads the %s the branch changes beside its code', async (file) => {
     const ci = await mainline({ files: { [file]: '{ "a": 1 }\n' } });
     await landed(ci.dir, CHEAPER);
     const clone = await branched(ci.origin, 'src/other.ts', DEARER);
@@ -196,6 +217,14 @@ ${LOADS}`;
     const clone = await branched(ci.origin, 'test/setup.ts', seed);
 
     expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
+  });
+
+  it('runs the whole suite when the mainline moved a file the suite rests on and the branch changes only data no test reads', async () => {
+    const ci = await mainline({ before: ['test/setup.ts'], files: { 'test/setup.ts': 'export const seed = 1;\n', 'budget.json': '{ "a": 1 }\n' } });
+    await landed(ci.dir, { 'test/setup.ts': 'export const seed = 2;\n' });
+    const clone = await branched(ci.origin, 'budget.json', '{ "a": 2 }\n');
+
+    expect((await selectedIn(clone)).out).toBe('');
   });
 
   it.each([

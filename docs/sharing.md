@@ -710,17 +710,21 @@ commits are charged to as well.
   file you changed.
 - A setup or configuration file it is declared to run under changed.
 - The mainline changed a file that loads a path built at run time, and that
-  change selected the test. A `/// <depends>` comment in that file lifts this.
+  change selected the test.
 - The mainline added the test file, so no record says what it reaches.
 
-It leaves nothing when you deleted a file, or changed a lockfile, a
-`package.json`, a file the suite names in `before`, or a code or component file
-its import graph does not hold.
+Every such test stays on your branch when you deleted a file, or changed a
+lockfile, a `package.json` or a file the suite names in `before`. The same holds
+for a file the import graph does not hold, such as a shell script or an `.mdx`
+page.
 
-Any other file outside the import graph, such as Markdown, a shell script or a
-fixture read from disk, keeps only the tests recorded as reading it or declared
-to. If a test reads such a file from disk, name the file in a `/// <depends>`
-comment.
+Markdown, text, CSV, JSON, YAML, TOML and snapshot files load no other file. One
+outside the import graph keeps only the tests recorded as reading it or declared
+to. If a test reads such a file from disk, name it in a `/// <depends>` comment
+in the module that reads it.
+
+A CI job whose checkout has no commit of its own is the mainline's own run, and
+runs every test its commits reach.
 
 `select` cannot see every load. The mainline may send a test to a file you
 changed through:
@@ -729,6 +733,7 @@ changed through:
 - an alias declared only in your bundler's configuration
 - a workspace package whose built entry does not lead `select` back to its source
 - an import in a `.vue`, `.svelte` or other component file `select` does not read
+- a mock that replaces a module with the file beside it in `__mocks__`
 - a program the test starts, a `Worker` it opens, or a code file it reads from disk
 
 `select` leaves such a test, so it runs against your change on the push to the

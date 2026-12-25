@@ -51,7 +51,7 @@ import { withCases } from './select-cases.js';
 import { handedChange, isHanded, journeyReading } from './select-journey.js';
 import type { Leg } from './select-leg.js';
 import { localAnswer, type Held } from './select-local.js';
-import { leftToMainline, pastRecord, reachedByOwn, readable, withoutLeft, type PastRecord } from './select-mainline.js';
+import { leftToMainline, onlyMarkdown, pastRecord, reachedByOwn, readable, withoutLeft, type PastRecord } from './select-mainline.js';
 import { handedNotes, standingNotes, standsOf } from './select-stands.js';
 import { suiteOf, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import { selectionOf } from './select-tested-state.js';
@@ -328,7 +328,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   })();
   if (changes === undefined) return said({ ...recorded, ground: { kind: 'no-diff', from: base } });
   const { diff, groups, past } = changes;
-  const onlyData = past !== undefined && past.data.length === past.own.length;
+  const docsOnly = past !== undefined && onlyMarkdown(past);
   const stands = groups.flatMap(({ stand }) => stand ?? []);
 
   // Each group's install is read from the commit it last ran at, through the
@@ -362,20 +362,20 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     read.forEach(({ stand }, index) => installs.set(stand, answers[index]));
   }
   const manifests = [...installs.values()].flatMap((installed) => compared(installed)?.manifests ?? []);
-  // Read the index for a data-only change or a stand still open to narrowing.
-  const readIndex = onlyData || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
+  // Read the index for a Markdown-only change or a stand still open to narrowing.
+  const readIndex = docsOnly || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
   const stale = request.relations === undefined && readIndex ? await indexRefusal() : undefined;
   const hits = unreadHits(groups, installs, stale);
   const unread = suiteHit(groups, hits);
   const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit, groups.flatMap((group) => group.changed));
   // A change no test reads can outrank an unread install only through a current graph.
-  const dataGraph = onlyData && stale === undefined ? await graph() : undefined;
-  const reads = dataGraph === undefined ? undefined : await readable({ here, root: request.root, at, relations: dataGraph }, past!);
+  const docsGraph = docsOnly && stale === undefined ? await graph() : undefined;
+  const reads = docsGraph === undefined ? undefined : await readable({ here, root: request.root, at, relations: docsGraph }, past!);
   const unreadChange = reads?.length === 0;
   if (unread?.kind === 'install' && !unreadChange) {
     return said(withEdits({ ...recorded, ground: { kind: 'no-install', whole: unread.whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
   }
-  const relations = dataGraph ?? await graph();
+  const relations = docsGraph ?? await graph();
   // Exact install reach requires a graph read for this checkout.
   const currentGraph = stale === undefined ? relations : undefined;
   const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(currentGraph, installed)] as const));

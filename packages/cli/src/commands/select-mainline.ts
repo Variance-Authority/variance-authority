@@ -11,7 +11,8 @@
  */
 
 import { extname } from 'node:path';
-import { EDGE_KINDS, RUNTIME_EDGES, affectedBy, idOf, type Relations } from '@variance-authority/core/relate';
+import { isCI } from 'ci-info';
+import { RUNTIME_EDGES, affectedBy, idOf, type Relations } from '@variance-authority/core/relate';
 import { isTestPath } from '@variance-authority/sense/checkout';
 import { changeOfFiles } from '@variance-authority/sense/change';
 import type { ExecutionNarrowing, SelectionCause, SelectionReason } from '@variance-authority/sense/narrowing';
@@ -22,6 +23,15 @@ import { mainlineFork } from './select-local.js';
 import { changedBetween } from './select-tested.js';
 import { gitIn } from './since.js';
 
+const MARKDOWN: readonly string[] = ['.md', '.markdown'];
+
+/**
+ * The formats that load no other file, so one no graph holds and no test read
+ * is read by none. Any other format outside the graph may import what a test
+ * reaches, and keeps every test: a format missing here costs a run, not a miss.
+ */
+const DATA: ReadonlySet<string> = new Set([...MARKDOWN, '.txt', '.csv', '.json', '.jsonc', '.json5', '.yml', '.yaml', '.toml', '.snap']);
+
 /** A checkout whose mainline is past the record. */
 export interface PastRecord {
   /** The commit the record was made at. */
@@ -30,7 +40,7 @@ export interface PastRecord {
   readonly base: string;
   /** The files the checkout changed from `base` to the working tree, untracked ones included. */
   readonly own: readonly string[];
-  /** Those of `own` that are still there, no code and nothing the install is read from: the only ones that may be read by no test. */
+  /** Those of `own` that are still there, in a format that loads nothing, and nothing the install is read from: the only ones that may be read by no test. */
   readonly data: readonly string[];
   /** The files it added that are named or placed as tests, so no record holds them. */
   readonly added: readonly string[];
@@ -58,23 +68,22 @@ export interface Asked {
 /**
  * What the checkout at `here` changed from its merge base to `snapshot`, when
  * `recorded` is behind that merge base; `undefined` when it is not, when the
- * checkout changed nothing, and when git cannot say. A checkout that changed
- * nothing is the mainline's own job, and nobody else runs what it would leave.
+ * checkout changed nothing, and when git cannot say. Nobody else runs what the
+ * mainline's own job would leave, so a CI checkout with no commit of its own
+ * changed nothing either: a file written there is a step's, not a branch's.
  */
 export async function pastRecord(here: string, recorded: string, snapshot: Extract<Snapshot, { tree: string }>): Promise<PastRecord | undefined> {
-  const [base, { readByInstall }, { CODE_EXTENSIONS, UNREAD_CODE_EXTENSIONS }] = await Promise.all([
-    mainlineFork(here), import('@variance-authority/sense/mainline'), import('@variance-authority/sense/names'),
-  ]);
+  const [base, { readByInstall }] = await Promise.all([mainlineFork(here), import('@variance-authority/sense/mainline')]);
   if (base === undefined || base === recorded) return undefined;
   const git = gitIn(here, snapshot.env);
   try {
     // Exits 1, and so throws, when the record is not in the merge base's history.
     git('merge-base', '--is-ancestor', recorded, base);
+    if (isCI && git('rev-parse', 'HEAD').trim() === base) return undefined;
     const own = changedBetween(git, base, snapshot.tree);
     if (own.length === 0) return undefined;
     // A deleted file, a rename's old name included, is in no graph of the tree, so an import it breaks names nobody.
-    const code = new Set([...CODE_EXTENSIONS, ...UNREAD_CODE_EXTENSIONS]);
-    const data = own.filter((file) => !readByInstall(file) && !code.has(extname(file)));
+    const data = own.filter((file) => !readByInstall(file) && DATA.has(extname(file)));
     const deleted = data.length === 0 ? new Set<string>() : new Set(changedBetween(git, base, snapshot.tree, '--diff-filter=D'));
     return {
       recorded,
@@ -86,6 +95,11 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
   } catch {
     return undefined;
   }
+}
+
+/** Whether all the checkout changed is Markdown that is still there. */
+export function onlyMarkdown({ own, data }: PastRecord): boolean {
+  return data.length === own.length && data.every((file) => MARKDOWN.includes(extname(file)));
 }
 
 /**
@@ -138,12 +152,10 @@ function namedBy(reason: SelectionReason): readonly string[] {
   }
 }
 
-/** Whether `file` holds a load the graph could not read, and no `/// <depends>` that says what it loads. */
+/** Whether `file` holds a load the graph could not read. A `/// <depends>` beside it may declare another. */
 function loadsUnread(relations: Relations, file: string): boolean {
   const id = idOf(relations, 'file', file);
-  if (id === undefined || relations.unknown[id] !== 1) return false;
-  const { kind, offset } = relations.depends;
-  return !kind.subarray(offset[id], offset[id + 1]).includes(EDGE_KINDS.indexOf('depends'));
+  return id !== undefined && relations.unknown[id] === 1;
 }
 
 /**

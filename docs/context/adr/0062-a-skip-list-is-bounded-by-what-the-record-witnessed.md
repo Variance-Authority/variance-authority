@@ -83,20 +83,24 @@ checkout when that change may reach it:
 - the test, a file it entered when it was recorded, or a file it is declared to
   run under is one the checkout changed, or its imports lead to one in the
   working tree's graph;
-- a file that selected it loads something the graph could not name, and holds no
-  `/// <depends>` that says what;
+- a file that selected it loads something the graph could not name, whatever else
+  a `/// <depends>` in it declares;
 - a file it is declared to run under, other than itself, moved;
 - the record gives no reason for selecting it, as for a test file the mainline
   added.
 
 Every other test is left, and the answer counts them and names the two commits.
-Nothing is left when the checkout deleted a file or changed a code or component
-file the graph does not hold, a lockfile or `package.json`, or a file the suite rests on
-through `before`, nor when the source index is behind the working tree. A
-checkout that changed nothing is the mainline's own job, and leaves nothing.
+Every test stays when the checkout deleted a file or changed a lockfile, a
+`package.json`, a file the suite rests on through `before` or a file the graph
+does not hold, and when the source index is behind the working tree. Every test
+stays on the mainline's own job too, since nobody else runs what it would leave:
+a checkout that changed nothing, or one on CI with no commit of its own, where a
+changed file is a step's output.
 
-Any other file the graph does not hold, such as Markdown, a baseline or a
-workflow, keeps only the tests whose record names it. A test that reads one
+The exception is a file in a format that loads no other file: Markdown, text,
+CSV, JSON, YAML, TOML or a snapshot. Outside the graph it keeps only the tests
+whose record names it. The formats are listed rather than the ones that are code,
+so a format nobody thought of costs a run and not a miss. A test that reads one
 through `fs` and declares nothing is not kept. It is not selected where the
 record is at M either, so leaving here loses no test a record at M would run.
 
@@ -109,8 +113,9 @@ one of the test's reasons, may land on a file the checkout changed. The mainline
 may have changed the value the path is built from, or sent the test to the file
 that holds the load. The same holds for an import the graph takes for a package,
 such as an alias declared only in a bundler's configuration or a workspace
-package whose built entry does not lead back to its source, and for one in a
-component file no reader here opens. Neither the graph nor the record says the
+package whose built entry does not lead back to its source, for one in a
+component file no reader here opens, and for a mock that puts the file in
+`__mocks__` in a module's place. Neither the graph nor the record says the
 two meet. Keeping every test that leads to a file with such a load would leave
 almost nothing to the mainline, so that test fails on the push to the mainline
 and not on the branch.
