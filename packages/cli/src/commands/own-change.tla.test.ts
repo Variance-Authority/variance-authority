@@ -146,8 +146,9 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     });
   }
   if (place === 'main') {
-    // The mainline's nightly run, over a file its own build wrote.
-    for (const [name, value] of Object.entries({ ...PUSH, GITHUB_EVENT_NAME: 'schedule' })) vi.stubEnv(name, value);
+    // The mainline's nightly run on a host that says nothing of itself, over a file its own build wrote.
+    for (const name of [...Object.keys(PUSH), 'GITHUB_HEAD_REF']) vi.stubEnv(name, undefined);
+    await git(root, 'checkout', '--quiet', '--detach');
     await writeFile(join(root, 'generated.txt'), 'built\n');
   }
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'asking-cache'));

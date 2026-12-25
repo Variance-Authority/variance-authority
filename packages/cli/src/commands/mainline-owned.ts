@@ -21,7 +21,7 @@ import { diffNames, isTestPath } from '@variance-authority/sense/checkout';
 import { changeInRecord, changeOfDiff, changeReadOf, withWholeFiles, type Change } from '@variance-authority/sense/change';
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import type { Snapshot } from '@variance-authority/sense/record-location';
-import { onGitHub } from '../exit.js';
+import { lineOfReader } from '../share-lines.js';
 import { installDiffs } from './installed.js';
 import { selectMainline, sharedWithMainline } from './mainline-selected.js';
 import { blobs } from './patch-blobs.js';
@@ -70,8 +70,8 @@ export interface LeftToMainline {
 
 /**
  * The two sides of the checkout at `here`, or `undefined` where its merge base
- * is not past `recorded`, it changed nothing, it is a CI run of a mainline's own
- * commit, or git cannot say.
+ * is not past `recorded`, it changed nothing, it is the mainline itself, or git
+ * cannot say.
  */
 export async function pastRecord(here: string, recorded: string, snapshot: Extract<Snapshot, { tree: string }>): Promise<PastRecord | undefined> {
   const chosen = await selectMainline(here);
@@ -84,8 +84,8 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
     // The commit both histories hold is `base` when the record is at or past it.
     const fork = await sharedWithMainline(here, recorded, base);
     if (fork === base) return undefined;
-    // Nobody else runs the mainline's own commit, whatever started this run and whatever it wrote into the checkout.
-    if (onGitHub() && git('rev-parse', 'HEAD').trim() === base) return undefined;
+    // At the merge base on no branch of its own, this checkout is the mainline, and nobody else runs that commit.
+    if (git('rev-parse', 'HEAD').trim() === base && 'none' in await lineOfReader(chosen.share === undefined ? {} : { share: chosen.share }, snapshot.env, here)) return undefined;
     const ours = names(base, snapshot.tree);
     if (ours.length === 0) return undefined;
     const theirs = names(fork, base);

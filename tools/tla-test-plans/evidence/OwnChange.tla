@@ -34,8 +34,9 @@ EXTENDS Sequences, TLC, Json
 CONSTANT Policy
 VARIABLE state
 
-\* `place` is who asks: a pull request's branch, or a run on `main`, whatever started that run and
-\* whatever it generated into the checkout. `record` is where the record stands: at the commit
+\* `place` is who asks: a pull request's branch, or `main` itself, a checkout of a commit of `main`
+\* on no branch of its own. Git says which. The host that runs it, what started the run and what
+\* the run generated into the checkout do not. `record` is where the record stands: at the commit
 \* the branch left, behind it, or on the branch itself, which took newer commits of `main` in
 \* afterwards. `setup` is who changed the file that the suite declares to run before each test.
 \* "put back" is a setup that `main` changed and the branch returned to its recorded text.

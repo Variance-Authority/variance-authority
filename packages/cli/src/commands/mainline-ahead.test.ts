@@ -414,12 +414,11 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     const ci = await mainline();
     await landed(ci.dir, MOVED);
     const clone = await cloneOf(home, ci.origin);
+    await git(clone, 'checkout', '--quiet', '-b', 'mine');
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'laptop-cache'));
     await writeFile(join(clone, 'NOTES.md'), '# Notes\n');
 
-    const here = await selectedIn(clone);
-
-    expect(here.out).toBe(NONE);
+    expect((await selectedIn(clone)).out).toBe(NONE);
   });
 
   it.each([

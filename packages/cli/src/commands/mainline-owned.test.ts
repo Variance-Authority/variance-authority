@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { relationsOf } from '@variance-authority/core/relate';
 import { snapshotTree } from '@variance-authority/sense/record-location';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PUSH } from './mainline-fixture.js';
 import { leftToMainline, ownChange, pastRecord } from './mainline-owned.js';
 
 let dir: string;
@@ -21,7 +22,10 @@ beforeEach(async () => {
   dir = await realpath(await mkdtemp(join(tmpdir(), 'mainline-owned-')));
   git('init', '--quiet', '-b', 'main');
 });
-afterEach(() => rm(dir, { recursive: true, force: true }));
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(dir, { recursive: true, force: true });
+});
 
 describe('a checkout whose merge base is past its record', () => {
   it.each([
@@ -68,6 +72,31 @@ describe('a checkout whose merge base is past its record', () => {
 
     try {
       expect(await pastRecord(dir, apart ?? recorded, snapshot)).toBeUndefined();
+    } finally {
+      snapshot.close();
+    }
+  });
+
+  it.each([
+    ['the mainline\'s nightly run on GitHub', ['main'], { ...PUSH, GITHUB_EVENT_NAME: 'schedule' }, false],
+    ['the mainline\'s run on another host, which checks a commit out', ['--detach'], {}, false],
+    ['a person on the mainline', ['main'], {}, false],
+    ['a person on a branch with no commit yet', ['-b', 'mine'], {}, true],
+    ['a branch with no commit yet, on GitHub', ['-b', 'mine'], { ...PUSH, GITHUB_REF_NAME: 'mine' }, true],
+  ])('at the merge base with a file git does not hold, asked by %s, is parted only on a branch of its own', async (_, checkout, env, parted) => {
+    for (const name of [...Object.keys(PUSH), 'GITHUB_HEAD_REF']) vi.stubEnv(name, undefined);
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    const recorded = await commit('total.ts', 'export const total = 1;\n');
+    const base = await commit('total.ts', 'export const total = 2;\n');
+    git('update-ref', 'refs/remotes/origin/main', base);
+    git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    git('checkout', '--quiet', ...checkout);
+    await writeFile(join(dir, 'generated.txt'), 'built\n');
+    const snapshot = snapshotTree(dir);
+    if ('unwritten' in snapshot) throw new Error(snapshot.unwritten);
+
+    try {
+      expect((await pastRecord(dir, recorded, snapshot))?.ours).toEqual(parted ? ['generated.txt'] : undefined);
     } finally {
       snapshot.close();
     }
