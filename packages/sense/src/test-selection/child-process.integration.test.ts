@@ -13,10 +13,10 @@ import { narrowByExecution } from './file-readers.js';
 
 /**
  * `program.mjs` runs only in a Node process a test starts, so no test's row
- * enters it or `status.mjs`, which it loads. `direct.test.js` starts it itself,
- * `helped.test.js` through `helper.js`, and `declared.test.js` names it with a
- * `/// <depends>`. `git.test.js` starts `git`. `beside.mjs` is loaded by
- * `beside.test.js` in its own process, and by no program.
+ * enters it or `status.mjs`, which it loads. `direct.test.js` starts it and
+ * says nothing of it; `declared.test.js` names it with a `/// <depends>`.
+ * `beside.mjs` is loaded by `beside.test.js` in its own process, and by no
+ * program.
  */
 
 const execute = promisify(execFile);
@@ -74,11 +74,11 @@ function leftOut({ whole, entered }: ExecutionNarrowing): string[] {
 }
 
 describe('a test that starts a Node program', () => {
-  it('runs when a module only the program loads changes, whoever started it', async () => {
-    expect(leftOut(await afterEdit(named('src/status.mjs')))).toEqual(tests('beside', 'git'));
+  it('is left out of a change with no connection to it, declared or not', async () => {
+    expect(leftOut(await afterEdit(named('src/beside.mjs')))).toEqual(tests('declared', 'direct'));
   });
 
-  it('is left out of a change its declared program does not load, as one that starts no Node is', async () => {
-    expect(leftOut(await afterEdit(named('src/beside.mjs')))).toEqual(tests('declared', 'git'));
+  it('runs for a change to a module the program loads when it declares the program', async () => {
+    expect(leftOut(await afterEdit(named('src/status.mjs')))).toEqual(tests('beside', 'direct'));
   });
 });

@@ -3281,7 +3281,6 @@
         "SelectionCause": "interface",
         "SelectionReason": "type",
         "TestDistance": "interface",
-        "UnfollowedProgram": "interface",
         "Unmeasured": "type",
         "atDistance": "function",
         "distanceFromView": "function",

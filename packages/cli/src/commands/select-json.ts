@@ -31,7 +31,6 @@ export function jsonOf(selection: TestSelection): object {
     ...(selection.rests === undefined ? {} : { rests: selection.rests }),
     ...(selection.causes === undefined ? {} : causesOf(selection.causes, skipped)),
     ...(selection.incomplete === undefined ? {} : { incomplete: selection.incomplete.filter((test) => !skipped.has(test)) }),
-    ...(selection.unfollowed === undefined ? {} : { unfollowed: selection.unfollowed.filter(({ test }) => !skipped.has(test)) }),
     notes: selection.notes,
     journal: {
       at: selection.at,

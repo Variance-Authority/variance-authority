@@ -77,7 +77,7 @@ async function recorded(root: string, commit: string, source: string): Promise<v
     startLine, endLine: startLine + 2, source: true, testFiles,
   });
   const tests = Object.values(TESTS).map((file) => ({
-    file, complete: file !== TESTS.partial, startedPrograms: [], preconditions: [], duration: file === TESTS.twin ? 2_000 : 1_000,
+    file, complete: file !== TESTS.partial, preconditions: [], duration: file === TESTS.twin ? 2_000 : 1_000,
   }));
   await recordedAt(root, commit, tests, [{
     file: THING,

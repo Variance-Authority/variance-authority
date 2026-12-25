@@ -63,7 +63,7 @@ async function recordIn(at: string, suite: string, index: unknown, commit?: stri
   await mkdir(dirname(file), { recursive: true });
   const made = commit === undefined ? {} : { commit };
   const files = [...new Set((index as { tests: readonly { file: string }[] }).tests.map((test) => test.file))];
-  const tests = files.map((test) => ({ file: test, complete: true, startedPrograms: [], preconditions: [] }));
+  const tests = files.map((test) => ({ file: test, complete: true, preconditions: [] }));
   await writeTestCoverage(file, { version: 3, instrumentation: INSTRUMENTATION_ID, ...made, tests, modules: [] }, {
     index: encodeExecutionIndex(index as Parameters<typeof encodeExecutionIndex>[0]),
   });

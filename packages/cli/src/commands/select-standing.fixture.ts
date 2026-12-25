@@ -68,7 +68,7 @@ export function run(root: string, commit: string, names: readonly string[]): Tes
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit,
-    tests: names.map((name) => ({ file: `test/${name}.test.ts`, complete: true, startedPrograms: [], preconditions: [] })),
+    tests: names.map((name) => ({ file: `test/${name}.test.ts`, complete: true, preconditions: [] })),
     modules: names.map((name) => ({
       file: `src/${name}.ts`,
       sourceDigest: digestString(readFileSync(join(root, `src/${name}.ts`), 'utf8')),

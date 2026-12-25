@@ -4,7 +4,6 @@ import type { ImporterReason } from './importers.js';
 import type { Precision } from './precision-steps.js';
 import type { Unmeasured } from './route.js';
 import type { FileReading } from './reading.js';
-import type { UnfollowedTest } from './unfollowed.js';
 
 /**
  * What one snapshot can say about one diff: who it speaks for, and who the diff
@@ -26,8 +25,7 @@ export interface ExecutionNarrowing {
   readonly whole: readonly string[];
   /**
    * Recorded tests whose observation was not whole: a run that skipped every
-   * case, one whose probes fired where nothing could place them, or one of the
-   * tests in `unfollowed`. Absence
+   * case, or one whose probes fired where nothing could place them. Absence
    * from `entered` is no evidence for them, but they are named, so a caller
    * that cuts the selection into legs can place them by the import path each
    * ran to a changed file it loaded (`distanceFromView`), or run them in the
@@ -35,14 +33,6 @@ export interface ExecutionNarrowing {
    * Absent when the reader names no such list, which is not the same as none.
    */
   readonly incomplete?: readonly string[];
-  /**
-   * The tests in `incomplete` whose row is whole and which started a Node
-   * program selection could not follow, or which nobody watched for one
-   * (`unfollowed.ts`). Absent when there is none.
-   */
-  readonly unfollowed?: readonly UnfollowedTest[];
-  /** How many tests in `whole` ran where the programs they start cannot be watched. Absent when none did. */
-  readonly unwatchable?: number;
   /** Recorded tests that entered a region this diff changed. */
   readonly entered: readonly string[];
 
@@ -55,8 +45,8 @@ export interface ExecutionNarrowing {
    * by the nearest importers that have one, and selects nobody when no chain
    * of imports reaches a row; so does a stylesheet nothing recorded imports.
    * What is listed here is different: a file the sense database has never
-   * heard of — a README, a fixture the tests read with `fs`, a file
-   * outside the directories the scan was pointed at. It is a
+   * heard of — a README, a fixture the tests read with `fs`, a script they
+   * spawn, a file outside the directories the scan was pointed at. It is a
    * report, widened on only where the graph is an older commit's: a module that
    * reads such a file names it by a `/// <depends>`, and it stops appearing here.
    * A moved package is never here; its measured importers answer for it.

@@ -16,10 +16,10 @@ backstop.
 
 - Record the whole suite once first.
   [Set up your runner](test-an-edit.md#wrap-once-then-set-one-variable) shows how.
-- How much you save depends on the project. Some tests run on every change,
-  because the recording cannot show what they depend on.
-  [What a skipped test promises](selection-safety.md) says which, and what you
-  can do about them.
+- How much you save depends on the project and the change. A new test, or one
+  whose last run failed or stopped, runs until a whole run of it is recorded.
+  [What a skipped test promises](selection-safety.md) says what else makes a
+  test run.
 - A test you needed can be left out. A changed file that nothing connects to a
   test runs no test, and the output names the file. The full run on main shows
   the miss only if a test fails there, after the merge.

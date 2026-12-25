@@ -65,7 +65,6 @@ function recorded(source: string, commit: string, tests: readonly string[]): Tes
     tests: tests.map((file) => ({
       file,
       complete: true,
-      startedPrograms: [],
       preconditions: [{ name: file, digest: `source:${file}` }],
     })),
     modules: [
@@ -85,7 +84,7 @@ function ranOnly(test: string, commit: string): TestCoverage {
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit,
-    tests: [{ file: test, complete: true, startedPrograms: [], preconditions: [{ name: test, digest: `source:${test}` }] }],
+    tests: [{ file: test, complete: true, preconditions: [{ name: test, digest: `source:${test}` }] }],
     modules: [],
   };
 }
