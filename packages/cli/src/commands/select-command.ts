@@ -36,6 +36,7 @@
  * that cannot be compared declines to narrow.
  */
 
+import { isCI } from 'ci-info';
 import type { Stand, StandQuestion } from '@variance-authority/sense/stands';
 import { OperatorError } from '../exit.js';
 import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
@@ -322,7 +323,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           : await diffToTree(commit!, snapshot.tree, { cwd: here, env: snapshot.env });
       if (diff === undefined) return undefined;
       const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, { here, commit: commit!, kept: keptTexts(request.root), held, edited: reading?.edited });
-      return { diff, groups, ...(snapshot === undefined ? {} : { past: await pastRecord(here, commit!, snapshot) }) };
+      return { diff, groups, ...(snapshot === undefined ? {} : { past: await pastRecord(here, commit!, snapshot, isCI) }) };
     } finally {
       snapshot?.close();
     }

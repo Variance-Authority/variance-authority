@@ -11,17 +11,18 @@
  */
 
 import { extname } from 'node:path';
-import { EDGE_KINDS, idOf, type Relations } from '@variance-authority/core/relate';
+import type { Relations } from '@variance-authority/core/relate';
 import type { ExecutionNarrowing, SelectionCause, SelectionReason } from '@variance-authority/sense/narrowing';
-import { loadsUnread } from './change-reach.js';
+import { loadsUnread, onlyDeclares } from './change-reach.js';
 import type { PastRecord } from './select-mainline.js';
 
 const MARKDOWN: readonly string[] = ['.md', '.markdown'];
 
 /**
- * The formats that load no other file, so one no graph holds and no test read
- * is read by none. Any other format outside the graph may import what a test
- * reaches, and keeps every test: a format missing here costs a run, not a miss.
+ * The formats that import no other file. One that no graph holds and no record
+ * names selects no test at the merge base, so it keeps none here either. Any
+ * other format outside the graph may import what a test reaches, and keeps
+ * every test: a format missing here costs a run, not a miss.
  */
 const DATA: ReadonlySet<string> = new Set([...MARKDOWN, '.txt', '.csv', '.json', '.jsonc', '.json5', '.yml', '.yaml', '.toml', '.snap']);
 
@@ -85,19 +86,6 @@ function mayLoadElsewhere(relations: Relations, reason: SelectionReason): boolea
   const files = namedBy(reason);
   return files.some((file, at) => loadsUnread(relations, file)
     && (reason.kind !== 'importer' || at === 0 || !onlyDeclares(relations, file, files[at - 1]!)));
-}
-
-/** Whether every edge from `file` to `name` is a `/// <depends>`. */
-function onlyDeclares(relations: Relations, file: string, name: string): boolean {
-  const { depends, names } = relations;
-  const id = idOf(relations, 'file', file)!;
-  let declared = false;
-  for (let edge = depends.offset[id]!; edge < depends.offset[id + 1]!; edge++) {
-    if (names[depends.target[edge]!] !== name) continue;
-    if (EDGE_KINDS[depends.kind[edge]!] !== 'depends') return false;
-    declared = true;
-  }
-  return declared;
 }
 
 /**

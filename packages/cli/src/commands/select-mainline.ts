@@ -6,7 +6,6 @@
  * mainline's.
  */
 
-import { isCI } from 'ci-info';
 import type { Relations } from '@variance-authority/core/relate';
 import { isTestPath } from '@variance-authority/sense/checkout';
 import { changeOfFiles } from '@variance-authority/sense/change';
@@ -45,17 +44,17 @@ export interface Asked {
  * What the checkout at `here` changed from its merge base to `snapshot`, when
  * `recorded` is behind that merge base; `undefined` when it is not, when the
  * checkout changed nothing, and when git cannot say. Nobody else runs what the
- * mainline's own job would leave, so a CI checkout with no commit of its own
+ * mainline's own job would leave, so a `ci` checkout with no commit of its own
  * changed nothing either: a file written there is a step's, not a branch's.
  */
-export async function pastRecord(here: string, recorded: string, snapshot: Extract<Snapshot, { tree: string }>): Promise<PastRecord | undefined> {
+export async function pastRecord(here: string, recorded: string, snapshot: Extract<Snapshot, { tree: string }>, ci: boolean): Promise<PastRecord | undefined> {
   const [base, { readByInstall }] = await Promise.all([mainlineFork(here), import('@variance-authority/sense/mainline')]);
   if (base === undefined || base === recorded) return undefined;
   const git = gitIn(here, snapshot.env);
   try {
     // Exits 1, and so throws, when the record is not in the merge base's history.
     git('merge-base', '--is-ancestor', recorded, base);
-    if (isCI && git('rev-parse', 'HEAD').trim() === base) return undefined;
+    if (ci && git('rev-parse', 'HEAD').trim() === base) return undefined;
     const own = changedBetween(git, base, snapshot.tree);
     if (own.length === 0) return undefined;
     // A deleted file, a rename's old name included, is in no graph of the tree, so an import it breaks names nobody.

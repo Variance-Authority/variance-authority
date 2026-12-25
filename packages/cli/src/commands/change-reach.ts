@@ -9,7 +9,7 @@
  * itself what a load the graph could not read costs.
  */
 
-import { RUNTIME_EDGES, affectedBy, idOf, type Affected, type Relations } from '@variance-authority/core/relate';
+import { EDGE_KINDS, RUNTIME_EDGES, affectedBy, idOf, type Affected, type Relations } from '@variance-authority/core/relate';
 
 /**
  * The files whose imports lead to `changed`. A mock cuts no import here: a
@@ -23,4 +23,18 @@ export function reachOfChange(relations: Relations, changed: Parameters<typeof a
 export function loadsUnread(relations: Relations, file: string): boolean {
   const id = idOf(relations, 'file', file);
   return id !== undefined && relations.unknown[id] === 1;
+}
+
+/** Whether `file` leads to `name`, and only by a `/// <depends>`. */
+export function onlyDeclares(relations: Relations, file: string, name: string): boolean {
+  const { depends, names } = relations;
+  const id = idOf(relations, 'file', file);
+  if (id === undefined) return false;
+  let declared = false;
+  for (let edge = depends.offset[id]!; edge < depends.offset[id + 1]!; edge++) {
+    if (names[depends.target[edge]!] !== name) continue;
+    if (EDGE_KINDS[depends.kind[edge]!] !== 'depends') return false;
+    declared = true;
+  }
+  return declared;
 }

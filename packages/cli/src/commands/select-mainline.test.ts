@@ -39,8 +39,25 @@ describe('a checkout whose mainline is past the record', () => {
     if (orderFile !== undefined) git('config', 'diff.orderFile', join(dir, orderFile));
 
     try {
-      expect(await pastRecord(dir, recorded, snapshot)).toEqual({ recorded, base, own: ['README.md'], there: ['README.md'], added: [] });
-      expect(await pastRecord(dir, own, snapshot)).toBeUndefined();
+      expect(await pastRecord(dir, recorded, snapshot, true)).toEqual({ recorded, base, own: ['README.md'], there: ['README.md'], added: [] });
+      expect(await pastRecord(dir, own, snapshot, true)).toBeUndefined();
+    } finally {
+      snapshot.close();
+    }
+  });
+
+  it('is one with files and no commit of its own only outside CI, where a step may have written them', async () => {
+    const recorded = await commit('total.ts', 'export const total = 1;\n');
+    const base = await commit('total.ts', 'export const total = 2;\n');
+    git('update-ref', 'refs/remotes/origin/main', base);
+    git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    await writeFile(join(dir, 'README.md'), '# Total\n');
+    const snapshot = snapshotTree(dir);
+    if ('unwritten' in snapshot) throw new Error(snapshot.unwritten);
+
+    try {
+      expect((await pastRecord(dir, recorded, snapshot, false))?.own).toEqual(['README.md']);
+      expect(await pastRecord(dir, recorded, snapshot, true)).toBeUndefined();
     } finally {
       snapshot.close();
     }
