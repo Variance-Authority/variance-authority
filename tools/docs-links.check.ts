@@ -173,13 +173,20 @@ describe('every link resolves', () => {
   });
 });
 
-/** The folder the CLI's package ships its skills in, and the root of every link one can follow once installed. */
-const SKILLS = 'packages/cli/skills/';
+/** A package's `skills/` folder: it is installed whole and alone, so a link out of it leads nowhere. */
+const SKILLS = /^packages\/[^/]+\/skills\//;
 
 describe('a shipped skill links only to files that ship with it', () => {
-  it.each(MARKDOWN.filter((file) => file.startsWith(SKILLS)))('%s', (file) => {
+  const pages = MARKDOWN.filter((file) => SKILLS.test(file));
+
+  it('finds skills to check', () => {
+    expect(pages).not.toEqual([]);
+  });
+
+  it.each(pages)('%s', (file) => {
+    const root = SKILLS.exec(file)![0];
     const unshipped = linksIn(file)
-      .filter(({ inside }) => inside !== undefined && !inside.startsWith(SKILLS))
+      .filter(({ inside }) => inside !== undefined && !inside.startsWith(root))
       .map(({ target, line }) => `${file}:${line} → ${target}`);
 
     expect(unshipped).toEqual([]);

@@ -112,12 +112,13 @@ export interface Link {
  *
  * A fenced block is shown, not followed: a sample of generated markdown carries
  * the links of the artifact it depicts, not of this document. A bare `#anchor`
- * resolves to the page itself.
+ * resolves to the page itself. A label may hold brackets of its own, as a
+ * command's `[,...]` does.
  */
 export function linksIn(file: string): readonly Link[] {
   const text = prose(file);
   const found: Link[] = [];
-  for (const match of text.matchAll(/\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
+  for (const match of text.matchAll(/\[((?:[^[\]]|\[[^[\]]*\](?!\())*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g)) {
     const target = match[2]!;
     const at = {
       target,
