@@ -151,7 +151,11 @@ section to a heading:
   the `confidence:` label carries how much of it is known.
 - **Change**: the smallest change that answers it at the root, in the project's
   concepts, and the way it picks among the answers, with why. A Change that
-  acts above the root says why it stops there.
+  acts above the root says why it stops there. It says which promise in
+  [What you can expect](../../docs/what-to-expect.md) it serves, and what it
+  changes for somebody who does not have the problem. When that is worse, it says
+  why the harm it prevents, measured or not, is worth it: a cost stated is not a
+  cost weighed.
 - **Done when**: a checklist of tests or checks that, together, fail on today's
   code where the Evidence saw the problem and pass only once it is gone. Each
   `Then` is one of them. A cost or a miss the Evidence already measured is

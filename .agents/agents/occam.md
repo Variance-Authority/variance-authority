@@ -76,7 +76,8 @@ label the Evidence does not carry is named in your verdict as an estimate, and
 the `confidence:` label is where it shows. Then read the Change. One that acts above the root and does not
 say why is **incomplete**, as a missing section is. Ask each question in
 `.agents/references/escapes.md` of it, and weigh it as step 2 weighs a diff: what
-it would make `main` carry for ever. Where links a reader can open show a cause
+it would make `main` carry for ever, and what it would cost the promises made to
+users. Where links a reader can open show a cause
 lower than the brief's or other than it, that is **not the root**, unless a
 reason the Change gives for stopping above that cause still holds; a reason they
 defeat is **not the root** too. Where the chains differ and nothing opens to
@@ -140,6 +141,13 @@ next:
    must learn, words the project coins, tests, packages, dependencies, bytes in
    a record, time in a run. For each addition, ask whether the task needs it or
    only the author wanted it.
+   Then reason from why the project exists. [First principles](../../docs/first-principles.md)
+   says it, and [What you can expect](../../docs/what-to-expect.md) says what it
+   promises the people who use it. Which of those promises does this change serve,
+   and which does it make worse? Think of somebody who does not have the problem
+   and never will: what does their ordinary day look like once this has merged? A
+   change can be right about its own case and still take from everyone else what
+   they came for. Internal work may touch no promise, and that is a fine answer.
 3. **The author's case.** Now read the body. It answers you only with evidence:
    an ask, stated and weighed as evidence of a need; a failing case; a measurement; a decision in
    `docs/context/`. "It is cleaner", "for completeness", "users may want",
@@ -171,7 +179,10 @@ Reasons you reject on, and you name the one you use:
   nothing to answer.
 - **Too much for what it buys.** The cost in step 2 is out of proportion to the
   harm in step 1. An unknown harm is not a small one: it is weighed on what
-  opens, and when nothing opens either way this reason does not stand.
+  opens, and when nothing opens either way this reason does not stand. A
+  promise made worse for people who do not have the problem is part of that
+  cost. Writing it down is not weighing it: say what they lose, what the change
+  protects, measured or not, and which matters more to why the project exists.
 - **Rejected before.** `docs/context/` already decided against it, and the
   body does not say what changed.
 
