@@ -1,5 +1,5 @@
 /**
- * The same five fields, read out of an Rstest run instead of a Playwright one.
+ * The same fields, read out of an Rstest run instead of a Playwright one.
  *
  * `@rstest/playwright` hands a test body a real `playwright` `Page` and no
  * `TestInfo` — its runner is Rstest, and Rstest keeps the run's identity
@@ -53,8 +53,6 @@ export interface RstestExpect {
  */
 export interface RstestPlaywrightOptions {
   readonly contextOptions?: {
-    readonly colorScheme?: 'light' | 'dark' | 'no-preference' | null;
-    readonly deviceScaleFactor?: number;
     readonly baseURL?: string;
   };
 }
@@ -95,8 +93,6 @@ export function runOf(context: RstestContext): VarianceRun {
           id: state.currentTestName.split(' > ').join('/'),
           titlePath: state.currentTestName.split(' > '),
         }),
-    colorScheme: options?.colorScheme === 'dark' ? 'dark' : 'light',
-    deviceScaleFactor: options?.deviceScaleFactor ?? 1,
     ...(baseURL === undefined ? {} : { baseURL }),
     ...(file === undefined
       ? {}

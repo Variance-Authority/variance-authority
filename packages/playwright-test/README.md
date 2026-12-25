@@ -384,8 +384,6 @@ declare const page: Page;
 
 const variance = await createVariance(page, {
   id: 'checkout/empty-cart',
-  colorScheme: 'light',
-  deviceScaleFactor: 1,
   baseURL: 'http://localhost:5001',
   accepting: process.env.UPDATE_SNAPSHOTS === '1',
 });
@@ -394,10 +392,16 @@ const variance = await createVariance(page, {
 | Field | Use it when | Default and boundary |
 | --- | --- | --- |
 | `id` | Observations do not each name a `subjectId`. | None. An observation with neither is refused rather than given an invented address. |
-| `colorScheme`, `deviceScaleFactor` | Ever. The scale factor is part of the identity a baseline records, so a change names it as the cause. Neither is in the baseline's path: two projects that differ only in these share one baseline, so give their observations distinct `subjectId`s. | `light` and `1`. |
 | `baseURL` | Recording should use the URL the page is served from. | Omitted; a service under test then sees the execution from the first observation rather than the first request. |
 | `owner` | The run records which spec covered which source. | Omitted; the run records no execution against a file. |
 | `accepting` | This run is the one promoting candidates to baselines. | `false`. Under `TestInfo` it is `--update-snapshots=all\|changed` and nothing else — `missing` is the flag's absence. |
+
+The colour scheme and the device scale factor are not fields: they are read from
+the page, however it came by them. The scale factor is part of the identity a
+baseline records, so a change names it as the cause. Neither is in the
+baseline's path: a run in which two projects would write one path is refused,
+and `{project}` in the path gives each its own. Two pages of one test need
+distinct `subjectId`s.
 
 `runOf(testInfo)` is the same reading, exported for a suite that takes
 Playwright's answer and overrides one field. A session that is given it with
@@ -408,7 +412,7 @@ unless its tests also use this package's `test`, which records it.
 #### An Rstest suite
 
 [Rstest](https://rstest.rs) drives Playwright through `@rstest/playwright`,
-which hands the test body a real `Page` and no `TestInfo`. The five facts are
+which hands the test body a real `Page` and no `TestInfo`. The facts are
 still there, spread across three of the values the body destructures, and
 `@variance-authority/playwright-test/rstest` reads them:
 
@@ -438,9 +442,8 @@ The three are passed separately because Rstest requires a test body's first
 parameter to be an object pattern, so there is no whole context to hand over.
 `expect` is the one the body was handed, which saves importing a second.
 `id` is the test's title path, `owner` is the spec relative to the project root,
-the raster settings — colour scheme, scale factor and base URL — are read off
-the `playwright` fixture's `contextOptions`, whatever `definePlaywrightConfig`
-resolved them to, and `accepting` is `rstest run -u` — Rstest's default writes
+the base URL is read off the `playwright` fixture's `contextOptions`, whatever
+`definePlaywrightConfig` resolved it to, and `accepting` is `rstest run -u` — Rstest's default writes
 snapshots that have none yet, which is an absence and not an approval.
 
 An Rstest test that runs in `node` or `jsdom` and starts no browser is the other

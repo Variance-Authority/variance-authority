@@ -13,9 +13,10 @@ over an asset set the page has stopped changing.
 
 ## Inputs and outputs
 
-In: two plain values. A request naming the subject id, the viewport, the engine
-identity, the declared font hashes, the interventions to apply by id, and the
-assets the driver watched arrive on the wire.
+In: two plain values. A request naming the subject id, the engine identity, the
+declared font hashes, the interventions to apply by id, and the assets the
+driver watched arrive on the wire. The viewport is not in it: the page's own
+window answers for its size, its density and its colour scheme.
 
 Out: a JSON **string**, unparsed by the crossing, because each caller has its own
 shape and a shared parse would need a shared one. Serializing inside the page is

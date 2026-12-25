@@ -1,4 +1,4 @@
-import { acquireDocument, collect, stabilizeAsRequested } from '@variance-authority/dom';
+import { acquireDocument, collect, stabilizeAsRequested, viewportOf } from '@variance-authority/dom';
 import {
   awaitSuspense,
   createDeclarationRegistry,
@@ -48,7 +48,6 @@ let accessibilitySequence = 0;
 /** What a reading asks of the agent. Its region is the one the page runs in, for the environment key. */
 export interface AcquireRequest extends PageRegion {
   readonly subject: SubjectRef;
-  readonly viewport: Viewport;
 
   /** Engine identity for the environment key, e.g. `chromium@131.0.6778.33`. */
   readonly engine: string;
@@ -150,6 +149,21 @@ export interface Acquired {
   readonly mutated?: readonly string[];
 }
 
+/**
+ * The page's viewport, at the density the test's device declares.
+ *
+ * Playwright's WebKit multiplies the page's zoom into `devicePixelRatio`, so a
+ * phone page with no viewport meta answers 1.19 on a screen it paints at 3;
+ * Chromium leaves the zoom out. Both keep a density in 32 bits, so a declared
+ * 2.63 is answered as 2.630000114440918, and an identity compares exactly: six
+ * digits hold every density a device declares and none of the noise.
+ */
+function emulatedViewport(document: Document, engine: string): Viewport {
+  const viewport = viewportOf(document);
+  const zoom = engine.startsWith('webkit@') ? (document.defaultView?.visualViewport?.scale ?? 1) : 1;
+  return { ...viewport, deviceScaleFactor: Number((viewport.deviceScaleFactor / zoom).toPrecision(6)) };
+}
+
 export async function acquire(root: Element, request: AcquireRequest): Promise<string> {
   // Before anything here awaits or writes: the settle steps below edit the
   // subject themselves, and a watch still running would record them.
@@ -168,17 +182,9 @@ export async function acquire(root: Element, request: AcquireRequest): Promise<s
   const held = await stabilizeAsRequested(root.ownerDocument, request);
   unfocused.push(held.refocus);
 
-  // The width media queries resolve against is the page's, not the one the
-  // driver asked for. They differ under `isMobile`: a page with no viewport meta
-  // lays out at 980 px inside a 390 px window, and a key built from the window
-  // files it beside a desktop page of the same size.
-  const view = root.ownerDocument.defaultView;
   const shared = {
     subject: request.subject,
-    viewport:
-      view === null
-        ? request.viewport
-        : { ...request.viewport, width: view.innerWidth, height: view.innerHeight },
+    viewport: emulatedViewport(root.ownerDocument, request.engine),
     ...(request.fonts !== undefined ? { fonts: request.fonts } : {}),
     // The preference the driver emulated, declared, so `@media` reads it as
     // the browser answers it rather than as unknown.
