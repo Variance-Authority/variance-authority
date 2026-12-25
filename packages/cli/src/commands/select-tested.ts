@@ -14,7 +14,7 @@
  * widened by HEAD's import graph, which holds edges the record predates.
  */
 
-import { EDGE_KINDS, idOf, nodeAt, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
+import { affectedBy, EDGE_KINDS, idOf, nodeAt, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
 import { loadsUnread, reachOfChange } from './change-reach.js';
 import { changedBetween, gitIn, topLevel } from './since.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
@@ -150,6 +150,8 @@ async function reachOf(
   const own = new Set([...names(fork, end), ...(again?.files ?? [])]);
   const ownCode = [...own].filter((file) => !readByInstall(file));
   const walk = (files: Parameters<typeof reachOfChange>[1]) => reachOfChange(asked.relations, files).files;
+  // The opposite question, so mocks cut here: a test that mocks a module does not account for who else loads it.
+  const placed = (file: string) => affectedBy(asked.relations, [file], { through: RUNTIME_EDGES }).files.some((test) => asked.recorded.has(test));
   const walked = walk(ownCode);
   // An import HEAD's graph could not read — a name built at run time, a file gone — may load what the other side changed.
   // A clean merge follows renames: a path this side changed that HEAD lacks holds its change under another path.
@@ -174,7 +176,7 @@ async function reachOf(
     if (reading.reading.unread.length > 0) return { whole: `the record holds nothing about ${reading.reading.unread.join(', ')}` };
     // A module is placed by a recorded test the graph reaches from it, or else by a test the record saw run it:
     // one the record never saw run may be loaded, after the merge, by a name some test builds.
-    for (const file of past.filter((one) => !walk([one]).some((test) => asked.recorded.has(test)))) {
+    for (const file of past.filter((one) => !placed(one))) {
       const alone = await read(readOf(asked, standDiff((...args) => git(...args, '--', file), record, EMPTY_TREE)));
       if (alone.declined !== undefined) return { whole: alone.declined };
       if (alone.reading.ground !== 'read' || ![...alone.whole].some((test) => !alone.skip.has(test))) return { whole: `nothing says which test ${file} reaches` };
@@ -198,7 +200,7 @@ async function reachOf(
       if (reading.reading.ground !== 'read') return { whole: 'and its record could not be read' };
       if (reading.reading.unread.length > 0) return { whole: `the record holds nothing about ${reading.reading.unread.join(', ')}` };
       // Code read without a verdict whose importers reach no recorded test is placed nowhere: a runner config, a setup file.
-      const nowhere = into === install ? undefined : (reading.reading.readings ?? []).find((one) => one.verdict === undefined && !walk([one.file]).some((file) => asked.recorded.has(file)));
+      const nowhere = into === install ? undefined : (reading.reading.readings ?? []).find((one) => one.verdict === undefined && !placed(one.file));
       if (nowhere !== undefined) return { whole: `nothing says which test ${nowhere.file} reaches` };
       for (const test of reading.whole) if (!reading.skip.has(test)) into.add(test);
     }

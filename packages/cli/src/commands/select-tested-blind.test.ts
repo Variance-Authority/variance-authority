@@ -135,6 +135,24 @@ describe('`variance select --ran-at` where the graph is blind', () => {
     expect(here.out).toBe(whole.out);
     expect(here.err).toContain(`\`--ran-at ${queue.tested}\` selects as without it: read alone, the mainline's change selects every test file (nothing says which test src/latent.ts reaches)`);
   });
+  it('selects as without `--ran-at` when the only recorded test that imports a module the record never saw run mocks it', async () => {
+    const LOADS = "it('others', async () => {\n  const prefix = '../src/';\n  const { other } = await import(prefix + 'other');\n  if (other(1) === 3) {\n    const { check } = await import(prefix + 'latent');\n    check();\n  }\n});\n";
+    const queue = await queued(home(), {
+      start: {
+        'test/other.test.ts': LOADS,
+        'test/total.test.ts': "import { total } from '../src/total';\nimport '../src/latent';\nvi.mock('../src/latent', () => ({ check: () => {} }));\nit('totals', () => { total(1); });\n",
+        'src/latent.ts': "import { total } from './total';\nexport function check(): void {\n  if (total(100) !== 90) throw new Error('the merge broke it');\n}\n",
+      },
+      base: { 'src/total.ts': TOTAL.replace('0.9', '0.8') },
+      prs: [{ 'src/other.ts': OTHER.replace('+ 1', '+ 2') }],
+      recordAt: 'fork',
+    });
+
+    const here = await selected(queue.dir, queue.base, queue.tested);
+
+    expect(here.out).not.toContain('test/other.test.ts');
+    expect(here.err).toContain('nothing says which test src/latent.ts reaches');
+  });
   it.each([
     { name: 'the mainline', base: { 'src/total.ts': TOTAL, 'src/parts/a.ts': null }, pr: { 'src/other.ts': PARTS.replace('+ 1', '+ 2') } },
     { name: 'the pull request', base: { 'src/other.ts': PARTS.replace('+ 1', '+ 2') }, pr: { 'src/total.ts': TOTAL, 'src/parts/a.ts': null } },
