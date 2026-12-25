@@ -80,13 +80,13 @@ merged since the record. The checkout's own change is what differs from M to the
 working tree, untracked files included. A test the charge selects stays in the
 checkout when that change may reach it:
 
-- a reason that selected it names a file the checkout changed, or no reason is
-  given;
-- its imports, or those of a setup file it is declared to run under, lead to
-  such a file in the working tree's graph;
+- the test, a file it entered when it was recorded, or a file it is declared to
+  run under is one the checkout changed, or its imports lead to one in the
+  working tree's graph;
+- one of those is, or its imports lead to, a file the mainline changed that
+  loads something the graph could not name and declares no `/// <depends>`;
 - a file it is declared to run under, other than itself, moved;
-- a file it entered loads something the graph could not name, and declares no
-  `/// <depends>`.
+- the record gives no reason for selecting it.
 
 Every other test is left, and the answer counts them and names the two commits.
 Nothing is left when the checkout deleted a file or changed a code file the
@@ -104,9 +104,10 @@ it runs there; where it runs a selection, that selection reads the mainline's
 own record, which is charged with the same commits and so holds the same tests.
 
 What this does not guard: the mainline changes a value in one file, a computed
-load in another reads it, and the load now lands on what the checkout changed.
-The changed file has no unread load, so nothing says the two meet. That test
-fails on the push to the mainline and not on the branch.
+load in a file it left alone reads it, and the load now lands on a file the
+checkout changed and the test had not entered. Neither the graph nor the record
+says the two meet. That test fails on the push to the mainline and not on the
+branch.
 
 ## Consequences
 

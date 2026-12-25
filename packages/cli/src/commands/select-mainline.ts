@@ -11,21 +11,22 @@
  * A charged test stays when any of these holds:
  *
  * - it was selected for no reason the record names;
- * - a reason names a file the checkout changed;
- * - it imports one, by the graph of the working tree, however many files away;
- * - it declares a precondition that imports one, or the mainline moved one it
- *   declares, since a configuration may name a setup file no graph follows;
- * - it entered a changed region of a file with a load the graph could not read
- *   and no `/// <depends>` declares.
+ * - a file it is, entered when it was recorded or declares is one the checkout
+ *   changed, or imports one by the graph of the working tree, however many
+ *   files away;
+ * - such a file is, or imports, one the mainline changed that has a load the
+ *   graph could not read and no `/// <depends>` declares;
+ * - the mainline moved a precondition it declares, since a configuration may
+ *   name a setup file no graph follows.
  *
  * Nothing is left at all when the checkout changed a code file the graph has no
  * place for, deleted a file, or changed one the install is read from or the
  * suite rests on. Any other file the graph has no place for, such as Markdown or a
  * baseline, reaches only the tests whose record names it, as it does at M.
  *
- * Not guarded: the mainline moves a value that a computed load in another file
- * reads, which turns the load onto what this checkout changes. The push to the
- * mainline runs that test.
+ * Not guarded: the mainline moves a value that a computed load in a file it left
+ * alone reads, which turns the load onto a file this checkout changed and the
+ * test had not entered. The push to the mainline runs that test.
  */
 
 import { extname } from 'node:path';
@@ -52,6 +53,8 @@ export interface PastRecord {
   readonly own: readonly string[];
   /** Those of `own` that are still there, no code and nothing the install is read from: the only ones that may be read by no test. */
   readonly data: readonly string[];
+  /** The files the mainline changed from the record to `base`. */
+  readonly moved: readonly string[];
   /** The files named or placed as tests that the mainline added past the record, so no record holds them. */
   readonly added: readonly string[];
 }
@@ -100,6 +103,7 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
       base,
       own,
       data: data.filter((file) => !deleted.has(file)),
+      moved: changedBetween(git, recorded, base),
       added: changedBetween(git, recorded, base, '--diff-filter=A').filter(isTestPath),
     };
   } catch {
@@ -123,34 +127,28 @@ export async function readable({ here, root, at, relations }: Omit<Asked, 'suite
 
 /**
  * Whether a test charged for `via` stays in this checkout, whose change a test
- * may read is `own`; `undefined` when every test does. One of `data` that the
- * graph has no place for is no reason for that: the record names who reads it.
+ * may read is `own`; `undefined` when every test does.
+ *
+ * What a test loads is asked of the graph and the record together: every file
+ * whose imports lead to the change, and every test the record saw enter or
+ * declare one of those. A file the mainline moved that loads a name the graph
+ * could not read may load the change, so it is asked about as the change is.
  */
-export async function reachedByOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], data: readonly string[]): Promise<((cause: SelectionCause) => boolean) | undefined> {
+export async function reachedByOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], { data, moved }: PastRecord): Promise<((cause: SelectionCause) => boolean) | undefined> {
   const { readByInstall } = await import('@variance-authority/sense/mainline');
   if (own.some(readByInstall)) return undefined;
-  const { files, missing } = affectedBy(relations, own, { through: RUNTIME_EDGES });
+  const { files, missing } = affectedBy(relations, [...own, ...moved.filter((file) => loadsUnread(relations, file))], { through: RUNTIME_EDGES });
+  // Data the graph has no place for keeps no other test: the record names who reads it.
   if (missing.some((file) => !data.includes(file)) || (await restsOf(here, suite, own)).rests.length > 0) return undefined;
-  const mine = new Set(own);
-  // The record names a precondition and not what it imports, so each file the change reaches is asked about as one.
-  // A test's own file is one of its preconditions, so this finds the tests that import the change too.
-  const declared = await recordAgainst(here, changeOfFiles(files), { relations, at, checkout: root, undone: false });
-  if (declared === undefined) return undefined;
-  const governed = new Set(
-    (declared.narrowing.because ?? []).filter(({ via }) => via.some(({ kind }) => kind === 'precondition')).map(({ test }) => test),
-  );
-  return ({ test, via }) =>
-    via.length === 0 || governed.has(test) || via.some((reason) => {
-      switch (reason.kind) {
-        case 'precondition': return reason.name !== test;
-        case 'region': return mine.has(reason.file) || loadsUnread(relations, reason.file);
-        case 'reader': return mine.has(reason.file) || mine.has(reason.reader);
-        case 'importer': return reason.trail.some((file) => mine.has(file));
-      }
-    });
+  // A test's own file is one of its preconditions, so this finds a test by its imports too.
+  const answer = await recordAgainst(here, changeOfFiles([...new Set([...own, ...files])]), { relations, at, checkout: root, undone: false });
+  if (answer === undefined) return undefined;
+  const loads = new Set(answer.narrowing.entered);
+  // A setup file or a configuration that moved may name another file by string.
+  return ({ test, via }) => via.length === 0 || loads.has(test) || via.some((reason) => reason.kind === 'precondition' && reason.name !== test);
 }
 
-/** Whether `file` loads something the graph could not name and no `/// <depends>` in it declares. */
+/** Whether `file` loads something the graph could not name and no `/// <depends>` in it declares. `select-tested.ts` does not take that word: it narrows the mainline's own run, and no later one catches a miss. */
 function loadsUnread(relations: Relations, file: string): boolean {
   const id = idOf(relations, 'file', file);
   if (id === undefined || relations.unknown[id] !== 1) return false;

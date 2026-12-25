@@ -85,6 +85,40 @@ describe('`variance select` on a branch cut past the record its mainline publish
     expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
   });
 
+  const LOADS = 'export const load = async (name: string) => (await import(`./${name}`)).run;\n';
+  const RUN = 'export const run = (price: number) => price;\n\n\n\nexport const big = (price: number) => price;\n';
+  const BIG = `${RUN.slice(0, -2)} * 2;\n`;
+  const loading = (name: string) => `import { load } from './load';\nexport const total = async (price: number) => (await load('${name}'))(price);\n`;
+
+  it.each([
+    [
+      'the mainline changed a test that loads a path built at run time',
+      { files: { 'src/x.ts': RUN } },
+      { 'test/total.test.ts': "it('totals', () => import(`../src/${'x'}`));\n" },
+    ],
+    [
+      'the mainline added a module that loads a path built at run time',
+      { files: { 'src/x.ts': RUN } },
+      { 'src/load.ts': LOADS, 'src/total.ts': loading('x') },
+    ],
+    [
+      'the test ran the file the branch changes, through a load the mainline left alone, and not the function changed',
+      { total: loading('x'), files: { 'src/load.ts': LOADS }, entered: { 'src/x.ts': RUN } },
+      { 'src/total.ts': loading('x').replace('(price);', '(price * 10);') },
+    ],
+    [
+      'the mainline made a module the test loads by a path built at run time import the file the branch changes',
+      { total: loading('y'), files: { 'src/load.ts': LOADS, 'src/x.ts': RUN }, entered: { 'src/y.ts': RUN } },
+      { 'src/y.ts': "import { big } from './x';\nexport const run = (price: number) => big(price);\n" },
+    ],
+  ])('runs a test the mainline\'s commits reach when %s', async (_why, recorded, moved) => {
+    const ci = await mainline(recorded);
+    await landed(ci.dir, moved);
+    const clone = await branched(ci.origin, 'src/x.ts', BIG);
+
+    expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
+  });
+
   it('leaves nothing to the mainline when the branch deletes a code file, which the graph then does not hold', async () => {
     const ci = await mainline({ files: { 'src/gone.ts': 'export const gone = 1;\n' } });
     await landed(ci.dir, CHEAPER);

@@ -446,7 +446,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     // An older graph cannot say what the checkout's change reaches.
     if (charged.narrowing.entered.length === 0 || (request.relations === undefined && await indexRefusal() !== undefined)) return undefined;
     const asked = { here, root: request.root, suite, at, relations };
-    const stays = await reachedByOwn(asked, await readable(asked, past), past.data);
+    const stays = await reachedByOwn(asked, await readable(asked, past), past);
     return stays === undefined ? undefined : leftToMainline(charged.narrowing, past, stays);
   };
   const mainline = await left();

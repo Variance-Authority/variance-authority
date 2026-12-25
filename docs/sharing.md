@@ -706,10 +706,11 @@ commits are charged to as well.
 
 - The test, or a setup file it is declared to run under, imports a file you
   changed, directly or through other files.
-- The test ran a file you changed when it was recorded.
+- When it was recorded, the test ran a file you changed, or one that imports a
+  file you changed.
 - A setup or configuration file it is declared to run under changed.
-- It ran a changed file that loads a path built at run time and has no
-  `/// <depends>` comment naming what it loads.
+- In the same way, it leads to a file the mainline changed that loads a path
+  built at run time and has no `/// <depends>` comment naming what it loads.
 
 It leaves nothing when you deleted a file, or changed a lockfile, a
 `package.json`, a file the suite names in `before`, or a code file its import
@@ -720,9 +721,9 @@ fixture read from disk, keeps only the tests recorded as reading it or declared
 to. If a test reads such a file from disk, name the file in a `/// <depends>`
 comment.
 
-`select` cannot see one case: the mainline changes a value in one file, and a
-load in another file reads that value and now lands on a file you changed. That
-test runs against your change on the push to the mainline, not on your branch.
+`select` cannot see one case: the mainline changes a value in one file, and an
+unchanged file that builds a path from that value now loads a file you changed,
+which the test had not run before. That test runs against your change on the push to the mainline, not on your branch.
 
 `covering --since` lists none of these commits, because it answers what your
 change changed: its files come from your merge base. A file no record holds and
