@@ -148,32 +148,38 @@ later call.
 ### A member: `sliderClasses.valueLabelOpen`
 
 The checker was asked about every `value.member` in a project whose member is
-declared in the repository, without `this.member`. Each was looked up by name
-and line in the uses that `variance` stores with a type when it parses the file.
-`ask uses` answers from those, and it was not run once per member.
+declared in the repository, without `this.member`, and one member on one line
+counts once. A read is tied when `variance` stored it, while parsing the file,
+with a type that has that same member. The checker looked up the type's name for
+this comparison. `ask uses` answers from the stored uses, and it was not run
+once per member.
 
 | | Material UI, `mui-material` | Kibana, `dashboard` plugin |
 | --- | --- | --- |
-| Member reads the checker resolves | 6,960 | 3,180 |
-| Tied to a type by `variance` | 221 (3%) | 542 (17%) |
-| Missed: imported variable that writes its type | 2,107 | 345 |
-| Missed: member of a member whose type is written | 1,443 | 469 |
-| Missed: destructured value | 1,123 | 358 |
-| Missed: result of a call whose return type is written | 588 | 530 |
-| Missed: everything else | 1,478 | 936 |
+| Member reads the checker resolves | 6,973 | 3,196 |
+| Tied to a type by `variance` | 163 (2%) | 527 (16%) |
+| Missed: imported variable that writes its type | 2,111 | 347 |
+| Missed: member of a member whose type is written | 1,443 | 473 |
+| Missed: destructured value | 1,128 | 360 |
+| Missed: result of a call whose return type is written | 588 | 531 |
+| Missed: type written on the variable or parameter itself | 72 | 28 |
+| Missed: everything else | 1,468 | 930 |
 
 "Member of a member" is a read such as `props.user.name`, where the type of
 `props` writes `user: User`. "Destructured" is `const { user } = props` and then
-`user.name`.
+`user.name`. Where the type is on the variable or parameter itself, 54 of the 72
+in Material UI and 10 of the 28 in Kibana write it through a utility type:
+`tokens: Required<Tokens>` is stored as a use of `Required`. The answer says
+that it leaves utility types out.
 
 Three limits on these counts:
 
 - The first missed row is close to what a fix would add. The written type itself
-  declares the member in 2,104 of the 2,107 reads and 300 of the 345. In the
+  declares the member in 2,108 of the 2,111 reads and 302 of the 347. In the
   rest the member comes from another type, such as one it extends. The other
   rows were not checked this way.
-- 1,623 of the 2,107 are in tests, and 1,289 of the 2,107 read a variable named
-  `classes`. In Kibana 121 of 345 are in tests, and the variable read most is
+- 1,624 of the 2,111 are in tests, and 1,289 of the 2,111 read a variable named
+  `classes`. In Kibana 121 of 347 are in tests, and the variable read most is
   `coreServices`, so the group is not one project's habit.
 - Kibana is at `243e962bf8` with no dependencies installed, so values typed by a
   package there are not counted.
@@ -224,10 +230,10 @@ unchanged file stays valid.
 
 ## What to take, by value
 
-1. **Join a member read to the type its imported variable writes.** Value: 2,107
-   of the 6,739 missed reads in Material UI, 77% of them in tests, and 345 of
-   2,638 in the Kibana plugin. Cost: medium. It takes one more stored fact, one
-   more step in a join and a new index format. For all 2,107 and all 345, the
+1. **Join a member read to the type its imported variable writes.** Value: 2,111
+   of the 6,810 missed reads in Material UI, 77% of them in tests, and 347 of
+   2,669 in the Kibana plugin. Cost: medium. It takes one more stored fact, one
+   more step in a join and a new index format. For all 2,111 and all 347, the
    index already stores
    [the read, its line and its import](https://github.com/Variance-Authority/variance-authority/blob/41ea44114/packages/sense/src/cache.ts#L76-L105).
    It lacks the type an exported variable writes, as a stored name, and
@@ -237,7 +243,7 @@ unchanged file stays valid.
    holds the brief, and its review passed it: the variable's own declaration
    writes the type, so it is inside the line #423 drew.
 2. **Then consider the written return type of a called function.** Value: up to
-   588 and 530 reads. Cost: medium, and a decision first. The type is written,
+   588 and 531 reads. Cost: medium, and a decision first. The type is written,
    but on the function and not on the value, and #423 left to TypeScript a use
    whose type the source does not spell on the binding. Following members of
    members would be the next step after that, and it is where a checker begins.
@@ -375,6 +381,18 @@ function declaredOnWrittenType(value, name) {
   });
 }
 
+// Whether a stored use is of this member: the type it names, as this file binds that name, has it.
+function isOf(use, member, at) {
+  const [head, ...rest] = use.of.split('.');
+  let symbol = checker.resolveName(head, at, ts.SymbolFlags.Type | ts.SymbolFlags.Namespace | ts.SymbolFlags.Alias, false);
+  for (const part of ['', ...rest]) {
+    if (part) symbol = symbol && checker.getExportsOfModule(symbol).find((one) => one.name === part);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
+  }
+  const has = symbol && checker.getPropertyOfType(checker.getDeclaredTypeOfSymbol(symbol), use.name);
+  return has?.declarations?.some((one) => member.declarations.includes(one));
+}
+
 const count = { filesLoaded: program.getSourceFiles().length, filesListed: fileNames.length, reads: 0, tied: 0 };
 const imported = { missed: 0, inTests: 0, declaredOnWrittenType: 0, lineAlreadyStored: 0 };
 const variables = {};
@@ -383,36 +401,45 @@ const missed = {};
 for (const file of program.getSourceFiles()) {
   if (file.isDeclarationFile || !file.fileName.startsWith(path.join(root, scope)) || file.fileName.includes('/node_modules/')) continue;
   const parsed = readModule(file.fileName, file.text);
-  const lines = (uses = []) => uses.map((use) => `${use.name}:${use.line}`);
-  const ours = new Set(lines(parsed.memberUses));
-  const stored = new Set([...lines(parsed.members), ...lines(parsed.bindingMembers)]);
-  const seen = new Set();
+  // One use is one member on one line, which is what an answer lists.
+  const uses = new Map();
   const visit = (node) => {
     if (ts.isPropertyAccessExpression(node) && ts.isIdentifier(node.name)) read(node);
     ts.forEachChild(node, visit);
   };
   const read = ({ name, expression }) => {
-    if (!checker.getSymbolAtLocation(name)?.declarations?.some((one) => MEMBERS.has(one.kind) && inRepo(one))) return;
-    const key = `${name.text}:${file.getLineAndCharacterOfPosition(name.getStart(file)).line + 1}`;
-    if (seen.has(key)) return;
-    seen.add(key);
+    const member = checker.getSymbolAtLocation(name);
+    if (!member?.declarations?.some((one) => MEMBERS.has(one.kind) && inRepo(one))) return;
     const from = origin(expression);
     if (from === 'this') return;
+    const line = file.getLineAndCharacterOfPosition(name.getStart(file)).line + 1;
+    const same = (use) => use.name === name.text && use.line === line;
+    const isTied = (parsed.memberUses ?? []).some((use) => same(use) && isOf(use, member, name));
+    const at = uses.get(line)?.find((use) => use.member === member.declarations[0]);
+    if (at) {
+      if (isTied && !at.isTied) Object.assign(at, { from, isTied });
+      return;
+    }
+    let value = expression;
+    while (ts.isParenthesizedExpression(value) || ts.isNonNullExpression(value)) value = value.expression;
+    const isStored = [...(parsed.members ?? []), ...(parsed.bindingMembers ?? [])].some((use) => same(use)
+      && parsed.requests[use.request].bindings?.some((one) => one.local === value.text && one.imported === (use.binding ?? 'default')));
+    uses.set(line, [...(uses.get(line) ?? []), { member: member.declarations[0], from, isTied, isStored, value, name }]);
+  };
+  visit(file);
+  for (const { from, isTied, isStored, value, name } of [...uses.values()].flat()) {
     count.reads += 1;
-    const into = ours.has(key) ? tied : missed;
+    const into = isTied ? tied : missed;
     into[from] = (into[from] ?? 0) + 1;
-    if (into === tied) count.tied += 1;
+    if (isTied) count.tied += 1;
     else if (from === 'imported variable, type written') {
       imported.missed += 1;
       if (/\.(test|spec)\.|\/test\//.test(file.fileName)) imported.inTests += 1;
-      if (stored.has(key)) imported.lineAlreadyStored += 1;
-      let value = expression;
-      while (ts.isParenthesizedExpression(value) || ts.isNonNullExpression(value)) value = value.expression;
+      if (isStored) imported.lineAlreadyStored += 1;
       if (declaredOnWrittenType(value, name)) imported.declaredOnWrittenType += 1;
       variables[value.text] = (variables[value.text] ?? 0) + 1;
     }
-  };
-  visit(file);
+  }
 }
 const mostRead = Object.entries(variables).sort((a, b) => b[1] - a[1]).slice(0, 3);
 console.log(JSON.stringify({ typescript: ts.version, ...count, imported, mostRead, tiedFrom: tied, missedFrom: missed }, null, 1));
