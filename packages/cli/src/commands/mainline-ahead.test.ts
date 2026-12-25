@@ -86,6 +86,7 @@ describe('`variance select` a commit past the record its mainline published', ()
     // The mainline changed only the name: the push to it, which runs every file, is what meets the two together.
     expect(here.out).toContain('test/total.test.ts\n');
     expect(here.err).toContain('1 test file is left to the mainline');
+    expect(here.err).toContain('no import or recording read here leads from what this checkout changed since to it');
   });
 
   it.each([

@@ -48,7 +48,7 @@ describe('`variance select --ran-at` in a merge queue', () => {
       expect(here.err).toContain('the pull request and the mainline it meets reach no test in common');
       expect(here.err).toContain(`test/other.test.ts: only the pull request reaches it; \`--ran-at\` names its tree ${queue.tested.slice(0, 12)} as tested`);
       if (recordAt === 'fork') {
-        expect(here.err).toContain(`1 test file is left to the mainline, whose commits from ${queue.fork.slice(0, 12)} to ${queue.base.slice(0, 12)} selected it: nothing this checkout changed since reaches it`);
+        expect(here.err).toContain(`1 test file is left to the mainline, whose commits from ${queue.fork.slice(0, 12)} to ${queue.base.slice(0, 12)} selected it: no import or recording read here leads from what this checkout changed since to it`);
       }
     },
   );

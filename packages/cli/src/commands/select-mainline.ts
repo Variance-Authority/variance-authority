@@ -21,8 +21,7 @@ import { loadsUnread, reachOfChange } from './change-reach.js';
 import { recordAgainst } from './resources.js';
 import { restsOf } from './select-before.js';
 import { mainlineFork } from './select-local.js';
-import { changedBetween } from './select-tested.js';
-import { gitIn } from './since.js';
+import { changedBetween, gitIn } from './since.js';
 
 const MARKDOWN: readonly string[] = ['.md', '.markdown'];
 
@@ -201,7 +200,8 @@ export function leftToMainline(narrowing: ExecutionNarrowing, { recorded, base, 
   if (tests.length === 0 && added.length === 0) return undefined;
   const commits = `from ${recorded.slice(0, 12)} to ${base.slice(0, 12)}`;
   const [count, them] = tests.length === 1 ? ['1 test file is', 'it'] : [`${tests.length} test files are`, 'them'];
-  const why = 'nothing this checkout changed since reaches';
+  // Not that nothing reaches them: a load nobody can read may.
+  const why = 'no import or recording read here leads from what this checkout changed since to';
   return {
     tests,
     added,

@@ -15,9 +15,8 @@
  */
 
 import { EDGE_KINDS, idOf, nodeAt, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
-import { diffNames } from '@variance-authority/sense/checkout';
 import { loadsUnread, reachOfChange } from './change-reach.js';
-import { gitIn, topLevel } from './since.js';
+import { changedBetween, gitIn, topLevel } from './since.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
 import { initial, isOpen, transition, type MergeAnswer, type SideAnswer, type TestedDecision, type TestedInput, type TestedState } from './select-tested-state.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
@@ -107,11 +106,6 @@ function mergeOf(git: Git, asked: TestedRequest): MergeAnswer {
   }
 }
 
-/** The files `from` and `to` hold differently, a rename as the path it left and the path it took. `how` is git's own options, as a filter. */
-export function changedBetween(git: Git, from: string, to: string, ...how: readonly string[]): readonly string[] {
-  return git(...diffNames(from, to, ...how)).split('\0').filter(Boolean);
-}
-
 /** Files the mainline changed in more than one commit past the fork, and the commits that changed them. */
 interface Again {
   readonly files: readonly string[];
@@ -159,7 +153,7 @@ async function reachOf(
   const walked = walk(ownCode);
   // An import HEAD's graph could not read — a name built at run time, a file gone — may load what the other side changed.
   // A clean merge follows renames: a path this side changed that HEAD lacks holds its change under another path.
-  const moved = git(...diffNames(end, 'HEAD', '--diff-filter=D')).split('\0').find((file) => own.has(file));
+  const moved = changedBetween(git, end, 'HEAD', '--diff-filter=D').find((file) => own.has(file));
   if (moved !== undefined) return { whole: `the merge holds its change to ${moved} under another path` };
   const blind = [...ownCode, ...walked].find((file) => loadsUnread(asked.relations, file));
   if (blind !== undefined) return { whole: `it reaches ${blind}, whose imports the graph could not all read` };

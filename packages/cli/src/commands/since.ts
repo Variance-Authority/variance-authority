@@ -21,6 +21,7 @@ import { append } from '@variance-authority/core/append';
 import {
   changedAndNew,
   changedFiles,
+  diffNames,
   diffLines,
   GIT_PLAIN,
   newFileDiffs,
@@ -457,3 +458,8 @@ export const gitIn =
   (repository: string, env: Readonly<Record<string, string>> = {}) =>
   (...args: string[]): string =>
     execFileSync('git', args, { cwd: repository, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+
+/** The files `from` and `to` hold differently, a rename as the path it left and the path it took. `how` is git's own options, as a filter. */
+export function changedBetween(git: ReturnType<typeof gitIn>, from: string, to: string, ...how: readonly string[]): readonly string[] {
+  return git(...diffNames(from, to, ...how)).split('\0').filter(Boolean);
+}
