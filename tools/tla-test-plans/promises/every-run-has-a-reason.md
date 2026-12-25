@@ -4,8 +4,9 @@ A test runs because evidence says the change concerns it, because its last run
 does not stand, because a file that was declared to concern it changed, or
 because of a doubt that the place pays for.
 
-Because: a selection that runs more than it can explain grows until it runs
-everything, and then it is not a selection.
+Because: people are told they [wait less for their
+tests](../../../docs/what-to-expect.md#wait-less-for-your-tests), and a selection
+that runs more than it can explain grows until it runs everything.
 
 Broken when: one function is edited, and a test that never enters it runs with
 no other reason.

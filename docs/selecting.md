@@ -415,8 +415,9 @@ text that does not parse, is answered by the measured files that import it, and
 one nothing measured imports keeps no subject in the run. A suite that declares
 [`"relations":
 false`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared) does
-not consult the graph: a file its record did not measure keeps no subject in
-that suite's run, and the run names it declined. A suite can also list globs
+not consult the graph for imports: a file its record did not measure keeps only
+the subjects [a `/// <depends>` line](#where-sourcedirs-starts-the-answer) leads
+to, and the run names it declined. A suite can also list globs
 under
 [`ignore`](changes-before-and-beyond.md#what-a-suite-ignores),
 such as a unit suite's stylesheets and images. A changed file that matches
@@ -789,10 +790,10 @@ The line can sit anywhere in the file, and the path is relative to the file.
 TypeScript and your runtime read it as a comment. The scan reads it as a
 `depends` edge, so a change to `schema.graphql` reaches every test that loads
 the module. A directive with no `path` is reported as a gap in that file. A suite
-with `"relations": false` declines the graph, this edge with it, so a file its
-tests read goes in its `before`, or in `preconditions` when every test of the run
-rests on it. A file the suite's `ignore` matches keeps the edge, and `before` does
-not move it.
+with `"relations": false` follows the edge to the tests that ran the module holding
+the line, and no further; if no test ran that module, name the file in `before`. A
+file the suite's `ignore` matches keeps the edge, but `before` does not move it:
+take it out of `ignore` first.
 
 A test that runs a program in another process names the program's entry the same
 way, because the record sees only the process the test runs in:

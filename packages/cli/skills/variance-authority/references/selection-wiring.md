@@ -22,8 +22,9 @@ Take it in this order, and read rather than assume:
    import to walk, so give the suite `"relations": false`. Its record then
    answers for every file it measured, and the build it drives must carry
    `testSelectionProbes()` for it to measure any. A file it did not measure,
-   such as one added after the recording, selects nothing and `select` names it
-   declined.
+   such as one added after the recording, selects only the tests that ran a
+   module declaring it, or a program that loads it, with `/// <depends>`, and
+   `select` names it declined.
 2. **The harness.** Whatever starts the suite: `vitest.config.*`,
    `jest.config.*`, `playwright.config.*`, and any file they extend. Confirm
    from `package.json`'s `scripts` which one runs, and follow a `--config` flag
@@ -99,8 +100,8 @@ Use this for a server that Playwright's `webServer` or a global setup starts, an
 for a program that is not Node. For a Node program a test starts itself, write
 `/// <depends path="…" />` in the module that starts it instead: `before` would run
 the whole suite. Add a line for each file the program reads without importing,
-which the first line does not cover; record it as below to find them. A suite with `"relations": false` ignores that line and needs
-`before`. Recording needs Linux with
+which the first line does not cover; record it as below to find them. A suite with
+`"relations": false` follows the line to the tests that ran the module holding it. Recording needs Linux with
 `strace`; without it `variance job` says `Not recorded` on stderr and still runs
 the command.
 
@@ -380,8 +381,9 @@ nothing: if a test reads that file without importing it, name it by a
 `/// <depends>` in the module that reads it. One it lists whose importers include nothing measured selects
 nothing and is not reported. A bumped package selects the tests of its measured
 importers; one with none selects nothing and is not reported. In a suite with
-`"relations": false` the graph is not asked: an unmeasured path selects nothing
-and is reported as declined.
+`"relations": false` the graph is not asked for importers: an unmeasured path
+selects only the tests that ran a module declaring it, or a program that loads
+it, with `/// <depends>`, and is reported as declined.
 
 ## Ask one stage without a diff
 
