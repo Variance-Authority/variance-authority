@@ -179,9 +179,9 @@ and `select` names it.
 An end-to-end suite reaches your app through a browser and imports none of it,
 so the import graph names none of its tests, or names a unit test's neighbour by
 accident. Give such a suite `"relations": false` and list the files it rests on
-in its own `before`. A changed file its record did not measure then selects
-nothing in that suite, without a walk, and `select` names it declined; a change
-to an entry point runs the suite whole.
+in its own `before`. A changed file its record did not measure then selects only
+the tests a `/// <depends>` line leads to, as above, and `select` names it
+declined; a change to an entry point runs the suite whole.
 
 ## What a suite ignores
 
