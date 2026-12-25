@@ -14,6 +14,7 @@
         "bridged",
         "clear",
         "main-new",
+        "bumped",
         "new"
       ]
     }
@@ -30,6 +31,7 @@
         "mine",
         "both",
         "bridged",
+        "bumped",
         "new"
       ]
     }
@@ -49,6 +51,7 @@
         "bridged",
         "clear",
         "main-new",
+        "bumped",
         "new"
       ]
     }
@@ -69,6 +72,7 @@
         "mine",
         "both",
         "bridged",
+        "bumped",
         "new"
       ]
     }
@@ -88,6 +92,7 @@
         "mine",
         "both",
         "bridged",
+        "bumped",
         "new"
       ]
     }
@@ -117,7 +122,8 @@
         "both",
         "bridged",
         "clear",
-        "main-new"
+        "main-new",
+        "bumped"
       ]
     }
   },
@@ -133,7 +139,8 @@
         "main",
         "both",
         "bridged",
-        "main-new"
+        "main-new",
+        "bumped"
       ]
     }
   }

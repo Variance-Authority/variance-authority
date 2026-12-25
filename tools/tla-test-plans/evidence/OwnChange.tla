@@ -6,9 +6,10 @@
 \*   nothing change for?
 \* If wrong: a pull request pays for the tests of commits that other people merged, or it
 \*   leaves out a test that its own change can break.
-\* Leaves out: a branch that never lags behind the record, which is SelectionHandover's; a
-\*   package that an install moved, which is one more changed file here; and an import graph
-\*   that is out of date.
+\* Leaves out: a branch that never lags behind the record, which is SelectionHandover's; an
+\*   install that cannot be compared, which runs every test; an import graph that is out of
+\*   date; and an import that `main` did not change, that no run entered, and that a value
+\*   `main` changed now turns on.
 \* Held by: `readSuite` in `packages/cli/src/commands/select-command.ts`, through
 \*   `own-change.tla.test.ts` beside it.
 EXTENDS Sequences, TLC, Json
@@ -17,6 +18,8 @@ EXTENDS Sequences, TLC, Json
 \*   `charge-all`: everything since the record is taken for the pull request's change.
 \*   `trust-recorded-reach`: the reach is the one recorded, so an import that `main` added
 \*     since, and that leads to the pull request's change, is missed.
+\*   `forget-install`: a package that the pull request updates is not taken for a change, so a
+\*     test that `main` added, and that imports the package, is missed.
 \*   `leave-unsaid`: a test is left to `main`, and the output does not count it.
 \*   `leave-on-main`: `main` itself leaves tests to `main`, and nobody runs them.
 CONSTANT Policy
@@ -30,20 +33,21 @@ Worlds == {world \in [place : {"branch", "main"}, record : {"at the base", "behi
              /\ world.setup = "main" => world.record = "behind"}
 
 \* What the files are named for: who changed them since the record. "bridge" is a file that
-\* `main` changed so that it now imports "mine.ts".
+\* `main` changed so that it now imports "mine.ts". "package" is an installed package that the
+\* pull request updates, and every file that imports it counts as changed.
 ByBranch(world) ==
   IF world.place = "main" THEN {}
-  ELSE {"mine.ts", "new.test"} \cup (IF world.setup = "branch" THEN {"setup"} ELSE {})
+  ELSE {"mine.ts", "new.test", "package"} \cup (IF world.setup = "branch" THEN {"setup"} ELSE {})
 ByMain(world) ==
   IF world.record = "at the base" THEN {}
-  ELSE {"main.ts", "bridge.ts", "main-new.test"}
+  ELSE {"main.ts", "bridge.ts", "main-new.test", "bumped.test"}
          \cup (IF world.setup = "main" THEN {"setup"} ELSE {})
 \* The change that the asking checkout answers for. `main` answers for all of its commits.
 Own(world) == IF world.place = "main" THEN ByMain(world) ELSE ByBranch(world)
 
 \* A test for each way to meet the two changes. "new" is one that the pull request adds, and
-\* "main-new" one that `main` added after the record.
-Tests(world) == {"mine", "main", "both", "bridged", "clear", "main-new"}
+\* "main-new" and "bumped" ones that `main` added after the record. "bumped" imports the package.
+Tests(world) == {"mine", "main", "both", "bridged", "clear", "main-new", "bumped"}
                   \cup (IF world.place = "branch" THEN {"new"} ELSE {})
 \* What a test reads now, itself and the setup included.
 Reads(test) ==
@@ -54,6 +58,7 @@ Reads(test) ==
     [] test = "bridged" -> {"bridge.ts", "mine.ts"}
     [] test = "new" -> {"new.test"}
     [] test = "main-new" -> {"main-new.test"}
+    [] test = "bumped" -> {"bumped.test", "package"}
     [] OTHER -> {"clear.ts"}
 Recorded(test) == IF test = "bridged" THEN Reads(test) \ {"mine.ts"} ELSE Reads(test)
 Meets(files, change) == files \cap change # {}
@@ -66,7 +71,9 @@ Select ==
   /\ state.phase = "asked"
   /\ LET world == state.world
          reach(test) == IF Policy = "trust-recorded-reach" /\ world.record = "behind"
-                        THEN Recorded(test) ELSE Reads(test)
+                        THEN Recorded(test)
+                        ELSE IF Policy = "forget-install" THEN Reads(test) \ {"package"}
+                        ELSE Reads(test)
          change == CASE Policy = "charge-all" -> ByBranch(world) \cup ByMain(world)
                      [] Policy = "leave-on-main" -> ByBranch(world)
                      [] OTHER -> Own(world)

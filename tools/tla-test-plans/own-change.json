@@ -35,6 +35,13 @@
       "violates": "Grounded"
     },
     {
+      "name": "forget-install",
+      "config": [
+        "CONSTANT Policy = \"forget-install\""
+      ],
+      "violates": "Grounded"
+    },
+    {
       "name": "leave-unsaid",
       "config": [
         "CONSTANT Policy = \"leave-unsaid\""

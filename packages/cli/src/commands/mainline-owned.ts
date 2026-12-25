@@ -10,8 +10,9 @@
  * (ADR-0062).
  *
  * A file the mainline changed belongs to the checkout as well when the checkout
- * changed it, or when it reaches a file the checkout changed: the two changes
- * meet there, and neither side ran them together.
+ * changed it, or when it reaches a file the checkout changed or one importing a
+ * package it moved: the two changes meet there, and neither side ran them
+ * together.
  *
  * The run on a mainline itself leaves nothing, because nobody else runs it.
  */
@@ -28,7 +29,6 @@ import type { recordAgainst } from './resources.js';
 import { restingOf } from './select-before.js';
 import { beyondOf } from './select-beyond.js';
 import type { Group } from './select-groups.js';
-import { mainlineFork } from './select-local.js';
 import { commitPoint, gitIn } from './since.js';
 
 /** Both sides of a checkout whose merge base is past its record. */
@@ -68,7 +68,9 @@ export interface LeftToMainline {
  * git cannot say.
  */
 export async function pastRecord(here: string, recorded: string, snapshot: Extract<Snapshot, { tree: string }>): Promise<PastRecord | undefined> {
-  const base = await mainlineFork(here);
+  const chosen = await selectMainline(here);
+  if ('unconfigured' in chosen) return undefined;
+  const base = chosen.named?.base;
   if (base === undefined || base === recorded) return undefined;
   const git = gitIn(here, snapshot.env);
   const names = (from: string, to: string, ...how: string[]) => git(...diffNames(from, to, ...how)).split('\0').filter(Boolean);
@@ -79,8 +81,6 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
     if (ours.length === 0) return undefined;
     const theirs = names(recorded, base);
     const added = names(recorded, base, '--diff-filter=A').filter(isTestPath);
-    const chosen = await selectMainline(here);
-    if ('unconfigured' in chosen) return undefined;
     const run = await lineOfRun(chosen.share === undefined ? {} : { share: chosen.share }, process.env, here);
     return 'line' in run && run.line.kind === 'mainline' ? undefined : { recorded, base, ours, theirs, added };
   } catch {
@@ -104,15 +104,17 @@ export async function ownChange(
 ): Promise<OwnChange | undefined> {
   // Nothing says what a group git could not diff ran over.
   if (groups.some((group) => group.diff === undefined)) return undefined;
-  const met = new Set([...past.ours, ...affectedBy(relations, past.ours, { through: RUNTIME_EDGES }).files]);
-  const theirs = new Set(past.theirs.filter((file) => !met.has(file)));
-  if (theirs.size === 0) return undefined;
-  const own = [...new Set(groups.flatMap((group) => [...group.changed, ...group.undone ?? []]))].filter((file) => !theirs.has(file));
-
   // The mainline's install is its own to test, so the checkout's is compared from the merge base.
   const [install] = await installDiffs([{ point: await commitPoint(past.base, [], here), changed: past.ours }], here);
   if (install !== undefined && 'whole' in install) return undefined;
   const installed = beyondOf(relations, install).files;
+  // A file importing a package the checkout moved is the checkout's change, so the two meet at whatever reaches it.
+  const seeds = [...past.ours, ...installed];
+  const met = new Set([...seeds, ...affectedBy(relations, seeds, { through: RUNTIME_EDGES }).files]);
+  const theirs = new Set(past.theirs.filter((file) => !met.has(file)));
+  if (theirs.size === 0) return undefined;
+  const own = [...new Set(groups.flatMap((group) => [...group.changed, ...group.undone ?? []]))].filter((file) => !theirs.has(file));
+
   if ((await restingOf(here, suite, [...own, ...installed], ignore)).whole !== undefined) return undefined;
 
   const change = changeOfDiff(diff);

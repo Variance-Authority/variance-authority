@@ -141,8 +141,7 @@ Actions only:
 
 - **[Test a pull request on the record's commit](sharing.md#a-pull-request-that-runs-the-mainlines-changes-too)**
   with `variance carry merge`, which merges the pull request into the record's
-  commit, so the mainline's commits since the record are not counted as its
-  change.
+  commit, so the run holds no mainline commit the record has not seen.
 - **[Keep a pull request's record for its next push](selecting.md#a-pull-requests-next-push)**
   with `variance carry keep` and `take`, so each push runs what changed since
   the last one.

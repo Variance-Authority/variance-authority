@@ -84,18 +84,21 @@ pull request that edits one page run a whole suite because the record was five
 commits old.
 
 A file the mainline changed joins the checkout's part where the two meet: both
-changed it, or it reaches a file the checkout changed through a runtime import
-of the working tree's graph. Neither was ever tested with the other. A test the
+changed it, or it reaches, through a runtime import of the working tree's
+graph, a file the checkout changed or one importing a package it updated. Neither was ever tested with the other. A test the
 checkout added runs. A checkout that changes a file its suite names in `before`,
 or an install nothing can compare, runs every test. A mainline's own run leaves
 nothing, since there is nobody after it, and an index that is not current leaves
 nothing either, since it cannot say where the two meet.
 
-What this does not guard: the mainline's commits past the record make a test
-load, through `fs` or a name built at run time, the file the checkout changes.
-No record holds that load yet, so the test runs at the mainline's next record,
-not on the branch. A test that reads a file by its path declares it with
-`/// <depends>`. An occasional red mainline is the accepted price, and each one
+What this does not guard is what the mainline's commits past the record made a
+test do that no record holds yet. They make it load, through `fs` or a name built
+at run time, the file the checkout changes; a test that reads a file by its path
+declares it with `/// <depends>`. They change a value that sends it into a
+function the checkout changes, through an import it already had. Both run at the
+mainline's next record, not on the branch: nothing recorded them, and nothing is
+guessed. A test they made import a file the checkout deletes is refused by the
+compiler, the linter or the build. An occasional red mainline is the accepted price, and each one
 is a reason to correct the setup.
 
 ## Consequences

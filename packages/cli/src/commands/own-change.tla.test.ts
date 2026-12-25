@@ -10,11 +10,13 @@ import cases from './__fixtures__/own-change.cases.json' with { type: 'json' };
 import { PUSH, cloneOf, git, publishTo, shareConfig } from './mainline-fixture.js';
 import { selectSuite } from './select-command.js';
 import { recordOfRun } from './select-evidence.fixture.js';
+import { npmLock } from './select-install-fixture.js';
 
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/OwnChange.tla */
 
 const SUITE = { suite: 'unit' } as const;
 const SETUP = 'test/setup.ts';
+const BUMPED = "import pad from 'left-pad';\nit('runs', () => pad(1));\n";
 const testOf = (name: string) => `test/${name}.test.ts`;
 const sourceOf = (name: string, returned: number) => `export function ${name}() {\n  return ${returned};\n}\n`;
 const bridge = (over: boolean) => over
@@ -50,6 +52,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
   const recorded = await commit(ci, 'recorded', {
     'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share', before: [SETUP] } }, share: shareConfig(home).share }),
     [SETUP]: 'globalThis.ready = 0;\n',
+    'package-lock.json': npmLock('1.3.0'),
     'src/mine.ts': sourceOf('mine', 0),
     'src/main.ts': sourceOf('main', 0),
     'src/clear.ts': sourceOf('clear', 0),
@@ -59,7 +62,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     [testOf('both')]: testing('mine', 'main'),
     [testOf('bridged')]: testing('bridge'),
     [testOf('clear')]: testing('clear'),
-    ...(behind ? {} : { [testOf('main-new')]: "it('runs', () => {});\n" }),
+    ...(behind ? {} : { [testOf('main-new')]: "it('runs', () => {});\n", [testOf('bumped')]: BUMPED }),
   });
   await git(ci, 'push', '--quiet', 'origin', 'main');
   await git(ci, 'fetch', '--quiet', 'origin');
@@ -69,7 +72,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     both: { 'src/main.ts': ['main'], 'src/mine.ts': ['mine'] },
     bridged: { 'src/bridge.ts': ['bridge'], ...(behind ? {} : { 'src/mine.ts': ['mine'] }) },
     clear: { 'src/clear.ts': ['clear'] },
-    ...(behind ? {} : { 'main-new': {} }),
+    ...(behind ? {} : { 'main-new': {}, bumped: {} }),
   };
   vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'ci-cache'));
   await writeTestCoverage(testCoverageFile(ci, SUITE), recordOfRun(ci, recorded, Object.entries(entered)
@@ -80,7 +83,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     await commit(ci, 'main moves on', {
       'src/main.ts': sourceOf('main', 1),
       'src/bridge.ts': bridge(true),
-      [testOf('main-new')]: "it('runs', () => {});\n",
+      [testOf('main-new')]: "it('runs', () => {});\n", [testOf('bumped')]: BUMPED,
       ...(setup === 'main' ? { [SETUP]: 'globalThis.ready = 1;\n' } : {}),
     });
     await git(ci, 'push', '--quiet', 'origin', 'main');
@@ -91,6 +94,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
     await git(asking, 'checkout', '--quiet', '-b', 'mine');
     await commit(asking, 'mine', {
       'src/mine.ts': sourceOf('mine', 1),
+      'package-lock.json': npmLock('1.4.0'),
       [testOf('new')]: "it('runs', () => {});\n",
       ...(setup === 'branch' ? { [SETUP]: 'globalThis.ready = 2;\n' } : {}),
     });
@@ -99,7 +103,7 @@ replays('on $place with a record $record, where $setup changed the setup', cases
   await updateSourceIndex(asking);
   const { skip, reading } = await selectSuite({ root: asking, ...SUITE });
 
-  const tests = ['mine', 'main', 'both', 'bridged', 'clear', 'main-new', ...(place === 'branch' ? ['new'] : [])];
+  const tests = ['mine', 'main', 'both', 'bridged', 'clear', 'main-new', 'bumped', ...(place === 'branch' ? ['new'] : [])];
   const left = new Set([...reading.mainline ?? [], ...reading.added ?? []]);
   return {
     run: distinct(tests.filter((name) => !skip.has(testOf(name)))),
