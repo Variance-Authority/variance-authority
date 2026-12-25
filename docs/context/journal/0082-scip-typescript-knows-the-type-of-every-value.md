@@ -15,7 +15,7 @@ is a boundary this project chose. One part is not: an imported variable that
 writes its own type, as in `const sliderClasses: SliderClasses = …`. The answer
 says it lists a use where the type is written "on the value's declaration", and
 it leaves these uses out. They are the largest of the groups missed in Material
-UI, mostly in tests, and the smallest of the four named ones in Kibana. The
+UI, mostly in tests, and 13% of the reads missed in Kibana's dashboard. The
 index already stores every one of those reads, and
 [#3127](https://github.com/Variance-Authority/variance-authority/issues/3127)
 holds the fix.
@@ -157,23 +157,27 @@ once per member.
 | | Material UI, `mui-material` | Kibana, `dashboard` plugin |
 | --- | --- | --- |
 | Member reads the checker resolves | 6,973 | 3,196 |
-| Tied to a type by `variance` | 163 (2%) | 527 (16%) |
+| Tied to a type by `variance` | 165 (2%) | 530 (17%) |
 | Missed: imported variable that writes its type | 2,111 | 347 |
 | Missed: member of a member whose type is written | 1,443 | 473 |
 | Missed: destructured value | 1,128 | 360 |
 | Missed: result of a call whose return type is written | 588 | 531 |
-| Missed: type written on the variable or parameter itself | 72 | 28 |
+| Missed: type written on the variable or parameter itself | 70 | 25 |
 | Missed: everything else | 1,468 | 930 |
 
 "Member of a member" is a read such as `props.user.name`, where the type of
 `props` writes `user: User`. "Destructured" is `const { user } = props` and then
-`user.name`. Where the type is on the variable or parameter itself, 54 of the 72
-in Material UI and 10 of the 28 in Kibana write it through a utility type:
+`user.name`. Where the type is on the variable or parameter itself, 54 of the 70
+in Material UI and 10 of the 25 in Kibana write it through a utility type:
 `tokens: Required<Tokens>` is stored as a use of `Required`. The answer says
 that it leaves utility types out.
 
-Three limits on these counts:
+Four limits on these counts:
 
+- The tied row is generous. In 10 of the 165 reads and 102 of the 530, the
+  written type gets the member from another type, such as one it extends.
+  `ask uses` does not follow `extends`, so asking about the member where it is
+  declared leaves those reads out.
 - The first missed row is close to what a fix would add. The written type itself
   declares the member in 2,108 of the 2,111 reads and 302 of the 347. In the
   rest the member comes from another type, such as one it extends. The other
@@ -231,8 +235,8 @@ unchanged file stays valid.
 ## What to take, by value
 
 1. **Join a member read to the type its imported variable writes.** Value: 2,111
-   of the 6,810 missed reads in Material UI, 77% of them in tests, and 347 of
-   2,669 in the Kibana plugin. Cost: medium. It takes one more stored fact, one
+   of the 6,808 missed reads in Material UI, 77% of them in tests, and 347 of
+   2,666 in the Kibana plugin. Cost: medium. It takes one more stored fact, one
    more step in a join and a new index format. For all 2,111 and all 347, the
    index already stores
    [the read, its line and its import](https://github.com/Variance-Authority/variance-authority/blob/41ea44114/packages/sense/src/cache.ts#L76-L105).
@@ -381,21 +385,24 @@ function declaredOnWrittenType(value, name) {
   });
 }
 
-// Whether a stored use is of this member: the type it names, as this file binds that name, has it.
-function isOf(use, member, at) {
-  const [head, ...rest] = use.of.split('.');
-  let symbol = checker.resolveName(head, at, ts.SymbolFlags.Type | ts.SymbolFlags.Namespace | ts.SymbolFlags.Alias, false);
-  for (const part of ['', ...rest]) {
-    if (part) symbol = symbol && checker.getExportsOfModule(symbol).find((one) => one.name === part);
-    if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol);
-  }
-  const has = symbol && checker.getPropertyOfType(checker.getDeclaredTypeOfSymbol(symbol), use.name);
-  return has?.declarations?.some((one) => member.declarations.includes(one));
+// How a stored use is of this member: the type it names, as this file binds that name,
+// declares it or gets it from another type. Nothing when that type does not have it.
+function tie(use, member, at) {
+  let type = checker.resolveName(use.of, at, ts.SymbolFlags.Type | ts.SymbolFlags.Alias, false);
+  if (type && type.flags & ts.SymbolFlags.Alias) type = checker.getAliasedSymbol(type);
+  if (!type) return undefined;
+  const declared = checker.getDeclaredTypeOfSymbol(type);
+  const isMember = (one) => member.declarations.includes(one);
+  const has = (declared.isUnion() ? declared.types : [declared])
+    .some((one) => checker.getPropertyOfType(one, use.name)?.declarations?.some(isMember));
+  if (!has) return undefined;
+  return member.declarations.some((one) => ts.findAncestor(one, (node) => type.declarations.includes(node))) ? 'declared' : 'inherited';
 }
 
-const count = { filesLoaded: program.getSourceFiles().length, filesListed: fileNames.length, reads: 0, tied: 0 };
+const count = { filesLoaded: program.getSourceFiles().length, filesListed: fileNames.length, reads: 0, tied: 0, tiedToInherited: 0 };
 const imported = { missed: 0, inTests: 0, declaredOnWrittenType: 0, lineAlreadyStored: 0 };
 const variables = {};
+const storedAs = {};
 const tied = {};
 const missed = {};
 for (const file of program.getSourceFiles()) {
@@ -414,23 +421,30 @@ for (const file of program.getSourceFiles()) {
     if (from === 'this') return;
     const line = file.getLineAndCharacterOfPosition(name.getStart(file)).line + 1;
     const same = (use) => use.name === name.text && use.line === line;
-    const isTied = (parsed.memberUses ?? []).some((use) => same(use) && isOf(use, member, name));
+    const typed = (parsed.memberUses ?? []).filter(same);
+    const ties = typed.map((use) => tie(use, member, name));
+    const isTied = ties.some(Boolean);
+    const isInherited = isTied && !ties.includes('declared');
     const at = uses.get(line)?.find((use) => use.member === member.declarations[0]);
     if (at) {
-      if (isTied && !at.isTied) Object.assign(at, { from, isTied });
+      if (isTied && !at.isTied) Object.assign(at, { from, isTied, isInherited });
       return;
     }
     let value = expression;
     while (ts.isParenthesizedExpression(value) || ts.isNonNullExpression(value)) value = value.expression;
     const isStored = [...(parsed.members ?? []), ...(parsed.bindingMembers ?? [])].some((use) => same(use)
       && parsed.requests[use.request].bindings?.some((one) => one.local === value.text && one.imported === (use.binding ?? 'default')));
-    uses.set(line, [...(uses.get(line) ?? []), { member: member.declarations[0], from, isTied, isStored, value, name }]);
+    uses.set(line, [...(uses.get(line) ?? []), { member: member.declarations[0], from, isTied, isInherited, isStored, typed, value, name }]);
   };
   visit(file);
-  for (const { from, isTied, isStored, value, name } of [...uses.values()].flat()) {
+  for (const { from, isTied, isInherited, isStored, typed, value, name } of [...uses.values()].flat()) {
     count.reads += 1;
     const into = isTied ? tied : missed;
     into[from] = (into[from] ?? 0) + 1;
+    if (isInherited) count.tiedToInherited += 1;
+    if (!isTied && (from === 'variable, type written' || from === 'parameter, type written')) {
+      for (const { of } of typed) storedAs[of] = (storedAs[of] ?? 0) + 1;
+    }
     if (isTied) count.tied += 1;
     else if (from === 'imported variable, type written') {
       imported.missed += 1;
@@ -442,7 +456,7 @@ for (const file of program.getSourceFiles()) {
   }
 }
 const mostRead = Object.entries(variables).sort((a, b) => b[1] - a[1]).slice(0, 3);
-console.log(JSON.stringify({ typescript: ts.version, ...count, imported, mostRead, tiedFrom: tied, missedFrom: missed }, null, 1));
+console.log(JSON.stringify({ typescript: ts.version, ...count, imported, mostRead, missedButStoredAs: storedAs, tiedFrom: tied, missedFrom: missed }, null, 1));
 ```
 
 </details>
