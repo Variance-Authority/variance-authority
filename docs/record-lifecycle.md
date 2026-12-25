@@ -36,9 +36,9 @@ cost:
 A run made on the same machine since then narrows it again: a test file you ran
 after the record is selected from the commit it last ran at.
 
-A stale record costs time, and it cannot see two cases. The mainline's commits
+A stale record costs time, and it hides some changes. The mainline's commits
 can turn a path built at run time onto a file you changed, and the test that
-loads it then runs on the push to the mainline. And a file added after the record
+loads it then [runs on the push to the mainline](sharing.md#a-suite-your-checkout-has-not-recorded). And a file added after the record
 that a test reaches by scanning a directory, not by an import, selects nothing
 until a record that holds it is read, as [sharing](sharing.md#a-suite-your-checkout-has-not-recorded)
 describes. How much time depends on which tests the mainline's

@@ -710,20 +710,30 @@ commits are charged to as well.
   file you changed.
 - A setup or configuration file it is declared to run under changed.
 - The mainline's change reached it through a file that loads a path built at run
-  time and has no `/// <depends>` comment naming what it loads.
+  time, or through a component `select` cannot read imports from, such as a
+  `.vue` or `.svelte` file. A `/// <depends>` comment in that file lifts this,
+  unless the mainline changed the file.
+- The mainline added or changed such a file, and the test now leads to it but had
+  not run it when it was recorded.
 
 It leaves nothing when you deleted a file, or changed a lockfile, a
-`package.json`, a file the suite names in `before`, or a code file its import
-graph does not hold.
+`package.json`, a file the suite names in `before`, or a code or component file
+its import graph does not hold.
 
 Any other file outside the import graph, such as Markdown, a shell script or a
 fixture read from disk, keeps only the tests recorded as reading it or declared
 to. If a test reads such a file from disk, name the file in a `/// <depends>`
 comment.
 
-`select` cannot see one case: the mainline passes a new name to a function that
-builds a path from it, in a file the mainline did not change, and that path now
-leads to a file you changed. That test runs against your change on the push to the mainline, not on your branch.
+`select` cannot see where a path built at run time leads. If the mainline sends a
+test to one, in a file the mainline did not change or in a part of a file the
+test had not run, and the path leads to a file you changed, `select` leaves that
+test. It runs against your change on the push to the mainline, not on your
+branch. The same holds for a test the mainline made start a program, open a
+`Worker` or read a code file from disk. A `/// <depends>` comment naming the file,
+in the module that loads it, keeps the test on your branch.
+[What no record shows](selection-safety.md#what-no-record-shows) lists the ways a
+test can depend on a file unseen.
 
 `covering --since` lists none of these commits, because it answers what your
 change changed: its files come from your merge base. A file no record holds and

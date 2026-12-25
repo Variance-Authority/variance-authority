@@ -169,3 +169,12 @@ export const CODE_EXTENSIONS = [...READABLE].filter((suffix) => {
   const language = languageOf(suffix);
   return language !== undefined && carriesCode(language);
 });
+
+/**
+ * Extensions of code this build has no reader for: a module or a component that
+ * may import others, and whose imports the graph holds nothing about. Never one
+ * of {@link CODE_EXTENSIONS}: a language that gains a reader leaves this list.
+ */
+export const UNREAD_CODE_EXTENSIONS: readonly string[] = [
+  '.vue', '.svelte', '.astro', '.marko', '.coffee', '.elm', '.go', '.rb', '.php', '.cs', '.c', '.cc', '.cpp', '.h', '.scala',
+];

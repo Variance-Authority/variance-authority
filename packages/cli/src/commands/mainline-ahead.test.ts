@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { indexOutput } from './index-command.js';
-import { OTHER, PADDED, TOTAL, branchedAt, landed, mainlineAt } from './mainline-ahead-fixture.js';
+import { OTHER, PADDED, TOTAL, branchedAt, landed, mainlineAt } from './mainline-ahead.fixture.js';
 import { cloneOf, git, selectedIn } from './mainline-fixture.js';
 import { selectOutput } from './select-command.js';
 import { npmLock } from './select-install-fixture.js';

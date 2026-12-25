@@ -32,7 +32,8 @@ export {
   type WalkedHelp,
 } from '../help-walked.js';
 export {
-  CODE_EXTENSIONS, LANGUAGES, READABLE, grainOf, languageOf, membersReadOf, readsMembers, type LanguageId,
+  CODE_EXTENSIONS, LANGUAGES, READABLE, UNREAD_CODE_EXTENSIONS, grainOf, languageOf, membersReadOf, readsMembers,
+  type LanguageId,
 } from '../language.js';
 export {
   answerGaps, answerSymbol, answerUses, dispatchNotes, routesReached, type NameAnswer, type NameAsked,

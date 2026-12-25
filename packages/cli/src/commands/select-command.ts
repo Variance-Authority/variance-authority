@@ -370,7 +370,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit, groups.flatMap((group) => group.changed));
   // A change no test reads can outrank an unread install only through a current graph.
   const dataGraph = onlyData && stale === undefined ? await graph() : undefined;
-  const unreadChange = dataGraph !== undefined && (await readable({ here, root: request.root, at, relations: dataGraph }, past!)).length === 0;
+  const reads = dataGraph === undefined ? undefined : await readable({ here, root: request.root, at, relations: dataGraph }, past!);
+  const unreadChange = reads?.length === 0;
   if (unread?.kind === 'install' && !unreadChange) {
     return said(withEdits({ ...recorded, ground: { kind: 'no-install', whole: unread.whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
   }
@@ -446,7 +447,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     // An older graph cannot say what the checkout's change reaches.
     if (charged.narrowing.entered.length === 0 || (request.relations === undefined && await indexRefusal() !== undefined)) return undefined;
     const asked = { here, root: request.root, suite, at, relations };
-    const stays = await reachedByOwn(asked, await readable(asked, past), past);
+    const stays = await reachedByOwn(asked, reads ?? await readable(asked, past), past);
     return stays === undefined ? undefined : leftToMainline(charged.narrowing, past, stays);
   };
   const mainline = await left();

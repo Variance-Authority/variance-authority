@@ -5,6 +5,7 @@ import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { vi } from 'vitest';
 import { PUSH, cloneOf, git, publishTo, shareConfig } from './mainline-fixture.js';
+import { moduleOf } from './select-leg-record.fixture.js';
 
 /**
  * A mainline of two folders, one test each, that moves past the record it
@@ -64,29 +65,13 @@ export async function mainlineAt(
       { file: 'test/total.test.ts', complete: true, preconditions: preconditions.map((file) => ({ name: file, digest: digestString(file) })) },
     ],
     modules: [
-      moduleOf('src/other.ts', 'other', OTHER, 'test/other.test.ts'),
-      moduleOf('src/total.ts', 'total', total, 'test/total.test.ts'),
-      ...Object.entries(entered).map(([file, source]) => moduleOf(file, file, source, 'test/total.test.ts')),
+      moduleOf('src/other.ts', OTHER, 3, ['test/other.test.ts'], 'other'),
+      moduleOf('src/total.ts', total, 3, ['test/total.test.ts'], 'total'),
+      ...Object.entries(entered).map(([file, source]) => moduleOf(file, source, 3, ['test/total.test.ts'], file)),
     ],
   });
   await publishTo(home, dir, recorded, PUSH, 'mainline main');
   return { dir, origin, recorded };
-}
-
-/** `file` holding `source`: its module and the function `name` in it, both entered by `test` alone. */
-function moduleOf(file: string, name: string, source: string, test: string) {
-  return {
-    file,
-    sourceDigest: digestString(source),
-    instrumented: true,
-    blocks: [{
-      ordinal: 0, kind: 'module' as const, digest: digestString('module'), name: '', path: 'module',
-      startLine: 1, endLine: 3, source: true, testFiles: [test],
-    }, {
-      ordinal: 1, owner: 0, kind: 'function' as const, digest: digestString(name), name, path: name,
-      startLine: 1, endLine: 3, source: true, testFiles: [test],
-    }],
-  };
 }
 
 /** A commit on the mainline past its record, pushed and not recorded: each file written with its source. */

@@ -38,7 +38,7 @@ describe('a checkout whose mainline is past the record', () => {
     if (orderFile !== undefined) git('config', 'diff.orderFile', join(dir, orderFile));
 
     try {
-      expect(await pastRecord(dir, recorded, snapshot)).toEqual({ recorded, base, own: ['README.md'], data: ['README.md'], landed: [], added: [] });
+      expect(await pastRecord(dir, recorded, snapshot)).toEqual({ recorded, base, own: ['README.md'], data: ['README.md'], landed: ['total.ts'], added: [] });
       expect(await pastRecord(dir, own, snapshot)).toBeUndefined();
     } finally {
       snapshot.close();
