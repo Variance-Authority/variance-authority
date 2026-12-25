@@ -16,9 +16,8 @@
 
 // compass: variance-authority.reach
 
-import { statSync } from 'node:fs';
 import { relative, resolve, sep } from 'node:path';
-import { emittedFrom } from '../emitted.js';
+import { emittedFrom, isFile } from '../emitted.js';
 import type { TestCoverageView } from './format-view.js';
 
 /** `file` and every recorded name built from it, the file first; `changed` are the diff's files, deleted ones among them. */
@@ -36,7 +35,7 @@ export function builtNamesOf(
 }
 
 function builtFrom(coverage: TestCoverageView, root: string, changed: ReadonlySet<string>): Map<string, string[]> {
-  const emitted = emittedFrom((path) => changed.has(path) || statSync(path, { throwIfNoEntry: false })?.isFile() === true);
+  const emitted = emittedFrom((path) => changed.has(path) || isFile(path));
   const built = new Map<string, string[]>();
   let previous: number | undefined;
   // The paths are sorted, so a path two rows share is asked once.

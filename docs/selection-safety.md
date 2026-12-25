@@ -257,12 +257,14 @@ trace a record or a file graph can read:
 - **A read the code does not import.** A fixture, an environment variable, a
   network response, a file a tool writes and a test reads. Declared, it selects;
   undeclared, it is an unread file and keeps no test.
-- **Another process a test starts.** Selection does not see into it: a change
-  that only the started program loads skips the test. Name the program: a
+- **Another process a test starts.** The record may name the program, but not
+  what it loads, and selection does not read that name: a change that only the
+  started program loads skips the test. Name the program: a
   [`/// <depends path="…" />`](selecting.md#where-sourcedirs-starts-the-answer)
   line in the module that starts it runs the tests that load that module, and an
   entry in [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
-  runs the whole suite. A command you run as a check of its own can be a
+  runs the whole suite. A suite with `"relations": false` declines the first and
+  needs the second. A command you run as a check of its own can be a
   [`variance job`](file-tracer.md) suite, which is recorded and asked about by
   itself.
 - **A change inside a git submodule.** The diff shows a submodule as one
