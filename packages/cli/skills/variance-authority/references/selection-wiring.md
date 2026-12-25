@@ -49,8 +49,9 @@ Take it in this order, and read rather than assume:
    render.
 5. **The environment**: `.nvmrc`, the file behind the `engines` block if there
    is one, the CI workflow directory, a `Dockerfile` the suite runs inside.
-6. **What another process reads.** A server, a CLI or a script the tests start is
-   recorded by no runner. Do not guess its files: record it, as
+6. **What another process reads**, when no runner watches it: a server that
+   Playwright's `webServer` or a global setup starts, or a program that is not
+   Node. Do not guess its files: record it, as
    [below](#find-what-another-process-reads).
 7. **Nothing else.** A README, a changelog, an editor setting and a fixture JSON
    are not entry points. Adding them buys whole runs and no information.
@@ -94,16 +95,21 @@ scan has no reader for.
 
 ## Find what another process reads
 
-Use this when tests start a server, a CLI or a script, and its inputs belong in
-the suite's `before`. It needs Linux with `strace`; without it `variance job`
-says `Not recorded` on stderr and still runs the command.
+Use this for a server that Playwright's `webServer` or a global setup starts, and
+for a program that is not Node. When `variance select` prints a
+`/// <depends path="…" />` line for a Node program a test starts itself, add that
+line instead: `before` would run the whole suite. Recording needs Linux with
+`strace`; without it `variance job` says `Not recorded` on stderr and still runs
+the command.
 
 1. Declare a job beside the suite, under its own name:
    `"e2e-server": { "kind": "job", "relations": false }`.
 2. Commit, then run `variance job --suite e2e-server -- <command>`. The command
    starts the program, uses it as the tests do and stops it: the recording waits
    for any process left running, so wrap a server in a script that kills it and
-   exits with the status of the requests.
+   exits with the status of the requests. If the program runs from built output,
+   delete that output and record its build into the same job first: files git does
+   not track are not listed, so its sources would be missing.
 3. Print the files it read. No `variance` command prints them; run this from the
    repository root, where `@variance-authority/sense` is installed:
 
@@ -119,18 +125,15 @@ says `Not recorded` on stderr and still runs the command.
    After `not whole`, delete the job's record, whose path `variance doctor`
    prints, and record again from a clean commit. Recordings add up, so delete it
    to start a new list too.
-4. Write `before` from the list: the program's entry file, whose imports `before`
-   follows by itself, and each file it read without importing. Prefer a directory
-   to a long list of its files. Leave out what cannot change a result: the list is
-   of files opened, not used.
+4. Write `before` from the list: the program's source entry file, whose imports
+   `before` follows by itself, and each file it read without importing. Prefer a
+   directory to a long list of its files. Leave out what cannot change a result:
+   the list is of files opened, not used.
 5. Change a file that is read and not imported, run `variance select --suite e2e`,
    and confirm it skips nothing and names the entry.
 
-`before` takes paths, never a job's name. If the list is too long to keep, leave
-the job recorded on the mainline and run the suite whole unless
-`variance select --suite e2e-server` prints `e2e-server`. Files the run never
-opened, and what the program reads through `git` or `watchman`, are in neither:
-name them by hand.
+`before` takes paths, never a job's name. Files the run never opened, and what the
+program reads through `git` or `watchman`, are not listed: name them by hand.
 
 ## Record a build as one job
 

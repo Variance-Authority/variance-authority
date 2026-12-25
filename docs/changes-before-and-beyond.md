@@ -138,8 +138,9 @@ config names. Name a recorded file too when its change must run the whole suite.
 For example, the `before` entry for `vitest.config.ts` also runs test files the
 record has yet to see.
 
-When the tests start a server or another program, no runner records what that
-process reads. Do not work its files out by hand:
+No runner records what a server reads when Playwright's `webServer` or a global
+setup starts it, or what a program that is not Node reads. Do not work those
+files out by hand:
 [record the program with `variance job`](file-tracer.md#find-what-a-suite-rests-on)
 and choose the entries from the files it read.
 

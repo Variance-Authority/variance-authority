@@ -4,8 +4,8 @@ A build runs through no test host, so nothing records what it used, and tools
 that skip builds ask you to declare each task's inputs, a list that drifts from
 what the task does. `variance job` runs the build under a file tracer instead:
 the files it and every process it starts read are its inputs. The same record
-shows [what a test suite rests on](#find-what-a-suite-rests-on) when its tests
-start a server or another program.
+shows [what a test suite rests on](#find-what-a-suite-rests-on) when it starts a
+server or another program that its runner does not watch.
 
 ## Record a job, then ask about a change
 
@@ -66,11 +66,17 @@ shows.
 
 ## Find what a suite rests on
 
-A test that starts a server or a command-line program cannot record what that
-other process reads. The suite has to name those files in its
+A test runner does not record what a server reads when Playwright's `webServer`
+or a global setup starts it, or what a program that is not Node reads. The suite
+has to name those files in its
 [`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
 so that a change to one runs every test. Record the program as a job, and the
 files it read are what to choose from.
+
+A Node program that a test starts itself needs no job when `variance select`
+prints
+[a `/// <depends>` line for it](selection-safety.md#a-test-that-starts-a-node-program-runs-until-you-name-it).
+Add that line instead: it runs only the tests that load the module it is in.
 
 Declare a job beside the suite. Give it a name of its own, because this record is
 the program's and not the tests':
@@ -100,7 +106,9 @@ exit "$visited"
 ```
 
 Commit first, then record on Linux. A program that ends by itself needs no
-script: put its own command after the `--`.
+script: put its own command after the `--`. If the program runs from built
+output, delete that output and record its build into the same job first. Files
+git does not track are not listed, so without the build its sources are missing.
 
 ```bash
 variance job --suite e2e-server -- sh scripts/visit-server.sh
@@ -127,20 +135,24 @@ for (const { name } of job.preconditions) console.log(name);
 ```console
 $ node scripts/job-reads.mjs e2e-server
 config/routes.json
+package.json
+scripts/visit-server.sh
 server/main.js
 shared/price.js
 ```
 
 Now choose the entries for `before`:
 
-- **Start with the program's entry file.** `before` follows imports, so
-  `server/main.js` already covers `shared/price.js`, which it imports.
+- **Start with the program's entry file**, its source and not a built copy.
+  `before` follows imports, so `server/main.js` already covers `shared/price.js`,
+  which it imports.
 - **Add what the program reads without importing it**, such as
   `config/routes.json`, a template or a schema.
 - **Name a directory instead of a long list of its files.** It also covers a
   file added there later, which no recording has seen.
-- **Leave out what cannot change a result.** The list is every file opened, and
-  each entry runs the whole suite when it changes.
+- **Leave out what cannot change a result**, such as `scripts/visit-server.sh`.
+  The list is every file opened, and each entry runs the whole suite when it
+  changes.
 
 ```json
 "e2e": { "kind": "e2e", "relations": false, "before": ["server/main.js", "config/routes.json"] }
@@ -159,23 +171,6 @@ its files out, and so does everything under
 the record either, so record again when the program starts reading other files.
 Recordings add up: to start a new list, or after a failed one, first delete the
 job's record, whose path `variance doctor` prints.
-
-### Ask the job instead of keeping a list
-
-`before` takes paths, not the name of a job. When the list is too long or changes
-too often to keep, keep the job recorded on the mainline and ask it on each
-change. `select` prints the job's name when no file it read has changed:
-
-```bash
-if variance select --suite e2e-server | grep -qx e2e-server; then
-  VARIANCE_AUTHORITY_SINCE= npx playwright test
-else
-  npx playwright test
-fi
-```
-
-The first branch lets the suite select its own tests. The second runs all of
-them, and is also taken when the job has no record.
 
 ## Next to declared inputs
 
