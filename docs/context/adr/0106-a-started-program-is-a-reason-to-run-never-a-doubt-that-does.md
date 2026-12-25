@@ -41,13 +41,22 @@ started it. #3070 left this out because the recorded list is one run's. Every ro
 in the record has that limit, and an edit to the module that starts the program
 reaches the test through the record.
 
-**A program selection cannot read runs nothing.** Inline code, an installed
-runner, an unreadable script: the test's row is whole for its own process, and is
-skipped like any other when the change does not reach it.
+**What selection cannot read of a program runs nothing.** Inline code, an installed
+runner, an unreadable script, or a load by a computed name, in the program or in
+any source file it imports: the test's row is whole for its own process, and is
+skipped like any other when the change does not reach it. A changed file the index
+does follow from that program still runs the test.
 
-**The gap is named whenever it leaves a test out**, with the tests, the module,
-the program and the declaration that would connect them. A skip nobody can see is
-the failure ADR-0062 was written against, and this one is seen.
+**The gap is named whenever it leaves a test out**, for every program the record
+holds, with the tests, the module and the program. The note gives the declaration
+that would connect them, or says that one is there and only what it names is
+followed. The first five programs are printed, those with no declaration first,
+and JSON holds all. A skip nobody can see is the failure ADR-0062 was written
+against, and this one is seen.
+
+**Two gaps stay unseen.** The record holds what a test's process started, not what
+that program starts in turn, and the index does not open installed packages, so it
+cannot say that one loads a file of the repository. Neither is named.
 
 A row from before starts were recorded is a different doubt: nobody watched. It
 still runs, once, and that run records the answer. A test that failed or ran in
@@ -60,8 +69,9 @@ includes tests that start Vitest, Jest, Rstest or Playwright with this
 repository's own plugins inside, unless a module declares the plugin. #2956 and
 #2988 broke `main` through tests of that kind, so the miss is real.
 
-Three things bound it. The run names the test. One `/// <depends>` ends it for
-that program. The push to `main` skips nothing here, so the test fails there, late
+Three things bound it. The run names the test. One `/// <depends>` ends it for the
+source it names and all that source imports, in a second-level program too, when
+the line is in the module that starts the first or in the first itself. The push to `main` skips nothing here, so the test fails there, late
 and by name; a project with no such run has only the first two. The cost is
 measured in this repository alone.
 

@@ -36,6 +36,7 @@ beforeAll(async () => {
     'bin/tool': "#!/usr/bin/env node\nimport '../dist/cli.js';\n",
     'src/cli.ts': "import { init } from './commands/init.js';\nprocess.exitCode = init();\n",
     'src/commands/init.ts': 'export function init(): number {\n  return 0;\n}\n',
+    'src/other.ts': 'export function other(): number {\n  return 0;\n}\n',
     'test/declared-helper.ts': helper('/// <depends path="../src/cli.ts" />\n'),
     'test/declared.test.ts': testOf('declared'),
     'test/undeclared-helper.ts': helper(''),
@@ -60,11 +61,23 @@ afterAll(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-it('names the test of a tool selection cannot follow, and runs the one whose helper declares the source', async () => {
-  const command = join(root, 'src/commands/init.ts');
-  await writeFile(command, (await readFile(command, 'utf8')).replace('return 0;', 'return 1;'));
+/** What selection says once `file` returns something else, with the file put back. */
+async function afterChanging(file: string) {
+  const path = join(root, file);
+  const before = await readFile(path, 'utf8');
+  await writeFile(path, before.replace('return 0;', 'return 1;'));
+  try {
+    return JSON.parse((await selectOutput({ cwd: root, format: 'json' })).out);
+  } finally {
+    await writeFile(path, before);
+  }
+}
 
-  const said = JSON.parse((await selectOutput({ cwd: root, format: 'json' })).out);
+const UNDECLARED = 'test/undeclared.test.ts is not run for this change: test/undeclared-helper.ts starts bin/tool, whose imports selection cannot all read; ' +
+  'a `/// <depends>` in test/undeclared-helper.ts, naming the source the program loads, makes a change there run it';
+
+it('names the test of a tool selection cannot follow, and runs the one whose helper declares the source', async () => {
+  const said = await afterChanging('src/commands/init.ts');
 
   expect(said).toMatchObject({
     skip: ['test/undeclared.test.ts'],
@@ -74,8 +87,19 @@ it('names the test of a tool selection cannot follow, and runs the one whose hel
   expect(said.unfollowed).toContainEqual({
     test: 'test/undeclared.test.ts', started: [{ caller: 'test/undeclared-helper.ts', program: 'bin/tool' }],
   });
-  expect(said.notes).toContainEqual(
-    'test/undeclared.test.ts is not run for this change: test/undeclared-helper.ts starts bin/tool, whose imports selection cannot read; ' +
-      'a `/// <depends>` in test/undeclared-helper.ts, naming the source the program loads, makes a change there run it',
-  );
+  expect(said.notes).toContainEqual(UNDECLARED);
+});
+
+it('asks for no declaration that is already there when what it names did not change', async () => {
+  const said = await afterChanging('src/other.ts');
+
+  expect(said.skip).toEqual(['test/declared.test.ts', 'test/undeclared.test.ts']);
+  expect(said.unfollowed).toContainEqual({
+    test: 'test/declared.test.ts', started: [{ caller: 'test/declared-helper.ts', program: 'bin/tool', declared: true }],
+  });
+  expect(said.notes.filter((note: string) => note.includes('bin/tool'))).toEqual([
+    UNDECLARED,
+    'test/declared.test.ts is not run for this change: test/declared-helper.ts starts bin/tool, whose imports selection cannot all read, ' +
+      'so only the source a `/// <depends>` already names is followed',
+  ]);
 });

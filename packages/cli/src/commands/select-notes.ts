@@ -55,6 +55,7 @@ export function ignoredNotes(ignored: readonly string[]): readonly string[] {
 
 /** One started program selection cannot read, and the tests left out though they started it. */
 interface HeldBy extends StartedProgram {
+  readonly declared?: true;
   readonly tests: string[];
 }
 
@@ -63,7 +64,8 @@ interface HeldBy extends StartedProgram {
  * gave no reason to run: one note a program selection cannot read, with the
  * declaration that would connect it. What such a program loads is as unknown
  * for one change as for the next, so it runs no test, and the gap is named
- * instead.
+ * instead. The programs nobody declared anything for come first: theirs is the
+ * note a reader can act on.
  */
 export function startedNotes({ unfollowed, unwatchable = 0, entered }: ExecutionNarrowing): readonly string[] {
   const reached = new Set(entered);
@@ -73,14 +75,15 @@ export function startedNotes({ unfollowed, unwatchable = 0, entered }: Execution
     if (reached.has(test)) continue;
     if (started === 'unwatched') unwatched.push(test);
     else for (const start of started) {
-      const key = `${start.caller}\0${start.program ?? ''}`;
+      const key = `${start.caller}\0${start.program ?? ''}\0${start.declared ?? ''}`;
       const held = programs.get(key) ?? { ...start, tests: [] };
       programs.set(key, held);
       held.tests.push(test);
     }
   }
 
-  const notes = [...programs.values()].slice(0, NAMED).map(programNote);
+  const [declared, open] = [true, undefined].map((mark) => [...programs.values()].filter((held) => held.declared === mark));
+  const notes = [...open!, ...declared!].slice(0, NAMED).map(programNote);
   if (programs.size > NAMED) {
     notes.push(`${programs.size - NAMED} more started programs leave tests that are not run for this change; \`--format json\` names each`);
   }
@@ -96,10 +99,11 @@ export function startedNotes({ unfollowed, unwatchable = 0, entered }: Execution
 }
 
 /** The tests one program leaves out, who starts it, and the declaration that would connect them to its source. */
-function programNote({ caller, program, tests }: HeldBy): string {
+function programNote({ caller, program, tests, declared }: HeldBy): string {
   const one = tests.length === 1;
-  return `${listed(tests)} ${one ? 'is' : 'are'} not run for this change: ${caller} starts ${program ?? NO_FILE}, whose imports selection cannot read; ` +
-    `a \`/// <depends>\` in ${caller}, naming the source the program loads, makes a change there run ${one ? 'it' : 'them'}`;
+  return `${listed(tests)} ${one ? 'is' : 'are'} not run for this change: ${caller} starts ${program ?? NO_FILE}, whose imports selection cannot all read` + (declared
+    ? ', so only the source a `/// <depends>` already names is followed'
+    : `; a \`/// <depends>\` in ${caller}, naming the source the program loads, makes a change there run ${one ? 'it' : 'them'}`);
 }
 
 /**

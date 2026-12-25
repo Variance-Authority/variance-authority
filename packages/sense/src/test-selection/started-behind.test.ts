@@ -75,6 +75,36 @@ describe('a changed file that a started Node program loads', () => {
     expect(changing('src/deep.ts', {}, files)).toMatchObject({ entered: [AAA, ALPHA, BETA], unfollowed: [{ test: ALPHA }, { test: BETA }] });
   });
 
+  it('runs none for a file a deeper module loads by a name built at run time, and names the program', () => {
+    const files = FILES.map((file) => (file.file === 'src/deep.ts' ? { ...file, unknown: 'an import() whose specifier is not a literal' } : file)).concat({ file: 'src/plugin.ts' });
+    expect(changing('src/plugin.ts', {}, files)).toMatchObject({ entered: [], unfollowed: [{ test: ALPHA }, { test: BETA }] });
+    expect(changing('src/deep.ts', {}, files).entered).toEqual(expect.arrayContaining([ALPHA, BETA]));
+  });
+
+  it('keeps naming a program whose starting module declares something, and says it does', () => {
+    const files = FILES.map((file) => {
+      if (file.file === HELPER) return { file: HELPER, edges: [{ to: 'src/declared.ts', kind: 'depends' as const }] };
+      return file.file === CLI ? { ...file, unknown: 'an import() whose specifier is not a literal' } : file;
+    }).concat({ file: 'src/other.ts' }, { file: 'src/declared.ts' });
+    expect(changing('src/other.ts', {}, files)).toMatchObject({
+      entered: [],
+      unfollowed: [
+        { test: ALPHA, started: [{ caller: HELPER, program: CLI, declared: true }] },
+        { test: BETA, started: [{ caller: BETA, program: CLI }] },
+      ],
+    });
+  });
+
+  it('runs the tests that started the changed file where the suite has no import graph', () => {
+    const recorded = { ...coverage, tests: coverage.tests.map((test) => ({ ...test, startedPrograms: STARTED[test.file] ?? [] })) };
+    const diff = `--- a/${CLI}\n+++ b/${CLI}\n@@ -1,1 +1,1 @@\n-old\n+new`;
+    expect(narrowByExecutionFromView(openTestCoverage(encodeTestCoverage(recorded)), diff)).toMatchObject({
+      entered: [ALPHA, BETA],
+      unread: [],
+      because: [{ test: ALPHA, via: [{ kind: 'importer', trail: [CLI, HELPER] }] }, { test: BETA, via: [{ kind: 'importer', trail: [CLI, BETA] }] }],
+    });
+  });
+
   it('runs a program no source index holds only for its own file', () => {
     const started = { [ALPHA]: [{ caller: HELPER, program: 'bin/tool' }] };
     expect(changing('bin/tool', {}, FILES, started)).toMatchObject({ entered: [ALPHA], unread: [] });

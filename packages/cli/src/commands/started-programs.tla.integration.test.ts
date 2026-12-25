@@ -16,10 +16,11 @@ type Question = (typeof cases)[number]['question'];
 
 const config = readFileSync(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), 'utf8');
 
-/** The module each program loads, the program nothing parses, and the module no program loads. */
+/** The module each program loads, the program nothing parses, and the module only `loader` loads, by a name built at run time. */
 const changed: Readonly<Record<string, string>> = {
   cli: 'src/cli-work.mjs',
   worker: 'src/worker-work.mjs',
+  loader: 'src/loader-work.mjs',
   tool: 'bin/tool',
   elsewhere: 'src/elsewhere.mjs',
 };
@@ -27,6 +28,7 @@ const changed: Readonly<Record<string, string>> = {
 const started: Readonly<Record<string, { readonly args: string; readonly file: string | null }>> = {
   cli: { args: "[path('../src/cli.mjs')]", file: 'src/cli.mjs' },
   worker: { args: "[path('../src/worker.mjs')]", file: 'src/worker.mjs' },
+  loader: { args: "[path('../src/loader.mjs')]", file: 'src/loader.mjs' },
   tool: { args: "[path('../bin/tool')]", file: 'bin/tool' },
   inline: { args: "['-e', '0']", file: null },
 };
@@ -67,6 +69,14 @@ test('starts nothing', () => expect(1).toBe(1));
     'vitest.config.ts': config,
     ...program('cli'),
     ...program('worker'),
+    ...program('loader'),
+    'src/loader-work.mjs': `const name = ['else', 'where'].join('');
+const { elsewhere } = await import(\`./\${name}.mjs\`);
+export function work() {
+  if (elsewhere() !== 0) return 2;
+  return 0;
+}
+`,
     'bin/tool': 'function status() {\n  return 0;\n}\nprocess.exitCode = status();\n',
     'src/elsewhere.mjs': 'export function elsewhere() {\n  return 0;\n}\n',
     'test/elsewhere.test.js': `import { expect, test } from 'vitest';

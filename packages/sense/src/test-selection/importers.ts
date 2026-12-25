@@ -152,11 +152,15 @@ export function answerByImporters(
   const { relations } = options;
   // A suite that declines relations still follows what a module declares it reads of an ignored file.
   const declines = options.unmeasured === 'nothing';
-  const starting = relations === undefined || changed.length === 0 ? undefined : startedBehind(coverage, relations, options.root);
+  const starting = changed.length === 0 ? undefined : startedBehind(coverage, relations, options.root);
   // What a started program loads runs the test that started it, whatever answers the change otherwise.
   const starts = new Map(changed.map((file) => [file, ignoring.has(file) ? [] : starting?.(file) ?? []]));
   if (relations === undefined || changed.length + wholes.length === 0 || (declines && ignoring.size === 0 && [...starts.values()].every((behind) => behind.length === 0) && declaredBehindFiles(relations, changed).length === 0)) {
-    return { selected: new Map(), unread: changed.filter((file) => !ignoring.has(file)), governed: testsGovernedBy(coverage, [...also], arrived), wholes: new Map(), unheld: [] };
+    // Without a graph the record alone still links a test to the program it started.
+    const selected = new Map<number, Set<ImporterReason>>();
+    for (const { test, trail } of [...starts.values()].flat()) include(selected, test, { kind: 'importer', trail });
+    const unread = changed.filter((file) => !ignoring.has(file) && (declines || starts.get(file)!.length === 0));
+    return { selected, unread, governed: testsGovernedBy(coverage, [...also], arrived), wholes: new Map(), unheld: [] };
   }
   const knownAs = options.knownAs ?? ((file: string): readonly string[] => [file]);
   // Every test a walk reached, with what reached it — held rather than

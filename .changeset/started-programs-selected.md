@@ -7,9 +7,9 @@
 
 A test that starts a Node program, such as your own command line, runs when that program or
 a module it imports changes. Nothing is declared: selection follows the program's imports.
-Where it cannot read the program, as for inline code or an installed runner, the output names
-the test it left out, the module that starts the program, and the `/// <depends path="…" />`
-that connects the test to its source. `--format json` holds every such program under
+Where it cannot read all the program loads, as for inline code, an installed runner or a
+module loaded by a path built at run time, the output names the test it left out, the module
+that starts the program, and the `/// <depends path="…" />` that connects the test to its source. `--format json` holds every such program under
 `unfollowed`.
 
 The first selection from a record made before this release runs every test file once,

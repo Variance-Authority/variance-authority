@@ -37,7 +37,7 @@ export interface ExecutionNarrowing {
   readonly incomplete?: readonly string[];
   /**
    * The tests whose row is whole and which started a Node program selection
-   * cannot read, or which nobody watched for one (`unfollowed.ts`). The first
+   * cannot read whole, or which nobody watched for one (`unfollowed.ts`). The first
    * are in `whole`: the gap is no reason to run them, and a caller that leaves
    * one out says so. Absent when there is none.
    */

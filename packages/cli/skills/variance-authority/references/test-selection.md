@@ -206,12 +206,15 @@ variance reach --since origin/main              # files a diff reaches over impo
   named, with where to declare it: `/// <depends>` or `before`. It is no
   runner's input.
 - **A test that starts a Node program runs when a module that program imports
-  changes**, with nothing declared. A program selection cannot read, such as
-  inline code, an installed runner or an extensionless script, [runs no
+  changes**, with nothing declared. What selection cannot read of a program, such as
+  inline code, an installed runner, an extensionless script or a module loaded by a
+  path built at run time, at any depth, [runs no
   test](https://variance-authority.dev/docs/selection-safety#a-test-that-starts-a-node-program-runs-when-that-program-changes):
   the note `<test> is not run for this change: <module> starts <program>` names
   it. If your change is one that program loads, run the test yourself and add
   `/// <depends path="…" />` in that module, naming the source the program loads.
+  Where the note says a `/// <depends>` is already followed, check that it names
+  that source. A program started by another program gets no note.
   A run bounded by hops or time may leave out a test the program's imports
   selected, as it may any other.
 - **`reach` needs no recording**, and reads JavaScript, TypeScript, Python,

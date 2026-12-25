@@ -17,6 +17,8 @@ EXTENDS Sequences, FiniteSets, Naturals, TLC, Json
 \* `contract` is the right one. The wrong ones:
 \*   `follow-nothing-say-nothing`: started programs are ignored, and the answer is silent on it.
 \*   `run-what-cannot-be-read`: a test whose program cannot be read runs on every change.
+\*   `a-readable-start-is-whole`: a program is taken to be read because its own file
+\*     is, though a file it loads cannot be read, and nothing names it.
 \*   `leave-out-unnamed`: that test is left out, and the program is not named.
 \*   `a-word-for-a-closed-program`: a declaration of some other file is taken to cover a
 \*     program whose imports cannot be read.
@@ -34,14 +36,17 @@ VARIABLE state
 \* The test's own process entered nothing the change touches: that row is
 \* `SelectionHandover`'s to read.
 \*
-\* `cli` and `worker` are source files, whose imports selection reads. It reads
-\* none of `tool`, a repository file nothing parses, or of `inline`, a program
+\* `cli` and `worker` are source files, whose imports selection reads, all the way
+\* down. `loader` is a source file too, and a module it imports loads others by a
+\* name built at run time: what selection reads of it is still a reason to run,
+\* and is not all of it. Selection reads none of `tool`, a repository file nothing parses, or of `inline`, a program
 \* with no file, such as `node -e` or a package's own command. A change to `tool`
 \* itself is still a change to what the test started.
 Files == {"cli", "worker"}
 Closed == {"tool", "inline"}
-Programs == Files \cup Closed
-Changes == Files \cup {"tool", "elsewhere"}
+Partly == {"loader"}
+Programs == Files \cup Closed \cup Partly
+Changes == Files \cup Partly \cup {"tool", "elsewhere"}
 Nobody == {"nobody watched"}
 Cannot == {"cannot be watched"}
 
@@ -93,9 +98,9 @@ Started == UNION {state.history[n].started : n \in Since}
 \* nobody could watch leaves the whole list unknown.
 SeenStarted == IF \A n \in Since : state.history[n].watch = "watched" THEN Started ELSE {}
 
-\* Nothing reads a closed program: a declaration of another file does not say that
-\* the file is all the program loads.
-Unread(started) == started \cap Closed
+\* Nothing reads a closed program, or all of a `loader`: a declaration of another
+\* file does not say that the file is all the program loads.
+Unread(started) == started \cap (Closed \cup Partly)
 
 Scope == <<state.history, state.now, state.change>>
 Question == <<"the test", Scope, "reaches the change">>
@@ -116,6 +121,7 @@ Followed == IF Policy = "follow-nothing-say-nothing" THEN {} ELSE Known
 Unfollowed ==
   CASE Policy = "follow-nothing-say-nothing" -> {}
     [] Policy = "a-word-for-a-closed-program" /\ state.now \ Known # {} -> {}
+    [] Policy = "a-readable-start-is-whole" -> Known \cap Closed
     [] OTHER -> Unread(Known)
 Decision ==
   CASE state.change \in state.now \cup Followed -> "reached"
@@ -173,6 +179,8 @@ Journeys ==
   @@ "a program nothing parses, and a declaration for it" :> Journey(<<Whole({"tool"})>>, {"cli"}, {"cli"}, "elsewhere")
   @@ "a program nothing parses changed" :> Journey(<<Whole({"tool"})>>, {"cli"}, {"cli"}, "tool")
   @@ "a program nothing parses, and its declared source changed" :> Journey(<<Whole({"tool"})>>, {"cli"}, {"cli"}, "cli")
+  @@ "a program whose import loads by a built name, and that import changed" :> Journey(<<Whole({"loader"})>>, {}, {}, "loader")
+  @@ "a program whose import loads by a built name, and what it loads changed" :> Journey(<<Whole({"loader"})>>, {}, {}, "elsewhere")
   @@ "a recording nobody watched" :> Journey(<<Unwatched({"cli"})>>, {}, {}, "cli")
 Export == published => \A scenario \in DOMAIN Journeys :
   Journeys[scenario] = Journey(state.history, state.then, state.now, state.change) => PrintT("VARIANCE_TEST_PLAN " \o ToJson(

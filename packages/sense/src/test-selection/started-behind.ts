@@ -25,9 +25,10 @@ export interface StartedBehind {
 
 /**
  * Asks which recorded tests started a program that is the changed file or loads
- * it. A program the index does not hold answers for its own file only.
+ * it. A program the index does not hold, or any program where the suite has no
+ * graph, answers for its own file only.
  */
-export function startedBehind(coverage: TestCoverageView, relations: Relations, root: string | undefined): (file: string) => readonly StartedBehind[] {
+export function startedBehind(coverage: TestCoverageView, relations: Relations | undefined, root: string | undefined): (file: string) => readonly StartedBehind[] {
   const starters = new Map<string, { readonly test: number; readonly caller: string }[]>();
   const startsOf = startsIn(root);
   for (let test = 0; coverage.testStarted !== undefined && test < coverage.testPath.length; test += 1) {
@@ -35,12 +36,13 @@ export function startedBehind(coverage: TestCoverageView, relations: Relations, 
     if (typeof started !== 'object') continue;
     for (const { caller, program } of startsOf(started)) if (program !== null) append(starters, program, { test, caller });
   }
-  const held = [...starters.keys()].map((program) => idOf(relations, 'file', program)).filter((id): id is NodeId => id !== undefined);
-  const behind = loadedBy(relations, held);
+  const nodeOf = (file: string): NodeId | undefined => (relations === undefined ? undefined : idOf(relations, 'file', file));
+  const held = [...starters.keys()].map(nodeOf).filter((id): id is NodeId => id !== undefined);
+  const behind = relations === undefined ? new Map<NodeId, readonly NodeId[]>() : loadedBy(relations, held);
 
   return (file) => {
-    const id = idOf(relations, 'file', file);
-    const programs = id === undefined ? [] : (behind.get(id) ?? []).map((program) => relations.names[program]!);
+    const id = nodeOf(file);
+    const programs = id === undefined ? [] : (behind.get(id) ?? []).map((program) => relations!.names[program]!);
     return (programs.length === 0 ? [file] : programs).flatMap((program) =>
       (starters.get(program) ?? []).map(({ test, caller }) => ({
         test,

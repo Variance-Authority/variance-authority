@@ -19,7 +19,7 @@ import type { TestSelection } from './select.js';
 export function jsonOf(selection: TestSelection): object {
   // The sentences are among the notes already.
   const { says: _inNotes, ...install } = selection.install ?? {};
-  // What is in `skip` was selected by nothing. `unfollowed` alone names tests found there: it says what the skip could not know.
+  // What is in `skip` was selected by nothing. `unfollowed` is about the programs a test starts, so it names tests on either side.
   const skipped = new Set(selection.skip);
   return {
     ground: selection.ground,

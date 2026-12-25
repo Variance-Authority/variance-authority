@@ -259,6 +259,30 @@
       "history": [
         {
           "started": [
+            "loader"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "a program whose import loads by a built name, and what it loads changed",
+      "then": []
+    },
+    "answers": {
+      "admits": false,
+      "decision": "unfollowed",
+      "named": [
+        "loader"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": "elsewhere",
+      "history": [
+        {
+          "started": [
             "tool"
           ],
           "watch": "watched",
@@ -323,6 +347,30 @@
       "admits": false,
       "decision": "not reached",
       "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "loader",
+      "history": [
+        {
+          "started": [
+            "loader"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [],
+      "scenario": "a program whose import loads by a built name, and that import changed",
+      "then": []
+    },
+    "answers": {
+      "admits": true,
+      "decision": "reached",
+      "named": [
+        "loader"
+      ]
     }
   },
   {

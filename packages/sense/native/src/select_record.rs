@@ -139,7 +139,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     if recipe != Mode::Presence.instrumentation() && recipe != Mode::Entries.instrumentation() {
         return None;
     }
-    // Whether a declaration names a started program is `unfollowed.ts`'s answer.
+    // What a started program loads, and whether selection can read it, is Node's answer (`started-behind.ts`, `unfollowed.ts`).
     if (0..coverage.test_path.len()).any(|test| coverage.started(test) != Started::Watched(Vec::new())) {
         return None;
     }

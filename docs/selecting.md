@@ -785,14 +785,14 @@ The line can sit anywhere in the file, and the path is relative to the file.
 TypeScript and your runtime read it as a comment. The scan reads it as a
 `depends` edge, so a change to `schema.graphql` reaches every test that loads
 the module. A directive with no `path` is reported as a gap in that file. A suite
-with `"relations": false` declines the graph, this edge with it, so a file its
-tests read goes in its `before`, or in `preconditions` when every test of the run
-rests on it. A file the suite's `ignore` matches keeps the edge, and `before` does
-not move it.
+with `"relations": false` follows the edge to the tests that ran the module holding
+the line, and no further. A file the suite's `ignore` matches keeps the edge, and
+`before` does not move it.
 
 A test that starts a Node program needs no line where selection can read the
 program: [its imports are followed](selection-safety.md#a-test-that-starts-a-node-program-runs-when-that-program-changes).
-Where it cannot, as for inline code or an installed runner, the test names the
+Where it cannot read all of it, as for inline code, an installed runner or a
+module loaded by a path built at run time, the test names the
 source the program loads the same way:
 
 ```ts

@@ -1,14 +1,20 @@
 /// <depends path="../../test/fixtures/overwritten/vitest.config.ts" />
+import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { promisify } from 'node:util';
 import { updateSourceIndex } from '@variance-authority/sense/published';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { committedCheckout, repository, runVitest } from './committed-checkout.fixture.js';
+import { committedCheckout, repository } from './committed-checkout.fixture.js';
 
 const CONFIG = readFileSync(resolve(repository, 'packages/cli/test/fixtures/overwritten/vitest.config.ts'), 'utf8');
 
-export const vitest = (root: string, ...argv: string[]) => runVitest(root, argv, { VARIANCE_AUTHORITY_COVERAGE: testCoverageFile(root) });
+export const vitest = (root: string, ...argv: string[]) => promisify(execFile)(
+  process.execPath,
+  [resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', resolve(root, 'vitest.config.ts'), ...argv],
+  { cwd: root, env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: testCoverageFile(root) } },
+);
 
 /** A committed checkout of `files` beside the repository's modules, with a vitest config that records the source. */
 export const checkout = (files: Readonly<Record<string, string>>): Promise<string> =>

@@ -219,16 +219,19 @@ loads by path — declare the dependency:
   it, such as compiler settings: from the next recording on, a change to the
   file runs every test.
 
-A suite with `"relations": false` declines the graph, so a `/// <depends>` reaches
-none of its tests: there the file goes in `before` or `preconditions`. A file the
-suite's `ignore` matches is the exception: the declaration still selects its
-readers, and `before` does not.
+A suite with `"relations": false` asks the graph for no importers of a changed
+file. It still follows two things: a `/// <depends>`, to the tests that ran the
+module holding it, and the imports of a
+[Node program a test started](#a-test-that-starts-a-node-program-runs-when-that-program-changes).
+Any other file its tests rest on goes in `before` or `preconditions`. In every
+suite, a file that `ignore` matches selects only through a `/// <depends>` or
+`preconditions`, never through `before`.
 
 Two settings narrow on purpose, and print a line when they do:
 
 | Setting | What the output says |
 |---|---|
-| `relations: false`: the suite asks the file graph nothing | `the suite declines relations, so N changed files its record did not measure keep no test in the run; a file the suite rests on is declared in its \`before\`` |
+| `relations: false`: the suite asks the file graph for no importers | `the suite declines relations, so N changed files its record did not measure keep no test in the run; a file the suite rests on is declared in its \`before\`` |
 | `ignore` globs | `the suite ignores N changed files by its \`ignore\`, so only a \`/// <depends>\` on one runs a test for them, or a \`preconditions\` entry, which runs every test of its run` |
 
 In the JSON answer these files are under `unread`, `declined` and `ignored`.
@@ -246,19 +249,20 @@ nothing. A built program is followed as its source: when the test starts
 `dist/bin.js` and the [source index](source-index.md) finds the source it was
 built from, a change to that source runs the test.
 
-**A program selection cannot read runs no test.** What it loads is as unknown for
-one change as for the next, so it says nothing about yours. When a test that
-started one is left out, the run names it:
+**What selection cannot read of a program runs no test.** It is as unknown for one
+change as for the next, so it says nothing about yours. When a test that started
+such a program is left out, the run names it:
 
 ```text
-test/cli.test.ts is not run for this change: test/helpers/run.ts starts bin/tool, whose imports selection cannot read; a `/// <depends>` in test/helpers/run.ts, naming the source the program loads, makes a change there run it
+test/cli.test.ts is not run for this change: test/helpers/run.ts starts bin/tool, whose imports selection cannot all read; a `/// <depends>` in test/helpers/run.ts, naming the source the program loads, makes a change there run it
 ```
 
 Such a program is inline code, an installed runner, a script the test writes, a
 file of yours in a form the source index does not parse, such as an
-extensionless `bin/tool`, or one that itself loads a module by a path built at
-run time. To connect it, name the source it loads, in the module that starts it
-or in the test:
+extensionless `bin/tool`, or one that loads a module by a path built at run time.
+A program that imports such a file, at any depth, is named the same way, and a
+change to a module selection can still reach from it runs the test. To connect the
+rest, name the source it loads, in the module that starts it or in the test:
 
 ```ts
 /// <depends path="../../src/cli.ts" />
@@ -269,6 +273,10 @@ the test. No new recording is needed: the line is read from the tree you select
 in. A test that starts a runner with your own plugin inside needs the line for
 the plugin. Until it is there, a change that breaks the plugin passes selection,
 and the note is where you see that the test did not run.
+
+A line connects the source it names, not the whole program, so the program stays
+named. Its note then reads `so only the source a /// <depends> already names is
+followed`, and programs with no line come first.
 
 The output names five such programs and counts the rest; `--format json` holds
 every one under `unfollowed`.
@@ -290,8 +298,7 @@ A test file recorded before its recorder could watch for programs runs once, and
 that run records the answer. For a JUnit suite, build [the agent's jars](jvm.md) again before
 that run: an older agent does not say that its tests cannot be watched. pytest, Cargo, the JVM, a journey file, a
 test that runs in a page and a story cannot say what they started, so a change to such a program selects their tests only
-by the other evidence; one line of the output says so. A suite with
-`"relations": false` still follows the programs its tests start. A suite of kind
+by the other evidence; one line of the output says so. A suite of kind
 `job` is not affected: its recorder follows every process the command starts.
 
 ## What no record shows
@@ -321,8 +328,11 @@ trace a record or a file graph can read:
 - **A Node program started where no test is watched.** A program started by a
   global setup, by Playwright's `webServer` or a setup project is charged to no
   test and gets no [note](#a-test-that-starts-a-node-program-runs-when-that-program-changes):
-  name what it loads in `before`. A program that another program starts gets
-  none either: name it in the program that starts it.
+  name what it loads in `before`.
+- **A program that another program starts.** Selection follows the program your
+  test starts, not the one that program starts in turn, and prints no note for
+  it. Name it with a `/// <depends>` in the program that starts it. The same goes
+  for a file of yours that an installed package loads.
 - **A change inside a git submodule.** The diff shows a submodule as one
   `Subproject commit` line, so no test that entered a file inside it is
   charged.
