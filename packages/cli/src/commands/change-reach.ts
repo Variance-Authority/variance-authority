@@ -1,0 +1,24 @@
+// compass: variance-authority.reach
+/**
+ * What a change may reach through the runtime imports of a source graph. A
+ * branch asks it of its own change
+ * ([`select-mainline.ts`](./select-mainline.ts)) and a merge queue of each side
+ * of a merge ([`select-tested.ts`](./select-tested.ts)); each decides for
+ * itself what a load the graph could not read costs.
+ */
+
+import { RUNTIME_EDGES, affectedBy, idOf, type Affected, type Relations } from '@variance-authority/core/relate';
+
+/**
+ * The files whose imports lead to `changed`. A mock cuts no import here: a
+ * runner loads the module to learn the shape of a mock given none.
+ */
+export function reachOfChange(relations: Relations, changed: Parameters<typeof affectedBy>[1]): Affected {
+  return affectedBy(relations, changed, { through: RUNTIME_EDGES, shadows: new Map() });
+}
+
+/** Whether `file` holds a load the graph could not read, which may lead anywhere. */
+export function loadsUnread(relations: Relations, file: string): boolean {
+  const id = idOf(relations, 'file', file);
+  return id !== undefined && relations.unknown[id] === 1;
+}

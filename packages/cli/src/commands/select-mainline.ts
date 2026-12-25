@@ -12,11 +12,12 @@
 
 import { extname } from 'node:path';
 import { isCI } from 'ci-info';
-import { EDGE_KINDS, RUNTIME_EDGES, affectedBy, idOf, type NodeId, type Relations } from '@variance-authority/core/relate';
+import { EDGE_KINDS, idOf, type Relations } from '@variance-authority/core/relate';
 import { isTestPath } from '@variance-authority/sense/checkout';
 import { changeOfFiles } from '@variance-authority/sense/change';
 import type { ExecutionNarrowing, SelectionCause, SelectionReason } from '@variance-authority/sense/narrowing';
 import type { Snapshot } from '@variance-authority/sense/record-location';
+import { loadsUnread, reachOfChange } from './change-reach.js';
 import { recordAgainst } from './resources.js';
 import { restsOf } from './select-before.js';
 import { mainlineFork } from './select-local.js';
@@ -127,14 +128,13 @@ export async function readable({ here, root, at, relations }: Omit<Asked, 'suite
  * What a test loads is asked of the graph and the record together: every file
  * whose imports lead to the change, and every test the record saw enter or
  * declare one of those. A load the graph could not read may lead to the change
- * too, so it keeps a test selected by the file that holds it. A mock cuts no
- * import here: a runner loads the module to learn the shape of a mock given none.
+ * too, so it keeps a test selected by the file that holds it.
  */
 export async function reachedByOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], past: PastRecord): Promise<((cause: SelectionCause) => boolean) | undefined> {
   if (own.length === 0 && onlyMarkdown(past)) return () => false;
   const { readByInstall } = await import('@variance-authority/sense/mainline');
   if (own.some(readByInstall)) return undefined;
-  const { files, missing } = affectedBy(relations, own, { through: RUNTIME_EDGES, shadows: new Map() });
+  const { files, missing } = reachOfChange(relations, own);
   // Data the graph has no place for keeps no other test: the record names who reads it.
   if (missing.some((file) => !past.data.includes(file)) || (await restsOf(here, suite, own)).rests.length > 0) return undefined;
   // A test's own file is one of its preconditions, so this finds a test by its imports too.
@@ -163,15 +163,14 @@ function namedBy(reason: SelectionReason): readonly string[] {
  */
 function mayLoadElsewhere(relations: Relations, reason: SelectionReason): boolean {
   const files = namedBy(reason);
-  return files.some((file, at) => {
-    const id = idOf(relations, 'file', file);
-    if (id === undefined || relations.unknown[id] !== 1) return false;
-    return reason.kind !== 'importer' || at === 0 || !onlyDeclares(relations, id, files[at - 1]!);
-  });
+  return files.some((file, at) => loadsUnread(relations, file)
+    && (reason.kind !== 'importer' || at === 0 || !onlyDeclares(relations, file, files[at - 1]!)));
 }
 
-/** Whether every edge from `id` to `name` is a `/// <depends>`. */
-function onlyDeclares({ depends, names }: Relations, id: NodeId, name: string): boolean {
+/** Whether every edge from `file` to `name` is a `/// <depends>`. */
+function onlyDeclares(relations: Relations, file: string, name: string): boolean {
+  const { depends, names } = relations;
+  const id = idOf(relations, 'file', file)!;
   let declared = false;
   for (let edge = depends.offset[id]!; edge < depends.offset[id + 1]!; edge++) {
     if (names[depends.target[edge]!] !== name) continue;

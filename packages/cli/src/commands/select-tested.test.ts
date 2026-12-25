@@ -145,6 +145,26 @@ describe('`variance select --ran-at` in a merge queue', () => {
     expect(here.out).toBe('test/total.test.ts\n');
   });
 
+  it('runs a test the mainline made mock the file the pull request changes, whose shape the runner reads by loading it', async () => {
+    const queue = await queued(home(), {
+      base: { 'test/total.test.ts': "import { other } from '../src/other';\nvi.mock('../src/other');\nit('totals', () => other(1));\n" },
+      prs: [{ 'src/other.ts': OTHER.replace('+ 1', '+ 2') }],
+      recordAt: 'fork',
+    });
+
+    expect((await selected(queue.dir, queue.base, queue.tested)).out).not.toContain('test/total.test.ts');
+  });
+
+  it('runs a test the pull request points at the file the mainline changes, through a name built at run time', async () => {
+    const queue = await queued(home(), {
+      base: { 'src/other.ts': OTHER.replace('+ 1', '+ 2') },
+      prs: [{ 'src/total.ts': "const at = ['.', 'other'].join('/');\nexport const total = async (n: number) => (await import(at)).other(n);\n" }],
+      recordAt: 'fork',
+    });
+
+    expect((await selected(queue.dir, queue.base, queue.tested)).out).not.toContain('test/total.test.ts');
+  });
+
   it('runs a test the pull request reaches that a change the mainline landed and reverted after the fork reaches too', async () => {
     // The pull request's check ran on its head merged with the mainline of its day, which may have held the rate the
     // mainline later reverted: the net diff from the fork to the base shows neither commit.

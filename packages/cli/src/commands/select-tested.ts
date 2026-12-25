@@ -14,8 +14,9 @@
  * widened by HEAD's import graph, which holds edges the record predates.
  */
 
-import { affectedBy, EDGE_KINDS, idOf, nodeAt, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
+import { EDGE_KINDS, idOf, nodeAt, RUNTIME_EDGES, type Relations } from '@variance-authority/core/relate';
 import { diffNames } from '@variance-authority/sense/checkout';
+import { loadsUnread, reachOfChange } from './change-reach.js';
 import { gitIn, topLevel } from './since.js';
 import type { SuiteReading, SuiteRequest } from './select-suite.js';
 import { initial, isOpen, transition, type MergeAnswer, type SideAnswer, type TestedDecision, type TestedInput, type TestedState } from './select-tested-state.js';
@@ -154,13 +155,13 @@ async function reachOf(
   const names = (from: string, to: string) => changedBetween(git, from, to);
   const own = new Set([...names(fork, end), ...(again?.files ?? [])]);
   const ownCode = [...own].filter((file) => !readByInstall(file));
-  const walk = (files: Parameters<typeof affectedBy>[1]) => affectedBy(asked.relations, files, { through: RUNTIME_EDGES }).files;
+  const walk = (files: Parameters<typeof reachOfChange>[1]) => reachOfChange(asked.relations, files).files;
   const walked = walk(ownCode);
   // An import HEAD's graph could not read — a name built at run time, a file gone — may load what the other side changed.
   // A clean merge follows renames: a path this side changed that HEAD lacks holds its change under another path.
   const moved = git(...diffNames(end, 'HEAD', '--diff-filter=D')).split('\0').find((file) => own.has(file));
   if (moved !== undefined) return { whole: `the merge holds its change to ${moved} under another path` };
-  const blind = [...ownCode, ...walked].find((file) => asked.relations.unknown[idOf(asked.relations, 'file', file) ?? -1] === 1);
+  const blind = [...ownCode, ...walked].find((file) => loadsUnread(asked.relations, file));
   if (blind !== undefined) return { whole: `it reaches ${blind}, whose imports the graph could not all read` };
   const code = new Set(walked.filter((file) => asked.recorded.has(file)));
   const install = new Set<string>();
