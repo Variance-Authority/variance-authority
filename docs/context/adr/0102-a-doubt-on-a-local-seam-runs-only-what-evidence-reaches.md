@@ -4,7 +4,9 @@
 **Date:** 2026-11-16
 **Supersedes in part:** [ADR-0062](./0062-a-skip-list-is-bounded-by-what-the-record-witnessed.md),
 its decision that every doubt in the record erases the whole difference, for
-the local seams only; the gate keeps it as written
+the local seams only; the gate keeps it as written, until
+[ADR-0106](./0106-a-started-program-is-a-reason-to-run-never-a-doubt-that-does.md)
+amends it for a program a test started
 **Relates to:** [spec 0091](../../specs/0091-a-suite-is-selected-by-a-machine.md)
 item 5, [ADR-0099](./0099-the-edit-loop-is-the-published-recipe.md),
 [`select-local.ts`](../../../packages/cli/src/commands/select-local.ts),

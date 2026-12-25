@@ -126,3 +126,13 @@ which then says which question would have seen the test.
    file without its edit, and passed on a path the product never takes. The
    `alignment` reviewer asks it of every early return beside a shared rule,
    except where the rule has no input. #3075.
+25. **When a rule makes more tests run, which outcome for the user does it serve,
+   which does it cost, and how many tests does it add on a change that has no
+   connection to them?** Selection exists to shorten the wait for tests. #3070
+   kept every test that started a program selection cannot read. Its model, its
+   replay and its tests agreed with each other, and it stated its own cost, 164
+   test files on every change, without asking what that left of the shorter wait.
+   On a change to prose and a check (#3130), 136 of 194 integration files here ran
+   for no reason in the change. The author of such a rule answers with the count
+   from one unrelated change. The `occam` agent asks it of the idea, and the
+   `alignment` reviewer of the diff. #3070, `eeac87cb1`.

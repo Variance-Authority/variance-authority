@@ -299,10 +299,11 @@ doubt and the files it left; it is
 the module that reads it, as `/// <depends path="…" />`, and a change to it runs
 the tests that load that module.
 
-A test that starts a Node program, such as your own command line, is never ruled
-out until the module that starts it names the program the same way. The run
-prints the line to add:
-[a test that starts a Node program](selection-safety.md#a-test-that-starts-a-node-program-runs-until-you-name-it).
+A test that starts a Node program, such as your own command line, runs when a
+module that program imports changes. Where selection cannot read the program,
+the test does not run, and the output names it with the declaration that
+connects it: [a test that starts a Node
+program](selection-safety.md#a-test-that-starts-a-node-program-runs-when-that-program-changes).
 
 ## What a selection costs
 

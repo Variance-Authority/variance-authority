@@ -46,10 +46,10 @@ export function narrowByChangeFromView(
     const path = testPathOf(coverage, test);
     const complete = coverage.testComplete.at(test) === 1;
     const started = complete ? startedAt(coverage.testStarted, (id) => coverage.string(id), test).startedPrograms : [];
-    const open = gapsOf(path, started);
+    const open = gapsOf(started);
     if (started === 'unwatchable') unwatchable += 1;
     if (open.length > 0) unfollowed.push({ test: path, started: open });
-    (complete && open.length === 0 ? whole : incomplete).push(path);
+    (complete && open !== 'unwatched' ? whole : incomplete).push(path);
   }
 
   return {

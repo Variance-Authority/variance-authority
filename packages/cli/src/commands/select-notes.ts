@@ -6,8 +6,7 @@
 
 // compass: variance-authority.reach
 
-import { posix } from 'node:path';
-import type { ExecutionNarrowing, UnfollowedProgram } from '@variance-authority/sense/narrowing';
+import type { ExecutionNarrowing, StartedProgram } from '@variance-authority/sense/narrowing';
 import { listed, many } from './prose-counts.js';
 
 /** Programs named in the notes; the rest are counted, and `--format json` holds every one. */
@@ -54,16 +53,17 @@ export function ignoredNotes(ignored: readonly string[]): readonly string[] {
   ];
 }
 
-/** One started program, and the tests it keeps from being ruled out. */
-interface HeldBy extends UnfollowedProgram {
+/** One started program selection cannot read, and the tests left out though they started it. */
+interface HeldBy extends StartedProgram {
   readonly tests: string[];
 }
 
 /**
  * What the Node programs the tests started leave open, for the tests the change
- * entered nothing of: one note a program, with the line that answers for it
- * where one can. Each says what the record can tell, which holds whichever leg
- * the test runs in.
+ * gave no reason to run: one note a program selection cannot read, with the
+ * declaration that would connect it. What such a program loads is as unknown
+ * for one change as for the next, so it runs no test, and the gap is named
+ * instead.
  */
 export function startedNotes({ unfollowed, unwatchable = 0, entered }: ExecutionNarrowing): readonly string[] {
   const reached = new Set(entered);
@@ -82,7 +82,7 @@ export function startedNotes({ unfollowed, unwatchable = 0, entered }: Execution
 
   const notes = [...programs.values()].slice(0, NAMED).map(programNote);
   if (programs.size > NAMED) {
-    notes.push(`${programs.size - NAMED} more started programs leave tests that cannot be ruled out; \`--format json\` names each`);
+    notes.push(`${programs.size - NAMED} more started programs leave tests that are not run for this change; \`--format json\` names each`);
   }
   if (unwatched.length > 0) {
     notes.push(`${listed(unwatched)} ${unwatched.length === 1 ? 'was' : 'were'} not watched for the Node programs a test starts, ` +
@@ -95,18 +95,11 @@ export function startedNotes({ unfollowed, unwatchable = 0, entered }: Execution
   return notes;
 }
 
-/** Why one program keeps its tests from being ruled out, and the line that would answer for it where one can. */
-function programNote({ caller, program, why, tests }: HeldBy): string {
-  const open = `${listed(tests)} cannot be ruled out, because ${caller} starts ${program ?? NO_FILE}`;
-  if (why === 'unread' || program === null) return `${open}, whose imports selection cannot read`;
-  return `${open}, a Node process the record did not follow; ` +
-    `\`/// <depends path="${fromCaller(caller, program)}" />\` in ${caller} lets selection follow it`;
-}
-
-/** `program` as a `/// <depends>` in `caller` spells it. */
-function fromCaller(caller: string, program: string): string {
-  const path = posix.relative(posix.dirname(caller), program);
-  return path.startsWith('.') ? path : `./${path}`;
+/** The tests one program leaves out, who starts it, and the declaration that would connect them to its source. */
+function programNote({ caller, program, tests }: HeldBy): string {
+  const one = tests.length === 1;
+  return `${listed(tests)} ${one ? 'is' : 'are'} not run for this change: ${caller} starts ${program ?? NO_FILE}, whose imports selection cannot read; ` +
+    `a \`/// <depends>\` in ${caller}, naming the source the program loads, makes a change there run ${one ? 'it' : 'them'}`;
 }
 
 /**

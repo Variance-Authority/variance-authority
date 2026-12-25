@@ -1,37 +1,30 @@
 import { describe, expect, it } from 'vitest';
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import { skippableTests } from './select.js';
+import { jsonOf } from './select-json.js';
 import { startedNotes } from './select-notes.js';
 
-/** What the run says about the tests it keeps because each started a Node program. */
+/** What the run says about the tests it leaves out though each started a Node program selection cannot read. */
 
 const read = (over: Partial<ExecutionNarrowing>): ExecutionNarrowing =>
   ({ whole: [], entered: [], unread: [], stale: [], because: [], ...over });
 
-const CLI = { caller: 'test/helper.ts', program: 'src/cli.ts' };
-const INLINE = { caller: 'test/a.test.ts', program: null, why: 'unread' } as const;
+const TOOL = { caller: 'test/helper.ts', program: 'bin/tool' };
+const INLINE = { caller: 'test/a.test.ts', program: null };
 
 describe('the notes about started programs', () => {
-  it('names the tests, the module that starts the program, and the line that would let selection follow it', () => {
-    const started = [{ ...CLI, why: 'undeclared' as const }];
+  it('names the tests not run, the module that starts the program, and the declaration that would connect them', () => {
+    const started = [TOOL];
     expect(startedNotes(read({ unfollowed: [{ test: 'test/a.test.ts', started }, { test: 'test/b.test.ts', started }] }))).toEqual([
-      'test/a.test.ts and test/b.test.ts cannot be ruled out, because test/helper.ts starts src/cli.ts, a Node process the record did not follow; ' +
-        '`/// <depends path="../src/cli.ts" />` in test/helper.ts lets selection follow it',
+      'test/a.test.ts and test/b.test.ts are not run for this change: test/helper.ts starts bin/tool, whose imports selection cannot read; ' +
+        'a `/// <depends>` in test/helper.ts, naming the source the program loads, makes a change there run them',
     ]);
   });
 
-  it('writes the path of a program beside its caller as a relative one', () => {
-    const started = [{ caller: 'test/a.test.ts', program: 'test/worker.mjs', why: 'undeclared' as const }];
-    expect(startedNotes(read({ unfollowed: [{ test: 'test/a.test.ts', started }] })))
-      .toEqual([expect.stringContaining('`/// <depends path="./worker.mjs" />` in test/a.test.ts lets selection follow it')]);
-  });
-
-  it.each([
-    [null, 'a program with no file in the source'],
-    ['bin/tool', 'bin/tool'],
-  ])('offers no line for a program selection cannot read: %s', (program, spelled) => {
-    expect(startedNotes(read({ unfollowed: [{ test: 'test/a.test.ts', started: [{ ...INLINE, program }] }] }))).toEqual([
-      `test/a.test.ts cannot be ruled out, because test/a.test.ts starts ${spelled}, whose imports selection cannot read`,
+  it('says so of a program that has no file', () => {
+    expect(startedNotes(read({ unfollowed: [{ test: 'test/a.test.ts', started: [INLINE] }] }))).toEqual([
+      'test/a.test.ts is not run for this change: test/a.test.ts starts a program with no file in the source, whose imports selection cannot read; ' +
+        'a `/// <depends>` in test/a.test.ts, naming the source the program loads, makes a change there run it',
     ]);
   });
 
@@ -39,7 +32,7 @@ describe('the notes about started programs', () => {
     const unfollowed = Array.from({ length: 7 }, (_, at) => ({ test: `test/${at}.test.ts`, started: [{ ...INLINE, caller: `test/${at}.test.ts` }] }));
     const notes = startedNotes(read({ unfollowed }));
     expect(notes).toHaveLength(6);
-    expect(notes[5]).toBe('2 more started programs leave tests that cannot be ruled out; `--format json` names each');
+    expect(notes[5]).toBe('2 more started programs leave tests that are not run for this change; `--format json` names each');
   });
 
   it('says nothing of a test the change entered, which is selected for that', () => {
@@ -55,14 +48,25 @@ describe('the notes about started programs', () => {
   });
 });
 
-it('a run with no test left to rule out says the started programs are why', () => {
+const answered = (narrowing: Partial<ExecutionNarrowing>) =>
+  skippableTests({ at: 'coverage.bin', commit: 'c0ffee', ground: { kind: 'read', narrowing: read(narrowing) } });
+
+it('leaves every recorded test out where each started a program selection cannot read, and names each', () => {
+  const whole = Array.from({ length: 6 }, (_, at) => `test/${at}.test.ts`);
+  const unfollowed = whole.map((test) => ({ test, started: [{ caller: test, program: null }] }));
+  const said = answered({ whole, unfollowed });
+  expect(said.skip).toEqual(whole);
+  expect(said.widened).toBeUndefined();
+  expect(JSON.parse(JSON.stringify(jsonOf(said)))).toMatchObject({ skip: whole, unfollowed });
+});
+
+it('a run of rows from before starts were recorded holds no whole observation', () => {
   const unfollowed = [{ test: 'test/a.test.ts', started: 'unwatched' as const }];
-  const said = skippableTests({ at: 'coverage.bin', commit: 'c0ffee', ground: { kind: 'read', narrowing: read({ incomplete: ['test/a.test.ts'], unfollowed }) } });
-  expect(said).toMatchObject({
+  expect(answered({ incomplete: ['test/a.test.ts'], unfollowed })).toMatchObject({
     skip: [],
     unfollowed,
-    widened: 'every test file recorded whole may have started a Node program the record did not follow',
-    because: 'what the started programs load is unknown, so every test file runs',
+    widened: 'the journal holds no whole observation of any test file',
+    because: 'nothing recorded whole, so every test file runs',
   });
 });
 

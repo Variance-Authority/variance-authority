@@ -19,7 +19,7 @@ import type { TestSelection } from './select.js';
 export function jsonOf(selection: TestSelection): object {
   // The sentences are among the notes already.
   const { says: _inNotes, ...install } = selection.install ?? {};
-  // A leg leaves tests it does not run in `skip`, so no other list names them.
+  // What is in `skip` was selected by nothing. `unfollowed` alone names tests found there: it says what the skip could not know.
   const skipped = new Set(selection.skip);
   return {
     ground: selection.ground,
@@ -31,7 +31,7 @@ export function jsonOf(selection: TestSelection): object {
     ...(selection.rests === undefined ? {} : { rests: selection.rests }),
     ...(selection.causes === undefined ? {} : causesOf(selection.causes, skipped)),
     ...(selection.incomplete === undefined ? {} : { incomplete: selection.incomplete.filter((test) => !skipped.has(test)) }),
-    ...(selection.unfollowed === undefined ? {} : { unfollowed: selection.unfollowed.filter(({ test }) => !skipped.has(test)) }),
+    ...(selection.unfollowed === undefined ? {} : { unfollowed: selection.unfollowed }),
     notes: selection.notes,
     journal: {
       at: selection.at,

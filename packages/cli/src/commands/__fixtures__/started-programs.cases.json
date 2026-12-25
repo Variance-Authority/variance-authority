@@ -44,7 +44,7 @@
     },
     "answers": {
       "admits": true,
-      "decision": "unfinished",
+      "decision": "reached",
       "named": []
     }
   },
@@ -94,10 +94,8 @@
     },
     "answers": {
       "admits": true,
-      "decision": "unfollowed",
-      "named": [
-        "cli"
-      ]
+      "decision": "reached",
+      "named": []
     }
   },
   {
@@ -118,9 +116,35 @@
     },
     "answers": {
       "admits": true,
-      "decision": "unfollowed",
-      "named": [
+      "decision": "reached",
+      "named": []
+    }
+  },
+  {
+    "question": {
+      "change": "cli",
+      "history": [
+        {
+          "started": [
+            "tool"
+          ],
+          "watch": "watched",
+          "whole": true
+        }
+      ],
+      "now": [
         "cli"
+      ],
+      "scenario": "a program nothing parses, and its declared source changed",
+      "then": [
+        "cli"
+      ]
+    },
+    "answers": {
+      "admits": true,
+      "decision": "reached",
+      "named": [
+        "tool"
       ]
     }
   },
@@ -146,7 +170,7 @@
       ]
     },
     "answers": {
-      "admits": true,
+      "admits": false,
       "decision": "unfollowed",
       "named": [
         "inline"
@@ -196,11 +220,9 @@
       "then": []
     },
     "answers": {
-      "admits": true,
-      "decision": "unfollowed",
-      "named": [
-        "cli"
-      ]
+      "admits": false,
+      "decision": "not reached",
+      "named": []
     }
   },
   {
@@ -224,7 +246,7 @@
       ]
     },
     "answers": {
-      "admits": true,
+      "admits": false,
       "decision": "unfollowed",
       "named": [
         "inline"
@@ -252,7 +274,7 @@
       ]
     },
     "answers": {
-      "admits": true,
+      "admits": false,
       "decision": "unfollowed",
       "named": [
         "tool"
@@ -276,7 +298,7 @@
       "then": []
     },
     "answers": {
-      "admits": true,
+      "admits": false,
       "decision": "unfollowed",
       "named": [
         "tool"
@@ -325,7 +347,7 @@
     },
     "answers": {
       "admits": true,
-      "decision": "unfollowed",
+      "decision": "reached",
       "named": [
         "tool"
       ]
@@ -354,10 +376,8 @@
     },
     "answers": {
       "admits": true,
-      "decision": "unfollowed",
-      "named": [
-        "worker"
-      ]
+      "decision": "reached",
+      "named": []
     }
   }
 ]

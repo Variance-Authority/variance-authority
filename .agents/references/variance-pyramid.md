@@ -102,7 +102,7 @@ column is what the step says when it does not know.
 | Local loop, pull request | [selection-handover](../../tools/tla-test-plans/selection-handover.json) | running the tests a changed piece selects, and skipping the others | these tests concern this piece: by the record where it measured the file, else by the imports | a piece neither source holds is named, and the tests that read it are not known. At the gate everything runs instead if there is no record, or if the graph is out of date and neither the record nor a test's declaration holds a changed file. The local loop leaves by name the tests the evidence gives it and it does not run, and with no record every test it does not run |
 | Local loop, pull request | [selection-outside-reach](../../tools/tla-test-plans/selection-outside-reach.json) | running the tests that a changed setup, harness or installed package selects, and skipping the others | these tests rest on this piece: by a declaration, by a recorded precondition, or by the files that import the package | a lockfile that cannot be compared or traced runs everything at the gate, and in the local loop it is named and the tests are left by name. A setup that only another suite declares, or that nobody declares, records or imports, has no known test, and the code does not name it yet (#2973). Nor does it name a recorded setup where no record is usable. A package that only a runner config names, as a string, reaches nothing until a declared file imports it |
 | Local loop | [selection-loop](../../tools/tla-test-plans/selection-loop.json) | skipping a test on the next run, after edits, undos, commits, runs, stopped runs, branch switches and pulls | this test last passed over these same texts | a failed or unfinished test runs until it passes. The record keeps no text of a file it cannot measure, such as JSON, so a test that ran over an uncommitted one runs again until it has run over a committed one. Undoing such an edit runs it too |
-| Local loop, pull request | [started-programs](../../tools/tla-test-plans/started-programs.json) | leaving out a test that starts Node programs | none of the programs this test started loads the change | the test runs, and the answer names the program no declaration covers; a recording nobody watched runs it too |
+| Local loop, pull request | [started-programs](../../tools/tla-test-plans/started-programs.json) | leaving out a test that starts Node programs | none of the programs this test started loads the change | the test is left out unless something else connects it to the change, and the answer names the program selection cannot read; a recording nobody watched runs it once |
 | Local loop | [budget-admission](../../tools/tla-test-plans/budget-admission.json) | running the files that fit, and leaving the rest to CI | this test file concerns this change | a collected file the record never saw is not in the plan, and the run gives only the count |
 | Pull request | [review-action-selection](../../tools/tla-test-plans/review-action-selection.json) | running only the files the action selected | this file has to run here, or does not | with no record that answers, every file runs |
 | Pull request | [pr-top-up](../../tools/tla-test-plans/pr-top-up.json) | leaving unselected tests unrun on a later push | this test was last seen at this commit, and is as it was | the test runs |
@@ -207,9 +207,11 @@ still support a skip.
 **Programs a test starts.** What a Node program loads runs outside the test's own
 process, so a whole recording of the test holds none of it. The
 [started programs plan](../../tools/tla-test-plans/started-programs.json) asks
-which of them the declarations of the current tree read. It rejects one
-declaration standing for every program, a run in part erasing what a whole run
-started, and a declaration still trusted after its removal. A runner that cannot
+which changes reach the test through the programs' own imports or a declaration,
+and holds two promises together: a test runs only for a reason in the change, and
+one left out behind a program selection cannot read is named. It rejects running
+a test because its program cannot be read, leaving it out unnamed, and a run in
+part erasing what a whole run started. A runner that cannot
 watch what its tests start leaves such a test out and says so. Reading that as
 a test that started nothing is rejected too. Its
 [replay](../../packages/cli/src/commands/started-programs.tla.integration.test.ts)

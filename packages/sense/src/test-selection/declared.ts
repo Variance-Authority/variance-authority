@@ -11,6 +11,7 @@
 
 // compass: variance-authority.reach
 
+import { append } from '@variance-authority/core/append';
 import { EDGE_KINDS, RUNTIME_EDGES, dependenciesOf, idOf, type NodeId, type Relations } from '@variance-authority/core/relate';
 
 const DEPENDS = EDGE_KINDS.indexOf('depends');
@@ -22,7 +23,7 @@ const behindOf = new WeakMap<Relations, ReadonlyMap<NodeId, readonly NodeId[]>>(
 export function declaredBehind(relations: Relations, id: NodeId): readonly NodeId[] {
   let behind = behindOf.get(relations);
   if (behind === undefined) {
-    behind = invert(relations);
+    behind = loadedBy(relations, declaredFiles(relations));
     behindOf.set(relations, behind);
   }
   return behind.get(id) ?? [];
@@ -39,18 +40,22 @@ export function declaredBehindFiles(relations: Relations | undefined, files: Ite
   return [...targets].sort((a, b) => a - b).map((target) => relations.names[target]!);
 }
 
-function invert(relations: Relations): ReadonlyMap<NodeId, readonly NodeId[]> {
-  const { offset, kind } = relations.dependents;
+/** Each file a run of one of `programs` loads, the program included, with the programs that load it. */
+export function loadedBy(relations: Relations, programs: readonly NodeId[]): ReadonlyMap<NodeId, readonly NodeId[]> {
   const behind = new Map<NodeId, NodeId[]>();
+  for (const program of programs) {
+    for (const node of dependenciesOf(relations, [program], { through: RUNTIME_EDGES }).nodes) append(behind, node, program);
+  }
+  return behind;
+}
+
+function declaredFiles(relations: Relations): readonly NodeId[] {
+  const { offset, kind } = relations.dependents;
+  const files: NodeId[] = [];
   for (let target = 0; target < relations.names.length; target += 1) {
     let declared = false;
     for (let edge = offset[target]!; edge < offset[target + 1]! && !declared; edge += 1) declared = kind[edge] === DEPENDS;
-    if (!declared) continue;
-    for (const node of dependenciesOf(relations, [target], { through: RUNTIME_EDGES }).nodes) {
-      const targets = behind.get(node);
-      if (targets === undefined) behind.set(node, [target]);
-      else targets.push(target);
-    }
+    if (declared) files.push(target);
   }
-  return behind;
+  return files;
 }

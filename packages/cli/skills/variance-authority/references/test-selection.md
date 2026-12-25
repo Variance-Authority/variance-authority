@@ -205,14 +205,15 @@ variance reach --since origin/main              # files a diff reaches over impo
   no time for; a changed file nothing reaches is
   named, with where to declare it: `/// <depends>` or `before`. It is no
   runner's input.
-- **A test that starts a Node program runs on every change** until a
-  `/// <depends path="…" />` names the program, in the module that starts it or
-  in the test. The note `<test> cannot be ruled out, because <module> starts <program>`
-  prints the line to add. A program selection does not read, such as inline
-  code or an installed runner, [keeps its test on every
-  change](https://variance-authority.dev/docs/selection-safety#a-test-that-starts-a-node-program-runs-until-you-name-it),
-  whatever is declared. A run bounded by hops or time may still leave such a
-  test out, as it may any other.
+- **A test that starts a Node program runs when a module that program imports
+  changes**, with nothing declared. A program selection cannot read, such as
+  inline code, an installed runner or an extensionless script, [runs no
+  test](https://variance-authority.dev/docs/selection-safety#a-test-that-starts-a-node-program-runs-when-that-program-changes):
+  the note `<test> is not run for this change: <module> starts <program>` names
+  it. If your change is one that program loads, run the test yourself and add
+  `/// <depends path="…" />` in that module, naming the source the program loads.
+  A run bounded by hops or time may leave out a test the program's imports
+  selected, as it may any other.
 - **`reach` needs no recording**, and reads JavaScript, TypeScript, Python,
   Rust, Java, Kotlin and Swift. It does not yet read framework file formats or
   bundler-only aliases: not a Vue or Svelte single-file component, not the files

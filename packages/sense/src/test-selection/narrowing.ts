@@ -26,8 +26,8 @@ export interface ExecutionNarrowing {
   readonly whole: readonly string[];
   /**
    * Recorded tests whose observation was not whole: a run that skipped every
-   * case, one whose probes fired where nothing could place them, or one of the
-   * tests in `unfollowed`. Absence
+   * case, one whose probes fired where nothing could place them, or one nobody
+   * watched for the Node programs it starts. Absence
    * from `entered` is no evidence for them, but they are named, so a caller
    * that cuts the selection into legs can place them by the import path each
    * ran to a changed file it loaded (`distanceFromView`), or run them in the
@@ -36,9 +36,10 @@ export interface ExecutionNarrowing {
    */
   readonly incomplete?: readonly string[];
   /**
-   * The tests in `incomplete` whose row is whole and which started a Node
-   * program selection could not follow, or which nobody watched for one
-   * (`unfollowed.ts`). Absent when there is none.
+   * The tests whose row is whole and which started a Node program selection
+   * cannot read, or which nobody watched for one (`unfollowed.ts`). The first
+   * are in `whole`: the gap is no reason to run them, and a caller that leaves
+   * one out says so. Absent when there is none.
    */
   readonly unfollowed?: readonly UnfollowedTest[];
   /** How many tests in `whole` ran where the programs they start cannot be watched. Absent when none did. */

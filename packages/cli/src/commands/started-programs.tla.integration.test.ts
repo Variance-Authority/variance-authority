@@ -1,13 +1,11 @@
 /// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
-import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import { readTestCoverage, writeTestCoverage } from '@variance-authority/sense/coverage';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { distinct, replaysTogether } from '../../../../tools/tla-replay.js';
-import { committedCheckout, repository } from './committed-checkout.fixture.js';
+import { committedCheckout, repository, runVitest } from './committed-checkout.fixture.js';
 import { indexOutput } from './index-command.js';
 import { selectOutput } from './select-command.js';
 import cases from './__fixtures__/started-programs.cases.json' with { type: 'json' };
@@ -79,11 +77,6 @@ test('is elsewhere', () => expect(elsewhere()).toBe(0));
   };
 }
 
-function run(root: string, args: readonly string[] = []) {
-  const { VARIANCE_AUTHORITY_SINCE: _since, VARIANCE_AUTHORITY_LOCAL: _local, VARIANCE_AUTHORITY_BUDGET: _budget, ...env } = process.env;
-  return promisify(execFile)(process.execPath, [join(repository, 'node_modules/vitest/vitest.mjs'), 'run', ...args], { cwd: root, env });
-}
-
 interface Kept<Started> {
   readonly test: string;
   readonly started: Started;
@@ -105,22 +98,21 @@ function namedIn(starts: 'unwatched' | readonly { readonly program: string | nul
 function decided(reading: Reading, test: string) {
   const starts = reading.unfollowed?.find((entry) => entry.test === test)?.started;
   const named = namedIn(starts);
-  const decision = reading.skip.includes(test) ? 'not reached'
+  const decision = reading.skip.includes(test) ? (named.length > 0 ? 'unfollowed' : 'not reached')
     : reading.selected?.some((entry) => entry.test === test) === true ? 'reached'
-      : named.length > 0 ? 'unfollowed'
-        : starts === 'unwatched' ? 'unwatched' : 'unfinished';
+      : starts === 'unwatched' ? 'unwatched' : 'unfinished';
   return { admits: !reading.skip.includes(test), decision, named: distinct(named) };
 }
 
-replaysTogether('leaves a test out only where every Node program it started is read', cases, async (questions) => {
+replaysTogether('runs a test for a started program that loads the change, and names a program it cannot read', cases, async (questions) => {
   const root = await committedCheckout('variance-started-programs-', files(questions));
   const previous = process.env['VARIANCE_AUTHORITY_CACHE'];
   process.env['VARIANCE_AUTHORITY_CACHE'] = join(root, '.recording');
   try {
     await indexOutput({ cwd: root });
-    await run(root);
+    await runVitest(root);
     for (const [at, { history }] of questions.entries()) {
-      if (history.length > 1) await run(root, [testOf(at), '-t', 'starts nothing']);
+      if (history.length > 1) await runVitest(root, [testOf(at), '-t', 'starts nothing']);
     }
     // A recording from before anything watched holds the same rows without the starts.
     const unwatched = new Set(questions.flatMap(({ history }, at) => history.at(-1)!.watch === 'not watched' ? [testOf(at)] : []));

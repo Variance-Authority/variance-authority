@@ -74,11 +74,18 @@ function leftOut({ whole, entered }: ExecutionNarrowing): string[] {
 }
 
 describe('a test that starts a Node program', () => {
-  it('runs when a module only the program loads changes, whoever started it', async () => {
-    expect(leftOut(await afterEdit(named('src/status.mjs')))).toEqual(tests('beside', 'git'));
+  it('runs when a module only the program loads changes, by the path through the program to whoever started it', async () => {
+    const narrowed = await afterEdit(named('src/status.mjs'));
+    expect(leftOut(narrowed)).toEqual(tests('beside', 'git'));
+    const by = (caller: string) => [{ kind: 'importer', trail: [named('src/status.mjs'), named('src/program.mjs'), named(caller)] }];
+    expect(narrowed.because).toEqual([
+      { test: named('test/declared.test.js'), via: by('test/declared.test.js') },
+      { test: named('test/direct.test.js'), via: by('test/direct.test.js') },
+      { test: named('test/helped.test.js'), via: by('test/helper.js') },
+    ]);
   });
 
-  it('is left out of a change its declared program does not load, as one that starts no Node is', async () => {
-    expect(leftOut(await afterEdit(named('src/beside.mjs')))).toEqual(tests('declared', 'git'));
+  it('is left out of a change its program does not load, declared or not', async () => {
+    expect(leftOut(await afterEdit(named('src/beside.mjs')))).toEqual(tests('declared', 'direct', 'git', 'helped'));
   });
 });

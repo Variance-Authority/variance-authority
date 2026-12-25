@@ -149,7 +149,7 @@ export interface TestSelection {
   /** Recorded tests whose observation was not whole, so absence is no evidence and they run. */
   readonly incomplete?: readonly string[];
 
-  /** Of `incomplete`, the tests kept for a Node program they started that no declaration names, or that nobody watched for. */
+  /** Tests recorded whole that started a Node program selection cannot read, which runs none of them, or that nobody watched for one, which runs each. */
   readonly unfollowed?: ExecutionNarrowing['unfollowed'];
 
   /** Facts about the recording itself that survive the answer. */
@@ -302,15 +302,8 @@ export function skippableTests(input: SelectInput): TestSelection {
   if (whole.length === 0) {
     return {
       ...measured,
-      ...(unfollowed === undefined
-        ? {
-            widened: 'the journal holds no whole observation of any test file',
-            because: 'nothing recorded whole, so every test file runs',
-          }
-        : {
-            widened: 'every test file recorded whole may have started a Node program the record did not follow',
-            because: 'what the started programs load is unknown, so every test file runs',
-          }),
+      widened: 'the journal holds no whole observation of any test file',
+      because: 'nothing recorded whole, so every test file runs',
     };
   }
 

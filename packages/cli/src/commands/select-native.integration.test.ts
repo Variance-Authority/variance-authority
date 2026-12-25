@@ -152,7 +152,7 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       } else {
         expect(JSON.parse(expected.stdout)).toMatchObject({
           ground: 'read',
-          skip: edit === 'clean' || edit === 'comment' || edit === 'mocked' ? [tests[0], tests[2]] : edit === 'stale' || edit === 'precondition' || edit === 'file-use' || edit === 'started' || edit === 'unwatched' ? [] : [tests[2]],
+          skip: edit === 'clean' || edit === 'comment' || edit === 'mocked' ? [tests[0], tests[2]] : edit === 'stale' || edit === 'precondition' || edit === 'file-use' || edit === 'unwatched' ? [] : [tests[2]],
           journal: { at: journal, commit },
         });
       }

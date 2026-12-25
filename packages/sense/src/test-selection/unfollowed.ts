@@ -1,88 +1,67 @@
 /**
- * The tests a change cannot be ruled out of, because each started a Node
- * program and nothing says what that program loads.
+ * The Node programs a test started whose imports selection cannot read.
  *
  * A program runs in a process the record never enters, so a test's row is
- * silent about its modules. A `/// <depends path>` naming the program, in the
- * module that starts it or in the test, answers for it: selection then reads
- * the program's own closure (`declared.ts`). The declaration is read from the
- * tree the question is asked of, since it may have come or gone since the run.
- *
- * Inline code, an installed command, a script nothing parses, one that loads by
- * a name built at run time: the graph reads no whole closure there, and a declaration of another file does not say that the
- * file is all the program loads. Such a program stays open.
+ * silent about its modules. Where the source index reads the program whole, a
+ * change to one of them runs the test (`started-behind.ts`). Inline code, an
+ * installed command, a script nothing parses and one that loads by a name built
+ * at run time have no whole closure to read. Such a gap is the same for every
+ * change, so it is no reason to run the test for this one: it is named, and a
+ * `/// <depends>` on the source the program loads connects the two.
  */
 
 // compass: variance-authority.reach
 
 import { extname } from 'node:path';
-import { EDGE_KINDS, idOf, type Relations } from '@variance-authority/core/relate';
+import { idOf, type Relations } from '@variance-authority/core/relate';
 import { CODE_EXTENSIONS } from '../language.js';
 import { sourceNamed } from './built-names.js';
 import type { StartedProgram, StartedPrograms } from './started-programs.js';
 
-const DEPENDS = EDGE_KINDS.indexOf('depends');
 const CODE: ReadonlySet<string> = new Set(CODE_EXTENSIONS);
 
-/** One started program nothing answers for, built output read as its source. */
-export interface UnfollowedProgram extends StartedProgram {
-  /**
-   * `undeclared`: a source file no declaration names. `unread`: the graph reads
-   * no whole closure for it, so no declaration can answer for it.
-   */
-  readonly why: 'undeclared' | 'unread';
-}
+/** The programs of one test selection cannot read, or that nobody watched for them, which one run answers. */
+export type UnfollowedStarts = readonly StartedProgram[] | 'unwatched';
 
-/** What keeps a whole row from ruling its test out: the programs nothing answers for, or that nobody watched. */
-export type UnfollowedStarts = readonly UnfollowedProgram[] | 'unwatched';
-
-/** One recorded test its row cannot rule out, and why. */
+/** One recorded test that started what selection cannot follow. */
 export interface UnfollowedTest {
   readonly test: string;
   readonly started: UnfollowedStarts;
 }
 
-/** Reads the starts of any number of tests against one tree's declarations. */
+/** Reads the starts of any number of tests against one tree's source. */
 export function unfollowedIn(
   relations: Relations | undefined,
   root: string | undefined,
-): (test: string, started: StartedPrograms | undefined) => UnfollowedStarts {
-  const built = root === undefined ? undefined : sourceNamed(root);
-  const sourceOf = (file: string): string => built?.(file) ?? file;
-  const follows = (graph: Relations, file: string): boolean => {
-    const id = CODE.has(extname(file)) ? idOf(graph, 'file', file) : undefined;
-    return id !== undefined && graph.unknown[id] !== 1;
+): (started: StartedPrograms | undefined) => UnfollowedStarts {
+  const startsOf = startsIn(root);
+  const follows = (file: string): boolean => {
+    const id = relations !== undefined && CODE.has(extname(file)) ? idOf(relations, 'file', file) : undefined;
+    return id !== undefined && relations?.unknown[id] !== 1;
   };
 
-  return (test, started) => {
+  return (started) => {
     if (started === undefined) return 'unwatched';
     if (started === 'unwatchable') return [];
-    return startsIn(started, sourceOf).flatMap((start): readonly UnfollowedProgram[] => {
-      const { caller, program } = start;
-      if (program === null || relations === undefined || !follows(relations, program)) return [{ ...start, why: 'unread' }];
-      return [test, caller].some((file) => declaredBy(relations, file).includes(program)) ? [] : [{ ...start, why: 'undeclared' }];
-    });
+    return startsOf(started).filter(({ program }) => program === null || !follows(program));
   };
 }
 
-/** Each start once, both its paths read as their source. */
-function startsIn(started: readonly StartedProgram[], sourceOf: (file: string) => string): readonly StartedProgram[] {
-  const held = new Map<string, StartedProgram>();
-  for (const { caller, program } of started) {
-    const start = { caller: sourceOf(caller), program: program === null ? null : sourceOf(program) };
-    held.set(`${start.caller}\0${start.program ?? ''}`, start);
-  }
-  return [...held.values()];
-}
-
-/** The files `file` names with a `/// <depends>`. */
-function declaredBy(relations: Relations, file: string): readonly string[] {
-  const id = idOf(relations, 'file', file);
-  if (id === undefined) return [];
-  const { offset, target, kind } = relations.depends;
-  const named: string[] = [];
-  for (let edge = offset[id]!; edge < offset[id + 1]!; edge += 1) {
-    if (kind[edge] === DEPENDS) named.push(relations.names[target[edge]!]!);
-  }
-  return named;
+/** Reads each start of a list once, built output named as its source. */
+export function startsIn(root: string | undefined): (started: readonly StartedProgram[]) => readonly StartedProgram[] {
+  const built = root === undefined ? undefined : sourceNamed(root);
+  const sources = new Map<string, string>();
+  const sourceOf = (file: string): string => {
+    let source = sources.get(file);
+    if (source === undefined) sources.set(file, (source = built?.(file) ?? file));
+    return source;
+  };
+  return (started) => {
+    const held = new Map<string, StartedProgram>();
+    for (const { caller, program } of started) {
+      const start = { caller: sourceOf(caller), program: program === null ? null : sourceOf(program) };
+      held.set(`${start.caller}\0${start.program ?? ''}`, start);
+    }
+    return [...held.values()];
+  };
 }

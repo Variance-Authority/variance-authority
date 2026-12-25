@@ -599,7 +599,7 @@ page, and a story, since the server behind the page may start a program for it;
 a file that also ran in a worker keeps what it started there. Every other file
 reads as unwatched: a file that one of its projects ran without the recorder, and every file of a
 JavaScript record written before `tests.watch`.
-[Selection](selection-safety.md#a-test-that-starts-a-node-program-runs-until-you-name-it)
+[Selection](selection-safety.md#a-test-that-starts-a-node-program-runs-when-that-program-changes)
 runs an unwatched file, and answers for one that cannot be watched by its other
 evidence.
 
