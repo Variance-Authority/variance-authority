@@ -1,10 +1,9 @@
 ------------------------ MODULE SourceGraphSelection ------------------------
+\* Promises: ../selection.md
 \* Part: choosing tests in `variance select`, before anything runs, when a change updates an npm
 \*   package or the record of a test is missing or incomplete.
 \* Question: the record says what a test ran, and only the import graph can say that it uses the
 \*   updated package. May this one test be skipped?
-\* If wrong: a package update that breaks a test passes CI, because the graph was read before
-\*   the test began to import that package.
 \* Leaves out: ordinary code (SelectionHandover), and packages reached through a setup file or
 \*   through other packages (SelectionOutsideReach).
 \* Held by: `selectOutput` in `packages/cli/src/commands/select-command.ts`, through
@@ -73,7 +72,10 @@ claims == IF published /\ state.decision # "gap" THEN {Finding(state.decision)} 
 gaps == IF published /\ state.decision = "gap" THEN {Question} ELSE {}
 
 \* A test runs when nobody can say that it is clear.
+\* Keeps: ../promises/skip-only-on-evidence.md
+\* Keeps: ../promises/doubt-costs-what-the-place-can-pay.md
 AdmitsWhileUnresolved == published /\ gaps # {} => state.admits
+\* Keeps: ../promises/skip-only-on-evidence.md
 NoMissedFailure == published /\ state.input.fails => state.admits
 
 Export == IF ~published THEN TRUE ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson(

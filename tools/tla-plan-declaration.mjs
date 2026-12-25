@@ -1,7 +1,8 @@
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { parseSync } from 'oxc-parser';
 import picomatch from 'picomatch';
+import { linksIn, ROOT } from './markdown.ts';
 import { PLACES } from './slices.mjs';
 
 const kind = /\.tla(?:\.integration)?\.test\.ts$/;
@@ -63,6 +64,78 @@ function witnessed(file, checks, replays) {
   if (unread.length > 0) throw new Error(`${file}: no replay imports ${unread.join(', ')}`);
 }
 
+const comment = /^\\\*/;
+const shown = (path) => relative(process.cwd(), path).split(sep).join('/');
+
+/**
+ * The laws a plan holds its model to, but for the contract's, which every model has.
+ * It reads names on the line of their `INVARIANT`, the one form the plans use.
+ */
+function ownLaws(plan) {
+  const lines = [...plan.config, ...plan.checks.flatMap((check) => check.config)];
+  const named = lines.flatMap((line) => /^\s*INVARIANTS?\s+(.+)$/.exec(line)?.[1].trim().split(/\s+/) ?? []);
+  return [...new Set(named)].filter((name) => name !== 'Export' && !contractLaws.includes(name));
+}
+
+/** The promise files a part lists under "Keeps:", as absolute paths. */
+function keptBy(part) {
+  const lines = readFileSync(part, 'utf8').split(/\r?\n/);
+  const start = lines.indexOf('Keeps:') + 1;
+  if (start === 0) return [];
+  const length = lines.slice(start).findIndex((line) => /^[^-\s]/.test(line));
+  const end = length === -1 ? lines.length : start + length;
+  return linksIn(part).filter(({ inside, line }) => inside !== undefined && line > start && line <= end)
+    .map(({ inside }) => resolve(ROOT, inside));
+}
+
+/**
+ * The promises that a model's laws keep, and those its part has to keep.
+ *
+ * A model links to the part that lists them, `\* Promises: ../selection.md`, and
+ * each law of its own links to a promise in the comment right above it. A model
+ * with neither line is not asked for links; one with a `Keeps:` line is.
+ */
+export function promisesOf(file, model, plan) {
+  const lines = readFileSync(model, 'utf8').split(/\r?\n/);
+  const links = (key, among) => among.flatMap((line) => comment.test(line) && line.slice(2).trim().startsWith(key)
+    ? [line.slice(2).trim().slice(key.length).trim()] : []);
+  const [link] = links('Promises:', lines);
+  if (link === undefined) {
+    if (links('Keeps:', lines).length === 0) return undefined;
+    throw new Error(`${file}: a law has a "Keeps:" line, and the model has no "Promises:" line that links to its part`);
+  }
+  const beside = (path) => resolve(dirname(model), path);
+  const part = beside(link);
+  if (!statSync(part, { throwIfNoEntry: false })?.isFile()) throw new Error(`${file}: there is no part at ${link}`);
+  const kept = keptBy(part);
+  if (kept.length === 0) throw new Error(`${file}: ${shown(part)} lists no promise under "Keeps:"`);
+  for (const promise of kept) {
+    if (!existsSync(promise)) throw new Error(`${file}: ${shown(part)} keeps ${shown(promise)}, and there is no such promise`);
+  }
+  const linked = [];
+  for (const law of ownLaws(plan)) {
+    const at = lines.findIndex((line) => line.startsWith(`${law} ==`));
+    let from = at;
+    while (from > 0 && comment.test(lines[from - 1])) from -= 1;
+    const promises = links('Keeps:', lines.slice(from, at));
+    if (promises.length === 0) throw new Error(`${file}: ${law} has no "Keeps:" line above it`);
+    for (const promise of promises) {
+      if (!existsSync(beside(promise))) throw new Error(`${file}: ${law} keeps ${promise}, and there is no such promise`);
+      if (!kept.includes(beside(promise))) throw new Error(`${file}: ${law} keeps ${promise}, and ${shown(part)} does not`);
+      linked.push(beside(promise));
+    }
+  }
+  return { part, kept, linked };
+}
+
+/** The promises a part keeps that no law of these plans links to. Plans of one part are read together. */
+export function unlinked(read) {
+  const linked = new Set(read.flatMap((one) => one?.linked ?? []));
+  const missing = read.flatMap((one) => (one?.kept ?? []).filter((promise) => !linked.has(promise))
+    .map((promise) => `${shown(one.part)} keeps ${shown(promise)}, and no law of these plans links to it`));
+  return [...new Set(missing)];
+}
+
 export function declaration(file) {
   const plan = JSON.parse(readFileSync(planPath(file), 'utf8'));
   if (!plan || !Array.isArray(plan.replays) || plan.replays.length === 0 || !configLines(plan.config) || !Array.isArray(plan.checks)) {
@@ -104,5 +177,5 @@ export function declaration(file) {
     throw new Error(`${file}: no wrong policy is refuted by ${contractLaws.join(' or ')}, so the mapping onto the contract is untested`);
   }
   witnessed(file, plan.checks, replays);
-  return { ...plan, path: file, model, replays };
+  return { ...plan, path: file, model, replays, promises: promisesOf(file, model, plan) };
 }

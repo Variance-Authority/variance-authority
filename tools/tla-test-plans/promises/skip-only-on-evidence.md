@@ -1,0 +1,9 @@
+# Skip only on evidence
+
+A test is skipped only when something that was recorded or read shows that the
+change does not concern it.
+
+Because: [a wrong skip looks exactly like a pass](../../../docs/context/adr/0062-a-skip-list-is-bounded-by-what-the-record-witnessed.md).
+
+Broken when: a change reaches a test, and the test is skipped though nothing
+showed it to be clear.

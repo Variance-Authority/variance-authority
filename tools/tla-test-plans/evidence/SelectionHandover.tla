@@ -1,11 +1,10 @@
 ------------------- MODULE SelectionHandover -------------------
+\* Promises: ../selection.md
 \* Part: choosing tests for a change, which is `variance select` in CI and `yarn test:loop`
 \*   here, before anything runs.
 \* Question: the record of what each test ran and the import graph can both say which tests a
 \*   change concerns, and each has holes. Which answers for each piece of the change, when does
 \*   the other take over, and what becomes of a piece that neither can answer for?
-\* If wrong: a test that would have failed is skipped and nobody is told, or a small edit runs
-\*   far more than it needs.
 \* Leaves out: a change that no import leads from (SelectionOutsideReach), package updates
 \*   (SourceGraphSelection), a series of edits (SelectionLoop), and the time a test costs
 \*   (BudgetAdmission), which only breaks a tie here between two that enter one region.
@@ -187,10 +186,15 @@ Nearest(piece) ==
 Owed == IF Doubt THEN Files
         ELSE IF ~Gate /\ Record # "none" /\ Index = "current" THEN UNION {Nearest(piece) : piece \in Change}
         ELSE Concerned \cup Doubted
+\* Keeps: ../promises/skip-only-on-evidence.md
+\* Keeps: ../promises/doubt-costs-what-the-place-can-pay.md
 RunsEnough == published => Owed \subseteq state.runs
+\* Keeps: ../promises/every-run-has-a-reason.md
+\* Keeps: ../promises/doubt-costs-what-the-place-can-pay.md
 RunsNoMore == published => state.runs \subseteq Owed
 \* What the local loop does not run is left by name, and nothing is left at the gate. A piece nobody
 \* answers for is named, unless everything runs for it.
+\* Keeps: ../promises/nothing-lost-silently.md
 LeavesByName == published =>
   /\ state.named = IF Doubt THEN {} ELSE {piece \in Change : Supports(piece) = {}}
   /\ state.left = IF Gate THEN {} ELSE (IF Record = "none" THEN Files ELSE Concerned \cup Doubted) \ Owed
@@ -205,6 +209,7 @@ CanFail(piece) ==
     [] piece = "unplaced" -> {"idle"}
 \* None of them is lost without a word. It runs, or it is left by name, or the piece is named: a file
 \* the evidence holds nowhere is the one limit, and there the tests are not known to be named.
+\* Keeps: ../promises/nothing-lost-silently.md
 NoneLost == published => \A piece \in Change : piece \in state.named \/ CanFail(piece) \subseteq Spoken
 
 Export ==

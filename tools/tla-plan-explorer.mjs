@@ -5,7 +5,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { canonicalize } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { contractLaws, declaration, planPath } from './tla-plan-declaration.mjs';
+import { contractLaws, declaration, planPath, unlinked } from './tla-plan-declaration.mjs';
 
 const prefix = 'VARIANCE_TEST_PLAN ';
 const contract = 'EvidenceClaims.tla';
@@ -151,6 +151,7 @@ export async function explore(script, args) {
   }
   const java = /[/\\]/.test(values.java) ? resolve(values.java) : values.java;
   const plans = positionals.map(declaration);
+  for (const line of unlinked(plans.map((plan) => plan.promises))) console.warn(line);
   const snapshots = await verify(java, plans);
   const inputs = new Set([tlcJar, ...plans.map((plan) => planPath(plan.path))]);
   for (const file of snapshots.keys()) {

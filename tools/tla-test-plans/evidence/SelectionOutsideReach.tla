@@ -1,9 +1,8 @@
 ------------------- MODULE SelectionOutsideReach -------------------
+\* Promises: ../selection.md
 \* Part: choosing tests for a change that no import leads from to a test, in `variance select`:
 \*   a setup file, a harness, the Node version, or an npm package that moved in the lockfile.
 \* Question: which tests rest on such a piece, and what is said when nobody can tell?
-\* If wrong: a package update or a setup change runs no test and breaks `main`, or every
-\*   update runs the whole suite.
 \* Leaves out: who answers for ordinary code (SelectionHandover; one piece of it is here, to
 \*   show that an answer to one piece never hides another's), and programs that a test starts
 \*   (StartedPrograms).
@@ -180,9 +179,14 @@ Doubt == Gate /\ Unanswered # {} /\ (Record = "none" \/ Index = "old" \/ Lost)
 Rested == Change \cap Declared # {} \/ (Change \cap {"setupLib", "setupDeep"} # {} /\ Joined)
 Concerned == UNION UNION {Supports(piece) : piece \in Change}
 Owed == IF Doubt \/ Rested THEN Files ELSE Concerned
+\* Keeps: ../promises/skip-only-on-evidence.md
+\* Keeps: ../promises/doubt-costs-what-the-place-can-pay.md
 RunsEnough == published => Owed \subseteq state.runs
+\* Keeps: ../promises/every-run-has-a-reason.md
+\* Keeps: ../promises/doubt-costs-what-the-place-can-pay.md
 RunsNoMore == published => state.runs \subseteq Owed
 \* A piece nobody answers for is named, unless everything runs for it. Nothing is left at the gate.
+\* Keeps: ../promises/nothing-lost-silently.md
 LeavesByName == published =>
   /\ state.named = IF Doubt \/ Rested THEN {} ELSE Unanswered
   /\ state.left = IF Gate \/ Joined THEN {} ELSE Files \ Owed
@@ -200,6 +204,7 @@ CanFail(piece) ==
 \* environment, so a move of it reaches nothing until a declared file imports it.
 Limit == {"wiredLib"}
 \* No other test is lost without a word. It runs, or it is left by name, or the piece is named.
+\* Keeps: ../promises/nothing-lost-silently.md
 NoneLost == published => \A piece \in Change \ Limit :
   piece \in state.named \/ CanFail(piece) \subseteq state.runs \cup state.left
 

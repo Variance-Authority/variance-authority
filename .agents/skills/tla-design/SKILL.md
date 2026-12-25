@@ -78,8 +78,11 @@ where the contract can say what is wrong. Asking and answering are separate step
 between has somewhere to happen.
 
 Open the model with a header of at most 15 lines for a reader who knows delivery
-and not TLA+: `Part`, `Question`, `If wrong`, `Leaves out` and `Held by`, as in
-[RetainedApproval](../../../tools/tla-test-plans/evidence/RetainedApproval.tla).
+and not TLA+: `Promises`, `Part`, `Question`, `Leaves out` and `Held by`, as in
+[SelectionLoop](../../../tools/tla-test-plans/evidence/SelectionLoop.tla). `Promises`
+links to the file whose promises the model keeps, and each law of your own names
+its promise, as [the reference](../../references/tla-for-design.md) says. Write a
+missing promise before the law.
 Say what mistake a wrong policy is where its name does not tell that reader.
 
 **Tell the truth from the world, never from the answer.** `readings`,
@@ -98,7 +101,7 @@ over the answer, or an operator the law shares.
 When the good policy fails, the frame is missing a row. When a wrong belief
 survives, its world is outside the bounds, or `readings` repeats the policy. Add
 a law of your own only for what the contract cannot say, such as a budget or an
-order, and state beside it why.
+order, and link the promise it keeps.
 
 ## 3. Replay the witness
 
