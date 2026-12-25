@@ -57,7 +57,9 @@ to run.
 Every level agreed with the one beside it, and nobody had looked at the top. The
 rule kept "never skip a test you are unsure about" and broke "people wait less",
 which is why the tool exists. The project also had a place to name such files by
-hand. The right repair was to remove the rule, not to improve it.
+hand. The right repair was to remove the rule, not to improve it. That has a
+price, and it was said aloud: when nobody names the file, a test that needed to
+run can be skipped, and only the full run after the merge finds it.
 
 These questions find that early:
 
