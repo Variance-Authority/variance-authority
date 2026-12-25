@@ -106,9 +106,9 @@ function mergeOf(git: Git, asked: TestedRequest): MergeAnswer {
   }
 }
 
-/** The files `from` and `to` hold differently, a rename as the path it left and the path it took. */
-function changedBetween(git: Git, from: string, to: string): readonly string[] {
-  return git(...diffNames(from, to)).split('\0').filter(Boolean);
+/** The files `from` and `to` hold differently, a rename as the path it left and the path it took. `how` is git's own options, as a filter. */
+export function changedBetween(git: Git, from: string, to: string, ...how: readonly string[]): readonly string[] {
+  return git(...diffNames(from, to, ...how)).split('\0').filter(Boolean);
 }
 
 /** Files the mainline changed in more than one commit past the fork, and the commits that changed them. */

@@ -30,13 +30,14 @@
 
 import { extname } from 'node:path';
 import { EDGE_KINDS, RUNTIME_EDGES, affectedBy, idOf, type Relations } from '@variance-authority/core/relate';
-import { diffNames, isTestPath } from '@variance-authority/sense/checkout';
+import { isTestPath } from '@variance-authority/sense/checkout';
 import { changeOfFiles } from '@variance-authority/sense/change';
 import type { ExecutionNarrowing, SelectionCause } from '@variance-authority/sense/narrowing';
 import type { Snapshot } from '@variance-authority/sense/record-location';
 import { recordAgainst } from './resources.js';
 import { restsOf } from './select-before.js';
 import { mainlineFork } from './select-local.js';
+import { changedBetween } from './select-tested.js';
 import { gitIn } from './since.js';
 
 const DEPENDS = EDGE_KINDS.indexOf('depends');
@@ -86,21 +87,20 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
   ]);
   if (base === undefined || base === recorded) return undefined;
   const git = gitIn(here, snapshot.env);
-  const names = (from: string, to: string, ...how: string[]) => git(...diffNames(from, to, ...how)).split('\0').filter(Boolean);
   try {
     // Exits 1, and so throws, when the record is not in the merge base's history.
     git('merge-base', '--is-ancestor', recorded, base);
-    const own = names(base, snapshot.tree);
+    const own = changedBetween(git, base, snapshot.tree);
     if (own.length === 0) return undefined;
     // A deleted file, a rename's old name included, is in no graph of the tree, so an import it breaks names nobody.
     const data = own.filter((file) => !readByInstall(file) && !CODE_EXTENSIONS.includes(extname(file)));
-    const deleted = data.length === 0 ? new Set<string>() : new Set(names(base, snapshot.tree, '--diff-filter=D'));
+    const deleted = data.length === 0 ? new Set<string>() : new Set(changedBetween(git, base, snapshot.tree, '--diff-filter=D'));
     return {
       recorded,
       base,
       own,
       data: data.filter((file) => !deleted.has(file)),
-      added: names(recorded, base, '--diff-filter=A').filter(isTestPath),
+      added: changedBetween(git, recorded, base, '--diff-filter=A').filter(isTestPath),
     };
   } catch {
     return undefined;
