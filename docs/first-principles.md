@@ -10,7 +10,8 @@ happened? Did it accomplish what we intended?
 Answering those questions takes understanding. We build
 [Variance Authority](README.md) to make that understanding practical. People and
 agents should be able to investigate before acting, observe what the action did,
-and follow what they still cannot explain.
+and follow what they still cannot explain. [What you can expect](what-to-expect.md)
+says what that gives you in a project today, and where it stops.
 
 ## No magic, and not alone
 
@@ -46,6 +47,11 @@ Read what is already known. Use what a previous run established. Change the
 question when an answer reveals a better one. Making an investigation cheap
 enough changes when we can afford to do it. Something reserved for a failure
 can become part of every edit.
+
+Waiting is part of that cost, and we want people to wait less for their tests.
+A test should run because the change gives it a reason to. Caution makes people
+wait too, so when we add some, we should be able to say what it protects and
+how much longer everyone waits for it.
 
 ## Let other tools be good at their jobs
 
