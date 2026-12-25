@@ -5,22 +5,17 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { canonicalize } from '@variance-authority/core/format';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { sha256HexBytes } from '../packages/core/src/format/sha256.ts';
 import { contractLaws, declaration, planPath } from './tla-plan-declaration.mjs';
 
 const prefix = 'VARIANCE_TEST_PLAN ';
 const contract = 'EvidenceClaims.tla';
 
-function verifiedJar(file) {
-  const lock = JSON.parse(readFileSync(planPath('tools/tla-toolchain.json'), 'utf8'));
-  if (!lock || typeof lock.url !== 'string' || !/^https:\/\/\S+$/.test(lock.url) || !/^[0-9a-f]{64}$/.test(lock.sha256 ?? '')) {
-    throw new Error('tools/tla-toolchain.json must declare an HTTPS URL and SHA-256 digest');
-  }
-  const jar = resolve(file);
-  const actual = sha256HexBytes(readFileSync(jar));
-  if (actual !== lock.sha256) throw new Error(`${jar}: SHA-256 differs from tools/tla-toolchain.json`);
-  return jar;
-}
+/**
+ * TLC, kept in this repository: the TLA+ project replaces the file its release serves, and a
+ * committed case is only as stable as the build that printed it. It is an unmodified build of
+ * tlaplus/tlaplus at 865079098f, under the MIT licence that the jar carries.
+ */
+const tlcJar = planPath('tools/tla2tools.jar');
 
 const filled = (value) => typeof value === 'object' && value !== null && !Array.isArray(value) && Object.keys(value).length > 0;
 
@@ -76,7 +71,7 @@ function tlc(java, args, directory) {
   });
 }
 
-async function runCheck(java, jar, directory, plan, check, index) {
+async function runCheck(java, directory, plan, check, index) {
   const label = `${plan.path}/${check.name}`;
   const config = join(directory, `${index}.cfg`);
   const refines = check.violates === undefined ? ['PROPERTY Refines'] : [];
@@ -84,7 +79,7 @@ async function runCheck(java, jar, directory, plan, check, index) {
   // A check lives for less than a second. With the optimising compiler and the parallel collector,
   // the same checks take 72 s of processor time instead of 43 s.
   const run = await tlc(java, [
-    '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-Xmx512m', `-DTLA-Library=${dirname(plan.model)}`, '-cp', jar, 'tlc2.TLC', '-workers', '1',
+    '-XX:+UseSerialGC', '-XX:TieredStopAtLevel=1', '-Xmx512m', `-DTLA-Library=${dirname(plan.model)}`, '-cp', tlcJar, 'tlc2.TLC', '-workers', '1',
     '-noGenerateSpecTE', '-metadir', join(directory, `states-${index}`), '-config', config, 'Held.tla',
   ], directory);
   if (run.error) throw new Error(`${label}: could not run TLC: ${run.error.message}`);
@@ -117,7 +112,7 @@ function workspace(plan, root, index) {
 }
 
 /** Every check of every plan, a process each and as many at once as the machine has cores. */
-async function verify(java, jar, plans) {
+async function verify(java, plans) {
   const root = mkdtempSync(join(tmpdir(), 'variance-tla-plan-'));
   const artifacts = new Map();
   try {
@@ -127,7 +122,7 @@ async function verify(java, jar, plans) {
     });
     const waiting = checks.values();
     const settled = await Promise.allSettled(Array.from({ length: availableParallelism() }, async () => {
-      for (const one of waiting) artifacts.set(one.check, await runCheck(java, jar, one.directory, one.plan, one.check, one.index));
+      for (const one of waiting) artifacts.set(one.check, await runCheck(java, one.directory, one.plan, one.check, one.index));
     }));
     const failed = settled.filter(({ status }) => status === 'rejected');
     if (failed.length > 0) throw new Error(failed.map(({ reason }) => reason.message).join('\n'));
@@ -148,17 +143,16 @@ async function verify(java, jar, plans) {
 export async function explore(script, args) {
   const { values, positionals } = parseArgs({
     args,
-    options: { java: { type: 'string' }, jar: { type: 'string' } },
+    options: { java: { type: 'string' } },
     allowPositionals: true,
   });
-  if (!values.java || !values.jar || positionals.length === 0) {
-    throw new Error(`Usage: node tools/${script} --java <command> --jar <path> <declaration.json>...`);
+  if (!values.java || positionals.length === 0) {
+    throw new Error(`Usage: node tools/${script} --java <command> <declaration.json>...`);
   }
-  const jar = verifiedJar(values.jar);
   const java = /[/\\]/.test(values.java) ? resolve(values.java) : values.java;
   const plans = positionals.map(declaration);
-  const snapshots = await verify(java, jar, plans);
-  const inputs = new Set([planPath('tools/tla-toolchain.json'), ...plans.map((plan) => planPath(plan.path))]);
+  const snapshots = await verify(java, plans);
+  const inputs = new Set([tlcJar, ...plans.map((plan) => planPath(plan.path))]);
   for (const file of snapshots.keys()) {
     if (inputs.has(file)) throw new Error(`${relative(process.cwd(), file)}: a fixture cannot replace a proof input`);
   }
