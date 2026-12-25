@@ -10,17 +10,10 @@
  * charged its own change, and runs a test the mainline's commits reach only
  * where its own change reaches that test too (ADR-0062).
  *
- * Neither side is read from the diff since the record alone: a file the checkout
- * answers for, or a part of one, may have its recorded text again, put back over
- * the mainline's.
- *
  * A file the mainline changed belongs to the checkout as well when the checkout
  * changed it, or when it reaches a file the checkout changed or one importing a
  * package it moved: the two changes meet there, and neither side ran them
  * together.
- *
- * A CI run of a mainline's own commit leaves nothing, whatever started it and
- * whatever it wrote into the checkout, because nobody else runs it.
  */
 
 import { RUNTIME_EDGES, affectedBy, type Relations } from '@variance-authority/core/relate';
@@ -88,6 +81,7 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
     // The commit both histories hold is `base` when the record is at or past it.
     const fork = await sharedWithMainline(here, recorded, base);
     if (fork === base) return undefined;
+    // Nobody else runs the mainline's own commit, whatever started this run and whatever it wrote into the checkout.
     if (onGitHub() && git('rev-parse', 'HEAD').trim() === base) return undefined;
     const ours = names(base, snapshot.tree);
     if (ours.length === 0) return undefined;
@@ -130,7 +124,8 @@ export async function ownChange(
   if ((await restingOf(here, suite, [...own, ...installed], ignore)).whole !== undefined) return undefined;
 
   const { standChange } = await import('@variance-authority/sense/stands');
-  // The merge base is one more commit the tree is read from, beside the record's and each stand's.
+  // The merge base is one more commit the tree is read from, beside the record's and each stand's: a part the checkout
+  // put back over the mainline's has its recorded text again, so the diff since the record does not name it.
   const stands = [
     standChange(diff, past.diff, past.apart),
     ...groups.flatMap(({ stand, diff: since, undone }) => (stand === undefined ? [] : [standChange(diff, since!, undone ?? stand.changed)])),
