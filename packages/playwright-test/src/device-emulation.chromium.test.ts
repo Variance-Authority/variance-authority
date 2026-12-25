@@ -75,17 +75,22 @@ async function storedIn(root: string): Promise<{ stored: { width: number; height
 
 /**
  * Accept one baseline of the subject on a page opened with `options`. `drawn` is
- * the box the page gave the subject, in the pixels of its own density.
+ * the box the page gave the subject, in the pixels of its own density, and
+ * `coarse` is whether the page still has a touch pointer once photographed.
  */
 async function acceptedOn(
   options: BrowserContextOptions,
-  { before, after, materialization, within = browser! }: {
+  { before, materialization, within = browser! }: {
     before?: (page: Page) => Promise<void>;
-    after?: (page: Page) => Promise<void>;
     materialization?: MaterializationOptions;
     within?: Browser;
   } = {},
-): Promise<{ drawn: { width: number; height: number }; stored: { width: number; height: number }; density: number }> {
+): Promise<{
+  drawn: { width: number; height: number };
+  stored: { width: number; height: number };
+  density: number;
+  coarse: boolean;
+}> {
   const baselines = await mkdtemp(join(tmpdir(), 'variance-device-emulation-'));
   const page = await within.newPage(options);
   try {
@@ -99,10 +104,10 @@ async function acceptedOn(
       subjectId: 'device-emulation/pay',
       ...(materialization === undefined ? {} : { materialization }),
     });
-    await after?.(page);
     return {
       drawn: { width: Math.round(box.width * scale), height: Math.round(box.height * scale) },
       ...(await storedIn(baselines)),
+      coarse: await page.evaluate(() => matchMedia('(pointer: coarse)').matches),
     };
   } finally {
     await page.close();
@@ -153,13 +158,7 @@ chromium_('a page the suite opened with device emulation', () => {
   });
 
   it('keeps the page on its touch rules when a subject wider than the window is photographed in place', async () => {
-    let coarse: boolean | undefined;
-    const { drawn } = await acceptedOn(TOUCH, {
-      materialization: IN_PLACE,
-      after: async (page) => {
-        coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
-      },
-    });
+    const { drawn, coarse } = await acceptedOn(TOUCH, { materialization: IN_PLACE });
     expect(drawn.width).toBeGreaterThan(WINDOW.width);
     expect(coarse).toBe(true);
   });

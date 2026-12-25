@@ -5,9 +5,9 @@ import { AGENT, bundlePageAgent } from '@variance-authority/playwright-test';
 
 /** One subject per device, so each has a baseline and an approval of its own. */
 const DEVICES = {
-  desktop: devices['Desktop Chrome'],
-  'pixel-7': devices['Pixel 7'],
-  'pixel-7-landscape': devices['Pixel 7 landscape'],
+  'checkout-desktop': devices['Desktop Chrome'],
+  'checkout-pixel-7': devices['Pixel 7'],
+  'checkout-pixel-7-landscape': devices['Pixel 7 landscape'],
 };
 
 /**
@@ -28,12 +28,12 @@ export default async function mobileCollector({ config }) {
 
   return {
     async plan() {
-      const subjects = Object.keys(DEVICES).map((name) => ({ subject: { id: `checkout-${name}`, kind: 'fixture' } }));
+      const subjects = Object.keys(DEVICES).map((id) => ({ subject: { id, kind: 'fixture' } }));
       return { subjects, notObserved: [], warnings: [] };
     },
 
     async collect({ subject }) {
-      const { defaultBrowserType: _, ...device } = DEVICES[subject.id.slice('checkout-'.length)];
+      const { defaultBrowserType: _, ...device } = DEVICES[subject.id];
       // A context per subject: Playwright sets density, touch and `isMobile` when it opens one.
       const context = await browser.newContext(device);
       try {

@@ -27,9 +27,11 @@ On a phone the Pay now button becomes harder to tap. The same test, run for a
 desktop and for a phone held both ways, reports this:
 
 ```text
-✓ [desktop] checkout
-✘ [pixel-7] checkout: changed — 0 pixels differ across 0 regions; 52 pixel rows removed in 2 places, …
-✘ [pixel-7-landscape] checkout: changed — 42,689 pixels differ across 1 region, its shape changed
+✓ [desktop] › tests/checkout.spec.ts › checkout
+✘ [pixel-7] › tests/checkout.spec.ts › checkout
+  Error: checkout: changed — 0 pixels differ across 0 regions; 53 pixel rows removed in 3 places, …
+✘ [pixel-7-landscape] › tests/checkout.spec.ts › checkout
+  Error: checkout: changed — 42,689 pixels differ across 1 region, its shape changed
 ```
 
 On the upright phone the only change is that the image is shorter: rows of pixels
@@ -139,22 +141,16 @@ import { createPlaywrightRenderer } from '@variance-authority/playwright/rendere
 
 const test = base
   .extend<VarianceFixtures, VarianceWorkerFixtures>(varianceFixtures)
-  .extend<object, Pick<VarianceWorkerFixtures, 'varianceRenderers'>>({
-    varianceRenderers: [async ({ browserName }, use) => {
-      const launched = new Map<string, ReturnType<typeof createPlaywrightRenderer>>();
-      await use({
-        // One for each timezone and locale your tests set.
-        for: (region) => {
-          const key = `${region.timezoneId} ${region.locale}`;
-          const renderer = launched.get(key) ?? createPlaywrightRenderer({ ...region, browser: browserName });
-          launched.set(key, renderer);
-          return renderer;
-        },
-      });
-      for (const renderer of launched.values()) await (await renderer).close();
-    }, { scope: 'worker' }],
+  .extend<Pick<VarianceFixtures, 'varianceRenderer'>>({
+    varianceRenderer: async ({ browserName, timezoneId, locale }, use) => {
+      const renderer = await createPlaywrightRenderer({ browser: browserName, timezoneId, locale });
+      await use(renderer);
+      await renderer.close();
+    },
   });
 ```
+
+This starts one more browser for each test in the file.
 
 Then add the phone to `projects`:
 

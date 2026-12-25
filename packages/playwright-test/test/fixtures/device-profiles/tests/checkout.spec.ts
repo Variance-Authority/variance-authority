@@ -3,24 +3,16 @@ import { test as base } from '@playwright/test';
 import { createPlaywrightRenderer } from '@variance-authority/playwright/renderer';
 import { varianceFixtures, type VarianceFixtures, type VarianceWorkerFixtures } from '@variance-authority/playwright-test';
 
-// A page read in WebKit is painted in WebKit: the renderers the guide has a
-// reader write, for the timezone and locale of each page.
+// A page read in WebKit is painted in WebKit: the renderer the guide has a
+// reader write.
 const test = base
   .extend<VarianceFixtures, VarianceWorkerFixtures>(varianceFixtures)
-  .extend<object, Pick<VarianceWorkerFixtures, 'varianceRenderers'>>({
-    varianceRenderers: [async ({ browserName }, use) => {
-      const launched = new Map<string, ReturnType<typeof createPlaywrightRenderer>>();
-      await use({
-        // One for each timezone and locale your tests set.
-        for: (region) => {
-          const key = `${region.timezoneId} ${region.locale}`;
-          const renderer = launched.get(key) ?? createPlaywrightRenderer({ ...region, browser: browserName });
-          launched.set(key, renderer);
-          return renderer;
-        },
-      });
-      for (const renderer of launched.values()) await (await renderer).close();
-    }, { scope: 'worker' }],
+  .extend<Pick<VarianceFixtures, 'varianceRenderer'>>({
+    varianceRenderer: async ({ browserName, timezoneId, locale }, use) => {
+      const renderer = await createPlaywrightRenderer({ browser: browserName, timezoneId, locale });
+      await use(renderer);
+      await renderer.close();
+    },
   });
 
 // Each case opens the same page. A run with REGRESSED set adds the case's own

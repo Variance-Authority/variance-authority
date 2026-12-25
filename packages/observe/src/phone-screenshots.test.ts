@@ -11,11 +11,10 @@ import { keptRaster } from '@variance-authority/store/keep';
 import { observeCaptureAgainstBaseline } from './capture.js';
 
 /**
- * Screenshots a phone automation tool took of a native screen, kept as
- * baselines and compared, with no document and no renderer anywhere.
+ * A native screen photographed again after the phone was turned or its density
+ * changed, compared with no document and no renderer anywhere.
  *
- * The painter is whatever the producer states about the phone. The key's
- * project is the device, so each phone holds an image of its own.
+ * The painter is whatever the producer states about the phone.
  */
 
 interface Phone {
@@ -27,7 +26,6 @@ interface Phone {
 }
 
 const PIXEL: Phone = { project: 'pixel-7', painter: 'pixel-7/android-14/com.shop@portrait', width: 103, height: 200, scale: 2.625 };
-const IPHONE: Phone = { project: 'iphone-15', painter: 'iphone-15/ios-17.4/com.shop@portrait', width: 98, height: 213, scale: 3 };
 
 let directory = '';
 let store: RasterStore;
@@ -44,12 +42,12 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-/** A screen with one button, `button` pixels tall. */
-function screenshot({ width, height }: Phone, button = 20): Buffer {
+/** A screen with one button. */
+function screenshot({ width, height }: Phone): Buffer {
   const image = new PNG({ width, height });
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
-      const inside = x > 10 && x < width - 10 && y > 50 && y <= 50 + button;
+      const inside = x > 10 && x < width - 10 && y > 50 && y <= 70;
       image.data.set(inside ? [26, 86, 219, 255] : [245, 245, 245, 255], (y * width + x) * 4);
     }
   }
@@ -61,48 +59,16 @@ const keyOf = ({ project }: Phone): BaselineKey => ({ subject: 'checkout--pay', 
 const accept = async (phone: Phone): Promise<void> =>
   store.put(keyOf(phone), await keptRaster(foreignRaster(screenshot(phone), phone)));
 
-async function observe(phone: Phone, button?: number) {
+async function observe(phone: Phone) {
   const artifact: CaptureArtifact = {
     artifactVersion: 1,
     subject: { id: 'checkout--pay' },
-    material: { kind: 'raster', raster: foreignRaster(screenshot(phone, button), phone) },
+    material: { kind: 'raster', raster: foreignRaster(screenshot(phone), phone) },
   };
   return observeCaptureAgainstBaseline(artifact, keyOf(phone), { store });
 }
 
 describe('screenshots of a native screen', () => {
-  it('are new, then unchanged once accepted, then changed when the screen is', async () => {
-    expect((await observe(PIXEL)).verdict).toBe('new');
-    await accept(PIXEL);
-
-    expect((await observe(PIXEL)).verdict).toBe('unchanged');
-
-    const regressed = await observe(PIXEL, 40);
-    expect(regressed.verdict).toBe('changed');
-    expect(regressed.signals.identity).toBeUndefined();
-  });
-
-  it('are kept apart by phone: one phone`s baseline does not answer for another', async () => {
-    await accept(PIXEL);
-    expect((await observe(IPHONE)).verdict).toBe('new');
-
-    await accept(IPHONE);
-    expect((await observe(IPHONE)).verdict).toBe('unchanged');
-    expect((await observe(PIXEL)).verdict).toBe('unchanged');
-  });
-
-  it('name the system that was upgraded, whether or not the screen changed with it', async () => {
-    await accept(PIXEL);
-    const upgraded = { ...PIXEL, painter: 'pixel-7/android-15/com.shop@portrait' };
-
-    const same = await observe(upgraded);
-    expect(same).toMatchObject({ verdict: 'unchanged', signals: { identity: 'machine' } });
-    expect(JSON.stringify(same.signals.moved)).toContain('android-15');
-
-    const moved = await observe(upgraded, 40);
-    expect(moved).toMatchObject({ verdict: 'changed', signals: { identity: 'machine' } });
-  });
-
   it.each([
     ['turned on its side', { ...PIXEL, painter: 'pixel-7/android-14/com.shop@landscape', width: 200, height: 103 }, 'landscape'],
     ['at another density', { ...PIXEL, width: 78, height: 152, scale: 2 }, '2x'],

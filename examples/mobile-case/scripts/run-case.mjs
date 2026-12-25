@@ -1,11 +1,11 @@
-/// <depends path="../../../packages/cli/src/bin.ts" />
 /// <depends path="../../../packages/tribunal/src/node/bin.ts" />
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { variance as command } from '../../variance-command.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_ROOT = join(HERE, '..');
@@ -14,23 +14,12 @@ export const ARTIFACT_ROOT = join(PACKAGE_ROOT, 'artifacts');
 export const RUN_ROOT = join(PACKAGE_ROOT, '.variance');
 
 const PACKAGES = join(PACKAGE_ROOT, '..', '..', 'packages');
-const CLI = join(PACKAGES, 'cli', 'dist', 'bin.js');
 const TOKEN = 'mobile-case-ingest';
 /** The run's id in the Tribunal. */
 export const BUILD = 'smaller-buttons-1';
 
-/** One `variance` command, run in this directory as a project runs it. */
-function variance(argv, variant, codes = [0]) {
-  const run = spawnSync(process.execPath, [CLI, ...argv], {
-    cwd: PACKAGE_ROOT,
-    encoding: 'utf8',
-    env: { ...process.env, MOBILE_CASE_VARIANT: variant, VARIANCE_TRIBUNAL_INGEST_TOKEN: TOKEN },
-  });
-  if (!codes.includes(run.status ?? -1)) {
-    throw new Error(`variance ${argv.join(' ')} exited ${run.status}\n${run.stdout}${run.stderr}`);
-  }
-  return run.stdout;
-}
+const variance = (argv, variant, codes) =>
+  command(PACKAGE_ROOT, argv, { MOBILE_CASE_VARIANT: variant, VARIANCE_TRIBUNAL_INGEST_TOKEN: TOKEN }, codes);
 
 const report = async () => JSON.parse(await readFile(join(RUN_ROOT, 'run.json'), 'utf8'));
 

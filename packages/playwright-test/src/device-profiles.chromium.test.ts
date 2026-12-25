@@ -26,6 +26,11 @@ if (!BROWSER_AVAILABLE) {
     '\npackages/playwright-test device profiles: skipped.' +
       '\n  no browser — npx playwright install chromium\n',
   );
+} else if (IPHONE.length === 0) {
+  console.warn(
+    '\npackages/playwright-test device profiles: the iPhone is left out.' +
+      '\n  no WebKit — npx playwright install webkit\n',
+  );
 }
 
 afterAll(async () => {

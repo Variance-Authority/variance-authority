@@ -1,9 +1,8 @@
-/// <depends path="../../../packages/cli/src/bin.ts" />
-import { spawnSync } from 'node:child_process';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
+import { variance as command } from '../../variance-command.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PACKAGE_ROOT = join(HERE, '..');
@@ -12,24 +11,13 @@ export const ARTIFACT_ROOT = join(PACKAGE_ROOT, 'artifacts');
 /** Where `variance.config.json` has the run write: ignored, and cleared before each run. */
 export const RUN_ROOT = join(PACKAGE_ROOT, '.variance');
 
-const CLI = join(REPOSITORY_ROOT, 'packages', 'cli', 'dist', 'bin.js');
 const SUBJECT = 'pricing-plans';
 /** Where the comment's pictures resolve: this example's artifacts on `main`. */
 export const IMAGE_ROOT =
   'https://raw.githubusercontent.com/Variance-Authority/variance-authority/main/examples/visual-review-case/artifacts';
 
-/** One `variance` command, run in this directory as a project runs it. */
-function variance(argv, variant, codes = [0]) {
-  const run = spawnSync(process.execPath, [CLI, ...argv], {
-    cwd: PACKAGE_ROOT,
-    encoding: 'utf8',
-    env: { ...process.env, VISUAL_REVIEW_VARIANT: variant ?? '' },
-  });
-  if (!codes.includes(run.status ?? -1)) {
-    throw new Error(`variance ${argv.join(' ')} exited ${run.status}\n${run.stdout}${run.stderr}`);
-  }
-  return run.stdout;
-}
+const variance = (argv, variant = '', codes) =>
+  command(PACKAGE_ROOT, argv, { VISUAL_REVIEW_VARIANT: variant }, codes);
 
 /**
  * Run the case through the CLI: `variance run` on the `before` revision,
