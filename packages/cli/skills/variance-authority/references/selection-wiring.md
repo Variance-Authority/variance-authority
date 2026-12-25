@@ -96,9 +96,10 @@ scan has no reader for.
 ## Find what another process reads
 
 Use this for a server that Playwright's `webServer` or a global setup starts, and
-for a program that is not Node. When `variance select` prints a
-`/// <depends path="…" />` line for a Node program a test starts itself, add that
-line instead: `before` would run the whole suite. Recording needs Linux with
+for a program that is not Node. For a Node program a test starts itself, write
+`/// <depends path="…" />` in the module that starts it instead: `before` would run
+the whole suite. A suite with `"relations": false` ignores that line and needs
+`before`. Recording needs Linux with
 `strace`; without it `variance job` says `Not recorded` on stderr and still runs
 the command.
 
@@ -107,11 +108,13 @@ the command.
 2. Commit, then run `variance job --suite e2e-server -- <command>`. The command
    starts the program, uses it as the tests do and stops it: the recording waits
    for any process left running, so wrap a server in a script that kills it and
-   exits with the status of the requests. If the program runs from built output,
+   exits with the status of the requests. Free its port first, or another server
+   may answer. If the program runs from built output,
    delete that output and record its build into the same job first: files git does
    not track are not listed, so its sources would be missing.
 3. Print the files it read. No `variance` command prints them; run this from the
-   repository root, where `@variance-authority/sense` is installed:
+   repository root, where `@variance-authority/sense` is installed (add it as a
+   dev dependency if the import fails):
 
    ```bash
    node --input-type=module -e "
@@ -130,7 +133,8 @@ the command.
    directory to a long list of its files. Leave out what cannot change a result:
    the list is of files opened, not used.
 5. Change a file that is read and not imported, run `variance select --suite e2e`,
-   and confirm it skips nothing and names the entry.
+   and confirm it skips nothing and names the entry. Without a record of `e2e` it
+   skips nothing for another reason.
 
 `before` takes paths, never a job's name. Files the run never opened, and what the
 program reads through `git` or `watchman`, are not listed: name them by hand.
@@ -151,7 +155,7 @@ cache of its own, and every skip happens before it or through `variance select`.
 step that finds its output current reads nothing.
 
 The record is of access, not use: a file opened counts, which only over-selects. It
-cannot see a new file it has never read, a daemon it left running, anything outside
+cannot see a new file it has never read, a daemon that was already running, anything outside
 the repository, or what it read through `git`, `watchman` or `variance`, so name
 those under `before`. A job with no record, an
 incomplete one or a failed command always runs; `--complete-on <exit>` names an

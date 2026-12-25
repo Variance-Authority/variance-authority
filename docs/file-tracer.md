@@ -59,9 +59,9 @@ it.
 A tool that asks `git`, `watchman` or `variance` for an answer reads their
 stores, not your files. Files outside the repository are not selected on, and a
 file the job has never read is not seen, such as a page a folder scan would
-pick up once it is added. Declare those under the suite's
-`before`, with what a job leaves running, such as a server, or the workflow
-that starts it, as [a change before reach](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
+pick up once it is added. A process that was already running before the job, such
+as a daemon it calls, is not followed. Declare those under the suite's `before`,
+with the workflow that starts the job, as [a change before reach](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
 shows.
 
 ## Find what a suite rests on
@@ -73,10 +73,12 @@ has to name those files in its
 so that a change to one runs every test. Record the program as a job, and the
 files it read are what to choose from.
 
-A Node program that a test starts itself needs no job when `variance select`
-prints
-[a `/// <depends>` line for it](selection-safety.md#a-test-that-starts-a-node-program-runs-until-you-name-it).
-Add that line instead: it runs only the tests that load the module it is in.
+A Node program that a test starts itself needs no job: name it in the module that
+starts it, as
+[`/// <depends path="…" />`](selecting.md#where-sourcedirs-starts-the-answer). A
+change to the program, or to anything it imports, then runs only the tests that
+load that module. A suite with `"relations": false` ignores that line, so it needs
+`before`.
 
 Declare a job beside the suite. Give it a name of its own, because this record is
 the program's and not the tests':
@@ -109,6 +111,8 @@ Commit first, then record on Linux. A program that ends by itself needs no
 script: put its own command after the `--`. If the program runs from built
 output, delete that output and record its build into the same job first. Files
 git does not track are not listed, so without the build its sources are missing.
+Free the server's port too: if another server answers on it, the visit succeeds
+and the record misses the pages yours never served.
 
 ```bash
 variance job --suite e2e-server -- sh scripts/visit-server.sh
@@ -116,10 +120,10 @@ variance view --suite e2e-server
 ```
 
 [`variance view`](view.md) prints the path of a page. Open it, and **Record**,
-then **Preconditions**, lists every repository file the command read. No command
+then **Preconditions**, lists every tracked file the command read. No command
 prints that list in the terminal, so in a CI log or for an agent, print it with a
-script, here `scripts/job-reads.mjs`. It needs `@variance-authority/sense`, which
-a recorded runner already has:
+script, here `scripts/job-reads.mjs`. If it cannot
+import `@variance-authority/sense`, add that package as a dev dependency:
 
 ```js
 import { readTestCoverage } from '@variance-authority/sense/coverage';
@@ -158,8 +162,8 @@ Now choose the entries for `before`:
 "e2e": { "kind": "e2e", "relations": false, "before": ["server/main.js", "config/routes.json"] }
 ```
 
-Check it: edit `config/routes.json` and run `variance select --suite e2e`. It
-skips nothing, and names the file and the entry:
+Check it once `e2e` has a record of its own: edit `config/routes.json` and run
+`variance select --suite e2e`. It skips nothing, and names the file and the entry:
 
 ```text
 skipping nothing: the suite e2e rests on config/routes.json before any test imports it, through its `before` entry `config/routes.json`, and this diff moves it.
