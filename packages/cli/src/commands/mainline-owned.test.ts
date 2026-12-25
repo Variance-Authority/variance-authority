@@ -232,7 +232,7 @@ ${LOADS}`;
     expect((await selectedIn(clone)).out).not.toContain('test/total.test.ts');
   });
 
-  it.each(['notes.md', 'budget.json', 'check.yml'])('leaves a test to the mainline when no test reads the %s the branch changes beside its code', async (file) => {
+  it.each(['notes.md', 'NOTES.MD', 'budget.json', 'check.yml'])('leaves a test to the mainline when no test reads the %s the branch changes beside its code', async (file) => {
     const ci = await mainline({ files: { [file]: '{ "a": 1 }\n' } });
     await landed(ci.dir, CHEAPER);
     const clone = await branched(ci.origin, 'src/other.ts', DEARER);

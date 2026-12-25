@@ -32,6 +32,9 @@ const MARKDOWN: readonly string[] = ['.md', '.markdown'];
  */
 const DATA: ReadonlySet<string> = new Set([...MARKDOWN, '.txt', '.csv', '.json', '.jsonc', '.json5', '.yml', '.yaml', '.toml', '.snap']);
 
+/** The extension of `file`, which a file system or a tool may spell in capitals. */
+const formatOf = (file: string): string => extname(file).toLowerCase();
+
 /** A checkout whose mainline is past the record. */
 export interface PastRecord {
   /** The commit the record was made at. */
@@ -83,7 +86,7 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
     const own = changedBetween(git, base, snapshot.tree);
     if (own.length === 0) return undefined;
     // A deleted file, a rename's old name included, is in no graph of the tree, so an import it breaks names nobody.
-    const data = own.filter((file) => !readByInstall(file) && DATA.has(extname(file)));
+    const data = own.filter((file) => !readByInstall(file) && DATA.has(formatOf(file)));
     const deleted = data.length === 0 ? new Set<string>() : new Set(changedBetween(git, base, snapshot.tree, '--diff-filter=D'));
     return {
       recorded,
@@ -99,7 +102,7 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
 
 /** Whether all the checkout changed is Markdown that is still there. */
 export function onlyMarkdown({ own, data }: PastRecord): boolean {
-  return data.length === own.length && data.every((file) => MARKDOWN.includes(extname(file)));
+  return data.length === own.length && data.every((file) => MARKDOWN.includes(formatOf(file)));
 }
 
 /**

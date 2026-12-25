@@ -305,12 +305,12 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     expect(JSON.parse(leg.out)).toMatchObject({ skip: NONE.trim().split('\n'), left: [], because: expect.stringContaining('1 of 2 recorded whole covered no changed line, 1 left to the mainline') });
   });
 
-  it('selects no test when the Markdown is new and no commit holds it', async () => {
+  it.each(['NOTES.md', 'NOTES.MD'])('selects no test when the Markdown is new, as %s, and no commit holds it', async (name) => {
     const ci = await mainline();
     await landed(ci.dir, MOVED);
     const clone = await cloneOf(home, ci.origin);
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'laptop-cache'));
-    await writeFile(join(clone, 'NOTES.md'), '# Notes\n');
+    await writeFile(join(clone, name), '# Notes\n');
 
     const here = await selectedIn(clone);
 
