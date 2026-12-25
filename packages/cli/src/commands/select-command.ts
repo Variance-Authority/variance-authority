@@ -443,9 +443,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const charged = stands.length === 0 ? await ask({ read: 'tree', at: undefined, whole: [] }) : await recordPerStand(stands, ask);
   const left = async () => {
     if (past === undefined || charged === undefined) return undefined;
-    if (unreadChange) return leftToMainline(charged.narrowing, past);
     // An older graph cannot say what the checkout's change reaches.
-    if (charged.narrowing.entered.length === 0 || (request.relations === undefined && await indexRefusal() !== undefined)) return undefined;
+    if (charged.narrowing.entered.length + past.added.length === 0 || (request.relations === undefined && await indexRefusal() !== undefined)) return undefined;
     const asked = { here, root: request.root, suite, at, relations };
     const stays = await reachedByOwn(asked, reads ?? await readable(asked, past), past);
     return stays === undefined ? undefined : leftToMainline(charged.narrowing, past, stays);
@@ -459,8 +458,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // FIXME: a run landed at HEAD stands in for the earlier leg's, so a commit
   // made between the legs leaves the far leg cut by hops alone, and the near
   // tests its wider reading finds run in neither leg.
-  const later = (mainline === undefined || !unreadChange) && request.atDistance !== undefined && stands.length > 0 && commit === (await headOf(here));
-  const unrunAtHead = later ? stands.flatMap((stand) => (stand.commit === commit ? [] : stand.tests.filter((test) => !gone.has(test)))).sort() : [];
+  const later = mainline === undefined && request.atDistance !== undefined && stands.length > 0 && commit === (await headOf(here));
+  const unrunAtHead = later ? stands.flatMap((stand) => (stand.commit === commit ? [] : stand.tests)).sort() : [];
   const ground: SelectGround =
     narrowing === undefined
       ? { kind: 'no-journal' }

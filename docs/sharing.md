@@ -709,12 +709,9 @@ commits are charged to as well.
 - When it was recorded, the test ran a file you changed, or one that imports a
   file you changed.
 - A setup or configuration file it is declared to run under changed.
-- The mainline's change reached it through a file that loads a path built at run
-  time, or through a component `select` cannot read imports from, such as a
-  `.vue` or `.svelte` file. A `/// <depends>` comment in that file lifts this,
-  unless the mainline changed the file.
-- The mainline added or changed such a file, and the test now leads to it but had
-  not run it when it was recorded.
+- The mainline changed a file that loads a path built at run time, and that
+  change selected the test. A `/// <depends>` comment in that file lifts this.
+- The mainline added the test file, so no record says what it reaches.
 
 It leaves nothing when you deleted a file, or changed a lockfile, a
 `package.json`, a file the suite names in `before`, or a code or component file
@@ -725,13 +722,17 @@ fixture read from disk, keeps only the tests recorded as reading it or declared
 to. If a test reads such a file from disk, name the file in a `/// <depends>`
 comment.
 
-`select` cannot see where a path built at run time leads. If the mainline sends a
-test to one, in a file the mainline did not change or in a part of a file the
-test had not run, and the path leads to a file you changed, `select` leaves that
-test. It runs against your change on the push to the mainline, not on your
-branch. The same holds for a test the mainline made start a program, open a
-`Worker` or read a code file from disk. A `/// <depends>` comment naming the file,
-in the module that loads it, keeps the test on your branch.
+`select` cannot see every load. The mainline may send a test to a file you
+changed through:
+
+- a path built at run time, in a file whose change did not select the test
+- an alias declared only in your bundler's configuration
+- an import in a `.vue`, `.svelte` or other component file `select` does not read
+- a program the test starts, a `Worker` it opens, or a code file it reads from disk
+
+`select` leaves such a test, so it runs against your change on the push to the
+mainline and not on your branch. A `/// <depends>` comment naming the file, in
+the module that loads it, keeps the test on your branch.
 [What no record shows](selection-safety.md#what-no-record-shows) lists the ways a
 test can depend on a file unseen.
 

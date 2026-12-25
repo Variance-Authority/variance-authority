@@ -83,15 +83,11 @@ checkout when that change may reach it:
 - the test, a file it entered when it was recorded, or a file it is declared to
   run under is one the checkout changed, or its imports lead to one in the
   working tree's graph;
-- a file that selected it, or one that passes the changed value on to it, loads
-  something the graph could not name, or is a component of a format no reader
-  here opens. A `/// <depends>` in it answers for its loads while the mainline
-  leaves the file alone. In a file the mainline moved it does not, because the
-  comment may name one of several loads;
-- the mainline added or changed such a file, the test leads to it in the same
-  way, and had not entered it when it was recorded;
+- a file that selected it loads something the graph could not name, and holds no
+  `/// <depends>` that says what;
 - a file it is declared to run under, other than itself, moved;
-- the record gives no reason for selecting it.
+- the record gives no reason for selecting it, as for a test file the mainline
+  added.
 
 Every other test is left, and the answer counts them and names the two commits.
 Nothing is left when the checkout deleted a file or changed a code or component
@@ -108,12 +104,15 @@ The push to the mainline runs what was left. Where that push runs every file,
 it runs there; where it runs a selection, that selection reads the mainline's
 own record, which is charged with the same commits and so holds the same tests.
 
-What this does not guard: the mainline sends a test to a computed load, in a file
-it left alone or in a part of a file the test had entered but not run there, and
-the load lands on a file the checkout changed and the test had not entered.
-Neither the graph nor the record says the two meet. Keeping every test that
-leads to a file with such a load would leave almost nothing to the mainline, so
-that test fails on the push to the mainline and not on the branch.
+What this does not guard: a load the graph could not name, in a file that is not
+one of the test's reasons, may land on a file the checkout changed. The mainline
+may have changed the value the path is built from, or sent the test to the file
+that holds the load. The same holds for an import the graph takes for a package,
+such as an alias declared only in a bundler's configuration, and for one in a
+component file no reader here opens. Neither the graph nor the record says the
+two meet. Keeping every test that leads to a file with such a load would leave
+almost nothing to the mainline, so that test fails on the push to the mainline
+and not on the branch.
 
 ## Consequences
 

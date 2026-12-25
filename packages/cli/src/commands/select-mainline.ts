@@ -32,8 +32,6 @@ export interface PastRecord {
   readonly own: readonly string[];
   /** Those of `own` that are still there, no code and nothing the install is read from: the only ones that may be read by no test. */
   readonly data: readonly string[];
-  /** The files the mainline added or changed past the record, as they are now. */
-  readonly landed: readonly string[];
   /** The files it added that are named or placed as tests, so no record holds them. */
   readonly added: readonly string[];
 }
@@ -83,7 +81,6 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
       base,
       own,
       data: data.filter((file) => !deleted.has(file)),
-      landed: changedBetween(git, recorded, base, '--diff-filter=d'),
       added: changedBetween(git, recorded, base, '--diff-filter=A').filter(isTestPath),
     };
   } catch {
@@ -107,19 +104,17 @@ export async function readable({ here, root, at, relations }: Omit<Asked, 'suite
 
 /**
  * Whether a test charged for `via` stays in this checkout, whose change a test
- * may read is `own`; `undefined` when every test does.
+ * may read is `own`; `undefined` when every test does. Nothing leads to an
+ * empty `own`, so it keeps none.
  *
  * What a test loads is asked of the graph and the record together: every file
  * whose imports lead to the change, and every test the record saw enter or
  * declare one of those. A load the graph could not read may lead to the change
- * too. It keeps a test selected by the file that holds it, and one
- * {@link sentToUnread} names. A `/// <depends>` answers for the loads of a file
- * the mainline left alone, and not for one it moved.
+ * too, so it keeps a test selected by the file that holds it.
  */
-export async function reachedByOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], { data, landed }: PastRecord): Promise<((cause: SelectionCause) => boolean) | undefined> {
-  const [{ readByInstall }, { UNREAD_CODE_EXTENSIONS }] = await Promise.all([
-    import('@variance-authority/sense/mainline'), import('@variance-authority/sense/names'),
-  ]);
+export async function reachedByOwn({ here, root, suite, at, relations }: Asked, own: readonly string[], { data }: PastRecord): Promise<((cause: SelectionCause) => boolean) | undefined> {
+  if (own.length === 0) return () => false;
+  const { readByInstall } = await import('@variance-authority/sense/mainline');
   if (own.some(readByInstall)) return undefined;
   const { files, missing } = affectedBy(relations, own, { through: RUNTIME_EDGES });
   // Data the graph has no place for keeps no other test: the record names who reads it.
@@ -128,91 +123,57 @@ export async function reachedByOwn({ here, root, suite, at, relations }: Asked, 
   const answer = await recordAgainst(here, changeOfFiles([...new Set([...own, ...files])]), { relations, at, checkout: root, undone: false });
   if (answer === undefined) return undefined;
   const loads = new Set(answer.narrowing.entered);
-  const loadsUnread = (file: string) => {
-    const id = idOf(relations, 'file', file);
-    return id !== undefined && (relations.unknown[id] === 1 || UNREAD_CODE_EXTENSIONS.includes(extname(file)));
-  };
-  const moved = new Set(landed);
-  const sent = await sentToUnread({ here, root, at, relations }, landed.filter(loadsUnread));
-  const mayLoad = (file: string) => loadsUnread(file) && (moved.has(file) || !declares(relations, file));
-  const leading = new Map<string, ReadonlySet<string>>();
-  const leadingTo = (file: string) => {
-    const known = leading.get(file) ?? new Set(affectedBy(relations, [file], { through: RUNTIME_EDGES }).files);
-    leading.set(file, known);
-    return known;
-  };
-  const throughLoad = (reason: SelectionReason): boolean => {
-    switch (reason.kind) {
-      case 'precondition': return mayLoad(reason.name);
-      case 'region': return mayLoad(reason.file);
-      case 'importer': return reason.trail.some(mayLoad);
-      // Named with the file whose value it reads, and not with the modules that pass the value on.
-      case 'reader': return [...leadingTo(reason.file)].some((file) => mayLoad(file) && leadingTo(file).has(reason.reader));
-    }
-  };
   // A setup file or a configuration that moved may name another file by string.
-  return ({ test, via }) => via.length === 0 || loads.has(test) || sent.has(test) || via.some((reason) =>
-    (reason.kind === 'precondition' && reason.name !== test) || throughLoad(reason));
+  return ({ test, via }) => via.length === 0 || loads.has(test) || via.some((reason) =>
+    (reason.kind === 'precondition' && reason.name !== test) || namedBy(reason).some((file) => loadsUnread(relations, file)));
 }
 
-/** Whether a `/// <depends>` in `file` names something it loads. */
-function declares(relations: Relations, file: string): boolean {
-  const id = idOf(relations, 'file', file);
-  const { kind, offset } = relations.depends;
-  return id !== undefined && kind.subarray(offset[id], offset[id + 1]).includes(EDGE_KINDS.indexOf('depends'));
-}
-
-/**
- * The tests that lead to one of `unread`, files the mainline moved with a load
- * the graph could not read, and had not entered it when they were recorded. The
- * mainline is what sends such a test there, so no record says where the load
- * goes. One that had entered the file is selected by it when the part it ran moved.
- */
-async function sentToUnread({ here, root, at, relations }: Omit<Asked, 'suite'>, unread: readonly string[]): Promise<ReadonlySet<string>> {
-  if (unread.length === 0) return new Set();
-  // Walked one at a time, since a test may have entered one and be sent to another.
-  const leading = new Map(unread.map((file) => [file, new Set(affectedBy(relations, [file], { through: RUNTIME_EDGES }).files)]));
-  const all = new Set([...leading.values()].flatMap((files) => [...files]));
-  const answer = await recordAgainst(here, changeOfFiles([...all]), { relations, at, checkout: root, undone: false });
-  // A file changed whole selects every test that entered it by a region of it. The other reasons are the graph's.
-  const entered = new Map<string, Set<string>>();
-  for (const { test, via } of answer?.narrowing.because ?? []) {
-    entered.set(test, new Set([...entered.get(test) ?? [test], ...via.flatMap((reason) => (reason.kind === 'region' ? [reason.file] : []))]));
+/** The files `reason` selects a test by. */
+function namedBy(reason: SelectionReason): readonly string[] {
+  switch (reason.kind) {
+    case 'precondition': return [reason.name];
+    case 'region': return [reason.file];
+    case 'importer': return reason.trail;
+    case 'reader': return [reason.file, reason.reader];
   }
-  return new Set((answer?.narrowing.entered ?? []).filter((test) => {
-    const files = entered.get(test);
-    return files === undefined || unread.some((file) => !files.has(file) && [...files].some((one) => leading.get(file)!.has(one)));
-  }));
+}
+
+/** Whether `file` holds a load the graph could not read, and no `/// <depends>` that says what it loads. */
+function loadsUnread(relations: Relations, file: string): boolean {
+  const id = idOf(relations, 'file', file);
+  if (id === undefined || relations.unknown[id] !== 1) return false;
+  const { kind, offset } = relations.depends;
+  return !kind.subarray(offset[id], offset[id + 1]).includes(EDGE_KINDS.indexOf('depends'));
 }
 
 /**
  * The tests of `narrowing` the mainline's commits reach and `stays` does not
- * keep: `undefined` when there are none. A test the record never saw whole runs
- * whatever changed, so it is not left. With no `stays` the checkout changes only
- * files no recorded test is known to read, so every charged test is left, and with them the files
- * the mainline added as tests, which no record holds.
+ * keep, with the files the mainline added as tests that it does not keep
+ * either: `undefined` when there are none. No record holds an added file, so it
+ * is asked about with no reason. A test the record never saw whole runs
+ * whatever changed, so it is not left.
  */
-export function leftToMainline(narrowing: ExecutionNarrowing, { recorded, base, added: files }: PastRecord, stays?: (cause: SelectionCause) => boolean): LeftToMainline | undefined {
+export function leftToMainline(narrowing: ExecutionNarrowing, { recorded, base, added: files }: PastRecord, stays: (cause: SelectionCause) => boolean): LeftToMainline | undefined {
   // With nothing recorded whole the suite runs whatever changed.
   if (narrowing.whole.length === 0) return undefined;
   const entered = new Set(narrowing.entered);
   // A test two stands or a whole reading answered for has more than one cause.
   const via = new Map<string, SelectionCause['via'][number][]>();
-  for (const cause of stays === undefined ? [] : narrowing.because ?? []) via.set(cause.test, [...via.get(cause.test) ?? [], ...cause.via]);
-  const tests = narrowing.whole.filter((test) => entered.has(test) && stays?.({ test, via: via.get(test) ?? [] }) !== true);
+  for (const cause of narrowing.because ?? []) via.set(cause.test, [...via.get(cause.test) ?? [], ...cause.via]);
+  const tests = narrowing.whole.filter((test) => entered.has(test) && !stays({ test, via: via.get(test) ?? [] }));
   // A run of this checkout's own may have recorded one since.
   const held = new Set([...narrowing.whole, ...narrowing.incomplete ?? []]);
-  const added = stays === undefined ? files.filter((file) => !held.has(file)) : [];
+  const added = files.filter((file) => !held.has(file) && !stays({ test: file, via: [] }));
   if (tests.length === 0 && added.length === 0) return undefined;
   const commits = `from ${recorded.slice(0, 12)} to ${base.slice(0, 12)}`;
   const [count, them] = tests.length === 1 ? ['1 test file is', 'it'] : [`${tests.length} test files are`, 'them'];
-  const why = stays === undefined ? 'this checkout changes only files that no recorded test is known to read' : `nothing this checkout changed since reaches ${them}`;
+  const why = 'nothing this checkout changed since reaches';
   return {
     tests,
     added,
     says: [
-      ...(tests.length === 0 ? [] : [`${count} left to the mainline, whose commits ${commits} selected ${them}: ${why}`]),
-      ...(added.length === 0 ? [] : [`a test file the mainline added ${commits} is left to it too, where this suite collects one: ${why}`]),
+      ...(tests.length === 0 ? [] : [`${count} left to the mainline, whose commits ${commits} selected ${them}: ${why} ${them}`]),
+      ...(added.length === 0 ? [] : [`a test file the mainline added ${commits} is left to it too, where this suite collects one: ${why} it`]),
     ],
   };
 }

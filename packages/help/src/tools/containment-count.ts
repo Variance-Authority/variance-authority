@@ -13,14 +13,14 @@
 
 // compass: variance-authority.report.agent-surface
 
-import { CODE_EXTENSIONS, UNREAD_CODE_EXTENSIONS } from '@variance-authority/sense/names';
+import { CODE_EXTENSIONS } from '@variance-authority/sense/names';
 import type { CommitChange } from '@variance-authority/sense/checkout';
 import type { PathKind, PathKinds } from '@variance-authority/sense/packages';
 
 const BOT = /\[bot\]|[-_ ]bot$|^(renovate|dependabot|github-actions)$/iu;
 
 /** What counts as source: the code the index parses, and code it does not, which a commit changes all the same. */
-export const SOURCE_EXTENSIONS: ReadonlySet<string> = new Set([...CODE_EXTENSIONS, ...UNREAD_CODE_EXTENSIONS]);
+export const SOURCE_EXTENSIONS: ReadonlySet<string> = new Set([...CODE_EXTENSIONS, '.go', '.rb', '.php', '.vue', '.svelte', '.cs', '.c', '.cc', '.cpp', '.h', '.scala']);
 
 /** A count and what it is out of. */
 export interface Share {
