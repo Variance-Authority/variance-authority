@@ -173,6 +173,26 @@ describe('every link resolves', () => {
   });
 });
 
+/** A package's `skills/` folder: it is installed whole and alone, so a link out of it leads nowhere. */
+const SKILLS = /^packages\/[^/]+\/skills\//;
+
+describe('a shipped skill links only to files that ship with it', () => {
+  const pages = MARKDOWN.filter((file) => SKILLS.test(file));
+
+  it('finds skills to check', () => {
+    expect(pages).not.toEqual([]);
+  });
+
+  it.each(pages)('%s', (file) => {
+    const root = SKILLS.exec(file)![0];
+    const unshipped = linksIn(file)
+      .filter(({ inside }) => inside !== undefined && !inside.startsWith(root))
+      .map(({ target, line }) => `${file}:${line} → ${target}`);
+
+    expect(unshipped).toEqual([]);
+  });
+});
+
 /** The action's own directory: the root of `Variance-Authority/action`, which a release publishes. */
 const ACTION = '.github/actions/variance';
 
