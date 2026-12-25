@@ -59,6 +59,8 @@ export default function Since() {
 
   useEffect(() => {
     if (!running) return;
+    // The pace the walk is read at while it is on screen. Nothing is being
+    // waited for, so there is no signal to use instead.
     const id = setInterval(
       () => setI((n) => (n + 1) % (HOPS.length + 1)),
       1500,

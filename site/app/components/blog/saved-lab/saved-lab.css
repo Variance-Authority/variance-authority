@@ -1,0 +1,289 @@
+.doc-figure > .saved-lab {
+  overflow: visible;
+  border-radius: 0;
+}
+.saved-lab {
+  display: grid;
+  gap: 1rem;
+  font-size: 0.875rem;
+  text-align: left;
+}
+.saved-lab-controls,
+.saved-lab-controls > div,
+.saved-lab-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.saved-lab-controls > div {
+  gap: 0.25rem;
+}
+.saved-lab-controls > label {
+  display: grid;
+  flex: 1 1 13rem;
+  color: var(--color-quiet);
+  font-variant-numeric: tabular-nums;
+}
+.saved-lab input[type="range"] {
+  width: 100%;
+  accent-color: var(--color-ivory);
+}
+.saved-lab button {
+  border: 1px solid var(--color-hairline);
+  border-radius: 6px;
+  padding: 0.35rem 0.65rem;
+  color: var(--color-ivory);
+  cursor: pointer;
+}
+.saved-lab button:hover:not(:disabled),
+.saved-lab button[aria-pressed="true"] {
+  border-color: var(--color-ivory);
+}
+.saved-lab button[aria-pressed="true"] {
+  background: var(--color-hairline);
+}
+.saved-lab button.saved-lab-play {
+  background: var(--color-ivory);
+  color: var(--color-deep);
+}
+.saved-lab button:disabled {
+  color: var(--color-quiet);
+  cursor: default;
+}
+.saved-lab-stage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+.saved-lab-stage > div {
+  min-width: 0;
+}
+.saved-lab-side {
+  display: grid;
+  gap: 1rem;
+}
+.saved-lab-side > div {
+  min-width: 0;
+}
+.saved-lab-form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.4rem;
+  border: 2px solid var(--color-hairline);
+  border-radius: 8px;
+  padding: 0.75rem;
+  background: var(--color-deep);
+}
+.saved-lab-form label {
+  color: var(--color-quiet);
+}
+.saved-lab-form output {
+  color: var(--color-quiet);
+}
+.saved-lab-form output[data-phase="saved"] {
+  color: var(--color-green);
+}
+.saved-lab-form[data-wrong] {
+  border-color: var(--color-orange);
+}
+.saved-lab-form[data-wrong] output,
+.saved-lab dd[data-wrong] {
+  color: var(--color-orange);
+}
+.saved-lab-form input {
+  grid-column: 1 / -1;
+  min-width: 0;
+  border: 1px solid var(--color-warm);
+  border-radius: 5px;
+  padding: 0.5rem;
+  background: var(--color-charcoal);
+  color: var(--color-ivory);
+  /* Under 16px a phone zooms the page when the field takes focus. */
+  font-size: 1rem;
+}
+.saved-lab-server {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.saved-lab-server dt {
+  color: var(--color-quiet);
+}
+.saved-lab-server dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.saved-lab-code {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.7;
+}
+.saved-lab-code + .saved-lab-code {
+  margin-top: 0.75rem;
+  border-top: 1px solid var(--color-hairline);
+  padding-top: 0.75rem;
+}
+.saved-lab-code li {
+  display: flex;
+  gap: 0.5rem;
+  margin: 0;
+  border-left: 3px solid transparent;
+  padding: 0 0.5rem;
+  color: var(--color-quiet);
+}
+.saved-lab-code code {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font-size: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* Which lines the fix takes away, and which it adds. */
+.saved-lab-code li[data-change="removed"]::before { content: "−"; }
+.saved-lab-code li[data-change="added"]::before { content: "+"; }
+.saved-lab-code li[data-change] { position: relative; }
+.saved-lab-code li[data-change]::before { position: absolute; left: 0; }
+.saved-lab-code li > span { margin-left: auto; }
+.saved-lab-code li[data-lit] {
+  border-left-color: var(--color-ivory);
+  background: var(--color-hairline);
+  color: var(--color-ivory);
+}
+.saved-lab-code li[data-wrong] {
+  border-left-color: var(--color-orange);
+  color: var(--color-orange);
+}
+.saved-lab-code span {
+  color: var(--color-ivory);
+}
+.saved-lab-code li[data-wrong] span {
+  color: inherit;
+}
+.saved-lab ol.saved-lab-phases {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.saved-lab-phases li {
+  margin: 0;
+  border: 1px solid var(--color-hairline);
+  border-radius: 0.375rem;
+  padding: 0.5rem;
+  color: var(--color-quiet);
+  font-size: 0.875rem;
+  text-align: center;
+}
+.saved-lab-phases li[data-active] {
+  border-color: var(--color-ivory);
+  background: var(--color-ivory);
+  color: var(--color-deep);
+  font-weight: 600;
+}
+.saved-lab-phases[data-wrong] li[data-active] {
+  border-color: var(--color-orange);
+  background: var(--color-orange);
+}
+.saved-lab-actions p {
+  flex: 1 1 14rem;
+  margin: 0;
+  min-height: 1.5em;
+}
+
+/* On a phone the form, what it does inside and the lit code come first and
+   close together, and everything that is pressed is as large as a finger. */
+@media (max-width: 639px) {
+  .doc-figure-panel:has(> .saved-lab) {
+    padding: 0.75rem;
+  }
+  .saved-lab,
+  .saved-lab-stage {
+    gap: 0.75rem;
+  }
+  .saved-lab-controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+  .saved-lab-controls > div {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+  .saved-lab button {
+    min-height: 2.75rem;
+    padding-inline: 0.4rem;
+  }
+  .saved-lab input[type="range"] {
+    height: 2.75rem;
+    margin: 0;
+  }
+  .saved-lab-side {
+    display: contents;
+  }
+  .saved-lab-server {
+    margin: 0.5rem 0 0;
+  }
+  .saved-lab-code li {
+    padding-inline: 0.5rem 0;
+  }
+  .saved-lab svg text {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 359px) {
+  .saved-lab-code li {
+    padding-left: 0.45rem;
+    font-size: 0.7rem;
+  }
+  .saved-lab svg text {
+    font-size: 16px;
+  }
+}
+
+/* The post around the figures is laid out for a phone too, so nothing in it
+   scrolls sideways: tables shrink to the screen, and a long line of code wraps.
+   Only a post that holds a live figure: elsewhere a block of code may be
+   aligned in columns, and wrapping would break them. */
+@media (max-width: 639px) {
+  /* The post is read from top to bottom, so the bar gives its space back. */
+  :root:has(.saved-lab) .docs-mobile-navigation { position: static; }
+
+  .doc-copy:has(.saved-lab) pre {
+    margin-inline: -0.5rem;
+    padding: 0.8rem 0.7rem;
+    font-size: 0.75rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .doc-copy:has(.saved-lab) pre code { white-space: inherit; }
+
+  .doc-copy:has(.saved-lab) .doc-table-wrap { margin-inline: -0.5rem; }
+
+  .doc-copy:has(.saved-lab) .doc-table-wrap table {
+    min-width: 0;
+    font-size: 0.8rem;
+  }
+
+  .doc-copy:has(.saved-lab) .doc-table-wrap :is(th, td) {
+    padding: 0.5rem 0.35rem;
+    overflow-wrap: break-word;
+  }
+
+  .doc-copy:has(.saved-lab) .doc-figure figcaption { font-size: 0.75rem; }
+
+  .doc-copy:has(.saved-lab) .doc-figure-panel { margin-inline: -0.75rem; }
+}

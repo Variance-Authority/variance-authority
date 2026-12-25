@@ -116,6 +116,17 @@ export function tests() {
     .filter((file) => existsSync(join(ROOT, file)));
 }
 
+/**
+ * The site's own source, read for every idiom.
+ *
+ * It is apart from `isSource` because the needs list and the clone list take
+ * their files from there, and what they measured was packages and tools.
+ */
+export function siteSources() {
+  return tracked('site/app/*').filter((file) => SITE_SOURCE.test(file) && !isTest(file) && !file.endsWith('.d.ts'));
+}
+const SITE_SOURCE = /\.[cm]?[jt]sx?$/;
+
 // Where the runner configurations collect from: `PLACES` in `vitest.config.mts`,
 // and the checks and measurements under `tools/` and `packages/`.
 const COLLECTED = ['packages/', 'cases/', 'examples/', 'site/app/', 'tools/'];
@@ -179,11 +190,12 @@ export function sitesIn(file, text, read = Object.keys(IDIOMS)) {
   return sites;
 }
 
-/** Every site in the repository: production sources, then the tests. */
+/** Every site in the repository: production sources, the site's, then the tests. */
 export function sites() {
   const read = (file, idioms) => sitesIn(file, readFileSync(join(ROOT, file), 'utf8'), idioms);
   return [
     ...sources().flatMap((file) => read(file)),
+    ...siteSources().flatMap((file) => read(file)),
     ...tests().flatMap((file) => read(file, [...IN_TESTS])),
     ...scripts().flatMap((file) => read(file, IN_SCRIPTS)),
   ];
