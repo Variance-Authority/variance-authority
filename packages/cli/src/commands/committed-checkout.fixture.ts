@@ -30,8 +30,8 @@ export async function committedCheckout(prefix: string, files: Readonly<Record<s
   return root;
 }
 
-/** Runs Vitest in a checkout with `set` added to the environment, without what this run's own says of a selection. */
-export function runVitest(root: string, args: readonly string[] = [], set: Readonly<Record<string, string>> = {}) {
+/** Runs Vitest in a checkout without what this run's own environment says of a selection. */
+export function runVitest(root: string, args: readonly string[] = []) {
   const { VARIANCE_AUTHORITY_SINCE: _since, VARIANCE_AUTHORITY_LOCAL: _local, VARIANCE_AUTHORITY_BUDGET: _budget, ...env } = process.env;
-  return promisify(execFile)(process.execPath, [join(repository, 'node_modules/vitest/vitest.mjs'), 'run', ...args], { cwd: root, env: { ...env, ...set } });
+  return promisify(execFile)(process.execPath, [join(repository, 'node_modules/vitest/vitest.mjs'), 'run', ...args], { cwd: root, env });
 }

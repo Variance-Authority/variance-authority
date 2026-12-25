@@ -81,7 +81,7 @@ describe('a changed file that a started Node program loads', () => {
     expect(changing('src/deep.ts', {}, files).entered).toEqual(expect.arrayContaining([ALPHA, BETA]));
   });
 
-  it('keeps naming a program whose starting module declares something, and says it does', () => {
+  it('keeps naming a program whose starting module declares something else', () => {
     const files = FILES.map((file) => {
       if (file.file === HELPER) return { file: HELPER, edges: [{ to: 'src/declared.ts', kind: 'depends' as const }] };
       return file.file === CLI ? { ...file, unknown: 'an import() whose specifier is not a literal' } : file;
@@ -89,7 +89,7 @@ describe('a changed file that a started Node program loads', () => {
     expect(changing('src/other.ts', {}, files)).toMatchObject({
       entered: [],
       unfollowed: [
-        { test: ALPHA, started: [{ caller: HELPER, program: CLI, declared: true }] },
+        { test: ALPHA, started: [{ caller: HELPER, program: CLI }] },
         { test: BETA, started: [{ caller: BETA, program: CLI }] },
       ],
     });

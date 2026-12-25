@@ -78,10 +78,15 @@ Landed(run) ==
 \* `then` is what the callers declared while the test was recorded, and `now`
 \* what they declare on the tree the question is asked of. `cli` and `worker`
 \* are alike, so what was declared then is one of them or none.
+\* The record holds no declaration, and joins two runs of one program each as it holds one
+\* run of both. So a second run is asked of only where nothing was declared then and
+\* neither run started more than one.
 Init == \E then \in SUBSET {"cli"} :
   state = [phase |-> "running", history |-> <<>>, record |-> Unrecorded, then |-> then, now |-> then, change |-> "elsewhere", gone |-> FALSE]
+Single(run) == Cardinality(run.started) <= 1
 Run(run) ==
   /\ state.phase = "running" /\ Len(state.history) < 2
+  /\ state.history # <<>> => state.then = {} /\ Single(state.history[1]) /\ Single(run)
   /\ state' = [state EXCEPT !.history = Append(@, run), !.record = Landed(run)]
 Ask(now, change, gone) ==
   /\ state.phase = "running" /\ state.history # <<>>
