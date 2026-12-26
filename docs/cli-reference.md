@@ -2999,6 +2999,9 @@ variance culprit --run 1234567890 --records 'variance-shard-unit-*' \
   --setup 'npm ci && npm run build' -- npx vitest run {files}
 ```
 
+It reads the run from GitHub with the [GitHub CLI](https://cli.github.com), so
+`gh` has to be installed, and signed in or given a token in `GH_TOKEN`.
+
 | Verdict | What was seen |
 | --- | --- |
 | `flake` | the file passed on the tree it failed on, or passed and failed on one tree |
@@ -3015,8 +3018,7 @@ how many times, and on how many trees. `--format json` prints the same for a
 program, as `verdicts` and `ran`: each verdict has its `kind`, its `text`, and for a
 `commit` the whole commit id. Nothing is reverted and nothing is written
 to GitHub. To have the revert opened as a pull request whenever your main branch
-fails, use
-[the action that calls it](https://github.com/Variance-Authority/action#reverting-a-break).
+fails, [set up the action that calls it](https://github.com/Variance-Authority/action#reverting-a-break).
 
 A tree that was not made ready fails every test, so before a failure there is
 blamed on anything, one of up to three files that passed in the red run has to

@@ -14,14 +14,6 @@ description: >-
 runs:
   using: composite
   steps:
-    - name: build the Storybooks
+    - name: build the subjects
       shell: bash
-      run: |
-        yarn workspace @variance-authority/case-storybook build-storybook
-        yarn workspace @variance-authority/case-storybook build-storybook:changed
-        yarn workspace @variance-authority/case-storybook build-storybook:a11y
-        yarn workspace @variance-authority/case-storybook build-storybook:isolated
-
-    - name: record the incumbent
-      shell: bash
-      run: yarn workspace @variance-authority/case-incumbent incumbent
+      run: yarn build:cases
