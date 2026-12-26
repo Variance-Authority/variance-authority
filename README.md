@@ -133,6 +133,7 @@ with [Node 22.15 or newer](docs/native-code.md#platforms-and-architectures).
 | Rstest with a browser page | [Review with Rstest](docs/start-rstest.md) |
 | Storybook | [`@variance-authority/storybook-collector`](packages/storybook-collector/README.md#run-the-first-loop) |
 | Pages of a running app | [`@variance-authority/route-collector`](packages/route-collector/README.md#put-one-route-through-review) |
+| Phones and native apps | [Mobile visual regression testing](docs/mobile-visual-testing.md) |
 | Anything else | [`@variance-authority/observe`](packages/observe/README.md#choose-the-entrypoint) |
 
 [Tribunal](packages/tribunal/README.md) is the review app you host yourself, for

@@ -185,6 +185,7 @@ export const NAVIGATION = [
       { href: "/docs/sharing", label: "Share evidence across systems", cluster: "Decide and retain", description: "Share run reports, execution records, and derived evidence across systems."  , purpose: "How-to" },
       { href: "/docs/record-lifecycle", label: "Where each checkout's record comes from", cluster: "Decide and retain" },
       { href: "/docs/cache", label: "Choose where the cache lives", cluster: "Decide and retain"  },
+      { href: "/docs/mobile-visual-testing", label: "Test mobile screens", cluster: "Adopt visual review", purpose: "How-to" },
       { href: "/docs/replacing", label: "Fit into a screenshot suite", cluster: "Adopt visual review"  , purpose: "How-to" },
       { href: "/docs/gates", label: "Build gates and execution", cluster: "Adopt visual review"  , purpose: "Reference" },
     ],

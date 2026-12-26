@@ -1,0 +1,110 @@
+import { cp, readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { requireEngines } from '@variance-authority/playwright/engines';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { BROWSER_AVAILABLE, removeRuns, runDirectory } from './runs.fixture.js';
+import { passing } from './sharded-files.fixture.js';
+
+// One spec on a desktop and on phones, accepted once and then run again with a
+// style that applies on some of them. Each run is Playwright's own command.
+const PHONES = ['iphone-15', 'pixel-7', 'pixel-7-landscape'];
+const EVERY = ['desktop', ...PHONES];
+const PER_PROJECT = { BASELINE_PATH: '{project}/{title}/{name}-{engine}' };
+
+if (!BROWSER_AVAILABLE) {
+  console.warn(
+    '\npackages/playwright-test device profiles: skipped.' +
+      '\n  no browser — npx playwright install chromium\n',
+  );
+}
+
+afterAll(removeRuns);
+
+const directory = () => runDirectory('variance-authority-device-profiles-');
+
+interface Answer {
+  readonly project: string;
+  readonly name: string;
+  readonly verdict: string;
+}
+
+/** What every test of one run of the suite answered. */
+async function answers(
+  baselines: string,
+  update: 'all' | 'changed' | 'none',
+  env: Readonly<Record<string, string>>,
+  only: readonly string[] = [],
+): Promise<readonly Answer[]> {
+  const said = await directory();
+  await passing(
+    [`--update-snapshots=${update}`, ...only.map((project) => `--project=${project}`), '--output', join(said, 'output')],
+    { project: 'device-profiles', env: { VARIANCE_AUTHORITY_BASELINES: baselines, ANSWERS: join(said, 'answers'), ...env } },
+  );
+  const lines = (await readFile(join(said, 'answers'), 'utf8')).trim().split('\n');
+  return lines.map((line) => JSON.parse(line) as Answer);
+}
+
+/** The projects whose test `name` answered `verdict`. */
+function projects(said: readonly Answer[], name: string, verdict: string): readonly string[] {
+  return said.filter((one) => one.name === name && one.verdict === verdict).map(({ project }) => project).sort();
+}
+
+describe.runIf(BROWSER_AVAILABLE)('a spec run on a desktop and on phones', () => {
+  let baselines = '';
+  let regressed: readonly Answer[] = [];
+
+  beforeAll(async () => {
+    requireEngines(['chromium', 'webkit']);
+    baselines = await directory();
+    await answers(baselines, 'all', PER_PROJECT);
+    regressed = await answers(baselines, 'none', { ...PER_PROJECT, REGRESSED: '1' });
+  }, 120_000);
+
+  it('keeps a baseline for each, at the density of its screen', async () => {
+    const kept = (await readdir(baselines, { recursive: true })).filter((name) => /as-it-was-\w+\.json$/.test(name));
+    const scales = await Promise.all(
+      kept.map(async (name) => {
+        const { identity } = JSON.parse(await readFile(join(baselines, name), 'utf8')) as {
+          identity: { engine: string; deviceScaleFactor: number };
+        };
+        return [name.split('/')[0], identity.engine.split('@')[0], identity.deviceScaleFactor];
+      }),
+    );
+    expect(scales.sort()).toEqual([
+      ['desktop', 'chromium', 1],
+      ['iphone-15', 'webkit', 3],
+      ['pixel-7', 'chromium', 2.625],
+      ['pixel-7-landscape', 'chromium', 2.625],
+    ]);
+  });
+
+  it('finds nothing changed on any of them when nothing was', () => {
+    expect(projects(regressed, 'as it was', 'unchanged')).toEqual(EVERY);
+  });
+
+  it.each([
+    ['touch screens', PHONES],
+    ['dense screens', PHONES],
+    ['narrow windows', ['iphone-15', 'pixel-7']],
+    ['phones on their side', ['pixel-7-landscape']],
+    ['wide windows', ['desktop']],
+    ['a page after a tap', PHONES],
+  ])('finds a style meant for %s where it applies, and nowhere else', (name, where) => {
+    expect(projects(regressed, name, 'changed')).toEqual(where);
+    expect(projects(regressed, name, 'unchanged')).toEqual(EVERY.filter((project) => !where.includes(project)));
+  });
+
+  it('approves the images of one phone and leaves the others failing', async () => {
+    const approved = await directory();
+    await cp(baselines, approved, { recursive: true });
+    const regression = { ...PER_PROJECT, REGRESSED: '1' };
+    await answers(approved, 'changed', regression, ['pixel-7']);
+    const said = await answers(approved, 'none', regression);
+    expect(projects(said, 'touch screens', 'unchanged')).toEqual(['desktop', 'pixel-7']);
+    expect(projects(said, 'touch screens', 'changed')).toEqual(['iphone-15', 'pixel-7-landscape']);
+  }, 120_000);
+
+  it('refuses the run when the projects would share one baseline', async () => {
+    await expect(answers(await directory(), 'all', {})).rejects.toThrow('{project}');
+  }, 120_000);
+});

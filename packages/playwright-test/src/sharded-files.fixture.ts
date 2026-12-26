@@ -29,6 +29,12 @@ export interface Run {
   readonly coverageFile: string;
 }
 
+export interface RunOptions {
+  readonly env?: Readonly<Record<string, string>>;
+  readonly recorded?: string;
+  readonly project?: string;
+}
+
 /**
  * One run of `project` with `args` and `env`. `recorded` is a record the run
  * starts from, copied in so shards never share one; the record then holds what
@@ -36,11 +42,7 @@ export interface Run {
  */
 export async function run(
   args: readonly string[],
-  { env = {}, recorded, project = 'sharded-files' }: {
-    readonly env?: Readonly<Record<string, string>>;
-    readonly recorded?: string;
-    readonly project?: string;
-  } = {},
+  { env = {}, recorded, project = 'sharded-files' }: RunOptions = {},
 ): Promise<Run> {
   const fixture = resolve(fixtures, project);
   const directory = await runDirectory('variance-authority-playwright-sharded-');
@@ -62,8 +64,8 @@ export async function run(
 }
 
 /** A run that must pass: what it said, thrown, when it did not. */
-export async function passing(args: readonly string[], recorded?: string, project?: string): Promise<Run> {
-  const done = await run(args, { ...(recorded === undefined ? {} : { recorded }), ...(project === undefined ? {} : { project }) });
+export async function passing(args: readonly string[], options?: RunOptions): Promise<Run> {
+  const done = await run(args, options);
   if (done.code !== 0) throw new Error(`the fixture run exited ${done.code}:\n${done.output}`);
   return done;
 }

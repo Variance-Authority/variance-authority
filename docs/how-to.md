@@ -49,6 +49,8 @@ application, or a rendered interface, depending on your task.
 
 - [Review a visual change](path-visual-review.md) using a harness that puts
   your interface in the state you want to compare.
+- [Catch a visual bug that only shows on a phone](mobile-visual-testing.md) by
+  running one test on every device you support.
 - [Compare two designs](a-b-testing.md#compare-the-two-arms-of-an-experiment)
   and check whether a variant changes what the capture shows.
 - [Observe one UI state](start.md), then choose the integration for your

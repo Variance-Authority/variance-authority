@@ -19,11 +19,25 @@ export function viewportOf(document: Document): Viewport {
         'a detached document has no declared size, so no two runs are comparable',
     );
   }
+  const laidOut = document.scrollingElement;
   const dark = view.matchMedia?.('(prefers-color-scheme: dark)')?.matches === true;
   return {
-    width: view.innerWidth,
-    height: view.innerHeight,
+    width: queried(view, 'width', view.innerWidth, laidOut?.clientWidth),
+    height: queried(view, 'height', view.innerHeight, laidOut?.clientHeight),
     deviceScaleFactor: view.devicePixelRatio === 0 ? 1 : view.devicePixelRatio,
     colorScheme: dark ? 'dark' : 'light',
   };
+}
+
+/**
+ * The window's size, unless media queries were resolved against the root's.
+ *
+ * On a phone's page Chromium's `innerWidth` is what a visitor zoomed out sees:
+ * 708 on a 412 px screen when the content is 700 px wide, and 981 on a page laid
+ * out at 980. The root's size loses a scrollbar's width on a desktop, so each
+ * is taken only when a query answers to it.
+ */
+function queried(view: Window, axis: 'width' | 'height', inner: number, root: number | undefined): number {
+  const matches = (size: number): boolean => view.matchMedia?.(`(${axis}: ${size}px)`)?.matches === true;
+  return root === undefined || root === inner || matches(inner) || !matches(root) ? inner : root;
 }

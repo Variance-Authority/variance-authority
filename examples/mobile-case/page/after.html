@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Checkout</title>
+    <style>
+      body { margin: 0; font: 16px/1.4 Arial, sans-serif; color: #1c1e21; background: #f4f5f7 }
+      main { display: grid; grid-template-columns: 1fr 320px; gap: 16px; padding: 24px }
+      h1 { grid-column: 1 / -1; margin: 0; font-size: 28px }
+      section { padding: 16px; border-radius: 12px; background: #fff }
+      section div { display: flex; justify-content: space-between; padding: 8px 0 }
+      .total { border-top: 1px solid #d8dbe0; font-weight: 700 }
+      button { width: 100%; padding: 8px; border: 0; border-radius: 8px; font: 700 16px Arial, sans-serif; color: #fff; background: #1a56db }
+      @media (max-width: 600px) { main { grid-template-columns: 1fr; padding: 16px } }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Checkout</h1>
+      <section aria-label="Basket">
+        <div><span>Walking boots</span><span>€120.00</span></div>
+        <div><span>Wool socks, 2 pairs</span><span>€18.00</span></div>
+        <div><span>Delivery</span><span>€4.50</span></div>
+      </section>
+      <section aria-label="Payment">
+        <div class="total"><span>Total</span><span>€142.50</span></div>
+        <button>Pay now</button>
+      </section>
+    </main>
+  </body>
+</html>

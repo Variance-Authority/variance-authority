@@ -116,6 +116,16 @@ export interface RouteCollectorOptions {
   readonly headless?: boolean;
 
   /**
+   * Lay every route out as a phone does: its viewport meta tag is obeyed.
+   * Defaults to `false`. Playwright's device descriptors carry it and
+   * {@link hasTouch}; the size and density are the run's viewport.
+   */
+  readonly isMobile?: boolean;
+
+  /** Give every route a touch screen, so `(pointer: coarse)` matches. Defaults to `false`. */
+  readonly hasTouch?: boolean;
+
+  /**
    * Watch what the page is served. Defaults to `true`.
    *
    * On, this is where `EnvironmentInputs.assets` comes from — a field that has

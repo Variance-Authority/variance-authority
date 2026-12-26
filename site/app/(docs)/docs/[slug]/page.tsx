@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 // The example writes these on every run; the page shows the files, not a redrawing.
+import phoneReview from "../../../../../examples/mobile-case/artifacts/tribunal.png";
 import changeSheet from "../../../../../examples/visual-review-case/artifacts/images/pricing-plans.change.png";
 import diffImage from "../../../../../examples/visual-review-case/artifacts/images/pricing-plans.diff.png";
 import type { ReactNode } from "react";
@@ -29,6 +30,24 @@ import {
 const FIGURES: Readonly<
   Record<string, Readonly<Record<string, ReactNode>>>
 > = {
+  "mobile-visual-testing": {
+    "phone-only": (
+      <figure className="doc-figure doc-figure-panel">
+        <img
+          src={phoneReview.src}
+          width={phoneReview.width}
+          height={phoneReview.height}
+          alt="A review page for the checkout on a Pixel 7. The approved image has a tall Pay now button and the new image has a shorter one. The list on the left holds two changed images, the Pixel 7 upright and in landscape."
+        />
+        <figcaption>
+          The phone images changed, upright and in landscape, and each waits for
+          its own decision. The desktop image did not change, so it is not in the
+          list. This is the mobile example, run through the command line tool, so
+          its row count differs a little from the test output below.
+        </figcaption>
+      </figure>
+    ),
+  },
   "own-fewer-tests": {
     "social-and-solitary-tests-pay-different-bills": (
       <figure className="doc-figure doc-figure-panel">

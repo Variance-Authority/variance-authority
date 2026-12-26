@@ -1,7 +1,7 @@
-import { PNG } from 'pngjs';
 import { describe, expect, it } from 'vitest';
 import { foreignRaster } from '@variance-authority/png';
 import { observeRasters } from './observe.js';
+import { screenshot } from './__fixtures__/screenshot.js';
 
 /**
  * *Existing raster library input* — the gate row, run.
@@ -17,21 +17,6 @@ import { observeRasters } from './observe.js';
  * name the operator chose. Nothing here renders, and nothing here needs a
  * browser — which is the whole claim.
  */
-
-function screenshot(paint: (x: number, y: number) => readonly [number, number, number]): Buffer {
-  const image = new PNG({ width: 40, height: 24 });
-  for (let y = 0; y < 24; y += 1) {
-    for (let x = 0; x < 40; x += 1) {
-      const [r, g, b] = paint(x, y);
-      const index = (y * 40 + x) * 4;
-      image.data[index] = r;
-      image.data[index + 1] = g;
-      image.data[index + 2] = b;
-      image.data[index + 3] = 255;
-    }
-  }
-  return PNG.sync.write(image);
-}
 
 const IOS = { painter: 'ios-simulator-17.4' } as const;
 const PLAIN = screenshot(() => [240, 240, 240]);
@@ -80,6 +65,24 @@ describe('two images from a painter this process never ran', () => {
     expect(observation.because).toContain(
       'renderer, engine, platform declared:ios-simulator-17.4 → declared:figma-export',
     );
+  });
+
+  it.each([
+    ['turned on its side', { painter: 'pixel-7/android-14@landscape', scale: 2.625 }, { width: 200, height: 103 }, 'landscape'],
+    ['set to another density', { painter: 'pixel-7/android-14@portrait', scale: 2 }, { width: 78, height: 152 }, '2x'],
+  ])('reports a phone %s as changed, and says so', async (_, phone, size, named) => {
+    const observation = await observeRasters(
+      'android:checkout',
+      foreignRaster(screenshot(() => [240, 240, 240], { width: 103, height: 200 }), {
+        painter: 'pixel-7/android-14@portrait',
+        scale: 2.625,
+      }),
+      foreignRaster(screenshot(() => [240, 240, 240], size), phone),
+    );
+
+    expect(observation).toMatchObject({ verdict: 'changed', signals: { identity: 'machine' } });
+    expect(observation.comparison?.dimensionsChanged).toBe(true);
+    expect(observation.because).toContain(named);
   });
 
   it('names a recipe difference between two handed-in images without a command that has nothing to adopt', async () => {

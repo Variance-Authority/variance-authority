@@ -2,7 +2,7 @@
 
 # @variance-authority/observe
 
-> Compare render documents or rasters and receive one Variance Authority observation, whatever produced the images.
+> Compare render documents or rasters, native app screenshots included, and receive one Variance Authority observation, whatever produced the images.
 
 Part of [Variance Authority](https://variance-authority.dev).
 Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt).
@@ -76,6 +76,10 @@ const observation = await observeRasters(
 console.log(observation.verdict);
 console.log(summarizeObservation(observation));
 ```
+
+The same works for a screenshot that Appium, Maestro or Detox saved.
+[Mobile visual regression testing](https://variance-authority.dev/docs/mobile-visual-testing#compare-screenshots-of-a-native-app)
+has a script that keeps a baseline for each phone.
 
 ### What you get
 

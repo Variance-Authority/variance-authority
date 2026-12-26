@@ -1661,7 +1661,6 @@
   ],
   "packages/playwright-test/src/fixture.ts block": [
     7,
-    6,
     6
   ],
   "packages/playwright-test/src/fixture.ts overview": [
@@ -1669,7 +1668,6 @@
   ],
   "packages/playwright-test/src/in-place.ts block": [
     7,
-    6,
     6
   ],
   "packages/playwright-test/src/in-place.ts docblock": [

@@ -54,7 +54,7 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright run that reached part of a spec'
   let whole: Run;
 
   beforeAll(async () => {
-    whole = await passing([], undefined, PROJECT);
+    whole = await passing([], { project: PROJECT });
   }, 180_000);
   afterAll(removeRuns);
 
@@ -63,7 +63,7 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright run that reached part of a spec'
   });
 
   it('keeps the cases, the reach and the time of the last whole run under `--grep`', async () => {
-    const part = await passing(['--grep', 'adds'], whole.coverageFile, PROJECT);
+    const part = await passing(['--grep', 'adds'], { recorded: whole.coverageFile, project: PROJECT });
 
     expect(await cart(part)).toEqual({ whole: false, ...EVERYTHING });
   }, 180_000);
@@ -77,8 +77,8 @@ describe.runIf(BROWSER_AVAILABLE)('a Playwright run that reached part of a spec'
   }, 180_000);
 
   it('is whole again after a run that reached every case', async () => {
-    const part = await passing(['--grep', 'adds'], whole.coverageFile, PROJECT);
-    const again = await passing([], part.coverageFile, PROJECT);
+    const part = await passing(['--grep', 'adds'], { recorded: whole.coverageFile, project: PROJECT });
+    const again = await passing([], { recorded: part.coverageFile, project: PROJECT });
 
     expect(await cart(again)).toEqual({ whole: true, ...EVERYTHING });
   }, 180_000);

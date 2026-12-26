@@ -1,0 +1,19 @@
+{
+  "name": "@variance-authority/example-mobile-case",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate": "node scripts/generate.mjs"
+  },
+  "dependencies": {
+    "@variance-authority/route-collector": "workspace:^",
+    "playwright": "^1.64.1"
+  },
+  "devDependencies": {
+    "@variance-authority/cli": "workspace:^",
+    "@variance-authority/playwright": "workspace:^",
+    "@variance-authority/tribunal": "workspace:^",
+    "vitest": "^5.1.0"
+  }
+}

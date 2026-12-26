@@ -2,7 +2,7 @@
 
 # @variance-authority/playwright-test
 
-> Add a source-aware visual observation to a Playwright test that already gets the app into the state.
+> Add a source-aware visual observation to a Playwright test that already gets the app into the state, on desktop and emulated mobile devices.
 
 Part of [Variance Authority](https://variance-authority.dev).
 Point your coding agent at [`llms.txt`](https://variance-authority.dev/llms.txt).
@@ -12,9 +12,12 @@ waits for the application. `observe` captures a locator's document, repaints it
 with a separate renderer by default, compares it with the approved baseline and
 returns an observation. In-place capture screenshots the live locator instead.
 `assertUnchanged` fails on a different verdict; where source evidence is
-available, the result can name components behind changed pixels:
+available, the result can name components behind changed pixels. To run one test
+for desktops and phones, see [Mobile visual regression testing](https://variance-authority.dev/docs/mobile-visual-testing).
 
 ## What an observation returns
+
+A changed subject reads like this:
 
 ```
 cart/empty: changed — 1530 pixels differ
