@@ -17,6 +17,7 @@ import { observeRasters, packSnapshot } from '@variance-authority/observe';
 import { suspenseRefusal } from '@variance-authority/react';
 import { acquireFrom, unwatchFrom, watchFrom } from './acquire.js';
 import { driftBetween, listDrift, listMutated } from './drift.js';
+import { engineNameOf, engineOf } from './engine.js';
 import type { AcquireRequest } from './page-agent.js';
 import type { InPlaceCaptureOptions } from './options.js';
 
@@ -40,11 +41,9 @@ export async function stableRaster(
     animations: 'allow',
     caret: 'initial',
   } as const;
-  const browser = page.context().browser();
-  const engine = browser?.browserType().name() ?? 'browser';
   const identity: RenderIdentity = {
-    renderer: `playwright-${engine}-existing-page`,
-    engine: `${engine}@${browser?.version() ?? 'unknown'}`,
+    renderer: `playwright-${engineNameOf(page.context()) ?? 'browser'}-existing-page`,
+    engine: engineOf(page),
     platform: `${process.platform}/${process.arch}`,
     deviceScaleFactor: document.viewport.deviceScaleFactor,
     fonts,

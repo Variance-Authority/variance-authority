@@ -1687,9 +1687,6 @@
   "packages/playwright-test/src/render-cache.ts docblock": [
     11
   ],
-  "packages/playwright-test/src/renderers.ts overview": [
-    17
-  ],
   "packages/playwright-test/src/rstest.ts overview": [
     16
   ],
@@ -3524,9 +3521,6 @@
   ],
   "packages/vitest-browser/README.md lead": [
     21
-  ],
-  "packages/vitest-browser/src/node.ts block": [
-    8
   ],
   "packages/wire/src/index.ts overview": [
     31
