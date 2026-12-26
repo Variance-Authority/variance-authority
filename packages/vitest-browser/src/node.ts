@@ -85,17 +85,11 @@ export function varianceCommands(options: VarianceNodeOptions = {}): VarianceCom
     });
   let renderer: Promise<Renderer> | undefined = undefined;
 
-  // Opened on the first observation rather than here. A watch-mode session that
-  // edits a test file and never reaches a `variance()` call should not be
-  // holding a browser open for the afternoon.
-  //
-  // FIXME: this renderer paints in UTC and en-US whatever timezone and locale
-  // the tab ran in, and the capture records neither, so a page that formats a
-  // date reads one text on a Sydney laptop and another in CI, and the key
-  // cannot tell the two apart. The plugin cannot see the provider's context
-  // options, so it does not know which region was chosen rather than inherited.
-  // It also paints in Chromium whatever engine the tab is open in, where
-  // `playwright-test` paints in the page's own.
+  // Opened on the first observation, so a watch session without one holds no browser.
+  // FIXME: it paints in Chromium, UTC and en-US whatever engine, timezone and
+  // locale the tab ran in, and the capture records no region, so a page that
+  // formats a date differs between two machines and the key cannot say why. The
+  // plugin cannot see the provider's context options.
   const painting = (): Promise<Renderer> => {
     renderer ??= options.renderer === undefined
       ? createPlaywrightRenderer()

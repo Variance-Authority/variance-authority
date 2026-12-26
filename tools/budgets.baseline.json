@@ -3522,9 +3522,6 @@
   "packages/vitest-browser/README.md lead": [
     21
   ],
-  "packages/vitest-browser/src/node.ts block": [
-    8
-  ],
   "packages/wire/src/index.ts overview": [
     31
   ],
