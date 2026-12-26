@@ -91,6 +91,12 @@ describe('a run `culprit` reads', () => {
     await expect(ask(made, [{ ...failed, ended: 'passed' }], { facts: { conclusion: null } })).rejects.toThrow('run 9 still goes, and no test failed in the records named `variance-shard-*` it has so far');
   });
 
+  it('is refused when it still goes, nothing of it has failed and it was given no records', async () => {
+    const made = await history({ [TOTAL]: '' }, [note(1)]);
+    const jobs = [{ conclusion: 'success', steps: [{ conclusion: 'success' }] }, { conclusion: null }];
+    await expect(ask(made, [], { records: undefined, run: [process.execPath, TOTAL], facts: { conclusion: null }, jobs })).rejects.toThrow('run 9 still goes, and no job of it has failed so far');
+  });
+
   it('is refused when its tree does not hold the file that failed', async () => {
     await expect(ask(await history({ 'a.txt': '' }, [note(1)]), [failed])).rejects.toThrow(`${TOTAL} failed in run 9, and the tree of`);
   });

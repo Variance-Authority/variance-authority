@@ -55,16 +55,28 @@ describe('Variance-Authority/action/revert', () => {
     expect(git(remote, ['show', `${pull!.head}:src/total.mjs`])).toBe(sum('a + b').trim());
   }, 60_000);
 
-  it('opens a revert of each merge when two of them broke tests', async () => {
+  it('opens one revert when two merges broke tests, and says the other waits for it', async () => {
     const { root, broke } = await broken();
     await writeFile(join(root, 'other.txt'), '1\n');
     git(root, ['add', '-A']);
     git(root, ['commit', '--quiet', '-m', 'three']);
     const too = git(root, ['rev-parse', 'HEAD']);
 
-    const { opened } = await reverted({ root, culprit: named(broke, too) });
+    const { opened, summary } = await reverted({ root, culprit: named(broke, too) });
 
-    expect(opened.map(({ head }) => head)).toEqual([broke, too].map((merge) => `variance/revert-${merge}`));
+    expect(opened.map(({ head }) => head)).toEqual([`variance/revert-${broke}`]);
+    expect(summary).toContain(`https://github.test/o/r/pull/70 is an open revert, and one is open at a time, so ${too.slice(0, 12)} waits`);
+  }, 30_000);
+
+  it.each([
+    ['holds back', 'of this repository', undefined, 0],
+    ['does not hold back', 'from a fork', 'someone/r', 1],
+  ])('%s the revert behind an open one %s, past the first page of pull requests', async (_, __, fork, count) => {
+    const { root, broke } = await broken();
+    const others = Array.from({ length: 100 }, (___, at) => ({ number: at + 100, head: `change-${at}`, state: 'open' as const }));
+    const revert = { number: 12, head: `variance/revert-${'a'.repeat(40)}`, state: 'open' as const, ...(fork === undefined ? {} : { fork }) };
+
+    expect((await reverted({ root, culprit: named(broke), pulls: [...others, revert] })).opened).toHaveLength(count);
   }, 30_000);
 
   it('reads the history a job that checked out one commit left behind', async () => {
@@ -104,13 +116,27 @@ describe('Variance-Authority/action/revert', () => {
     expect(git(root, ['worktree', 'list']).split('\n')).toHaveLength(1);
   }, 30_000);
 
-  it('leaves a merge that is itself a revert to a person, by its title alone', async () => {
-    const { root, broke } = await broken('Revert "feat: add it" (#13)');
+  it.each([
+    'Revert "feat: add it" (#13)',
+    'revert: take the cache out',
+    'revert(cli)!: take the cache out',
+  ])('leaves a merge that is itself a revert to a person, by its title: %s', async (title) => {
+    const { root, broke } = await broken(title);
 
     const { opened, summary } = await reverted({ root, culprit: named(broke) });
 
     expect(opened).toEqual([]);
     expect(summary).toContain(`${broke.slice(0, 12)} is itself a revert`);
+  }, 30_000);
+
+  it.each([
+    ['brings a change back', `Reapply "feat: add it" (#14)\n\nThis reverts commit ${'a'.repeat(40)}.`],
+    ['reverts a revert', `Revert "Revert "feat: add it""\n\nThis reverts commit ${'a'.repeat(40)}.`],
+    ['lists a revert among its commits', `feat: add it (#15)\n\n* first try\n\n* Revert "first try"\n\nThis reverts commit ${'a'.repeat(40)}.\n\n* second try`],
+  ])('reverts a merge that %s', async (_, message) => {
+    const { root, broke } = await broken(message);
+
+    expect((await reverted({ root, culprit: named(broke) })).opened).toHaveLength(1);
   }, 30_000);
 
   it('leaves a merge a release holds to a person, and names the release', async () => {

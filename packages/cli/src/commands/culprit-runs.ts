@@ -36,24 +36,34 @@ interface RunFacts {
   readonly conclusion: string | null;
 }
 
+interface JobFacts {
+  readonly conclusion: string | null;
+  readonly steps?: readonly { readonly conclusion: string | null }[];
+}
+
+const PER_PAGE = 100;
+
+/** Reads what GitHub Actions answers at `path`. */
+async function actions<T>(root: string, repo: string | undefined, path: string, exec: Gh): Promise<T> {
+  try {
+    return JSON.parse((await exec(['api', `repos/${repo ?? '{owner}/{repo}'}/actions/${path}`], { cwd: root })).stdout) as T;
+  } catch (error) {
+    throw new OperatorError(ghFailed(error, `gh api actions/${path}`, '--run'));
+  }
+}
+
 /** Reads the run `text` names and finds the last green one before it. */
 export async function redRun(root: string, text: string, exec: Gh): Promise<RedRun> {
   const { id, repo } = runOf(text, '--run');
-  const api = async <T>(path: string): Promise<T> => {
-    try {
-      return JSON.parse((await exec(['api', `repos/${repo ?? '{owner}/{repo}'}/actions/${path}`], { cwd: root })).stdout) as T;
-    } catch (error) {
-      throw new OperatorError(ghFailed(error, `gh api actions/${path}`, '--run'));
-    }
-  };
+  const api = <T>(path: string): Promise<T> => actions<T>(root, repo, path, exec);
   const run = await api<RunFacts>(`runs/${id}`);
-  // A run has no conclusion until its last job ends. The job that failed asks before that, and is taken at its word.
+  // A run has no conclusion until its last job ends, and a job that failed asks before that.
   if (run.conclusion !== null && run.conclusion !== 'failure') throw new OperatorError(`run ${id} did not fail: its conclusion is ${run.conclusion}`);
   // GitHub tests such a run on a merge with the base, and names the head: the tree that failed is not one to check out.
   if (run.event.startsWith('pull_request')) throw new OperatorError(`run ${id} tested a pull request merged with its base, and \`culprit\` reads the runs of a branch, such as a push to main`);
   const git = gitIn(root, {});
   if (!(await holds(git, run.head_sha))) throw new OperatorError(`this clone does not hold ${short(run.head_sha)}, the commit run ${id} failed on: run \`git fetch origin ${run.head_sha}\`, with history back to the last green run`);
-  const query = new URLSearchParams({ branch: run.head_branch ?? '', event: run.event, status: 'success', per_page: '100' });
+  const query = new URLSearchParams({ branch: run.head_branch ?? '', event: run.event, status: 'success', per_page: String(PER_PAGE) });
   const { workflow_runs: greens } = await api<{ workflow_runs: readonly Pick<RunFacts, 'id' | 'head_sha'>[] }>(`workflows/${run.workflow_id}/runs?${query.toString()}`);
   let missing = 0;
   for (const { id: greenRun, head_sha: green } of greens) {
@@ -71,6 +81,16 @@ export async function redRun(root: string, text: string, exec: Gh): Promise<RedR
     `no green run of the same workflow stands before run ${id} on \`${run.head_branch ?? ''}\` in the last ${greens.length} GitHub lists` +
       (missing === 0 ? '' : `; this clone does not hold the commits of ${missing} of them: fetch more history`),
   );
+}
+
+/** Refuses a run that still goes and has no failure yet. A job that asks about its own run still goes too, with a step that failed. */
+export async function hasFailed(root: string, { id, repo, going }: RedRun, exec: Gh): Promise<void> {
+  if (going !== true) return;
+  for (let page = 1; ; page += 1) {
+    const { jobs } = await actions<{ jobs: readonly JobFacts[] }>(root, repo, `runs/${id}/jobs?per_page=${PER_PAGE}&page=${page}`, exec);
+    if (jobs.some(({ conclusion, steps = [] }) => [conclusion, ...steps.map((step) => step.conclusion)].includes('failure'))) return;
+    if (jobs.length < PER_PAGE) throw new OperatorError(`run ${id} still goes, and no job of it has failed so far`);
+  }
 }
 
 /** What the run's records say failed, one entry a file, in code-unit order. */

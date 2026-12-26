@@ -24,9 +24,10 @@ function searched(verdict: string, [green, broke, after]: readonly [string, stri
     if (verdict === 'environment') return { passed: 0, failed: runs };
     if (commit === broke && verdict === 'undecided') return undefined;
     if (commit === broke && file === 'wavers') return { passed: 1, failed: 1 };
+    if (commit === broke && file === 'later') return { passed: runs, failed: 0 };
     return commit === green ? { passed: runs, failed: 0 } : { passed: 0, failed: runs };
   };
-  const files = verdict === 'partly' ? ['settles', 'wavers'] : ['settles'];
+  const files = ['settles', ...(verdict === 'partly' ? ['wavers'] : []), ...(verdict === 'both' ? ['later'] : [])];
   const merges = [broke, after].map((commit, at) => ({ commit, subject: `change ${at + 1}`, files: ['total.txt'] }));
   const rules = verdictsOf({
     run: { id: '9', red: after, green, greenRun: '8', merges },
@@ -35,7 +36,7 @@ function searched(verdict: string, [green, broke, after]: readonly [string, stri
   let step = rules.next();
   while (step.done !== true) step = rules.next(answer(step.value));
   const kinds = step.value.map(({ kind }) => kind);
-  expect(kinds).toEqual({ merge: ['commit'], partly: ['undecided', 'commit'] }[verdict] ?? [verdict]);
+  expect(kinds).toEqual({ merge: ['commit'], both: ['commit', 'commit'], partly: ['undecided', 'commit'] }[verdict] ?? [verdict]);
   return { out: JSON.stringify({ verdicts: step.value, ran: 'Ran 2 test files.' }), code: kinds.includes('undecided') ? 1 : 0 };
 }
 
@@ -54,11 +55,16 @@ replays('$verdict on a $kind merge, its revert $revert, $meanwhile meanwhile', c
   const after = await (kind === 'conflicts' ? landed('total.txt', '3\n', 'three') : landed('note.txt', 'sound\n', 'a note'));
 
   const pull = { number: 12, head: `variance/revert-${broke}` };
+  const other = { number: 13, head: `variance/revert-${'a'.repeat(40)}`, state: 'open' as const };
   const { printed, opened } = await reverted({
     root,
     culprit: searched(verdict, [green, broke, after]),
-    pulls: revert === 'none' ? [] : [{ ...pull, state: revert === 'open' ? 'open' : 'closed' }],
-    meanwhile: { ...(meanwhile === 'green' ? { green: true } : {}), pulls: meanwhile === 'opened' ? [{ ...pull, state: 'open' }] : [], ...(meanwhile === 'raced' ? { raced: { ...pull, state: 'open' } } : {}) },
+    pulls: { none: [], open: [{ ...pull, state: 'open' as const }], closed: [{ ...pull, state: 'closed' as const }], other: [other] }[revert]!,
+    meanwhile: {
+      ...(meanwhile === 'green' ? { green: true } : {}),
+      pulls: { opened: [{ ...pull, state: 'open' as const }], other: [other] }[meanwhile] ?? [],
+      ...(meanwhile === 'raced' ? { raced: { ...pull, state: 'open' } } : {}),
+    },
   });
 
   const reverts = (merge: string) => opened.some(({ body }) => body.includes(`This reverts commit ${merge}`));
@@ -66,10 +72,11 @@ replays('$verdict on a $kind merge, its revert $revert, $meanwhile meanwhile', c
   // A merge with no revert has its reason in the job's log, or its answer is `silent`, which no case expects.
   const answered = (merge: string): string => {
     if (reverts(merge)) return 'opened';
-    if (said('passes again', 'No merge broke') || (merge === broke && said('/pull/12'))) return 'needless';
+    if (said('passes again', 'No merge broke', `so ${merge.slice(0, 12)} waits`) || (merge === broke && said('/pull/12 already', '/pull/12 was'))) return 'needless';
     if (said('could not decide', 'gave no answer')) return 'unsettled';
     if (merge === broke) return said('a person has to decide') ? 'unsettled' : 'silent';
-    return said(`commit: ${broke.slice(0, 12)}`) ? 'needless' : 'silent';
+    // The search names every merge at fault, and `after` is not one of them.
+    return said(`commit: ${broke.slice(0, 12)}`) && !said(`commit: ${after.slice(0, 12)}`) ? 'needless' : 'silent';
   };
   return { opened: reverts(broke), broke: answered(broke), after: answered(after) };
 }, 30_000);

@@ -18,7 +18,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/mainline-revert.cases.json",
-        "count": 15
+        "count": 21
       }
     },
     {
@@ -47,6 +47,13 @@
       "name": "a closed revert is opened again",
       "config": [
         "CONSTANT Policy = \"ask-again\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "a second revert is opened beside the first",
+      "config": [
+        "CONSTANT Policy = \"one-each\""
       ],
       "violates": "Grounded"
     },

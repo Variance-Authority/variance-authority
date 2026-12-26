@@ -15,7 +15,9 @@ Here:
   failed to the next that passed. Merges keep landing in it, and each of their
   runs is red too
 - "the first job that fails" is every job on its own: it answers the tests it ran,
-  from the record it uploaded. Two jobs that name one merge open one pull request
+  from the record it uploaded
+- "one revert is open at a time" is that any open revert holds back the next, of
+  the same merge or of another. A red run after it is merged or closed asks again
 - "shows which merge" is that `variance culprit` ran the failed tests before and
   after the merge, and they fail only after it
 - "a revert would be wrong" is that the merge is itself a revert, that a release

@@ -1,8 +1,8 @@
 name: variance revert
 description: >-
   Answers a failed job of the main branch. It asks `variance culprit` which merge
-  broke the branch, and opens the pull request that reverts it. A person decides
-  whether to merge. A step of the job that failed, after its tests and the upload
+  broke the branch, and opens the pull request that reverts it, one at a time. A
+  person decides whether to merge. A step of the job that failed, after its tests and the upload
   of their record, so it does not wait for the jobs that still run.
 
 inputs:

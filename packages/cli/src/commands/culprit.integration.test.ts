@@ -58,6 +58,18 @@ describe('variance culprit', () => {
     const { out } = await ask(made, [failed, passed], { facts: { conclusion: null } });
 
     expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
+    expect(out).toMatch(/\. Run 9 still goes: a job that fails after this is not in the answer\.\n$/);
+  });
+
+  it.each([
+    ['a job that failed', { status: 'completed', conclusion: 'failure', steps: [] }],
+    ['a step that failed in a job that still runs', { status: 'in_progress', conclusion: null, steps: [{ conclusion: 'success' }, { conclusion: 'failure' }] }],
+  ])('runs the whole command for a run that still goes and has %s, on any page of its jobs', async (_, job) => {
+    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
+    const going = Array.from({ length: 100 }, () => ({ status: 'in_progress', conclusion: null, steps: [{ conclusion: null }] }));
+    const { out } = await ask(made, [], { records: undefined, run: [process.execPath, TOTAL], facts: { conclusion: null }, jobs: [...going, job] });
+
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
   });
 
   it('tries the merges the record reached first', async () => {

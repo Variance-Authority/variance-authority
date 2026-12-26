@@ -1,21 +1,11 @@
 #!/usr/bin/env node
 //
-// A merge that broke the main branch comes with the pull request that reverts it.
+// A merge that broke the main branch comes with the pull request that reverts it,
+// and one revert is open at a time, because merging it changes what the next run
+// shows. Nothing is merged, approved or skipped here.
 //
-// `variance culprit` has already run the failed tests on both sides of the merge
-// it names. That takes minutes, and merges and people do not wait for it, so
-// everything here is read once the search has ended, and never before: whether
-// the branch passes again, whether the revert exists, and what the revert lands on.
-//
-// The branch is named after the merge, and GitHub finds a pull request by its
-// branch after the branch is gone. So a second red run finds the first one's
-// revert, and a revert that a person closed is never opened again. Two jobs of
-// one run can name the same merge at once: GitHub takes one pull request of a
-// branch, and the job that comes second finds the first one's.
-//
-// Nothing is merged, approved or skipped here. Every merge that gets no revert
-// has its reason in the log and in the job's summary. No SDK and no dependency,
-// for the reason `post-comment.mjs` gives.
+// The search takes minutes, and merges and people do not wait for it, so everything
+// here is read once `variance culprit` has answered, and never before.
 //
 // Usage:
 //   node revert.mjs <file that holds what `culprit --format json` printed>
@@ -23,7 +13,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { forge } from '../forge.mjs';
+import { forge, PER_PAGE } from '../forge.mjs';
 
 const { GITHUB_TOKEN, GITHUB_REPOSITORY, GITHUB_SERVER_URL, GITHUB_STEP_SUMMARY, RUNNER_TEMP } = process.env;
 const { GITHUB_REF_NAME: branch, GITHUB_EVENT_NAME: event, GITHUB_RUN_ID, GITHUB_RUN_NUMBER, GITHUB_WORKFLOW_REF } = process.env;
@@ -86,7 +76,10 @@ async function passesAgain() {
   return latest !== undefined && latest.run_number > Number(GITHUB_RUN_NUMBER);
 }
 
-/** What to say of the pull request from `head`, which reverts `short`, or undefined when there has been none. */
+/**
+ * What to say of the pull request from `head`, which reverts `short`, or undefined when there has been none.
+ * GitHub finds it by its branch after the branch is gone, so a revert a person closed is never opened again.
+ */
 async function known(head, short) {
   const query = new URLSearchParams({ state: 'all', head: `${GITHUB_REPOSITORY.split('/')[0]}:${head}` });
   const [pull] = await request('GET', `pulls?${query}`);
@@ -96,8 +89,25 @@ async function known(head, short) {
   return `${pull.html_url} was the revert of ${short}, and it was closed. It is not opened again.`;
 }
 
-/** How git and GitHub write a revert: its title, or the line under it, which a squash merge may drop. */
-const REVERT = /^\s*Revert "|^(?:This reverts commit [0-9a-f]{7,}|Reverts \S*#\d+)/m;
+/** The revert this run opened, which GitHub's list may not show yet. */
+let opened;
+
+/** The open pull request that reverts any merge, or undefined. One from a fork is not the action's. */
+async function openRevert() {
+  for (let page = 1; opened === undefined; page += 1) {
+    const query = new URLSearchParams({ state: 'open', base: branch, per_page: String(PER_PAGE), page: String(page) });
+    const pulls = await request('GET', `pulls?${query}`);
+    const found = pulls.find(({ head }) => head.ref.startsWith('variance/revert-') && head.repo?.full_name === GITHUB_REPOSITORY);
+    if (found !== undefined || pulls.length < PER_PAGE) return found?.html_url;
+  }
+  return opened;
+}
+
+/**
+ * The title of a revert, as git and GitHub write it or as a conventional commit. The body does not decide:
+ * a squash merge lists the reverts made while its change was written. The revert of a revert puts a change back.
+ */
+const REVERT = /^\s*(?:Revert "(?!Revert ")|revert(?:\([^)]*\))?!?:)/;
 
 /** Why a person has to decide on `merge`, or undefined when its revert can be opened. */
 function held(merge, short) {
@@ -132,6 +142,8 @@ async function revert({ commit: merge, text }) {
   const head = `variance/revert-${merge}`;
   const before = await known(head, short);
   if (before !== undefined) return say(before);
+  const open = await openRevert();
+  if (open !== undefined) return say(`${open} is an open revert, and one is open at a time, so ${short} waits. A red run after it is merged or closed asks again.`);
 
   git(['fetch', '--quiet', remote, `+refs/heads/${branch}:refs/variance/tip`, '+refs/tags/*:refs/tags/*']);
   const why = held(merge, short);
@@ -158,13 +170,12 @@ async function revert({ commit: merge, text }) {
     ...(OWN_TOKEN ? [APPROVAL] : []),
     `This reverts commit ${merge}.`,
   ].join('\n\n');
-  let url;
   try {
-    ({ html_url: url } = await attempt('POST', 'pulls', { title, head, base: branch, body }));
+    ({ html_url: opened } = await attempt('POST', 'pulls', { title, head, base: branch, body }));
   } catch (error) {
     return say((await known(head, short)) ?? fail(error.message));
   }
-  say(`${url} reverts ${short}, and waits for a person.${OWN_TOKEN ? ` ${APPROVAL}` : ''}`);
+  say(`${opened} reverts ${short}, and waits for a person.${OWN_TOKEN ? ` ${APPROVAL}` : ''}`);
 }
 
 function answer() {

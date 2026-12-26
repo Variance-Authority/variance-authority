@@ -48,6 +48,8 @@ export interface Over extends Partial<ParsedCulprit> {
   readonly crashed?: readonly string[];
   readonly facts?: Readonly<Record<string, unknown>>;
   readonly greens?: readonly string[];
+  /** The run's jobs, a hundred of them to a page. */
+  readonly jobs?: readonly object[];
   readonly shard?: readonly RanCase[];
   /** The first word of the `gh` call that fails. */
   readonly down?: string;
@@ -115,7 +117,7 @@ export function culpritFixture() {
   const ask = async (
     { root, commits }: { root: string; commits: readonly string[] },
     cases: readonly RanCase[],
-    { crashed, run, facts, greens = [commits[0]!], shard, down, ...over }: Over = {},
+    { crashed, run, facts, greens = [commits[0]!], jobs = [], shard, down, ...over }: Over = {},
   ): Promise<Asked> => {
     const log = join(await temporary(), 'runs');
     await writeFile(log, '');
@@ -129,6 +131,8 @@ export function culpritFixture() {
         return { stdout: '' };
       }
       const red = { id: 9, head_sha: commits.at(-1), head_branch: 'main', event: 'push', workflow_id: 5, conclusion: 'failure', ...facts };
+      const page = /\/runs\/9\/jobs\?.*\bpage=(\d+)/.exec(args[1]!)?.[1];
+      if (page !== undefined) return { stdout: JSON.stringify({ jobs: jobs.slice((Number(page) - 1) * 100, Number(page) * 100) }) };
       return { stdout: JSON.stringify(args[1]!.includes('/workflows/') ? { workflow_runs: greens.map((head_sha, at) => ({ id: 3 + at, head_sha })) } : red) };
     };
     let out = '';

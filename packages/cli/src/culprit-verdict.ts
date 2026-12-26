@@ -266,5 +266,5 @@ function count(of: number, noun: string): string {
 export function ranText({ run, failures }: Asked, { files, runs, checks, trees }: Ran): string {
   const what = failures.has(WHOLE) ? 'the command' : count(files, 'test file');
   const among = run.merges.length === 0 ? `${short(run.red)}, which run ${run.greenRun} passed on` : `${trees} of the ${run.merges.length + 1} trees from ${short(run.green)}, the last green, to ${short(run.red)}`;
-  return `Ran ${what}, ${count(runs, 'run')} at ${among}${checks === 0 ? '' : `, and ${count(checks, 'run')} of files that passed in the run, to see that those trees can run tests`}.\n`;
+  return `Ran ${what}, ${count(runs, 'run')} at ${among}${checks === 0 ? '' : `, and ${count(checks, 'run')} of files that passed in the run, to see that those trees can run tests`}.${run.going === true ? ` Run ${run.id} still goes: a job that fails after this is not in the answer.` : ''}\n`;
 }

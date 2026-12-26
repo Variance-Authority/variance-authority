@@ -42,8 +42,8 @@ body.
 
 One change is proposed there. When a job of the main branch fails and a merge
 explains it, the integration pushes a branch that reverts the merge and opens its
-pull request, once for each merge. A person merges it or closes it. Nothing else
-crosses.
+pull request, once for each merge and one at a time. A person merges it or closes
+it. Nothing else crosses.
 
 ## Their chart
 

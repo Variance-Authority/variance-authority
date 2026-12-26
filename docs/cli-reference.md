@@ -3036,8 +3036,9 @@ with neither:
 variance culprit --run 1234567890 -- cargo test --locked parser
 ```
 
-The run may still be going, as it is when one of its jobs asks. The answer then
-covers the records uploaded so far.
+The run may still be going, as it is when one of its jobs asks, once a job or a
+step of it has failed. The answer then covers what has failed so far, and the last
+line says that the run still goes.
 
 The suspects are the commits that landed on the branch after the last green run
 of the same workflow. The record puts the commits that changed a file the failed

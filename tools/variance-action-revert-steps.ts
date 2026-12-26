@@ -21,6 +21,8 @@ export interface Pull {
   readonly head: string;
   readonly state: 'open' | 'closed';
   readonly merged_at?: string;
+  /** The repository its branch is in, when that is a fork. */
+  readonly fork?: string;
 }
 
 /** A pull request the action opened. */
@@ -94,7 +96,13 @@ export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inpu
       }
       if (pathname === '/repos/o/r/pulls') {
         const known = [...pulls, ...raced, ...(existsSync(searched) ? meanwhile.pulls ?? [] : [])];
-        return answer(200, known.filter(({ head }) => `o:${head}` === searchParams.get('head')).map((pull) => ({ merged_at: null, ...pull, html_url: `https://github.test/o/r/pull/${pull.number}` })));
+        const size = Number(searchParams.get('per_page') ?? 30);
+        const from = (Number(searchParams.get('page') ?? 1) - 1) * size;
+        // A pull request this run opened is not listed yet: GitHub's list can lag behind it.
+        return answer(200, known
+          .filter(({ head, fork = 'o/r', state }) => [`${fork.split('/')[0]}:${head}`, null].includes(searchParams.get('head')) && [state, 'all'].includes(searchParams.get('state') ?? 'open'))
+          .slice(from, from + size)
+          .map(({ number, head, state, merged_at = null, fork = 'o/r' }) => ({ number, state, merged_at, head: { ref: head, repo: { full_name: fork } }, html_url: `https://github.test/o/r/pull/${number}` })));
       }
       if (pathname === '/repos/o/r/actions/workflows/check.yml/runs' && searchParams.get('event') === 'push' && searchParams.get('branch') === 'main' && searchParams.get('status') === 'success') {
         return answer(200, { workflow_runs: [{ run_number: meanwhile.green === true && existsSync(searched) ? 12 : 3 }] });
