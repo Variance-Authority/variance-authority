@@ -2999,9 +2999,6 @@ variance culprit --run 1234567890 --records 'variance-shard-unit-*' \
   --setup 'npm ci && npm run build' -- npx vitest run {files}
 ```
 
-It reads the run from GitHub with the [GitHub CLI](https://cli.github.com), so
-`gh` has to be installed, and signed in or given a token in `GH_TOKEN`.
-
 | Verdict | What was seen |
 | --- | --- |
 | `flake` | the file passed on the tree it failed on, or passed and failed on one tree |
@@ -3065,11 +3062,11 @@ touched. The command runs from the tree's root, with every `VARIANCE_AUTHORITY_*
 setting removed, so it cannot select nothing and pass. What it prints goes to
 stderr, and the verdict to stdout.
 
-It needs the [GitHub CLI](https://cli.github.com), signed in, and a clone with
-history back to the last green run. It reads the runs of a branch; a pull
-request's run tests a merge that no branch holds, and is refused. The search
-takes the tests to have broken once: where they broke, were fixed and broke
-again since the last green run, it names one of the breaks.
+It needs the [GitHub CLI](https://cli.github.com), signed in or given a token in
+`GH_TOKEN`, and a clone with history back to the last green run. It reads the
+runs of a branch; a pull request's run tests a merge that no branch holds, and is
+refused. The search takes the tests to have broken once: where they broke, were
+fixed and broke again since the last green run, it names one of the breaks.
 
 ### `shards`: how many CI jobs a suite is worth
 

@@ -78,9 +78,9 @@ replace the harness jobs, and `check` still runs, reading only their results.
 When a shard of the suite fails on a push to `main`, its last step finds the merge
 that broke it and opens [the pull request that reverts it](../actions/variance/README.md#reverting-a-break).
 Merging that pull request is a person's step, as is closing it. It is opened with
-the `REVERT_TOKEN` secret. Without that secret the search still runs, and the step
-fails naming the permissions the job's own token lacks. A red lint, type or
-repository check opens nothing: no other job has the step.
+the `REVERT_TOKEN` secret. Without that secret the search still runs, and opening
+the revert fails, naming the permissions the job's own token lacks. A red lint,
+type or repository check opens nothing: no other job has the step.
 
 A pull request or a merge group whose native scanner is not in `main`'s cache
 takes it from the newest earlier run that compiled the same crate, and compiles

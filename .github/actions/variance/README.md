@@ -466,9 +466,8 @@ commit pushed straight to the main branch is named and left to you.
 
 ### Set up the revert
 
-1. Check that `npx variance culprit --help` prints the command. The action runs
-   the CLI your project installed, so update `@variance-authority/cli` when it
-   does not.
+1. Check that `variance culprit --help` lists `--format`. The action runs the CLI
+   your project installed, so update `@variance-authority/cli` when it does not.
 2. Create [a fine-grained personal token](https://github.com/settings/personal-access-tokens/new)
    for this one repository, with **Actions** read-only and **Contents** and **Pull requests**
    read and write. It opens the revert as you, and nobody can approve their own
@@ -478,7 +477,8 @@ commit pushed straight to the main branch is named and left to you.
 3. Save it as the repository's Actions secret `REVERT_TOKEN`:
    `gh secret set REVERT_TOKEN` asks for the value.
 4. Add the last step of this workflow to the job that runs your tests on the
-   main branch. When `variance` records the suite, add the upload before it too:
+   main branch, and the two `permissions` to those the job has. When `variance`
+   records the suite, add the upload before the step too:
 
 ```yaml
 name: tests
@@ -521,17 +521,24 @@ jobs:
 `records` names the artifact this job uploaded its
 [suite's record](https://variance-authority.dev/docs/execution-record#one-record-for-each-suite)
 as, and `{files}` then stands for the test files that failed. For a suite that
-records nothing, leave out the upload, `records` and `{files}`: the whole command
-runs on every tree the search tries, so give it this job's `--shard`. A job that
-runs another suite gets a step of its own, with its own `test` and artifact name.
+records nothing, leave out the upload, `records` and `{files}`. The whole command
+then runs on every tree the search tries. Give it without `--shard`, because the
+same shard of another commit can hold other files, and the search would blame the
+wrong merge. A job that runs another suite gets a step of its own, with its own
+`test` and artifact name.
 
 `setup` makes another commit's tree ready before its tests run. The search runs in
 a checkout beside the job's and fetches the history it needs. The job stays busy
 until the search ends, so a job with `timeout-minutes` needs room for
 [what the search costs](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red).
 
-A job that runs in a `container` needs the [GitHub CLI](https://cli.github.com)
-in it. GitHub's own Ubuntu, macOS and Windows runners have it.
+A job that runs in a `container` needs two things GitHub's own runners have: the
+[GitHub CLI](https://cli.github.com) in the image, and a checkout that git trusts.
+Git refuses a directory another user owns, so add this step after the checkout:
+
+```yaml
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+```
 
 `github-token` opens the pull request, so it needs
 `actions: read`, `contents: write` and `pull-requests: write`. It also decides
@@ -547,10 +554,12 @@ included. The pull request says that its checks wait, and the repository setting
 
 To see an answer before your main branch breaks, give the search a run that
 already failed there. It runs on your machine, reads GitHub through the `gh` you
-are signed in to, and opens nothing:
+are signed in to, and opens nothing. Use a clone with its full history, and the
+system your CI runs on: a test that fails only there passes on yours, and the
+answer is a flaky test:
 
 ```bash
-npx variance culprit --run <run id or URL> --setup 'npm ci' -- npx vitest run
+variance culprit --run <run id or URL> --setup 'npm ci' -- npx vitest run
 ```
 
 ### Open the revert as a GitHub App
@@ -600,8 +609,8 @@ of them.
 
 ### When no revert is opened
 
-When GitHub refuses for any reason but a conflict, the step fails and prints what
-GitHub said, such as a token that expired or lacks a permission.
+When GitHub refuses for any reason but a conflict, the step fails and says why,
+such as a token that expired or lacks a permission.
 
 No pull request is opened either, and the job's summary says why, when:
 

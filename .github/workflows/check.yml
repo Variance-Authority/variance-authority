@@ -121,12 +121,12 @@ jobs:
       # `.changeset/config.json`: tests, fixtures and a package's own README and
       # changelog do not.
       #
-      # The version pull request is the one change that removes changesets
-      # rather than adding them, so it is not asked. It is recognised by its
-      # branch and by coming from this repository: a fork can name a branch
-      # `changeset-release/main` too, and is asked like any other. A revert
-      # GitHub makes takes the merge's changeset away with it, and is left out
-      # the same way, by the `revert-<number>-` its branch starts with.
+      # Two kinds of pull request remove changesets rather than adding them, and
+      # are not asked: the version pull request, and a revert GitHub makes, which
+      # takes the merge's changeset away with it. Each is recognised by its
+      # branch, `changeset-release/main` or one that starts with `revert-`, and by
+      # coming from this repository: a fork can name a branch either way too, and
+      # is asked like any other.
       - name: changeset
         if: ${{ github.event_name == 'pull_request' && !((github.head_ref == 'changeset-release/main' || startsWith(github.head_ref, 'revert-')) && github.event.pull_request.head.repo.full_name == github.repository) }}
         shell: bash
