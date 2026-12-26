@@ -18,6 +18,8 @@ EXTENDS FiniteSets, Sequences, TLC, Json
 \*     have been judged against another mainline, or this checkout may hold uncommitted edits.
 \*   `endpoint-only`: compares mainline then with mainline now, and misses what came and went.
 \*   `trust-recorded-inventory`: a test file the record has never seen is left out unnamed.
+\*   `trust-left-to-main`: a file that the ordinary selection left to `main` is taken for one
+\*     that passed, though nothing has run it on this code.
 CONSTANT Policy
 VARIABLE state
 
@@ -61,11 +63,14 @@ Collected(scenario) ==
 
 Init == state = [phase |-> "new"]
 
-\* The queue is asked about a suite some of which the ordinary selection already skips.
+\* The queue is asked about a suite some of which the ordinary selection already skips. It skips
+\* a file for one of two reasons: the record answers for it, or only the mainline's commits
+\* concern it, and then it is "left" to `main` with no answer (OwnChange).
 Ask ==
   /\ state.phase = "new"
   /\ \E scenario \in Scenarios, ordinary \in SUBSET Files:
-       state' = [phase |-> "asked", scenario |-> scenario, ordinary |-> ordinary]
+       \E left \in SUBSET ordinary:
+         state' = [phase |-> "asked", scenario |-> scenario, ordinary |-> ordinary, left |-> left]
 
 \* The files it does not skip are counted into the shards.
 Plan ==
@@ -74,9 +79,12 @@ Plan ==
                       ELSE Collected(state.scenario)
          skip == state.ordinary \cup Reuse(state.scenario)
      IN state' = [phase |-> "planned", scenario |-> state.scenario, ordinary |-> state.ordinary,
-                  skip |-> skip, run |-> inventory \ skip]
+                  left |-> state.left, skip |-> skip, run |-> inventory \ skip]
 
 Next == Ask \/ Plan
+
+\* The files left to `main` that the tested run does not answer for either. No shard runs them.
+LeftOpen == IF Policy = "trust-left-to-main" THEN {} ELSE state.left \ Reuse(state.scenario)
 
 \* The files whose earlier pass still answers for the merged tree, world by world. In
 \* "historical-revert" both sides reached "other", though the two tips do not show it. In
@@ -88,7 +96,8 @@ StillPasses(scenario) ==
     [] scenario = "historical-revert" -> {"total"}
     [] OTHER -> {}
 
-\* A skipped file claims that it passes on the merged tree. A file left to a shard is a gap.
+\* A file skipped on an answer claims that it passes on the merged tree. A file given to a shard
+\* is a gap, and so is one left to `main`.
 Question(file) == <<file, "merged tree", "passes">>
 Pass(file) == [subject |-> file, scope |-> "merged tree", question |-> "passes", outcome |-> "yes"]
 pending == state.phase = "asked"
@@ -100,22 +109,30 @@ OnDisk == CASE state.scenario = "unrecorded-file" -> {"other", "total", "extra"}
 requested == IF state.phase = "new" THEN {}
              ELSE {Question(file) : file \in OnDisk}
 readings == IF state.phase = "new" THEN {}
-            ELSE {Pass(file) : file \in state.ordinary \cup StillPasses(state.scenario)}
+            ELSE {Pass(file) : file \in (state.ordinary \ state.left) \cup StillPasses(state.scenario)}
 \* Keeps: ../promises/evidence-belongs-to-its-text.md
-claims == IF published THEN {Pass(file) : file \in state.skip} ELSE {}
+claims == IF published THEN {Pass(file) : file \in state.skip \ LeftOpen} ELSE {}
 \* Keeps: ../promises/nobody-looked-is-said.md
-gaps == IF published THEN {Question(file) : file \in state.run} ELSE {}
+\* Keeps: ../promises/the-merge-queue-is-fast.md
+gaps == IF published THEN {Question(file) : file \in state.run \cup LeftOpen} ELSE {}
 
-\* What the ordinary selection skips in a checkout of this scenario. The laws hold from every
-\* starting selection; the exported cases are the ones a replay can build.
-CheckedOut(scenario) == IF scenario = "wrong-mainline" THEN {"total"} ELSE {}
+\* What the ordinary selection skips in every checkout a replay builds: the pull request reaches
+\* "other" alone. In "wrong-mainline" the mainline did not reach "total", so the record answers for
+\* it. In every other world the mainline alone did, so it is left to `main`. The laws hold from
+\* every starting selection.
+CheckedOut == {"total"}
+LeftOnCheckout(scenario) == IF scenario = "wrong-mainline" THEN {} ELSE CheckedOut
 
 Export ==
-  IF ~published \/ state.ordinary # CheckedOut(state.scenario) THEN TRUE
+  IF \/ ~published
+     \/ state.ordinary # CheckedOut
+     \/ state.left # LeftOnCheckout(state.scenario)
+  THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([
     question |-> [scenario |-> state.scenario],
     answers |-> [
       ordinary |-> state.ordinary,
+      left |-> state.left,
       skip |-> state.skip,
       wholeTreeProof |-> WholeTreeProof(state.scenario),
       shardFiles |-> Cardinality(state.run)]

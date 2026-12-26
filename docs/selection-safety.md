@@ -56,8 +56,11 @@ always run:
 
 "Changed" means `git diff` from the record's own commit to your working tree,
 untracked files included. The diff starts where the record was written, so
-everything that landed between that run and your checkout counts as your
-change. A record from an older commit costs you a wider run, not a riskier one.
+it also holds what landed on your mainline between that run and your merge
+base. A test that only those commits reach is
+[left to the mainline](sharing.md#a-suite-your-checkout-has-not-recorded), whose
+own run has it, and the output counts it. A test your change reaches runs,
+however old the record is.
 
 Precision decides what "a region your diff changed" means. At the default,
 `region-use`, a changed function body charges the tests that ran that body; a

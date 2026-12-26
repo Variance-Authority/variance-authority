@@ -190,5 +190,5 @@ replays('takes a divergent last-push record with $cuts', cases, async ({ cuts })
     expect(reread).toMatchObject({ repin: { repinned: true, to: latest, kept } });
     expect(await readCommitRuns(testCoverageFile(next, SUITE))).toMatchObject({ commit: checked, over: latest });
   }
-  return { selected: inModel(TESTS.filter((file) => !result.skip.has(file))), kept: inModel(kept) };
+  return { selected: inModel(TESTS.filter((file) => !result.skip.has(file))), left: inModel([...result.reading.mainline ?? [], ...result.reading.added ?? []]), kept: inModel(kept) };
 });

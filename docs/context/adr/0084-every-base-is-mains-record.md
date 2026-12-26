@@ -73,9 +73,9 @@ fetched here, and a reader that asks `suiteBase` says so.**
   record, so until the merge base's has, the reader reads the newest kept behind
   it that holds the suite's record, whichever jobs published there, which
   charges the change with no commit of main's it lacks. For a selection, the
-  commits between that record and the merge base count as changed with the
-  checkout's own, because that record cannot say what they made a test load: a
-  selection widens to stay safe. `covering --since` answers what the change
+  tests that only the commits between that record and the merge base reach are
+  left to the mainline
+  ([ADR 0062](0062-a-skip-list-is-bounded-by-what-the-record-witnessed.md)). `covering --since` answers what the change
   changed, so it reads the diff from the record's commit and keeps the hunks that
   meet the diff from the merge base in the working tree. A path that commit held
   no file by is not held, whatever git calls a rename, and the answer says so

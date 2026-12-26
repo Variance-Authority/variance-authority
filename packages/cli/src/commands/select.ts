@@ -21,7 +21,7 @@ import { many } from './prose-counts.js';
 import { declinedNotes, ignoredNotes, recordingNotes, unreadNotes } from './select-notes.js';
 import type { LocalAnswer } from './select-local.js';
 import type { SelectInstall } from './select-beyond.js';
-import type { LeftToMainline } from './select-markdown.js';
+import type { LeftToMainline } from './mainline-owned.js';
 import type { RecordSource } from './suite-base.js';
 
 /** How the answer is written for whoever is about to run the tests. */
@@ -54,7 +54,7 @@ export type SelectGround =
        * which then cuts nothing by hops.
        */
       readonly stale?: string;
-      /** The test files left to the mainline, which `narrowing.entered` no longer holds (`select-markdown.ts`). */
+      /** The test files left to the mainline, which `narrowing.entered` no longer holds (`mainline-owned.ts`). */
       readonly mainline?: LeftToMainline;
     }
   | { readonly kind: 'no-journal' }
@@ -192,6 +192,8 @@ export interface TestSelection {
   readonly distances?: readonly TestDistance[];
   /** The test files the run landed at HEAD left unrun: a leg past 0 hops also runs the nearer of them. Present when a leg was cut beside such a run. */
   readonly unrunAtHead?: readonly string[];
+  /** The recorded test files in `skip` that only the mainline's commits reach, left to its own run. */
+  readonly mainline?: readonly string[];
   /** The test files in `skip` that no record holds: the mainline added them, and they are left to it. */
   readonly added?: readonly string[];
   /**
@@ -308,6 +310,7 @@ export function skippableTests(input: SelectInput): TestSelection {
   return {
     ...measured,
     skip: mainline === undefined ? unreached : [...unreached, ...mainline.tests, ...mainline.added].sort(codeUnitOrder),
+    ...(mainline === undefined || mainline.tests.length === 0 ? {} : { mainline: mainline.tests }),
     ...(mainline === undefined || mainline.added.length === 0 ? {} : { added: mainline.added }),
     ...(because === undefined ? {} : { causes: because }),
     because:

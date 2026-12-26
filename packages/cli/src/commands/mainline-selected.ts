@@ -9,6 +9,7 @@
 
 import { stat } from 'node:fs/promises';
 import { dirname } from 'node:path';
+import { gitReading } from '@variance-authority/sense/checkout';
 import type { DeclaredSuite } from '@variance-authority/sense/suites';
 import type { RecordOrigin } from '@variance-authority/sense/mainline';
 import type { RootConfig } from '@variance-authority/sense/record-location';
@@ -59,6 +60,11 @@ export async function selectMainline(
   const chosen = await readerMainline(share === undefined ? {} : { share }, here.env ?? process.env, root);
   const named = 'missing' in chosen ? undefined : chosen;
   return { share, cacheRoot, ...(named === undefined ? {} : { named }) };
+}
+
+/** The commit a record taken at `commit` shares with the mainline this checkout left at `base`. Throws where git cannot say. */
+export async function sharedWithMainline(root: string, commit: string, base: string): Promise<string> {
+  return (await gitReading(root, ['merge-base', commit, base])).trim();
 }
 
 /** The tracking ref of the mainline `name` under `share`, and the remote it tracks. */

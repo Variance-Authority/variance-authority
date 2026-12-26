@@ -5,6 +5,7 @@ pull request to the merge queue.
 
 Keeps:
 
+- [the merge queue is fast](promises/the-merge-queue-is-fast.md)
 - [every file has one place](promises/every-file-has-one-place.md)
 - [only parts of one run are joined](promises/parts-of-one-run.md)
 - [a run speaks only for what it reached](promises/a-run-speaks-only-for-what-it-reached.md)

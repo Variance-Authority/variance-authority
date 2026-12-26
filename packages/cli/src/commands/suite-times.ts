@@ -10,11 +10,11 @@
  * the primary checkout's record would stand in for it.
  */
 
-import { gitReading } from '@variance-authority/sense/checkout';
 import { recordedTimes } from '@variance-authority/sense/recorded';
 import type { SuiteTimes } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
 import { mainlineMissed } from './mainline-base.js';
+import { sharedWithMainline } from './mainline-selected.js';
 import { mainlineFork } from './select-local.js';
 import { recordedOrMainline } from './suite-base.js';
 
@@ -50,6 +50,5 @@ export async function suiteTimes(request: TimesRequest): Promise<SuiteTimes> {
  */
 export async function changeStart(request: { readonly root: string; readonly commit: string }): Promise<string | undefined> {
   const fork = await mainlineFork(request.root);
-  if (fork === undefined) return undefined;
-  return (await gitReading(request.root, ['merge-base', request.commit, fork])).trim();
+  return fork === undefined ? undefined : sharedWithMainline(request.root, request.commit, fork);
 }

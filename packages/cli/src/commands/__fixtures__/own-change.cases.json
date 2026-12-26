@@ -1,0 +1,305 @@
+[
+  {
+    "question": {
+      "place": "branch",
+      "record": "at the base",
+      "setup": "branch"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "clear",
+        "same",
+        "mixed",
+        "half",
+        "undone",
+        "main-new",
+        "bumped",
+        "beside",
+        "importer",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "at the base",
+      "setup": "nobody"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "mine",
+        "both",
+        "bridged",
+        "bumped",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "behind",
+      "setup": "branch"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "clear",
+        "same",
+        "mixed",
+        "half",
+        "undone",
+        "main-new",
+        "bumped",
+        "beside",
+        "importer",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "behind",
+      "setup": "main"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "clear",
+        "undone",
+        "main-new",
+        "beside",
+        "importer"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged",
+        "same",
+        "mixed",
+        "half",
+        "bumped",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "behind",
+      "setup": "nobody"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "main-new",
+        "beside",
+        "importer"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged",
+        "mixed",
+        "half",
+        "bumped",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "behind",
+      "setup": "put back"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "mixed",
+        "half",
+        "main-new",
+        "bumped",
+        "beside",
+        "importer",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "on the branch",
+      "setup": "branch"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "clear",
+        "same",
+        "mixed",
+        "half",
+        "undone",
+        "main-new",
+        "bumped",
+        "beside",
+        "importer",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "on the branch",
+      "setup": "main"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "clear",
+        "main-new",
+        "beside",
+        "importer"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged",
+        "same",
+        "mixed",
+        "half",
+        "undone",
+        "bumped",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "on the branch",
+      "setup": "nobody"
+    },
+    "answers": {
+      "left": [
+        "main",
+        "main-new",
+        "beside",
+        "importer"
+      ],
+      "run": [
+        "mine",
+        "both",
+        "bridged",
+        "mixed",
+        "half",
+        "undone",
+        "bumped",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "branch",
+      "record": "on the branch",
+      "setup": "put back"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "mixed",
+        "half",
+        "undone",
+        "main-new",
+        "bumped",
+        "beside",
+        "importer",
+        "new"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "main",
+      "record": "at the base",
+      "setup": "nobody"
+    },
+    "answers": {
+      "left": [],
+      "run": []
+    }
+  },
+  {
+    "question": {
+      "place": "main",
+      "record": "behind",
+      "setup": "main"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "mine",
+        "both",
+        "bridged",
+        "clear",
+        "same",
+        "mixed",
+        "half",
+        "undone",
+        "main-new",
+        "bumped",
+        "beside",
+        "importer"
+      ]
+    }
+  },
+  {
+    "question": {
+      "place": "main",
+      "record": "behind",
+      "setup": "nobody"
+    },
+    "answers": {
+      "left": [],
+      "run": [
+        "main",
+        "both",
+        "bridged",
+        "same",
+        "mixed",
+        "half",
+        "main-new",
+        "bumped",
+        "beside",
+        "importer"
+      ]
+    }
+  }
+]

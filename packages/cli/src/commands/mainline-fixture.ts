@@ -235,6 +235,9 @@ export async function behindMainline(home: string, options: { readonly publish: 
   return { ...ci, clone, second };
 }
 
+/** The fixture's own suite. */
+const BOTH: readonly string[] = ['test/other.test.ts', 'test/total.test.ts'];
+
 /** The config a CI run publishes with: `unit` given to the directory share, whose mainline is `main`. */
 export function shareConfig(home: string): Config {
   return {
@@ -252,23 +255,23 @@ export function shareConfig(home: string): Config {
  * there the run's publish carries the index and the suite's carries the record,
  * as check.yml publishes them.
  */
-export async function publishTo(home: string, dir: string, commit: string, env: Env, line: string): Promise<void> {
-  await ranWhole(testCoverageFile(dir, { suite: 'unit' }), commit);
+export async function publishTo(home: string, dir: string, commit: string, env: Env, line: string, tests?: readonly string[]): Promise<void> {
+  await ranWhole(testCoverageFile(dir, { suite: 'unit' }), commit, tests);
   const mainline = line.startsWith('mainline ');
   const done = await publishRun(shareConfig(home), await reportAt(home, commit), { env, cwd: dir });
   const reached = 'published' in done ? `${done.line.kind} ${done.line.name}: ${done.published.written.join(', ')}` : undefined;
   const wanted = `${line}: ${mainline ? 'suite-index-v2' : 'suite-index-v2, suite-v1/unit'}`;
   if (reached !== wanted) throw new Error(`the run was to publish ${wanted}, and the share answered ${JSON.stringify(done)}`);
   if (!mainline) return;
-  const suite = await publishSuite(dir, 'unit', { env }, { collected: await collectedBoth(home) });
+  const suite = await publishSuite(dir, 'unit', { env }, { collected: await collectedBoth(home, tests) });
   const written = 'published' in suite ? `${suite.line.kind} ${suite.line.name}: ${suite.published.written.join(', ')}` : undefined;
   if (written !== `${line}: suite-v1/unit`) throw new Error(`the record was to reach ${line}, and the share answered ${JSON.stringify(suite)}`);
 }
 
-/** The runner's collected list for the fixture's suite: both of its test files. */
-export async function collectedBoth(home: string): Promise<string> {
+/** The runner's collected list for the fixture's suite: both of its test files, or the `tests` a caller's own suite holds. */
+export async function collectedBoth(home: string, tests: readonly string[] = BOTH): Promise<string> {
   const path = join(home, 'collected.txt');
-  await writeFile(path, 'test/other.test.ts\ntest/total.test.ts\n');
+  await writeFile(path, tests.map((file) => `${file}\n`).join(''));
   return path;
 }
 
@@ -365,9 +368,9 @@ export function totalModule(covering: readonly string[]): CoverageBlock {
  * anywhere older. It is what a mainline publishes a record on, so it is
  * written where a test publishes and never where a laptop records.
  */
-export async function ranWhole(record: string, commit: string): Promise<void> {
+export async function ranWhole(record: string, commit: string, tests: readonly string[] = BOTH): Promise<void> {
   const at = '2026-01-01T00:00:00.000Z';
-  const runs = { commit, latest: at, runs: 1, landings: [{ files: ['test/other.test.ts', 'test/total.test.ts'], first: at, latest: at, runs: 1 }], standing: [] };
+  const runs = { commit, latest: at, runs: 1, landings: [{ files: tests, first: at, latest: at, runs: 1 }], standing: [] };
   await writeFile(commitRunsFile(record), `${JSON.stringify(runs, null, 2)}\n`);
 }
 

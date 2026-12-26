@@ -4,7 +4,12 @@
       "scenario": "checked-tree"
     },
     "answers": {
-      "ordinary": [],
+      "left": [
+        "total"
+      ],
+      "ordinary": [
+        "total"
+      ],
       "shardFiles": 0,
       "skip": [
         "other",
@@ -18,9 +23,16 @@
       "scenario": "dirty-tree"
     },
     "answers": {
-      "ordinary": [],
-      "shardFiles": 2,
-      "skip": [],
+      "left": [
+        "total"
+      ],
+      "ordinary": [
+        "total"
+      ],
+      "shardFiles": 1,
+      "skip": [
+        "total"
+      ],
       "wholeTreeProof": false
     }
   },
@@ -29,7 +41,12 @@
       "scenario": "disjoint"
     },
     "answers": {
-      "ordinary": [],
+      "left": [
+        "total"
+      ],
+      "ordinary": [
+        "total"
+      ],
       "shardFiles": 0,
       "skip": [
         "other",
@@ -43,7 +60,12 @@
       "scenario": "historical-revert"
     },
     "answers": {
-      "ordinary": [],
+      "left": [
+        "total"
+      ],
+      "ordinary": [
+        "total"
+      ],
       "shardFiles": 2,
       "skip": [
         "total"
@@ -56,9 +78,16 @@
       "scenario": "superseded-head"
     },
     "answers": {
-      "ordinary": [],
-      "shardFiles": 2,
-      "skip": [],
+      "left": [
+        "total"
+      ],
+      "ordinary": [
+        "total"
+      ],
+      "shardFiles": 1,
+      "skip": [
+        "total"
+      ],
       "wholeTreeProof": false
     }
   },
@@ -67,9 +96,16 @@
       "scenario": "two-prs"
     },
     "answers": {
-      "ordinary": [],
-      "shardFiles": 2,
-      "skip": [],
+      "left": [
+        "total"
+      ],
+      "ordinary": [
+        "total"
+      ],
+      "shardFiles": 1,
+      "skip": [
+        "total"
+      ],
       "wholeTreeProof": false
     }
   },
@@ -78,7 +114,12 @@
       "scenario": "unrecorded-file"
     },
     "answers": {
-      "ordinary": [],
+      "left": [
+        "total"
+      ],
+      "ordinary": [
+        "total"
+      ],
       "shardFiles": 1,
       "skip": [
         "other",
@@ -92,6 +133,7 @@
       "scenario": "wrong-mainline"
     },
     "answers": {
+      "left": [],
       "ordinary": [
         "total"
       ],

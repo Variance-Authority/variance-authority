@@ -4,6 +4,8 @@ Decides which tests a change runs, in CI and in the local loop.
 
 Keeps:
 
+- [a pull request runs its own tests](promises/a-pull-request-runs-its-own-tests.md)
+- [the main branch stays green](promises/the-main-branch-stays-green.md)
 - [skip only on evidence](promises/skip-only-on-evidence.md)
 - [evidence belongs to the text it was made from](promises/evidence-belongs-to-its-text.md)
 - [nothing is lost silently](promises/nothing-lost-silently.md)
@@ -23,6 +25,10 @@ Here:
 - "a doubt" is a missing or incomplete record, a graph out of date, or a
   lockfile that cannot be compared. In CI, a file that a current graph does not
   hold is named, and runs nothing extra
+- "its own change" is what the branch changed since it left the main branch,
+  edits not committed yet included. On the main branch it is every commit since
+  the record
+- "left to the main branch" is not run, and counted in the output
 - the local loop runs the nearest tests that cover the change and leaves the
   others to CI, by name
 - what selection does not keep yet is in the gap column of

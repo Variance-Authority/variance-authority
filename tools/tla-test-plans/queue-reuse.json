@@ -40,6 +40,13 @@
         "CONSTANT Policy = \"trust-recorded-inventory\""
       ],
       "violates": "Accounted"
+    },
+    {
+      "name": "trust-left-to-main",
+      "config": [
+        "CONSTANT Policy = \"trust-left-to-main\""
+      ],
+      "violates": "Grounded"
     }
   ]
 }
