@@ -34,18 +34,29 @@ for the script. The 900 tokens in `session.ts` may be the risky part, and
 nothing in this order depends on that. A removed permission check has a similar
 problem: if the hunk only deletes lines, it is not in the prompt.
 
+## See what was left out
+
+Look at the end of the review comment. When files did not fit, PR-Agent adds a
+[**Review coverage** footer](https://docs.pr-agent.ai/commands/review/) that
+names them, up to 50. No footer means that no file was dropped for space. The
+footer does not mention files that PR-Agent filters out by type, or a hunk
+removed because it only deletes lines.
+
 ## Make the important files fit
 
 - Exclude generated files with the `[ignore]` patterns in the
   [configuration](https://docs.pr-agent.ai/usage-guide/additional_configurations/). In the table above, that alone
   makes room for everything else.
+- Set `enable_large_pr_chunking = true` under `[pr_reviewer]`. It is off by
+  default. The diff is then reviewed in up to three parts and the results are
+  merged, for about three times the cost. The footer names what still did not
+  fit.
 - Split the pull request. Two that fit get two complete reviews.
-- Do not read "no issues found" on a very large pull request as a statement
-  about every file.
+- Do not read "no issues found" as a statement about a file in the footer.
 
 ## Choose what a person reads first
 
-When you cannot split it, somebody has to read the rest. Size is a poor guide
+When files are still left out, somebody has to read them. Size is a poor guide
 for that person too. Another order is to start with changed code that no test
 has run, because nothing has checked it yet.
 

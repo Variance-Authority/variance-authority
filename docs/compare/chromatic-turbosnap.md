@@ -64,11 +64,11 @@ This also has changes it cannot narrow, and some are the same as above:
 
 - a decorator component that wraps every story is on every list;
 - a story with no approved image always runs;
-- a stylesheet or a token file is not a component. Without the file graph, a
-  change to one
-  [runs the whole suite](../selecting.md#where-selection-widens);
-- the preview file has to be [listed in
-  `before`](../changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
+- a stylesheet or a token file is not a component. A change to one [runs the
+  whole suite](../selecting.md#where-selection-widens), unless you run `variance
+  index` first, which records which file imports which;
+- you have to name the preview file in the [`before` list of the
+  configuration](../changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
   so that an edit to it runs every story.
 
 You also need stored images from an earlier run, and component names are read

@@ -37,8 +37,15 @@ can give two numbers:
 In the second row, the `if` and the conditional expression each took one side, so
 both are partial.
 
+The status compares that number with a target. [By default the target is
+`auto`](https://docs.codecov.com/docs/commit-status): the coverage of the commit
+you branched from. If the project was at 80%, a patch at 75% is red. A team can
+set a fixed number instead.
+
 The project status uses all lines of the repository, so four lines hardly move
-it. That is how one can be red while the other is green.
+it. That is how one can be red while the other is green. To turn the patch
+green, test the changed lines and branches that Codecov marks as missed or
+partial.
 
 ## What 100% leaves open
 
