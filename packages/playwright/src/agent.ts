@@ -41,6 +41,11 @@ export interface CaptureRequest extends PageRegion {
   /** `SubjectRef.id` for the capture. Baselines are keyed on it. */
   readonly subjectId: string;
 
+  /**
+   * What the page was opened at. A phone lays a page without a viewport meta tag
+   * out wider than this, so an agent that records a document to paint takes its
+   * width and height from `viewportOf` in `@variance-authority/dom`.
+   */
   readonly viewport: Viewport;
 
   /** Engine identity for the environment key, e.g. `chromium@151.0.7922.34`. */

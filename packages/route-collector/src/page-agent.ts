@@ -3,6 +3,7 @@ import {
   assetsFor,
   collect,
   stabilizeAsRequested,
+  viewportOf,
 } from '@variance-authority/dom';
 import {
   awaitHydration,
@@ -262,9 +263,13 @@ export async function acquire(tap: CommitTap, request: AcquireRequest): Promise<
   const sent = request.assets;
   const assets = sent === undefined ? {} : await steps.time('assets', () => assetsFor(root, sent));
 
+  // The size is the page's: a phone lays a page without a viewport meta tag out
+  // wider than its screen, and the image is painted at the size recorded here.
+  const { width, height } = viewportOf(root.ownerDocument);
+
   const shared = {
     subject: { id: request.subjectId, kind: 'route' as const },
-    viewport: request.viewport,
+    viewport: { ...request.viewport, width, height },
     ...(request.fonts !== undefined ? { fonts: request.fonts } : {}),
     // The preference the driver emulated, declared, so `@media` reads it as
     // the browser answers it rather than as unknown.
