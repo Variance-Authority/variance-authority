@@ -24,8 +24,8 @@ describe('the pages about other tools', () => {
     expect(await llms().text()).not.toContain('/compare/');
   });
 
-  it('are linked from no other page', () => {
-    const linking = PUBLIC_MARKDOWN.filter((file) => !file.startsWith('docs/compare/')).filter((file) =>
+  it('are linked from no public Markdown page', () => {
+    const linking = PUBLIC_MARKDOWN.filter((file) =>
       linksIn(file).some(({ inside }) => inside?.startsWith('docs/compare/')),
     );
     expect(linking).toEqual([]);
