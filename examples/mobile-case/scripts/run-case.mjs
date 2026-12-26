@@ -5,6 +5,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { variance as command } from '../../variance-command.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -23,12 +24,23 @@ const variance = (argv, variant, codes) =>
 
 const report = async () => JSON.parse(await readFile(join(RUN_ROOT, 'run.json'), 'utf8'));
 
+/** The half the collector injects into the page; a browser takes one script, not modules. */
+const bundleAgent = () =>
+  build({
+    entryPoints: [join(PACKAGE_ROOT, 'src', 'page-agent.js')],
+    outfile: join(PACKAGE_ROOT, 'dist', 'page-agent.bundle.js'),
+    bundle: true,
+    format: 'iife',
+    target: 'es2022',
+  });
+
 /**
  * Run the case through the CLI: record and accept a baseline per device, run
  * the unchanged page again, then run the page that lost its touch rule.
  */
 export async function runMobileCase() {
   await rm(RUN_ROOT, { recursive: true, force: true });
+  await bundleAgent();
   variance(['run'], 'before', [0, 1]);
   variance(['accept', '--all'], 'before');
   variance(['run'], 'before');

@@ -54,6 +54,15 @@ export interface HarnessOptions extends PageRegion {
 
   readonly viewport: Viewport;
 
+  /**
+   * Lay the page out as a phone does: its viewport meta tag is obeyed. Defaults
+   * to `false`. Playwright's device descriptors carry it and {@link hasTouch}.
+   */
+  readonly isMobile?: boolean;
+
+  /** Give the page a touch screen, so `(pointer: coarse)` matches. Defaults to `false`. */
+  readonly hasTouch?: boolean;
+
   /** See {@link CaptureRequest.fonts}. Omitted means the capture says so. */
   readonly fonts?: readonly string[];
   /**
@@ -79,7 +88,7 @@ export interface HarnessOptions extends PageRegion {
 
   /**
    * Open the page in a context shared with every other harness of the same
-   * viewport and region on the same browser. Defaults to `false`.
+   * viewport, device and region on the same browser. Defaults to `false`.
    *
    * The context is the browser's HTTP cache, so a page booted in one that
    * another page already filled is answered from memory: the second worker of a
@@ -156,7 +165,7 @@ export async function createHarness(options: HarnessOptions): Promise<Harness> {
   const browser = options.isolated === true ? await ownBrowser('chromium', launch) : await leaseBrowser('chromium', launch);
   const errors: string[] = [];
   const region = pinnedRegion(options);
-  const contextOptions = contextOptionsFor(options.viewport, region);
+  const contextOptions = contextOptionsFor(options, region);
 
   let context: Awaited<ReturnType<typeof leaseContext>> | undefined;
   let page: Page | undefined;
@@ -283,10 +292,13 @@ export async function captureOnce(
   }
 }
 
-function contextOptionsFor(viewport: Viewport, region: Required<PageRegion>): BrowserContextOptions {
+function contextOptionsFor(options: HarnessOptions, region: Required<PageRegion>): BrowserContextOptions {
+  const { viewport, isMobile = false, hasTouch = false } = options;
   return {
     viewport: { width: viewport.width, height: viewport.height },
     deviceScaleFactor: viewport.deviceScaleFactor,
+    isMobile,
+    hasTouch,
     // Declared, never inherited from the host OS. The same case must not render
     // on a white canvas here and a black one on someone else's machine; that is
     // an undeclared render input, and the environment key can only cover inputs

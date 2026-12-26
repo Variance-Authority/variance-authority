@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { chromium, webkit, type Browser, type BrowserType, type BrowserContextOptions, type Page, type TestInfo } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { imageSize } from '@variance-authority/png/header';
-import { acquireFrom, bundlePageAgent, CHROMIUM_RASTER_ARGS, observe, type MaterializationOptions } from './index.js';
+import { CHROMIUM_RASTER_ARGS, observe, type MaterializationOptions } from './index.js';
 
 function installed(type: BrowserType): boolean {
   try {
@@ -161,23 +161,6 @@ chromium_('a page the suite opened with device emulation', () => {
     const { drawn, coarse } = await acceptedOn(TOUCH, { materialization: IN_PLACE });
     expect(drawn.width).toBeGreaterThan(WINDOW.width);
     expect(coarse).toBe(true);
-  });
-
-  it('answers a collector that opened the phone itself with the capture, the document and what a screen reader is told', async () => {
-    const page = await browser!.newPage({ ...TOUCH, deviceScaleFactor: 2 });
-    try {
-      await page.setContent(PAGE);
-      await page.evaluate(await bundlePageAgent());
-      const { document, capture, accessibility } = await acquireFrom(page, page.locator('#subject'), {
-        subject: { id: 'device-emulation/pay', kind: 'fixture' },
-        engine: `chromium@${browser!.version()}`,
-      });
-      expect(document.html).toContain('Pay');
-      expect(capture.environment.viewport).toMatchObject({ width: 980, deviceScaleFactor: 2 });
-      expect(JSON.stringify(accessibility)).toContain('button');
-    } finally {
-      await page.close();
-    }
   });
 
   it('records the density a device declares, not the 32-bit fraction the window answers with', async () => {

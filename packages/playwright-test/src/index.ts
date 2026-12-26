@@ -18,7 +18,6 @@ export { assertUnchanged, toBeUnchanged, varianceMatchers } from './matcher.js';
 export type { UnchangedOptions } from './matcher.js';
 export { AGENT, AGENT_VERSION, acquire } from './page-agent.js';
 export type { Acquired, AcquireRequest, InstalledAgent } from './page-agent.js';
-export { acquireFrom } from './acquire.js';
 export { bundlePageAgent } from './bundle.js';
 export { createExecutionRecorder } from './execution.js';
 export { ownerOf, testOf } from './test-coordinate.js';

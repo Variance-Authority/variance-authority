@@ -1268,10 +1268,9 @@ another renderer, store, or agent bundle. The public types are
 `VarianceEventsOptions`, `VarianceVantageFixtures`, and
 `VarianceVantageWorkerFixtures`.
 
-The package also exports `bundlePageAgent`, `acquireFrom`, `acquire`, `AGENT`,
-and `AGENT_VERSION` for authors building a custom Playwright fixture or a
-collector. Evaluate the script `bundlePageAgent()` returns in the page, then
-`acquireFrom(page, locator, request)` reads the element. Ordinary test suites should use `observe` or `createVariance`; the low-level exports do not
+The package also exports `bundlePageAgent`, `acquire`, `AGENT`, and
+`AGENT_VERSION` for authors building a custom Playwright fixture. Ordinary test
+suites should use `observe` or `createVariance`; the low-level exports do not
 create a renderer, store, or acceptance lifecycle on their own.
 
 ## Watch the run from outside it

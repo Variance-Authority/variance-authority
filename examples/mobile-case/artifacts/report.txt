@@ -1,4 +1,4 @@
-3 subject(s) observed, durable run at 2026-12-26T02:15:36.530Z
+3 subject(s) observed, durable run at 2026-12-26T02:36:59.700Z
 rendered by playwright-chromium (chromium@156.0.8078.4, darwin/arm64, 1x)
 1 unchanged, 2 changed
 names of 3 subject(s) written down over 7 field(s); `variance_locate {query}` finds a subject from a description

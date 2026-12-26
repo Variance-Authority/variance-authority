@@ -57,6 +57,9 @@ next, so the design can be read apart from what the diff made of it:
    Whether the change should happen at all is the `occam` reviewer's question, not
    yours. What `tools/owners.check.ts` and `yarn restrictions` already fail is not
    a finding; say only when the diff gets past them.
+   When the diff opens or runs for itself what a named owner supplies, or exports
+   an internal so that a caller can, ask what the owner could not do for it: the
+   missing option belongs on the owner, and the private copy goes.
    A change that adds a check — a ratchet, a fence, a reviewer — is judged the
    same way, and three more questions: what it misses that the rule names, what
    it flags that the rule allows, and whether another check already decides it.

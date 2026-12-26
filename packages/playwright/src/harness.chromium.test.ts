@@ -220,6 +220,25 @@ describe.skipIf(!BROWSER_AVAILABLE)('createHarness — a declared timezone and l
   });
 });
 
+describe.skipIf(!BROWSER_AVAILABLE)('createHarness — a phone', () => {
+  // With no viewport meta a phone lays the page out 980 wide, which only `isMobile` does.
+  const screenOf = () => ({ coarse: matchMedia('(pointer: coarse)').matches, width: document.documentElement.clientWidth });
+  const phone = { ...OPTIONS, viewport: { ...VIEWPORT, width: 412, height: 839 }, warm: true };
+
+  it('opens the page as a touch phone when asked, beside a desktop page of the same size', async () => {
+    const desktop = await createHarness(phone);
+    const mobile = await createHarness({ ...phone, isMobile: true, hasTouch: true });
+
+    try {
+      expect(await desktop.page.evaluate(screenOf)).toEqual({ coarse: false, width: 412 });
+      expect(await mobile.page.evaluate(screenOf)).toEqual({ coarse: true, width: 980 });
+    } finally {
+      await mobile.close();
+      await desktop.close();
+    }
+  });
+});
+
 describe.skipIf(!BROWSER_AVAILABLE)('createHarness — a document the harness did not open', () => {
   /**
    * The agent has to be in the *next* document too.

@@ -1983,7 +1983,6 @@
         "VarianceWireFixtures": "interface",
         "VarianceWorkerFixtures": "interface",
         "acquire": "function",
-        "acquireFrom": "function",
         "asRun": "function",
         "assertUnchanged": "function",
         "bundlePageAgent": "function",

@@ -63,7 +63,8 @@ Without a Chromium binary it skips its cases, with a note.
 | Path | What it is |
 | --- | --- |
 | [`page/checkout.html`](page/checkout.html) | The checkout page. |
-| [`collector/index.mjs`](collector/index.mjs) | The collector `variance run` loads: opens the page once per device and returns each document. |
+| [`collector/index.mjs`](collector/index.mjs) | The collector `variance run` loads: opens the page once per device, all in one browser, and returns each document. |
+| [`src/page-agent.js`](src/page-agent.js) | The script the collector runs inside the page to read it. |
 | [`variance.config.json`](variance.config.json) | The project, with its baselines in `.variance/baselines`. |
 | [`scripts/run-case.mjs`](scripts/run-case.mjs) | Runs the `variance` commands and the review service. |
 | [`scripts/generate.mjs`](scripts/generate.mjs) | Copies the run's files to `artifacts/` and photographs the review page. |

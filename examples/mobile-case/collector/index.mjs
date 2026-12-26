@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
-import { chromium, devices } from 'playwright';
+import { devices } from 'playwright';
 import { normalize } from '@variance-authority/core/rules';
-import { CHROMIUM_RASTER_ARGS, acquireFrom, bundlePageAgent } from '@variance-authority/playwright-test';
+import { acquireFromAgent, createHarness } from '@variance-authority/playwright';
 
 /** One subject per device, so each has a baseline and an approval of its own. */
 const DEVICES = {
@@ -21,9 +21,26 @@ export default async function mobileCollector({ config }) {
   if (variant !== 'before' && variant !== 'after') {
     throw new Error(`MOBILE_CASE_VARIANT is ${JSON.stringify(variant)}; set it to \`before\` or \`after\``);
   }
-  const agent = await bundlePageAgent();
-  const html = await readFile(new URL('../page/checkout.html', import.meta.url), 'utf8');
-  const browser = await chromium.launch({ args: [...CHROMIUM_RASTER_ARGS] });
+  // `scripts/run-case.mjs` builds it from `src/page-agent.js` before a run.
+  const bundle = await readFile(new URL('../dist/page-agent.bundle.js', import.meta.url), 'utf8');
+
+  // A harness per device, on one shared browser: Playwright sets density, touch
+  // and `isMobile` when it opens a context, and never after.
+  const opened = {};
+  for (const [id, device] of Object.entries(DEVICES)) {
+    const { deviceScaleFactor, isMobile, hasTouch } = device;
+    const viewport = { ...device.viewport, deviceScaleFactor, colorScheme: config.viewport.colorScheme };
+    const harness = await createHarness({
+      url: new URL('../page/checkout.html', import.meta.url).href,
+      bundle,
+      viewport,
+      isMobile,
+      hasTouch,
+      fonts: config.fonts,
+    });
+    if (variant === 'before') await harness.page.addStyleTag({ content: TOUCH });
+    opened[id] = { harness, viewport };
+  }
 
   return {
     async plan() {
@@ -32,25 +49,19 @@ export default async function mobileCollector({ config }) {
     },
 
     async collect({ subject }) {
-      const { defaultBrowserType: _, ...device } = DEVICES[subject.id];
-      // A context per subject: Playwright sets density, touch and `isMobile` when it opens one.
-      const context = await browser.newContext(device);
-      try {
-        const page = await context.newPage();
-        await page.setContent(html);
-        if (variant === 'before') await page.addStyleTag({ content: TOUCH });
-        await page.evaluate(agent);
-        const { document, capture } = await acquireFrom(page, page.locator('main'), {
-          subject,
-          engine: `chromium@${browser.version()}`,
-          fonts: config.fonts,
-        });
-        return { ok: true, document, snapshot: normalize(capture) };
-      } finally {
-        await context.close();
-      }
+      const { harness, viewport } = opened[subject.id];
+      const read = await acquireFromAgent(harness.page, undefined, {
+        subject,
+        viewport,
+        engine: harness.engine,
+        fonts: config.fonts,
+      });
+      const { document, capture } = JSON.parse(read);
+      return { ok: true, document, snapshot: normalize(capture) };
     },
 
-    close: () => browser.close(),
+    async close() {
+      for (const { harness } of Object.values(opened)) await harness.close();
+    },
   };
 }
