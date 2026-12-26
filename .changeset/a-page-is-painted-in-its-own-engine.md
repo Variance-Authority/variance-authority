@@ -6,8 +6,9 @@ A page is painted in the engine the test opened it in. Before, a project with
 `browserName: 'webkit'` or a device such as `devices['iPhone 15']` read the page
 in WebKit, painted it in Chromium, and filed the baseline as `-chromium`.
 
-Under the default path, a WebKit project's baselines are now named `-webkit`, so
-the first run reports those subjects as `new`. Under a path without `{engine}`
-the file stays, and the first run compares it and names the engine as the cause.
-Review and accept them once. Chromium projects keep their baselines. Firefox
-takes the same path, and no test runs it.
+A WebKit project's first run compares the new image with the baseline Chromium
+painted, and names the engine as the cause of what moved. Review and accept once.
+Under the default path the accepted baseline is named `-webkit`, and the
+`-chromium` one stays on disk: delete it only when no Chromium project uses it.
+Chromium projects keep their baselines. Firefox takes the same path, and no test
+runs it.

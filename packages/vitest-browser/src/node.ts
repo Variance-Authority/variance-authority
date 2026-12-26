@@ -94,6 +94,8 @@ export function varianceCommands(options: VarianceNodeOptions = {}): VarianceCom
   // date reads one text on a Sydney laptop and another in CI, and the key
   // cannot tell the two apart. The plugin cannot see the provider's context
   // options, so it does not know which region was chosen rather than inherited.
+  // It also paints in Chromium whatever engine the tab is open in, where
+  // `playwright-test` paints in the page's own.
   const painting = (): Promise<Renderer> => {
     renderer ??= options.renderer === undefined
       ? createPlaywrightRenderer()
