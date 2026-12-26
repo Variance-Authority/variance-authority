@@ -1,5 +1,30 @@
 # @variance-authority/help
 
+## 0.42.0
+
+### Minor Changes
+
+- 3923371: A Vitest, Rstest, Jest or `node:test` recording names the Node programs each test file started
+
+  Each start keeps the program and the repository module that made it. A command that
+  may run Node without saying on which file, such as `npm test`, is kept with no
+  program named. A file that ran only in a page says its programs cannot be watched.
+  No selection reads the starts yet.
+
+  `wordsOf` moves from `@variance-authority/help` to `@variance-authority/core/words`,
+  beside `lineWordsOf`, which reads a shell line that may hold several commands.
+
+  The frame a failed attempt names is now found in a checkout reached through a link, and
+  at a module's top level after an `await`, and leaves out the query a runner loaded the file by.
+- 5d47584: `variance ask uses` and `docs_uses` name the use lines that no recorded case ran. A row ends with `no case ran line 7`, or with `line 7 is a hole` where a case that could have reached the line stopped first, as `variance covering --line` answers for the same line. So do the rows of a member's uses, such as `Port.send`, and of the JavaScript uses of a Rust export. A line that ran, in a case or as its file loaded, carries no mark. Where a line could not be looked up, the answer closes with the reason. A line written since its file was recorded could not be, nor could a line of a file no recording holds. There, and where it marks a line, it also names each recording that did not read.
+
+### Patch Changes
+
+- 20cb2c1: `variance ask uses` lists the files that import a name through a file which imports it and exports it as its default, `import capitalize from '@mui/utils/capitalize'; export default capitalize;`. Before, the answer ended at that file and did not say that the files importing it were missing. The source index records the statement as it records `export { capitalize as default }`, for a default, a named and a type-only import. `export default` of a namespace import, of a name in parentheses or with a cast, `export =` and `module.exports =` are still not followed. The source index format moves to 71, so the next command builds the index again.
+- 972441d: `ask grep --test` and `ask symbol --line` place their files' lines at a recording's commit from one `git diff`, where they started one for each file. `ask orient --budget` asks once for the files around each line and once for its case. Placing lines in 800 files took 9.2 s and takes 0.09 s. Only a few hundred names fit on one command line, so more files take a few diffs. Lines between two edits no longer read as edited under git's `diff.interHunkContext` setting.
+
+  `linesThen` from `@variance-authority/sense/journeys` takes a list of files with their lines, and returns one answer to a file in that order. It took one file.
+
 ## 0.41.0
 
 ### Minor Changes

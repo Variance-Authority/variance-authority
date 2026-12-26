@@ -1,5 +1,9 @@
 # @variance-authority/sense-darwin-arm64
 
+## 0.42.0
+
+No changes in this release.
+
 ## 0.41.0
 
 No changes in this release.

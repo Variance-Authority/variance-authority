@@ -1,5 +1,84 @@
 # @variance-authority/sense
 
+## 0.42.0
+
+### Minor Changes
+
+- fee92ee: A run under `--shard` that selects with `VARIANCE_AUTHORITY_SINCE` stops before
+  its first test when `VARIANCE_AUTHORITY_READING` names no reading. Each shard
+  would otherwise read the change for itself, and two reads can differ, so a
+  selected test file could run in no shard while the build passed. Write the
+  reading once with `variance shards --since <ref> --hand <file>` and set
+  `VARIANCE_AUTHORITY_READING` to that file in every shard. This holds under
+  Vitest, Jest, Playwright and Rstest, and for a `test:` command with `--shard`
+  under the `variance/review` action when the action turns selection on.
+- 290cd4f: `variance covering` answers from the recorded regions alone, for a file, a line, a function or a change. Code between `variance-disable` and `variance-enable` is in no region of its own, so the tests that entered the code around it answer for it, as `select` already runs them. `covering` no longer says such code is left out, and its JSON has no `leftOut`. Before, an edit that joined such a function to the one below it made `covering` say that the tested function was left out. `variance review`, `variance grow --since` and the lines `variance ask uses` marks as unrun read a region the same way, so `review` no longer says that a comment leaves a region out, and its JSON never says `left-out`. `variance grow --file` still names the lines a comment leaves out, and a comment without its other half.
+
+  `variance ask uses` marks a line of an edited file as `covering --line` answers for it. In a function the edit renamed, it says that it is not known whether a case ran the line.
+
+  `variance covering --since` says that a changed region ran only while its module loaded, counts it apart, and names the tests that loaded it, or says that they are not listed or that nothing names them. Before, it said that no case covered the region. `variance grow --since` offers a test for an edited region whose code a comment disables in part, as for any other, beside the lines the comment leaves out. It names no region that stands on disabled lines alone, such as the top of a file a comment disables whole. In `variance grow`'s JSON, `reach` is never `left-out`.
+
+  `variance covering --file <path>`, with `--function <name>` or without, gives a function an edit touched its own lines, and not those of a function written against its first or last line. Before, it could give a branch no case took the lines of the new function, and list the new function's lines under the edited one's cases. A function the edit renamed or deleted is given no lines, and no edited function is given any while the file does not parse or in a language whose functions the reader does not cut, such as Java or Kotlin. `covering --file` lists the lines of a function it cannot place under `unknown`, with why, and under no case, and `--line` and `--function` do the same for such a line and for a part no case ran. A part no case ran keeps its own lines when the edit splits the line it shared with another. A line written against the first or last line of a part that closes on no line of its own, such as the rest of a body after an early return, is in that part. Code an edit carried unchanged from one function into another is not known, whether the file, the function or the line is asked. A function written since the run is no longer listed as code the module ran while loading. When a file holds two functions of the asked name and an edit leaves either without lines, whether the function differs from the one that ran is said to be not known.
+
+  `variance covering --file <path> --format refs` names the lines written since the run, as the other formats do. Before, it left them out.
+
+  `variance coverage`, `variance grow` and `covering`'s comparison with another record read a region as the same one when an edit only wrote a line against its first or last line. Before, they read it as one region deleted and another written.
+
+  `@variance-authority/sense/change` exports `placeRegions` with its answer's type `PlacedRegions`: where a file's recorded regions stand in its text now. A mapped `Placement` holds that text and the hunks that lead to it, as `edit`. `@variance-authority/sense/cases` exports `regionAddresses`, the address a record names each region of a module by. `@variance-authority/sense/execution` exports `NO_LINE`, both ends of a region with no known lines. `@variance-authority/sense/grow-area` no longer exports `leftOutOf`, `meetsLeftOut` or `RecordOfRows`, and its `GrowAsk` takes `leftOut`, the lines a comment leaves out. In `Reach` and `RangeState` there is no `left-out`, and `CoveringRegion` and the options of `coveringChange` have no `leftOut`.
+- d549c1e: `variance distill` finds the functions that use an import in one question to the record, so a large generated module that uses its imports everywhere is no longer slow. `innermostAt` is gone from `@variance-authority/sense/execution`, and `DistillRecords` answers `places` in place of `regions`, whose regions no longer carry `kind`, `endLine` or `source`.
+- 972441d: `ask grep --test` and `ask symbol --line` place their files' lines at a recording's commit from one `git diff`, where they started one for each file. `ask orient --budget` asks once for the files around each line and once for its case. Placing lines in 800 files took 9.2 s and takes 0.09 s. Only a few hundred names fit on one command line, so more files take a few diffs. Lines between two edits no longer read as edited under git's `diff.interHunkContext` setting.
+
+  `linesThen` from `@variance-authority/sense/journeys` takes a list of files with their lines, and returns one answer to a file in that order. It took one file.
+- 63bd1da: A Playwright recording names the Node programs each spec started
+
+  A configuration wrapped in `withTestSelection` watches its workers, and every spec
+  is given all its worker started. A spec with an attempt that gave no answer, such as
+  one whose worker died, reads as unwatched. No selection reads the starts yet.
+- ab35bf5: The coverage record says what is known of the Node programs a test file started
+
+  A test that runs a script in a process of its own depends on files the record does
+  not name. The record (format 15) can now hold, per test file, the Node programs it
+  started and the module that started each, in new `tests.watch`, `tests.started` and
+  `started.*` columns. A file whose programs nobody can watch, such as a pytest, Cargo or
+  JUnit one, says so, and a file from a JavaScript record of format 14 reads as
+  unwatched. No selection reads the columns yet.
+- 3923371: A Vitest, Rstest, Jest or `node:test` recording names the Node programs each test file started
+
+  Each start keeps the program and the repository module that made it. A command that
+  may run Node without saying on which file, such as `npm test`, is kept with no
+  program named. A file that ran only in a page says its programs cannot be watched.
+  No selection reads the starts yet.
+
+  `wordsOf` moves from `@variance-authority/help` to `@variance-authority/core/words`,
+  beside `lineWordsOf`, which reads a shell line that may hold several commands.
+
+  The frame a failed attempt names is now found in a checkout reached through a link, and
+  at a module's top level after an `await`, and leaves out the query a runner loaded the file by.
+- 5d47584: `variance ask uses` and `docs_uses` name the use lines that no recorded case ran. A row ends with `no case ran line 7`, or with `line 7 is a hole` where a case that could have reached the line stopped first, as `variance covering --line` answers for the same line. So do the rows of a member's uses, such as `Port.send`, and of the JavaScript uses of a Rust export. A line that ran, in a case or as its file loaded, carries no mark. Where a line could not be looked up, the answer closes with the reason. A line written since its file was recorded could not be, nor could a line of a file no recording holds. There, and where it marks a line, it also names each recording that did not read.
+
+### Patch Changes
+
+- 20cb2c1: `variance ask uses` lists the files that import a name through a file which imports it and exports it as its default, `import capitalize from '@mui/utils/capitalize'; export default capitalize;`. Before, the answer ended at that file and did not say that the files importing it were missing. The source index records the statement as it records `export { capitalize as default }`, for a default, a named and a type-only import. `export default` of a namespace import, of a name in parentheses or with a cast, `export =` and `module.exports =` are still not followed. The source index format moves to 71, so the next command builds the index again.
+- 90c1138: `variance select` runs the tests that load a file through `import.meta.glob` when that file is edited, added or removed. The source index lists an edge from the call to every file below the directory its pattern names whose name ends as the pattern does, for eager and lazy globs and for arrays of patterns. Before, an edited file was printed as `unseen` and its tests were not selected. A file in that directory that the pattern excludes or does not match can select those tests too. A file in a directory the scan excludes, such as `dist/`, gets no edge. A pattern that is not a relative string literal, or an option that changes what the call loads, is counted among what the file leaves unread, and a file added under it still selects no test. `variance restrictions` does not check the files a glob could load. The source index format moves to 70, so the next command builds the index again.
+- 267fc60: Landing a run's cases writes the last-run section and the set of files with no base in the native addon, in the job that lays the index, where it used to scan a list of every file run before for each file landed. Landing 12,500 test files at the commit another 12,500 began the index at took 836 ms and now takes 420 ms, and twice the files take twice the time. The record it writes does not change.
+- 8ca0e22: Importing a file as text, such as with `?raw`, no longer marks the file as run whole. A test that loaded the text is selected by an edit anywhere in the file, and the tests that ran the file's code keep the functions they ran, where before one such import dropped them from the record. A raw loader under webpack or Rspack is recorded the same way instead of being refused. `variance covering` says of a file with no recorded line that the suite declares it or a module the test file loaded imported it as text, with `held` now `unrecorded` where it was `declared`, and `variance_ran` names a module that holds only a file's text. A page built before an edit and recorded after it now depends on the text it was built from, so the edit selects its tests, where it could skip them. Record again with this release to get the functions back.
+- 89151b9: A shard handed the reading `variance shards --hand` wrote stops before any test when the plan read a record and the shard finds none, or the plan read none and the shard finds one. The error names both and says what to run. Such a shard would split the files by count while the others split them by recorded time, and a test file could run in no shard with every shard green. Give every shard the plan's record with `variance carry hand` and `variance carry receive`. Under Vitest, Jest and Playwright, a shard that runs several passes needs `carry receive` even when nothing is recorded yet: without it, a later pass finds the record its first pass wrote, which the plan did not read, and stops.
+- 98dc7f0: `variance select` compares each test with the text it last ran over, uncommitted edits included, when a later run has landed at another commit. Before, it compared such a test with the commit it ran at. A test that passed over an edit was left out after the edit was committed and then taken back, although it could fail on the text in the tree, and it was selected again over the committed edit it had already passed on. Where the text a test ran over is not kept in this cache, the file is read as changed whole, the tests that ran it are selected, and a note names the file. Where the record does not say which uncommitted edits a test ran over, the test is still read from its commit, and the note says that an edit taken back since is not seen and names up to three of those tests and counts the rest. Where the shards `variance land` folds ran over different texts of a file, that file is read as changed whole too, and named; before, such shards left every test in the fold with no edits recorded. Two texts that differ but that git writes no hunks for, as when one holds a NUL byte, are no longer read as unchanged, for a test that ran at the record's own commit too.
+- 1c351b8: A Vitest run that leaves out a project of a test file (`--project`, `related`, `--changed`) keeps what that project recorded of the file, and records the file as incomplete, so it is selected on every change until one run has every project that takes it. Before, the run of one project replaced the whole file's record, and an edit only another project entered selected nothing. Under `--project`, a file recorded without cases is still replaced, as is any file by an Rstest run of one project. A file with cases in some of its projects and none in another keeps only the first ones' record, however the other was left out.
+- 7432bac: `variance select` selects a test that ran over an uncommitted edit once the edit is undone: in a test file, a setup file or a JSON file the code imports, as well as in source. Before, while the checkout stood at the commit the test ran at, an undone edit to a test file, a setup file or a JSON file the code imports selected nothing and was not named. A run now records every file that differed from its commit, and a note names the files whose text the tree no longer holds. An undone edit to a file that no recorded test holds is not named. An edited file that the run did not measure, such as a JSON file, is recorded without its text, and is read as changed whole. A runs record written by an earlier version does not say which of these files were edited: its tests are read as before, and a note names them until they run again.
+- 668399b: `ask grep --test` marks which matching lines a test ran without reading every region of the module for each line, so a common word over a large generated module is no longer slow.
+- 8224cc4: Your git config's `diff.*` settings no longer change which lines `variance` reads as changed, except `diff.<driver>.binary`, under which git prints no lines. Before, `diff.srcPrefix` or `diff.dstPrefix` hid changed files, `diff.interHunkContext` counted unchanged lines between two edits as changed, and `diff.orderFile` naming a missing file made git refuse the diff. `variance review` could also miss a package upgraded between the record and the base under `diff.noprefix`. `review`, `select` and `covering --since` read such diffs, `select` skipped nothing when the order file was missing, and `ask grep` left out the tests beside a line then too. `covering --since` now names an untracked entry git shows no diff of, such as a link to a directory, where it left it out. In `@variance-authority/sense/checkout`, `diffLines` replaces `DIFF_UNDECORATED`, `diffNames` lists the files two commits hold differently, and `newFileDiffs` reads the diffs of untracked files, where `newFileDiff` and `newFileShown` left running git to the caller.
+- 5831c7d: A Playwright shard handed the plan's record by `variance carry receive` reads it
+  in every pass, as a Jest or Vitest shard does. A second pass no longer reads the
+  record the first one wrote and stops, so a shard can run its near files first
+  and its far ones after.
+
+  With `VARIANCE_AUTHORITY_PLACE_AT_DISTANCE` not set, a Playwright or Rstest shard
+  handed that record runs a file the record does not place, such as a new one, only
+  in the pass that starts at 0 imports, where every pass ran it.
+- b068cb8: `variance culprit --records` reads the failures of a run in time that grows with its cases. The time grew with the square of the unfinished test files, so a run that broke thousands of them waited seconds on each record. Reading a record's failures now needs the Sense native addon, and says so where it is not installed.
+- a3df1ff: Selecting tests for many changed lines, and `variance covering` over a whole file, lay a module's regions once instead of reading all of them for every line asked.
+
 ## 0.41.0
 
 ### Minor Changes

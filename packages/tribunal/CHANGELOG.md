@@ -1,5 +1,18 @@
 # @variance-authority/tribunal
 
+## 0.42.0
+
+### Minor Changes
+
+- 30cf669: A build in the Tribunal is named by the title of its commit, and its page links the commit, the pull request and the CI run. `variance push` reads the title from git, and the addresses from the environment of a GitHub Actions job. The pull request comes from the job's event, or from the title GitHub gives a merge. A build pushed from a pull request's own run keeps its id as its name, because its author never wrote the commit checked out there, unless `--commit` names another. A build pushed without these, or before this release, opens as before. Update the deployment to receive them: the wire contract moves to API 12, and the database to schema 26.
+- 72e6872: Every page of the Tribunal has the same bar: Builds, Catalog, Map, Notes and Changelog, with the open one marked, and the way to sign in. It stays put as you move between pages, on one line on a phone too. Until now only the front page linked to the catalog, the map, the notes and the changelog, so a reader who opened any other page had to go back there first. `ChangelogPage` no longer takes `onBack` or draws a header of its own; `ReviewApp` draws the bar.
+
+  A run links back to its build, and the row over a build wraps on a phone, where it cut off its commit, its branch and that link.
+
+### Patch Changes
+
+- 5499dcd: A push to a Tribunal on Cloudflare sends each subject's snapshot to the database once instead of twice, so a larger run fits the 32 MiB a database call may carry.
+
 ## 0.41.0
 
 ### Patch Changes
