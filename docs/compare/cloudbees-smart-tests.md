@@ -2,8 +2,7 @@
 
 CloudBees Smart Tests, formerly Launchable, puts your tests in order for each
 change and runs the top of the list. It does not collect coverage. This page
-explains what the order is based on, how a confidence target turns it into a
-number of tests, and how to decide whether you need a prediction or a proof.
+explains what the order is based on, how a target turns it into a set of tests, and how to decide whether you need a prediction or a proof.
 
 ## A comparison of meaning
 
@@ -30,7 +29,7 @@ The order alone does not say where to stop. You set a
 |---|---|
 | `--confidence 90%` | Run enough tests for a 90% chance of catching a failing run |
 | `--time 10m` | Run the best ten minutes of tests |
-| `--target 20%` | Run 20% of the suite |
+| `--target 20%` | Run the best tests that fit in 20% of the suite's expected time |
 
 Read the first row again. A confidence of 90% means that about one failing run
 in ten passes with this subset. This is a choice, not a defect: you exchange a

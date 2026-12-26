@@ -54,9 +54,11 @@ It measures your changed lines from the commit the record was made at, then
 the text on disk, the text before your edit, or another text. Only the first is
 evidence about your change.
 
-There is no search to fall back to. When code has no recorded run, the answer is
-that no case covered it, and the way to improve it is to run the tests with the
-recorder. For a symbol's references you would still use code navigation. The
+There is no search to fall back to, and two answers must not be confused. "No
+case covered this region" means that the run recorded the file and no test ran
+those lines: that is a gap in the tests. When the record holds nothing for a
+file, or there is no record, the answer says so, and it tells you nothing about
+the tests. Run them with the recorder first. For a symbol's references you would still use code navigation. The
 record does not contain them.
 
 ## When Sourcegraph is the right place

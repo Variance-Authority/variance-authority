@@ -50,9 +50,11 @@ npm exec -- variance ask uses --name roundHalfEven
 npm exec -- variance ask orient --files src/money/round.ts
 ```
 
-The first command lists the files that import the name. One importer is a
-complete answer, however unimportant the file is in the whole graph. The second
-lists what the file declares and, after a recorded test run, the
+The first command lists the files that import the name, however unimportant the
+file is in the whole graph. A long list is cut, and the answer says how many
+rows it left out; add `--limit 200` to see more. Some uses are not counted, such
+as a name reached through a whole imported namespace, and the answer names those
+kinds. The second command lists what the file declares and, after a recorded test run, the
 [tests that ran it](../orientation.md#ask-the-record-or-produce-a-new-one).
 
 This has a cost that Aider's map does not have. Somebody must decide to ask, and
@@ -66,4 +68,4 @@ Stay with the repository map when you work in Aider and your requests are broad,
 such as "add an export button like the import one". The model sees the
 repository's main interfaces without knowing which question to ask, and you
 have nothing to set up. Asking helps when the task already names something small
-and you need every file that imports it.
+and you need the files that import it.

@@ -38,10 +38,17 @@ a first step. Run the changed specs, then run the whole suite, because the
 dependency graph can miss tests.
 
 ```yaml
+- uses: actions/checkout@v6
+  with:
+    fetch-depth: 0
+# install Node, your dependencies and the browsers here
 - run: npx playwright test --only-changed=origin/$GITHUB_BASE_REF
   if: github.event_name == 'pull_request'
 - run: npx playwright test
 ```
+
+`fetch-depth: 0` matters. The default checkout has one commit, so the base
+branch is not there to compare with, and the first step fails.
 
 This works well for its purpose: a spec you just wrote or edited fails in the
 first minute instead of the twentieth. It does not reduce the total, because the

@@ -23,9 +23,10 @@ Take one test that covers `cart.ts` and `money.ts`:
 | 4 | `cart.ts` put back as it was | Skipped: both files match commit 1 |
 
 Commit 4 shows what is special here. Datadog does not ask what changed since the
-last commit. It searches earlier results for a match. A test that failed has no
-passing match for its files, so it runs again on the next commit without a
-special rule.
+last commit. It searches earlier results for a match. So a failure alone does not force
+another run. If commit 4 had changed only `README.md`, the test would run again,
+because no passing run has the `cart.ts` of commit 3. Put the old `cart.ts` back,
+and the pass from commit 1 matches.
 
 ## Files that coverage does not contain
 

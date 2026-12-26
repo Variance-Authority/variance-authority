@@ -42,9 +42,12 @@ also after an edit to a comment. So if a selection looks too large, look for
 file numbers that appear in most `edges`: a config module, a file of helpers, an
 index file. Splitting such a file makes later selections smaller.
 
-Old impact data has the same effect. When the analysis on the default branch has
-not run for a while, files that others changed since then look changed on your
-branch.
+Impact data from a distant commit has the same effect. CircleCI [compares your
+branch with the last 100 analysis
+runs](https://circleci.com/changelog/test-selection-now-matches-each-branch-with-its-closest-impact-data/)
+and uses the closest one, usually the one your branch started from. If the
+analysis had not run for a while when you branched, files that others changed in
+between look changed on your branch.
 
 ## When too few tests run
 

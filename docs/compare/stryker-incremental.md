@@ -28,6 +28,10 @@ Every other mutant runs. An edit to a function therefore tests that function's
 mutants again, and an edit to one test runs the mutants that this test had
 killed, and the surviving mutants that it covers.
 
+**Static mutants** are the exception. Their code runs once, when the module
+loads, such as a constant at the top of a file. Stryker has no coverage for them,
+so it does not detect that their tests changed, and an old result can stay.
+
 The normal test run at the start always happens. Stryker needs it to know [which
 tests cover which
 mutant](https://stryker-mutator.io/docs/stryker-js/configuration/).
@@ -46,7 +50,8 @@ The runner matters too. Jest, Vitest and CucumberJS report where each test is.
 With Mocha and Tap, Stryker sees only that the test file changed. With Karma and
 Jasmine it sees only the names of tests.
 
-After such a change, run once with `--force`. Combine it with `--mutate` to limit
+After such a change, or after you edit a test for a static mutant, run once with
+`--force`. Combine it with `--mutate` to limit
 the work, for example `--force --mutate src/price.ts:20-45`. A complete run every
 week or before a release corrects the rest.
 

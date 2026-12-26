@@ -13,12 +13,15 @@ Suppose your repository contains `retryPayment` in `src/billing/retry.ts`.
 | --- | --- | --- |
 | The file is split into chunks along its syntax | Your machine | The source text |
 | Each chunk becomes a vector | The embedding provider | The source text, in a request |
-| The chunk is stored | Milvus or Zilliz Cloud | The vector, for search |
+| The chunk is stored | Milvus or Zilliz Cloud | The source text, its path and the vector |
 | The agent asks "where do we retry failed charges?" | The provider, then the database | The question, then the matches |
 
 [The project](https://github.com/zilliztech/claude-context) supports OpenAI,
 VoyageAI, Gemini and Ollama for the vectors. Search combines them with keyword
-ranking, so you can also search for an exact name.
+ranking, so you can also search for an exact name. For that, and to return the
+code it finds, the database [keeps the text of each
+chunk](https://github.com/zilliztech/claude-context/blob/HEAD/packages/core/src/context.ts)
+beside its vector.
 
 This is what makes the search useful: the question says "charges" and the code
 says "payment", and the vectors are close.
@@ -27,8 +30,8 @@ says "payment", and the vectors are close.
 
 Two settings decide who receives your code. Use **Ollama** as the provider, so
 that a model on your machine makes the vectors, and run **Milvus** yourself
-instead of using Zilliz Cloud. If you change only the first, the search data is
-still stored in the cloud.
+instead of using Zilliz Cloud. If you change only the first, your source
+text is still stored in the cloud, not only the vectors.
 
 Check the ignore patterns before the first index. A file that should not leave
 your machine has to be excluded before it is embedded.
