@@ -1,6 +1,6 @@
 {
   "name": "@variance-authority/observe",
-  "version": "0.42.0",
+  "version": "0.43.0",
   "description": "Compare render documents or rasters, native app screenshots included, and receive one Variance Authority observation, whatever produced the images.",
   "keywords": [
     "variance-authority",
