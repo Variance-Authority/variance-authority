@@ -58,14 +58,15 @@ outside it, even if the tests of `src/price.ts` depend on them:
 
 How precisely it sees a change in a test depends on the runner. Jest, Vitest and
 CucumberJS report where each test is. With Mocha and Tap, Stryker sees only that
-the test file changed, and with Karma and Jasmine it sees only the names of
-tests.
+the test file changed. With Karma and Jasmine it sees only the names of
+tests, so an edit inside an existing test goes unnoticed, and with the command
+runner it sees no change in the tests at all.
 
-So after a change from the list above, or after you edit a test for a static
-mutant, run once with `--force`. You can combine it with `--mutate` to limit the
-work to the lines you care about, for example `--force --mutate
-src/price.ts:20-45`. A complete run every week or before a release corrects the
-rest.
+So run once with `--force` after a change from the list above, after you edit a
+test for a static mutant, and after an edit to a test that your runner does not
+report. You can combine it with `--mutate` to limit the work to the lines you
+care about, for example `--force --mutate src/price.ts:20-45`. A complete run
+every week or before a release corrects the rest.
 
 ## What you can ask before any mutant runs
 

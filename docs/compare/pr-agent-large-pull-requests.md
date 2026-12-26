@@ -54,10 +54,13 @@ comment and names them there, up to 50. In the example, that is where you would
 look for `session.ts`, and a "no issues found" above the footer says nothing
 about a file named in it.
 
-No footer means that no file was dropped for space, which is less than saying
-that everything was read. The footer does not mention files that PR-Agent
-filters out by type, or a hunk removed because it only deletes lines, so the
-removed permission check would not show up here either.
+The footer is on by default, and
+[`enable_review_coverage_footer`](https://docs.pr-agent.ai/usage-guide/configuration_reference/)
+switches it off, so check that setting before you read anything into its
+absence. With it on, no footer means that no file was dropped for space, which
+is less than saying that everything was read. The footer does not mention files
+that PR-Agent filters out by type, or a hunk removed because it only deletes
+lines, so the removed permission check would not show up here either.
 
 ## Making room for `session.ts`
 

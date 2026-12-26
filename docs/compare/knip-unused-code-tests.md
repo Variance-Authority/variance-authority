@@ -77,11 +77,11 @@ remove code, but it can add two facts about a file Knip named:
 The second is useful when the cases are not the ones you expect. If a checkout
 test ran the file too, something loads it in a way the imports do not show, and
 you should look for that before you delete. If only `legacy-price.test.ts` ran
-it, delete both.
+it, the tests give no reason to keep it, but that is not proof that the code is
+dead: code that no other test ran may still run for your users. Look for the
+computed paths that could load it, and when there are none, delete both files.
 
-That command needs [a recorded run](../test-level-coverage.md), and its answer
-is not proof that code is dead, because code that no test ran may still run for
-your users.
+That command needs [a recorded run](../test-level-coverage.md).
 
 ## Use Knip for the search
 

@@ -52,9 +52,12 @@ remove `affected.legacy` from `nx.json`.
 ## Why everything is affected
 
 The same rule explains a run where `nx affected` selects nearly every project:
-together, the changed files reach nearly all of them. Running
-`nx affected -t test --explain` prints the reason for each selected task. Check
-these causes first:
+together, the changed files reach nearly all of them. Running `nx affected -t
+test --explain` prints the reason for each selected task. It [stops with an
+error](https://nx.dev/ci/features/affected) while `affected.legacy` is on, so in
+a migrated workspace put `NX_LEGACY_AFFECTED=false` before that one command. The
+reasons are then those of the new selection, which can be shorter than the one
+you usually get. Check these causes first:
 
 - **The lock file changed.** By default that affects every task. Setting
   `projectsAffectedByDependencyUpdates` to `"auto"` in `nx.json` limits it to
@@ -71,11 +74,11 @@ these causes first:
 The comment in `hash.ts` is the last of these causes. The 67 packages are this
 project's own repository, and `hash.ts` is in the package that nearly every
 other package depends on. We edited one function at a time, or only a comment,
-and asked two questions: which projects are affected, and which unit test files
-ran the edited code in an earlier run? The two columns count different things,
-so compare the rows, not the columns.
+and asked two questions: which projects are affected, and how many unit test
+files does the edit add to the run, because they ran the edited code earlier?
+The two columns count different things, so compare the rows, not the columns.
 
-| Edit in `hash.ts` | Projects, by Nx | Unit test files that ran the edited code |
+| Edit in `hash.ts` | Projects, by Nx | Unit test files the edit added |
 |---|---|---|
 | `fileNameFor`, called by a few stores | 57 of 67 | 33 of 1,384 |
 | `digestString`, called almost everywhere | 57 of 67 | 1,057 of 1,384 |
@@ -95,13 +98,14 @@ These are the conditions behind the numbers:
   `63d957bb4`.
 - **Nx** had a minimal configuration with no `targetDefaults`, and the table
   counts projects, not tasks.
-- **The last column** counts the files that each edit added. It leaves out files
-  that are selected even when nothing is edited. We counted the selected files
-  and did not run them for this comparison.
+- **The last column** leaves out files that are selected even when nothing is
+  edited. Some of those may have run the edited code too, so it does not count
+  every test file that ran it. We counted the selected files and did not run
+  them for this comparison.
 
 ## Tests are only one kind of task
 
-A zero in the last column says that no unit test ran the edited code. It does
+A zero in the last column says that the edit added no unit test file. It does
 not say that nothing else needs to run, because the record answers only for
 tests, while a project's inputs answer for every kind of task: lint, types,
 builds and tests. A new exported type, for example, can break another package's

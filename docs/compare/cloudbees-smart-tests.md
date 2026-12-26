@@ -39,10 +39,12 @@ where to stop. You decide that by setting a
 | `--time 10m` | Run the best ten minutes of tests |
 | `--target 20%` | Run the best tests that fit in 20% of the suite's expected time |
 
-Read the first row again: a confidence of 90% means that about one failing run
-in ten passes with this subset. This is a choice, not a defect, because you
-exchange a known risk for a known time. If the registration test is left out, it
-still has to run later, for example on the main branch.
+Read the first row again: at 90% you should expect about one failing run in ten
+to pass with this subset. That is an estimate from the sessions CloudBees
+evaluated, so your next failures may do better or worse. It is a choice, not a
+defect, because you accept an estimated risk to get a shorter run. If the
+registration test is left out, it still has to run later, for example on the
+main branch.
 
 ## What a proof would need
 
