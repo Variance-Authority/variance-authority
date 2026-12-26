@@ -1,9 +1,13 @@
 # How GitNexus builds execution flows, and why one can be missing
 
 GitNexus indexes a repository and shows an agent its "processes": named
-execution flows such as `HandleLogin → CreateSession`. This page explains how it
-derives a flow from source code without running it, which limits can remove a
-flow from the list, and how to compare one with calls that happened.
+execution flows such as `HandleLogin → CreateSession`, derived from source code
+without running it. Suppose `handleOrder` calls six functions,
+`refundLoyaltyPoints` is one of them, and no flow in the list goes through it.
+The call can still be in the graph, and the flow can be missing because GitNexus
+limits how many paths it follows and keeps. This page explains how a flow is
+built, which limits can remove one from the list, and how to compare a flow with
+calls that happened.
 
 Written in December 2026 from public sources. GitNexus and
 [Variance Authority](../README.md) both keep changing, so a limit described
@@ -12,7 +16,8 @@ has the last word.
 
 ## A flow starts at a likely entry point
 
-The method is in
+Whether `refundLoyaltyPoints` appears in a flow depends on how flows are found,
+which you can read in
 [GitNexus's process detection source](https://github.com/abhigyanpatwari/GitNexus/blob/HEAD/gitnexus/src/core/ingestion/process-processor.ts):
 
 1. It looks for entry points: functions that call others but have few or no
@@ -24,7 +29,7 @@ The method is in
 An agent can then ask for the flows through a symbol, or use `detect_changes`
 to map a Git diff to the flows it touches.
 
-## Limits that keep the list short
+## Four branches out of six calls
 
 A call graph of a real application has too many paths to list, so the search is
 bounded. The defaults in that file are:
@@ -37,21 +42,23 @@ bounded. The defaults in that file are:
 | Shortest flow kept | 3 steps |
 | Flows kept | 75 |
 
-Suppose `handleOrder` calls six functions, and `refundLoyaltyPoints` is one of
-them. With four branches followed, a flow through it may not be listed. The call
-edge is still in the graph. So when a flow is absent, ask for the symbol's
-callers and callees with the `context` tool before you conclude that nothing
-calls it.
+The limit on branches is one that can affect `handleOrder`. It calls six
+functions and only four branches are followed, so a flow through
+`refundLoyaltyPoints` may not be listed, although the call edge is still in the
+graph. So when a flow is absent, ask for the symbol's callers and callees with
+the `context` tool before you conclude that nothing calls it.
 
 ## A path in the graph, or a call in a run
 
-A static flow shows a path the code allows. It does not show the conditions on
-that path, so two steps in a flow may never happen in the same request. A call
-through a value chosen at run time, such as one read from `handlers[event.type]`, is
-the opposite case: it can happen, and source code alone may not name the target.
+Finding the edge tells you that the code allows the call, and a static flow
+shows no more than that about a whole path. The conditions on the path are not
+in it, so two steps in a flow may never happen in the same request. The opposite
+case exists too: when the target is chosen at run time, such as one read from
+`handlers[event.type]`, the call can happen while source code alone may not name
+the function it reaches.
 
-Variance Authority reads calls from your test run. Give it a
-file:
+To see which calls did happen, something has to run the code. Variance Authority
+reads calls from your test run, and you ask it about a file:
 
 ```bash
 npm exec -- variance ask orient --files src/orders/handle.ts
@@ -63,14 +70,19 @@ ran it and the functions in other files that
 If a test sent an event that `handlers` passed to `refundLoyaltyPoints`, that
 call was observed.
 
-The limit is the tests themselves. A flow that no test runs has no recorded
-calls, and you must record a suite before the first question. Absence here means
-"no recorded test did this", not "this cannot happen".
+This answer has a limit of its own, which is the tests themselves. You must
+record a suite before the first question, and a flow that no test runs has no
+recorded calls. If `refundLoyaltyPoints` is absent here, it means "no recorded
+test did this", not "this cannot happen".
 
 ## Which to open first
 
 Use GitNexus's flows when you are new to a repository, when its tests are few,
-or when you want a list of its main paths with names. A recording cannot give
-you those for code that no test runs. Look for recorded calls when you already
-have a function, plan to change it, and want to know who called it in a test you
-can run again.
+or when you want a list of its main paths with names, because a recording does
+not give you those for code that no test runs. Look for recorded calls when you
+already have a function, plan to change it, and want to know who called it in a
+test you can run again.
+
+For `refundLoyaltyPoints`, then, a missing flow leaves the question open, since
+the search may not have followed that branch. An edge in the graph says the code
+allows the call, and a recorded call says that a test made it.

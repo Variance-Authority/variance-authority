@@ -1,33 +1,36 @@
 # How CloudBees Smart Tests (Launchable) picks tests without coverage
 
 CloudBees Smart Tests, formerly Launchable, puts your tests in order for each
-change and runs the top of the list. It does not collect coverage. This page
-explains what the order is based on, how a target turns it into a set of tests, and how to decide whether you need a prediction or a proof.
+change and runs the top of the list, without collecting coverage. Take an edit
+to order processing, and two tests: one places an order, the other registers a
+user. Smart Tests puts the first above the second, even if no import connects it
+to the edit. This page explains what the order is based on, how a target turns
+it into a set of tests, and whether you need a prediction or a proof.
 
 Written in December 2026 from public sources. CloudBees Smart Tests and
 [Variance Authority](../README.md) both keep changing, so a limit described
 here, in either one, may be gone when you read this. Their current documentation
 has the last word.
 
-## A comparison of meaning
+## Why the order test comes first
 
-When you record a build, Smart Tests reads the source of your tests. For a
-change, it [compares the meaning of the change with the meaning of each
-test](https://docs.cloudbees.com/docs/cloudbees-smart-tests/latest/explanation/how-we-select-tests).
-An edit to order processing puts a test that places an order above a test that
-registers a user, even if no import connects them. Recent failures and flakiness
-also affect the order.
+Smart Tests reads the source of your tests when you record a build. When a
+change arrives, it [compares the meaning of the change with the meaning of each
+test](https://docs.cloudbees.com/docs/cloudbees-smart-tests/latest/explanation/how-we-select-tests),
+and order processing is closer to placing an order than to registering a user.
+Recent failures and flakiness also affect the order.
 
-Because nothing is measured inside the running program, the method works in
-places where coverage is hard to collect:
+Nothing in this comparison is measured inside the running program, so the method
+also works in places where coverage is hard to collect:
 
 - a test suite in one language that drives services written in three others;
 - an end-to-end suite against a deployed environment;
 - a test framework that has no coverage tool.
 
-## You choose how much to run
+## Whether the registration test runs at all
 
-The order alone does not say where to stop. You set a
+The registration test is lower in the list, but the order alone does not say
+where to stop. You decide that by setting a
 [target](https://docs.cloudbees.com/docs/cloudbees-smart-tests/latest/explanation/choose-a-subset-optimization-target):
 
 | Option | Meaning |
@@ -36,18 +39,19 @@ The order alone does not say where to stop. You set a
 | `--time 10m` | Run the best ten minutes of tests |
 | `--target 20%` | Run the best tests that fit in 20% of the suite's expected time |
 
-Read the first row again. A confidence of 90% means that about one failing run
-in ten passes with this subset. This is a choice, not a defect: you exchange a
-known risk for a known time. The tests you left out still have to run later,
-for example on the main branch.
+Read the first row again: a confidence of 90% means that about one failing run
+in ten passes with this subset. This is a choice, not a defect, because you
+exchange a known risk for a known time. If the registration test is left out, it
+still has to run later, for example on the main branch.
 
-## The other kind of answer
+## What a proof would need
 
-Variance Authority does not rank and does not predict. It records
-[which functions and branches each test file ran](../execution-record.md), and
-[leaves out a file when the change is in none of them](../selecting.md). It
-cannot promise ten minutes. An edit to code that every test runs selects every
-test.
+A low position is a prediction. To explain the skip by the code, you need to
+know what the registration test runs. Variance Authority does not rank or
+predict: it records [which functions and branches each test file
+ran](../execution-record.md), and [leaves out a file when the change is in none
+of them](../selecting.md). The price is the fixed time. An edit to code that
+every test runs selects every test, so it does not promise ten minutes.
 
 | You need | Ranking | Recorded execution |
 |---|---|---|
@@ -60,21 +64,26 @@ A recorded answer has gaps too. It does not see [a changed environment variable
 or a response from a service it does not
 record](../selection-safety.md#what-no-record-shows).
 
-## Where the two meet
+## The tax table and the invoice tests
 
-Smart Tests accepts a file that [maps source directories to
+Sometimes you know a relation that the text does not show, such as a tax table
+that the invoice tests need. For this, Smart Tests accepts a file that [maps
+source directories to
 tests](https://docs.cloudbees.com/docs/cloudbees-smart-tests/latest/how-to-guides/combine-with-rule-based-test-selection)
-and gives those tests priority. You maintain that file. Use it for a relation
-you know and the text does not show, such as a tax table that the invoice tests
-need.
+and gives those tests priority. You maintain that file.
 
-In one repository you can also divide by suite. Record the unit and component
-tests, where each skip can be explained by the code. Rank the slow end-to-end
-suite, where a time limit matters more.
+In one repository you can also use both methods, divided by suite. Record the
+unit and component tests, where each skip can be explained by the code, and rank
+the slow end-to-end suite, where a time limit matters more.
 
-## Choose the prediction when
+## When a prediction is the better fit
 
-Your slowest suite tests a deployed system, or the pull request has a fixed time
-limit and the main branch runs the rest. Choose recorded execution when the
-tests run in [a supported runner](../supported-frameworks.md) and a skipped
-failure on a pull request costs you more than a few extra minutes.
+Stay with Smart Tests when your slowest suite tests a deployed system, or when
+the pull request has a fixed time limit and the main branch runs the rest.
+Choose recorded execution when the tests run in [a supported
+runner](../supported-frameworks.md) and a skipped failure on a pull request
+costs you more than a few extra minutes.
+
+Either method can leave out the registration test after an edit to order
+processing, but for a different reason. In a ranking, it was too low in the list
+for your target. In a record, it did not run the code you changed.

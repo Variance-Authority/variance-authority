@@ -1,36 +1,19 @@
 # How Cursor's agent searches your codebase, and what a text match misses
 
-When you ask Cursor's agent about your code, it searches the repository before it
-answers. This page explains what the local search index is, what leaves your
-machine, and why a search for a function's name can miss a file that calls it.
+When you ask Cursor's agent who uses a function, it searches the repository for
+matching text before it answers. The index for that search is built on your
+machine, although the text the agent reads can still leave it. And because the
+search matches text, looking for a function's name can miss a file that calls
+the function under another name.
 
 Written in December 2026 from public sources. Cursor and
 [Variance Authority](../README.md) both keep changing, so a limit described
 here, in either one, may be gone when you read this. Their current documentation
 has the last word.
 
-## The index is for exact text
+## One function with two names
 
-The current [search
-documentation](https://docs.grok.com/build/agents-window/agent/tools/search),
-where Cursor's own documentation address now leads, uses the product's new name,
-Grok Build. It describes Instant Grep:
-
-- The agent uses it automatically. There is nothing to configure.
-- It finds exact text, regular expressions and whole words.
-- Its index is built and read on your machine. Paths and code are not uploaded
-  to build it, and no embeddings of your code are stored for search.
-
-A match can still be sent to the model. When the agent opens a file to answer
-you, that text is part of the request. "The index is local" and "my code never
-leaves my machine" are different statements.
-
-For a wide question, an Explore subagent can run many searches in a context of
-its own and return a summary.
-
-## A name is not always written where it is used
-
-Say you want to change `formatPrice`, and you ask the agent who uses it:
+Say you want to change `formatPrice` in a shop that has these two files:
 
 ```ts
 // src/money/index.ts
@@ -41,15 +24,40 @@ import { price } from '../money';
 price(item.total);
 ```
 
-A search for `formatPrice` finds `index.ts` and not `Row.tsx`. A careful agent
-notices the new name and searches for `price`, which matches hundreds of lines
-in a shop. Whether it finds `Row.tsx` depends on the next search it chooses.
+`Row.tsx` calls the function you are about to change, but the word
+`formatPrice` is nowhere in it, because `index.ts` exports the function as
+`price`. So when you ask the agent who uses `formatPrice`, the answer depends on
+how it searches.
 
-## Ask by import when the name changes
+## What the agent searches with
 
-An index of imports does not depend on the spelling. Variance
-Authority has a command-line tool that an agent can call from its
-terminal:
+The current [search
+documentation](https://docs.grok.com/build/agents-window/agent/tools/search),
+where Cursor's own documentation address now leads, uses the product's new name,
+Grok Build. It describes a search called Instant Grep, which the agent uses
+automatically, with nothing for you to configure. Instant Grep finds exact text,
+regular expressions and whole words.
+
+In our two files, then, a search for `formatPrice` finds `index.ts` and not
+`Row.tsx`. A careful agent notices the new name there and searches for `price`,
+but that matches hundreds of lines in a shop, so whether it finds `Row.tsx`
+depends on the next search it chooses. For a wide question, an Explore subagent
+can run many searches in a context of its own and return a summary.
+
+## What leaves your machine during those searches
+
+The index is built and read on your machine. Paths and code are not uploaded to
+build it, and no embeddings of your code are stored for search.
+
+A match can still be sent to the model, because when the agent opens a file such
+as `index.ts` to answer you, that text is part of the request. "The index is
+local" and "my code never leaves my machine" are different statements.
+
+## Following the import instead of the word
+
+What connects `Row.tsx` to `formatPrice` is an import, and an index of imports
+does not depend on the spelling. Variance Authority has such an index, in a
+command-line tool that an agent can call from its terminal:
 
 ```bash
 npm exec -- variance index
@@ -61,22 +69,27 @@ as `price` and uses it once. To see the lines, add
 `--consumer src/cart/Row.tsx` to
 [the same command](../orientation.md#choose-the-entrance-from-what-you-have).
 
-If you have also [recorded your tests](../test-level-coverage.md), a second
-question is possible: `variance covering --file src/money/format.ts --function
-formatPrice` names the test cases that ran the function. No search over source
-text can answer that, because it is a fact about a run.
+Once you know who imports the function, you may want to know which tests ran it.
+If you have also [recorded your tests](../test-level-coverage.md), `variance
+covering --file src/money/format.ts --function formatPrice` names those test
+cases. No search over source text can answer that, because it is a fact about a
+run.
 
-This index has costs that a text search does not. It describes the files as they
-were when you ran `variance index`, so run it again after edits. It reads
-[a fixed set of languages](../polyglot.md), and a call through a string or a
-configuration file is not an import.
+This index has costs that a text search does not:
+
+- It describes the files as they were when you ran `variance index`, so run it
+  again after edits.
+- It reads [a fixed set of languages](../polyglot.md).
+- A call through a string or a configuration file is not an import.
 
 ## Keep the text search for most questions
 
-Exact search is the right first step for an error message, a CSS class, a
-feature flag or anything in YAML and Markdown. It is always current, and it is
-already there. For a name that is unique and never renamed, it also finds every
-use.
+Cursor's search needs no such upkeep, because it is always current and already
+there. It is the right first step for an error message, a CSS class, a feature
+flag or anything in YAML and Markdown. For a name that is unique and never
+renamed, it also finds every use.
 
-Ask by import before you rename or remove something shared, when a missed file
-would break the build of another team.
+`formatPrice` is not such a name, because one line in `index.ts` renamed it. Ask
+by import before you rename or remove something shared like this, when a missed
+file would break the build of another team. In this example the file you could
+miss is `Row.tsx`, which uses the function without ever writing `formatPrice`.

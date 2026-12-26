@@ -177,6 +177,12 @@ research, not an advertisement, and the other tool is its subject:
   may have changed since. The reader arrives months later: a missing feature is
   something the tool does not have, never something it cannot have, and our own
   limits are written the same way.
+- **It is told as a story**, with the prose a blog post is allowed below: it
+  opens on the concrete case, joins its sentences by their reasons, and ends on
+  what the reader can now see in that case. The title and the first paragraph
+  still name the tool and what people search for, because they are the search
+  result. Nothing is added to make the story: no event, motive or run that did
+  not happen.
 - It may name a version and a date for a run or for a fact that can go stale,
   such as a tool being discontinued. A price is linked, never quoted. The
   section on versions of ourselves applies in full.
@@ -442,12 +448,13 @@ language. That last part is not a small adjustment. It decides the words.
   keeps them there.
 - **Scope — the published surface, and nothing else.** All five apply to the
   root `README.md`, `docs/`, package and example `README.md` files, the site,
-  CLI output and error messages, except where the paragraph on `docs/blog/`
-  above relaxes them for a post's prose. `docs/context/` and `docs/specs/` are not
-  published and are exempt. Write them in whatever language a machine can read:
-  cite themselves, prove things, compress, use every term of art they need. The
-  reader there is the next agent, not an engineer meeting this project for the
-  first time, and the cost the five conditions buy is not worth paying twice.
+  CLI output and error messages, except where the paragraphs on `docs/blog/` and
+  `docs/compare/` above relax them for a page's prose. `docs/context/` and
+  `docs/specs/` are not published and are exempt. Write them in whatever
+  language a machine can read: cite themselves, prove things, compress, use
+  every term of art they need. The reader there is the next agent, not an
+  engineer meeting this project for the first time, and the cost the five
+  conditions buy is not worth paying twice.
 
 **Counting instead of noticing.** Both worked examples above started with
 somebody reading a page and finding the same word three times. `node
