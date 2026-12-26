@@ -4,10 +4,11 @@
 /// <depends path="../../store/src/durable.ts" />
 /// <depends path="../../store/src/keep.ts" />
 import { spawnSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { fencesIn } from '../../../tools/markdown.js';
 import { screenshot } from './__fixtures__/screenshot.js';
 
 /**
@@ -16,7 +17,7 @@ import { screenshot } from './__fixtures__/screenshot.js';
  */
 
 const PACKAGE = fileURLToPath(new URL('..', import.meta.url));
-const GUIDE = join(PACKAGE, '..', '..', 'docs', 'mobile-visual-testing.md');
+const GUIDE = 'docs/mobile-visual-testing.md';
 
 let directory = '';
 
@@ -32,7 +33,7 @@ beforeAll(async () => {
   const cache = join(PACKAGE, 'node_modules', '.cache');
   await mkdir(cache, { recursive: true });
   directory = await mkdtemp(join(cache, 'native-screenshot-guide-'));
-  const script = /`compare-screen\.mjs`[^`]*```js\n(.*?)```/s.exec(await readFile(GUIDE, 'utf8'))?.[1];
+  const script = fencesIn(GUIDE).find(({ lang, code }) => lang === 'js' && code.includes('observeCaptureAgainstBaseline'))?.code;
   if (script === undefined) throw new Error(`${GUIDE} has no compare-screen.mjs`);
   await writeFile(join(directory, 'compare-screen.mjs'), script);
   await writeFile(join(directory, 'checkout.png'), screen(20));

@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { chromium, devices } from 'playwright';
 import { normalize } from '@variance-authority/core/rules';
-import { acquireFrom, bundlePageAgent } from '@variance-authority/playwright-test';
+import { CHROMIUM_RASTER_ARGS, acquireFrom, bundlePageAgent } from '@variance-authority/playwright-test';
 
 /** One subject per device, so each has a baseline and an approval of its own. */
 const DEVICES = {
@@ -23,7 +23,7 @@ export default async function mobileCollector({ config }) {
   }
   const agent = await bundlePageAgent();
   const html = await readFile(new URL('../page/checkout.html', import.meta.url), 'utf8');
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: [...CHROMIUM_RASTER_ARGS] });
 
   return {
     async plan() {

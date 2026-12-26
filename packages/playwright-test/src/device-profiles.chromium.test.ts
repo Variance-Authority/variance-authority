@@ -1,15 +1,13 @@
-import { existsSync } from 'node:fs';
 import { cp, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { webkit } from '@playwright/test';
+import { requireEngines } from '@variance-authority/playwright/engines';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BROWSER_AVAILABLE, removeRuns, runDirectory } from './runs.fixture.js';
-import { run } from './sharded-files.fixture.js';
+import { passing } from './sharded-files.fixture.js';
 
 // One spec on a desktop and on phones, accepted once and then run again with a
 // style that applies on some of them. Each run is Playwright's own command.
-const IPHONE = existsSync(webkit.executablePath()) ? ['iphone-15'] : [];
-const PHONES = [...IPHONE, 'pixel-7', 'pixel-7-landscape'];
+const PHONES = ['iphone-15', 'pixel-7', 'pixel-7-landscape'];
 const EVERY = ['desktop', ...PHONES];
 const PER_PROJECT = { BASELINE_PATH: '{project}/{title}/{name}-{engine}' };
 
@@ -17,11 +15,6 @@ if (!BROWSER_AVAILABLE) {
   console.warn(
     '\npackages/playwright-test device profiles: skipped.' +
       '\n  no browser — npx playwright install chromium\n',
-  );
-} else if (IPHONE.length === 0) {
-  console.warn(
-    '\npackages/playwright-test device profiles: the iPhone is left out.' +
-      '\n  no WebKit — npx playwright install webkit\n',
   );
 }
 
@@ -43,11 +36,10 @@ async function answers(
   only: readonly string[] = [],
 ): Promise<readonly Answer[]> {
   const said = await directory();
-  const done = await run(
+  await passing(
     [`--update-snapshots=${update}`, ...only.map((project) => `--project=${project}`), '--output', join(said, 'output')],
     { project: 'device-profiles', env: { VARIANCE_AUTHORITY_BASELINES: baselines, ANSWERS: join(said, 'answers'), ...env } },
   );
-  if (done.code !== 0) throw new Error(`the fixture run exited ${done.code}:\n${done.output}`);
   const lines = (await readFile(join(said, 'answers'), 'utf8')).trim().split('\n');
   return lines.map((line) => JSON.parse(line) as Answer);
 }
@@ -62,6 +54,7 @@ describe.runIf(BROWSER_AVAILABLE)('a spec run on a desktop and on phones', () =>
   let regressed: readonly Answer[] = [];
 
   beforeAll(async () => {
+    requireEngines(['chromium', 'webkit']);
     baselines = await directory();
     await answers(baselines, 'all', PER_PROJECT);
     regressed = await answers(baselines, 'none', { ...PER_PROJECT, REGRESSED: '1' });
@@ -79,7 +72,7 @@ describe.runIf(BROWSER_AVAILABLE)('a spec run on a desktop and on phones', () =>
     );
     expect(scales.sort()).toEqual([
       ['desktop', 'chromium', 1],
-      ...IPHONE.map((name) => [name, 'webkit', 3]),
+      ['iphone-15', 'webkit', 3],
       ['pixel-7', 'chromium', 2.625],
       ['pixel-7-landscape', 'chromium', 2.625],
     ]);
@@ -92,7 +85,7 @@ describe.runIf(BROWSER_AVAILABLE)('a spec run on a desktop and on phones', () =>
   it.each([
     ['touch screens', PHONES],
     ['dense screens', PHONES],
-    ['narrow windows', [...IPHONE, 'pixel-7']],
+    ['narrow windows', ['iphone-15', 'pixel-7']],
     ['phones on their side', ['pixel-7-landscape']],
     ['wide windows', ['desktop']],
     ['a page after a tap', PHONES],
@@ -108,7 +101,7 @@ describe.runIf(BROWSER_AVAILABLE)('a spec run on a desktop and on phones', () =>
     await answers(approved, 'changed', regression, ['pixel-7']);
     const said = await answers(approved, 'none', regression);
     expect(projects(said, 'touch screens', 'unchanged')).toEqual(['desktop', 'pixel-7']);
-    expect(projects(said, 'touch screens', 'changed')).toEqual([...IPHONE, 'pixel-7-landscape']);
+    expect(projects(said, 'touch screens', 'changed')).toEqual(['iphone-15', 'pixel-7-landscape']);
   }, 120_000);
 
   it('refuses the run when the projects would share one baseline', async () => {

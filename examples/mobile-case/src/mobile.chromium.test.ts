@@ -1,16 +1,9 @@
-import { existsSync } from 'node:fs';
-import { chromium } from 'playwright';
+import { requireEngines } from '@variance-authority/playwright/engines';
 import { createReviewClient } from '@variance-authority/tribunal/ui';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BUILD, reviewed, runMobileCase } from '../scripts/run-case.mjs';
 
-const BROWSER_AVAILABLE = (() => {
-  try {
-    return existsSync(chromium.executablePath());
-  } catch {
-    return false;
-  }
-})();
+const BROWSER_AVAILABLE = requireEngines(['chromium']).length > 0;
 
 if (!BROWSER_AVAILABLE) {
   console.warn(

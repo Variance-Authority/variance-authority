@@ -13,7 +13,7 @@ const programs = (...names: readonly string[]) => names.map((name) => at(`progra
 
 /** Each recorded spec's programs, each once, or its answer where that is no list. */
 async function recorded(args: readonly string[]): Promise<{ readonly started: Record<string, unknown>; readonly tests: readonly CoverageTest[] }> {
-  const { tests } = await readTestCoverage((await passing(args, undefined, 'started')).coverageFile);
+  const { tests } = await readTestCoverage((await passing(args, { project: 'started' })).coverageFile);
   return {
     tests,
     started: Object.fromEntries(tests.map(({ file, startedPrograms: held }) => [

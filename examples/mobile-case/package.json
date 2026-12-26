@@ -13,6 +13,7 @@
   },
   "devDependencies": {
     "@variance-authority/cli": "workspace:^",
+    "@variance-authority/playwright": "workspace:^",
     "@variance-authority/tribunal": "workspace:^",
     "vitest": "^5.1.0"
   }

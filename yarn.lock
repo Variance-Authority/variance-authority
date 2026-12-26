@@ -5380,6 +5380,7 @@ __metadata:
   dependencies:
     "@variance-authority/cli": "workspace:^"
     "@variance-authority/core": "workspace:^"
+    "@variance-authority/playwright": "workspace:^"
     "@variance-authority/playwright-test": "workspace:^"
     "@variance-authority/tribunal": "workspace:^"
     playwright: "npm:^1.64.1"
