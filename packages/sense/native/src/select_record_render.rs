@@ -5,9 +5,10 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 
 use super::super::{Read, Reading, Unread};
-use super::imports::{self, many};
+use super::imports;
 use super::mainline::{Left, Own};
 use super::regions::{Reason, Selected, Selection};
+use crate::import_choice::many;
 use crate::order::code_unit;
 use crate::source_query::RuntimeTree;
 

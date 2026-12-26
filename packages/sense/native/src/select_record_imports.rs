@@ -2,25 +2,17 @@
 
 // compass: variance-authority.reach
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::HashSet;
 
 use serde::Serialize;
 
 use super::super::Reading;
 use super::regions::{Reason, Selected};
 use super::render;
+use crate::import_choice::{choose, Choice, Walked};
 use crate::order::code_unit;
-use crate::path::{is_test_name, is_test_path};
+use crate::path::is_test_name;
 use crate::source_query::RuntimeTree;
-
-pub(super) fn many(count: usize, noun: &str) -> String {
-    format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
-}
-
-fn named(files: &[&str]) -> String {
-    let more = if files.len() > 5 { format!(", and {} more", files.len() - 5) } else { String::new() };
-    format!("{}{more}", files[..files.len().min(5)].join(", "))
-}
 
 /// The test files a record does not hold: those a changed file reaches, with why, and those left out.
 pub(super) fn unrecorded<'a>(
@@ -101,36 +93,15 @@ pub(super) fn fallback<'a>(
     measured: Measured<'a>,
 ) -> Option<(String, String)> {
     let reach = tree.reach(changed.iter().copied());
-    let every: BTreeSet<_> = tree.files().filter(|file| is_test_path(file)).chain(tests).collect();
-    let (mut selected, mut left): (Vec<_>, Vec<_>) = every.into_iter().partition(|test| reach.holds(test));
-    selected.sort_unstable_by(|a, b| code_unit(a, b));
-    left.sort_unstable_by(|a, b| code_unit(a, b));
-
-    let mut notes = Vec::new();
-    if changed.is_empty() {
-        notes.push("nothing changed, so no test file is selected; a run that asks for no selection runs every test file and makes the record".to_owned());
-    }
-    let unheld: Vec<_> = reach.missing.iter().map(String::as_str).collect();
-    if !unheld.is_empty() {
-        let it = if unheld.len() == 1 { "it selects" } else { "they select" };
-        notes.push(format!(
-            "the source index does not hold {}, so {it} no test file; a file a test reads without importing it is named by a `/// <depends>` in the module that reads it: {}",
-            many(unheld.len(), "changed file"),
-            named(&unheld)
-        ));
-    }
-    if !left.is_empty() {
-        let (are, keeps) = if left.len() == 1 { ("is", "keeps its") } else { ("are", "each keeps its") };
-        notes.push(format!("{} {are} left, and {keeps} stand: {}", many(left.len(), "test file"), named(&left)));
-    }
+    let walked = Walked {
+        reached: reach.files().into_iter().collect(),
+        unheld: reach.missing.iter().map(String::as_str).collect(),
+        unchanged: changed.is_empty(),
+        stale: None,
+    };
+    let Choice { selected, left, because, mut notes } = choose(tree.files(), tests, &walked, &fell.from);
     notes.extend(measured.notes);
 
-    let because = format!(
-        "{}, so imports chose: the test files that import the changed files, by the source index, {} of {}",
-        fell.from,
-        selected.len(),
-        many(selected.len() + left.len(), "test file")
-    );
     let mut err = format!("{because}.\n");
     render::say(&mut err, &notes, measured.readings.as_deref().unwrap_or_default());
     let out = if fell.format == Some("json") {

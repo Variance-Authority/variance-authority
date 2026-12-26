@@ -13,9 +13,9 @@ use serde_json::Value;
 
 use super::super::patch::{self, File};
 use super::super::source::Worktree;
-use super::imports::many;
 use super::lines::{in_record, place, without};
 use super::mainline_fork::{fork, own_line, said};
+use crate::import_choice::many;
 use crate::line_map::Hunk;
 use crate::order::code_unit;
 use crate::resolve::Tsconfig;

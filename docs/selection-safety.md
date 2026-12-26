@@ -52,8 +52,8 @@ Two kinds of test file have no whole run to read:
   or stopped is listed in `incomplete` in the JSON answer and always runs.
 - **A test file the record does not hold.** A new test runs when it is itself
   changed or imports a changed file, directly or through other files, by the
-  [source index](source-index.md). Otherwise it is on the skip list, and stderr
-  counts it.
+  [source index](source-index.md). Otherwise, if the index holds it and its name
+  is a test's, it is on the skip list, and stderr counts it.
 
 "Changed" means `git diff` from the record's own commit to your working tree,
 untracked files included. The diff starts where the record was written, so

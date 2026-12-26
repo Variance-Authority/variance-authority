@@ -20,8 +20,8 @@ import { askCoverageFile, isTestCoverageFile } from '@variance-authority/sense/c
 import { changedLines } from '@variance-authority/sense/change';
 import { affectedBy, idOf, nodesOfKind, RUNTIME_EDGES, trailOf, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { isTestName, isTestPath } from '@variance-authority/sense/checkout';
-import { preconditionDistance, type ExecutionNarrowing, type SelectionCause, type TestDistance } from '@variance-authority/sense/narrowing';
+import { isTestName } from '@variance-authority/sense/checkout';
+import { chooseByImports, preconditionDistance, type ExecutionNarrowing, type SelectionCause, type TestDistance } from '@variance-authority/sense/narrowing';
 import { OperatorError } from '../exit.js';
 import { diffSince, topLevel } from './since.js';
 import { selectMainline } from './mainline-selected.js';
@@ -31,52 +31,10 @@ import { handedChange, isHanded } from './select-journey.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import type { SuiteRequest } from './select-suite.js';
 import type { SelectGround } from './select.js';
-import { many } from './prose-counts.js';
 import type { TestSelection } from './select.js';
 
-/** What the imports selected, what they left, and what they could not place. */
-export interface FallbackAnswer {
-  readonly rung: 'importers';
-  /** Nothing changed, so there was nothing to import. */
-  readonly unchanged: boolean;
-  readonly selected: readonly string[];
-  readonly left: readonly string[];
-  /** Every file a changed file reaches, a test the graph cannot name by its name among them: the runner's discovery says which are tests. */
-  readonly reached: readonly string[];
-  /** The changed files the source index does not hold, which select nothing. */
-  readonly unheld: readonly string[];
-  /** Why the source index could not be brought up to the checkout, when it could not: the imports are read as it stands. */
-  readonly stale?: string;
-}
-
-/** What the imports are asked: the changed files, from the top of the checkout, and what it already knows. */
-export interface FallbackQuestion {
-  readonly relations: Relations;
-  readonly changed: readonly string[];
-  /** The test files the record holds whole, which the graph may not name as tests. */
-  readonly whole: readonly string[];
-}
-
-/** The test files that import a changed file, and every other test file left. */
-export function importersOf(question: FallbackQuestion): FallbackAnswer {
-  const { relations, changed } = question;
-  const { files, missing } = affectedBy(relations, changed, { through: RUNTIME_EDGES });
-  const universe = [
-    ...new Set([
-      ...nodesOfKind(relations, 'file').map((id) => relations.names[id]!).filter(isTestPath),
-      ...question.whole,
-    ]),
-  ].sort(codeUnitOrder);
-  const reached = new Set(files);
-  return {
-    rung: 'importers',
-    unchanged: question.changed.length === 0,
-    selected: universe.filter((test) => reached.has(test)),
-    left: universe.filter((test) => !reached.has(test)),
-    reached: [...reached].sort(codeUnitOrder),
-    unheld: [...new Set(missing)].sort(codeUnitOrder),
-  };
-}
+/** What the change reaches by imports, which `fellTo` chooses the test files from. */
+export type FallbackAnswer = Omit<Parameters<typeof chooseByImports>[0], 'from'>;
 
 /** The test files a record does not hold, parted by the imports: those the change reaches, and those it leaves. */
 export interface Unrecorded {
@@ -217,12 +175,15 @@ export async function fallbackAnswer(
   // A reading that declined before it looked at what the suite rests on has not said, so it is asked here.
   const { whole } = await restingOf(root, request.suite, changed, await suiteIgnore(root, request.suite));
   if (whole !== undefined) return { whole, changed };
-  const answer = importersOf({
-    relations,
-    changed,
-    whole: [...(ground.kind === 'read' ? ground.narrowing.whole : []), ...recordedTests(record)],
-  });
-  return stale === undefined ? answer : { ...answer, stale };
+  const { files, missing } = affectedBy(relations, changed, { through: RUNTIME_EDGES });
+  return {
+    files: nodesOfKind(relations, 'file').map((id) => relations.names[id]!),
+    tests: [...(ground.kind === 'read' ? ground.narrowing.whole : []), ...recordedTests(record)],
+    reached: [...new Set(files)].sort(codeUnitOrder),
+    unheld: [...new Set(missing)].sort(codeUnitOrder),
+    unchanged: changed.length === 0,
+    ...(stale === undefined ? {} : { stale }),
+  };
 }
 
 /** The diff from `since`, or, unasked, from the mainline fork, else, outside CI, `HEAD`; a `since` it cannot read is refused. */
@@ -257,44 +218,17 @@ export async function mainlineFork(root: string): Promise<string | undefined> {
   return 'unconfigured' in chosen ? undefined : chosen.named?.base;
 }
 
-/** How many named tests a note lists before it counts the rest. */
-const NAMED = 5;
-
-/**
- * A widened reading, fallen to the imports' answer: it skips what they
- * left, says why the record could not answer, names the changed files that
- * select nothing, and the tests a later run takes.
- */
+/** A widened reading, fallen to the imports' answer: it skips what they left, and says why the record could not answer. */
 export function fellTo(selection: TestSelection, answer: FallbackAnswer): TestSelection {
   const { widened, ...rest } = selection;
-  const total = answer.selected.length + answer.left.length;
-  const named = answer.left.slice(0, NAMED).join(', ');
-  const more = answer.left.length > NAMED ? `, and ${answer.left.length - NAMED} more` : '';
-  const unheld = answer.unheld.slice(0, NAMED).join(', ');
-  const beyond = answer.unheld.length > NAMED ? `, and ${answer.unheld.length - NAMED} more` : '';
+  const { selected, left, because, notes } = chooseByImports({ ...answer, from: widened! });
   return {
     ...rest,
-    skip: answer.left,
+    skip: left,
     // No evidence, no test: a file the seam discovers that no changed file reaches is not selected.
     only: answer.reached,
-    fell: { rung: answer.rung, from: widened!, left: answer.left, selected: answer.selected },
-    because: `${widened}, so imports chose: the test files that import the changed files, by the source index, ${answer.selected.length} of ${many(total, 'test file')}`,
-    notes: [
-      ...(answer.unchanged ? ['nothing changed, so no test file is selected; a run that asks for no selection runs every test file and makes the record'] : []),
-      ...(answer.stale === undefined ? [] : [`${answer.stale}, so the imports are read as an earlier checkout left them`]),
-      ...(answer.unheld.length === 0
-        ? []
-        : [
-            `the source index does not hold ${many(answer.unheld.length, 'changed file')}, so ${answer.unheld.length === 1 ? 'it selects' : 'they select'} no test file; ` +
-              `a file a test reads without importing it is named by a \`/// <depends>\` in the module that reads it: ${unheld}${beyond}`,
-          ]),
-      ...(answer.left.length === 0
-        ? []
-        : [
-            `${many(answer.left.length, 'test file')} ${answer.left.length === 1 ? 'is' : 'are'} left, ` +
-              `and ${answer.left.length === 1 ? 'keeps its' : 'each keeps its'} stand: ${named}${more}`,
-          ]),
-      ...selection.notes,
-    ],
+    fell: { rung: 'importers', from: widened!, left, selected },
+    because,
+    notes: [...notes, ...selection.notes],
   };
 }
