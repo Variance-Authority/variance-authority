@@ -1,7 +1,7 @@
 /**
  * Plan the check workflow from the same collected files and the same record the
- * legs select from. The CLI owns selection and shard counts; `suitePlan` chooses
- * between the sharded selection and the sharded whole suite.
+ * legs select from. The CLI owns selection and shard counts; `suitePlan` runs
+ * a pull request's selection, and the whole suite on a push.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
@@ -50,7 +50,7 @@ for (const [suite, config, unrecorded] of [
     const full = answer([]);
     // Every hop, so the reading carries the distances each wave of a shard cuts by.
     const selected = pull ? answer(['--since', since, '--at-distance', '0-', ...hand]) : undefined;
-    const planned = suitePlan(suite, full, selected, Number(budget) * 1000);
+    const planned = suitePlan(suite, full, selected);
     legs.push(...planned);
     const chosen = planned[0].mode === 'selected' ? selected : full;
     summary.push(`| ${suite} | ${selected?.files ?? (pull ? 'unknown' : total)} / ${total} | ${planned[0].mode} | ${planned.length} | ${chosen.wall === undefined ? 'unrecorded' : `${Math.round(chosen.wall / 1000)} s`} |`);

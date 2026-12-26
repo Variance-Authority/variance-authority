@@ -445,12 +445,12 @@ describe('shards of one run handed the reading `plan` made', () => {
       );
     });
 
-    it('places every file once by count when neither the plan nor a shard has a record', async () => {
+    it('places every file that imports the change once by count when neither the plan nor a shard has a record', async () => {
       const { root, head } = checkout();
       const hand = await planned(root, head);
 
       const taken = [...await start(root, hand, 1), ...await start(root, hand, 2)];
-      expect(taken.sort()).toEqual([...WHOLE].sort());
+      expect(taken.sort()).toEqual([FAR, MID, NEAR].sort());
     });
 
     it('places both passes as one in every shard, whether given the record or reading it for itself', async () => {

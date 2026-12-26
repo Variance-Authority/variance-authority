@@ -59,24 +59,14 @@ export function sourceFiles(root: string, dirs: readonly string[]): readonly str
 }
 
 /**
- * The file graph, from the same directories the component index walks.
+ * The file graph, from the directories the component index walks: read from the
+ * checkout's one source index, so a run that selects pays for the diff once.
  *
- * The graph is read, never built here. One step publishes the checkout's
- * source index — `variance index` — and every reader reads that generation, so a
- * run that selects pays for the diff once, not once per reader. Where the index
- * is missing, CI refuses and names the step the pipeline lacks, and a
- * workstation builds it once and says so on stderr. CI is the runner's own
- * answer, read through `ci-info`, the package Jest asks.
- * `--no-git` changes where that local build reads each file's bytes — the
- * working tree rather than Git's object store — and nothing about what is read:
- * Git still names every file and its blob, so the index is the same one.
- *
- * The install is joined here too, and it is the same graph rather than a second
- * one. A file that imports `@mui/material` has an edge to a node named
- * `@mui/material`, the lockfile says which packages that one rests on, and a
- * transitive bump — `jsdom`, three levels under something a test imports —
- * reaches our code by the same backwards walk an edited file does
- * ([`installed.ts`](./installed.ts)).
+ * A missing index is refused in CI (`ci-info`), naming the step the pipeline
+ * lacks, and built once on a workstation, said on stderr. `variance select`
+ * brings it up to the checkout first ({@link indexUpToCheckout}), in CI too.
+ * `--no-git` has that local build read bytes from the working tree instead of
+ * Git's object store, and changes nothing about what is read.
  */
 export async function relationsFor(...asked: Parameters<typeof sourceGraphFor>): Promise<Relations> {
   return (await sourceGraphFor(...asked)).relations;
@@ -107,8 +97,9 @@ function indexNames(records: readonly FileRecord[]): IndexNames {
  * does. Why it could not, said on stderr; nothing when it did.
  */
 export async function indexUpToCheckout(root: string, ci = isCI, packs = true): Promise<string | undefined> {
-  // A published index may be another commit's, so CI updates it too; one CI
-  // never published is not built here, and the reader refuses it.
+  // A published index may be another commit's, so CI updates it too. One CI
+  // never published is not built for a caller that asks as CI, whose reader
+  // refuses it; `variance select` asks with `ci` false, and builds it.
   if (ci && !(await isPublished(root))) return undefined;
   const path = sourceIndexPath(resolve(root));
   let refused: string | undefined;

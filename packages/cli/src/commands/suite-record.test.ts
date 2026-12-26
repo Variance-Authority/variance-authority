@@ -4,12 +4,15 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { oneRecord } from '../args.js';
 import { OperatorError } from '../exit.js';
 import { parseArgs } from '../parse.js';
 import { selectOutput } from './select-command.js';
 import { landingRecord, refiningRecord, selectingRecord, suiteRecord } from './suite-record.js';
+
+// The fixtures have no mainline, which a CI run refuses to do without.
+vi.mock('ci-info', () => ({ isCI: false }));
 
 async function repository(config?: unknown): Promise<string> {
   const at = await mkdtemp(resolve(tmpdir(), 'va-suite-record-'));
@@ -190,6 +193,7 @@ describe('`variance select --suite` beside `--execution`', () => {
 describe('`variance select --suite`', () => {
   test('reads the named suite record, and says where it looked', async () => {
     const root = await repository(TWO);
+    execFileSync('git', ['-c', 'user.name=v', '-c', 'user.email=v@v', 'commit', '--quiet', '--allow-empty', '-m', 'c'], { cwd: root });
     const said = await selectOutput({ cwd: root, format: 'plain', suite: 'stories', noGit: true });
 
     expect(said.err).toContain('/suites/stories/coverage.bin');

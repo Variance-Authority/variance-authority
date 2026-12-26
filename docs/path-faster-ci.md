@@ -33,8 +33,8 @@ record comes from](record-lifecycle.md) for how old it is on every machine.
 A pull request then reads the record main saved and leaves out every test file
 that ran none of the changed code. The selection reads which lines each test
 covered, not which files import which, so a one-line edit to a shared module
-runs the few tests that executed the changed code. When the record leaves a doubt,
-the run either widens or stops, and says which doubt it was.
+runs the few tests that executed the changed code. Where main has saved no
+record, the test files that import a changed file run, and the output says so.
 
 [Coverage-based test selection](coverage-test-selection.md) says why this
 selects less than an import graph. [How test selection works](selecting.md)

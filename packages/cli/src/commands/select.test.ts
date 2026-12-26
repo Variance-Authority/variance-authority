@@ -31,7 +31,7 @@ describe('what a foreign runner may skip', () => {
 
     expect(skip).toEqual(['test/alpha.test.ts', 'test/gamma.test.ts']);
     expect(widened).toBeUndefined();
-    expect(because).toContain('every other test file runs');
+    expect(because).toContain('a test file this record does not hold runs when it imports a changed file');
   });
 
   it('skips every recorded test file when the diff entered none, and never says run nothing', () => {
@@ -119,17 +119,18 @@ describe('what a foreign runner may skip', () => {
     expect(JSON.parse(formatSelection(selection, 'json', '/repo'))).not.toHaveProperty('declined');
   });
 
-  it('refuses to narrow when the journal recorded nothing it can speak for', () => {
+  it('skips nothing when every test was recorded in part, and says so without widening', () => {
     // A journal exists and holds no complete observation, so no absence in it is
-    // evidence. Same empty skip list as a diff that reached everybody, opposite
-    // fact about the next run.
-    const { skip, widened } = skippableTests({
+    // evidence. That is the record's own answer for those tests, not a missing
+    // record: nothing else is asked about them.
+    const { skip, widened, because } = skippableTests({
       at: '/cache/coverage.bin',
       ground: { kind: 'read', narrowing: reading({ whole: [] }) },
     });
 
     expect(skip).toEqual([]);
-    expect(widened).toContain('no whole observation');
+    expect(widened).toBeUndefined();
+    expect(because).toContain('no test file is recorded whole');
   });
 
   it('names where a recording would have been when there is none', () => {

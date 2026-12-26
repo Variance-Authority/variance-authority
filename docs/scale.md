@@ -552,9 +552,9 @@ evicted when the pool fills — so a record well inside the budget is still a
 record that can be gone on a Monday because a dependency cache landed on top of
 it, and nothing failed.
 
-If a job cannot find any usable recording, the default selection skips
-nothing. Check the source of the record and the reason for widening before
-assuming a change reached the whole suite.
+If a job cannot find any usable recording, imports choose, and a module every
+test imports then selects the whole suite. Check the source of the record and
+the first line of output before assuming a change ran the whole suite.
 
 For a job that uploads `coverage.bin`, measure the whole file. Its size
 already includes any per-case sections. Count a source index or lexicon
@@ -905,7 +905,7 @@ measured files. A path left `unread` adds no tests by itself. With
 and name shared setup in the suite's `before`.
 
 A change to a file the suite relies on through `before` can run the whole
-suite. Without a usable recording the default selection skips nothing.
+suite. Without a usable recording the selection is by imports.
 See [where selection widens](selecting.md#where-selection-widens).
 
 **These are the cost of keeping the record and reading it.** What a full suite

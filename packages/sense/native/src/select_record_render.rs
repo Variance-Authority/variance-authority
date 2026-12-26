@@ -5,14 +5,19 @@ use std::collections::{HashMap, HashSet};
 use serde::Serialize;
 
 use super::super::{Read, Reading, Unread};
-use super::regions::{Reason, Selection};
+use super::imports;
+use super::mainline::{Left, Own};
+use super::regions::{Reason, Selected, Selection};
+use crate::import_choice::many;
+use crate::order::code_unit;
+use crate::source_query::RuntimeTree;
 
 #[derive(Serialize)]
 struct Answer<'a> {
     ground: &'static str,
     skip: Vec<&'a str>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    widened: Option<&'static str>,
+    widened: Option<String>,
     because: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     reasons: Option<Vec<Reason<'a>>>,
@@ -21,22 +26,24 @@ struct Answer<'a> {
     incomplete: Vec<&'a str>,
     notes: Vec<String>,
     journal: Journal<'a>,
-    unread: [(); 0],
+    unread: Vec<String>,
     stale: Vec<String>,
     readings: Vec<Reading>,
 }
 
 #[derive(Serialize)]
-struct Journal<'a> {
-    at: &'a str,
-    commit: &'a str,
-    recorded: Counts,
+pub(super) struct Journal<'a> {
+    pub(super) at: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) commit: Option<&'a str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) recorded: Option<Counts>,
 }
 
 #[derive(Serialize)]
-struct Counts {
-    whole: usize,
-    entered: usize,
+pub(super) struct Counts {
+    pub(super) whole: usize,
+    pub(super) entered: usize,
 }
 
 #[derive(Serialize)]
@@ -45,47 +52,126 @@ struct Cause<'a> {
     reasons: Vec<usize>,
 }
 
-pub(super) fn answer(
-    at: &str,
-    commit: &str,
-    format: Option<&str>,
-    mut notes: Vec<String>,
-    state: Selection<'_, '_>,
-    mut readings: Vec<Reading>,
-    stale: Vec<String>,
-) -> Option<(String, String)> {
-    let (whole, incomplete, entered) = state.finish();
-    let journal = Journal { at, commit, recorded: Counts { whole: whole.len(), entered: entered.len() } };
-    let kept: HashSet<_> = entered.iter().map(|one| one.test).collect();
-    let noun = if whole.len() == 1 { "test file" } else { "test files" };
-    let skip: Vec<_> = whole.into_iter().filter(|test| !kept.contains(test)).collect();
-    let widened = (journal.recorded.whole == 0).then_some("the journal holds no whole observation of any test file");
-    let because = if widened.is_some() {
-        "nothing recorded whole, so every test file runs".to_owned()
-    } else {
-        format!(
-            "skipping {} of {} {noun} recorded whole: none covered a changed line; every other test file runs",
-            skip.len(),
-            journal.recorded.whole
-        )
-    };
-    if !stale.is_empty() {
-        let (module, was, it) = if stale.len() == 1 { ("module", "was", "it") } else { ("modules", "were", "them") };
-        notes.push(format!("{} changed {module} {was} recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of {it} was charged rather than read; the next run that loads {it} records {it} again", stale.len()));
-        readings.extend(
-            stale.iter().map(|file| Reading { file: file.clone(), reading: Read::Unread { unread: Unread::Stale } }),
-        );
-    }
-    let mut err = widened.map_or_else(|| format!("{because}.\n"), |why| format!("skipping nothing: {why}.\n"));
-    for note in &notes {
+/// Why any doubt runs a job.
+const JOB: &str = "a job is a command that no import reaches, so every doubt runs it";
+
+/// What a reading of the record found, beside the tests it charged.
+pub(super) struct Told<'a> {
+    pub(super) at: &'a str,
+    pub(super) commit: &'a str,
+    pub(super) format: Option<&'a str>,
+    pub(super) job: bool,
+    pub(super) tree: &'a RuntimeTree,
+    pub(super) changed: &'a HashSet<&'a str>,
+    pub(super) notes: Vec<String>,
+    pub(super) readings: Vec<Reading>,
+    pub(super) stale: Vec<String>,
+    /// The changed files neither the record nor the graph holds.
+    pub(super) unread: Vec<String>,
+    pub(super) own: Option<Mine<'a>>,
+}
+
+/// The checkout's part of a change its mainline moved too, and what it charged.
+pub(super) struct Mine<'a> {
+    pub(super) own: &'a Own<'a>,
+    pub(super) state: Selection<'a, 'a>,
+}
+
+const UNSEEN: &str = " by an import the file graph does not list; named, not selected";
+
+/// The notes, then how each changed file was read; a kind is explained once.
+pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
+    for note in notes {
         err.push_str(&format!("{note}.\n"));
     }
     let mut said = HashSet::new();
-    for reading in &readings {
+    for reading in readings {
         let (read, kind, gloss) = reading.reading.said();
         let gloss = if said.insert(kind) { gloss } else { "" };
         err.push_str(&format!("read {}: {read}{gloss}\n", reading.file));
+        let Read::Compared { unseen: Some(unseen), .. } = &reading.reading else { continue };
+        for test in unseen {
+            let gloss = if said.insert("unseen") { UNSEEN } else { "" };
+            err.push_str(&format!("unseen {test}: loaded {}{gloss}\n", reading.file));
+        }
     }
+}
+
+pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(String, String)> {
+    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, own } = told;
+    let (whole, mut incomplete, mut entered) = state.finish();
+    let mut walked = HashSet::new();
+    let parted = own.map(|mine| (mine.own, mine.state.finish().2));
+    let split = parted.is_some();
+    let mut mainline = Left::default();
+    if let Some((own, mine)) = parted {
+        let named = |rows: &[Selected<'a>]| -> HashSet<_> { rows.iter().map(|one| one.test).collect() };
+        let (all, reached) = (named(&entered), named(&mine));
+        mainline = own.left(&whole, &incomplete, &all, &reached);
+        notes.append(&mut mainline.says);
+        if !(mainline.tests.is_empty() && mainline.added.is_empty()) {
+            entered.retain(|one| !reached.contains(one.test) && !mainline.tests.contains(one.test));
+            entered.splice(0..0, mine.into_iter().filter(|one| all.contains(one.test)));
+        }
+        walked = own.files.iter().map(|file| file.change.file.as_str()).collect();
+    }
+    let recorded = Counts { whole: whole.len(), entered: entered.len() };
+    let from = if split { &walked } else { changed };
+    let tests_left = mainline.tests.len();
+
+    let mut left = Vec::new();
+    let kept: HashSet<_> = entered.iter().map(|one| one.test).collect();
+    let mut skip: Vec<_> = whole.iter().copied().filter(|test| !kept.contains(test) && !mainline.tests.contains(test)).collect();
+    let unreached = skip.len();
+    if !job {
+        let held: HashSet<_> = whole.iter().chain(&incomplete).copied().chain(kept).collect();
+        let (reached, others, note) = imports::unrecorded(tree, from, &held);
+        notes.extend(note);
+        incomplete.extend(reached.iter().map(|one| one.test));
+        incomplete.sort_unstable_by(|a, b| code_unit(a, b));
+        entered.extend(reached);
+        left = others;
+    }
+    let theirs = mainline.tests.iter().copied().chain(mainline.added.iter().copied());
+    skip.extend(theirs);
+    skip.extend(left);
+    skip.sort_unstable_by(|a, b| code_unit(a, b));
+    skip.dedup();
+    incomplete.retain(|test| !mainline.added.contains(test));
+    if !unread.is_empty() {
+        let it = if unread.len() == 1 { "it keeps" } else { "they keep" };
+        notes.push(format!("the journal records nothing about {}, so {it} no test in the run; a file read without importing it is named by a `/// <depends>` in the module that reads it", many(unread.len(), "changed file")));
+    }
+    if !stale.is_empty() {
+        let (module, was, it) = if stale.len() == 1 { ("module", "was", "it") } else { ("modules", "were", "them") };
+        notes.push(format!("{} changed {module} {was} recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of {it} was charged rather than read; the next run that loads {it} records {it} again", stale.len()));
+    }
+    let read = |files: &[String], why: fn() -> Unread| -> Vec<Reading> {
+        files.iter().map(|file| Reading { file: file.clone(), reading: Read::Unread { unread: why() } }).collect()
+    };
+    readings.extend(read(&unread, || Unread::Nothing));
+    readings.extend(read(&stale, || Unread::Stale));
+    let had: HashSet<_> = readings.iter().map(|one| one.file.as_str()).collect();
+    let mut rest: Vec<_> = changed.iter().filter(|file| !had.contains(*file)).map(|file| (*file).to_owned()).collect();
+    rest.sort_unstable_by(|a, b| code_unit(a, b));
+    readings.extend(read(&rest, || Unread::Answered));
+
+    let widened = (whole.is_empty() && job).then(|| "the journal holds no whole observation of the job, so the job runs".to_owned());
+    let because = if widened.is_some() {
+        JOB.to_owned()
+    } else if whole.is_empty() {
+        "no test file is recorded whole, so the record skips none; a test file this record does not hold runs when it imports a changed file".to_owned()
+    } else {
+        let tail = if job { "every doubt runs the job" } else { "a test file this record does not hold runs when it imports a changed file" };
+        let to_mainline = if tests_left == 0 { String::new() } else { format!("{tests_left} left to the mainline; ") };
+        format!(
+            "skipping {unreached} of {} recorded whole: none covered a changed line; {to_mainline}{tail}",
+            many(whole.len(), "test file")
+        )
+    };
+    let journal = Journal { at, commit: Some(commit), recorded: Some(recorded) };
+    let mut err = widened.as_ref().map_or_else(|| format!("{because}.\n"), |why| format!("skipping nothing: {why}.\n"));
+    say(&mut err, &notes, &readings);
     let out = if format == Some("json") {
         let mut positions = HashMap::new();
         let mut reasons = Vec::new();
@@ -97,9 +183,10 @@ pub(super) fn answer(
                     .via
                     .into_iter()
                     .filter_map(|why| {
-                        let id = *positions.entry(why).or_insert_with(|| {
+                        let id = positions.get(&why).copied().unwrap_or_else(|| {
                             let id = reasons.len();
-                            reasons.push(why);
+                            reasons.push(why.clone());
+                            positions.insert(why, id);
                             id
                         });
                         seen.insert(id).then_some(id)
@@ -111,14 +198,14 @@ pub(super) fn answer(
         let answer = Answer {
             ground: "read",
             skip,
-            widened,
             because,
             reasons: widened.is_none().then_some(reasons),
             selected: widened.is_none().then_some(selected),
+            widened,
             incomplete,
             notes,
             journal,
-            unread: [],
+            unread,
             stale,
             readings,
         };
@@ -129,79 +216,62 @@ pub(super) fn answer(
     Some((out, err))
 }
 
+/// A job without a usable record runs: no import reaches a command.
 pub(super) fn unmeasured(at: &str, format: Option<&str>, case_only: bool) -> Option<(String, String)> {
-    #[derive(Serialize)]
-    struct Empty<'a> {
-        ground: &'static str,
-        skip: [(); 0],
-        widened: &'a str,
-        because: &'static str,
-        notes: [(); 0],
-        journal: Location<'a>,
-        unread: [(); 0],
-        stale: [(); 0],
-    }
-
-    #[derive(Serialize)]
-    struct Location<'a> {
-        at: &'a str,
-    }
-
-    let (ground, widened, because) = if case_only {
-        (
-            "no-coverage",
-            format!("the record at {at} holds no coverage"),
-            "the run that wrote it instrumented no module, so every test file runs",
-        )
-    } else {
-        ("no-journal", format!("no execution journal at {at}"), "nothing to narrow by, so every test file runs")
-    };
-    let err = format!("skipping nothing: {widened}.\n");
-    let out = if format == Some("json") {
-        let answer = Empty {
-            ground,
-            skip: [],
-            widened: &widened,
-            because,
-            notes: [],
-            journal: Location { at },
-            unread: [],
-            stale: [],
-        };
-        format!("{}\n", serde_json::to_string_pretty(&answer).ok()?)
-    } else {
-        String::new()
-    };
-    Some((out, err))
+    let (ground, base) = missing(at, case_only);
+    let widened = format!("{base}, so the job runs");
+    let answer = serde_json::json!({
+        "ground": ground,
+        "skip": [],
+        "widened": widened,
+        "because": JOB,
+        "notes": [],
+        "journal": Journal { at, commit: None, recorded: None },
+        "unread": [],
+        "stale": [],
+    });
+    whole(format, &widened, &[], &answer)
 }
 
-pub(super) fn before(
-    at: &str,
-    commit: &str,
-    format: Option<&str>,
-    widened: &str,
-    rests: &[String],
-    notes: &[String],
-) -> Option<(String, String)> {
-    let mut err = format!("skipping nothing: {widened}.\n");
-    for note in notes {
-        err.push_str(&format!("{note}.\n"));
-    }
-    let out = if format == Some("json") {
-        let answer = serde_json::json!({
-            "ground": "before",
-            "skip": [],
-            "widened": widened,
-            "because": "what a suite rests on runs before every test in it, so every test file runs",
-            "rests": rests,
-            "notes": notes,
-            "journal": { "at": at, "commit": commit },
-            "unread": [],
-            "stale": [],
-        });
-        format!("{}\n", serde_json::to_string_pretty(&answer).ok()?)
+/// The ground and the words of a record that is absent, or that holds no coverage.
+pub(super) fn missing(at: &str, case_only: bool) -> (&'static str, String) {
+    if case_only {
+        ("no-coverage", format!("the record at {at} holds no coverage"))
     } else {
-        String::new()
+        ("no-journal", format!("no execution journal at {at}"))
+    }
+}
+
+pub(super) struct Rests<'a> {
+    pub(super) at: &'a str,
+    pub(super) commit: Option<&'a str>,
+    pub(super) format: Option<&'a str>,
+    pub(super) job: bool,
+}
+
+pub(super) fn before(on: &Rests<'_>, widened: &str, rests: &[String], notes: &[String]) -> Option<(String, String)> {
+    let because =
+        if on.job { JOB } else { "what a suite rests on runs before every test in it, so every test file runs" };
+    let answer = serde_json::json!({
+        "ground": "before",
+        "skip": [],
+        "widened": widened,
+        "because": because,
+        "rests": rests,
+        "notes": notes,
+        "journal": Journal { at: on.at, commit: on.commit, recorded: None },
+        "unread": [],
+        "stale": [],
+    });
+    whole(on.format, widened, notes, &answer)
+}
+
+fn whole(format: Option<&str>, widened: &str, notes: &[String], answer: &serde_json::Value) -> Option<(String, String)> {
+    let mut err = format!("skipping nothing: {widened}.\n");
+    say(&mut err, notes, &[]);
+    let out = match format {
+        Some("json") => format!("{}\n", serde_json::to_string_pretty(answer).ok()?),
+        _ => String::new(),
     };
     Some((out, err))
 }

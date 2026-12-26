@@ -119,7 +119,6 @@
           "far": [],
           "near": [
             "mid",
-            "ghost",
             "far"
           ],
           "stops": []
@@ -128,8 +127,7 @@
           "far": [],
           "near": [
             "fresh",
-            "near",
-            "idle"
+            "near"
           ],
           "stops": []
         }
@@ -147,7 +145,6 @@
           "far": [],
           "near": [
             "mid",
-            "ghost",
             "far"
           ],
           "stops": []

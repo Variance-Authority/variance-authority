@@ -77,8 +77,8 @@ it.each([
 });
 
 
-function commands(root: string) {
-  const env = { ...process.env, CI: 'false', npm_config_user_agent: '' };
+function commands(root: string, ci = 'false') {
+  const env = { ...process.env, CI: ci, npm_config_user_agent: '' };
   const gitPath = join(root, '.git', 'git-path');
   mkdirSync(gitPath);
   const windows = process.platform === 'win32';
@@ -144,7 +144,7 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
       const expected = oracle(args);
       expect(expected.status, expected.stderr).toBe(0);
       if (edit === 'missing' || edit === 'case-only') {
-        expect(JSON.parse(expected.stdout)).toMatchObject({ ground: edit === 'missing' ? 'no-journal' : 'no-coverage', skip: [], journal: { at: journal } });
+        expect(JSON.parse(expected.stdout)).toMatchObject({ ground: edit === 'missing' ? 'no-journal' : 'no-coverage', skip: [...tests], only: [], journal: { at: journal } });
       } else if (edit === 'before-read') {
         expect(JSON.parse(expected.stdout)).toMatchObject({ ground: 'before', skip: [], rests: [file] });
       } else {
@@ -162,3 +162,214 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
     }
   },
 );
+
+const fallbacks = [
+  'no-record', 'nothing-changed', 'no-coverage', 'nothing-whole', 'before', 'since', 'no-index', 'unindexed-text',
+  'job', 'job-no-coverage', 'job-nothing-whole', 'job-partial', 'job-before',
+  'precision-file', 'partial', 'changed-test', 'added-test', 'added-file', 'added-export', 'added-effect', 'added-text',
+  'values-read', 'values-exported', 'values-gone', 'values-whole', 'deleted-file', 'unheld', 'unheld-values', 'unheld-load', 'unheld-comment', 'text',
+] as const;
+
+it.each(fallbacks.flatMap((edit) => (['plain', 'json'] as const).map((format) => ({ edit, format }))))(
+  'falls back to imports for $edit in $format with Node absent from PATH',
+  async ({ edit, format }) => {
+    const previous = process.cwd();
+    const values = edit.startsWith('values');
+    const widget = `${values ? 'const step = 1;\n' : ''}export function first() {\n  return ${values ? 'step' : '1'};\n}\nexport const size = 2;\n`;
+    const plain = 'export const plain = 1;\nexport function named() {\n  return plain;\n}\n';
+    const sources = { 'src/widget.ts': widget, 'src/gone.ts': 'export const gone = 1;\n', 'src/plain.ts': plain };
+    const tests = {
+      'test/first.test.ts': "import { first } from '../src/widget.js';\nfirst();\n",
+      'test/gone.test.ts': "import { gone } from '../src/gone.js';\nvoid gone;\n",
+      'test/plain.test.ts': "import { plain } from '../src/plain.js';\nvoid plain;\n",
+      // The record holds none of these.
+      'test/near.test.ts': "import { first } from '../src/widget.js';\nfirst();\n",
+      'test/far.test.ts': "import { gone } from '../src/gone.js';\nvoid gone;\n",
+    };
+    const job = edit.startsWith('job');
+    const root = checkout({
+      'variance.config.json': JSON.stringify({
+        suites: { unit: {
+          kind: job ? 'job' : 'unit',
+          ...(edit.endsWith('before') ? { before: ['src/widget.ts'] } : {}),
+          ...(edit === 'precision-file' ? { precision: 'file' } : {}),
+        } },
+      }),
+      'notes.txt': 'one\n',
+      ...sources,
+      ...tests,
+      // Its readers cannot be told apart, for it does not parse, so its importers answer for all of it.
+      ...(edit === 'values-whole' ? {
+        'src/all.ts': "import { size } from './widget.js';\nvoid size;\nreturn;\n",
+        'test/gone.test.ts': "import '../src/all.js';\n",
+      } : {}),
+    });
+    try {
+      const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+      const journal = testCoverageFile(root, { suite: 'unit' });
+      mkdirSync(dirname(journal), { recursive: true });
+      const held = ['test/first.test.ts', 'test/gone.test.ts', 'test/plain.test.ts'];
+      const whole = !edit.endsWith('nothing-whole');
+      const rowed = [['src/widget.ts', held[0]!], ['src/gone.ts', held[1]!]] as const;
+      const coverage: TestCoverage = {
+        version: 3, instrumentation: INSTRUMENTATION_ID, commit,
+        tests: held.map((file) => ({ file, complete: whole, preconditions: [] })),
+        modules: rowed.map(([file, test]) => ({
+          file, instrumented: true, sourceDigest: digestString(sources[file]),
+          blocks: [{ ordinal: 0, kind: 'module', name: file, path: 'module', startLine: 1, endLine: sources[file].split('\n').length - 1, source: true, digest: digestString(file), testFiles: values ? held.slice(0, 2) : [test] },
+            ...(values && file === 'src/widget.ts' ? [{ ordinal: 1, kind: 'function' as const, name: 'first', path: 'first', startLine: 2, endLine: 4, source: true, digest: digestString('first'), testFiles: [test] }] : []),
+          ],
+        })),
+      };
+      const absent = ['no-record', 'nothing-changed', 'before', 'since', 'no-index', 'unindexed-text', 'job'].includes(edit);
+      if (edit.endsWith('no-coverage')) writeFileSync(journal, recordOfCases({ index: encodeAsSetExecutionIndex({ tests: [], modules: [] }) }));
+      else if (!absent) await writeTestCoverage(journal, coverage);
+
+      if (edit === 'no-index') {
+        // CI reads its change from the mainline alone, never from HEAD.
+        execFileSync('git', ['update-ref', 'refs/remotes/origin/main', commit]);
+        execFileSync('git', ['symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main']);
+      }
+      const { native, oracle } = commands(root, edit === 'no-index' ? 'true' : 'false');
+      const write = (file: string, text: string) => writeFileSync(join(root, file), text);
+      if (edit === 'changed-test') write('test/near.test.ts', "import { first } from '../src/widget.js';\nfirst(1);\n");
+      else if (edit === 'added-test') write('test/added.test.ts', "import { gone } from '../src/gone.js';\nvoid gone;\n");
+      else if (edit === 'added-text') write('added.txt', 'one\n');
+      else if (edit === 'added-file') write('src/added.ts', 'const added = 1;\nvoid added;\n');
+      else if (edit === 'added-export' || edit === 'added-effect') {
+        write('src/added.ts', `${edit === 'added-effect' ? 'globalThis.added = 1;\n' : ''}export const added = 1;\n`);
+        write('src/widget.ts', `import { added } from './added.js';\n${widget.replace('return 1;', 'return added;')}`);
+      } else if (edit === 'deleted-file') {
+        rmSync(join(root, 'src/gone.ts'));
+      } else if (edit === 'unheld') write('src/plain.ts', plain.replace('return plain;', 'return plain + 1;'));
+      else if (edit === 'values-read') write('src/widget.ts', widget.replace('step = 1', 'step = 2'));
+      else if (edit === 'values-exported' || edit === 'values-whole') write('src/widget.ts', widget.replace('size = 2', 'size = 3'));
+      else if (edit === 'values-gone') write('src/widget.ts', widget.replace('size = 2', 'sized = 2'));
+      else if (edit === 'unheld-values') write('src/plain.ts', plain.replace('plain = 1', 'plain = 2'));
+      else if (edit === 'unheld-load') write('src/plain.ts', `globalThis.loaded = 1;\n${plain}`);
+      else if (edit === 'unheld-comment') write('src/plain.ts', `// same\n${plain}`);
+      else if (edit === 'text' || edit === 'unindexed-text') write('notes.txt', 'two\n');
+      else if (edit !== 'nothing-changed') write('src/widget.ts', widget.replace('return 1;', 'return 9;'));
+
+      const args = ['select', '--suite', 'unit', '--format', format, ...(edit === 'since' ? ['--since', 'HEAD'] : [])];
+      const actual = native(args);
+      const expected = oracle(args);
+      expect(expected.status, expected.stderr).toBe(0);
+      if (edit === 'values-exported' || edit === 'values-whole') expect(expected.stderr.includes('unseen test/gone.test.ts')).toBe(edit === 'values-exported');
+      expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+    } finally {
+      process.chdir(previous);
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);
+
+const two = 'export function first() {\n  return 1;\n}\nexport function second() {\n  return 2;\n}\n';
+const [first, second] = [two.replace('return 1;', 'return 9;'), two.replace('return 2;', 'return 8;')];
+const [mine, theirs, both] = ['test/mine.test.ts', 'test/theirs.test.ts', 'test/both.test.ts'];
+interface Side { readonly main?: Readonly<Record<string, string | null>>; readonly topic?: Readonly<Record<string, string | null>> }
+interface Split extends Side {
+  /** What the oracle skips. */
+  readonly skip: readonly string[];
+  readonly suite?: Readonly<Record<string, unknown>>;
+  readonly shape?: 'merged' | 'uncommitted' | 'on-main' | 'unrelated' | 'execution' | 'stale' | 'partial';
+}
+const theirsMoved = { 'src/theirs.ts': first };
+const mineMoved = { 'src/mine.ts': first };
+// `src/both.ts` is read by `both` in its first function, and by `second` in its second.
+const splits: Readonly<Record<string, Split>> = {
+  'only the mainline changed a file': { main: theirsMoved, topic: mineMoved, skip: [both, 'test/second.test.ts', theirs] },
+  'both changed different regions of one file': { main: { 'src/both.ts': second }, topic: { 'src/both.ts': second.replace('return 1;', 'return 9;') }, skip: [mine, 'test/second.test.ts', theirs] },
+  'both changed the same region': { main: { 'src/both.ts': first }, topic: { 'src/both.ts': two.replace('return 1;', 'return 7;') }, skip: [mine, 'test/second.test.ts', theirs] },
+  'the branch reverted a region to its recorded text': { main: { 'src/both.ts': first, ...theirsMoved }, topic: { 'src/both.ts': two }, skip: [both, mine, 'test/second.test.ts', theirs] },
+  'the branch added a file and its test': { main: theirsMoved, topic: { 'src/new.ts': first, 'test/new.test.ts': "import '../src/new.js';\n" }, skip: [both, mine, 'test/second.test.ts', theirs] },
+  'the branch deleted a file': { main: theirsMoved, topic: { 'src/mine.ts': null }, skip: [both, 'test/second.test.ts', theirs] },
+  'the branch merged the mainline': { main: theirsMoved, topic: mineMoved, shape: 'merged', skip: [both, 'test/second.test.ts', theirs] },
+  'the branch holds edits and no commit': { main: theirsMoved, topic: mineMoved, shape: 'uncommitted', skip: [both, 'test/second.test.ts', theirs] },
+  'the mainline itself is checked out': { main: theirsMoved, topic: mineMoved, shape: 'on-main', skip: [both, 'test/second.test.ts'] },
+  'the branch shares no commit with the mainline': { main: theirsMoved, topic: mineMoved, shape: 'unrelated', skip: [both, 'test/second.test.ts'] },
+  'the branch changed nothing': { main: theirsMoved, shape: 'uncommitted', skip: [both, mine, 'test/second.test.ts'] },
+  'the record is named by its path': { main: theirsMoved, topic: mineMoved, shape: 'execution', skip: [both, 'test/second.test.ts', theirs] },
+  'each side added a test the record does not hold': {
+    main: { ...theirsMoved, 'test/their-new.test.ts': "import '../src/theirs.js';\n" },
+    topic: { ...mineMoved, 'test/my-new.test.ts': "import '../src/mine.js';\n" }, skip: [both, 'test/second.test.ts', 'test/their-new.test.ts', theirs],
+  },
+  'the mainline joined its file to the one the branch changed': { main: { 'src/theirs.ts': `import './mine.js';\n${first}` }, topic: mineMoved, skip: [both, 'test/second.test.ts'] },
+  'the mainline created the file the branch changed': { main: { 'src/new.ts': two, ...theirsMoved }, topic: { 'src/new.ts': first }, skip: [both, mine, 'test/second.test.ts', theirs] },
+  'the branch edited a file the mainline created and a recorded test reaches': {
+    main: { 'src/new.ts': two, 'src/theirs.ts': `import './new.js';\n${two}` }, topic: { 'src/new.ts': first }, skip: [both, mine, 'test/second.test.ts'],
+  },
+  'the mainline deleted the file the branch restored': { main: { 'src/both.ts': null, ...theirsMoved }, topic: { 'src/both.ts': two }, skip: [both, mine, 'test/second.test.ts', theirs] },
+  'the branch wrote a comment where the mainline changed the file': { main: { 'src/both.ts': second }, topic: { 'src/both.ts': second.replace('return 1;', 'return 1; // same') }, skip: [mine, 'test/second.test.ts', theirs] },
+  'the branch inserted a type where the mainline changed the file': { main: { 'src/both.ts': second }, topic: { 'src/both.ts': second.replace('export function second', 'export type Size = number;\nexport function second'), ...mineMoved }, skip: [theirs, both, 'test/second.test.ts'].sort() },
+  'the branch inserted a statement where the mainline changed the file': { main: { 'src/both.ts': second }, topic: { 'src/both.ts': second.replace('  return 1;', '  void 0;\n  return 1;') }, skip: [mine, theirs] },
+  'the branch removed what the mainline inserted': { main: { 'src/both.ts': two.replace('  return 1;', '  void 0;\n  return 1;').replace('return 2;', 'return 8;') }, topic: { 'src/both.ts': second }, skip: [both, mine, theirs] },
+  'the record was cut from another text': { main: { 'src/both.ts': second }, topic: { 'src/both.ts': second.replace('return 1;', 'return 9;') }, shape: 'stale', skip: [mine, theirs] },
+  'the record holds no whole test': { main: theirsMoved, topic: mineMoved, shape: 'partial', skip: [] },
+  'the mainline changed what the suite rests on': { main: { 'src/setup.ts': 'export const setup = 2;\n' }, topic: mineMoved, suite: { before: ['src/setup.ts'] }, skip: [both, 'test/second.test.ts', theirs] },
+  'the branch changed what the suite rests on': { main: theirsMoved, topic: { 'src/setup.ts': 'export const setup = 2;\n' }, suite: { before: ['src/setup.ts'] }, skip: [] },
+  'the suite is measured by the file': { main: theirsMoved, topic: mineMoved, suite: { precision: 'file-use' }, skip: [both, 'test/second.test.ts', theirs] },
+  'the suite adds what imports a changed file': { main: theirsMoved, topic: mineMoved, suite: { precision: 'file' }, skip: [both, 'test/second.test.ts', theirs] },
+  'the suite is a job': { main: theirsMoved, topic: mineMoved, suite: { kind: 'job' }, skip: [both, 'test/second.test.ts', theirs] },
+};
+
+it.each(Object.keys(splits))('leaves the mainline its own change, with Node absent from PATH, where %s', async (name) => {
+  const { main, topic, shape, suite, skip } = splits[name]!;
+  const previous = process.cwd();
+  const reads = { [mine]: 'src/mine.ts', [theirs]: 'src/theirs.ts', [both]: 'src/both.ts', 'test/second.test.ts': 'src/both.ts' };
+  const tests = Object.keys(reads);
+  const root = checkout({
+    'variance.config.json': JSON.stringify({ suites: { unit: { kind: 'unit', ...suite } } }),
+    'src/mine.ts': two, 'src/theirs.ts': two, 'src/both.ts': two, 'src/setup.ts': 'export const setup = 1;\n',
+    ...Object.fromEntries(Object.entries(reads).map(([test, file]) => [test, `import '../${file.replace('.ts', '.js')}';\n`])),
+  });
+  try {
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...args], { encoding: 'utf8', stdio: 'pipe' }).trim();
+    const write = (files: Side['main'] = {}, message?: string) => {
+      for (const [file, text] of Object.entries(files)) if (text === null) rmSync(join(root, file)); else writeFileSync(join(root, file), text);
+      if (message !== undefined) { git('add', '-A'); git('commit', '-qm', message); }
+    };
+    const recorded = git('rev-parse', 'HEAD');
+    const journal = shape === 'execution' ? join(root, '.git/journey.bin') : testCoverageFile(root, { suite: 'unit' });
+    mkdirSync(dirname(journal), { recursive: true });
+    await writeTestCoverage(journal, {
+      version: 3, instrumentation: INSTRUMENTATION_ID, commit: recorded,
+      tests: tests.map((file) => ({ file, complete: shape !== 'partial', preconditions: [] })),
+      modules: [...new Set(Object.values(reads))].map((file) => {
+        const readers = tests.filter((test) => reads[test] === file);
+        const block = { source: true, kind: 'function' as const };
+        return { file, instrumented: true, sourceDigest: digestString(shape === 'stale' ? 'another' : two), blocks: [
+          { ...block, ordinal: 0, kind: 'module' as const, name: file, path: 'module', startLine: 1, endLine: 6, digest: digestString(file), testFiles: readers },
+          { ...block, ordinal: 1, name: 'first', path: 'first', startLine: 1, endLine: 3, digest: digestString('first'), testFiles: readers.slice(0, 1) },
+          { ...block, ordinal: 2, name: 'second', path: 'second', startLine: 4, endLine: 6, digest: digestString('second'), testFiles: readers.slice(-1) },
+        ] };
+      }),
+    });
+    git('checkout', '-qB', 'main');
+    if (shape === 'merged') {
+      git('checkout', '-qb', 'topic');
+      write(topic, 'mine');
+      git('checkout', '-q', 'main');
+    }
+    write(main, 'theirs');
+    git('update-ref', 'refs/remotes/origin/main', 'main');
+    git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    if (shape === 'merged') {
+      git('checkout', '-q', 'topic');
+      git('merge', '-q', '--no-edit', 'main');
+    } else if (shape !== 'on-main') git('checkout', '-q', ...(shape === 'unrelated' ? ['--orphan'] : ['-b']), 'topic');
+    if (shape !== 'merged') write(topic, shape === 'on-main' || shape === 'uncommitted' ? undefined : 'mine');
+    const { native, oracle } = commands(root);
+    for (const format of ['json', 'plain']) {
+      const args = ['select', '--format', format, ...(shape === 'execution' ? ['--execution', journal] : ['--suite', 'unit'])];
+      const actual = native(args);
+      const expected = oracle(args);
+      expect(expected.status, expected.stderr).toBe(0);
+      if (format === 'json') expect((JSON.parse(expected.stdout) as { skip: unknown }).skip).toEqual(skip);
+      expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+    }
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});

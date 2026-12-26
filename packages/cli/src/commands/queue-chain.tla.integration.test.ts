@@ -26,7 +26,8 @@ const suite = 'unit';
 const testFiles = { other: 'test/other.test.ts', total: 'test/total.test.ts', extra: UNRECORDED_TEST } as const;
 const files = Object.values(testFiles);
 const extra = {
-  'src/extra.ts': 'export function extra(): number {\n  return 1;\n}\n',
+  // It imports what the queued pull request changes: a test file no record holds runs only then.
+  'src/extra.ts': "import { other } from './other';\nexport const extra = (): number => other(1);\n",
   // The forks pool runs a test file in a child of Vitest's process, so the parent is the whole shard.
   [UNRECORDED_TEST]: `import { extra } from '../src/extra';
 it('extra', () => {

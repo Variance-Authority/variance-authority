@@ -1,0 +1,103 @@
+//! What the imports choose where the record holds no answer.
+
+// compass: variance-authority.reach
+
+use std::collections::HashSet;
+
+use serde::Serialize;
+
+use super::regions::{Reason, Selected};
+use super::render;
+use crate::import_choice::{self, choose, Choice, Walked};
+use crate::source_query::RuntimeTree;
+
+/// The test files a record does not hold: those a changed file reaches, with why, those left out, and what is said of these.
+pub(super) fn unrecorded<'a>(
+    tree: &'a RuntimeTree,
+    changed: &HashSet<&str>,
+    held: &HashSet<&str>,
+) -> (Vec<Selected<'a>>, Vec<&'a str>, Option<String>) {
+    let reach = tree.reach(changed.iter().copied());
+    let parted = import_choice::unrecorded(tree.files(), held, |test| reach.holds(test));
+    let reached = parted.reached.into_iter().map(|test| {
+        let trail = reach.trail(test);
+        let why = if trail.len() == 1 {
+            Reason::Precondition { name: test }
+        } else {
+            Reason::Importer { trail: trail.into_iter().map(str::to_owned).collect() }
+        };
+        Selected { test, via: vec![why] }
+    });
+    (reached.collect(), parted.left, parted.note)
+}
+
+/// Why the imports choose, and where the record would have been.
+pub(super) struct Fell<'a> {
+    pub(super) ground: &'static str,
+    pub(super) from: String,
+    pub(super) at: &'a str,
+    pub(super) format: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct Answer<'a> {
+    ground: &'static str,
+    skip: &'a [&'a str],
+    fell: Rung<'a>,
+    only: Vec<&'a str>,
+    because: String,
+    notes: Vec<String>,
+    journal: render::Journal<'a>,
+    unread: Vec<String>,
+    stale: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct Rung<'a> {
+    rung: &'static str,
+    from: &'a str,
+    left: &'a [&'a str],
+    selected: &'a [&'a str],
+}
+
+/// The test files the imports reach from a changed file, of those the checkout and the record hold.
+pub(super) fn fallback<'a>(
+    tree: &'a RuntimeTree,
+    changed: &HashSet<&str>,
+    tests: impl Iterator<Item = &'a str>,
+    fell: Fell<'a>,
+) -> Option<(String, String)> {
+    let reach = tree.reach(changed.iter().copied());
+    let walked = Walked {
+        reached: reach.files().into_iter().collect(),
+        partial: HashSet::new(),
+        unheld: reach.missing.iter().map(String::as_str).collect(),
+        unchanged: changed.is_empty(),
+        stale: None,
+    };
+    let Choice { selected, left, because, notes } = choose(tree.files(), tests, &walked, &fell.from);
+
+    let mut err = format!("{because}.\n");
+    render::say(&mut err, &notes, &[]);
+    let out = if fell.format == Some("json") {
+        let answer = Answer {
+            ground: fell.ground,
+            skip: &left,
+            fell: Rung { rung: "importers", from: &fell.from, left: &left, selected: &selected },
+            only: reach.files(),
+            because,
+            notes,
+            journal: render::Journal { at: fell.at, commit: None, recorded: None },
+            unread: Vec::new(),
+            stale: Vec::new(),
+        };
+        format!("{}\n", serde_json::to_string_pretty(&answer).ok()?)
+    } else {
+        left.iter().map(|test| format!("{test}\n")).collect()
+    };
+    Some((out, err))
+}
+
+#[cfg(test)]
+#[path = "select_record_imports_tests.rs"]
+mod tests;

@@ -11,9 +11,10 @@ use crate::record_coverage::{Coverage, Text};
 use crate::record_layout::LAYOUT;
 use crate::source_query::RuntimeTree;
 
+use super::erased;
 use super::super::{patch, Read};
 
-#[derive(Clone, Copy, Eq, Hash, PartialEq, Serialize)]
+#[derive(Clone, Eq, Hash, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub(super) enum Reason<'a> {
     #[serde(rename_all = "camelCase")]
@@ -26,6 +27,18 @@ pub(super) enum Reason<'a> {
     },
     Precondition {
         name: &'a str,
+    },
+    /// The imports reach the test from a changed file no row holds.
+    Importer {
+        trail: Vec<String>,
+    },
+    /// A value the change moved is read there.
+    Reader {
+        name: String,
+        file: String,
+        reader: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        region: Option<Box<Reason<'a>>>,
     },
 }
 
@@ -57,31 +70,17 @@ impl<'a, 'record> Selection<'a, 'record> {
             return Some(());
         }
         let body = compared == "bodies";
-        let ranges = pairs(&file.change.ranges);
-        // The raw line reader ignores insertion-only bindings. Read those
-        // through the binding reader until it can distinguish them here.
-        if !body && ranges.iter().any(|&range| file.insertion(range)) {
-            return None;
-        }
+        let ranges: Vec<_> = if body {
+            pairs(&file.change.ranges)
+        } else {
+            // A gap that only binds names runs nothing by its lines.
+            let runs = |range: &patch::Range| range.text.as_deref().is_none_or(|text| !erased::binds_only(text));
+            file.ranges().iter().filter(|range| runs(range)).map(|range| (range.start, range.end)).collect()
+        };
         let coverage = self.coverage;
         let layout = &LAYOUT.coverage;
         for &row in rows {
-            let regions: Vec<_> = coverage
-                .blocks(row)
-                .map(|at| Region {
-                    at,
-                    kind: coverage.block_kind[at].into(),
-                    name: coverage.block_name[at],
-                    path: coverage.block_path[at],
-                    start: coverage.block_start[at],
-                    end: coverage.block_end[at],
-                    source: coverage.block_source[at] == 1,
-                    loaded: false,
-                    called: coverage.block_set[at],
-                    overwritten: None,
-                    owner: None,
-                })
-                .collect();
+            let regions = self.regions_of(row);
             let kind = |region: &Region| layout.block_kinds[region.kind as usize].as_str();
             let kinds: Vec<_> = regions.iter().map(kind).collect();
             let by_line = laid(&regions, &kinds);
@@ -126,17 +125,53 @@ impl<'a, 'record> Selection<'a, 'record> {
         Some(())
     }
 
-    fn charge_block(&mut self, tree: &RuntimeTree, file: &'record str, block: usize) -> Option<()> {
+    fn regions_of(&self, row: usize) -> Vec<Region> {
         let coverage = self.coverage;
-        let reason = Reason::Region {
+        coverage
+            .blocks(row)
+            .map(|at| Region {
+                at,
+                kind: coverage.block_kind[at].into(),
+                name: coverage.block_name[at],
+                path: coverage.block_path[at],
+                start: coverage.block_start[at],
+                end: coverage.block_end[at],
+                source: coverage.block_source[at] == 1,
+                loaded: false,
+                called: coverage.block_set[at],
+                overwritten: None,
+                owner: None,
+            })
+            .collect()
+    }
+
+    fn region(&self, file: &'record str, block: usize) -> Reason<'record> {
+        let coverage = self.coverage;
+        Reason::Region {
             file,
             name: self.text.at(coverage.block_name[block]),
             path: self.text.at(coverage.block_path[block]),
             start_line: coverage.block_start[block],
             end_line: coverage.block_end[block],
-        };
-        let set = coverage.block_set[block];
-        let loading = coverage.block_loaded_set[block];
+        }
+    }
+
+    fn charge_block(&mut self, tree: &RuntimeTree, file: &'record str, block: usize) -> Option<()> {
+        let reason = self.region(file, block);
+        self.charge_as(tree, file, block, &reason)
+    }
+
+    fn charge_as(&mut self, tree: &RuntimeTree, file: &str, block: usize, reason: &Reason<'record>) -> Option<()> {
+        for test in self.entering(tree, file, block)? {
+            self.pick(test, reason.clone());
+        }
+        Some(())
+    }
+
+    /// The tests that entered one region, without those whose stand-in loaded the file.
+    fn entering(&mut self, tree: &RuntimeTree, file: &str, block: usize) -> Option<Vec<u32>> {
+        let coverage = self.coverage;
+        let (set, loading) = (coverage.block_set[block], coverage.block_loaded_set[block]);
         for id in [set, loading] {
             if let std::collections::hash_map::Entry::Vacant(entry) = self.sets.entry(id) {
                 let bytes = set_slice(&coverage.set_bytes, &coverage.set_offsets, id).ok()?;
@@ -144,45 +179,106 @@ impl<'a, 'record> Selection<'a, 'record> {
             }
         }
         let loaded = &self.sets[&loading];
-        for &test in &self.sets[&set] {
-            let file_loaded = loaded.binary_search(&test).is_ok();
-            if file_loaded
-                && self
-                    .shadows
-                    .entry(test)
-                    .or_insert_with(|| {
-                        let test = self.text.at(coverage.test_path[test as usize]);
-                        tree.shadowed_by(test).into_iter().map(str::to_owned).collect()
-                    })
-                    .contains(file)
-            {
-                continue;
+        let members: Vec<_> = self.sets[&set].iter().map(|&test| (test, loaded.binary_search(&test).is_ok())).collect();
+        Some(members.into_iter().filter(|&(test, loaded)| !(loaded && self.shadowed(tree, test, file))).map(|(test, _)| test).collect())
+    }
+
+    pub(super) fn pick(&mut self, test: u32, reason: Reason<'record>) {
+        self.selected.entry(test).or_default().push(reason);
+    }
+
+    pub(super) fn shadowed(&mut self, tree: &RuntimeTree, test: u32, file: &str) -> bool {
+        let (coverage, text) = (self.coverage, self.text);
+        self.shadows
+            .entry(test)
+            .or_insert_with(|| tree.shadowed_by(text.at(coverage.test_path[test as usize])).into_iter().map(str::to_owned).collect())
+            .contains(file)
+    }
+
+    /// The tests that entered these rows, a stand-in's too, or those that ran only the module's own regions of them.
+    pub(super) fn ran(&self, rows: &[usize], module: bool) -> Option<HashSet<u32>> {
+        let coverage = self.coverage;
+        let (mut sets, mut tests) = (HashSet::new(), HashSet::new());
+        for block in rows.iter().flat_map(|&row| coverage.blocks(row)) {
+            let own = LAYOUT.coverage.block_kinds[coverage.block_kind[block] as usize] == "module";
+            if (own || !module) && sets.insert(coverage.block_set[block]) {
+                let bytes = set_slice(&coverage.set_bytes, &coverage.set_offsets, coverage.block_set[block]).ok()?;
+                tests.extend(decode_set(bytes, coverage.tests()).ok()?);
             }
-            self.selected.entry(test).or_default().push(reason);
+        }
+        Some(tests)
+    }
+
+    /// Every test that entered these rows, first seen first.
+    pub(super) fn entered(&mut self, tree: &RuntimeTree, file: &str, rows: &[usize]) -> Option<Vec<u32>> {
+        let (mut sets, mut seen, mut tests) = (HashSet::new(), HashSet::new(), Vec::new());
+        let coverage = self.coverage;
+        for block in rows.iter().flat_map(|&row| coverage.blocks(row)) {
+            if sets.insert((coverage.block_set[block], coverage.block_loaded_set[block])) {
+                tests.extend(self.entering(tree, file, block)?.into_iter().filter(|&test| seen.insert(test)));
+            }
+        }
+        Some(tests)
+    }
+
+    /// Charge what ran as the file loaded.
+    pub(super) fn charge_module(
+        &mut self,
+        tree: &RuntimeTree,
+        rows: &[usize],
+        reason: &dyn Fn(Box<Reason<'record>>) -> Reason<'record>,
+    ) -> Option<()> {
+        for &row in rows {
+            let file = self.text.at(self.coverage.module_path[row]);
+            for block in self.coverage.blocks(row) {
+                if LAYOUT.coverage.block_kinds[self.coverage.block_kind[block] as usize] == "module" {
+                    let why = reason(Box::new(self.region(file, block)));
+                    self.charge_as(tree, file, block, &why)?;
+                }
+            }
         }
         Some(())
     }
 
-    pub(super) fn preconditions(&mut self, paths: &HashSet<&str>) {
+    /// Charge the functions that hold these reads, each a line and the name read there.
+    pub(super) fn charge_reads(
+        &mut self,
+        tree: &RuntimeTree,
+        row: usize,
+        reads: &[(u32, String)],
+        reason: &dyn Fn(&str, Box<Reason<'record>>) -> Reason<'record>,
+    ) -> Option<()> {
+        let regions = self.regions_of(row);
+        let kinds: Vec<_> = regions.iter().map(|region| LAYOUT.coverage.block_kinds[region.kind as usize].as_str()).collect();
+        let by_line = laid(&regions, &kinds);
+        let file = self.text.at(self.coverage.module_path[row]);
+        for (line, name) in reads {
+            for at in by_line.charge_range(*line, *line).rows.into_iter().filter(|&at| kinds[at] != "module") {
+                let why = reason(name, Box::new(self.region(file, regions[at].at)));
+                self.charge_as(tree, file, regions[at].at, &why)?;
+            }
+        }
+        Some(())
+    }
+
+    /// The declared inputs among `paths` that govern each test, its own file among them.
+    pub(super) fn governed(&self, paths: &HashSet<&str>) -> Vec<(u32, Vec<&'record str>)> {
         let coverage = self.coverage;
         let text = self.text;
         let wanted: HashSet<_> = (0..text.len() as u32).filter(|&id| paths.contains(text.at(id))).collect();
         if wanted.is_empty() {
-            return;
+            return Vec::new();
         }
-        for (test, offsets) in coverage.test_preconditions.windows(2).enumerate() {
+        let governed = coverage.test_preconditions.windows(2).enumerate().map(|(test, offsets)| {
             let own = coverage.test_path[test];
-            let mut own_held = false;
-            for &id in &coverage.precondition_name[offsets[0] as usize..offsets[1] as usize] {
-                if wanted.contains(&id) {
-                    self.selected.entry(test as u32).or_default().push(Reason::Precondition { name: text.at(id) });
-                    own_held |= id == own;
-                }
+            let named = &coverage.precondition_name[offsets[0] as usize..offsets[1] as usize];
+            let mut names: Vec<_> = named.iter().copied().filter(|id| wanted.contains(id)).collect();
+            if wanted.contains(&own) && !names.contains(&own) {
+                names.push(own);
             }
-            if !own_held && wanted.contains(&own) {
-                self.selected.entry(test as u32).or_default().push(Reason::Precondition { name: text.at(own) });
-            }
-        }
+            (test as u32, names.into_iter().map(|id| text.at(id)).collect::<Vec<_>>())
+        });
+        governed.filter(|(_, names)| !names.is_empty()).collect()
     }
 
     pub(super) fn finish(self) -> (Vec<&'record str>, Vec<&'record str>, Vec<Selected<'record>>) {

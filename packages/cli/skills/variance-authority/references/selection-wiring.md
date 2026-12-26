@@ -135,8 +135,7 @@ the command.
    directory to a long list of its files. Leave out what cannot change a result:
    the list is of files opened, not used.
 5. Change a file that is read and not imported, run `variance select --suite e2e`,
-   and confirm it skips nothing and names the entry. Without a record of `e2e` it
-   skips nothing for another reason.
+   and confirm it skips nothing and names the entry.
 
 `before` takes paths, never a job's name. Files the run never opened, and what the
 program reads through `git` or `watchman`, are not listed: name them by hand.

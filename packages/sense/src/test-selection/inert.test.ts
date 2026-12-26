@@ -1,6 +1,6 @@
 // What a diff can add to a module without changing anything that already ran.
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeTestCoverage } from './format.js';
 import { openTestCoverage } from './format-view.js';
 import { coverage, testFiles } from './__fixtures__/coverage.js';
@@ -126,6 +126,22 @@ describe('bindsOnly', () => {
     // The text has no meaning on its own, so nothing about it can be ruled out.
     expect(bindsOnly('  } else {')).toBe(false);
     expect(bindsOnly('  sum += item.price;')).toBe(false);
+  });
+});
+
+describe('`bindsOnly` without the native addon', () => {
+  afterEach(() => {
+    vi.doUnmock('../addon.js');
+    vi.resetModules();
+  });
+
+  it('refuses, naming the missing call', async () => {
+    vi.resetModules();
+    vi.doMock('../addon.js', () => ({ native: () => ({}), nativeRefusal: () => undefined }));
+    const inert = await import('./inert.js');
+
+    expect(() => inert.bindsOnly('// a comment'))
+      .toThrow('reading inserted text requires the Sense native addon: the loaded addon has no `bindsOnly`');
   });
 });
 

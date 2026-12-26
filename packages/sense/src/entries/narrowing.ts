@@ -11,6 +11,7 @@ export {
 export {
   distanceFromView, nearestFirst, preconditionDistance, type Bearing, type DistanceOptions, type TestDistance,
 } from '../test-selection/distance.js';
+export { chooseByImports, unrecordedByImports } from '../test-selection/import-choice.js';
 export type { ImporterReason } from '../test-selection/importers.js';
 export type {
   ExecutionNarrowing, ExecutionNarrowingOptions, SelectionCause, SelectionReason,

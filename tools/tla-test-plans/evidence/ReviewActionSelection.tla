@@ -4,7 +4,7 @@
 \*   project's own test command. It comes after the record is restored and before the review.
 \* Question: does the test command have all it needs to run only the affected files, and does a
 \*   push to `main` still run every file?
-\* If wrong: every pull request runs the whole suite though the record was there, the test step
+\* If wrong: a pull request runs the whole suite, with a record or without one, the test step
 \*   fails on a missing index, or `main` is recorded in part and later selections lack rows.
 \* Leaves out: which files are affected (SelectionHandover), a pull request's second push
 \*   (TopUp), and the review written afterwards. RunInPart covers what it says of lost tests;
@@ -20,13 +20,15 @@ EXTENDS Sequences, TLC, Json
 \*     before it learned to.
 \*   `flag-only`: selection is switched on, and no index is made for it to read.
 \*   `select-on-push`: a push to `main` selects as well, so its record is not whole.
+\*   `doubt-runs-all`: a pull request with no record runs every file.
 CONSTANT Policy
 VARIABLE state
 
 \* #1181. The Docusaurus pilot on PR #13347 restored an execution record
 \* and selected 1 of 216 files after explicitly publishing the index.
 \* Reduce that run to two files, one focused change and one checkout per job.
-\* The cache either provides the mainline record or provides no evidence.
+\* The cache provides the mainline record or nothing. Without it the index's imports say which test
+\* the change reaches, and here they name the same one.
 Scenarios == {
   [event |-> "pull_request", restored |-> "mainline"],
   [event |-> "pull_request", restored |-> "none"],
@@ -58,7 +60,7 @@ Prepare ==
 Run ==
   /\ state.phase = "prepared"
   /\ LET outcome == CASE state.selection /\ state.index = "none" -> "missing-index"
-                       [] state.selection /\ state.record = "mainline" -> "selected"
+                       [] state.selection /\ (state.record = "mainline" \/ Policy # "doubt-runs-all") -> "selected"
                        [] OTHER -> "full"
      IN state' = [state EXCEPT !.phase = "tested", !.outcome = outcome,
                               !.files = CASE outcome = "selected" -> {"affected"}
@@ -82,16 +84,18 @@ published == state.phase \in {"tested", "reviewed"}
 requested == IF pending \/ published THEN {Question(file) : file \in Suite} ELSE {}
 
 \* The restored mainline record answers for a pull request cut from it, and still does when a
-\* later step mislays it. It answers nothing for a push, whose own run writes the record that
+\* later step mislays it. Where none was restored, the checkout's imports answer. Neither
+\* answers for a push, whose own run writes the record that
 \* later pull requests read.
 readings == IF state.phase # "restore"
-               /\ state.scenario = [event |-> "pull_request", restored |-> "mainline"]
+               /\ state.scenario.event = "pull_request"
             THEN {Needed("affected", TRUE), Needed("other", FALSE)} ELSE {}
 \* Keeps: ../promises/skip-only-on-evidence.md
 claims == IF state.outcome = "selected"
           THEN {Needed(file, file \in state.files) : file \in Suite \cup state.files} ELSE {}
 \* Keeps: ../promises/nothing-lost-silently.md
 \* Keeps: ../promises/every-run-has-a-reason.md
+\* Keeps: ../promises/the-best-signal-available.md
 gaps == IF state.outcome = "full" THEN {Question(file) : file \in state.files} ELSE {}
 
 Export ==

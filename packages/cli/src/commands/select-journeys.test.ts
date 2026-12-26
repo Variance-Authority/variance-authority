@@ -132,12 +132,12 @@ describe('selecting from a journey file', () => {
     expect(said.out).toBe('test/branch.test.ts\n');
   });
 
-  it('keeps every test when the patch changes the lockfile and names no blob to compare', async () => {
+  it('chooses by imports when the patch changes the lockfile and names no blob to compare', async () => {
     writeFileSync(join(root, 'change.patch'), [
       'diff --git a/yarn.lock b/yarn.lock', '--- a/yarn.lock', '+++ b/yarn.lock', '@@ -1,1 +1,1 @@', '-a', '+b', '',
     ].join('\n'));
     const said = await selectOutput({ cwd: root, format: 'plain', execution: 'journeys.bin', diff: 'change.patch', noGit: true });
-    expect(said.out).toBe('');
+    expect(said.out).toBe('test/branch.test.ts\ntest/other.test.ts\n');
     expect(said.err).toContain('no install to compare');
   });
 
@@ -218,6 +218,14 @@ describe('selecting from a journey file', () => {
     expect(said.out).toBe('test/branch.test.ts\ntest/other.test.ts\n');
     expect(said.err).toContain('the suite declines relations, so 1 changed file its record did not measure keeps no test');
     expect(said.err).toContain('read src/format.ts: unread (no recorded text to read it against)');
+  });
+
+  it('runs a job when the lockfile in the patch cannot be compared, since no import reaches a command', async () => {
+    root = await declaring({ suites: { build: { kind: 'job' } } });
+    writeFileSync(join(root, 'change.patch'), 'diff --git a/yarn.lock b/yarn.lock\n--- a/yarn.lock\n+++ b/yarn.lock\n@@ -1 +1 @@\n-a\n+b\n');
+    const said = await selectOutput({ cwd: root, format: 'plain', execution: 'journeys.bin', diff: 'change.patch', noGit: true, suite: 'build' });
+    expect(said.out).toBe('');
+    expect(said.err).toMatch(/^skipping nothing: yarn.lock changed in this patch .* so the job runs\.$/mu);
   });
 
   async function declaring(config: unknown, files: Readonly<Record<string, string>> = {}): Promise<string> {

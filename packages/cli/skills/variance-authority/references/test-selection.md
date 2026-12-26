@@ -129,29 +129,32 @@ VARIANCE_AUTHORITY_SINCE= vitest run           # or jest, playwright test: skip 
 variance reach --since origin/main              # files a diff reaches over imports alone
 ```
 
-- **`select` prints a skip list, never a run list.** A test the recording has
-  not seen stays in the run. An empty stdout skips nothing, and runs the whole
-  suite. Every sentence about the reading goes to stderr, so `$(...)` gets only
-  arguments for the runner. `--format json` gives the counts, the reason it
-  declined to narrow as `widened`, and which reading was made as `ground`
-  (`read`, `no-journal`, `no-coverage`, `no-diff`, `no-install`, or `before`
+- **`select` prints a skip list, never a run list.** A test the recording does
+  not hold stays in the run when it is changed or imports a changed file. An
+  empty stdout skips nothing, and runs the whole suite. Every sentence about the
+  reading goes to stderr, so `$(...)` gets only arguments for the runner.
+  `--format json` gives the counts, a changed `before` file as `widened`, the
+  answer by imports as `fell`, and which reading was made as `ground` (`read`, `no-journal`, `no-coverage`, `no-diff`, `no-install`, or `before`
   with the changed files under `rests`). When the record narrowed, `selected`
   lists each test file the change reached with the positions of its reasons in
   `reasons`, where each `region`, `precondition`, `reader` or `importer` reason
   is named once; a journey file's reading names no reasons and carries
   neither. A region of a file under `install.files` was changed whole by a bump,
-  with `through` the chain from the bumped package. `incomplete`, when the record keeps one, lists the recorded test
-  files not observed whole, which run whatever changed.
-  At the recorded suite's gate, an install change with a source index that
-  could not be refreshed keeps the tests of that recording group eligible and
-  names the reach it could not establish; so does a changed file the record
-  holds no measurement of and no test declares. When `--local` falls back to
-  changed-file importers, a lockfile-only bump can leave affected tests for the
-  gate.
+  with `through` the chain from the bumped package. `incomplete` lists the
+  recorded test files not observed whole, which run whatever changed, and those
+  the record does not hold that import the change.
+- **With no record, imports choose**, in CI too: the test files that import a
+  changed file run. The first line names why the record could not answer, and
+  stderr names the test files left and the changed files the index does not hold,
+  which select none. A package the lockfile moved counts its importers as changed.
+- **Each part of a change is answered by itself**: a lockfile that cannot be
+  compared selects no test and is named, and the rest of the change selects as it
+  would without it. Only a changed `before` file runs the
+  whole suite.
 - **To try `select` before it skips anything**, ask it first in a job that still
   runs the whole suite, keep its `--format json`, and check each failed test
   file against `skip`: a failure in `skip` is a miss, and `widened` set means
-  it fell back to everything. The run records itself, so ask before it. The
+  a `before` file changed and everything runs. The run records itself, so ask before it. The
   CLI answers one change and keeps nothing across pull requests; zero misses
   carries a bound ([what a skipped test promises](https://variance-authority.dev/docs/selection-safety#try-it-before-it-skips-anything)).
 - **`select` flags.** `--suite <name>` names the record, and is required when
@@ -196,9 +199,7 @@ variance reach --since origin/main              # files a diff reaches over impo
   are laid out too, marked as left, so their cost shows before you widen. A
   test no hop placed sits in the
   block whose leg runs it; with no hops measured, as under a journey file, or
-  under the rung `--local` fell to, the selection is one block and its command
-  carries no leg. A test file the record never saw runs in every block, and
-  under the command itself when no recorded test runs. A
+  when imports chose, the selection is one block and its command carries no leg. A
   block past 0 hops lists, and prices, the nearer tests the last run left
   unrun, which its command also runs. A selection that runs the whole suite says why
   and what the record times the suite at, counting the test files it holds
@@ -269,12 +270,11 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
 ```
 
 - **Read the first stderr line.** `variance-authority: selected N of M` is the
-  run you asked for. `declined:` means the selection could not be read and every
-  file ran; the reason follows it. `selected none of M, so none of them runs:
+  run you asked for. `declined:` means a file the suite names in `before` changed
+  and every file ran; the reason follows it. `selected none of M, so none of them runs:
   the change reached none of them` means the edit reached no recorded test: a
   type or comment edit, or a file no test ran. Ending `N test files are left for
-  a later run` instead, a leg or `VARIANCE_AUTHORITY_LOCAL=1` left them, and
-  the lines below name the run that takes them. That run passes, with nothing run. A run that
+  a later run` instead, a leg left them, and the lines below name the run that takes them. That run passes, with nothing run. A run that
   found no test file at all has nothing to select from and fails: check
   `testMatch` and the working directory.
 - **Each run lands.** The next edit is measured from what each test last ran,
@@ -284,11 +284,6 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
   before you call the change done.
 - **Do not put paths on the command line.** The configuration drops the files
   itself; `variance select --format vitest|jest` is deprecated.
-- **Get a smaller answer when the record cannot narrow.** On a laptop, add
-  `VARIANCE_AUTHORITY_LOCAL=1`: in place of every file, only the tests that
-  import a changed file run, and the first line names the doubt. stderr names
-  the test files it left; run once without it before you call the change
-  done. Never set it in CI.
 - **Skip cases, too, under Jest and Vitest.** `VARIANCE_AUTHORITY_GRAIN=case`
   also skips the cases of each selected file that entered none of the changed
   regions; the first stderr line then ends `skipping N cases in K of them`. A

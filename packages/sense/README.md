@@ -99,13 +99,10 @@ Set to a ref, it also names the base for a snapshot that names no commit.
 one range of hop counts at a time](#take-one-range-of-hop-counts-at-a-time), and
 a value that is not a range fails the run. Before the first file starts, stderr
 shows one line: `selected 12 of 340`, `selected none of 340, so none of them
-runs` and whether the change reached none of them or a leg or `--local` left them
-for a later run, or
-`declined:` and the reason the selection could not be read, in which case every
-file runs. `VARIANCE_AUTHORITY_LOCAL=1` is `variance select --local`: where the
-record cannot narrow, only the files that import a changed file run, instead
-of every file; any value other than `1` or `0` fails
-the run. `VARIANCE_AUTHORITY_RAN_AT=<commit>` is `variance select --ran-at`:
+runs` and whether the change reached none of them or a leg left them for a later
+run, or `declined:` and the file of the suite's `before` that changed, in which
+case every file runs. Where the record cannot answer, only the files that import
+a changed file run. `VARIANCE_AUTHORITY_RAN_AT=<commit>` is `variance select --ran-at`:
 in a merge queue's group of one, it names the pull request's tested commit,
 and `VARIANCE_AUTHORITY_SINCE` the base the queue merged onto; beside an empty
 `VARIANCE_AUTHORITY_SINCE` it fails the run

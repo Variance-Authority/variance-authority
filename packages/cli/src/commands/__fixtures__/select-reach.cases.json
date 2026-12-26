@@ -5,7 +5,6 @@
         "beneath"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -26,49 +25,6 @@
         "beneath"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "beneath"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "beneath"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -89,7 +45,6 @@
         "beneath"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -110,28 +65,6 @@
         "beneath"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "beneath"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -153,7 +86,6 @@
         "code"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -173,49 +105,6 @@
         "code"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "bumped",
-        "code"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "bumped",
-        "code"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -224,6 +113,25 @@
         "governed",
         "shaper"
       ],
+      "named": [],
+      "runs": [
+        "user",
+        "loader"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "bumped",
+        "code"
+      ],
+      "index": "old",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
       "named": [
         "bumped"
       ],
@@ -240,54 +148,6 @@
         "code"
       ],
       "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "bumped",
-        "code"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "bumped"
-      ],
-      "runs": [
-        "user",
-        "loader"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "bumped",
-        "code"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -312,7 +172,6 @@
         "recorded"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -333,18 +192,18 @@
         "recorded"
       ],
       "index": "current",
-      "place": "gate",
       "record": "none"
     },
     "answers": {
-      "everything": true,
-      "left": [],
+      "everything": false,
+      "left": [
+        "governed",
+        "shaper"
+      ],
       "named": [],
       "runs": [
         "user",
-        "loader",
-        "governed",
-        "shaper"
+        "loader"
       ]
     }
   },
@@ -354,14 +213,15 @@
         "bumped",
         "recorded"
       ],
-      "index": "current",
-      "place": "local",
+      "index": "old",
       "record": "current"
     },
     "answers": {
       "everything": false,
       "left": [],
-      "named": [],
+      "named": [
+        "bumped"
+      ],
       "runs": [
         "user",
         "loader",
@@ -375,101 +235,30 @@
         "bumped",
         "recorded"
       ],
-      "index": "current",
-      "place": "local",
+      "index": "old",
       "record": "none"
     },
     "answers": {
       "everything": false,
       "left": [
-        "user",
-        "loader",
         "governed",
         "shaper"
       ],
       "named": [
         "bumped"
       ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "bumped",
-        "recorded"
-      ],
-      "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
       "runs": [
         "user",
-        "loader",
-        "governed",
-        "shaper"
+        "loader"
       ]
     }
   },
   {
     "question": {
       "change": [
-        "bumped",
-        "recorded"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "bumped"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "bumped",
-        "recorded"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "none"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "bumped"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
         "bumped"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -488,33 +277,14 @@
         "bumped"
       ],
       "index": "current",
-      "place": "gate",
       "record": "none"
     },
     "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
+      "everything": false,
+      "left": [
         "governed",
         "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "bumped"
       ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
       "named": [],
       "runs": [
         "user",
@@ -527,42 +297,18 @@
       "change": [
         "bumped"
       ],
-      "index": "current",
-      "place": "local",
-      "record": "none"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "bumped"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "bumped"
-      ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
-      "everything": true,
+      "everything": false,
       "left": [],
-      "named": [],
+      "named": [
+        "bumped"
+      ],
       "runs": [
         "user",
-        "loader",
-        "governed",
-        "shaper"
+        "loader"
       ]
     }
   },
@@ -572,44 +318,21 @@
         "bumped"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "bumped"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "bumped"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
       "everything": false,
       "left": [
-        "user",
-        "loader",
         "governed",
         "shaper"
       ],
       "named": [
         "bumped"
       ],
-      "runs": []
+      "runs": [
+        "user",
+        "loader"
+      ]
     }
   },
   {
@@ -619,7 +342,6 @@
         "recorded"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -639,49 +361,6 @@
         "recorded"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "code",
-        "recorded"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "governed"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "code",
-        "recorded"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -704,7 +383,6 @@
         "recorded"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -724,27 +402,6 @@
         "recorded"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "governed"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "code",
-        "recorded"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -767,65 +424,16 @@
         "unreadable"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "code",
-        "unreadable"
-      ],
-      "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "code",
-        "unreadable"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "current"
     },
     "answers": {
       "everything": false,
-      "left": [
-        "governed",
-        "shaper"
-      ],
+      "left": [],
       "named": [
         "unreadable"
       ],
       "runs": [
-        "user",
-        "loader"
+        "user"
       ]
     }
   },
@@ -836,7 +444,6 @@
         "unreadable"
       ],
       "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -861,43 +468,16 @@
         "unreadable"
       ],
       "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "code",
-        "unreadable"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "current"
     },
     "answers": {
       "everything": false,
-      "left": [
-        "governed",
-        "shaper"
-      ],
+      "left": [],
       "named": [
         "unreadable"
       ],
       "runs": [
-        "user",
-        "loader"
+        "user"
       ]
     }
   },
@@ -908,7 +488,6 @@
         "unreadable"
       ],
       "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -932,7 +511,6 @@
         "code"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -950,46 +528,6 @@
         "code"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "code"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "code"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1011,7 +549,6 @@
         "code"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1029,25 +566,6 @@
         "code"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "code"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1070,7 +588,6 @@
         "bumped"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1092,51 +609,6 @@
         "bumped"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared",
-        "bumped"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared",
-        "bumped"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1158,7 +630,6 @@
         "bumped"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1180,29 +651,6 @@
         "bumped"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared",
-        "bumped"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1224,7 +672,6 @@
         "code"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1246,51 +693,6 @@
         "code"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared",
-        "code"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared",
-        "code"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1312,7 +714,6 @@
         "code"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1334,29 +735,6 @@
         "code"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared",
-        "code"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1378,7 +756,6 @@
         "unreadable"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1400,51 +777,6 @@
         "unreadable"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared",
-        "unreadable"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared",
-        "unreadable"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1466,7 +798,6 @@
         "unreadable"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1488,29 +819,6 @@
         "unreadable"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared",
-        "unreadable"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1531,7 +839,6 @@
         "declared"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1552,49 +859,6 @@
         "declared"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1615,7 +879,6 @@
         "declared"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1636,28 +899,6 @@
         "declared"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "declared"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1678,7 +919,6 @@
         "deep"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1697,33 +937,14 @@
         "deep"
       ],
       "index": "current",
-      "place": "gate",
       "record": "none"
     },
     "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
+      "everything": false,
+      "left": [
         "governed",
         "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "deep"
       ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
       "named": [],
       "runs": [
         "user",
@@ -1736,89 +957,42 @@
       "change": [
         "deep"
       ],
-      "index": "current",
-      "place": "local",
+      "index": "old",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
+      "named": [
+        "deep"
+      ],
+      "runs": [
+        "user",
+        "loader"
+      ]
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "deep"
+      ],
+      "index": "old",
       "record": "none"
     },
     "answers": {
       "everything": false,
       "left": [
-        "user",
-        "loader",
         "governed",
         "shaper"
       ],
       "named": [
         "deep"
       ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "deep"
-      ],
-      "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
       "runs": [
         "user",
-        "loader",
-        "governed",
-        "shaper"
+        "loader"
       ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "deep"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "deep"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "deep"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "none"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "deep"
-      ],
-      "runs": []
     }
   },
   {
@@ -1827,7 +1001,6 @@
         "everySuite"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1848,49 +1021,6 @@
         "everySuite"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "everySuite"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "everySuite"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1911,7 +1041,6 @@
         "everySuite"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1932,28 +1061,6 @@
         "everySuite"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "everySuite"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -1974,7 +1081,6 @@
         "givenLib"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -1992,19 +1098,18 @@
         "givenLib"
       ],
       "index": "current",
-      "place": "gate",
       "record": "none"
     },
     "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
+      "everything": false,
+      "left": [
         "user",
         "loader",
         "governed",
         "shaper"
-      ]
+      ],
+      "named": [],
+      "runs": []
     }
   },
   {
@@ -2012,14 +1117,15 @@
       "change": [
         "givenLib"
       ],
-      "index": "current",
-      "place": "local",
+      "index": "old",
       "record": "current"
     },
     "answers": {
       "everything": false,
       "left": [],
-      "named": [],
+      "named": [
+        "givenLib"
+      ],
       "runs": [
         "governed"
       ]
@@ -2030,8 +1136,7 @@
       "change": [
         "givenLib"
       ],
-      "index": "current",
-      "place": "local",
+      "index": "old",
       "record": "none"
     },
     "answers": {
@@ -2042,76 +1147,7 @@
         "governed",
         "shaper"
       ],
-      "named": [
-        "givenLib"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "givenLib"
-      ],
-      "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
       "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "givenLib"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "givenLib"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "givenLib"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "none"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "givenLib"
-      ],
       "runs": []
     }
   },
@@ -2122,7 +1158,6 @@
         "code"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -2141,18 +1176,18 @@
         "code"
       ],
       "index": "current",
-      "place": "gate",
       "record": "none"
     },
     "answers": {
-      "everything": true,
-      "left": [],
+      "everything": false,
+      "left": [
+        "governed",
+        "shaper"
+      ],
       "named": [],
       "runs": [
         "user",
-        "loader",
-        "governed",
-        "shaper"
+        "loader"
       ]
     }
   },
@@ -2162,14 +1197,15 @@
         "idleLib",
         "code"
       ],
-      "index": "current",
-      "place": "local",
+      "index": "old",
       "record": "current"
     },
     "answers": {
       "everything": false,
       "left": [],
-      "named": [],
+      "named": [
+        "idleLib"
+      ],
       "runs": [
         "user"
       ]
@@ -2181,80 +1217,7 @@
         "idleLib",
         "code"
       ],
-      "index": "current",
-      "place": "local",
-      "record": "none"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "idleLib"
-      ],
-      "runs": [
-        "user",
-        "loader"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "idleLib",
-        "code"
-      ],
       "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "idleLib",
-        "code"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "idleLib"
-      ],
-      "runs": [
-        "user",
-        "loader"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "idleLib",
-        "code"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -2278,7 +1241,6 @@
         "idleLib"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -2294,44 +1256,6 @@
         "idleLib"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "idleLib"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "idleLib"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -2342,6 +1266,21 @@
         "governed",
         "shaper"
       ],
+      "named": [],
+      "runs": []
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "idleLib"
+      ],
+      "index": "old",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
       "named": [
         "idleLib"
       ],
@@ -2354,51 +1293,6 @@
         "idleLib"
       ],
       "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "idleLib"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "idleLib"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "idleLib"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -2428,7 +1322,6 @@
         "recorded"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -2455,18 +1348,18 @@
         "recorded"
       ],
       "index": "current",
-      "place": "gate",
       "record": "none"
     },
     "answers": {
-      "everything": true,
-      "left": [],
+      "everything": false,
+      "left": [
+        "governed",
+        "shaper"
+      ],
       "named": [],
       "runs": [
         "user",
-        "loader",
-        "governed",
-        "shaper"
+        "loader"
       ]
     }
   },
@@ -2482,14 +1375,18 @@
         "code",
         "recorded"
       ],
-      "index": "current",
-      "place": "local",
+      "index": "old",
       "record": "current"
     },
     "answers": {
       "everything": false,
       "left": [],
-      "named": [],
+      "named": [
+        "deep",
+        "givenLib",
+        "typeLib",
+        "idleLib"
+      ],
       "runs": [
         "user",
         "loader",
@@ -2509,8 +1406,7 @@
         "code",
         "recorded"
       ],
-      "index": "current",
-      "place": "local",
+      "index": "old",
       "record": "none"
     },
     "answers": {
@@ -2521,103 +1417,6 @@
       ],
       "named": [
         "deep",
-        "givenLib",
-        "typeLib",
-        "idleLib"
-      ],
-      "runs": [
-        "user",
-        "loader"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "otherSuite",
-        "undeclared",
-        "deep",
-        "givenLib",
-        "typeLib",
-        "idleLib",
-        "code",
-        "recorded"
-      ],
-      "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "otherSuite",
-        "undeclared",
-        "deep",
-        "givenLib",
-        "typeLib",
-        "idleLib",
-        "code",
-        "recorded"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "deep",
-        "givenLib",
-        "typeLib",
-        "idleLib"
-      ],
-      "runs": [
-        "user",
-        "loader"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "otherSuite",
-        "undeclared",
-        "deep",
-        "givenLib",
-        "typeLib",
-        "idleLib",
-        "code",
-        "recorded"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "none"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "deep",
-        "givenLib",
         "typeLib",
         "idleLib"
       ],
@@ -2633,7 +1432,6 @@
         "otherSuite"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -2649,44 +1447,6 @@
         "otherSuite"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "otherSuite"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "otherSuite"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -2707,28 +1467,6 @@
         "otherSuite"
       ],
       "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "otherSuite"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "current"
     },
     "answers": {
@@ -2744,7 +1482,6 @@
         "otherSuite"
       ],
       "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -2766,65 +1503,17 @@
         "unreadable"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "recorded",
-        "unreadable"
-      ],
-      "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "recorded",
-        "unreadable"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "current"
     },
     "answers": {
       "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
+      "left": [],
       "named": [
         "unreadable"
       ],
-      "runs": []
+      "runs": [
+        "governed"
+      ]
     }
   },
   {
@@ -2834,7 +1523,6 @@
         "unreadable"
       ],
       "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -2858,18 +1546,16 @@
         "unreadable"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
-      "everything": true,
+      "everything": false,
       "left": [],
-      "named": [],
+      "named": [
+        "unreadable"
+      ],
       "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
+        "governed"
       ]
     }
   },
@@ -2880,31 +1566,6 @@
         "unreadable"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "unreadable"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "recorded",
-        "unreadable"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -2927,7 +1588,6 @@
         "recorded"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -2945,46 +1605,6 @@
         "recorded"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "recorded"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": [
-        "governed"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "recorded"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -3005,7 +1625,6 @@
         "recorded"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -3023,25 +1642,6 @@
         "recorded"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": [
-        "governed"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "recorded"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -3062,7 +1662,6 @@
         "setupDeep"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -3083,7 +1682,6 @@
         "setupDeep"
       ],
       "index": "current",
-      "place": "gate",
       "record": "none"
     },
     "answers": {
@@ -3096,50 +1694,6 @@
         "governed",
         "shaper"
       ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "setupDeep"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "setupDeep"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "none"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "setupDeep"
-      ],
-      "runs": []
     }
   },
   {
@@ -3148,7 +1702,6 @@
         "setupDeep"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -3169,76 +1722,6 @@
         "setupDeep"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "setupDeep"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "setupDeep"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "none"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "setupDeep"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "setupLib",
-        "code"
-      ],
-      "index": "current",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "setupLib",
-        "code"
-      ],
-      "index": "current",
-      "place": "gate",
       "record": "none"
     },
     "answers": {
@@ -3260,7 +1743,6 @@
         "code"
       ],
       "index": "current",
-      "place": "local",
       "record": "current"
     },
     "answers": {
@@ -3282,21 +1764,17 @@
         "code"
       ],
       "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
-      "everything": false,
-      "left": [
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "setupLib"
-      ],
+      "everything": true,
+      "left": [],
+      "named": [],
       "runs": [
         "user",
-        "loader"
+        "loader",
+        "governed",
+        "shaper"
       ]
     }
   },
@@ -3307,7 +1785,6 @@
         "code"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -3329,77 +1806,6 @@
         "code"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "setupLib"
-      ],
-      "runs": [
-        "user",
-        "loader"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "setupLib",
-        "code"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "none"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "setupLib"
-      ],
-      "runs": [
-        "user",
-        "loader"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "setupLib"
-      ],
-      "index": "current",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "setupLib"
-      ],
-      "index": "current",
-      "place": "gate",
       "record": "none"
     },
     "answers": {
@@ -3420,7 +1826,6 @@
         "setupLib"
       ],
       "index": "current",
-      "place": "local",
       "record": "current"
     },
     "answers": {
@@ -3441,21 +1846,18 @@
         "setupLib"
       ],
       "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
-      "everything": false,
-      "left": [
+      "everything": true,
+      "left": [],
+      "named": [],
+      "runs": [
         "user",
         "loader",
         "governed",
         "shaper"
-      ],
-      "named": [
-        "setupLib"
-      ],
-      "runs": []
+      ]
     }
   },
   {
@@ -3464,7 +1866,6 @@
         "setupLib"
       ],
       "index": "old",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -3485,69 +1886,6 @@
         "setupLib"
       ],
       "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "setupLib"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "setupLib"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "none"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "setupLib"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "typeLib"
-      ],
-      "index": "current",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "typeLib"
-      ],
-      "index": "current",
-      "place": "gate",
       "record": "none"
     },
     "answers": {
@@ -3568,7 +1906,6 @@
         "typeLib"
       ],
       "index": "current",
-      "place": "local",
       "record": "current"
     },
     "answers": {
@@ -3584,7 +1921,6 @@
         "typeLib"
       ],
       "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -3595,9 +1931,7 @@
         "governed",
         "shaper"
       ],
-      "named": [
-        "typeLib"
-      ],
+      "named": [],
       "runs": []
     }
   },
@@ -3607,38 +1941,11 @@
         "typeLib"
       ],
       "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "typeLib"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "current"
     },
     "answers": {
       "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
+      "left": [],
       "named": [
         "typeLib"
       ],
@@ -3651,7 +1958,6 @@
         "typeLib"
       ],
       "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -3675,7 +1981,6 @@
         "code"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -3694,48 +1999,6 @@
         "code"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "undeclared",
-        "code"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "undeclared",
-        "code"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -3758,29 +2021,6 @@
         "code"
       ],
       "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "undeclared",
-        "code"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "current"
     },
     "answers": {
@@ -3799,7 +2039,6 @@
         "code"
       ],
       "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -3821,7 +2060,6 @@
         "undeclared"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -3837,44 +2075,6 @@
         "undeclared"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "undeclared"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "undeclared"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -3895,28 +2095,6 @@
         "undeclared"
       ],
       "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "undeclared"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "current"
     },
     "answers": {
@@ -3932,7 +2110,6 @@
         "undeclared"
       ],
       "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -3953,59 +2130,11 @@
         "unreadable"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "unreadable"
-      ],
-      "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "unreadable"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "current"
     },
     "answers": {
       "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
+      "left": [],
       "named": [
         "unreadable"
       ],
@@ -4018,7 +2147,6 @@
         "unreadable"
       ],
       "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -4041,38 +2169,11 @@
         "unreadable"
       ],
       "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "unreadable"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "current"
     },
     "answers": {
       "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
+      "left": [],
       "named": [
         "unreadable"
       ],
@@ -4085,7 +2186,6 @@
         "unreadable"
       ],
       "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -4108,7 +2208,6 @@
         "wiredLib"
       ],
       "index": "current",
-      "place": "gate",
       "record": "current"
     },
     "answers": {
@@ -4124,44 +2223,6 @@
         "wiredLib"
       ],
       "index": "current",
-      "place": "gate",
-      "record": "none"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "wiredLib"
-      ],
-      "index": "current",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [],
-      "named": [],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "wiredLib"
-      ],
-      "index": "current",
-      "place": "local",
       "record": "none"
     },
     "answers": {
@@ -4172,6 +2233,21 @@
         "governed",
         "shaper"
       ],
+      "named": [],
+      "runs": []
+    }
+  },
+  {
+    "question": {
+      "change": [
+        "wiredLib"
+      ],
+      "index": "old",
+      "record": "current"
+    },
+    "answers": {
+      "everything": false,
+      "left": [],
       "named": [
         "wiredLib"
       ],
@@ -4184,51 +2260,6 @@
         "wiredLib"
       ],
       "index": "old",
-      "place": "gate",
-      "record": "current"
-    },
-    "answers": {
-      "everything": true,
-      "left": [],
-      "named": [],
-      "runs": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ]
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "wiredLib"
-      ],
-      "index": "old",
-      "place": "local",
-      "record": "current"
-    },
-    "answers": {
-      "everything": false,
-      "left": [
-        "user",
-        "loader",
-        "governed",
-        "shaper"
-      ],
-      "named": [
-        "wiredLib"
-      ],
-      "runs": []
-    }
-  },
-  {
-    "question": {
-      "change": [
-        "wiredLib"
-      ],
-      "index": "old",
-      "place": "local",
       "record": "none"
     },
     "answers": {

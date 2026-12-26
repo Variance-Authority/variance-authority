@@ -11,10 +11,13 @@ import { review } from './review.js';
 import { formatReview } from './review-text.js';
 import { selectOutput } from './select-command.js';
 
+// `ci-info` decides CI once, when it loads, so the module is cut: these questions are asked outside CI.
+vi.mock('ci-info', () => ({ isCI: false }));
+
 /**
  * What `select` and `review` say when this checkout recorded nothing and the
  * mainline's record could not be read either: each miss by name, and never as
- * a record that was read. `select` still has an answer, which is every test;
+ * a record that was read. `select` still has an answer, by the imports;
  * `review` is refused and says why.
  */
 
@@ -67,43 +70,43 @@ async function reshared(dir: string, share: object): Promise<void> {
 }
 
 describe('`variance select` when the mainline\'s record is not read', () => {
-  it('skips nothing, and says what the share answered, when the mainline published no record of the suite', async () => {
+  it('chooses by imports, and says what the share answered, when the mainline published no record of the suite', async () => {
     const ci = await published(home, { publish: false });
     const clone = await laptop(ci.origin);
 
     const said = await selectedIn(clone);
 
-    expect(said.out).toBe('');
-    expect(said.err).toContain('skipping nothing: no execution journal at');
+    expect(said.out).toBe('test/other.test.ts\n');
+    expect(said.err).toMatch(/no execution journal at \S+, so imports chose/);
     expect(said.err).toContain('record of "unit": the share has none either; mainline main: nothing is published there.');
     const json = JSON.parse((await selectOutput({ cwd: clone, format: 'json' })).out) as { journal: object };
     expect(json.journal).not.toHaveProperty('from');
   });
 
-  it('skips nothing, and says the share was not asked, when the root config\'s share section does not parse', async () => {
+  it('chooses by imports, and says the share was not asked, when the root config\'s share section does not parse', async () => {
     const ci = await published(home, { publish: false });
     await reshared(ci.dir, { kind: 'directory', root: join(home, 'share'), mainlines: [] });
 
     const said = await selectedIn(await laptop(ci.origin));
 
-    expect(said.out).toBe('');
+    expect(said.out).toBe('test/other.test.ts\n');
     expect(said.err).toContain('record of "unit": the share was not asked; ');
     expect(said.err).toContain('variance.config.json: `share.mainlines` must name at least one branch');
   });
 
-  it('skips nothing, and names the variable, when the share\'s token is not set on this machine', async () => {
+  it('chooses by imports, and names the variable, when the share\'s token is not set on this machine', async () => {
     const ci = await published(home, { publish: false });
     await reshared(ci.dir, { kind: 'http', endpoint: 'https://share.test/variance', token: { env: UNSET }, mainlines: ['main'] });
 
     const said = await selectedIn(await laptop(ci.origin));
 
-    expect(said.out).toBe('');
+    expect(said.out).toBe('test/other.test.ts\n');
     expect(said.err).toContain('record of "unit": the mainline\'s was not read; mainline main: ');
     expect(said.err).toContain(`names the environment variable "${UNSET}", and it is not set`);
     expect(said.err).not.toContain('none either');
   });
 
-  it('skips nothing, and says where, when the record cannot be kept on this machine', async () => {
+  it('chooses by imports, and says where, when the record cannot be kept on this machine', async () => {
     const ci = await published(home);
     const clone = await laptop(ci.origin);
     await mkdir(join(readLayer(), '..'), { recursive: true });
@@ -111,17 +114,17 @@ describe('`variance select` when the mainline\'s record is not read', () => {
 
     const said = await selectedIn(clone);
 
-    expect(said.out).toBe('');
+    expect(said.out).toBe('test/other.test.ts\n');
     expect(said.err).toContain(`record of "unit": the mainline's was not read; mainline main: the record published at ${ci.first} could not be kept at ${join(readLayer(), 'unit', ci.first, 'coverage.bin')}: `);
   });
 
-  it('skips nothing, and keeps nothing, when the record published does not read', async () => {
+  it('chooses by imports, and keeps nothing, when the record published does not read', async () => {
     const ci = await published(home, { publish: false, record: (dir) => writeFile(testCoverageFile(dir, { suite: 'unit' }), 'not a record') });
     await publishRaw(home, ci.dir, ci.first);
 
     const said = await selectedIn(await laptop(ci.origin));
 
-    expect(said.out).toBe('');
+    expect(said.out).toBe('test/other.test.ts\n');
     expect(said.err).toContain(`mainline main: the record published at ${ci.first} does not read: not a variance-authority test coverage artifact.`);
     expect(existsSync(join(readLayer(), 'unit', ci.first))).toBe(false);
   });
@@ -142,14 +145,14 @@ describe('`variance select` when the mainline\'s record is not read', () => {
     }
   });
 
-  it('skips nothing when the record published at one commit was recorded at another', async () => {
+  it('chooses by imports when the record published at one commit was recorded at another', async () => {
     const elsewhere = 'a'.repeat(40);
     const ci = await published(home, { publish: false, record: (dir) => recordIn(dir, elsewhere, ['test/total.test.ts'], [DISCOUNTS]) });
     await publishRaw(home, ci.dir, ci.first);
 
     const said = await selectedIn(await laptop(ci.origin));
 
-    expect(said.out).toBe('');
+    expect(said.out).toBe('test/other.test.ts\n');
     expect(said.err).toContain(`the record published at ${ci.first} was recorded at ${elsewhere}, so its regions are not coordinates in the commit it was published at.`);
   });
 

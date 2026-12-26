@@ -31,7 +31,7 @@ cost:
 | at your merge base with the mainline | the tests your change needs |
 | behind your merge base, as when a pull request's check merges into a mainline tip newer than the last publish | the tests your change needs; the tests only the mainline's commits since the record reach are [left to the mainline](sharing.md#a-suite-your-checkout-has-not-recorded) |
 | past your merge base, as when your branch has not taken the mainline's latest commits | those, plus the tests the mainline's commits between your merge base and the record change |
-| none, or one this version cannot read | every test file |
+| none, or one with no coverage | the test files that [import a changed file](selection-safety.md#before-the-first-recorded-run), by the [source index](source-index.md) |
 
 A run made on the same machine since then narrows it again: a test file you ran
 after the record is selected from the commit it last ran at.
@@ -54,7 +54,7 @@ own:
 
 | When | What happens to the checkout's record |
 | --- | --- |
-| the first run, with nothing to start from | it runs every test file and writes the first record |
+| the first run that asks for no selection, with nothing to start from | it runs every test file and writes the first record |
 | the first run, on a machine that fetched the mainline's record from a share | it starts from a copy of that record, and says so |
 | a worktree's first run, with nothing fetched | it starts from a copy of the primary checkout's record, and says so |
 | a run of some test files | their rows are replaced; every other row stays |
@@ -79,14 +79,15 @@ run. There are three ways:
 | Who writes | each checkout, for itself | a push to the mainline in CI | a push to the mainline in CI |
 | Who reads it | that checkout | CI jobs of the same repository | CI jobs, laptops, worktrees and agents |
 | What you set up | the wrapped runner config | a cache step | a `share` section, a publish step, and a credential that writes |
-| The record a CI job reads | none: every test file runs | the last mainline push that saved | the latest publish, or with a git share the one at your merge base |
+| The record a CI job reads | none: imports select | the last mainline push that saved | the latest publish, or with a git share the one at your merge base |
 
 ### No transport: every machine records its own
 
-Wrap the runner and run it. The first run on each checkout runs every test
-file, and each run after that selects from the record it wrote. A fresh CI
-machine has none, so in CI every run is the full suite. Choose this to try
-selection on one machine, or when CI time is not what you are paying for.
+Wrap the runner and run it. The first run on each checkout, with no selection
+asked for, runs every test file, and each run after that selects from the record
+it wrote. A fresh CI machine has none, so a selection there runs the test files
+that import a changed file. Choose this to try selection on one machine, or when
+imports narrow your CI runs enough.
 
 ### The CI host's cache
 
@@ -157,13 +158,13 @@ Actions only:
 
 | Your situation | What to set up | The record each job selects from |
 | --- | --- | --- |
-| One machine, or trying it out | nothing beyond the wrap | your own last run; CI runs every test file |
+| One machine, or trying it out | nothing beyond the wrap | your own last run; a selection in CI goes by imports |
 | CI time only | the CI host's cache, with a selecting run on pull requests | the last mainline push that saved; laptops record their own |
 | Laptops and agents should select from CI's run | a share, published on each mainline push | the latest publish; a git share gives each branch the one at or behind its merge base |
 | A busy mainline | a share and `carry merge` | the mainline's latest, with the pull request merged into its commit, so only the pull request's change counts |
 | A merge queue | `--from-queue` on the push | the queue's run, from the moment the commit lands |
 | Many pushes per pull request | `carry keep` and `take` | the last push's, over the mainline's |
 | A sharded suite | a share, `carry hand` and `receive` | one record for every shard and re-run |
-| Pull requests from forks | a git share | the mainline's; an HTTP share has no token there, so the fork runs every test file |
+| Pull requests from forks | a git share | the mainline's; an HTTP share has no token there, so on a fork imports select |
 | GitLab CI, Bitbucket Pipelines or another CI | the CI host's cache | the last mainline push that saved; only GitHub Actions publishes a mainline line to a share, so laptops record their own |
 | A monorepo | a suite per runner config under the root config, each with `"carry": "share"`, and a share location per project config | each suite's own last publish |

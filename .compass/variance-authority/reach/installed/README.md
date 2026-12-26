@@ -45,10 +45,11 @@ silent resolution change yields a bump. The manifest is the same: `package.json`
 is the request and the lockfile is the answer, and both paths drop out of the
 changed-file list once the comparison is made, so neither is counted twice.
 
-**A lockfile that cannot be read widens the run.** An unparseable file, an
+**A lockfile that cannot be read is named, never guessed at.** An unparseable file, an
 unfamiliar layout, and a base revision that does not carry the file are all *the
 comparison could not be made*, which is never *the comparison found nothing*.
-Nothing here narrows on a guess about a format it does not recognise.
+A run over **subjects** widens on it; a selection of test files names the
+lockfile and adds no test for it. Nothing here narrows on a guess about a format it does not recognise.
 
 It resolves no specifier, opens no package directory and consults no installed
 tree. Walking `node_modules` would answer a different question in every

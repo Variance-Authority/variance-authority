@@ -7,11 +7,11 @@ import { readFile, realpath } from 'node:fs/promises';
 import { OperatorError } from '../exit.js';
 import { readExecutionFor } from './execution-input.js';
 import { installDiff, installDiffOfPatch, patchPreimages, withoutManifests } from './installed.js';
-import { beyondOf, withWhole } from './select-beyond.js';
-import { journeySuite, restingOf } from './select-before.js';
-import { unreadHits } from './select-groups.js';
+import { beyondOf, compared, withWhole } from './select-beyond.js';
+import { isJobSuite, journeySuite, restingOf } from './select-before.js';
+import { unreachedInstall, unreachedSays } from './select-groups.js';
 import { suiteOf, type SuiteReading, type SuiteRequest } from './select-suite.js';
-import type { Held } from './select-local.js';
+import { staleNote, type Held } from './select-fallback.js';
 import { withEdits, type SelectInput } from './select.js';
 import { diffPoint, diffSince } from './since.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
@@ -23,7 +23,7 @@ import { indexUpToCheckout, relationsFor } from './source-graph.js';
  * `variance covering --line` names for it, and only the cases that entered them
  * run. A list of paths is refused: only the import graph, `reach`, answers it.
  * The lockfile is read as an install, walked back to every file importing what
- * moved. Each reading goes through `fall`, which `--local` answers.
+ * moved. Each reading goes through `fall`, which the imports answer when the record cannot.
  */
 export async function journeyReading(
   request: SuiteRequest & { readonly execution: string },
@@ -68,11 +68,13 @@ export async function journeyReading(
   }
   const installed = given
     ? await installDiffOfPatch(text, here)
-    : await installDiff(await diffPoint(from, [], here), [...changedLines(text).keys()]);
-  if (installed !== undefined && 'whole' in installed) {
-    return fall({ at: request.execution, given: true, ground: { kind: 'no-install', whole: installed.whole } }, { changed: [...changedLines(text).keys()] });
+    : await installDiff(await diffPoint(from, [], here), [...changedLines(text).keys()], here);
+  const stale = request.relations === undefined ? await indexUpToCheckout(request.root, false, !request.noGit) : undefined;
+  // An install whose reach is not known is named, and the lines are answered apart from it; only a job has nothing else to ask.
+  const uncompared = unreachedInstall(installed, stale);
+  if (uncompared !== undefined && await isJobSuite(here, request.suite)) {
+    return fall({ at: request.execution, given: true, ground: { kind: 'no-install', whole: uncompared.whole } }, { changed: [...changedLines(text).keys()] });
   }
-  const stale = request.relations === undefined ? await indexUpToCheckout(request.root, undefined, !request.noGit) : undefined;
   const relations = request.relations ?? await relationsFor(request.root, ['.'], [], [], request.noGit, [...changedLines(text).keys()]);
   // A bump or a moved manifest is the files it changed, changed whole.
   const beyond = beyondOf(relations, installed);
@@ -89,26 +91,20 @@ export async function journeyReading(
     relations,
   });
   const unmeasured = unmeasuredOf(declared);
-  const options = {
-    relations,
+  const recordAlone = {
     read,
     ...(unmeasured === undefined ? {} : { unmeasured }),
     ...(declared?.ignore === undefined ? {} : { ignore: declared.ignore }),
   };
-  const manifests = installed?.manifests ?? [];
-  const narrowed = async (asked: Omit<typeof options, 'relations'>) => await selectJourneyFile(request.execution, changed, asked)
-    ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, asked);
-  if (stale !== undefined && request.local !== true) {
-    // An older graph cannot show that no test reaches a file, so one the journeys alone do not place runs every test.
-    const { relations: _older, ...alone } = options;
-    const group = { diff: text, changed: [...changed.keys()] };
-    const hit = unreadHits([group], new Map([[undefined, installed]]), stale, withoutManifests((await narrowed(alone)).unread, manifests)).get(group);
-    if (hit?.kind === 'install') return fall({ ...base, ground: { kind: 'no-install', whole: hit.whole } }, { changed: group.changed });
-  }
-  const narrowing = await narrowed(options);
+  const options = { ...recordAlone, relations };
+  const manifests = uncompared === undefined ? compared(installed)?.manifests ?? [] : [];
+  const narrowing = await selectJourneyFile(request.execution, changed, options)
+    ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, options);
   const unread = [...withoutManifests(narrowing.unread, manifests), ...beyond.unplaced].sort();
   const every = withEveryReading({ ...narrowing, unread, readings }, changed.keys());
-  return fall({ ...base, ground: { kind: 'read', narrowing: every } }, { changed: [...changed.keys()], relations });
+  const standing = [...(uncompared === undefined ? [] : [unreachedSays(uncompared)]), ...staleNote(stale, stale === undefined ? [] : withoutManifests((await selectJourneyFile(request.execution, changed, recordAlone)
+    ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, recordAlone)).unread, manifests))];
+  return fall({ ...base, ...(standing.length === 0 ? {} : { standing }), ground: { kind: 'read', narrowing: every } }, { changed: [...changed.keys()], relations });
 }
 
 /** Whether the change is handed in, as `change` text or as the `--diff` patch, rather than measured. */

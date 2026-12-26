@@ -5,6 +5,10 @@ use crate::journey_graph::without_shadows;
 use crate::journey_select::Importers;
 use std::collections::HashSet;
 
+#[path = "source_runtime_carried.rs"]
+mod carried;
+pub(crate) use carried::Moved;
+
 pub(crate) struct RuntimeTree {
     tree: SourceTree,
     cuts: Vec<(u32, Vec<u32>)>,
@@ -15,6 +19,16 @@ pub(crate) struct RuntimeReach<'a> {
     reached: Vec<u8>,
     blocked: Vec<u8>,
     seed: u32,
+}
+
+/// What a set of changed files reaches by runtime imports, with the way each
+/// file was reached.
+pub(crate) struct ChangeReach<'a> {
+    tree: &'a RuntimeTree,
+    reached: Vec<u8>,
+    via: Vec<Option<u32>>,
+    /// Changed files the index does not hold, sorted.
+    pub(crate) missing: Vec<String>,
 }
 
 impl RuntimeTree {
@@ -32,6 +46,43 @@ impl RuntimeTree {
         let seed = self.tree.graph.id(file)?;
         let (reached, blocked) = self.affected(&[seed]);
         Some(RuntimeReach { tree: self, reached, blocked, seed })
+    }
+
+    /// Every file the index holds, in its order.
+    pub(crate) fn files(&self) -> impl Iterator<Item = &str> {
+        (0..self.tree.graph.nodes() as u32).map(|id| self.tree.graph.path(id))
+    }
+
+    /// The files `changed` reaches backwards through runtime imports, a mocked
+    /// module charging nobody who mocks it.
+    pub(crate) fn reach<'f>(&self, changed: impl Iterator<Item = &'f str>) -> ChangeReach<'_> {
+        let graph = &self.tree.graph;
+        let mut seeds = Vec::new();
+        let mut missing = Vec::new();
+        for file in changed {
+            match graph.id(file) {
+                Some(id) => seeds.push(id),
+                None => missing.push(file.to_owned()),
+            }
+        }
+        missing.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
+        missing.dedup();
+        let mut via = vec![None; graph.nodes()];
+        if seeds.is_empty() {
+            return ChangeReach { tree: self, reached: vec![0; graph.nodes()], via, missing };
+        }
+        let (reached, _) = self.affected(&seeds);
+        let rows = &graph.backward;
+        let mut seen = vec![false; graph.nodes()];
+        breadth_first(&rows.offset, &rows.target, &seeds, |from, next| {
+            let at = next as usize;
+            if reached[at] == 0 || rows.by_type(from) || std::mem::replace(&mut seen[at], true) {
+                return false;
+            }
+            via[at] = from.map(|(node, _)| node);
+            true
+        });
+        ChangeReach { tree: self, reached, via, missing }
     }
 
     /// A declaration charges its reader for a changed file anywhere in the
@@ -140,6 +191,35 @@ impl RuntimeTree {
             });
             mask
         })
+    }
+}
+
+impl<'a> ChangeReach<'a> {
+    pub(crate) fn holds(&self, file: &str) -> bool {
+        self.tree.tree.graph.id(file).is_some_and(|id| self.reached[id as usize] != 0)
+    }
+
+    pub(crate) fn files(&self) -> Vec<&'a str> {
+        let tree = self.tree;
+        self.reached
+            .iter()
+            .enumerate()
+            .filter(|(_, reached)| **reached != 0)
+            .map(|(id, _)| tree.tree.graph.path(id as u32))
+            .collect()
+    }
+
+    /// The imports from the changed file to `file`, both named.
+    pub(crate) fn trail(&self, file: &str) -> Vec<&'a str> {
+        let tree = self.tree;
+        let mut at = tree.tree.graph.id(file);
+        let mut trail = Vec::new();
+        while let Some(id) = at {
+            trail.push(tree.tree.graph.path(id));
+            at = self.via[id as usize];
+        }
+        trail.reverse();
+        trail
     }
 }
 

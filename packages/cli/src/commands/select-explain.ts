@@ -10,7 +10,7 @@
  * leg's distances, cut by `atDistance` as a leg cuts them, and the seconds the
  * budget's (`select-budget.ts`): this reads both, and decides nothing.
  * A selection that ran the whole suite says why, and what the record times it
- * at; one `--local` narrowed says why, and is one block of what its rung runs.
+ * at; one the record could not answer says why, and is one block of the test files that import the change.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -75,7 +75,7 @@ export function explainOf(
     const of = held > recorded.size ? ` of ${held}` : '';
     const apart = untimed > 0 ? `; ${untimed} ${untimed === 1 ? 'has' : 'have'} no recorded time` : '';
     const timed = 'unread' in times ? `the record times no test file: ${times.unread}` : `the record times ${recorded.size}${of} test file${held === 1 ? '' : 's'}, ${durationText(total)}${apart}`;
-    return [`the whole suite runs: ${selection.widened}.\n${timed}\n`, ...unread].join('\n');
+    return [`${selection.job === undefined ? 'the whole suite' : 'the job'} runs: ${selection.widened}.\n${timed}\n`, ...unread].join('\n');
   }
 
   const skip = new Set(selection.skip);
@@ -89,14 +89,18 @@ export function explainOf(
   const unrun = new Set(selection.unrunAtHead ?? []);
   const overdue = (from: number) => (selection.distances === undefined ? [] : overdueOf(selection.distances, from, unrun).filter(runs));
   const selected = [...new Set([...blocks.filter(asked).flatMap((block) => block.tests), ...overdue(leg?.from ?? 0)])];
-  const of = selection.recorded === undefined ? '' : ` of ${selection.recorded.whole} recorded`;
+  // A test the record does not hold was chosen by its imports, so it is counted apart from the recorded ones.
+  const apart = selection.recorded === undefined || selection.fell !== undefined ? [] : selected.filter((test) => !whole.has(test) && !recorded.has(test));
+  const held = selected.length - apart.length;
+  const files = selection.recorded === undefined ? many(selected.length, 'test file')
+    : `${held} of ${many(selection.recorded.whole, 'recorded test file')}${apart.length === 0 ? '' : ` and ${apart.length} the record does not hold`}`;
   const fell = selection.fell === undefined ? '' : `\n${selection.because}.`;
-  const head = `the change selects ${selected.length}${of} test file${selected.length === 1 ? '' : 's'}, ${priced(recorded, selected)}.${fell}`;
+  const head = `the change selects ${files}, ${priced(recorded, selected)}.${fell}`;
 
   const byTest = new Map((selection.distances ?? []).map((distance) => [distance.test, distance] as const));
   const said = blocks.map((block) => {
     const runsIt = block.range === undefined ? command : `${command} --at-distance ${block.range}`;
-    const why = (test: string) => (selection.fell === undefined ? pathOf(byTest.get(test)) : `the ${selection.fell.rung} rung \`--local\` fell to`);
+    const why = (test: string) => (selection.fell === undefined ? pathOf(byTest.get(test)) : 'imports the change');
     const lines = block.tests.map((test) => `  ${test}, ${priceOf(recorded, test)}: ${why(test)}`);
     const late = overdue(block.range === undefined ? 0 : Number.parseInt(block.range, 10));
     const runsAll = [...block.tests, ...late];
@@ -104,9 +108,9 @@ export function explainOf(
     const label = asked(block) ? block.label : `${block.label}, left by the leg asked`;
     return [`${label}: ${many(runsAll.length, 'test file')}, ${priced(recorded, runsAll)} — ${runsIt}`, ...lines, ...lateLines].join('\n');
   });
-  // Under `only`, a test outside it does not run, seen or not.
-  const where = selection.only !== undefined ? undefined : blocks.length > 0 ? 'in every block' : `under \`${command}\``;
-  const unseen = where === undefined ? [] : [`a test file the record never saw, such as one the change adds, is in no skip list${selection.added === undefined ? '' : ' unless the mainline added it'}, and runs ${where}\n`];
+  // Under `only`, or when the imports chose every test, the head already says what an unheld test does.
+  const unseen = selection.only !== undefined || selection.fell !== undefined ? []
+    : [`a test file the record does not hold runs only when it changed or imports a changed file${selection.added === undefined ? '' : ', unless the mainline added it'}\n`];
   return [`${head}\n`, ...said.map((block) => `${block}\n`), ...unseen, ...unread].join('\n');
 }
 
@@ -115,7 +119,7 @@ export function explainOf(
  * `atDistance` returns for that one hop, so the tests no path placed sit in
  * the block whose leg runs them. A recorded test never seen whole that no hop
  * placed runs in the open leg alone, so its block starts past the furthest
- * hop. With no hops measured, or under the rung `--local` fell to, the
+ * hop. With no hops measured, or when the imports chose, the
  * selection is one block of every recorded test it does not skip, run as it is.
  * `lays` says which tests a block holds: those the selection runs.
  */
@@ -181,6 +185,6 @@ function commandOf(request: SuiteRequest): string {
     ['--ran-at', request.ranAt],
   ];
   const named = flags.flatMap(([flag, value]) => (value === undefined ? [] : [`${flag} ${quoted(value)}`]));
-  const switches = [...(request.local === true ? ['--local'] : []), ...(request.noGit === true ? ['--no-git'] : [])];
+  const switches = request.noGit === true ? ['--no-git'] : [];
   return ['variance select', ...named, ...switches].join(' ');
 }

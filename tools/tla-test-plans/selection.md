@@ -10,7 +10,8 @@ Keeps:
 - [evidence belongs to the text it was made from](promises/evidence-belongs-to-its-text.md)
 - [nothing is lost silently](promises/nothing-lost-silently.md)
 - [every run has a reason](promises/every-run-has-a-reason.md)
-- [doubt costs what the place can pay](promises/doubt-costs-what-the-place-can-pay.md)
+- [the best signal available answers](promises/the-best-signal-available.md)
+- [a doubt adds no tests](promises/a-doubt-adds-no-tests.md)
 - [the budget bounds the rest](promises/the-budget-bounds-the-rest.md)
 - [answer what can be answered](promises/answer-what-can-be-answered.md)
 
@@ -22,9 +23,11 @@ Here:
   runs a test that the local loop names
 - "named" is listed in the answer: the test as left out, or the file as one
   nobody can answer for
-- "a doubt" is a missing or incomplete record, a graph out of date, or a
-  lockfile that cannot be compared. In CI, a file that a current graph does not
-  hold is named, and runs nothing extra
+- "a part" of a change is one edited region, one file, or one moved package. Each
+  is answered by itself, for each test
+- "a doubt" is a part of the change, or a test, that some evidence cannot answer
+  for: a missing or incomplete record, a graph out of date, or a lockfile that
+  cannot be compared
 - "its own change" is what the branch changed since it left the main branch,
   edits not committed yet included. On the main branch it is every commit since
   the record

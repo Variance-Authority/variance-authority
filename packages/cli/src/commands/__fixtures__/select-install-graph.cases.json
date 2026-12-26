@@ -6,7 +6,8 @@
     },
     "answers": {
       "admits": false,
-      "decision": "skip"
+      "decision": "skip",
+      "named": false
     }
   },
   {
@@ -15,8 +16,9 @@
       "name": "no recording"
     },
     "answers": {
-      "admits": true,
-      "decision": "gap"
+      "admits": false,
+      "decision": "skip",
+      "named": false
     }
   },
   {
@@ -26,7 +28,8 @@
     },
     "answers": {
       "admits": false,
-      "decision": "skip"
+      "decision": "skip",
+      "named": false
     }
   },
   {
@@ -36,7 +39,8 @@
     },
     "answers": {
       "admits": true,
-      "decision": "keep"
+      "decision": "keep",
+      "named": false
     }
   },
   {
@@ -46,7 +50,8 @@
     },
     "answers": {
       "admits": true,
-      "decision": "gap"
+      "decision": "gap",
+      "named": false
     }
   },
   {
@@ -55,8 +60,20 @@
       "name": "old graph with a package bump"
     },
     "answers": {
+      "admits": false,
+      "decision": "skip",
+      "named": true
+    }
+  },
+  {
+    "question": {
+      "fails": true,
+      "name": "old graph with an importer"
+    },
+    "answers": {
       "admits": true,
-      "decision": "gap"
+      "decision": "keep",
+      "named": true
     }
   }
 ]

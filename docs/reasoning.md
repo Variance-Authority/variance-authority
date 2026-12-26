@@ -31,10 +31,11 @@ renders those subjects.
 
 `select` is the one written for a runner this tool never drives — a plain
 `vitest`, a `jest`, a CI shell script. It emits a skip list of test files and
-never a run list: a test the journal has never recorded is absent from it and
-stays in the suite. No visual configuration is required. When the root config
+never a run list: a test the journal has never recorded is on it only when it
+imports no changed file. No visual configuration is required. When the root config
 declares suites, `select` reads their settings and needs `--suite` if there is
-more than one. With no recording it skips nothing and prints that on stderr.
+more than one. With no recording, imports decide for every test file, and stderr
+says so.
 
 `run --flakes` asks for a second reading of every selected subject that could
 be captured. Unabsorbed instability exits `1` even when the subject

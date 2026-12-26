@@ -141,3 +141,12 @@ which then says which question would have seen the test.
    way to log in to git, a reading of conflicts and a guard against the job's
    hooks came with it. The `occam` agent asks it of the idea, and the author
    again before writing a mechanism. #3157.
+27. **When one signal is missing, does the answer change for a part of the change
+   that another signal still answers?** Selection chose between the record and
+   the imports for a whole run. An edit whose test the record held was skipped
+   once an unreadable lockfile stood beside it. The model made the same choice in
+   its plan and in the contract it was checked against, so the checker agreed
+   with both, and so did every reviewer. An outside reader found it by putting two
+   ordinary changes together. The `alignment` agent asks it of a change that
+   reads more than one source, and the author asks it of the model: does the
+   contract say what each source answers alone? #3165.

@@ -326,10 +326,7 @@ async function compared(
     };
   } catch (error) {
     return {
-      whole:
-        `${path} changed and this could not read it: ${messageOf(error)}. A dependency bump is ` +
-        'invisible without it, so the run observes everything rather than reporting success ' +
-        'over a package it never compared',
+      whole: `${path} changed and this could not read it: ${messageOf(error)}`,
     };
   }
 }

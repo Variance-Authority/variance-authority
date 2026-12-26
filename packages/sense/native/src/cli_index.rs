@@ -75,7 +75,7 @@ impl Listing {
     }
 }
 
-fn ci() -> bool {
+pub(crate) fn ci() -> bool {
     std::env::var_os("CI").is_none_or(|value| value != "false")
         && [
             "CI",

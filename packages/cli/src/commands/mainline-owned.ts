@@ -99,9 +99,8 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
 
 /**
  * The checkout's own part of `groups`, whose diff from the record is `diff`.
- * `undefined` where none of it is the mainline's alone, and where the
- * checkout's own change runs the whole suite: it moved an install that cannot
- * be compared, or what the suite rests on before reach.
+ * `undefined` where none of it is the mainline's alone, where it changed a file
+ * the whole suite rests on, and for a job whose own install cannot be compared.
  */
 export async function ownChange(
   here: string,
@@ -109,13 +108,13 @@ export async function ownChange(
   ignore: readonly string[] | undefined,
   relations: Relations,
   past: PastRecord,
-  { diff, groups }: { readonly diff: string; readonly groups: readonly Group[] },
+  { diff, groups: all, job = false }: { readonly diff: string; readonly groups: readonly Group[]; readonly job?: boolean },
 ): Promise<OwnChange | undefined> {
-  // Nothing says what a group git could not diff ran over.
-  if (groups.some((group) => group.diff === undefined)) return undefined;
+  // A group git could not diff says nothing of what changed, and takes nothing from what the others say.
+  const groups = all.filter((group) => group.diff !== undefined);
   // The mainline's install is its own to test, so the checkout's is compared from the merge base.
   const [install] = await installDiffs([{ point: await commitPoint(past.base, [], here), changed: past.ours }], here);
-  if (install !== undefined && 'whole' in install) return undefined;
+  if (job && install !== undefined && 'whole' in install) return undefined;
   const installed = beyondOf(relations, install).files;
   // A file importing a package the checkout moved is the checkout's change, so the two meet at whatever reaches it.
   const seeds = [...past.ours, ...installed];

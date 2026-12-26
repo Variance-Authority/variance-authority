@@ -154,8 +154,8 @@ pull request, with the new reason.
   depends on the machine.
 - **Merge fast, revert cheap.** A high merge rate is worth a small chance
   of a red main, because a few reverts a day cost less than over-testing every
-  change. The queue's gate keeps the selection ADR 0102 gives it,
-  and a red main is answered by a faster verdict and a cheaper revert, never by
+  change. Selection is the same in the queue as on a laptop (ADR 0106), and a
+  red main is answered by a faster verdict and a cheaper revert, never by
   widening that selection to make main safe.
 - **A process is codified in the action or the CLI, never pasted.** An
   adopter relies on a process our action or CLI holds, not on imperative code

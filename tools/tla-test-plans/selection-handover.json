@@ -17,7 +17,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-handover.cases.json",
-        "statesWithoutCases": 73
+        "statesWithoutCases": 113
       }
     },
     {
@@ -48,6 +48,22 @@
       "name": "new-to-imports",
       "config": [
         "CONSTANT Policy = \"new-to-imports\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "unseen-always",
+      "config": [
+        "CONSTANT Policy = \"unseen-always\"",
+        "INVARIANT RunsNoMore"
+      ],
+      "violates": "RunsNoMore"
+    },
+    {
+      "name": "unseen-cleared",
+      "config": [
+        "CONSTANT Policy = \"unseen-cleared\"",
         "INVARIANT Grounded"
       ],
       "violates": "Grounded"
@@ -117,9 +133,9 @@
       "violates": "RunsNoMore"
     },
     {
-      "name": "local-doubt-runs-all",
+      "name": "doubt-runs-all",
       "config": [
-        "CONSTANT Policy = \"local-doubt-runs-all\"",
+        "CONSTANT Policy = \"doubt-runs-all\"",
         "INVARIANT RunsNoMore"
       ],
       "violates": "RunsNoMore"
@@ -139,6 +155,38 @@
         "INVARIANT NoneLost"
       ],
       "violates": "NoneLost"
+    },
+    {
+      "name": "parts-are-no-record",
+      "config": [
+        "CONSTANT Policy = \"parts-are-no-record\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "one-unread-for-all",
+      "config": [
+        "CONSTANT Policy = \"one-unread-for-all\"",
+        "INVARIANT RunsNoMore"
+      ],
+      "violates": "RunsNoMore"
+    },
+    {
+      "name": "one-unread-for-all loses a test",
+      "config": [
+        "CONSTANT Policy = \"one-unread-for-all\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "unread-is-clear",
+      "config": [
+        "CONSTANT Policy = \"unread-is-clear\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
     }
   ]
 }

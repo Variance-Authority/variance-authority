@@ -109,7 +109,6 @@ describe('a reading held to the merge base with a ref', () => {
       git,
     });
 
-    expect(reading.widened).toBeUndefined();
     expect(reading.stands).toEqual([{ commit: stood, tests: ['a.test.ts'], changed: ['src/near.ts', 'src/next.ts'], whole: [] }]);
   });
 });

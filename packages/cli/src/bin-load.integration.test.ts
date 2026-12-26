@@ -28,8 +28,10 @@ const BIN = fileURLToPath(new URL('../dist/bin.js', import.meta.url));
 /** The modules a run of the built program loaded, as URLs; the run must answer with 0. `indexed` publishes a generation first, unhooked, as a question needs. */
 async function modulesLoaded(args: readonly string[], config?: object, indexed = false): Promise<string[]> {
   const at = realpathSync(mkdtempSync(join(tmpdir(), 'va-bin-load-')));
-  // The index is made from git's listing, so the run stands in a checkout.
+  // The index is made from git's listing, and `select` reads what changed since a commit, so the run stands in a checkout that has one.
   spawnSync('git', ['init', '-q'], { cwd: at });
+  const identity = ['-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false'];
+  spawnSync('git', [...identity, 'commit', '-q', '--allow-empty', '-m', 'start'], { cwd: at });
   if (config !== undefined) writeFileSync(join(at, 'variance.config.json'), JSON.stringify(config));
   if (indexed) {
     const index = spawnSync(process.execPath, [BIN, 'index', '--no-git'], { cwd: at, encoding: 'utf8', env: { ...process.env, CI: 'true' } });

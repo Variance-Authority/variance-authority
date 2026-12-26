@@ -49,8 +49,9 @@ pytest does not leave files out itself; `variance select` names them.
 `variance select` prints a skip list, never a run list: on stdout, one test
 file per line, relative to the repository, the files the change did not reach.
 On stderr it prints one summary, such as `skipping 212 of 240 test files
-recorded whole: none covered a changed line; every other test file runs.` An
-empty list means every test file runs.
+recorded whole: none covered a changed line; a test file this record does not
+hold runs when it imports a changed file.` An empty list means every test file
+runs.
 
 ### Ask which tests ran a function
 

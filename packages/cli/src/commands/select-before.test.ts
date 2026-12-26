@@ -69,7 +69,7 @@ describe('a diff that moved what the suite rests on', () => {
     expect(said.err).toContain('the suite unit rests on test/setup.ts before any test imports it');
   });
 
-  it('replays a local before edit without widening to unedited tests or narrowing a non-local run', async () => {
+  it('replays a before edit cut by a budget without widening to unedited tests, and runs every test without one', async () => {
     const root = await recorded({ suites: { unit: { kind: 'unit', before: ['test/setup.ts'] } } });
     const added = 'test/new.test.ts';
     write(root, 'test/setup.ts', 'export const ready = 2;\n');
@@ -78,12 +78,12 @@ describe('a diff that moved what the suite rests on', () => {
     await indexOutput({ cwd: root });
     const collected = ['test/alpha.test.ts', 'test/beta.test.ts', added];
     const reading = join(root, 'before.json');
-    const request = { root, suite: 'unit', collected, budget: 1, local: true };
+    const request = { root, suite: 'unit', collected, budget: 1 };
     const fresh = await selectSuite({ ...request, hand: reading });
     expect(fresh.reading.ground).toBe('before');
     expect(kept(fresh, collected)).toEqual([added]);
     expect(kept(await selectSuite({ ...request, reading }), collected)).toEqual([added]);
-    expect(kept(await selectSuite({ ...request, reading, local: false }), collected)).toEqual(collected);
+    expect(kept(await selectSuite({ root, suite: 'unit', collected, reading }), collected)).toEqual(collected);
   });
 
   it('runs every test when a package the setup imports was bumped', async () => {

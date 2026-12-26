@@ -233,11 +233,12 @@ export function workingTree(repository: string): string | undefined {
 
 /**
  * The working state written as one tree, readable until `close`: run git with
- * `env` to read it. Or why git could not write it, in git's words, its lines
- * joined by `; ` so a note holds it on one line.
+ * `env` to read it. `beside` is what git said of the files it could not write,
+ * which the tree holds as the index does. Or why git could not write the tree
+ * at all. Git's lines are joined by `; ` so a note holds them on one line.
  */
 export type Snapshot =
-  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void }
+  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly beside?: string }
   | { readonly unwritten: string };
 
 /**
@@ -268,14 +269,26 @@ export function snapshotTree(repository: string): Snapshot {
     utimesSync(copy, atime, mtime);
     const store = { GIT_OBJECT_DIRECTORY: objects, GIT_ALTERNATE_OBJECT_DIRECTORIES: [path('objects'), ...alternates].join(delimiter) };
     const writing = { cwd: repository, env: { ...process.env, ...store, GIT_INDEX_FILE: copy }, encoding: 'utf8' as const, stdio: 'pipe' as const };
-    execFileSync('git', ['add', '-A'], writing);
+    let beside: string | undefined;
+    try {
+      execFileSync('git', ['add', '-A', '--ignore-errors'], writing);
+    } catch (error) {
+      // Git exits 1 for a file it passed over, and otherwise for an add it gave up on.
+      if ((error as { status?: unknown }).status !== 1) throw error;
+      beside = gitSaid(error);
+    }
     // A read keeps the repository's store as its own and borrows the scratch one, so a blob a partial clone fetches for it stays.
     const env = { GIT_ALTERNATE_OBJECT_DIRECTORIES: [objects, ...alternates].join(delimiter) };
-    return { tree: execFileSync('git', ['write-tree'], writing).trim(), env, close };
+    return { tree: execFileSync('git', ['write-tree'], writing).trim(), env, close, ...(beside === undefined ? {} : { beside }) };
   } catch (error) {
     close();
-    const stderr = (error as { stderr?: unknown }).stderr;
-    const said = typeof stderr === 'string' ? stderr.trim().split(/\s*\n\s*/).join('; ') : '';
-    return { unwritten: said !== '' ? said : error instanceof Error ? error.message : String(error) };
+    return { unwritten: gitSaid(error) };
   }
+}
+
+/** What git printed as it failed, on one line, or the failure's own message. */
+function gitSaid(error: unknown): string {
+  const stderr = (error as { stderr?: unknown }).stderr;
+  const said = typeof stderr === 'string' ? stderr.trim().split(/\s*\n\s*/).join('; ') : '';
+  return said !== '' ? said : error instanceof Error ? error.message : String(error);
 }

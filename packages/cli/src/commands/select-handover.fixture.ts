@@ -1,4 +1,7 @@
+import { writeFile } from 'node:fs/promises';
 import { digestString } from '@variance-authority/core/format';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexedAt, recordedAt, type Evidence } from './select-evidence.fixture.js';
 import { written } from './select-tested.fixture.js';
 
@@ -7,7 +10,7 @@ import { written } from './select-tested.fixture.js';
  *
  * `thing` exports two functions. Its own test enters the first. Of the other package's tests,
  * `wide` enters both, `twin` the second alone and slower, and `loader` neither. `partial` loaded
- * the module and did not run all its cases. No run measures a JSON file, so only its import says
+ * the module and did not run all its cases. `unseen` imports it, and no run recorded that test. No run measures a JSON file, so only its import says
  * that `importer` reads the rate. `idle` opens `NOTICE` by a path no source can read.
  */
 const THING = 'packages/thing/src/thing.ts';
@@ -22,6 +25,7 @@ export const TESTS = {
   twin: 'packages/app/test/twin.test.ts',
   loader: 'packages/app/test/loader.test.ts',
   partial: 'packages/app/test/partial.test.ts',
+  unseen: 'packages/app/test/unseen.test.ts',
   importer: 'packages/app/test/importer.test.ts',
   idle: 'packages/app/test/idle.test.ts',
 } as const;
@@ -49,6 +53,7 @@ const TEXTS = {
   [TESTS.twin]: THING_TEST,
   [TESTS.loader]: THING_TEST,
   [TESTS.partial]: THING_TEST,
+  [TESTS.unseen]: THING_TEST,
   [TESTS.idle]: "import { readFileSync } from 'node:fs';\nit('reads', () => readFileSync(['NOT', 'ICE'].join('')));\n",
   [TESTS.importer]: "it('reads', () => {});\n",
 };
@@ -57,7 +62,17 @@ const LATER = { [RATE]: '1\n', [TESTS.importer]: "import rate from '../src/rate.
 /** The checkout at `root`, committed, recorded and indexed as `evidence` says. It moves the process there. */
 export async function handover(root: string, { record, index }: Evidence): Promise<void> {
   const commit = await indexedAt(root, index, TEXTS, LATER);
-  if (record !== 'none') await recorded(root, commit, record === 'stale' ? `// older\n${SOURCE}` : SOURCE);
+  if (record !== 'none') await recorded(root, commit, record === 'stale' ? `// older\n${SOURCE}` : SOURCE, record !== 'parts');
+  if (record === 'apart') await ranElsewhere(root, commit, [TESTS.partial, TESTS.twin]);
+}
+
+/** Says beside the record of `commit` that `files` last ran at a commit this checkout does not hold. */
+async function ranElsewhere(root: string, commit: string, files: readonly string[]): Promise<void> {
+  const latest = new Date(0).toISOString();
+  const here = Object.values(TESTS).filter((file) => file !== TESTS.unseen && !files.includes(file)).sort();
+  await writeFile(commitRunsFile(testCoverageFile(root, { suite: 'unit' })), JSON.stringify({
+    commit, latest, runs: 1, landings: [{ files: here, first: latest, latest, runs: 1 }], standing: [{ commit: 'f'.repeat(40), files }],
+  }));
 }
 
 /** Leaves the files a piece may be in as they were committed, with `change` made on top. */
@@ -70,14 +85,14 @@ export async function changed(root: string, change: readonly string[]): Promise<
   await written(root, texts);
 }
 
-/** The record of a run at `commit` that read `source` as the text of `thing`. */
-async function recorded(root: string, commit: string, source: string): Promise<void> {
+/** The record of a run at `commit` that read `source` as the text of `thing`. Unless `whole`, no test ran all its cases. */
+async function recorded(root: string, commit: string, source: string, whole: boolean): Promise<void> {
   const region = (ordinal: number, name: string, startLine: number, testFiles: readonly string[]) => ({
     ordinal, owner: 0, kind: 'function' as const, digest: digestString(name), name, path: name,
     startLine, endLine: startLine + 2, source: true, testFiles,
   });
-  const tests = Object.values(TESTS).map((file) => ({
-    file, complete: file !== TESTS.partial, preconditions: [], duration: file === TESTS.twin ? 2_000 : 1_000,
+  const tests = Object.values(TESTS).filter((file) => file !== TESTS.unseen).map((file) => ({
+    file, complete: whole && file !== TESTS.partial, preconditions: [], duration: file === TESTS.twin ? 2_000 : 1_000,
   }));
   await recordedAt(root, commit, tests, [{
     file: THING,

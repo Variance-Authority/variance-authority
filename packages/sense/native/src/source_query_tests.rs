@@ -2,7 +2,7 @@ use super::*;
 use crate::segment::{encode_as, u32s, u8s, Collected, Strings};
 
 /// A tree of `paths`, sorted, with `edges` as (from, to, kind) and `unknown` paths flagged.
-pub(super) fn tree_of(paths: &[&str], edges: &[(&str, &str, &str)], unknown: &[&str]) -> Vec<u8> {
+pub(crate) fn tree_of(paths: &[&str], edges: &[(&str, &str, &str)], unknown: &[&str]) -> Vec<u8> {
     let mut paths = paths.to_vec();
     paths.sort_by(|left, right| code_unit(left, right));
     let mut collected = Collected::default();
@@ -36,7 +36,7 @@ pub(super) fn tree_of(paths: &[&str], edges: &[(&str, &str, &str)], unknown: &[&
     ])
 }
 
-pub(super) fn open(bytes: &[u8], workspace: &str) -> SourceTree {
+pub(crate) fn open(bytes: &[u8], workspace: &str) -> SourceTree {
     SourceTree { graph: Arc::new(Graph::read(bytes, workspace).unwrap()) }
 }
 

@@ -11,14 +11,14 @@ import { selectOutput } from './select-command.js';
 import { indexOutput } from './index-command.js';
 import { checkout, NAMES, run, sources } from './select-standing.fixture.js';
 
+// The fixtures have no mainline, which a CI run refuses to do without.
+vi.mock('ci-info', () => ({ isCI: false }));
+
 /**
- * A runner handed the skip list runs only what it was not told to skip, and
- * that run is laid into the journal and stamps it at `HEAD`. Every test it did
- * not run still stands on the text it last ran on, so a selection read from the
- * journal's commit alone finds nothing changed for it and skips it, however
- * much changed after it last ran. The runs recorded beside the journal say
- * where each test last ran, and these cases lay both down through `landRun`,
- * the way the seam does.
+ * A run of what the skip list left stamps the journal at `HEAD`, while each
+ * skipped test still stands on the text it last ran on. Read from the journal's
+ * commit alone, it is skipped however much changed since. The runs recorded
+ * beside the journal say where each test last ran; `landRun` lays both down.
  */
 describe('a test that did not run at the journal commit', () => {
   const cwd = process.cwd();
@@ -120,7 +120,7 @@ describe('a test that did not run at the journal commit', () => {
     // runs `near`, which imports it; the tree goes back to 1.3.0. `far` stands
     // at P, on the install the tree has again, and `near` ran on one it has not.
     const repo = checkout();
-    const files = { ...sources(1), 'src/near.ts': NEAR_PAD, 'package-lock.json': npmLock('1.3.0') };
+    const files = { ...sources(1, NAMES), 'src/near.ts': NEAR_PAD, 'package-lock.json': npmLock('1.3.0') };
     const P = repo.commit(files, 'P');
     await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
     const C = repo.commit({ 'package-lock.json': npmLock('1.4.0') }, 'C');
@@ -190,7 +190,7 @@ describe('a test that did not run at the journal commit', () => {
     // only `near`, which does not import it. The tree stays at 1.4.0, so the
     // bump is after `far` ran and before `near` did.
     const repo = checkout();
-    const P = repo.commit({ ...sources(1), 'src/far.ts': FAR_PAD, 'package-lock.json': npmLock('1.3.0') }, 'P');
+    const P = repo.commit({ ...sources(1, NAMES), 'src/far.ts': FAR_PAD, 'package-lock.json': npmLock('1.3.0') }, 'P');
     await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
     const C = repo.commit({ 'package-lock.json': npmLock('1.4.0') }, 'C');
     await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
@@ -201,7 +201,7 @@ describe('a test that did not run at the journal commit', () => {
     expect(said.err).toContain(`1 test file last ran at ${P.slice(0, 12)}`);
   });
 
-  it('runs a test whose install cannot be compared since it ran, where the journal group moved nothing', async () => {
+  it('selects no test for an install that cannot be compared since the test ran, and says why', async () => {
     // P holds no lockfile; C adds one and runs only `near`. The tree holds C's
     // lockfile, so the journal's install is unmoved, and `far`'s has nothing at P
     // to be compared against.
@@ -213,11 +213,52 @@ describe('a test that did not run at the journal commit', () => {
 
     const said = await repo.select();
 
-    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
     const at = P.slice(0, 12);
     expect(said.err).toContain(
-      `1 test file last ran at ${at}, and package-lock.json is not in the tree at ${at}, where this install is compared from, so there is no install to compare it against and any package in it may have moved, so it runs.\n`,
+      `1 test file last ran at ${at}, and package-lock.json is not in the tree at ${at}, where this install is compared from, so there is no install to compare it against and any package in it may have moved, so no test was selected for it.\n`,
     );
+  });
+
+  it('runs a test the record says ran code changed since, though its install cannot be compared', async () => {
+    const repo = checkout();
+    const P = repo.commit(sources(1, NAMES), 'P');
+    await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
+    const C = repo.commit({ 'src/far.ts': sources(2)['src/far.ts']!, 'package-lock.json': npmLock('1.4.0') }, 'C');
+    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.err).toContain('so no test was selected for it.\n');
+  });
+
+  it('runs a test that last ran before the suite\'s `before` moved, whatever its install says', async () => {
+    const repo = checkout();
+    const P = repo.commit({ ...sources(1, NAMES), 'vitest.config.ts': 'export default { a: 1 };\n', 'variance.config.json': '{ "before": ["vitest.config.ts"] }\n' }, 'P');
+    await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
+    const C = repo.commit({ 'vitest.config.ts': 'export default { a: 2 };\n', 'package-lock.json': npmLock('1.4.0') }, 'C');
+    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.err).toContain('moves it, so the test file that last ran there runs.\n');
+  });
+
+  it('runs only the test a moved `before` stands for, where the other ran after it and its install cannot be compared', async () => {
+    const repo = checkout();
+    const P = repo.commit({ ...sources(1, NAMES), 'vitest.config.ts': 'export default { a: 1 };\n', 'variance.config.json': '{ "before": ["vitest.config.ts"] }\n' }, 'P');
+    await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
+    const C = repo.commit({ 'vitest.config.ts': 'export default { a: 2 };\n' }, 'C');
+    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+    repo.commit({ 'package-lock.json': npmLock('1.4.0') }, 'D');
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.err).toContain('moves it, so the test file that last ran there runs.\n');
+    expect(said.err).toContain(`package-lock.json is not in the tree at ${C.slice(0, 12)}`);
   });
 
   it('runs a test that last ran before a file the suite rests on moved, where the journal group moved nothing', async () => {
@@ -266,7 +307,7 @@ describe('a test that did not run at the journal commit', () => {
     // Both import left-pad. The bump from P to C is behind `far`, which ran at
     // P, and not behind `near`, which ran on it at C.
     const repo = checkout();
-    const P = repo.commit({ ...sources(1), 'src/far.ts': FAR_PAD, 'src/near.ts': NEAR_PAD, 'package-lock.json': npmLock('1.3.0') }, 'P');
+    const P = repo.commit({ ...sources(1, NAMES), 'src/far.ts': FAR_PAD, 'src/near.ts': NEAR_PAD, 'package-lock.json': npmLock('1.3.0') }, 'P');
     await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
     const C = repo.commit({ 'package-lock.json': npmLock('1.4.0') }, 'C');
     await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
@@ -281,7 +322,7 @@ describe('a test that did not run at the journal commit', () => {
     // HEAD is back on P's line at 1.3.0, as is the merge base with S, so only S
     // itself holds the install `far` ran on.
     const repo = checkout();
-    const P = repo.commit({ ...sources(1), 'src/far.ts': FAR_PAD, 'package-lock.json': npmLock('1.3.0') }, 'P');
+    const P = repo.commit({ ...sources(1, NAMES), 'src/far.ts': FAR_PAD, 'package-lock.json': npmLock('1.3.0') }, 'P');
     await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
     repo.git('checkout', '--quiet', '-b', 'side');
     const S = repo.commit({ 'package-lock.json': npmLock('1.4.0') }, 'S');
@@ -301,7 +342,7 @@ describe('a test that did not run at the journal commit', () => {
     expect(said.err).toContain(`1 test file last ran at ${S.slice(0, 12)}`);
   });
 
-  it('names the stand git cannot read, not the oldest one', async () => {
+  it('names the stand git cannot read, not the oldest one, and leaves the tests of that stand alone to the imports', async () => {
     const { root, file, P } = await partialRun();
     const gone = 'e'.repeat(40);
     const runs = (await readCommitRuns(file))!;
@@ -310,8 +351,9 @@ describe('a test that did not run at the journal commit', () => {
 
     const said = await selectOutput({ cwd: root, format: 'plain' });
 
-    expect(said.out).toBe('');
-    expect(said.err).toContain(`cannot read what changed since ${gone}`);
+    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.err).not.toContain('cannot read what changed since');
+    expect(said.err).toContain(`where 1 test file last ran, to the tree, so imports chose whether it runs`);
     expect(said.err).toContain(`git could not diff ${gone.slice(0, 12)}, where 1 test(s) last ran, against`);
     expect(said.err).toContain(`commit ${gone.slice(0, 12)} is not in this checkout's object store. Fetch it with \`git fetch origin ${gone}\`, or check out every commit: \`fetch-depth: 0\` with \`filter: tree:0\` on \`actions/checkout\``);
   });

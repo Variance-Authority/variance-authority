@@ -52,28 +52,7 @@
  * its name already holds.
  */
 
-import { parseSync } from 'oxc-parser';
-
-interface Node {
-  readonly type: string;
-  readonly declaration?: Node | null;
-  readonly importKind?: string;
-  readonly exportKind?: string;
-  readonly source?: unknown;
-  readonly specifiers?: readonly { readonly exportKind?: string }[];
-  readonly const?: boolean;
-  readonly declare?: boolean;
-}
-
-// Erased by the compiler, every one of them: a signature with no body —
-// `declare function`, and an overload above the implementation — an interface,
-// a type alias. `FunctionDeclaration` is not here, and the module comment says
-// why.
-const ERASED = new Set([
-  'TSDeclareFunction',
-  'TSInterfaceDeclaration',
-  'TSTypeAliasDeclaration',
-]);
+import { native, nativeRefusal } from '../addon.js';
 
 /**
  * True when `added` is at least one top-level construct and every one of them
@@ -106,46 +85,7 @@ const ERASED = new Set([
  * component over a line added inside the stylesheet it renders from.
  */
 export function bindsOnly(added: string): boolean {
-  const parsed = parseSync('added.tsx', added);
-  if (parsed.errors.length > 0) return false;
-  const body = parsed.program.body as readonly Node[];
-  return body.length > 0 && body.every(erased);
-}
-
-/** True for a statement the compiler removes before the module runs. */
-function erased(node: Node): boolean {
-  if (ERASED.has(node.type)) return true;
-  // `declare const`, `declare class`, `declare module`: ambient, and emitted as
-  // nothing.
-  if (node.declare === true) return true;
-  // A `const` or `declare` enum is erased: the module never evaluates it. Any
-  // other enum is emitted as `(function (E) { ... })(E || (E = {}))`, which
-  // runs when the module does and writes its members into whatever object the
-  // name already holds. Declaration merging is what makes that reach backwards:
-  // a second block of the same name mutates the object the first one bound, so
-  // code that was already there and never moved reads a different value. The
-  // member initializers do not decide this — the emitted function running at
-  // all does — and the added text cannot say whether the name is new, because
-  // the rest of the file is not in the hunk.
-  if (node.type === 'TSEnumDeclaration') return node.const === true;
-  if (node.type === 'ImportDeclaration') return node.importKind === 'type';
-  if (node.type === 'ExportAllDeclaration') return node.exportKind === 'type';
-  if (node.type === 'ExportNamedDeclaration') {
-    if (node.exportKind === 'type') return true;
-    // `export { x } from './y.js'` wears the same shape as `export { x }` —
-    // null declaration, value kind — but it is an import edge, and the module
-    // it names is evaluated the moment this one is. It stays evaluated with
-    // the clause empty, and with every specifier marked `type`: one compiler
-    // option keeps the clause and another drops it, and the diff does not say
-    // which. Only `export type { x } from` is erased under either.
-    if (node.source !== null && node.source !== undefined) return false;
-    return node.declaration === null || node.declaration === undefined
-      ? true
-      : erased(node.declaration);
-  }
-  if (node.type === 'ExportDefaultDeclaration') {
-    return node.declaration !== null && node.declaration !== undefined &&
-      erased(node.declaration);
-  }
-  return false;
+  const answer = native()?.bindsOnly;
+  if (answer === undefined) throw new Error(`reading inserted text requires the Sense native addon: ${nativeRefusal() ?? 'the loaded addon has no `bindsOnly`'}`);
+  return answer(added);
 }

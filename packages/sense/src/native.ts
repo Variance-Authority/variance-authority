@@ -21,6 +21,7 @@ import type { NativeCaseAttempts } from './test-selection/attempts-kept.js';
 import type { NativeChangeNames } from './unmerged-reads.js';
 import type { NativeEditLines } from './native-edit-lines.js';
 import type { NativePlacedRegions } from './native-placed-regions.js';
+import type { NativeImportChoice } from './native-import-choice.js';
 import type { NativeLineRuns } from './native-line-runs.js';
 import type { NativeRangeReach } from './native-range-reach.js';
 import type { NativeRegionLayout } from './native-region-layout.js';
@@ -160,7 +161,7 @@ export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
   readonly records?: string;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitChanges, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCargo, NativeCaseMotion, NativeProductSources, NativeCaseAttempts, NativeChangeNames, NativeEditLines, NativePlacedRegions, NativeLineRuns, NativeRegionLayout, NativeRangeReach, NativeRecordedFailures {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitChanges, NativeCommitTexts, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCargo, NativeCaseMotion, NativeProductSources, NativeCaseAttempts, NativeChangeNames, NativeEditLines, NativePlacedRegions, NativeLineRuns, NativeImportChoice, NativeRegionLayout, NativeRangeReach, NativeRecordedFailures {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**

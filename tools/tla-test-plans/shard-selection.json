@@ -83,6 +83,13 @@
         "CONSTANT Policy = \"drop-unrecorded\""
       ],
       "violates": "Accounted"
+    },
+    {
+      "name": "doubt-runs-all",
+      "config": [
+        "CONSTANT Policy = \"doubt-runs-all\""
+      ],
+      "violates": "Grounded"
     }
   ]
 }

@@ -40,7 +40,7 @@ export function answered(
   tests: Readonly<Record<string, string>>,
   pieces: Readonly<Record<string, string>>,
 ) {
-  // Where the local loop fell to the imports, the files they do not hold are named in its notes alone.
+  // Where the selection fell to the imports, the files they do not hold are named in its notes alone.
   const unheld = reading.notes.filter((note) => note.startsWith('the source index does not hold'));
   const named = Object.entries(pieces).filter(([, file]) =>
     reading.reading.unread.includes(file) || unheld.some((note) => note.includes(file)));

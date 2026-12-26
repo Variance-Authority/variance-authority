@@ -53,8 +53,9 @@ removes it. An instrumenting build writes nothing there; what an ordinal means
 is cut again from the source file whenever a run is read.
 
 Delete any of it and you pay one full run. A missing, foreign or corrupt file is
-read as an absent record rather than an empty one, so a selector widens to the
-whole suite instead of narrowing on damage.
+read as an absent record rather than an empty one, so a selection goes [by
+imports](selection-safety.md#before-the-first-recorded-run) instead of narrowing
+on damage.
 
 ### One record for each suite
 
@@ -1404,12 +1405,11 @@ file costs you one full run and never a narrowed one.
 
 A file that holds case sections and no coverage section opens as a record
 without coverage, `RecordWithoutCoverage`, and not as a record of tests that
-reach nothing. Selection narrows nothing over it: `variance select` skips
-nothing and prints that the record holds no coverage, and `variance run --since`
-runs every test file. A run writes one when it keeps its cases and instruments
+reach nothing. Selection does not narrow by it: `variance select` prints that the
+record holds no coverage, and imports select. A run writes one when it keeps its cases and instruments
 no module. It travels like any record: `variance share` publishes it under the
 commit its cases were recorded at, and a worktree fetches it from the mainline
-and lays it under its first run, still narrowing nothing. A file that holds some
+and lays it under its first run, and imports still select. A file that holds some
 of the coverage sections and not the others is refused as broken.
 `withoutCoverage` answers from the header alone.
 

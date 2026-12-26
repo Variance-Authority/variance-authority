@@ -18,10 +18,9 @@
     },
     "answers": {
       "files": [
-        "affected",
-        "other"
+        "affected"
       ],
-      "outcome": "full"
+      "outcome": "selected"
     }
   },
   {

@@ -24,7 +24,7 @@ const changedTotal = { 'src/total.ts': TOTAL.replace('0.9', '0.8') };
 const defaultQueue: Queue = { base: changedTotal, prs: [changedOther], recordAt: 'fork' };
 const rate = 'export const rate = 1;\n';
 
-const unrecorded = { [UNRECORDED_TEST]: "it('runs the newly collected file', () => {});\n" };
+const unrecorded = { [UNRECORDED_TEST]: "import '../src/other';\nit('runs the newly collected file', () => {});\n" };
 const fixtures: Record<string, { queue: Queue; onCurrentBase?: true; uncommitted?: Files }> = {
   'checked-tree': { queue: defaultQueue, onCurrentBase: true },
   'dirty-tree': { queue: defaultQueue, onCurrentBase: true, uncommitted: { 'src/other.ts': OTHER.replace('+ 1', '+ 3') } },

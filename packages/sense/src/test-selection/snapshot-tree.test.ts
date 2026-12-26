@@ -103,7 +103,7 @@ describe('the tree of the working state', () => {
     expect(() => git('cat-file', '-e', tree)).toThrow();
   });
 
-  it('says what git said when it cannot write the tree, naming the path it stopped at', () => {
+  it('holds every file git can write, and says what git said of the one it cannot', () => {
     const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
     const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
     git('init', '--quiet');
@@ -116,10 +116,23 @@ describe('the tree of the working state', () => {
     mkdirSync(join(root, 'vendor', 'empty'), { recursive: true });
     execFileSync('git', ['init', '--quiet'], { cwd: join(root, 'vendor', 'empty') });
 
-    const snapshot = snapshotTree(root);
+    writeFileSync(join(root, 'setup.ts'), 'export const ready = 2;\n');
 
-    expect(snapshot).toHaveProperty('unwritten');
-    expect((snapshot as { unwritten: string }).unwritten).toContain("'vendor/empty/' does not have a commit checked out");
+    const snapshot = snapshotTree(root);
+    if ('unwritten' in snapshot) throw new Error(snapshot.unwritten);
+
+    const held = execFileSync('git', ['show', `${snapshot.tree}:setup.ts`], { cwd: root, encoding: 'utf8', env: { ...process.env, ...snapshot.env } });
+    snapshot.close();
+    expect(held).toBe('export const ready = 2;\n');
+    expect(snapshot.beside).toContain("'vendor/empty/' does not have a commit checked out");
+  });
+
+  it('says what git said when it cannot write the tree at all', () => {
+    const root = mkdtempSync(join(tmpdir(), 'va-snapshot-tree-'));
+    execFileSync('git', ['init', '--quiet'], { cwd: root });
+    writeFileSync(join(root, '.git', 'index'), 'no index');
+
+    expect((snapshotTree(root) as { unwritten: string }).unwritten).toContain('index file');
   });
 
   it('is absent in a directory git does not hold', () => {

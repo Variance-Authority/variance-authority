@@ -30,12 +30,12 @@ src/receipt/receipt.test.ts
 The relevant stderr is:
 
 ```text
-skipping 3 test files: 1 of 1 recorded whole covered no changed line, and 2 are outside `--at-distance 0-1`; every other test file runs.
+skipping 3 test files: 1 of 1 recorded whole covered no changed line, and 2 are outside `--at-distance 0-1`; a test file this record does not hold runs when it imports a changed file.
 the change entered 3 test files: 1 at 1 hop, and 2 at 2 hops.
 2 selected test files are left for a later leg: the same command with `--at-distance 2-` runs them.
 ```
 
-The skip list is for this leg. The one file whose record covered no changed line stays out for this edit; the two files outside the near range are still selected and run in the `2-` leg. A path missing from the list runs in the current leg. The complete explanation also names files read as changed function bodies or values, and whether the suite declares setup files that must run before reach.
+The skip list is for this leg. The one file whose record covered no changed line stays out for this edit; the two files outside the near range are still selected and run in the `2-` leg. A path missing from the list runs in the current leg. A test file the record does not hold is on the list unless it imports a changed file. The complete explanation also names files read as changed function bodies or values, and whether the suite declares setup files that must run before reach.
 
 
 ## Run and widen the checks
@@ -50,25 +50,19 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=2- npx vitest run
 
 The two ranges divide the selected files in this example. If the runner reports
 `selected none`, no test ran in that leg. That says no test there failed because
-none ran; it does not show the change is correct. A test file the record cannot
-place remains for the end leg; a new test runs in both legs.
+none ran; it does not show the change is correct. A selected test file that no
+hop count could be measured for runs in the end leg.
 
 The technical reference explains [how suite precision chooses evidence](selecting.md#how-precisely-a-suite-selects),
 [when selection widens](selecting.md#where-selection-widens), and
 [what the record does not show](selecting.md#what-the-record-does-not-show).
 
-## When the record is missing
+## Before the first recorded run
 
-Without a suite record, default selection skips no files, so the runner can run the whole suite. In the same example, the command reported:
-
-```text
-skipping nothing: no execution journal at <cache>/test-selection/<repository>/suites/unit/coverage.bin.
-```
-
-`--local` can answer from the [source index](source-index.md) when there is a changed file but no record. It selects tests that import the changed files, not tests proven to have executed them:
+You do not need a record to start. Without one, the same command answers from the [source index](source-index.md), which it builds if there is none. It selects the test files that import a changed file, directly or through other files, not tests proven to have executed it:
 
 ```bash
-npm exec -- variance select --suite unit --local
+npm exec -- variance select --suite unit
 ```
 
 For the example edit, stdout was:
@@ -80,8 +74,8 @@ src/checkout/cart.test.ts
 The relevant stderr was:
 
 ```text
-no execution journal at <cache>/test-selection/<repository>/suites/unit/coverage.bin, so `--local` selected the test files that import the changed files, by the source index: 3 of 4 test files.
-1 test file is left for a run without `--local`, and keeps its stand: src/checkout/cart.test.ts.
+no execution journal at <cache>/test-selection/<repository>/suites/unit/coverage.bin, so imports chose: the test files that import the changed files, by the source index, 3 of 4 test files
+1 test file is left, and keeps its stand: src/checkout/cart.test.ts
 ```
 
-Read that fallback as an import-based local selection. It does not show which case entered the changed code. For how an absent record affects the runner, see [what a skipped test promises](selection-safety.md#ask-for-a-local-answer-with---local) and [the recording guide](test-an-edit.md#wrap-once-then-set-one-variable).
+This answer does not show which case entered the changed code. A run that asks for no selection runs every test file and [makes the record](test-an-edit.md#wrap-once-then-set-one-variable), and later selections read it. [What a skipped test promises](selection-safety.md#before-the-first-recorded-run) lists what this answer can miss.

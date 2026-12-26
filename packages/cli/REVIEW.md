@@ -17,6 +17,6 @@
   Review](../../docs/cli-reference.md#review-what-a-change-did-for-the-person-merging-it).
 - **`select` prints a skip list.** Written in [CLI reference ›
   select](../../docs/cli-reference.md#select-what-your-own-runner-may-skip) and
-  [ADR-0062](../../docs/context/adr/0062-a-skip-list-is-bounded-by-what-the-record-witnessed.md).
+  [ADR-0106](../../docs/context/adr/0106-a-doubt-runs-only-what-evidence-reaches-everywhere.md).
 - **Every selected file runs in at least one leg.** Written in [CLI reference
   › select](../../docs/cli-reference.md#select-what-your-own-runner-may-skip).

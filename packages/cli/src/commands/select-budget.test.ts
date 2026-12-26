@@ -266,7 +266,7 @@ describe('the edit loop under a budget', () => {
       expect(runs(cut)).toEqual([]);
     });
 
-    it('cuts nothing from the same reading off a local seam, which carries no change', () => {
+    it('cuts nothing from the same reading when it carries no change', () => {
       const whole = suiteOf(before, leg(0, 2));
       const cut = withinBudget(whole, TIMES, { seconds: 20, asked: true, collected }, home);
 
@@ -455,13 +455,13 @@ describe('the edit loop under a budget', () => {
     });
   });
 
-  it('cuts nothing from a selection `--local` fell to, which holds no hops, and says why', () => {
+  it('cuts nothing from a selection imports chose, which holds no hops, and says why', () => {
     const whole = suiteOf(input(), undefined);
     const fell = { ...whole, reading: { ...whole.reading, fell: { rung: 'importers' as const, from: 'no journal', left: [] } } };
     const cut = withinBudget(fell, TIMES, { seconds: 1, asked: false }, home);
 
     expect(cut.skip).toEqual(whole.skip);
-    expect(cut.notes[0]).toMatch(/^`VARIANCE_AUTHORITY_BUDGET=1` cuts nothing: the selection fell to/u);
+    expect(cut.notes[0]).toMatch(/^`VARIANCE_AUTHORITY_BUDGET=1` cuts nothing: imports chose the selection/u);
   });
 
   it('cuts nothing when the record holds no times, and says why', () => {

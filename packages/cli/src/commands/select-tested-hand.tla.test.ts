@@ -1,9 +1,9 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { changeHops } from '@variance-authority/sense/selection-run';
 import { kept, shardOf } from '@variance-authority/sense/suites';
 import { recordDigestAt } from '@variance-authority/sense/coverage';
-import { expect, vi } from 'vitest';
+import { expect } from 'vitest';
 import { replays } from '../../../../tools/tla-replay.js';
 import cases from './__fixtures__/select-tested-hand.cases.json' with { type: 'json' };
 import { indexOutput } from './index-command.js';
@@ -25,18 +25,18 @@ const files = Object.values(testFiles).sort();
 
 replays('places the merge queue plan for $scenario', cases, async (plan) => {
   const queue = await queued(home(), {
-    start: { [testFiles.extra]: "it('runs the unrecorded file', () => {});\n" },
+    start: { [testFiles.extra]: "import '../src/other';\nit('runs the unrecorded file', () => {});\n" },
     base: { 'src/total.ts': TOTAL.replace('0.9', '0.8') },
     prs: [{ 'src/other.ts': "import { total } from './total';\nexport function other(price: number): number {\n  return total(price) + 1;\n}\n" }],
     recordAt: 'fork',
   });
   const { base, tested: ranAt } = queue;
   const head = await git(queue.dir, 'rev-parse', 'HEAD');
-  const missingObjects = join(home(), 'missing-objects');
-  await mkdir(missingObjects);
-  const objectDirectory = process.env.GIT_OBJECT_DIRECTORY;
+  // The checkout lacks the tested commit alone: the base it selects from is still there.
+  const testedObject = join(queue.dir, await git(queue.dir, 'rev-parse', '--git-path', `objects/${ranAt.slice(0, 2)}/${ranAt.slice(2)}`));
+  const elsewhere = join(home(), 'tested-commit');
   const loseTestedObject = async () => {
-    vi.stubEnv('GIT_OBJECT_DIRECTORY', missingObjects);
+    await rename(testedObject, elsewhere);
     expect(await git(queue.dir, 'rev-parse', '--verify', 'HEAD')).toBe(head);
     await expect(git(queue.dir, 'rev-parse', '--verify', `${ranAt}^{commit}`)).rejects.toThrow();
   };
@@ -55,7 +55,7 @@ replays('places the merge queue plan for $scenario', cases, async (plan) => {
   }));
   expect(priced).toMatchObject({ matrix: ['1/2', '2/2'] });
 
-  if (!plan.plannerReads) vi.stubEnv('GIT_OBJECT_DIRECTORY', objectDirectory);
+  if (!plan.plannerReads) await rename(elsewhere, testedObject);
   const read = {
     root: queue.dir, since: base, ranAt, suite: 'unit',
     atDistance: { ...atDistance, by: 'environment' as const }, beneath: true,
