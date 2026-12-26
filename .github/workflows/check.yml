@@ -121,18 +121,25 @@ jobs:
       # `.changeset/config.json`: tests, fixtures and a package's own README and
       # changelog do not.
       #
-      # Two kinds of pull request remove changesets rather than adding them, and
-      # are not asked: the version pull request, and a revert GitHub makes, which
-      # takes the merge's changeset away with it. Each is recognised by its
-      # branch, `changeset-release/main` or one that starts with `revert-`, and by
-      # coming from this repository: a fork can name a branch either way too, and
-      # is asked like any other.
+      # The version pull request removes changesets rather than adding them, so
+      # it is not asked. It is recognised by its branch and by coming from this
+      # repository: a fork can name a branch `changeset-release/main` too, and is
+      # asked like any other. A revert GitHub makes, on a branch that starts with
+      # `revert-`, is not asked when it takes the merge's changeset away with it.
+      # The changeset of a released merge is already gone, and its revert is a
+      # change the next release has to name.
       - name: changeset
-        if: ${{ github.event_name == 'pull_request' && !((github.head_ref == 'changeset-release/main' || startsWith(github.head_ref, 'revert-')) && github.event.pull_request.head.repo.full_name == github.repository) }}
+        if: ${{ github.event_name == 'pull_request' && !(github.head_ref == 'changeset-release/main' && github.event.pull_request.head.repo.full_name == github.repository) }}
         shell: bash
         env:
           BASE: ${{ github.base_ref }}
-        run: yarn changeset status --since="origin/$BASE"
+          HEAD: ${{ github.head_ref }}
+        run: |
+          if [[ "$HEAD" == revert-* && -n "$(git diff --name-only --no-renames --diff-filter=D "origin/$BASE...HEAD" -- '.changeset/*.md')" ]]; then
+            echo "this revert takes the merge's changeset away with it"
+          else
+            yarn changeset status --since="origin/$BASE"
+          fi
 
       # Build first, and not only to catch type errors: the documentation check
       # compiles each README example against each package's built `.d.ts`,
@@ -763,14 +770,17 @@ jobs:
         id: gh
         if: ${{ failure() && steps.test.outcome == 'failure' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
         shell: bash
+        timeout-minutes: 3
         run: apt-get update -qq && apt-get install -qq -y --no-install-recommends gh
 
       # `CI=` lets the build of another commit's tree borrow this checkout's
       # native scanner, or compile its own, where `CI` would refuse both.
-      # Without the secret the job's own token still searches, and the step
-      # says which rights it lacks to open the revert.
+      # The search reads with the job's own token. Without the secret that token
+      # is tried for the revert too, and the step says which rights it lacks.
+      # `record` waits for this job, so a search that outlasts a run of `main` stops.
       - name: open the revert
         if: ${{ failure() && steps.gh.outcome == 'success' }}
+        timeout-minutes: 20
         uses: ./.github/actions/variance/revert
         with:
           command: node packages/cli/dist/bin.js
