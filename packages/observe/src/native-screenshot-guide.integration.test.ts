@@ -7,8 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PNG } from 'pngjs';
 import { afterAll, beforeAll, expect, it } from 'vitest';
+import { screenshot } from './screenshot.fixture.js';
 
 /**
  * The script the mobile guide has a reader save as `compare-screen.mjs`, taken
@@ -21,13 +21,8 @@ const GUIDE = join(PACKAGE, '..', '..', 'docs', 'mobile-visual-testing.md');
 let directory = '';
 
 /** A screen with a bar `height` pixels tall. */
-function screen(height: number): Buffer {
-  const image = new PNG({ width: 60, height: 100 });
-  image.data.fill(255);
-  image.data.fill(0, 0, 60 * height * 4);
-  for (let alpha = 3; alpha < image.data.length; alpha += 4) image.data[alpha] = 255;
-  return PNG.sync.write(image);
-}
+const screen = (height: number) =>
+  screenshot((_, y) => (y < height ? [0, 0, 0] : [255, 255, 255]), { width: 60, height: 100 });
 
 const compare = (...argv: readonly string[]) =>
   spawnSync(process.execPath, ['compare-screen.mjs', ...argv], { cwd: directory, encoding: 'utf8' });

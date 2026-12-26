@@ -42,7 +42,8 @@ const FIGURES: Readonly<
         <figcaption>
           The phone images changed, upright and in landscape, and each waits for
           its own decision. The desktop image did not change, so it is not in the
-          list.
+          list. This is the mobile example, run through the command line tool, so
+          its row count differs a little from the test output below.
         </figcaption>
       </figure>
     ),

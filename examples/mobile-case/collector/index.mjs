@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { chromium, devices } from 'playwright';
 import { normalize } from '@variance-authority/core/rules';
-import { AGENT, bundlePageAgent } from '@variance-authority/playwright-test';
+import { acquireFrom, bundlePageAgent } from '@variance-authority/playwright-test';
 
 /** One subject per device, so each has a baseline and an approval of its own. */
 const DEVICES = {
@@ -11,19 +11,18 @@ const DEVICES = {
 };
 
 /**
- * The checkout page as this revision has it. `before` gives the button room for
- * a finger on a touch screen, and `after` lost that rule; a real project checks
- * the revision out and opens its own address.
+ * Room for a finger on a touch screen. The page has it `before` and lost it
+ * `after`; a real project checks the revision out and opens its own address.
  */
-async function checkout() {
-  const page = await readFile(new URL('../page/checkout.html', import.meta.url), 'utf8');
-  const touch = process.env.MOBILE_CASE_VARIANT === 'after' ? '' : '@media (pointer: coarse) { button { padding: 18px } }';
-  return page.replace('/* touch */', touch);
-}
+const TOUCH = '@media (pointer: coarse) { button { padding: 18px } }';
 
 export default async function mobileCollector({ config }) {
+  const variant = process.env.MOBILE_CASE_VARIANT;
+  if (variant !== 'before' && variant !== 'after') {
+    throw new Error(`MOBILE_CASE_VARIANT is ${JSON.stringify(variant)}; set it to \`before\` or \`after\``);
+  }
   const agent = await bundlePageAgent();
-  const html = await checkout();
+  const html = await readFile(new URL('../page/checkout.html', import.meta.url), 'utf8');
   const browser = await chromium.launch();
 
   return {
@@ -39,14 +38,13 @@ export default async function mobileCollector({ config }) {
       try {
         const page = await context.newPage();
         await page.setContent(html);
+        if (variant === 'before') await page.addStyleTag({ content: TOUCH });
         await page.evaluate(agent);
-        const acquired = await page
-          .locator('main')
-          .evaluate((root, [name, request]) => globalThis[name].acquire(root, request), [
-            AGENT,
-            { subject, engine: `chromium@${browser.version()}`, fonts: config.fonts },
-          ]);
-        const { document, capture } = JSON.parse(acquired);
+        const { document, capture } = await acquireFrom(page, page.locator('main'), {
+          subject,
+          engine: `chromium@${browser.version()}`,
+          fonts: config.fonts,
+        });
         return { ok: true, document, snapshot: normalize(capture) };
       } finally {
         await context.close();

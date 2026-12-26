@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { createReviewClient } from '@variance-authority/tribunal/ui';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BUILD, reviewed, runMobileCase } from '../scripts/run-case.mjs';
 
@@ -51,20 +52,11 @@ describe.skipIf(!BROWSER_AVAILABLE)('a checkout page reviewed on a desktop and t
 
   it('leaves the other phone waiting when one phone is approved in Tribunal', async () => {
     const decisions = await reviewed(async (url: string) => {
-      const build = `${url}/review/builds/${BUILD}`;
-      const read = async () =>
-        (await (await fetch(build)).json()) as {
-          readonly subjects: readonly { readonly subject: string; readonly decision: unknown; readonly baselineVersion: string | null }[];
-        };
-      const phone = (await read()).subjects.find(({ subject }) => subject === 'checkout-pixel-7');
-      const approved = await fetch(`${build}/subjects/${encodeURIComponent('checkout-pixel-7')}/decision`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ decision: 'approved', by: 'reviewer', baselineVersion: phone?.baselineVersion ?? undefined }),
-      });
-      expect(await approved.text()).not.toContain('error');
-      expect(approved.status).toBe(200);
-      return Object.fromEntries((await read()).subjects.map(({ subject, decision }) => [subject, decision !== null]));
+      const tribunal = createReviewClient({ endpoint: url });
+      const phone = (await tribunal.build(BUILD)).subjects.find(({ subject }) => subject === 'checkout-pixel-7');
+      await tribunal.decide(BUILD, 'checkout-pixel-7', 'approved', 'reviewer', undefined, phone?.baselineVersion ?? undefined);
+      const { subjects } = await tribunal.build(BUILD);
+      return Object.fromEntries(subjects.map(({ subject, decision }) => [subject, decision !== null]));
     });
 
     expect(decisions).toEqual({

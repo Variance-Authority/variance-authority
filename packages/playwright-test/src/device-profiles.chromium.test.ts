@@ -1,21 +1,13 @@
-import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { cp, mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
-import { chromium, webkit } from '@playwright/test';
+import { cp, readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { webkit } from '@playwright/test';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { BROWSER_AVAILABLE, removeRuns, runDirectory } from './runs.fixture.js';
+import { run } from './sharded-files.fixture.js';
 
 // One spec on a desktop and on phones, accepted once and then run again with a
 // style that applies on some of them. Each run is Playwright's own command.
-const here = dirname(fileURLToPath(import.meta.url));
-const repository = resolve(here, '../../..');
-const fixture = resolve(here, '../test/fixtures/device-profiles');
-const directories: string[] = [];
-
-const BROWSER_AVAILABLE = existsSync(chromium.executablePath());
 const IPHONE = existsSync(webkit.executablePath()) ? ['iphone-15'] : [];
 const PHONES = [...IPHONE, 'pixel-7', 'pixel-7-landscape'];
 const EVERY = ['desktop', ...PHONES];
@@ -33,15 +25,9 @@ if (!BROWSER_AVAILABLE) {
   );
 }
 
-afterAll(async () => {
-  await Promise.all(directories.map((directory) => rm(directory, { recursive: true, force: true })));
-});
+afterAll(removeRuns);
 
-async function directory(): Promise<string> {
-  const made = await mkdtemp(join(tmpdir(), 'variance-authority-device-profiles-'));
-  directories.push(made);
-  return made;
-}
+const directory = () => runDirectory('variance-authority-device-profiles-');
 
 interface Answer {
   readonly project: string;
@@ -53,27 +39,15 @@ interface Answer {
 async function answers(
   baselines: string,
   update: 'all' | 'changed' | 'none',
-  env: NodeJS.ProcessEnv,
+  env: Readonly<Record<string, string>>,
   only: readonly string[] = [],
 ): Promise<readonly Answer[]> {
   const said = await directory();
-  await promisify(execFile)(
-    process.execPath,
-    [
-      resolve(repository, 'node_modules/@playwright/test/cli.js'),
-      'test',
-      '--config',
-      resolve(fixture, 'playwright.config.mjs'),
-      `--update-snapshots=${update}`,
-      ...only.map((project) => `--project=${project}`),
-      '--output',
-      join(said, 'output'),
-    ],
-    {
-      cwd: fixture,
-      env: { ...process.env, VARIANCE_AUTHORITY_BASELINES: baselines, ANSWERS: join(said, 'answers'), ...env },
-    },
+  const done = await run(
+    [`--update-snapshots=${update}`, ...only.map((project) => `--project=${project}`), '--output', join(said, 'output')],
+    { project: 'device-profiles', env: { VARIANCE_AUTHORITY_BASELINES: baselines, ANSWERS: join(said, 'answers'), ...env } },
   );
+  if (done.code !== 0) throw new Error(`the fixture run exited ${done.code}:\n${done.output}`);
   const lines = (await readFile(join(said, 'answers'), 'utf8')).trim().split('\n');
   return lines.map((line) => JSON.parse(line) as Answer);
 }
@@ -138,8 +112,6 @@ describe.runIf(BROWSER_AVAILABLE)('a spec run on a desktop and on phones', () =>
   }, 120_000);
 
   it('refuses the run when the projects would share one baseline', async () => {
-    await expect(answers(await directory(), 'all', {})).rejects.toMatchObject({
-      stdout: expect.stringContaining('{project}') as string,
-    });
+    await expect(answers(await directory(), 'all', {})).rejects.toThrow('{project}');
   }, 120_000);
 });
