@@ -2,26 +2,10 @@
  * The renderer a test's document is painted by, chosen by the page it came from,
  * and the timezone that page opens in when the suite declares none.
  *
- * A page's scripts format its dates and numbers in the timezone and locale the
- * page runs in, and the renderer runs those scripts again, so the two must
- * agree. Playwright sets them per test — `test.use({ timezoneId })` in one
- * describe block is how a suite pins the one page that formats dates — and a
- * worker fixture cannot read a test's options. So the page is asked, through
- * {@link regionOf}, the same question the acquisition asks for its environment
- * key: one owner for both answers.
- *
- * The engine is asked of the page too. A page opened in WebKit laid its text out
- * in WebKit, so Chromium's paint of it is a picture no user of that page sees.
- *
- * Renderers are still one per worker per engine and region, never one per test:
- * a launch and first navigation cost two orders of magnitude more than a warm
- * render (journal 0007), and nearly every suite runs in one region.
- *
- * A suite that declares no `timezoneId` gets `UTC`, not the host's. Playwright
- * Test opens a context in the host's timezone when nothing sets one, so a page
- * read on a laptop in Sydney and one read on a CI runner in UTC would carry
- * different keys, and every change would name the timezone. Its `locale` needs no pin: Playwright
- * Test already defaults it to `en-US`, the default the collectors pin.
+ * The renderer runs the page's scripts and lays its text out again, so it must
+ * agree with the page on engine, timezone and locale. Renderers are one per
+ * worker for each of those, never one per test: a launch costs two orders of
+ * magnitude more than a warm render (journal 0007).
  */
 
 import type {
@@ -49,7 +33,12 @@ export interface RendererPool {
   readonly for: (painting: PagePainting) => Promise<Renderer>;
 }
 
-/** The engine, timezone and locale `page` runs in, which are the ones its document is painted in. */
+/**
+ * The engine, timezone and locale `page` runs in, which are the ones its document
+ * is painted in. The page is asked because a test sets its own region, with
+ * `test.use({ timezoneId })`, and a worker fixture cannot read a test's options.
+ * {@link regionOf} answers the environment key too: one owner for both.
+ */
 export async function paintingOf(page: Page): Promise<PagePainting> {
   const browser = page.context().browser()?.browserType().name() as BrowserEngine | undefined;
   return { ...(await regionOf(page)), ...(browser === undefined ? {} : { browser }) };
@@ -73,6 +62,8 @@ export const varianceRendererFixtures: Fixtures<
 > = {
   // Depends on its own name, so it receives the value Playwright resolved —
   // `use`, a project's `use`, or `contextOptions` — and pins only its absence.
+  // Unpinned, a page opens in the host's timezone, and a laptop and a CI runner
+  // would carry different keys. `locale` already defaults to `en-US`.
   timezoneId: async ({ timezoneId }, use) => {
     await use(timezoneId ?? pinnedRegion({}).timezoneId);
   },
