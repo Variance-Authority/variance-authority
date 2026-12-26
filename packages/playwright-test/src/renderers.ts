@@ -10,9 +10,12 @@
  * {@link regionOf}, the same question the acquisition asks for its environment
  * key: one owner for both answers.
  *
- * Renderers are still one per worker per region, never one per test: a launch
- * and first navigation cost two orders of magnitude more than a warm render
- * (journal 0007), and nearly every suite runs in one region.
+ * The engine is asked of the page too. A page opened in WebKit laid its text out
+ * in WebKit, so Chromium's paint of it is a picture no user of that page sees.
+ *
+ * Renderers are still one per worker per engine and region, never one per test:
+ * a launch and first navigation cost two orders of magnitude more than a warm
+ * render (journal 0007), and nearly every suite runs in one region.
  *
  * A suite that declares no `timezoneId` gets `UTC`, not the host's. Playwright
  * Test opens a context in the host's timezone when nothing sets one, so a page
@@ -23,24 +26,37 @@
 
 import type {
   Fixtures,
+  Page,
   PlaywrightTestArgs,
   PlaywrightTestOptions,
   PlaywrightWorkerArgs,
 } from '@playwright/test';
 import type { PageRegion } from '@variance-authority/core/format';
 import { pinnedRegion } from '@variance-authority/playwright';
-import { createPlaywrightRenderer } from '@variance-authority/playwright/renderer';
+import { createPlaywrightRenderer, type BrowserEngine } from '@variance-authority/playwright/renderer';
 import type { Renderer } from '@variance-authority/raster';
 import { regionOf } from './in-place.js';
 
-/** Renderers a worker holds, one for each timezone and locale its pages ran in. */
+/** What a page's document is painted in: the page's own region and engine. */
+export interface PagePainting extends Required<PageRegion> {
+  /** The engine the page is open in. Absent when Playwright names no browser for it; Chromium paints then. */
+  readonly browser?: BrowserEngine;
+}
+
+/** Renderers a worker holds, one for each engine, timezone and locale its pages ran in. */
 export interface RendererPool {
-  /** The renderer that paints in `region`, launched the first time it is asked for. */
-  readonly for: (region: Required<PageRegion>) => Promise<Renderer>;
+  /** The renderer that paints as `painting` says, launched the first time it is asked for. */
+  readonly for: (painting: PagePainting) => Promise<Renderer>;
+}
+
+/** The engine, timezone and locale `page` runs in, which are the ones its document is painted in. */
+export async function paintingOf(page: Page): Promise<PagePainting> {
+  const browser = page.context().browser()?.browserType().name() as BrowserEngine | undefined;
+  return { ...(await regionOf(page)), ...(browser === undefined ? {} : { browser }) };
 }
 
 export interface VarianceRendererFixtures {
-  /** The renderer this test's page is painted by: the one for the timezone and locale the page runs in. */
+  /** The renderer this test's page is painted by: the one for the engine, timezone and locale the page runs in. */
   readonly varianceRenderer: Renderer;
 }
 
@@ -69,11 +85,11 @@ export const varianceRendererFixtures: Fixtures<
     async ({}, use) => {
       const launched = new Map<string, Promise<Renderer>>();
       await use({
-        for: (region) => {
-          const key = `${region.timezoneId}\u0000${region.locale}`;
+        for: (painting) => {
+          const key = [painting.browser, painting.timezoneId, painting.locale].join('\u0000');
           let renderer = launched.get(key);
           if (renderer === undefined) {
-            renderer = createPlaywrightRenderer(region);
+            renderer = createPlaywrightRenderer(painting);
             launched.set(key, renderer);
           }
           return renderer;
@@ -85,6 +101,6 @@ export const varianceRendererFixtures: Fixtures<
   ],
 
   varianceRenderer: async ({ page, varianceRenderers }, use) => {
-    await use(await varianceRenderers.for(await regionOf(page)));
+    await use(await varianceRenderers.for(await paintingOf(page)));
   },
 };
