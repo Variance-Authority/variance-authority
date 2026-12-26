@@ -1687,9 +1687,6 @@
   "packages/playwright-test/src/render-cache.ts docblock": [
     11
   ],
-  "packages/playwright-test/src/renderers.ts overview": [
-    17
-  ],
   "packages/playwright-test/src/rstest.ts overview": [
     16
   ],
