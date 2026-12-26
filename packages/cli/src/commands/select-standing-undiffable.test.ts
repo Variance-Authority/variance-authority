@@ -46,7 +46,7 @@ describe('a test whose stand git cannot diff against the tree', () => {
 
     // `near` ran at C, and nothing moved since; nothing changed that `far` imports.
     expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
-    expect(said.err).toContain(`git could not write the diff from ${P.slice(0, 12)}, where 1 test file last ran, to the tree, so imports chose whether it runs, by what changed since the mainline's merge base`);
+    expect(said.err).toContain(`git could not write the diff from ${P.slice(0, 12)}, where 1 test file last ran, to the tree, so imports chose whether it runs, by what this checkout changed`);
   });
 
   it('runs a test that last ran at a commit git cannot diff against the tree, where it imports a changed file', async () => {

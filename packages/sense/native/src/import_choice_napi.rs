@@ -1,8 +1,10 @@
 //! Which test files the imports choose, as the Node side asks it.
 
+use std::collections::HashSet;
+
 use napi_derive::napi;
 
-use crate::import_choice::{choose, Walked};
+use crate::import_choice::{choose, unrecorded, Walked};
 
 /// What the Node side walked, and why its record could not answer.
 #[napi(object)]
@@ -45,4 +47,22 @@ pub fn choose_by_imports(asked: ImportsWalked) -> ImportsChose {
     };
     let chose = choose(asked.files.iter().map(String::as_str), asked.tests.iter().map(String::as_str), &walked, &asked.from);
     ImportsChose { selected: owned(chose.selected), left: owned(chose.left), because: chose.because, notes: chose.notes }
+}
+
+/// The test files a record does not hold, parted by the imports.
+#[napi(object)]
+pub struct UnrecordedTests {
+    pub reached: Vec<String>,
+    pub left: Vec<String>,
+    pub note: Option<String>,
+}
+
+/// Which of the tests a record does not hold run, and which are left out.
+/// bound: in, the source index's files, and out, the test files among them
+#[napi]
+pub fn unrecorded_by_imports(files: Vec<String>, held: Vec<String>, reached: Vec<String>) -> UnrecordedTests {
+    let held: HashSet<_> = held.iter().map(String::as_str).collect();
+    let runs: HashSet<_> = reached.iter().map(String::as_str).collect();
+    let parted = unrecorded(files.iter().map(String::as_str), &held, |test| runs.contains(test));
+    UnrecordedTests { reached: owned(parted.reached), left: owned(parted.left), note: parted.note }
 }

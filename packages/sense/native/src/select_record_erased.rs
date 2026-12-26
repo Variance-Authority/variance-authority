@@ -2,6 +2,7 @@
 
 // compass: variance-authority.reach
 
+use napi_derive::napi;
 use oxc_allocator::Allocator;
 use oxc_ast::ast::*;
 use oxc_parser::Parser;
@@ -18,6 +19,13 @@ pub(super) fn binds_only(added: &str) -> bool {
         && program.directives.is_empty()
         && !program.body.is_empty()
         && program.body.iter().all(statement)
+}
+
+/// `binds_only`, as the Node side asks it.
+/// bound: in, the text one hunk added; out, one boolean
+#[napi(js_name = "bindsOnly")]
+pub fn binds_only_napi(added: String) -> bool {
+    binds_only(&added)
 }
 
 fn statement(one: &Statement<'_>) -> bool {

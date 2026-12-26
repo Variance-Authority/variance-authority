@@ -59,6 +59,8 @@ export type SelectGround =
       readonly mainline?: LeftToMainline;
       /** The test files the record does not hold that import no changed file (`unrecordedBy`). */
       readonly unrecorded?: readonly string[];
+      /** What is said of them. */
+      readonly unrecordedNote?: string;
       /** Those that import one, which `narrowing.incomplete` holds too. */
       readonly unheld?: readonly string[];
     }
@@ -302,11 +304,11 @@ function readingOf(input: SelectInput): TestSelection {
   }
 
   const { whole, entered, unread, declined, ignored, stale, readings, because, incomplete } = input.ground.narrowing;
-  const { mainline, unrecorded = [], unheld = [] } = input.ground;
+  const { mainline, unrecorded = [], unrecordedNote, unheld = [] } = input.ground;
   const notes = [
     ...base.notes,
     ...(mainline === undefined ? [] : mainline.says),
-    ...(unrecorded.length === 0 ? [] : [`${many(unrecorded.length, 'test file')} this record does not hold ${unrecorded.length === 1 ? 'is' : 'are'} left out: none imports a changed file`]),
+    ...(unrecordedNote === undefined ? [] : [unrecordedNote]),
     ...unreadNotes(unread),
     ...declinedNotes(declined ?? []),
     ...ignoredNotes(ignored ?? []),

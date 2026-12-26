@@ -15,19 +15,20 @@ fn fell(format: Option<&str>) -> Fell<'_> {
 #[test]
 fn a_test_the_record_lacks_runs_only_when_an_import_reaches_it() {
     let tree = tree();
-    let (reached, left) = unrecorded(&tree, &HashSet::from(["src/b.ts"]), &HashSet::new());
+    let (reached, left, note) = unrecorded(&tree, &HashSet::from(["src/b.ts"]), &HashSet::new());
     assert_eq!(reached.iter().map(|test| test.test).collect::<Vec<_>>(), ["test/near.test.ts"]);
     let Reason::Importer { trail } = &reached[0].via[0] else { panic!("an import reaches it") };
     assert_eq!(trail, &["src/b.ts", "src/a.ts", "test/near.test.ts"]);
     assert_eq!(left, ["test/far.test.ts"], "a helper beside the tests is not a test");
+    assert_eq!(note.as_deref(), Some("1 test file this record does not hold is left out: none imports a changed file"));
 }
 
 #[test]
 fn a_changed_test_is_its_own_reason_and_a_recorded_one_is_not_asked() {
     let tree = tree();
-    let (reached, left) = unrecorded(&tree, &HashSet::from(["test/far.test.ts"]), &HashSet::from(["test/near.test.ts"]));
+    let (reached, left, note) = unrecorded(&tree, &HashSet::from(["test/far.test.ts"]), &HashSet::from(["test/near.test.ts"]));
     assert!(matches!(&reached[0].via[0], Reason::Precondition { name } if *name == "test/far.test.ts"));
-    assert_eq!((reached.len(), left.len()), (1, 0));
+    assert_eq!((reached.len(), left.len(), note), (1, 0, None));
 }
 
 #[test]

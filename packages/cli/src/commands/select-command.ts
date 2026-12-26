@@ -445,7 +445,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const mainline = mine === undefined ? undefined : leftToMainline(charged!.narrowing, mine.narrowing.entered, owned!);
   const kept = mainline === undefined ? charged : withoutLeft(charged!, mine!, mainline);
   // A test the record does not hold is the imports' to answer, over the change this checkout is charged.
-  const unrecorded = kept === undefined ? undefined : job ? { narrowing: kept.narrowing, distances: [], reached: [], left: [] } : unrecordedBy(relations, owned === undefined ? moved : [...owned.change.lines.keys()], kept.narrowing);
+  const unrecorded = kept === undefined ? undefined : job ? { narrowing: kept.narrowing, distances: [], reached: [], left: [], note: undefined } : unrecordedBy(relations, owned === undefined ? moved : [...owned.change.lines.keys()], kept.narrowing);
   const narrowing = unrecorded?.narrowing;
   const unplaced = [...beyond.values()].flatMap((one) => one.unplaced);
   // A leg past 0 hops also runs the nearer tests the run landed at HEAD left
@@ -462,6 +462,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           kind: 'read',
           ...(request.atDistance === undefined || kept?.distances === undefined ? {} : { distances: [...kept.distances, ...unrecorded!.distances] }),
           unrecorded: unrecorded!.left,
+          ...(unrecorded!.note === undefined ? {} : { unrecordedNote: unrecorded!.note }),
           unheld: unrecorded!.reached,
           ...(mainline === undefined ? {} : { mainline }),
           ...(unrunAtHead.length === 0 ? {} : { unrunAtHead }),

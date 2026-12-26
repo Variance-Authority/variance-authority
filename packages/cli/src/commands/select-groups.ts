@@ -233,7 +233,7 @@ export function hitNote(group: Group, hit: Hit, commit: string | undefined, runs
   }
   const count = group.stand.tests.length;
   const they = runs ? (count === 1 ? 'it runs' : 'they run') : `imports chose ${count === 1 ? 'whether it runs' : 'which of them run'}`;
-  if (hit.kind === 'undiffable') return `git could not write the diff from ${at}, where ${many(count, 'test file')} last ran, to the tree, so ${they}${runs ? '' : ', by what changed since the mainline\'s merge base'}`;
+  if (hit.kind === 'undiffable') return `git could not write the diff from ${at}, where ${many(count, 'test file')} last ran, to the tree, so ${they}${runs ? '' : ', by what this checkout changed'}`;
   if (hit.kind === 'install') return `${many(count, 'test file')} last ran at ${at}, and ${hit.whole}, so ${they}`;
   return `${hit.says}, so ${count === 1 ? 'the test file that last ran there runs' : `the ${count} test files that last ran there run`}`;
 }

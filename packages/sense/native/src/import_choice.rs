@@ -6,7 +6,7 @@
 use std::collections::{BTreeSet, HashSet};
 
 use crate::order::code_unit;
-use crate::path::is_test_path;
+use crate::path::{is_test_name, is_test_path};
 
 pub(crate) fn many(count: usize, noun: &str) -> String {
     format!("{count} {noun}{}", if count == 1 { "" } else { "s" })
@@ -75,4 +75,31 @@ pub(crate) fn choose<'a>(
         many(selected.len() + left.len(), "test file")
     );
     Choice { selected, left, because, notes }
+}
+
+/// The test files a record does not hold, parted by the imports.
+pub(crate) struct Unrecorded<'a> {
+    pub(crate) reached: Vec<&'a str>,
+    pub(crate) left: Vec<&'a str>,
+    /// What is said of those left.
+    pub(crate) note: Option<String>,
+}
+
+/// Of the index's `files`, the tests outside `held`: one that a changed file
+/// reaches runs, and any other is left. The index names tests of every suite,
+/// so what is left may be another suite's, which skipping costs nothing. A
+/// file that only sits with the tests has no answer here and is in neither.
+pub(crate) fn unrecorded<'a>(
+    files: impl Iterator<Item = &'a str>,
+    held: &HashSet<&str>,
+    reaches: impl Fn(&str) -> bool,
+) -> Unrecorded<'a> {
+    let (mut reached, mut left): (Vec<_>, Vec<_>) =
+        files.filter(|file| is_test_name(file) && !held.contains(file)).partition(|test| reaches(test));
+    reached.sort_unstable_by(|a, b| code_unit(a, b));
+    left.sort_unstable_by(|a, b| code_unit(a, b));
+    let are = if left.len() == 1 { "is" } else { "are" };
+    let note = (!left.is_empty())
+        .then(|| format!("{} this record does not hold {are} left out: none imports a changed file", many(left.len(), "test file")));
+    Unrecorded { reached, left, note }
 }

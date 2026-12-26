@@ -18,10 +18,9 @@ import { existsSync } from 'node:fs';
 import { isCI } from 'ci-info';
 import { askCoverageFile, isTestCoverageFile } from '@variance-authority/sense/coverage';
 import { changedLines } from '@variance-authority/sense/change';
-import { affectedBy, idOf, nodesOfKind, RUNTIME_EDGES, trailOf, type Relations } from '@variance-authority/core/relate';
+import { affectedBy, idOf, nodesOfKind, RUNTIME_EDGES, trailOf, type Relations, type Traversal } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { isTestName } from '@variance-authority/sense/checkout';
-import { chooseByImports, preconditionDistance, type ExecutionNarrowing, type SelectionCause, type TestDistance } from '@variance-authority/sense/narrowing';
+import { chooseByImports, preconditionDistance, unrecordedByImports, type ExecutionNarrowing, type SelectionCause, type TestDistance } from '@variance-authority/sense/narrowing';
 import { OperatorError } from '../exit.js';
 import { diffSince, topLevel } from './since.js';
 import { selectMainline } from './mainline-selected.js';
@@ -46,6 +45,8 @@ export interface Unrecorded {
   readonly reached: readonly string[];
   /** Those it does not. */
   readonly left: readonly string[];
+  /** What is said of those left. */
+  readonly note?: string;
 }
 
 /**
@@ -57,11 +58,12 @@ export interface Unrecorded {
  * list.
  */
 export function unrecordedBy(relations: Relations, changed: readonly string[], narrowing: ExecutionNarrowing): Unrecorded {
-  const held = new Set([...narrowing.whole, ...narrowing.entered, ...(narrowing.incomplete ?? [])]);
-  const others = nodesOfKind(relations, 'file').map((id) => relations.names[id]!).filter((test) => !held.has(test) && isTestName(test));
-  const found = reachedOf(relations, changed, others);
-  const reached = found.map(({ test }) => test).sort(codeUnitOrder);
-  const runs = new Set(reached);
+  const held = [...narrowing.whole, ...narrowing.entered, ...(narrowing.incomplete ?? [])];
+  const { traversal } = affectedBy(relations, changed, { through: RUNTIME_EDGES });
+  const files = nodesOfKind(relations, 'file');
+  const nameOf = (id: number): string => relations.names[id]!;
+  const { reached, left, note } = unrecordedByImports(files.map(nameOf), held, files.filter((id) => traversal.mask[id] === 1).map(nameOf));
+  const found = trailsOf(relations, traversal, reached);
   return {
     narrowing: found.length === 0 ? narrowing : {
       ...narrowing,
@@ -70,7 +72,8 @@ export function unrecordedBy(relations: Relations, changed: readonly string[], n
     },
     distances: found.map(distanceOf),
     reached,
-    left: others.filter((test) => !runs.has(test)).sort(codeUnitOrder),
+    left,
+    ...(note === undefined ? {} : { note }),
   };
 }
 
@@ -85,9 +88,8 @@ interface ReachedTest {
   readonly trail: readonly string[];
 }
 
-/** Those of `tests` that are changed themselves or import a changed file. */
-function reachedOf(relations: Relations, changed: readonly string[], tests: readonly string[]): readonly ReachedTest[] {
-  const { traversal } = affectedBy(relations, changed, { through: RUNTIME_EDGES });
+/** Those of `tests` the walk reached: changed themselves, or importing a changed file. */
+function trailsOf(relations: Relations, traversal: Traversal, tests: readonly string[]): readonly ReachedTest[] {
   return tests.flatMap((test) => {
     const id = idOf(relations, 'file', test);
     if (id === undefined || traversal.mask[id] !== 1) return [];
@@ -112,7 +114,8 @@ function distanceOf({ test, trail }: ReachedTest): TestDistance {
  */
 export function importedOf(relations: Relations, changed: readonly string[], tests: readonly string[], answer?: GroupAnswer): GroupAnswer {
   const narrowing = answer?.narrowing ?? { whole: [], entered: [], unread: [], stale: [] };
-  const found = reachedOf(relations, changed, [...new Set([...tests, ...narrowing.entered, ...narrowing.whole])]);
+  const { traversal } = affectedBy(relations, changed, { through: RUNTIME_EDGES });
+  const found = trailsOf(relations, traversal, [...new Set([...tests, ...narrowing.entered, ...narrowing.whole])]);
   return {
     ...answer,
     narrowing: { ...narrowing, entered: found.map(({ test }) => test), because: found.map(causeOf) },

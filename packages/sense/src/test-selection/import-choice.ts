@@ -7,6 +7,7 @@
 // compass: variance-authority.reach
 
 import { native, nativeRefusal } from '../addon.js';
+import type { NativeImportChoice } from '../native-import-choice.js';
 
 /** What the walk from the changed files found, and why the record could not answer. */
 export interface ImportsWalked {
@@ -34,9 +35,25 @@ export interface ImportsChose {
   readonly notes: readonly string[];
 }
 
+/** The test files a record does not hold: those the change reaches, those left out, and what is said of these. */
+export interface UnrecordedTests {
+  readonly reached: readonly string[];
+  readonly left: readonly string[];
+  readonly note?: string;
+}
+
+function owned<K extends 'chooseByImports' | 'unrecordedByImports'>(name: K): NonNullable<NativeImportChoice[K]> {
+  const answer = native()?.[name];
+  if (answer === undefined) throw new Error(`choosing tests by imports requires the Sense native addon: ${nativeRefusal() ?? `the loaded addon has no \`${name}\``}`);
+  return answer as NonNullable<NativeImportChoice[K]>;
+}
+
 /** The test files among `files` and `tests` that a changed file reaches, and every other one left. */
 export function chooseByImports(walked: ImportsWalked): ImportsChose {
-  const choose = native()?.chooseByImports;
-  if (choose === undefined) throw new Error(`choosing tests by imports requires the Sense native addon: ${nativeRefusal() ?? 'the loaded addon has no `chooseByImports`'}`);
-  return choose(walked);
+  return owned('chooseByImports')(walked);
+}
+
+/** Of the source index's `files`, the test files outside `held`, parted by whether a changed file reaches them. */
+export function unrecordedByImports(files: string[], held: string[], reached: string[]): UnrecordedTests {
+  return owned('unrecordedByImports')(files, held, reached);
 }

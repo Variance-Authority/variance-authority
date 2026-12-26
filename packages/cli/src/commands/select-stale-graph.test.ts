@@ -5,6 +5,7 @@ import { encodeExecutionIndex } from '@variance-authority/sense/execution';
 import { indexOutput } from './index-command.js';
 import { git } from './mainline-fixture.js';
 import { selectOutput } from './select-command.js';
+import { unreadHits } from './select-groups.js';
 import { OTHER, TOTAL, queued, scratch, type Files, type Queued } from './select-tested.fixture.js';
 
 /**
@@ -60,6 +61,16 @@ describe('`variance select` over a source index that could not be updated', () =
     const { dir } = await changed({ 'src/other.ts': OTHER.replace('price + 1', 'price + 2') });
 
     expect((await selectOutput({ cwd: dir, format: 'plain' })).out).toBe('test/total.test.ts\n');
+  });
+
+  it('answers by imports only the group whose own install moved', () => {
+    const stand = (commit: string) => ({ commit: commit.repeat(40), tests: ['test/total.test.ts'], changed: [], whole: [] });
+    const still = { stand: stand('a'), diff: '', changed: [] };
+    const moved = { stand: stand('b'), diff: '', changed: ['package-lock.json'] };
+
+    const hits = unreadHits([still, moved], new Map([[moved.stand, { packages: ['left'], moved: [] }]]), STALE);
+
+    expect([...hits]).toEqual([[moved, { kind: 'install', whole: `${STALE}, so the changed install's reach could not be established` }]]);
   });
 
   describe('with `--execution`', () => {

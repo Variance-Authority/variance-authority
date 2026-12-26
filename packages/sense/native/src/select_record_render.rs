@@ -126,7 +126,8 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
     let unreached = skip.len();
     if !job {
         let held: HashSet<_> = whole.iter().chain(&incomplete).copied().chain(kept).collect();
-        let (reached, others) = imports::unrecorded(tree, from, &held);
+        let (reached, others, note) = imports::unrecorded(tree, from, &held);
+        notes.extend(note);
         incomplete.extend(reached.iter().map(|one| one.test));
         incomplete.sort_unstable_by(|a, b| code_unit(a, b));
         entered.extend(reached);
@@ -134,11 +135,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
     }
     let theirs = mainline.tests.iter().copied().chain(mainline.added.iter().copied());
     skip.extend(theirs);
-    if !left.is_empty() {
-        let are = if left.len() == 1 { "is" } else { "are" };
-        notes.push(format!("{} this record does not hold {are} left out: none imports a changed file", many(left.len(), "test file")));
-        skip.extend(left);
-    }
+    skip.extend(left);
     skip.sort_unstable_by(|a, b| code_unit(a, b));
     skip.dedup();
     incomplete.retain(|test| !mainline.added.contains(test));

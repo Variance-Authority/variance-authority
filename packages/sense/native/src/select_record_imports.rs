@@ -9,34 +9,27 @@ use serde::Serialize;
 use super::super::Reading;
 use super::regions::{Reason, Selected};
 use super::render;
-use crate::import_choice::{choose, Choice, Walked};
-use crate::order::code_unit;
-use crate::path::is_test_name;
+use crate::import_choice::{self, choose, Choice, Walked};
 use crate::source_query::RuntimeTree;
 
-/// The test files a record does not hold: those a changed file reaches, with why, and those left out.
+/// The test files a record does not hold: those a changed file reaches, with why, those left out, and what is said of these.
 pub(super) fn unrecorded<'a>(
     tree: &'a RuntimeTree,
     changed: &HashSet<&str>,
     held: &HashSet<&str>,
-) -> (Vec<Selected<'a>>, Vec<&'a str>) {
+) -> (Vec<Selected<'a>>, Vec<&'a str>, Option<String>) {
     let reach = tree.reach(changed.iter().copied());
-    let (mut reached, mut left) = (Vec::new(), Vec::new());
-    for test in tree.files().filter(|file| is_test_name(file) && !held.contains(file)) {
-        if !reach.holds(test) {
-            left.push(test);
-            continue;
-        }
+    let parted = import_choice::unrecorded(tree.files(), held, |test| reach.holds(test));
+    let reached = parted.reached.into_iter().map(|test| {
         let trail = reach.trail(test);
         let why = if trail.len() == 1 {
             Reason::Precondition { name: test }
         } else {
             Reason::Importer { trail: trail.into_iter().map(str::to_owned).collect() }
         };
-        reached.push(Selected { test, via: vec![why] });
-    }
-    left.sort_unstable_by(|a, b| code_unit(a, b));
-    (reached, left)
+        Selected { test, via: vec![why] }
+    });
+    (reached.collect(), parted.left, parted.note)
 }
 
 /// What a record that chose nothing still said.
