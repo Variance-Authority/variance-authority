@@ -42,8 +42,9 @@ body.
 
 One change is proposed there. When a job of the main branch fails and a merge
 explains it, the integration asks the forge to open the pull request that reverts
-it, once for each merge and one at a time. The forge makes the revert, and a
-person merges it or closes it. Nothing else crosses.
+it. An open revert holds back the next, and two jobs that fail within the same
+seconds can each ask for one. The forge makes the revert, and a person merges it
+or closes it. Nothing else crosses.
 
 ## Their chart
 

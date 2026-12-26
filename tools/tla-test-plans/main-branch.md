@@ -17,7 +17,11 @@ Here:
 - "the first job that fails" is every job on its own: it answers the tests it ran,
   from the record it uploaded
 - "one revert is open at a time" is that any open revert holds back the next, of
-  the same merge or of another. A red run after it is merged or closed asks again
+  the same merge or of another. A red run after it is merged or closed asks again.
+  Two jobs that ask within the same seconds can each open one, and a person closes
+  the second
+- "a revert" is a pull request on a branch GitHub names for one, or titled as one.
+  One that brings a change back is not
 - "shows which merge" is that `variance culprit` ran the failed tests before and
   after the merge, and they fail only after it
 - "a revert would be wrong" is that the merge is itself a revert, that a release

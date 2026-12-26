@@ -534,11 +534,14 @@ No pull request is opened, and the job's summary says why, when:
 - a revert is still open, whether this step or a person opened it with GitHub's button
 - that merge was reverted this way before, even if you closed the pull request
 - no pull request merged the commit
-- the pull request is itself a revert, by a title such as `Revert "…"` or `revert: …`
+- the pull request is itself a revert, by the branch GitHub gave it or by a title
+  such as `Revert "…"` or `revert: …`
 - a tag already holds the merge
 - the revert conflicts with later work
 
-One revert is open at a time, because merging it changes what the next run shows.
+An open revert holds back the next one, because merging it changes what the next
+run shows. Each job that fails searches on its own, so two that finish within
+seconds of each other can each open a revert: close one of them.
 When two merges broke the branch, the second is reverted after a later run fails
 with the first out of the way. The step never merges. To have a revert merge without you, turn on auto-merge for
 it in your repository.

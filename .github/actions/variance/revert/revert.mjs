@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 //
 // A merge that broke the main branch comes with the pull request that reverts it,
-// and one revert is open at a time, because merging it changes what the next run
-// shows. GitHub makes the revert. Nothing is merged, approved or skipped here.
+// and an open revert holds back the next, because merging it changes what the next
+// run shows. GitHub makes the revert. Nothing is merged, approved or skipped here.
 //
 // The search takes minutes, and merges and people do not wait for it, so everything
 // here is read once `variance culprit` has answered, and never before.
@@ -13,7 +13,7 @@
 import { execFileSync } from 'node:child_process';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { forge, PER_PAGE } from '../forge.mjs';
-import { body, conflict, isRevert, revertBranch, stopped } from './decision.mjs';
+import { body, conflict, isRevert, rest, revertBranch, stopped } from './decision.mjs';
 
 const { GITHUB_REPOSITORY, GITHUB_SERVER_URL, GITHUB_STEP_SUMMARY } = process.env;
 const { GITHUB_REF_NAME: branch, GITHUB_EVENT_NAME: event, GITHUB_RUN_ID, GITHUB_RUN_NUMBER, GITHUB_WORKFLOW_REF } = process.env;
@@ -67,12 +67,12 @@ async function mergedBy(merge) {
 const revertsOf = (pull) =>
   request('GET', `pulls?${new URLSearchParams({ state: 'all', head: `${GITHUB_REPOSITORY.split('/')[0]}:${revertBranch(pull)}` })}`);
 
-/** The address of an open pull request that reverts any merge, or undefined. */
+/** The address of an open pull request that reverts any merge, or undefined. One from a fork does not count: anybody can open that. */
 async function openRevert() {
   for (let page = 1; ; page += 1) {
     const query = new URLSearchParams({ state: 'open', base: branch, per_page: String(PER_PAGE), page: String(page) });
     const pulls = await request('GET', `pulls?${query}`);
-    const found = pulls.find(isRevert(GITHUB_REPOSITORY));
+    const found = pulls.find((pull) => pull.head.repo?.full_name === GITHUB_REPOSITORY && isRevert(pull));
     if (found !== undefined || pulls.length < PER_PAGE) return found?.html_url;
   }
 }
@@ -124,6 +124,6 @@ if (await passesAgain()) {
   if (merges.length > 0) git('fetch', '--quiet', '--force', 'origin', 'refs/tags/*:refs/tags/*');
   let open = merges.length > 0 ? await openRevert() : undefined;
   for (const merge of merges) open = await revert(merge, open);
-  if (verdicts.some(({ kind }) => kind === 'undecided')) say('`variance culprit` could not decide every failure, so a person has to look at the ones it lists as undecided.');
-  else if (merges.length === 0) say(`No merge broke \`${branch}\`, so nothing is reverted.`);
+  const left = rest(verdicts, branch);
+  if (left !== undefined) say(left);
 }

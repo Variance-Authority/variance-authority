@@ -66,12 +66,14 @@ describe('Variance-Authority/action/revert', () => {
   }, 30_000);
 
   it.each([
-    ['holds back', 'of this repository', undefined, 0],
-    ['does not hold back', 'from a fork', 'someone/r', 1],
-  ])('%s the revert behind an open one %s, past the first page of pull requests', async (_, __, fork, count) => {
+    ['holds back', 'on the branch GitHub names', {}, 0],
+    ['holds back', 'a person made on a branch of their own', { head: 'take-it-out', title: 'revert(cli): take it out' }, 0],
+    ['does not hold back', 'from a fork', { fork: 'someone/r' }, 1],
+    ['does not hold back', 'that brings a change back', { head: 'revert-12-revert-7-something-else', title: 'Reapply "feat: something else"' }, 1],
+  ])('%s the revert behind an open one %s, past the first page of pull requests', async (_, __, one, count) => {
     const { root, broke } = await broken();
     const others = Array.from({ length: 100 }, (___, at) => ({ number: at + 100, head: `change-${at}`, state: 'open' as const }));
-    const revert = { number: 12, head: 'revert-7-something-else', state: 'open' as const, ...(fork === undefined ? {} : { fork }) };
+    const revert = { number: 12, head: 'revert-7-something-else', state: 'open' as const, ...one };
 
     expect((await reverted({ root, culprit: named(broke), pulls: [...others, revert] })).opened).toHaveLength(count);
   }, 30_000);
@@ -96,7 +98,7 @@ describe('Variance-Authority/action/revert', () => {
     const { status, opened, summary } = await reverted({ root, culprit: named(broke), refuses: { [broke]: 'Merge conflict' } });
 
     expect({ status, opened }).toEqual({ status: 0, opened: [] });
-    expect(summary).toContain(`The revert of ${broke.slice(0, 12)} conflicts with later work`);
+    expect(summary).toContain(`The revert of ${broke.slice(0, 12)} conflicts with later work. GitHub said: Merge conflict.`);
   }, 30_000);
 
   it('leaves a commit no pull request merged into the branch to a person', async () => {
@@ -116,6 +118,15 @@ describe('Variance-Authority/action/revert', () => {
     const { root, broke } = await broken(title);
 
     const { opened, summary } = await reverted({ root, culprit: named(broke) });
+
+    expect(opened).toEqual([]);
+    expect(summary).toContain(`${broke.slice(0, 12)} is itself a revert`);
+  }, 30_000);
+
+  it('leaves a revert to a person after its title was edited, by the branch GitHub named', async () => {
+    const { root, broke } = await broken('fix: main is red (#13)');
+
+    const { opened, summary } = await reverted({ root, culprit: named(broke), branches: { [broke]: 'revert-12-add-it' } });
 
     expect(opened).toEqual([]);
     expect(summary).toContain(`${broke.slice(0, 12)} is itself a revert`);

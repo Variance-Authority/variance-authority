@@ -20,6 +20,7 @@ const FOLDER = join(ROOT, '.github/actions/variance/revert');
 export interface Pull {
   readonly number: number;
   readonly head: string;
+  readonly title?: string;
   readonly state: 'open' | 'closed';
   readonly merged_at?: string;
   /** The repository its branch is in, when that is a fork. */
@@ -41,6 +42,8 @@ export interface Break {
   /** What `culprit` prints, and the code it exits with. */
   readonly culprit: { readonly out: string; readonly code: number };
   readonly pulls?: readonly Pull[];
+  /** The branch of the pull request that merged each commit, where the name matters. */
+  readonly branches?: Readonly<Record<string, string>>;
   /** A commit no pull request merged into `main`. */
   readonly direct?: string;
   /** What happens on GitHub while `culprit` runs; `tagged` is a commit that is released as `v1.0.0`. */
@@ -82,7 +85,7 @@ export const revertOf = (root: string, commit: string): string => {
 };
 
 /** Runs every step of the action as a runner would, until one fails. */
-export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inputs = {}, refuses = {}, shallow, direct, ref = 'refs/heads/main' }: Break): Promise<Answered> {
+export async function reverted({ root, culprit, pulls = [], branches = {}, meanwhile = {}, inputs = {}, refuses = {}, shallow, direct, ref = 'refs/heads/main' }: Break): Promise<Answered> {
   const at = await mkdtemp(join(tmpdir(), 'variance-action-revert-'));
   onTestFinished(() => rm(at, { recursive: true, force: true }));
   const remote = join(at, 'o', 'r.git');
@@ -109,7 +112,8 @@ export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inpu
       }
       const [, commit] = /^\/repos\/o\/r\/commits\/(\w+)\/pulls$/.exec(pathname) ?? [];
       // A commit pushed to `main` can be in a pull request that was merged somewhere else.
-      if (commit !== undefined) return answer(200, [{ ...merged(root, commit), base: { ref: commit === direct ? 'next' : 'main' } }]);
+      const pull = commit === undefined ? undefined : merged(root, commit);
+      if (commit !== undefined && pull !== undefined) return answer(200, [{ ...pull, head: { ref: branches[commit] ?? pull.head.ref }, base: { ref: commit === direct ? 'next' : 'main' } }]);
       if (pathname === '/repos/o/r/pulls') {
         const known = [...pulls, ...(existsSync(searched) ? meanwhile.pulls ?? [] : [])];
         const size = Number(searchParams.get('per_page') ?? 30);
@@ -118,7 +122,7 @@ export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inpu
         return answer(200, known
           .filter(({ head, fork = 'o/r', state }) => [`${fork.split('/')[0]}:${head}`, null].includes(searchParams.get('head')) && [state, 'all'].includes(searchParams.get('state') ?? 'open'))
           .slice(from, from + size)
-          .map(({ number, head, state, merged_at = null, fork = 'o/r' }) => ({ number, state, merged_at, head: { ref: head, repo: { full_name: fork } }, html_url: `https://github.test/o/r/pull/${number}` })));
+          .map(({ number, head, title = 'a change', state, merged_at = null, fork = 'o/r' }) => ({ number, title, state, merged_at, head: { ref: head, repo: { full_name: fork } }, html_url: `https://github.test/o/r/pull/${number}` })));
       }
       if (pathname === '/repos/o/r/actions/workflows/check.yml/runs' && searchParams.get('event') === 'push' && searchParams.get('branch') === 'main' && searchParams.get('status') === 'success') {
         return answer(200, { workflow_runs: [{ run_number: meanwhile.green === true && existsSync(searched) ? 12 : 3 }] });
