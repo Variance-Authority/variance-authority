@@ -76,6 +76,14 @@ describe('a job the record cannot answer for', () => {
     expect(await runs(root)).toContain(`skipping nothing: cannot read what changed since ${'b'.repeat(40)}, so the job runs.\n`);
   });
 
+  it('runs when the lockfile that moved cannot be compared', async () => {
+    const { root, commit } = checkout();
+    await record(root, commit, true);
+    write(root, 'package-lock.json', '{"name":"demo","lockfileVersion":3,"packages":{}}\n');
+
+    expect(await runs(root)).toContain('any package in it may have moved, so the job runs.\n');
+  });
+
   it('says the same under `--format explain`, of the job and no suite', async () => {
     const { root } = checkout();
     const { out } = await selectOutput({ cwd: root, format: 'explain', suite: 'build' });

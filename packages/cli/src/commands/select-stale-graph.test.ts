@@ -88,11 +88,11 @@ describe('`variance select` over a source index that could not be updated', () =
 
   it('runs it with no record too', async () => {
     const { dir, base } = await changed(lockfile('2.0.0'), USING);
-    await rm(join(dir, 'node_modules'), { recursive: true, force: true });
-    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(dir, '..', 'empty'));
+    await rm(join(home(), 'share'), { recursive: true });
 
     const said = await selectOutput({ cwd: dir, format: 'plain', since: base });
 
+    expect(said.err).toContain('no execution journal at');
     expect(said.out).toBe('test/total.test.ts\n');
     expect(said.err).toContain(TRACED);
   });

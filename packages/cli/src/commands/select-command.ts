@@ -411,9 +411,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   if (whole?.kind === 'before' && owned === undefined) {
     return said(withEdits({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, moved));
   }
-  if (job && whole?.kind === 'install' && owned === undefined) {
-    return said(withEdits({ ...rested, ground: { kind: 'no-install', whole: whole.whole } }, moved));
-  }
   // Each group is charged the install that moved since it ran. A placed test is
   // charged one change, from its stand to the tree, in the journal's lines
   // (`standChange`); the files a whole stand reads leave the hunk diff.

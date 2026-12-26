@@ -193,7 +193,7 @@ describe('the selection the environment asks for', () => {
       await symlink(CLI, resolve(root, 'node_modules/@variance-authority/cli'), 'dir');
       const selection = selectionFrom({ VARIANCE_AUTHORITY_SINCE: '' }, { root }, () => {});
 
-      await expect(selection!()).rejects.toThrow(/^no execution journal at .* git could not read what changed/);
+      await expect(selection!()).rejects.toThrow(/^no execution journal at .* so there is nothing to select by/);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
@@ -207,7 +207,7 @@ describe('the selection the environment asks for', () => {
       await symlink(CLI, resolve(from, 'node_modules/@variance-authority/cli'), 'dir');
       const selection = selectionFrom({ VARIANCE_AUTHORITY_SINCE: '' }, { root, from }, () => {});
 
-      await expect(selection!()).rejects.toThrow(/^no execution journal at .* git could not read what changed/);
+      await expect(selection!()).rejects.toThrow(/^no execution journal at .* so there is nothing to select by/);
     } finally {
       await rm(root, { recursive: true, force: true });
     }
