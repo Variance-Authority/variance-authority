@@ -19,6 +19,7 @@ import type { PageRegion } from '@variance-authority/core/format';
 import { pinnedRegion } from '@variance-authority/playwright';
 import { createPlaywrightRenderer, type BrowserEngine } from '@variance-authority/playwright/renderer';
 import type { Renderer } from '@variance-authority/raster';
+import { engineNameOf } from './engine.js';
 import { regionOf } from './in-place.js';
 
 /** What a page's document is painted in: the page's own region and engine. */
@@ -40,7 +41,7 @@ export interface RendererPool {
  * {@link regionOf} answers the environment key too: one owner for both.
  */
 export async function paintingOf(page: Page): Promise<PagePainting> {
-  const browser = page.context().browser()?.browserType().name() as BrowserEngine | undefined;
+  const browser = engineNameOf(page.context());
   return { ...(await regionOf(page)), ...(browser === undefined ? {} : { browser }) };
 }
 

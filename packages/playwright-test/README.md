@@ -320,8 +320,9 @@ Your page is painted in the engine it is open in, under `varianceFixtures` and
 here: a Playwright project with `browserName: 'webkit'` keeps WebKit baselines,
 named `{title}/{name}-webkit`. WebKit and Firefox draw text the way the machine
 does, so accept and compare their baselines on one operating system, or in one
-container image. [Placement](https://variance-authority.dev/docs/placement) says
-what else decides which machine may paint a baseline.
+container image. No test of this package runs Firefox.
+[Placement](https://variance-authority.dev/docs/placement) says how an image
+painted on another machine is compared.
 
 | Option | Use it when | Default and boundary |
 | --- | --- | --- |

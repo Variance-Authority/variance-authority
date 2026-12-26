@@ -18,6 +18,7 @@
 
 import type { BrowserContext, Request, Response } from '@playwright/test';
 import type { ObservedCase } from '@variance-authority/sense/journal';
+import { engineNameOf } from './engine.js';
 import { nameOf, sourceOf } from './requests.js';
 
 type AskedEndpoint = NonNullable<ObservedCase['endpoints']>[number];
@@ -94,5 +95,5 @@ function ownEndpoint(request: Request): Asked | undefined {
 async function answerOf(response: Response, context: BrowserContext): Promise<AskedEndpoint['answer']> {
   const source = await sourceOf(response);
   if (source !== 'unsent') return source;
-  return context.browser()?.browserType().name() === 'chromium' ? 'mocked' : undefined;
+  return engineNameOf(context) === 'chromium' ? 'mocked' : undefined;
 }
