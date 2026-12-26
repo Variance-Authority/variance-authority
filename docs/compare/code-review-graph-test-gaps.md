@@ -5,6 +5,11 @@ and a list of "Test gaps". This page explains how it decides that a function has
 no test, why a function that your tests do run can be on the list, and how to
 read the list before you write anything.
 
+Written in December 2026 from public sources. code-review-graph and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## The list comes from edges in a graph
 
 The tool parses your repository into a graph of functions, calls and tests. The
@@ -48,7 +53,7 @@ that the test never names.
 
 ## Compare it with the code that ran
 
-[Variance Authority](../README.md) builds
+Variance Authority builds
 [its own review comment](../review-coverage.md) from a recorded run. In the
 example, `_round` has a case, because `test_total` ran it. A function is listed
 when it contains code that no test ran, such as an `else` branch that every test

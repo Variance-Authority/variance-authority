@@ -6,6 +6,11 @@ build runs those. This page explains what the model learns from, how to plan the
 run of the tests it leaves out, and when a record of executed methods answers
 better.
 
+Written in December 2026 from public sources. Develocity and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## What the prediction uses
 
 The model learns from [the code changes and test results in your Build
@@ -48,7 +53,7 @@ suite gives a lower number.
 
 ## Ask what ran, not what is likely
 
-[Variance Authority](../README.md) uses the method Develocity decided against.
+Variance Authority uses the method Develocity decided against.
 Its Java agent records [the methods each test class
 ran](../jvm.md), and a change selects the classes that ran a changed method. Its
 answer for one test can be checked by reading: the class ran `Price.round`, or

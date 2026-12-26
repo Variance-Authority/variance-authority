@@ -4,6 +4,11 @@ CloudBees Smart Tests, formerly Launchable, puts your tests in order for each
 change and runs the top of the list. It does not collect coverage. This page
 explains what the order is based on, how a target turns it into a set of tests, and how to decide whether you need a prediction or a proof.
 
+Written in December 2026 from public sources. CloudBees Smart Tests and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## A comparison of meaning
 
 When you record a build, Smart Tests reads the source of your tests. For a
@@ -38,7 +43,7 @@ for example on the main branch.
 
 ## The other kind of answer
 
-[Variance Authority](../README.md) does not rank and does not predict. It records
+Variance Authority does not rank and does not predict. It records
 [which functions and branches each test file ran](../execution-record.md), and
 [leaves out a file when the change is in none of them](../selecting.md). It
 cannot promise ten minutes. An edit to code that every test runs selects every

@@ -5,6 +5,11 @@ changed. It can be red while the project's coverage rises, and green while a tes
 is missing. This page calculates one by hand, explains both cases, and shows how
 to find out which test ran a changed line.
 
+Written in December 2026 from public sources. Codecov and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Calculate one
 
 A pull request changes this function. The four lines of the body that can run
@@ -57,13 +62,13 @@ an end-to-end test that opens the order page and checks the heading. Every
 line it ran counts as a hit, and no test checks a fee.
 
 **Which test it was.** The report Codecov usually receives adds all tests
-together. [Few tools keep coverage for each
-test](../compare-coverage.md#why-per-test-coverage-is-rare), so the file cannot
+together. [Coverage for each test is seldom
+kept](../compare-coverage.md#why-per-test-coverage-is-rare), so the file cannot
 name the test.
 
 ## Ask which test ran the function
 
-[Variance Authority](../README.md) records [what each test ran, by function and
+Variance Authority records [what each test ran, by function and
 branch](../execution-record.md). Two commands use it on a pull request:
 
 ```bash

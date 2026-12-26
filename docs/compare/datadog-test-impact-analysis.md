@@ -6,6 +6,11 @@ and most surprises come from it. This page explains the rule on four commits,
 lists the files you must tell Datadog about, and shows how to decide between
 file coverage and something finer.
 
+Written in December 2026 from public sources. Datadog and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## The rule: an earlier pass with identical files
 
 Datadog collects per-test coverage, so it knows the files each test used. It
@@ -52,7 +57,7 @@ covered `money.ts`, whichever function was edited. In JavaScript, Datadog
 files](https://docs.datadoghq.com/tests/test_impact_analysis/setup/javascript/).
 If a test file loads most of your application, most edits run it.
 
-[Variance Authority](../README.md) also skips whole test files, but it keeps the
+Variance Authority also skips whole test files, but it keeps the
 [functions and branches](../execution-record.md) each one ran. A changed line in
 `money.ts` selects the test files that ran that function. A comment in a
 JavaScript or TypeScript file selects none. A new version of a package selects

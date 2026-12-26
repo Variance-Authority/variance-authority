@@ -5,6 +5,11 @@ with a reference image, pixel by pixel. If something new pushes the page down,
 everything below it differs. This page shows why, which settings help, and
 what the comparison looks like when the images are first lined up by rows.
 
+Written in December 2026 from public sources. BackstopJS and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## A notice above three prices
 
 A pricing page has three cards. A pull request adds a notice above them, which
@@ -62,7 +67,7 @@ the space between the cards.
 ## Line up the rows first
 
 A text diff does not mark a whole file as changed because you added a line at
-the top. [Variance Authority](../README.md) compares images [in the same
+the top. Variance Authority compares images [in the same
 way](../path-visual-review.md#a-shift-is-told-from-a-change). It finds the
 inserted rows, and compares each remaining row with its old partner.
 

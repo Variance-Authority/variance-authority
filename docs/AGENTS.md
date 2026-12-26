@@ -173,6 +173,10 @@ research, not an advertisement, and the other tool is its subject:
   owns it, with what it costs: the recorded run it needs, and what it cannot
   see.
 - **When to stay with the other tool** is a section, and it is specific.
+- **It says when it was written**, before the first section, and that both tools
+  may have changed since. The reader arrives months later: a missing feature is
+  something the tool does not have, never something it cannot have, and our own
+  limits are written the same way.
 - It may name a version and a date for a run or for a fact that can go stale,
   such as a tool being discontinued. A price is linked, never quoted. The
   section on versions of ourselves applies in full.

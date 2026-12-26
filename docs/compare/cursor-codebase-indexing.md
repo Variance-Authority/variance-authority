@@ -4,6 +4,11 @@ When you ask Cursor's agent about your code, it searches the repository before i
 answers. This page explains what the local search index is, what leaves your
 machine, and why a search for a function's name can miss a file that calls it.
 
+Written in December 2026 from public sources. Cursor and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## The index is for exact text
 
 The current [search
@@ -42,8 +47,8 @@ in a shop. Whether it finds `Row.tsx` depends on the next search it chooses.
 
 ## Ask by import when the name changes
 
-An index of imports does not depend on the spelling. [Variance
-Authority](../README.md) has a command-line tool that an agent can call from its
+An index of imports does not depend on the spelling. Variance
+Authority has a command-line tool that an agent can call from its
 terminal:
 
 ```bash

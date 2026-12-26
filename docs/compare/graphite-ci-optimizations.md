@@ -5,6 +5,11 @@ CI run, and so does each automatic rebase. Graphite can skip CI for part of a
 stack. This page explains which pull requests it skips, when it never skips, and
 how that combines with running fewer tests in the others.
 
+Written in December 2026 from public sources. Graphite and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Which part of the stack runs
 
 You set two things for a repository: how many pull requests at the bottom of a
@@ -35,8 +40,8 @@ Skipping decides **whether** a pull request runs CI. It cannot make the run of
 #1 shorter. If the suite takes 30 minutes, the bottom of the stack still waits
 30 minutes.
 
-The other method decides **which tests** a run needs. [Variance
-Authority](../README.md) keeps a record of the code that each test ran, and
+The other method decides **which tests** a run needs. Variance
+Authority keeps a record of the code that each test ran, and
 leaves out the tests that your diff cannot change:
 
 ```bash

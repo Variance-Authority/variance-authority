@@ -6,6 +6,11 @@ tools. This page explains when the cache is all you need, when to compute the
 affected targets with `rdeps` or bazel-diff, and why one target can still be too
 large.
 
+Written in December 2026 from public sources. Bazel and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## `bazel test //...` is already selective
 
 With the default `--cache_test_results=auto`, [Bazel runs a test
@@ -55,8 +60,8 @@ targets. Bazel's own remedy is to split the library, so that a test declares
 only the part it uses. That also makes builds faster, and it is the first thing
 to try.
 
-The other remedy is to know what each test ran. [Variance
-Authority](../README.md) records the [functions and branches each test file
+The other remedy is to know what each test ran. Variance
+Authority records the [functions and branches each test file
 ran](../execution-record.md) and compares them with the lines Git reports as
 changed. If two of the eight tests called the edited function, [those two
 run](../selecting.md).

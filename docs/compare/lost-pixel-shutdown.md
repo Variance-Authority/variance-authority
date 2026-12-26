@@ -5,6 +5,10 @@ closing the product. The open-source repository is archived. This page lists the
 four parts of a Lost Pixel set-up, what to save from each, and which tools can
 take each part over.
 
+Written in December 2026. The tools named here as replacements,
+[Variance Authority](../README.md) included, keep changing, so check their
+current documentation before you choose one.
+
 ## What has stopped, and what still runs
 
 According to
@@ -73,7 +77,7 @@ image. This is the part that limits your choice:
 - **Your reviewers are developers.** `toHaveScreenshot` with images in git is
   the smallest replacement, and adds no new company to depend on.
 - **You want approval in the pull request, on your own storage.**
-  [Variance Authority](../README.md) can
+  Variance Authority can
   [accept by a tick in the comment](../placement.md#who-accepts-a-change), or
   through a review service that you host.
 

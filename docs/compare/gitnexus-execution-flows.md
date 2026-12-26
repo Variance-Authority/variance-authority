@@ -5,6 +5,11 @@ execution flows such as `HandleLogin → CreateSession`. This page explains how 
 derives a flow from source code without running it, which limits can remove a
 flow from the list, and how to compare one with calls that happened.
 
+Written in December 2026 from public sources. GitNexus and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## A flow starts at a likely entry point
 
 The method is in
@@ -45,7 +50,7 @@ that path, so two steps in a flow may never happen in the same request. A call
 through a value chosen at run time, such as one read from `handlers[event.type]`, is
 the opposite case: it can happen, and source code alone may not name the target.
 
-[Variance Authority](../README.md) reads calls from your test run. Give it a
+Variance Authority reads calls from your test run. Give it a
 file:
 
 ```bash

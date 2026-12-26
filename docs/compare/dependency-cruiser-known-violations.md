@@ -5,6 +5,11 @@ On an old codebase the first rule can report hundreds of errors. This page shows
 how its baseline of known violations lets you start today, how to stop the
 baseline from growing, and which changes no rule reports.
 
+Written in December 2026 from public sources. dependency-cruiser and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Record the violations you have
 
 Write the rule for the structure you want, then save what breaks it now:
@@ -47,7 +52,7 @@ after:   app → cart → pricing → money
 `cart` may import `pricing`, so every rule passes. Yet `cart` now needs one more
 package below it, and so does everything that uses `cart`.
 
-[Variance Authority](../README.md) reports that change without a rule. It numbers
+Variance Authority reports that change without a rule. It numbers
 each package by its longest chain of imports, and compares your branch with an
 index built at the base commit:
 

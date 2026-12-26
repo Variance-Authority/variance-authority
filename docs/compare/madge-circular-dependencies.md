@@ -5,6 +5,11 @@ project. The list can be long, and not every cycle can break your program. This
 page explains how to separate the kinds of cycle, how to configure Madge for
 each, and how to choose the import to remove.
 
+Written in December 2026 from public sources. Madge and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Three cycles with different effects
 
 | The cycle is closed by | At run time | Why it can matter |
@@ -56,7 +61,7 @@ the options when you plan to move files into a new package.
 
 Removing one import may leave a smaller cycle, or the same files in a longer
 loop. Suppose `b.ts` also imports `c.ts`, and `c.ts` imports `a.ts`. In a
-repository with more than one package, [Variance Authority](../README.md) can
+repository with more than one package, Variance Authority can
 answer for the graph without one import, before you edit:
 
 ```bash

@@ -6,6 +6,11 @@ mutants whose answer could have changed. This page explains that decision, the
 changes it does not detect, and how to check a pull request when even an
 incremental run is too slow.
 
+Written in December 2026 from public sources. StrykerJS and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Two rules decide each mutant
 
 Start it with one flag:
@@ -66,7 +71,7 @@ here? Two cheaper questions come before it.
 | Do the old tests still pass on the new code? | The tests from before the change |
 | Would a test notice a fault in it? | Mutants |
 
-[Variance Authority](../README.md) answers the first two.
+Variance Authority answers the first two.
 
 **Did any test run it?** Its record of [the functions and branches each test
 ran](../execution-record.md) finds changed code that no test ran. A mutant there

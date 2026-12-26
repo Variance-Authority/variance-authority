@@ -5,6 +5,11 @@ of that list is where better code would help most. This page explains how a
 hotspot is chosen, what the ranking leaves open, and what to check before you
 change the file it names.
 
+Written in December 2026 from public sources. CodeScene and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## A hotspot is about attention, not quality
 
 A [hotspot](https://docs.enterprise.codescene.io/latest/guides/technical/hotspots.html)
@@ -31,7 +36,7 @@ history does not contain: if you break it, which test fails?
 A coverage percentage gives a weak answer. A line can count as covered because a
 test for the page header loaded the file.
 
-[Variance Authority](../README.md) records, for each test case, which code it
+Variance Authority records, for each test case, which code it
 ran. You ask for the file you want to change:
 
 ```bash

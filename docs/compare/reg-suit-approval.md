@@ -5,6 +5,11 @@ commit, and publishes a report. It has no command that approves an image. This
 page explains which commit it compares with, what an approving review on GitHub
 does, and what happens to a difference after you merge it.
 
+Written in December 2026 from public sources. reg-suit and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## The baseline is a commit
 
 [reg-suit](https://github.com/reg-viz/reg-suit) does not take screenshots. Your
@@ -39,7 +44,7 @@ sets a failed status on a commit that has differences. When a reviewer approves
 the pull request, the status turns green.
 
 That is the normal GitHub review. It covers the code and all the images
-together. There is no way to accept nine images and refuse the tenth, and
+together. It has no step for accepting nine images and refusing the tenth, and
 nothing records which images the reviewer looked at.
 
 ## If the comparison is empty or wrong
@@ -56,7 +61,7 @@ nothing records which images the reviewer looked at.
 
 ## Approval as a step of its own
 
-In [Variance Authority](../README.md), a changed picture stays changed until
+In Variance Authority, a changed picture stays changed until
 somebody accepts it. Merging a pull request can be the approval there too, or
 you can choose a stricter way.
 [Baseline placement](../placement.md#who-accepts-a-change) describes three:

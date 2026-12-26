@@ -5,6 +5,11 @@ that it turns your code into vectors and stores them. This page follows one
 function through the process, shows which services receive it, and explains how
 to keep everything on your own machine.
 
+Written in December 2026 from public sources. claude-context and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## One function, step by step
 
 Suppose your repository contains `retryPayment` in `src/billing/retry.ts`.
@@ -47,7 +52,7 @@ changed.
 
 ## Search without vectors
 
-[Variance Authority](../README.md) takes the other choice: it embeds nothing.
+Variance Authority takes the other choice: it embeds nothing.
 `variance index` parses the source on your machine, and a search compares your
 words with declared names, comments on declarations and file names:
 

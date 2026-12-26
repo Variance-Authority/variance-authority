@@ -24,6 +24,13 @@ describe('the pages about other tools', () => {
     expect(await llms().text()).not.toContain('/compare/');
   });
 
+  it('each say when they were written, before the first section', () => {
+    const undated = COMPARE_DOCUMENTS.filter(
+      ({ source }) => !/^Written in [A-Z][a-z]+ 20\d\d\b/m.test(source.split(/^## /m)[0]!),
+    );
+    expect(undated.map(({ sourcePath }) => sourcePath)).toEqual([]);
+  });
+
   it('are linked from no public Markdown page', () => {
     const linking = PUBLIC_MARKDOWN.filter((file) =>
       linksIn(file).some(({ inside }) => inside?.startsWith('docs/compare/')),

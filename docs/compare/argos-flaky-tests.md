@@ -5,6 +5,11 @@ same one returns. A difference that keeps returning in approved builds is
 marked as flaky. This page explains what is counted, why a new flaky test is not
 marked on its first day, and what a second reading in the same run can add.
 
+Written in December 2026 from public sources. Argos and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## One late badge, followed for a week
 
 Say a product page has a "Sale" badge that waits for a request. In some builds
@@ -41,7 +46,7 @@ approved automatically. Without them Argos has nothing to count.
 
 ## Asking on the first day
 
-[Variance Authority](../README.md) can compare a page with itself. When a story
+Variance Authority can compare a page with itself. When a story
 or a page has changed, the run [collects it a second
 time](../flakiness.md#what-still-gets-through-and-how-it-is-found) from the same
 code. If the two readings differ, the result is `unstable`, and the report names

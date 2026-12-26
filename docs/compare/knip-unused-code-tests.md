@@ -5,6 +5,11 @@ projects. By default it treats your test files as users of your code. This page
 explains why a function that nobody ships can pass Knip's check, how production
 mode finds it, and what to check before you delete it.
 
+Written in December 2026 from public sources. Knip and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Test files are entry files
 
 Knip starts from entry files and follows their imports. A project file that is
@@ -52,7 +57,7 @@ Some findings are code that Knip could not connect. An import whose path is
 computed when the program runs is one example, and the fix is to add that file
 to `entry`.
 
-[Variance Authority](../README.md) has no command that lists unused exports, and
+Variance Authority has no command that lists unused exports, and
 it does not remove code. It can add two facts about a file Knip named:
 
 - `variance ask orient --roles src` sorts the files of a folder into

@@ -5,6 +5,11 @@ codebase-memory-mcp can write its knowledge graph to
 of building one. This page explains what that file contains, why committing it
 often makes a repository large, and the three ways to handle it.
 
+Written in December 2026 from public sources. codebase-memory-mcp and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## What the file saves your team
 
 The file is a compressed snapshot of the graph database. It is written only
@@ -41,8 +46,8 @@ snapshot.
 ## Separate what you can rebuild from what you cannot
 
 A graph of source code can always be built again from the source. The result of
-a test run cannot: somebody has to run the tests. [Variance
-Authority](../README.md) treats the two differently.
+a test run cannot: somebody has to run the tests. Variance
+Authority treats the two differently.
 
 - Its [source index](../source-index.md) stays in a cache folder. Each checkout
   builds its own with `variance index`, and CI can cache it between jobs.

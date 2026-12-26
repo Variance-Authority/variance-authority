@@ -5,6 +5,11 @@ Vitest has two ways to know those dependencies: read the imports before the run,
 or remember what each test file loaded last time. This page compares the two,
 with the cases each one misses, and shows what is left to skip after both.
 
+Written in December 2026 from public sources. Vitest and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Reading the imports
 
 Without an argument, [`--changed`](https://vitest.dev/config/changed) uses your
@@ -69,7 +74,7 @@ Suppose `cart.test.ts` calls `round`, and `exchange.test.ts` calls `convert`.
 | The body of `round` | both | both | both |
 | A comment | both | both | neither |
 
-The last column is how [Variance Authority](../README.md) selects. It places
+The last column is how Variance Authority selects. It places
 probes in your code as Vitest transforms it, and keeps [the functions and
 branches each test file ran](../execution-record.md). Git supplies the changed
 lines, and [the test files that ran none of them are left

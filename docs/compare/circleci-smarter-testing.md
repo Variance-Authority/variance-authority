@@ -5,6 +5,11 @@ from a file of impact data that your default branch produces. This page reads
 that data, so that you can explain a selected test, find out why too many run,
 and add the dependencies that coverage does not show.
 
+Written in December 2026 from public sources. CircleCI and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Two lists: files and edges
 
 On the default branch, CircleCI runs [an analysis with coverage
@@ -72,7 +77,7 @@ code of that container.
 
 ## Edges to functions instead of files
 
-[Variance Authority](../README.md) has the same idea with smaller parts. Its
+Variance Authority has the same idea with smaller parts. Its
 record connects a test file to [the functions and branches it
 ran](../execution-record.md). Git reports the changed lines, and [each line is
 matched to a function](../selecting.md#how-precisely-a-suite-selects). An edit to

@@ -5,6 +5,11 @@ from your main branch. Sometimes a story differs although nobody edited it.
 This page explains one common cause, stories that share a page, and how to find
 the story that left something behind.
 
+Written in December 2026 from public sources. Happo and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## The story that ran before
 
 In Happo's Storybook integration, many stories render one after another in the
@@ -51,7 +56,7 @@ not have to show it.
 
 ## Rendering the changed story alone
 
-[Variance Authority](../README.md) also opens Storybook once and shows the
+Variance Authority also opens Storybook once and shows the
 stories one after another, so it has the same problem. It checks for it when a
 story has changed: the run [collects that story again, alone, in a new
 page](../flakiness.md#test-order-and-shared-state). If the change is gone, the

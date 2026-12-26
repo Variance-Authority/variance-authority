@@ -5,6 +5,11 @@ project while you type. You name the kinds of element in your project and say
 which may import which. This page explains how it judges an import, and why two
 allowed imports can together make a dependency you wanted to forbid.
 
+Written in December 2026 from public sources. eslint-plugin-boundaries and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## How one import is judged
 
 You describe elements in the ESLint settings, for example every folder in
@@ -43,7 +48,7 @@ nothing else, and those were fine.
 
 ## A rule about the whole chain
 
-[Variance Authority](../README.md) checks rules outside ESLint, over an index of
+Variance Authority checks rules outside ESLint, over an index of
 the whole repository. A rule in `.relations.json` can be `transitive`, so it
 judges every file that a package's shipped files arrive at:
 

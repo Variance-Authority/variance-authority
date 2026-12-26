@@ -5,6 +5,11 @@ a language model in one prompt. A large pull request does not fit, so part of it
 is left out. This page shows what is removed first, how to notice it, and how to
 make sure that the important files are read.
 
+Written in December 2026 from public sources. PR-Agent and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## The order in which files are added
 
 The project documents its [compression
@@ -60,7 +65,7 @@ When files are still left out, somebody has to read them. Size is a poor guide
 for that person too. Another order is to start with changed code that no test
 has run, because nothing has checked it yet.
 
-[Variance Authority](../README.md) records which code each test ran and prints
+Variance Authority records which code each test ran and prints
 that list for a branch:
 
 ```bash

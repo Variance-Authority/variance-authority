@@ -5,6 +5,11 @@ such as "every new API route has a test". This page explains what evidence such
 a check has, why it cannot confirm that a test ran, and how to give it that
 fact.
 
+Written in December 2026 from public sources. CodeRabbit and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## What the check can look at
 
 A custom pre-merge check is an instruction for an agent. According to [the
@@ -41,7 +46,7 @@ The agent has no result to read, unless something puts one in front of it.
 ## Put the evidence in the description
 
 The check reads the pull request's description, so a CI job or the author can
-add facts there. [Variance Authority](../README.md) records which code each test
+add facts there. Variance Authority records which code each test
 case ran, and prints a block made for this:
 
 ```bash

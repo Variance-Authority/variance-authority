@@ -5,6 +5,11 @@ approve the ones that score 5/5. This page explains what the score is made of,
 which fact it does not include, and how to decide which pull requests may merge
 without a person.
 
+Written in December 2026 from public sources. Greptile and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## What goes into the number
 
 [The documentation](https://www.greptile.com/docs/code-review/first-pr-review)
@@ -39,7 +44,7 @@ medium risk. No test in the repository calls that function.
 None of the documented inputs is about that. The score is a judgement of the
 text. "Did any test run these lines?" is a question about your last test run.
 
-[Variance Authority](../README.md) records which code each test ran. Its review
+Variance Authority records which code each test ran. Its review
 action can make that a separate check:
 
 ```yaml

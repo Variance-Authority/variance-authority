@@ -5,6 +5,11 @@ file that you commit. When a pull request changes the API, the file changes, and
 a reviewer sees it. This page explains the approval flow, and the kind of
 breaking change that leaves the file untouched.
 
+Written in December 2026 from public sources. API Extractor and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## How the approval works
 
 The report is `etc/<package>.api.md`. The [report
@@ -48,7 +53,7 @@ this one, and only if some test calls `parse` with an empty string.
 
 ## Check that a test ran the changed line
 
-[Variance Authority](../README.md) records which code each test case ran. On a
+Variance Authority records which code each test case ran. On a
 branch, this lists the changed regions, the cases that ran each one, and the
 regions that none ran:
 

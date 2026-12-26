@@ -5,6 +5,11 @@ find a symbol, find its references, rename it, or replace its body. This page
 explains where those answers come from, and which question remains open after a
 correct rename: which tests run the code you changed.
 
+Written in December 2026 from public sources. Serena and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## The answers come from a language server
 
 By default, [Serena](https://github.com/oraios/serena) starts the language
@@ -41,7 +46,7 @@ which tests could get to the method. It does not show which ones did.
 
 ## Add the tests that ran the method
 
-[Variance Authority](../README.md) records which code each test ran. After a
+Variance Authority records which code each test ran. After a
 recorded run, this command names the test cases that ran one function:
 
 ```bash

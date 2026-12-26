@@ -5,6 +5,11 @@ repository, and there is a separate picture for each browser and operating
 system. This page explains the file name, why the first CI run fails, and three
 ways to make your laptop and CI use the same picture.
 
+Written in December 2026 from public sources. Playwright and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Read the file name first
 
 ```text
@@ -44,8 +49,8 @@ can also change the result. The file name has none of these.
 ## When the machine did change
 
 With one stored file, a picture from a different machine and a picture of a
-different button look the same to a test: some pixels differ. [Variance
-Authority](../README.md) stores the browser build, platform, scale and fonts
+different button look the same to a test: some pixels differ. Variance
+Authority stores the browser build, platform, scale and fonts
 beside each baseline. It still compares pictures from two machines, and [the
 report names the fields that differ](../start-storybook.md#running-this-in-ci).
 You learn that the fonts changed before you look for a bug in your CSS.

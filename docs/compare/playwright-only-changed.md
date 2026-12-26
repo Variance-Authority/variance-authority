@@ -5,6 +5,11 @@ spec files that import something you changed. Most end-to-end specs do not impor
 the application they test, so an edit to the application often selects nothing.
 This page shows where the connection is lost and three ways to handle it.
 
+Written in December 2026 from public sources. Playwright and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## What the flag compares
 
 [`--only-changed`](https://playwright.dev/docs/test-cli) without a value uses
@@ -63,7 +68,7 @@ that appears in every area is where such a map stops helping.
 
 ## Connect them by what the browser ran
 
-[Variance Authority](../README.md) records the connection. Your test build
+Variance Authority records the connection. Your test build
 contains small probes, and each spec that opens a page reports the functions and
 branches the page ran. An edit to the payment component then selects the specs
 that ran the changed part of it, and [Playwright does not load the

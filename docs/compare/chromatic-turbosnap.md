@@ -5,6 +5,11 @@ affect, and copies the other results from an earlier build. This page explains
 how it chooses, which changes make it snapshot every story, and what a preview
 file that imports one component costs you.
 
+Written in December 2026 from public sources. Chromatic and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## From a commit to a list of stories
 
 [TurboSnap](https://www.chromatic.com/docs/turbosnap/) works from two inputs:
@@ -54,7 +59,7 @@ files, and the preview no longer depends on them.
 
 ## Choosing by what the story rendered
 
-[Variance Authority](../README.md) asks a different question about the same
+Variance Authority asks a different question about the same
 edit. The approved image of each story is stored with the list of components
 that were on the page. A run [skips a story whose list has none of the changed
 components](../start-storybook.md), so the edit to `DatePicker` leaves out the

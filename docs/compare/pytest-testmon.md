@@ -5,6 +5,11 @@ ran, and next time runs only the tests whose code is different. This page
 explains what counts as different, compares it on seven edits with a tool that
 selects whole files, and lists the changes testmon cannot see.
 
+Written in December 2026 from public sources. pytest-testmon and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## A checksum for each block
 
 Install it and add one flag:
@@ -33,7 +38,7 @@ Three results follow from this:
 
 We made seven edits to [itsdangerous](https://github.com/pallets/itsdangerous) at
 commit `672971d`, which has 297 tests in 5 files. Each edit was given to testmon
-2.4.2 and to [Variance Authority](../README.md), which records the
+2.4.2 and to Variance Authority, which records the
 [functions and branches each test file ran](../execution-record.md) and selects
 whole files.
 

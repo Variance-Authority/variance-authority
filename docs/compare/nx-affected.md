@@ -6,6 +6,11 @@ whose inputs include a changed file. A task is one job of one project, such as
 shared package can still select most of a workspace, and what changes when you
 choose single test files by the code they ran.
 
+Written in December 2026 from public sources. Nx and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Nx reads inputs, not imports alone
 
 [Nx's guide to affected tasks](https://nx.dev/docs/features/ci-features/affected)
@@ -73,7 +78,7 @@ The last column counts the files that each edit added. It leaves out files that
 are selected even when nothing is edited.
 
 Nx gives one answer for the file. The second column comes from
-[Variance Authority](../README.md), which keeps an
+Variance Authority, which keeps an
 [execution record](../execution-record.md) of the functions and branches each
 test file ran, and [selects the test files](../selecting.md) that ran the edited
 part. The second row shows the limit of this: when most tests really do run a

@@ -5,6 +5,11 @@ its assets, and renders them again in its own browsers. This page follows a
 snapshot through those steps, and shows where a font, an image or a hover state
 can be lost on the way.
 
+Written in December 2026 from public sources. Percy and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Four steps, two browsers
 
 Percy documents
@@ -48,7 +53,7 @@ system. Compare a Percy image with an earlier Percy image, not with your screen.
 ## The same idea with a renderer you run
 
 Rendering a stored document later is a good design, because one capture can be
-painted many times. [Variance Authority](../README.md) has a similar step: a
+painted many times. Variance Authority has a similar step: a
 [render
 document](../compare-visual-review.md#32-capture-material-rendering-placement-and-which-engine-paints),
 which is painted on your machine or on a render server you host.

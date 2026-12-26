@@ -5,6 +5,11 @@ each pull request and compares the screens. This page explains what is in a
 recording, how old network responses can work with new code, and which defects a
 replay cannot show.
 
+Written in December 2026 from public sources. Meticulous and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## What is recorded, and what is played back
 
 A recorded session has the user's clicks and typing, the browser's stored state,
@@ -50,7 +55,7 @@ session has opened it.
 
 ## States that you write down
 
-[Variance Authority](../README.md) records nobody. It watches the stories and
+Variance Authority records nobody. It watches the stories and
 tests that you already have, and stores which lines each one ran. That needs a
 plugin in your build and an earlier run to read from. For a pull request it
 [runs the ones that ran the changed

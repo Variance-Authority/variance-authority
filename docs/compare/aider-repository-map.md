@@ -5,6 +5,11 @@ The map lists files with their important classes, functions and signatures. This
 page explains how Aider chooses those lines, why a file you expected can be
 missing, and when to ask a question about the code instead.
 
+Written in December 2026 from public sources. Aider and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## The map is a ranked extract
 
 A map of every symbol would not fit in the model's context for a large
@@ -41,7 +46,7 @@ A missing symbol therefore does not mean that Aider failed to read the file.
 
 ## A question has no budget to share
 
-[Variance Authority](../README.md) does not send a map with each request. An
+Variance Authority does not send a map with each request. An
 agent asks about one name, and the answer comes from a
 [source index](../source-index.md) of declarations and imports:
 

@@ -5,6 +5,11 @@ domain does not depend on the web layer", and it runs as a unit test. This page
 explains why a forbidden import can pass such a rule, how to find one, and when
 that matters.
 
+Written in December 2026 from public sources. ArchUnit and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## The compiler removes some dependencies
 
 ArchUnit [analyses compiled classes](https://www.archunit.org/userguide/html/000_Index.html).
@@ -50,7 +55,7 @@ At run time, no: `Cart` works without `Limits`. For people and builds, yes:
 
 ## Read the import instead
 
-To find these, a tool must read the source. [Variance Authority](../README.md)
+To find these, a tool must read the source. Variance Authority
 indexes Java source, with [the other languages it
 reads](../polyglot.md), and checks imports against a `.relations.json` file. Put
 this one in the root of the repository:

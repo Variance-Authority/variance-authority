@@ -5,6 +5,11 @@ that depend on them. It follows imports in the graph CodeGraph has built of your
 code. This page explains how far it follows them, which tests it can leave out,
 and how to choose its flags for CI.
 
+Written in December 2026 from public sources. CodeGraph and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## From a changed file to a test
 
 [CodeGraph's guide](https://github.com/colbymchenry/codegraph/blob/HEAD/site/src/content/docs/guides/affected-tests.md)
@@ -48,7 +53,7 @@ call the real service.
 
 ## Use what each test ran
 
-[Variance Authority](../README.md) starts from a recorded run instead of a graph
+Variance Authority starts from a recorded run instead of a graph
 of imports. It keeps the code each test ran, and `variance select` compares a
 change with it:
 

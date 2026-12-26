@@ -5,6 +5,11 @@ with its baseline. The level can be set for a whole test or for one region. This
 page lists what each level ignores, shows how to choose one for a page with
 changing data, and explains where a level can hide a real defect.
 
+Written in December 2026 from public sources. Applitools and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## The levels, by what they stop reporting
 
 | Level | Reports | Does not report |
@@ -42,7 +47,7 @@ Manager. If reviewers should adjust levels, leave them out of the code.
 
 ## Sorting differences without looking at the picture
 
-Applitools applies its levels to images. [Variance Authority](../README.md)
+Applitools applies its levels to images. Variance Authority
 decides from the page itself: it stores the boxes, styles, text and
 accessibility names behind each picture, and a
 [sensitivity level](../sensitivity.md#levels) names which of those must stay the

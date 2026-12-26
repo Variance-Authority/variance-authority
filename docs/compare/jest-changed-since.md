@@ -6,6 +6,11 @@ starts from a branch, `--onlyChanged` from your uncommitted files, and
 means to Jest, why one edit can select far more tests than it should, and which
 changes select none.
 
+Written in December 2026 from public sources. Jest and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## Pick the flag by where the change is
 
 All three are described in [Jest's CLI
@@ -61,7 +66,7 @@ and in the code it tests, and the path to `price.ts` is gone.
 
 ## Start from what each test ran
 
-[Variance Authority](../README.md) adds a second source to the import graph: a
+Variance Authority adds a second source to the import graph: a
 [record of the functions and branches each test file ran](../execution-record.md).
 In the example, `calendar.test.ts` loaded `price.ts` but never called
 `formatPrice`, so a change inside `formatPrice` leaves it out. A change to code

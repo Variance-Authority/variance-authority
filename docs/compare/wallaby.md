@@ -6,6 +6,11 @@ single one. This page explains how it decides, why a small edit sometimes
 starts many tests, which settings change that, and what to use when the
 question comes from CI instead of your editor.
 
+Written in December 2026 from public sources. Wallaby and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## One edit, step by step
 
 You change a line in a function that three tests call.
@@ -46,7 +51,7 @@ Wallaby answers for the person or the agent in one editor session. On a pull
 request the question is different: which of these tests do the commits of the
 whole branch need, on a machine that has never run them?
 
-[Variance Authority](../README.md) is built for the second question. A run on
+Variance Authority is built for the second question. A run on
 your main branch records [the functions and branches each test file
 ran](../execution-record.md). The record is [shared with every CI
 job](../sharing.md), Git gives the changed lines, and [the test files that ran

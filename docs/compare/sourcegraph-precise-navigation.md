@@ -5,6 +5,11 @@ from an index made by a language indexer, or from a text search. This page
 explains which of them you are seeing, why the answer can change on a line you
 just edited, and what to index to get precise results.
 
+Written in December 2026 from public sources. Sourcegraph and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## An index belongs to one revision
 
 For precise navigation, a language indexer such as `scip-typescript` or
@@ -41,8 +46,8 @@ complex build.
 
 ## The same problem, for test results
 
-A record of a test run also belongs to one commit. [Variance
-Authority](../README.md) keeps the code that each test ran, and you ask it about
+A record of a test run also belongs to one commit. Variance
+Authority keeps the code that each test ran, and you ask it about
 a branch the recorded run has not seen:
 
 ```bash

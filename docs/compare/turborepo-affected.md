@@ -6,6 +6,11 @@ Turborepo builds that list, why it can contain the whole repository after a
 one-line edit, what the task cache does with the same edit, and how to find the
 cause in your own repository.
 
+Written in December 2026 from public sources. Turborepo and
+[Variance Authority](../README.md) both keep changing, so a limit described
+here, in either one, may be gone when you read this. Their current documentation
+has the last word.
+
 ## The filter behind the flag
 
 [`--affected`](https://turborepo.dev/docs/reference/run#--affected) is short for
@@ -64,7 +69,7 @@ a package graph has nothing smaller than a package to choose.
 
 ## Choose test files inside the affected packages
 
-[Variance Authority](../README.md) works below that level. It records which
+Variance Authority works below that level. It records which
 functions and branches each test file ran, and
 [leaves out the files whose code did not change](../selecting.md). A comment in
 a TypeScript file selects no test. A changed line selects the test files that
