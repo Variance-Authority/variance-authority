@@ -57,7 +57,7 @@ npm exec -- variance select --suite unit --since origin/main
 ```
 
 There is no depth to set. If `app.test.tsx` ran the changed function, it is
-kept, at any distance. If it imports `tax.ts` through six files and never runs
+kept, at any distance. If it only imports `tax.ts` through other files and never runs
 the changed function, it can be
 [left out](../selecting.md#what-a-record-shows-that-no-graph-can).
 

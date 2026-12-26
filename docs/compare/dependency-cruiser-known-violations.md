@@ -57,9 +57,11 @@ npm exec -- variance layers --against base.index --format markdown
 
 The answer names the packages
 [whose own imports moved them to another layer](../boundaries.md#what-a-pull-request-shows)
-and any new cycle between packages. It always exits 0, so it is information for
-the reviewer and never a gate. CI also has to build or fetch the base index
-before it can compare.
+and any new cycle between packages. A changed layer does not fail the job, so it
+is information for the reviewer and not a gate. The command does fail, with exit
+code 2, when it cannot compare. CI has to bring `base.index` from the base
+commit first, together with
+[the two map files kept beside it](../boundaries.md#what-a-pull-request-shows).
 
 ## Two kinds of rule files, or one
 
