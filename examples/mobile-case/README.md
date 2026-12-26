@@ -61,9 +61,9 @@ Without a Chromium binary it skips its cases, with a note.
 
 | Path | What it is |
 | --- | --- |
-| [`page/checkout.html`](page/checkout.html) | The checkout page. |
-| [`collector/index.mjs`](collector/index.mjs) | The collector `variance run` loads: opens the page once per device, all in one browser, and returns each document. |
-| [`src/page-agent.js`](src/page-agent.js) | The script the collector runs inside the page to read it. |
+| [`page/before.html`](page/before.html) | The checkout page as approved, with a taller button for touch. |
+| [`page/after.html`](page/after.html) | The same page after the edit, without the touch rule. |
+| [`collector/index.mjs`](collector/index.mjs) | The collector `variance run` loads: one [route collector](../../packages/route-collector) per device, all in one browser. |
 | [`variance.config.json`](variance.config.json) | The project, with its baselines in `.variance/baselines`. |
 | [`scripts/run-case.mjs`](scripts/run-case.mjs) | Runs the `variance` commands and the review service. |
 | [`scripts/generate.mjs`](scripts/generate.mjs) | Copies the run's pictures to `artifacts/` and photographs the review page. |

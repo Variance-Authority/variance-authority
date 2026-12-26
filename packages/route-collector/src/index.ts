@@ -169,6 +169,8 @@ export function routeCollector(
         ...(config.timezoneId !== undefined ? { timezoneId: config.timezoneId } : {}),
         ...(config.locale !== undefined ? { locale: config.locale } : {}),
         ...(options.headless !== undefined ? { headless: options.headless } : {}),
+        ...(options.isMobile !== undefined ? { isMobile: options.isMobile } : {}),
+        ...(options.hasTouch !== undefined ? { hasTouch: options.hasTouch } : {}),
         stabilize,
       },
       ...(options.network === false

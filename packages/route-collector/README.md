@@ -342,6 +342,8 @@ loudest first: `a11y`, `geometry`, `token`, `content`, `texture`.
 | `sitemap` | The deployed application already publishes the route inventory. | Requires `subjects.kind: "collector"`; sitemap indexes are not followed. |
 | `directory` | A static build is the application under test. | Requires `subjects.kind: "collector"`; serves `.html` files locally. |
 | `widths` | Routes must be mounted independently at several breakpoints. | The run's configured viewport width. Height remains the run's height. |
+| `isMobile` | The routes should be laid out as on a phone, obeying their viewport meta tag. | `false`. The size and density are still the run's viewport. |
+| `hasTouch` | The routes should have a touch screen, so `(pointer: coarse)` matches. | `false`. |
 | `roots` | Only a subtree is the subject. | `['body']`, meaning the whole page. |
 | `ready` | A route finishes after ordinary page load. | No additional selector wait. Keyed by route id; a widened id (`home@375`) wins over the route it came from. |
 | `source` | Reports should resolve components to `file:line`. | Omitted; component names can remain without source locations. |

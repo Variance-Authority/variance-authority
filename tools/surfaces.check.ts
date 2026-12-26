@@ -72,9 +72,6 @@ const REACH_THROUGH_DEBT: Readonly<Record<string, readonly string[]>> = {
   'examples/agent-claim/collector/index.mjs': ['@variance-authority/playwright', '@variance-authority/sense'],
   // The same gap: it renders the two revisions of its own pricing page.
   'examples/visual-review-case/collector/index.mjs': ['@variance-authority/playwright', '@variance-authority/sense'],
-  // The same gap: it opens its own checkout page once for each device, and only
-  // the harness opens a page as a phone.
-  'examples/mobile-case/collector/index.mjs': ['@variance-authority/playwright'],
   // `provenanceOf`, `wiringOf` and `holdingOf` are optional capture callbacks
   // that only a React adopter passes, and `unit-test` declares no React
   // dependency. Re-exporting them would mean depending on `react` to forward

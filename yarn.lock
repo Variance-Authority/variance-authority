@@ -5379,11 +5379,8 @@ __metadata:
   resolution: "@variance-authority/example-mobile-case@workspace:examples/mobile-case"
   dependencies:
     "@variance-authority/cli": "workspace:^"
-    "@variance-authority/core": "workspace:^"
-    "@variance-authority/dom": "workspace:^"
-    "@variance-authority/playwright": "workspace:^"
+    "@variance-authority/route-collector": "workspace:^"
     "@variance-authority/tribunal": "workspace:^"
-    esbuild: "npm:^0.28.2"
     playwright: "npm:^1.64.1"
     vitest: "npm:^5.1.0"
   languageName: unknown
@@ -5746,7 +5743,7 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"@variance-authority/route-collector@workspace:packages/route-collector":
+"@variance-authority/route-collector@workspace:^, @variance-authority/route-collector@workspace:packages/route-collector":
   version: 0.0.0-use.local
   resolution: "@variance-authority/route-collector@workspace:packages/route-collector"
   dependencies:
