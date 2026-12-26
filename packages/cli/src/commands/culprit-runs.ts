@@ -23,6 +23,8 @@ export interface RedRun {
   readonly greenRun: string;
   /** What landed after `green` up to `red`, oldest first. */
   readonly merges: readonly CommitChange[];
+  /** Whether other jobs of it still run, so that it holds the records of some jobs and not of all. */
+  readonly going?: boolean;
 }
 
 interface RunFacts {
@@ -45,7 +47,8 @@ export async function redRun(root: string, text: string, exec: Gh): Promise<RedR
     }
   };
   const run = await api<RunFacts>(`runs/${id}`);
-  if (run.conclusion !== 'failure') throw new OperatorError(`run ${id} did not fail: its conclusion is ${run.conclusion ?? 'not known yet'}`);
+  // A run has no conclusion until its last job ends. The job that failed asks before that, and is taken at its word.
+  if (run.conclusion !== null && run.conclusion !== 'failure') throw new OperatorError(`run ${id} did not fail: its conclusion is ${run.conclusion}`);
   // GitHub tests such a run on a merge with the base, and names the head: the tree that failed is not one to check out.
   if (run.event.startsWith('pull_request')) throw new OperatorError(`run ${id} tested a pull request merged with its base, and \`culprit\` reads the runs of a branch, such as a push to main`);
   const git = gitIn(root, {});
@@ -62,7 +65,7 @@ export async function redRun(root: string, text: string, exec: Gh): Promise<RedR
     const merges = [...firstParentChangesBetween(root, green, run.head_sha)].reverse();
     // A green commit off the first-parent line, such as one merged in later, bounds no window of merges.
     if (merges.length > 0 && (await git(['rev-parse', `${merges[0]!.commit}^`])).stdout.trim() !== green) continue;
-    return { id, repo, red: run.head_sha, green, greenRun: String(greenRun), merges };
+    return { id, repo, red: run.head_sha, green, greenRun: String(greenRun), merges, going: run.conclusion === null };
   }
   throw new OperatorError(
     `no green run of the same workflow stands before run ${id} on \`${run.head_branch ?? ''}\` in the last ${greens.length} GitHub lists` +
@@ -71,7 +74,7 @@ export async function redRun(root: string, text: string, exec: Gh): Promise<RedR
 }
 
 /** What the run's records say failed, one entry a file, in code-unit order. */
-export async function failuresOf(root: string, { id, repo }: RedRun, pattern: string, exec: Gh): Promise<readonly RecordedFailure[]> {
+export async function failuresOf(root: string, { id, repo, going }: RedRun, pattern: string, exec: Gh): Promise<readonly RecordedFailure[]> {
   const got = await recordsOfRun({ root, id, repo, pattern, flag: '--records' }, exec);
   if ('none' in got) throw new OperatorError(got.none);
   const byFile = new Map<string, RecordedFailure>();
@@ -85,7 +88,8 @@ export async function failuresOf(root: string, { id, repo }: RedRun, pattern: st
   } finally {
     await rm(got.dir, { recursive: true, force: true });
   }
-  if (byFile.size === 0) throw new OperatorError(`run ${id} failed, and no test failed in its records named \`${pattern}\`: give the command that failed after \`--\`, without --records and {files}`);
+  const read = going === true ? `run ${id} still goes, and no test failed in the records named \`${pattern}\` it has so far: upload the failed job's record first, or give` : `run ${id} failed, and no test failed in its records named \`${pattern}\`: give`;
+  if (byFile.size === 0) throw new OperatorError(`${read} the command that failed after \`--\`, without --records and {files}`);
   return [...byFile.values()].sort((left, right) => codeUnitOrder(left.file, right.file));
 }
 

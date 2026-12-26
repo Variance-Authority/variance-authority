@@ -133,7 +133,7 @@ export function culpritFixture() {
     };
     let out = '';
     let err = '';
-    const parsed: ParsedCulprit = { command: 'culprit', id: '9', records: 'variance-shard-*', run: run ?? [process.execPath, 'run.mjs', log, '{files}'], ...over };
+    const parsed: ParsedCulprit = { command: 'culprit', id: '9', records: 'variance-shard-*', format: 'text', run: run ?? [process.execPath, 'run.mjs', log, '{files}'], ...over };
     const code = await runCulprit(parsed, { out: (text) => { out += text; }, err: (text) => { err += text; } }, { cwd: root, exec: gh });
     return { code, out, err, calls, ran: (await readFile(log, 'utf8')).split('\n').filter((line) => line !== '') };
   };

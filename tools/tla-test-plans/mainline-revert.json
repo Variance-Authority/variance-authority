@@ -14,12 +14,20 @@
       "name": "a break comes with its revert",
       "config": [
         "CONSTANT Policy = \"contract\"",
-        "INVARIANTS Accounted Export"
+        "INVARIANTS Accounted StartsAtRed Export"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/mainline-revert.cases.json",
-        "count": 11
+        "count": 15
       }
+    },
+    {
+      "name": "the search waits for the whole run",
+      "config": [
+        "CONSTANT Policy = \"wait-for-the-run\"",
+        "INVARIANT StartsAtRed"
+      ],
+      "violates": "StartsAtRed"
     },
     {
       "name": "the last merge is blamed",
@@ -64,6 +72,13 @@
         "INVARIANT Accounted"
       ],
       "violates": "Accounted"
+    },
+    {
+      "name": "a search that did not run clears every merge",
+      "config": [
+        "CONSTANT Policy = \"no-answer-is-no\""
+      ],
+      "violates": "Grounded"
     }
   ]
 }

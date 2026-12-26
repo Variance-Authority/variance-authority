@@ -1,6 +1,6 @@
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { onTestFinished } from 'vitest';
+import { expect, onTestFinished } from 'vitest';
 import { replays } from '../../../../tools/tla-replay.js';
 import { reverted } from '../../../../tools/variance-action-revert-steps.js';
 import { verdictsOf, type Answers, type Question } from '../culprit-verdict.js';
@@ -10,17 +10,23 @@ import { git } from './review-fixture.js';
 
 // Test plan: tools/tla-test-plans/mainline-revert.json
 
-/** `culprit`'s own words for a verdict on the two merges after `green`, under runs that go as the verdict needs. */
+/** What `culprit --format json` answers on the two merges after `green`, under runs that go as the verdict needs. */
 function searched(verdict: string, [green, broke, after]: readonly [string, string, string]): { out: string; code: number } {
-  const files = verdict === 'partly' ? ['settles', 'wavers'] : ['settles'];
+  // The command that never started: `npx` ends with 1 when the package is not installed.
+  if (verdict === 'none') return { out: '', code: 1 };
   const answer = (question: Question): Answers[keyof Answers] => {
-    if (question.ask !== 'tally') return question.ask === 'renamed' ? undefined : true;
+    if (question.ask === 'renamed') return undefined;
+    if (question.ask === 'runsTests') return true;
+    if (question.ask === 'together') return verdict !== 'order' || !question.files.includes('settles');
     const { commit, file, runs } = question;
     if (verdict === 'flake') return { passed: 1, failed: 1 };
+    if (verdict === 'order') return { passed: runs, failed: 0 };
+    if (verdict === 'environment') return { passed: 0, failed: runs };
     if (commit === broke && verdict === 'undecided') return undefined;
     if (commit === broke && file === 'wavers') return { passed: 1, failed: 1 };
     return commit === green ? { passed: runs, failed: 0 } : { passed: 0, failed: runs };
   };
+  const files = verdict === 'partly' ? ['settles', 'wavers'] : ['settles'];
   const merges = [broke, after].map((commit, at) => ({ commit, subject: `change ${at + 1}`, files: ['total.txt'] }));
   const rules = verdictsOf({
     run: { id: '9', red: after, green, greenRun: '8', merges },
@@ -28,7 +34,9 @@ function searched(verdict: string, [green, broke, after]: readonly [string, stri
   });
   let step = rules.next();
   while (step.done !== true) step = rules.next(answer(step.value));
-  return { out: step.value.map(({ text }) => `${text}\n`).join(''), code: step.value.every(({ decided }) => decided) ? 0 : 1 };
+  const kinds = step.value.map(({ kind }) => kind);
+  expect(kinds).toEqual({ merge: ['commit'], partly: ['undecided', 'commit'] }[verdict] ?? [verdict]);
+  return { out: JSON.stringify({ verdicts: step.value, ran: 'Ran 2 test files.' }), code: kinds.includes('undecided') ? 1 : 0 };
 }
 
 replays('$verdict on a $kind merge, its revert $revert, $meanwhile meanwhile', cases, async ({ kind, verdict, revert, meanwhile }) => {
@@ -45,20 +53,23 @@ replays('$verdict on a $kind merge, its revert $revert, $meanwhile meanwhile', c
   if (kind === 'released') git(root, ['tag', 'v1.0.0']);
   const after = await (kind === 'conflicts' ? landed('total.txt', '3\n', 'three') : landed('note.txt', 'sound\n', 'a note'));
 
-  const culprit = searched(verdict, [green, broke, after]);
   const pull = { number: 12, head: `variance/revert-${broke}` };
   const { printed, opened } = await reverted({
-    root, culprit,
+    root,
+    culprit: searched(verdict, [green, broke, after]),
     pulls: revert === 'none' ? [] : [{ ...pull, state: revert === 'open' ? 'open' : 'closed' }],
-    meanwhile: { ...(meanwhile === 'green' ? { green: true } : {}), pulls: meanwhile === 'opened' ? [{ ...pull, state: 'open' }] : [] },
+    meanwhile: { ...(meanwhile === 'green' ? { green: true } : {}), pulls: meanwhile === 'opened' ? [{ ...pull, state: 'open' }] : [], ...(meanwhile === 'raced' ? { raced: { ...pull, state: 'open' } } : {}) },
   });
 
   const reverts = (merge: string) => opened.some(({ body }) => body.includes(`This reverts commit ${merge}`));
-  // Nothing is needed for a merge once the branch passes, its revert exists, or every failure has another cause.
-  const needless = (merge: string) =>
-    printed.includes('passes again') ||
-    printed.includes('No merge broke') ||
-    (merge === broke ? printed.includes('/pull/12') : culprit.out.includes(broke.slice(0, 12)) && !printed.includes('could not decide'));
-  const answered = (merge: string) => (reverts(merge) ? 'opened' : needless(merge) ? 'needless' : 'unsettled');
+  const said = (...reasons: readonly string[]) => reasons.some((reason) => printed.includes(reason));
+  // A merge with no revert has its reason in the job's log, or its answer is `silent`, which no case expects.
+  const answered = (merge: string): string => {
+    if (reverts(merge)) return 'opened';
+    if (said('passes again', 'No merge broke') || (merge === broke && said('/pull/12'))) return 'needless';
+    if (said('could not decide', 'gave no answer')) return 'unsettled';
+    if (merge === broke) return said('a person has to decide') ? 'unsettled' : 'silent';
+    return said(`commit: ${broke.slice(0, 12)}`) ? 'needless' : 'silent';
+  };
   return { opened: reverts(broke), broke: answered(broke), after: answered(after) };
 }, 30_000);

@@ -456,69 +456,83 @@ skips the edit, and the box does nothing.
 
 ## Reverting a break
 
-When a run of your main branch fails, `Variance-Authority/action/revert` finds the
-merge that broke it with
+When a job that tests your main branch fails, `Variance-Authority/action/revert`
+finds the merge that broke it with
 [`variance culprit`](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red)
-and opens the pull request that reverts it. You decide whether to merge it. It
-starts from the failed run, so it goes in a workflow of its own:
+and opens the pull request that reverts it. You decide whether to merge it. It is
+the last step of the job that runs the tests, so it starts at the first job that
+fails and does not wait for the others:
 
 ```yaml
-name: revert a break
+name: tests
 on:
-  workflow_run:
-    workflows: [tests] # the workflow that tests your main branch
-    types: [completed]
+  push:
     branches: [main]
 
-permissions:
-  actions: read # the failed run, and what it recorded
-  contents: write # the branch that holds the revert
-  pull-requests: write # the pull request
-
-concurrency: revert-a-break # two failed runs in a row get one answer at a time
-
 jobs:
-  revert:
-    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'push'
-    runs-on: ubuntu-latest # the platform your tests failed on
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    permissions:
+      actions: read # the last run that passed, and what this one recorded
+      contents: read
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0 # back to the last run that passed
       - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm ci
-      - uses: Variance-Authority/action/revert@v1
+      - run: npx vitest run --shard ${{ matrix.shard }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: variance-records-${{ strategy.job-index }}
+          path: node_modules/.cache/variance-authority/test-selection
+          include-hidden-files: true
+      - if: ${{ failure() && github.ref == 'refs/heads/main' }}
+        uses: Variance-Authority/action/revert@v1
         with:
           test: npx vitest run {files}
-          records: variance-shard-unit-*
+          records: variance-records-${{ strategy.job-index }}
           setup: npm ci
           github-token: ${{ secrets.REVERT_TOKEN }}
 ```
 
-`records` names the artifacts the failed run uploaded its recordings as, and
-`{files}` then stands for the test files that failed. Leave both out for a suite
-that records nothing: the whole command runs on every tree the search tries.
+`records` names the artifact this job uploaded its
+[suite's record](https://variance-authority.dev/docs/execution-record#one-record-for-each-suite)
+as, and `{files}` then stands for the test files that failed. Leave both out for a
+suite that records nothing: the whole command runs on every tree the search tries.
+A job that runs another suite gets a step of its own, with its own `test`.
 
-`github-token` decides whether the pull request's own checks start. GitHub holds
-the checks of a pull request opened with the workflow's own token until somebody
-with write access approves them, so give an app's token or a personal one. With
-the workflow's own token, which is the default, the pull request says that its
-checks wait, and the repository setting "Allow GitHub Actions to create and approve
-pull requests" has to be on.
+`setup` makes another commit's tree ready before its tests run. The search runs in
+a checkout beside the job's and fetches the history it needs. The job stays busy
+until the search ends.
+
+`github-token` pushes the branch and opens the pull request, so it needs
+`actions: read`, `contents: write` and `pull-requests: write`. It also decides
+whether the pull request's own checks start. GitHub holds the checks of a pull
+request opened with the workflow's own token until somebody with write access
+approves them, so give an app's token or a personal one. The tests that run again never see a
+token you give here.
+With the workflow's own token, which is the default, the job itself needs the
+write permissions, the pull request says that its checks wait, and the repository
+setting "Allow GitHub Actions to create and approve pull requests" has to be on.
 
 No pull request is opened, and the job's summary says why, when:
 
 - the tests failed because of a flaky test, their order or the environment
 - the search could not tell which merge broke them
 - the branch passes again by the time the search ends
-- a revert of that merge was opened before, even if you closed it
+- this step opened a revert of that merge before, even if you closed it
 - the merge is itself a revert, or a tag already holds it
 - the revert conflicts with later work
 
-The step never merges. To have a revert merge without you, turn on auto-merge for
-it in your repository.
+When two merges broke different tests, each gets its own pull request. The step
+never merges. To have a revert merge without you, turn on auto-merge for it in your
+repository.
 
 ## Committing the accepted images
 

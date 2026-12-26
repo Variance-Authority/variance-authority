@@ -13,11 +13,13 @@ export interface ParsedCulprit {
   readonly records?: string | undefined;
   /** A shell command that makes a fresh tree ready to test. */
   readonly setup?: string | undefined;
+  /** `json` for a program that acts on the answer. */
+  readonly format: 'text' | 'json';
   /** The test command, as it follows `--`. */
   readonly run: readonly [string, ...string[]];
 }
 
-/** `culprit --run <id> [--records <pattern>] [--setup <command>] -- <command>...`. */
+/** `culprit --run <id> [--records <pattern>] [--setup <command>] [--format text|json] -- <command>...`. */
 export function parseCulpritArgs(flags: Flags): ParsedCulprit {
   const id = flags.values.get('--run');
   if (id === undefined) throw new OperatorError('`culprit` needs --run: the id or the URL of the run that failed');
@@ -29,5 +31,7 @@ export function parseCulpritArgs(flags: Flags): ParsedCulprit {
       ? `\`culprit\` needs --records for \`${FILES}\`: the artifacts of the run that hold its records, such as \`variance-shard-*\``
       : `\`culprit --records\` finds the failing files, and the command has no \`${FILES}\` argument to take them`);
   }
-  return { command: 'culprit', id, records, setup: flags.values.get('--setup'), run: [program, ...args] };
+  const format = flags.values.get('--format') ?? 'text';
+  if (format !== 'text' && format !== 'json') throw new OperatorError(`--format must be text or json, not \`${format}\``);
+  return { command: 'culprit', id, records, setup: flags.values.get('--setup'), format, run: [program, ...args] };
 }

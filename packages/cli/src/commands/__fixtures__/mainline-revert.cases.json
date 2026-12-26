@@ -43,6 +43,19 @@
       "kind": "plain",
       "meanwhile": "nothing",
       "revert": "none",
+      "verdict": "environment"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "none",
       "verdict": "flake"
     },
     "answers": {
@@ -62,6 +75,32 @@
       "after": "needless",
       "broke": "opened",
       "opened": true
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "none"
+    },
+    "answers": {
+      "after": "unsettled",
+      "broke": "unsettled",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "order"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
     }
   },
   {
@@ -107,6 +146,19 @@
     "question": {
       "kind": "plain",
       "meanwhile": "opened",
+      "revert": "none",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "raced",
       "revert": "none",
       "verdict": "merge"
     },

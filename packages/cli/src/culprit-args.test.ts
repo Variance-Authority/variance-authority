@@ -7,13 +7,18 @@ const asked = (...args: string[]) => () => parseArgs(['culprit', ...args]);
 
 it('takes a run, its records and a command with a place for the failing files', () => {
   expect(asked('--run', '9', '--records', 'shard-*', '--setup', 'yarn install', '--', 'vitest', 'run', '{files}')()).toEqual({
-    command: 'culprit', id: '9', records: 'shard-*', setup: 'yarn install', run: ['vitest', 'run', '{files}'],
+    command: 'culprit', id: '9', records: 'shard-*', setup: 'yarn install', format: 'text', run: ['vitest', 'run', '{files}'],
   });
 });
 
 it('refuses {files} without the records that fill it, and the records without a place for them', () => {
   expect(asked('--run', '9', '--', 'vitest', 'run', '{files}')).toThrow('`culprit` needs --records for `{files}`');
   expect(asked('--run', '9', '--records', 'shard-*', '--', 'vitest', 'run')).toThrow('has no `{files}` argument');
+});
+
+it('takes the format of its answer, and refuses one it does not write', () => {
+  expect(asked('--run', '9', '--format', 'json', '--', 'true')()).toMatchObject({ format: 'json' });
+  expect(asked('--run', '9', '--format', 'yaml', '--', 'true')).toThrow('--format must be text or json, not `yaml`');
 });
 
 it('refuses an ask with no run or no command', () => {

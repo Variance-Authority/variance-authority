@@ -46,7 +46,10 @@ export interface Answers {
 export type Asking<T> = Generator<Question, T, Answers[keyof Answers]>;
 
 export interface Verdict {
-  readonly decided: boolean;
+  readonly kind: 'flake' | 'order' | 'environment' | 'commit' | 'undecided';
+  /** The merge a `commit` verdict names. */
+  readonly commit?: string;
+  /** The verdict and what it stands on, for a person. */
   readonly text: string;
 }
 
@@ -92,7 +95,7 @@ export function* verdictsOf(asked: Asked): Asking<readonly Verdict[]> {
     else {
       const too = `${named(file)} fails at ${short(run.green)} too (${of(tally, 'failed')}), the tree run ${run.greenRun} passed on`;
       const ready = yield* runsTests(run.green, failures.get(file)!.beside);
-      if (ready === true) verdicts.push({ decided: true, text: `environment: ${too}\n${casesOf(asked, file)}` });
+      if (ready === true) verdicts.push({ kind: 'environment', text: `environment: ${too}\n${casesOf(asked, file)}` });
       else verdicts.push(undecided(asked, file, `${too}, and ${ready === false ? 'so do files that passed in the red run' : 'no file shows that a test can pass there'}: the environment changed, or --setup does not make the tree ready`));
     }
   }
@@ -124,7 +127,7 @@ function* passedAlone(asked: Asked, file: string, tally: Tally): Asking<Verdict>
     if (passed) return passing(`, and beside ${others}`);
   }
   const fails = `fails beside ${others} (${RUNS} of ${RUNS} runs)`;
-  if (yield* together(run.red, beside)) return { decided: true, text: `order: ${alone} and ${fails}, which ${beside.length === 1 ? 'passes' : 'pass'} without it\n${casesOf(asked, file)}` };
+  if (yield* together(run.red, beside)) return { kind: 'order', text: `order: ${alone} and ${fails}, which ${beside.length === 1 ? 'passes' : 'pass'} without it\n${casesOf(asked, file)}` };
   return undecided(asked, file, `${alone} and ${fails}, which ${beside.length === 1 ? 'fails' : 'fail'} without it too`);
 }
 
@@ -172,7 +175,7 @@ function* settled(asked: Asked, commits: readonly string[], found: Found): Askin
   if (found.kind === 'between') {
     const merges = run.merges.slice(found.after, found.until);
     return [{
-      decided: false,
+      kind: 'undecided',
       text: `undecided: ${found.files.map(named).join(', ')} started failing in one of ${count(merges.length, 'merge')}, and no tree between can run tests\n` +
         merges.map(({ commit, subject }) => `  ${short(commit)} ${subject}\n`).join(''),
     }];
@@ -214,7 +217,7 @@ function* settled(asked: Asked, commits: readonly string[], found: Found): Askin
   }
   if (held.length === 0) return others;
   const escapes = held.map(({ file }) => escapeOf(merge, failures.get(file)!)).join('');
-  return [...others, { decided: true, text: `commit: ${short(merge.commit)} ${merge.subject}\n${held.map(({ line }) => line).join('')}${escapes}` }];
+  return [...others, { kind: 'commit', commit: merge.commit, text: `commit: ${short(merge.commit)} ${merge.subject}\n${held.map(({ line }) => line).join('')}${escapes}` }];
 }
 
 /** What to write down when the record did not place the test among those the merge reaches. */
@@ -227,7 +230,7 @@ function escapeOf({ commit, files }: RedRun['merges'][number], { file, read }: R
 }
 
 function flake(asked: Asked, file: string, commit: string, tally: Tally, beside = ''): Verdict {
-  return { decided: true, text: `flake: ${named(file)} passed ${of(tally, 'passed')} at ${short(commit)}${beside}\n${casesOf(asked, file)}` };
+  return { kind: 'flake', text: `flake: ${named(file)} passed ${of(tally, 'passed')} at ${short(commit)}${beside}\n${casesOf(asked, file)}` };
 }
 
 /** A file that fails steadily on the red tree and passed and failed on another: what broke it is hidden behind what wavers. */
@@ -236,7 +239,7 @@ function wavers(asked: Asked, file: string, commit: string, tally: Tally): Verdi
 }
 
 function undecided(asked: Asked, file: string, why: string): Verdict {
-  return { decided: false, text: `undecided: ${why}\n${casesOf(asked, file)}` };
+  return { kind: 'undecided', text: `undecided: ${why}\n${casesOf(asked, file)}` };
 }
 
 /** What the run itself said failed in the file. */

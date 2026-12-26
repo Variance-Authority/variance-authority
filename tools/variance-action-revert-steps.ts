@@ -12,7 +12,7 @@ import { onTestFinished } from 'vitest';
 import { parse } from 'yaml';
 import { ROOT } from './variance-action-steps.js';
 
-/** The steps of `Variance-Authority/action/revert`, run in order after one red run, against a repository on disk and a GitHub that remembers what it was asked. */
+/** The steps of `Variance-Authority/action/revert`, run in order in a job of `main` whose tests failed, against a repository on disk and a GitHub that remembers what it was asked. */
 
 const FOLDER = join(ROOT, '.github/actions/variance/revert');
 
@@ -32,15 +32,19 @@ export interface Opened {
 }
 
 export interface Break {
-  /** A checkout whose `main` holds the break; the red run is on its last commit. */
+  /** A repository whose `main` holds the break; the red run is on its last commit. */
   readonly root: string;
+  /** Whether the job checked out its last commit alone, as `actions/checkout` does by default. */
+  readonly shallow?: true;
   /** What `culprit` prints, and the code it exits with. */
   readonly culprit: { readonly out: string; readonly code: number };
   readonly pulls?: readonly Pull[];
-  /** What happens on GitHub while `culprit` runs. */
-  readonly meanwhile?: { readonly green?: true; readonly pulls?: readonly Pull[] };
+  /** What happens on GitHub while `culprit` runs, and what another job opens just before this one does. */
+  readonly meanwhile?: { readonly green?: true; readonly pulls?: readonly Pull[]; readonly raced?: Pull };
   /** The action's inputs, over their defaults. */
   readonly inputs?: Readonly<Record<string, string>>;
+  /** The ref the run is on, when it is not `main`. */
+  readonly ref?: string;
   /** The status GitHub refuses a new pull request with. */
   readonly refuses?: number;
 }
@@ -63,13 +67,17 @@ const sent = async (request: IncomingMessage): Promise<string> => {
 };
 
 /** Runs every step of the action as a runner would, until one fails. */
-export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inputs = {}, refuses }: Break): Promise<Answered> {
+export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inputs = {}, refuses, shallow, ref = 'refs/heads/main' }: Break): Promise<Answered> {
   const at = await mkdtemp(join(tmpdir(), 'variance-action-revert-'));
   onTestFinished(() => rm(at, { recursive: true, force: true }));
   const remote = join(at, 'o', 'r.git');
   execFileSync('git', ['clone', '--quiet', '--bare', root, remote], { stdio: 'pipe' });
 
+  const checkout = shallow === true ? join(at, 'checkout') : root;
+  if (shallow === true) execFileSync('git', ['clone', '--quiet', '--depth', '1', `file://${remote}`, checkout], { stdio: 'pipe' });
+
   const searched = join(at, 'searched');
+  let raced: readonly Pull[] = [];
   const opened: Opened[] = [];
   const server = createServer((request, response) => {
     void (async () => {
@@ -77,14 +85,18 @@ export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inpu
       const answer = (status: number, body: unknown) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       if (request.method === 'POST' && pathname === '/repos/o/r/pulls') {
         if (refuses !== undefined) return answer(refuses, { message: 'refused' });
+        if (meanwhile.raced !== undefined) {
+          raced = [meanwhile.raced];
+          return answer(422, { message: 'Validation Failed', errors: [{ message: `A pull request already exists for o:${meanwhile.raced.head}.` }] });
+        }
         opened.push(JSON.parse(await sent(request)) as Opened);
         return answer(201, { number: 70, html_url: 'https://github.test/o/r/pull/70' });
       }
       if (pathname === '/repos/o/r/pulls') {
-        const known = [...pulls, ...(existsSync(searched) ? meanwhile.pulls ?? [] : [])];
+        const known = [...pulls, ...raced, ...(existsSync(searched) ? meanwhile.pulls ?? [] : [])];
         return answer(200, known.filter(({ head }) => `o:${head}` === searchParams.get('head')).map((pull) => ({ merged_at: null, ...pull, html_url: `https://github.test/o/r/pull/${pull.number}` })));
       }
-      if (pathname === '/repos/o/r/actions/workflows/5/runs' && searchParams.get('branch') === 'main' && searchParams.get('status') === 'success') {
+      if (pathname === '/repos/o/r/actions/workflows/check.yml/runs' && searchParams.get('event') === 'push' && searchParams.get('branch') === 'main' && searchParams.get('status') === 'success') {
         return answer(200, { workflow_runs: [{ run_number: meanwhile.green === true && existsSync(searched) ? 12 : 3 }] });
       }
       return answer(500, { message: `nothing answers ${request.method} ${request.url}` });
@@ -98,16 +110,13 @@ export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inpu
   const command = join(at, 'variance');
   await writeFile(command, `#!/bin/bash\necho "$*" > "${at}/asked"\ntouch "${searched}"\ncat "${at}/verdict"\nexit ${culprit.code}\n`, { mode: 0o755 });
   await writeFile(join(at, 'summary'), '');
-  await writeFile(join(at, 'event.json'), JSON.stringify({
-    workflow_run: { id: 9, run_number: 10, workflow_id: 5, event: 'push', head_branch: 'main', html_url: 'https://github.test/o/r/actions/runs/9' },
-  }));
 
   const action = parse(readFileSync(join(FOLDER, 'action.yml'), 'utf8')) as {
     readonly inputs: Readonly<Record<string, { readonly default?: string }>>;
     readonly runs: { readonly steps: readonly { readonly run: string; readonly env?: Readonly<Record<string, string>> }[] };
   };
-  // The expressions GitHub fills in, filled the way a `workflow_run` job has them.
-  const context = new Map([['github.token', 'own'], ['github.event.workflow_run.id', '9']]);
+  // The expressions GitHub fills in, filled the way a job has them.
+  const context = new Map([['github.token', 'own']]);
   for (const [name, { default: standard = '' }] of Object.entries(action.inputs)) {
     context.set(`inputs.${name}`, { command, test: 'run-tests {files}', ...inputs }[name] ?? standard.replace('${{ github.token }}', 'own'));
   }
@@ -118,20 +127,27 @@ export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inpu
     return value;
   });
 
+  const sha = execFileSync('git', ['rev-parse', 'refs/heads/main'], { cwd: root, encoding: 'utf8' }).trim();
   let status = 0;
   let printed = '';
   for (const { run, env = {} } of action.runs.steps) {
     // Asynchronous, because the step talks to the server above.
     const step = spawn('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', filled(run)], {
-      cwd: root,
+      cwd: checkout,
       env: {
         ...process.env,
         GITHUB_ACTION_PATH: FOLDER,
         GITHUB_API_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
-        GITHUB_EVENT_PATH: join(at, 'event.json'),
+        GITHUB_EVENT_NAME: 'push',
+        GITHUB_REF: ref,
+        GITHUB_REF_NAME: ref.replace(/^refs\/\w+\//, ''),
         GITHUB_REPOSITORY: 'o/r',
+        GITHUB_RUN_ID: '9',
+        GITHUB_RUN_NUMBER: '10',
         GITHUB_SERVER_URL: at,
+        GITHUB_SHA: sha,
         GITHUB_STEP_SUMMARY: join(at, 'summary'),
+        GITHUB_WORKFLOW_REF: `o/r/.github/workflows/check.yml@${ref}`,
         RUNNER_TEMP: join(at, 'temp'),
         ...Object.fromEntries(Object.entries(env).map(([name, value]) => [name, filled(value)])),
       },

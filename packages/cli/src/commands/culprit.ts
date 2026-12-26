@@ -31,9 +31,10 @@ export async function runCulprit(parsed: ParsedCulprit, streams: Pick<Streams, '
     const rules = verdictsOf(asked);
     let step = rules.next();
     while (step.done !== true) step = rules.next(await answer(root, trees, step.value));
-    for (const { text } of step.value) streams.out(`${text}\n`);
-    streams.out(ranText(asked, trees.ran()));
-    return step.value.every(({ decided }) => decided) ? EXIT_CLEAN : EXIT_REVIEW;
+    const verdicts = step.value;
+    const ran = ranText(asked, trees.ran());
+    streams.out(parsed.format === 'json' ? `${JSON.stringify({ verdicts, ran }, undefined, 2)}\n` : `${verdicts.map(({ text }) => `${text}\n`).join('')}${ran}`);
+    return verdicts.some(({ kind }) => kind === 'undecided') ? EXIT_REVIEW : EXIT_CLEAN;
   } finally {
     await trees.close();
   }

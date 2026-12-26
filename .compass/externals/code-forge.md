@@ -40,7 +40,7 @@ GitLab host, `gh` for GitHub, each CLI deciding whether it owns the host — eac
 one's number, head commit, branch, base and changed paths, never its title or
 body.
 
-One change is proposed there. When a run of the main branch fails and one merge
+One change is proposed there. When a job of the main branch fails and a merge
 explains it, the integration pushes a branch that reverts the merge and opens its
 pull request, once for each merge. A person merges it or closes it. Nothing else
 crosses.

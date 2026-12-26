@@ -14,6 +14,8 @@ Here:
 - "a break" is every run of one workflow on the main branch from the first that
   failed to the next that passed. Merges keep landing in it, and each of their
   runs is red too
+- "the first job that fails" is every job on its own: it answers the tests it ran,
+  from the record it uploaded. Two jobs that name one merge open one pull request
 - "shows which merge" is that `variance culprit` ran the failed tests before and
   after the merge, and they fail only after it
 - "a revert would be wrong" is that the merge is itself a revert, that a release

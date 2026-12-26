@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, onTestFinished } from 'vitest';
@@ -21,32 +22,59 @@ const CASES = [
   { file: 'test/other.mjs', name: 'stands', ended: 'passed' },
 ];
 
-const named = (commit: string) => ({ out: `commit: ${commit.slice(0, 12)} two\n  test/a fails with it (3 of 3 failed)\n\n`, code: 0 });
+const named = (...commits: readonly string[]) => ({
+  out: JSON.stringify({
+    verdicts: commits.map((commit) => ({ kind: 'commit', commit, text: `commit: ${commit.slice(0, 12)} two\n  test/a fails with it (3 of 3 failed)\n` })),
+    ran: 'Ran 1 test file.',
+  }),
+  code: 0,
+});
 
-/** A repository whose second commit is the break. */
-async function broken(): Promise<{ readonly root: string; readonly broke: string }> {
+/** A repository whose second commit is the break, with `message` as all it says. */
+async function broken(message = 'two'): Promise<{ readonly root: string; readonly broke: string }> {
   const root = await committedCheckout('va-mainline-', { 'total.txt': '1\n' });
   onTestFinished(() => rm(root, { recursive: true, force: true }));
   await writeFile(join(root, 'total.txt'), '2\n');
-  git(root, ['commit', '--quiet', '-am', 'two']);
+  git(root, ['commit', '--quiet', '-am', message]);
   return { root, broke: git(root, ['rev-parse', 'HEAD']) };
 }
 
 describe('Variance-Authority/action/revert', () => {
   it('opens one revert of the merge that broke a test only the main branch runs, with later merges on top', async () => {
     const { root, commits } = await history(FILES, [note(1), note(2), { 'src/total.mjs': sum('a - b') }, note(4), note(5), note(6)]);
-    const { out, code } = await ask({ root, commits }, CASES, {});
+    const { out, code } = await ask({ root, commits }, CASES, { format: 'json' });
     const broke = git(root, ['log', '--format=%H', '--grep=^change 3$']);
 
     const { status, opened: [pull, ...others], remote } = await reverted({ root, culprit: { out, code } });
 
     expect({ status, others }).toEqual({ status: 0, others: [] });
     expect(pull).toMatchObject({ title: 'Revert "change 3"', head: `variance/revert-${broke}`, base: 'main' });
-    expect(pull!.body).toContain('https://github.test/o/r/actions/runs/9');
+    expect(pull!.body).toContain(`${remote.replace(/\.git$/, '')}/actions/runs/9`);
     expect(pull!.body).toContain(`    commit: ${broke.slice(0, 12)} change 3\n      ${TOTAL} fails with it`);
     expect(git(remote, ['diff', '--name-only', 'main', pull!.head])).toBe('src/total.mjs');
     expect(git(remote, ['show', `${pull!.head}:src/total.mjs`])).toBe(sum('a + b').trim());
   }, 60_000);
+
+  it('opens a revert of each merge when two of them broke tests', async () => {
+    const { root, broke } = await broken();
+    await writeFile(join(root, 'other.txt'), '1\n');
+    git(root, ['add', '-A']);
+    git(root, ['commit', '--quiet', '-m', 'three']);
+    const too = git(root, ['rev-parse', 'HEAD']);
+
+    const { opened } = await reverted({ root, culprit: named(broke, too) });
+
+    expect(opened.map(({ head }) => head)).toEqual([broke, too].map((merge) => `variance/revert-${merge}`));
+  }, 30_000);
+
+  it('reads the history a job that checked out one commit left behind', async () => {
+    const { root, broke } = await broken();
+    await writeFile(join(root, 'other.txt'), '1\n');
+    git(root, ['add', '-A']);
+    git(root, ['commit', '--quiet', '-m', 'three']);
+
+    expect((await reverted({ root, culprit: named(broke), shallow: true })).opened).toMatchObject([{ head: `variance/revert-${broke}` }]);
+  }, 30_000);
 
   it('reverts everything a merge commit brought in', async () => {
     const { root } = await broken();
@@ -76,6 +104,34 @@ describe('Variance-Authority/action/revert', () => {
     expect(git(root, ['worktree', 'list']).split('\n')).toHaveLength(1);
   }, 30_000);
 
+  it('leaves a merge that is itself a revert to a person, by its title alone', async () => {
+    const { root, broke } = await broken('Revert "feat: add it" (#13)');
+
+    const { opened, summary } = await reverted({ root, culprit: named(broke) });
+
+    expect(opened).toEqual([]);
+    expect(summary).toContain(`${broke.slice(0, 12)} is itself a revert`);
+  }, 30_000);
+
+  it('leaves a merge a release holds to a person, and names the release', async () => {
+    const { root, broke } = await broken();
+    git(root, ['tag', 'v1.0.0']);
+
+    const { opened, summary } = await reverted({ root, culprit: named(broke) });
+
+    expect(opened).toEqual([]);
+    expect(summary).toContain(`${broke.slice(0, 12)} is in v1.0.0`);
+  }, 30_000);
+
+  it('runs none of the hooks the job installed', async () => {
+    const { root, broke } = await broken();
+    const ran = join(root, '.git', 'ran');
+    for (const hook of ['post-checkout', 'pre-push']) await writeFile(join(root, '.git', 'hooks', hook), `#!/bin/sh\necho ${hook} >> "${ran}"\n`, { mode: 0o755 });
+
+    expect((await reverted({ root, culprit: named(broke) })).opened).toHaveLength(1);
+    expect(existsSync(ran)).toBe(false);
+  }, 30_000);
+
   it.each([
     ["the workflow's own token", {}, true],
     ["an app's token", { 'github-token': 'app' }, false],
@@ -98,10 +154,23 @@ describe('Variance-Authority/action/revert', () => {
     expect((await reverted({ root, culprit: named(broke) })).opened).toHaveLength(1);
   }, 30_000);
 
-  it('stops at a run `culprit` cannot read', async () => {
+  it.each([
+    ['cannot read the run', { out: '', code: 2 }, ''],
+    ['never started', { out: '', code: 1 }, 'gave no answer'],
+    ['answers in words', { out: 'No test failed.\n', code: 0 }, 'gave no answer'],
+  ])('fails, and opens nothing, when `culprit` %s', async (_, culprit, says) => {
     const { root } = await broken();
 
-    expect(await reverted({ root, culprit: { out: '', code: 2 } })).toMatchObject({ status: 2, opened: [] });
+    expect(await reverted({ root, culprit })).toMatchObject({ status: 2, opened: [], printed: expect.stringContaining(says) });
+  }, 30_000);
+
+  it('asks nothing in the run of a pull request', async () => {
+    const { root, broke } = await broken();
+
+    const { status, printed, asked } = await reverted({ root, culprit: named(broke), ref: 'refs/pull/12/merge' });
+
+    expect({ status, asked }).toEqual({ status: 2, asked: '' });
+    expect(printed).toContain("github.ref == 'refs/heads/main'");
   }, 30_000);
 
   it('hands `culprit` the records, the setup and the test command it was given', async () => {
@@ -109,6 +178,6 @@ describe('Variance-Authority/action/revert', () => {
 
     const { asked } = await reverted({ root, culprit: named(broke), inputs: { records: 'variance-record-*', setup: 'npm ci' } });
 
-    expect(asked).toBe('culprit --run 9 --records variance-record-* --setup npm ci -- run-tests {files}');
+    expect(asked).toBe('culprit --run 9 --format json --records variance-record-* --setup npm ci -- run-tests {files}');
   }, 30_000);
 });

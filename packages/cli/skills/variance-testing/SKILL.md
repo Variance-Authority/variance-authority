@@ -473,8 +473,8 @@ verdict for each reason:
 A run whose tests left no record, such as Cargo's, takes the whole command,
 without `--records` and `{files}`.
 
-`Variance-Authority/action/revert@v1` runs this after a failed run of the main
-branch and opens the revert as a pull request; its
+`Variance-Authority/action/revert@v1` runs this in the job of the main branch that
+failed, while the rest of the run goes on, and opens the revert as a pull request; its
 [README](https://github.com/Variance-Authority/action#reverting-a-break) holds
 the workflow.
 
