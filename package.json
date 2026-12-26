@@ -15,6 +15,7 @@
   ],
   "scripts": {
     "build": "yarn build:js && yarn build:native && node packages/sense/native/build.mjs --cli",
+    "build:cases": "yarn workspace @variance-authority/case-storybook build-storybook && yarn workspace @variance-authority/case-storybook build-storybook:changed && yarn workspace @variance-authority/case-storybook build-storybook:a11y && yarn workspace @variance-authority/case-storybook build-storybook:isolated && yarn workspace @variance-authority/case-incumbent incumbent",
     "build:js": "tsc --build && node tools/page-agents.mjs && node tools/tribunal-ui.mjs && node tools/tribunal-migrations.mjs",
     "build:native": "node packages/sense/native/build.mjs",
     "check": "vitest run --config vitest.checks.config.ts",

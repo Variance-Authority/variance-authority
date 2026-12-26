@@ -3015,8 +3015,7 @@ how many times, and on how many trees. `--format json` prints the same for a
 program, as `verdicts` and `ran`: each verdict has its `kind`, its `text`, and for a
 `commit` the whole commit id. Nothing is reverted and nothing is written
 to GitHub. To have the revert opened as a pull request whenever your main branch
-fails, use
-[the action that calls it](https://github.com/Variance-Authority/action#reverting-a-break).
+fails, [set up the action that calls it](https://github.com/Variance-Authority/action#reverting-a-break).
 
 A tree that was not made ready fails every test, so before a failure there is
 blamed on anything, one of up to three files that passed in the red run has to
@@ -3063,11 +3062,11 @@ touched. The command runs from the tree's root, with every `VARIANCE_AUTHORITY_*
 setting removed, so it cannot select nothing and pass. What it prints goes to
 stderr, and the verdict to stdout.
 
-It needs the [GitHub CLI](https://cli.github.com), signed in, and a clone with
-history back to the last green run. It reads the runs of a branch; a pull
-request's run tests a merge that no branch holds, and is refused. The search
-takes the tests to have broken once: where they broke, were fixed and broke
-again since the last green run, it names one of the breaks.
+It needs the [GitHub CLI](https://cli.github.com), signed in or given a token in
+`GH_TOKEN`, and a clone with history back to the last green run. It reads the
+runs of a branch; a pull request's run tests a merge that no branch holds, and is
+refused. The search takes the tests to have broken once: where they broke, were
+fixed and broke again since the last green run, it names one of the breaks.
 
 ### `shards`: how many CI jobs a suite is worth
 

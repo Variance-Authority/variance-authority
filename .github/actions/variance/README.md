@@ -461,7 +461,24 @@ finds the merge that broke it with
 [`variance culprit`](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red)
 and opens the pull request that reverts it. You decide whether to merge it. It is
 the last step of the job that runs the tests, so it starts at the first job that
-fails and does not wait for the others:
+fails and does not wait for the others. It reverts what a pull request merged: a
+commit pushed straight to the main branch is named and left to you.
+
+### Set up the revert
+
+1. Check that `variance culprit --help` lists `--format`. The action runs the CLI
+   your project installed, so update `@variance-authority/cli` when it does not.
+2. Create [a fine-grained personal token](https://github.com/settings/personal-access-tokens/new)
+   for this one repository, with **Actions** read-only and **Contents** and **Pull requests**
+   read and write. It opens the revert as you, and nobody can approve their own
+   pull request: when your main branch requires an approval that only you can
+   give, set up [a GitHub App](#open-the-revert-as-a-github-app) in place of this
+   step and the next.
+3. Save it as the repository's Actions secret `REVERT_TOKEN`:
+   `gh secret set REVERT_TOKEN` asks for the value.
+4. Add the last step of this workflow to the job that runs your tests on the
+   main branch, and the two `permissions` to those the job has. When `variance`
+   records the suite, add the upload before the step too:
 
 ```yaml
 name: tests
@@ -477,7 +494,7 @@ jobs:
       matrix:
         shard: [1/3, 2/3, 3/3]
     permissions:
-      actions: read # the last run that passed, and what this one recorded
+      actions: read # the search reads this branch's runs with the job's own token
       contents: read
     steps:
       - uses: actions/checkout@v7
@@ -503,13 +520,25 @@ jobs:
 
 `records` names the artifact this job uploaded its
 [suite's record](https://variance-authority.dev/docs/execution-record#one-record-for-each-suite)
-as, and `{files}` then stands for the test files that failed. Leave both out for a
-suite that records nothing: the whole command runs on every tree the search tries.
-A job that runs another suite gets a step of its own, with its own `test`.
+as, and `{files}` then stands for the test files that failed. For a suite that
+records nothing, leave out the upload, `records` and `{files}`. The whole command
+then runs on every tree the search tries. Give it without `--shard`, because the
+same shard of another commit can hold other files, and the search would blame the
+wrong merge. A job that runs another suite gets a step of its own, with its own
+`test` and artifact name.
 
 `setup` makes another commit's tree ready before its tests run. The search runs in
 a checkout beside the job's and fetches the history it needs. The job stays busy
-until the search ends.
+until the search ends, so a job with `timeout-minutes` needs room for
+[what the search costs](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red).
+
+A job that runs in a `container` needs what GitHub's own runners have: `bash` and
+the [GitHub CLI](https://cli.github.com) in the image, and a checkout that git trusts.
+Git refuses a directory another user owns, so add this step after the checkout:
+
+```yaml
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+```
 
 `github-token` opens the pull request, so it needs
 `actions: read`, `contents: write` and `pull-requests: write`. It also decides
@@ -523,10 +552,67 @@ write permissions, and every test in it runs with them, the ones that run again
 included. The pull request says that its checks wait, and the repository setting
 "Allow GitHub Actions to create and approve pull requests" has to be on.
 
-GitHub makes the revert, as its own Revert button does. When it refuses for any
-reason but a conflict, the step fails and prints what GitHub said.
+To see an answer before your main branch breaks, give the search a run that
+already failed there. It runs on your machine, reads GitHub through the `gh` you
+are signed in to, and opens nothing. Use a clone with its full history, and the
+system your CI runs on: a test that fails only there passes on yours, and the
+answer is a flaky test:
 
-No pull request is opened, and the job's summary says why, when:
+```bash
+variance culprit --run <run id or URL> --setup 'npm ci' -- npx vitest run
+```
+
+### Open the revert as a GitHub App
+
+The revert is then the app's, and anybody who reviews for you can approve it. An
+app's token expires after an hour, so the job makes one when it needs it instead
+of reading a saved one:
+
+1. [Register an app](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app)
+   with the permissions of step 2, and install it on the repository.
+2. Save its client ID as the Actions variable `REVERT_APP_CLIENT_ID` and a private key of
+   it as the secret `REVERT_APP_KEY`.
+3. Make the token right before the revert, and hand it over:
+
+```yaml
+      - if: ${{ failure() && github.ref == 'refs/heads/main' }}
+        id: app
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.REVERT_APP_CLIENT_ID }}
+          private-key: ${{ secrets.REVERT_APP_KEY }}
+      - if: ${{ failure() && github.ref == 'refs/heads/main' }}
+        uses: Variance-Authority/action/revert@v1
+        with:
+          test: npx vitest run {files}
+          records: variance-records-${{ strategy.job-index }}
+          setup: npm ci
+          github-token: ${{ steps.app.outputs.token }}
+```
+
+### Answer the revert
+
+GitHub makes the revert, as its own Revert button does. The pull request links the
+failed run and says which tests fail with the merge and pass without it.
+
+- **Merge it** to take the change out. The step never merges.
+- **Close it** to keep the change and fix the main branch another way. That merge
+  is not reverted again.
+- **Put the change back** later with the Revert button of the merged revert, and
+  push the fix to the branch GitHub makes for it.
+
+An open revert holds back the next one, because merging it changes what the next
+run shows. When two merges broke the branch, the second is reverted after a later
+run fails with the first out of the way. Each job that fails searches on its own,
+so two that finish within seconds of each other can each open a revert: close one
+of them.
+
+### When no revert is opened
+
+When GitHub refuses for any reason but a conflict, the step fails and says why,
+such as a token that expired or lacks a permission.
+
+No pull request is opened either, and the job's summary says why, when:
 
 - the tests failed because of a flaky test, their order or the environment
 - the search could not tell which merge broke them
@@ -536,15 +622,8 @@ No pull request is opened, and the job's summary says why, when:
 - no pull request merged the commit
 - the pull request is itself a revert, by the branch GitHub gave it or by a title
   such as `Revert "…"` or `revert: …`
-- a tag already holds the merge
+- a tag already holds the merge, so it may be released
 - the revert conflicts with later work
-
-An open revert holds back the next one, because merging it changes what the next
-run shows. Each job that fails searches on its own, so two that finish within
-seconds of each other can each open a revert: close one of them.
-When two merges broke the branch, the second is reverted after a later run fails
-with the first out of the way. The step never merges. To have a revert merge without you, turn on auto-merge for
-it in your repository.
 
 ## Committing the accepted images
 

@@ -39,6 +39,9 @@ application, or a rendered interface, depending on your task.
 - [Find why a branch went red](cli-reference.md#culprit-why-a-run-on-a-branch-went-red)
   with `variance culprit`: a flake, the order of the tests, the environment, or
   the commit that broke them.
+- [Get a pull request that reverts the break](https://github.com/Variance-Authority/action#reverting-a-break)
+  whenever a test job of your main branch fails: the token it needs, the step to
+  add, and what to do with the pull request.
 - [Watch an application by hand](vantage.md#watch-an-application-you-use-by-hand)
   while you reproduce a problem in the browser.
 - [Read what one test ran](test-stories.md) from its recorded execution.
