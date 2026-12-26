@@ -38,7 +38,12 @@ their name in the comment for one attempt, and reruns the job. And `variance ask
 concurrent` lists the open proposals through the host's adapter — `glab` for a
 GitLab host, `gh` for GitHub, each CLI deciding whether it owns the host — each
 one's number, head commit, branch, base and changed paths, never its title or
-body. Nothing else crosses.
+body.
+
+One change is proposed there. When a run of the main branch fails and one merge
+explains it, the integration pushes a branch that reverts the merge and opens its
+pull request, once for each merge. A person merges it or closes it. Nothing else
+crosses.
 
 ## Their chart
 

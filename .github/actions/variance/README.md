@@ -454,6 +454,72 @@ store leaves the input off. The box needs the docket written by a bot or an app:
 with a personal token as `github-token` the comment is a person's, the workflow
 skips the edit, and the box does nothing.
 
+## Reverting a break
+
+When a run of your main branch fails, `Variance-Authority/action/revert` finds the
+merge that broke it with
+[`variance culprit`](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red)
+and opens the pull request that reverts it. You decide whether to merge it. It
+starts from the failed run, so it goes in a workflow of its own:
+
+```yaml
+name: revert a break
+on:
+  workflow_run:
+    workflows: [tests] # the workflow that tests your main branch
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read # the failed run, and what it recorded
+  contents: write # the branch that holds the revert
+  pull-requests: write # the pull request
+
+concurrency: revert-a-break # two failed runs in a row get one answer at a time
+
+jobs:
+  revert:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest # the platform your tests failed on
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # back to the last run that passed
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - uses: Variance-Authority/action/revert@v1
+        with:
+          test: npx vitest run {files}
+          records: variance-shard-unit-*
+          setup: npm ci
+          github-token: ${{ secrets.REVERT_TOKEN }}
+```
+
+`records` names the artifacts the failed run uploaded its recordings as, and
+`{files}` then stands for the test files that failed. Leave both out for a suite
+that records nothing: the whole command runs on every tree the search tries.
+
+`github-token` decides whether the pull request's own checks start. GitHub holds
+the checks of a pull request opened with the workflow's own token until somebody
+with write access approves them, so give an app's token or a personal one. With
+the workflow's own token, which is the default, the pull request says that its
+checks wait, and the repository setting "Allow GitHub Actions to create and approve
+pull requests" has to be on.
+
+No pull request is opened, and the job's summary says why, when:
+
+- the tests failed because of a flaky test, their order or the environment
+- the search could not tell which merge broke them
+- the branch passes again by the time the search ends
+- a revert of that merge was opened before, even if you closed it
+- the merge is itself a revert, or a tag already holds it
+- the revert conflicts with later work
+
+The step never merges. To have a revert merge without you, turn on auto-merge for
+it in your repository.
+
 ## Committing the accepted images
 
 A store committed to git, as files or through git-LFS, accepts by a commit.

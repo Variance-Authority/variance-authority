@@ -1,0 +1,73 @@
+name: variance revert
+description: >-
+  Answers a failed run of the main branch. It asks `variance culprit` which merge
+  broke the branch, and opens the pull request that reverts it. A person decides
+  whether to merge. Runs on `workflow_run`, in a checkout with its full history.
+
+inputs:
+  command:
+    description: >-
+      How to invoke the CLI. Split on whitespace, so
+      `node packages/cli/dist/bin.js` works as well as a bin on PATH.
+    required: false
+    default: npx --no-install variance
+  test:
+    description: >-
+      The command that runs the tests, split on whitespace. `{files}` in it
+      stands for the test files to run, and needs `records`.
+    required: true
+  records:
+    description: >-
+      The name, or the pattern, of the artifacts that hold what the failed run
+      recorded. Without it the whole command decides, with no test file named.
+    required: false
+    default: ''
+  setup:
+    description: >-
+      The command that makes a checkout ready to run tests, such as
+      `npm ci`, run in every tree that is tried.
+    required: false
+    default: ''
+  github-token:
+    description: >-
+      Token that pushes the branch and opens the pull request. It needs
+      `contents: write` and `pull-requests: write`. The checks of a pull request
+      opened with the workflow's own token wait until somebody with write access
+      approves them; an app's token or a personal one starts them at once.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: find the merge that broke the branch
+      shell: bash
+      env:
+        # The tests of other commits run here, so the token that opens the pull request stays out.
+        GH_TOKEN: ${{ github.token }}
+        VARIANCE_COMMAND: ${{ inputs.command }}
+        VARIANCE_TEST: ${{ inputs.test }}
+        RECORDS: ${{ inputs.records }}
+        SETUP: ${{ inputs.setup }}
+        RUN: ${{ github.event.workflow_run.id }}
+      run: |
+        if [ -z "$RUN" ]; then
+          echo "::error::variance: this action answers a failed run, so its workflow starts on \`workflow_run\`."
+          exit 2
+        fi
+        set -f
+        found="$RUNNER_TEMP/variance-culprit.txt"
+        status=0
+        # shellcheck disable=SC2086
+        $VARIANCE_COMMAND culprit --run "$RUN" ${RECORDS:+--records "$RECORDS"} ${SETUP:+--setup "$SETUP"} -- $VARIANCE_TEST > "$found" || status=$?
+        cat "$found"
+        # 1 is a failure it could not decide, which the next step says.
+        [ "$status" -le 1 ] || exit "$status"
+        { echo '```'; cat "$found"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+    - name: open its revert
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        OWN_TOKEN: ${{ inputs.github-token == github.token }}
+      run: node "$GITHUB_ACTION_PATH/revert.mjs" "$RUNNER_TEMP/variance-culprit.txt"

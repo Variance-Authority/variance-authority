@@ -3012,7 +3012,9 @@ fails on the trees that would tell two commits apart, the file wavers on a tree
 before the one it broke on, or the commit only renamed it. Files that failed for
 different reasons get a verdict each, and the last line says how many files ran,
 how many times, and on how many trees. Nothing is reverted and nothing is written
-to GitHub.
+to GitHub. To have the revert opened as a pull request whenever your main branch
+fails, use
+[the action that calls it](https://github.com/Variance-Authority/action#reverting-a-break).
 
 A tree that was not made ready fails every test, so before a failure there is
 blamed on anything, one of up to three files that passed in the red run has to
