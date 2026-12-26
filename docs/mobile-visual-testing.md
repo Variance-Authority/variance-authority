@@ -123,34 +123,14 @@ needs a second setup, in which the command line tool takes the images and sends
 them. The [mobile example](../examples/mobile-case) has that setup, with one
 image and one decision for each device.
 
-## Draw iPhone pages in WebKit
+## Test iPhone pages in WebKit
 
-Playwright opens `devices['iPhone 15']` in WebKit, the engine that Safari uses.
-The comparison image is a second drawing of that page, and it is made in
-Chromium unless you say otherwise. A bug in how WebKit draws the page would not
-be in it. To draw each image in the engine that opened the page, install WebKit
-and add a renderer to the test file:
+Playwright opens `devices['iPhone 15']` in WebKit, the engine that Safari uses,
+and the comparison image is drawn in WebKit too. Install it:
 
 ```bash
-npm install --save-dev @variance-authority/playwright
 npx playwright install webkit
 ```
-
-```ts
-import { createPlaywrightRenderer } from '@variance-authority/playwright/renderer';
-
-const test = base
-  .extend<VarianceFixtures, VarianceWorkerFixtures>(varianceFixtures)
-  .extend<Pick<VarianceFixtures, 'varianceRenderer'>>({
-    varianceRenderer: async ({ browserName, timezoneId, locale }, use) => {
-      const renderer = await createPlaywrightRenderer({ browser: browserName, timezoneId, locale });
-      await use(renderer);
-      await renderer.close();
-    },
-  });
-```
-
-This starts one more browser for each test in the file.
 
 Then add the phone to `projects`:
 
@@ -235,7 +215,7 @@ phone.
 | Where the screen is shown | How to compare it | What was checked |
 |---|---|---|
 | Android phone emulated in Chromium | Playwright project | Size, pixel density, touch styles, both orientations |
-| iPhone emulated in WebKit | Playwright project and the WebKit renderer | Size, pixel density, touch styles, portrait |
+| iPhone emulated in WebKit | Playwright project | Size, pixel density, touch styles, portrait |
 | Chrome on an Android phone | Screenshot script | The script, with sample PNGs and no phone |
 | Safari on an iPhone | Screenshot script | The script, with sample PNGs and no phone |
 | Native app | Screenshot script | The script, with sample PNGs and no phone |

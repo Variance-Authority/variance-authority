@@ -1,19 +1,8 @@
 import { appendFileSync } from 'node:fs';
 import { test as base } from '@playwright/test';
-import { createPlaywrightRenderer } from '@variance-authority/playwright/renderer';
 import { varianceFixtures, type VarianceFixtures, type VarianceWorkerFixtures } from '@variance-authority/playwright-test';
 
-// A page read in WebKit is painted in WebKit: the renderer the guide has a
-// reader write.
-const test = base
-  .extend<VarianceFixtures, VarianceWorkerFixtures>(varianceFixtures)
-  .extend<Pick<VarianceFixtures, 'varianceRenderer'>>({
-    varianceRenderer: async ({ browserName, timezoneId, locale }, use) => {
-      const renderer = await createPlaywrightRenderer({ browser: browserName, timezoneId, locale });
-      await use(renderer);
-      await renderer.close();
-    },
-  });
+const test = base.extend<VarianceFixtures, VarianceWorkerFixtures>(varianceFixtures);
 
 // Each case opens the same page. A run with REGRESSED set adds the case's own
 // style to it; `as it was` adds none, so it is the control of that run.

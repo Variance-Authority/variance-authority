@@ -66,10 +66,12 @@ into the PR body's Behaviour section when the PR opens:
   that owns it and whether that file already says it. "Nowhere" is an owner:
   the fact is left out on purpose, and the brief gives the reason in a clause.
 
-Run the feature before you write the brief. Read the spec after. The spec lists
-what is decided and what is open, and that list belongs to the skill reference
-and the API docs, not to the outline. An outline whose headings match the
-spec's was written from the spec.
+Run the feature before you write the brief. For each step the reader has to
+take, ask whether it is there only because our code answers wrongly without it.
+Such a step hides a defect: fix the code first, in its own change, and leave the
+step out. Read the spec after. The spec lists what is decided and what is open,
+and that list belongs to the skill reference and the API docs, not to the
+outline. An outline whose headings match the spec's was written from the spec.
 
 ## 3. The order
 
