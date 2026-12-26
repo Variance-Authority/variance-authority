@@ -246,6 +246,21 @@ describe('a test that did not run at the journal commit', () => {
     expect(said.err).toContain('moves it, so the test file that last ran there runs.\n');
   });
 
+  it('runs only the test a moved `before` stands for, where the other ran after it and its install cannot be compared', async () => {
+    const repo = checkout();
+    const P = repo.commit({ ...sources(1, NAMES), 'vitest.config.ts': 'export default { a: 1 };\n', 'variance.config.json': '{ "before": ["vitest.config.ts"] }\n' }, 'P');
+    await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
+    const C = repo.commit({ 'vitest.config.ts': 'export default { a: 2 };\n' }, 'C');
+    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+    repo.commit({ 'package-lock.json': npmLock('1.4.0') }, 'D');
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.err).toContain('moves it, so the test file that last ran there runs.\n');
+    expect(said.err).toContain(`package-lock.json is not in the tree at ${C.slice(0, 12)}`);
+  });
+
   it('runs a test that last ran before a file the suite rests on moved, where the journal group moved nothing', async () => {
     // The repository rests on `vitest.config.ts`. `far` last ran at P, before
     // C moved it; the run at C ran `near` alone. The config moved for `far`,
