@@ -1,5 +1,77 @@
 # @variance-authority/playwright-test
 
+## 0.42.0
+
+### Minor Changes
+
+- 2791136: A baseline is painted in the colour scheme and at the pixel density of the page
+  the test holds, whether they came from the project, from `test.use`, from a
+  context the test opened or from `page.emulateMedia`. Before, only the project's
+  `use` was read, so a spec that set `devices['Pixel 7']` or a dark scheme itself
+  left a light baseline at 1x. The density is the one the device declares: `2.63`,
+  where a window answers `2.630000114440918`.
+
+  `colorScheme` and `deviceScaleFactor` are no longer fields of the run descriptor
+  `createVariance` and `observe` take: the page answers for both.
+
+  `@variance-authority/dom` exports `viewportOf(document)`, the viewport a
+  document is laid out in, read from its own window.
+- 25621d3: A page is painted in the engine the test opened it in. Before, a project with
+  `browserName: 'webkit'` or a device such as `devices['iPhone 15']` read the page
+  in WebKit, painted it in Chromium, and filed the baseline as `-chromium`.
+
+  A WebKit project's first run compares the new image with the baseline Chromium
+  painted, and names the engine as the cause of what moved. Review and accept once.
+  Under the default path the accepted baseline is named `-webkit`, and the
+  `-chromium` one stays on disk: delete it only when no Chromium project uses it.
+  Chromium projects keep their baselines. Firefox takes the same path, and no test
+  runs it.
+- fee92ee: A run under `--shard` that selects with `VARIANCE_AUTHORITY_SINCE` stops before
+  its first test when `VARIANCE_AUTHORITY_READING` names no reading. Each shard
+  would otherwise read the change for itself, and two reads can differ, so a
+  selected test file could run in no shard while the build passed. Write the
+  reading once with `variance shards --since <ref> --hand <file>` and set
+  `VARIANCE_AUTHORITY_READING` to that file in every shard. This holds under
+  Vitest, Jest, Playwright and Rstest, and for a `test:` command with `--shard`
+  under the `variance/review` action when the action turns selection on.
+- 63bd1da: A Playwright recording names the Node programs each spec started
+
+  A configuration wrapped in `withTestSelection` watches its workers, and every spec
+  is given all its worker started. A spec with an attempt that gave no answer, such as
+  one whose worker died, reads as unwatched. No selection reads the starts yet.
+
+### Patch Changes
+
+- 76c3507: `viewportOf` answers the size a page's media queries match. On a phone's page
+  Chromium's `innerWidth` is something else: 708 on a 412 px screen when the
+  content is 700 px wide, so a baseline was painted without the page's phone
+  styles.
+- 4d679bb: `routeCollector` takes `isMobile` and `hasTouch`, so it can open its routes as a
+  phone does: the viewport meta tag is obeyed and `(pointer: coarse)` matches. The
+  browser is still Chromium, with its desktop user agent. `createHarness` takes the
+  same two options.
+
+  The READMEs link the new guide to mobile visual regression testing: one
+  Playwright test for desktops and phones, a baseline for each device, and a
+  script that compares native app screenshots.
+- 5831c7d: A Playwright shard handed the plan's record by `variance carry receive` reads it
+  in every pass, as a Jest or Vitest shard does. A second pass no longer reads the
+  record the first one wrote and stops, so a shard can run its near files first
+  and its far ones after.
+
+  With `VARIANCE_AUTHORITY_PLACE_AT_DISTANCE` not set, a Playwright or Rstest shard
+  handed that record runs a file the record does not place, such as a new one, only
+  in the pass that starts at 0 imports, where every pass ran it.
+- abdd98b: A Playwright shard that runs in passes named by
+  `VARIANCE_AUTHORITY_PLACE_AT_DISTANCE` places the files of all of them as one,
+  as Jest and Vitest do, so its passes together take the part `variance shards`
+  priced. Each pass was placed alone, and the variable was ignored.
+- 6d4f0f3: A selected Playwright run also runs the setup and teardown projects its specs
+  depend on. A setup file the change did not reach was dropped like any other, so
+  the spec that needed its sign-in ran without one. A recorded setup project no
+  kept spec needs still does not run, which takes Playwright 1.62 or newer; before
+  that it runs every time. Setup files left to run unselected are named on stderr.
+
 ## 0.41.0
 
 ### Patch Changes

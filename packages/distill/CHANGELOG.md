@@ -1,5 +1,11 @@
 # @variance-authority/distill
 
+## 0.42.0
+
+### Patch Changes
+
+- d549c1e: `variance distill` finds the functions that use an import in one question to the record, so a large generated module that uses its imports everywhere is no longer slow. `innermostAt` is gone from `@variance-authority/sense/execution`, and `DistillRecords` answers `places` in place of `regions`, whose regions no longer carry `kind`, `endLine` or `source`.
+
 ## 0.41.0
 
 ### Patch Changes
