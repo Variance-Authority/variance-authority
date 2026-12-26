@@ -130,6 +130,25 @@ describe('Variance-Authority/action/revert', () => {
   }, 30_000);
 
   it.each([
+    'Merge pull request #13 from acme/no-cache\n\nRevert "feat: add it"',
+    'Revert "feat: add it" (#13)',
+  ])('leaves a revert written by hand to a person, by the title its merge commit holds: %j', async (message) => {
+    const { root } = await broken();
+    git(root, ['checkout', '--quiet', '-b', 'no-cache', 'HEAD^']);
+    await writeFile(join(root, 'cache.txt'), 'off\n');
+    git(root, ['add', 'cache.txt']);
+    git(root, ['commit', '--quiet', '-m', 'take the cache out']);
+    git(root, ['checkout', '--quiet', 'main']);
+    git(root, ['merge', '--quiet', '--no-ff', '-m', message, 'no-cache']);
+    const merge = git(root, ['rev-parse', 'HEAD']);
+
+    const { opened, summary } = await reverted({ root, culprit: named(merge) });
+
+    expect(opened).toEqual([]);
+    expect(summary).toContain(`${merge.slice(0, 12)} is itself a revert`);
+  }, 30_000);
+
+  it.each([
     ['brings a change back', `Reapply "feat: add it" (#14)\n\nThis reverts commit ${'a'.repeat(40)}.`],
     ['reverts a revert', `Revert "Revert "feat: add it""\n\nThis reverts commit ${'a'.repeat(40)}.`],
     ['lists a revert among its commits', `feat: add it (#15)\n\n* first try\n\n* Revert "first try"\n\nThis reverts commit ${'a'.repeat(40)}.\n\n* second try`],

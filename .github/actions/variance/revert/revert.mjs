@@ -111,8 +111,10 @@ const REVERT = /^\s*(?:Revert "(?!Revert ")|revert(?:\([^)]*\))?!?:)/;
 
 /** Why a person has to decide on `merge`, or undefined when its revert can be opened. */
 function held(merge, short) {
+  // A merge commit holds the title of its pull request, whose own commits may be titled as anything.
+  const title = git(['log', '-1', '--format=%B', merge]).replace(/^Merge pull request #\d+ from \S+\s+/, '');
   const landed = git(['log', '--no-merges', '--format=%B%x00', `${merge}^1..${merge}`]).split('\0').filter((text) => text.trim() !== '');
-  if (landed.length > 0 && landed.every((text) => REVERT.test(text))) {
+  if (REVERT.test(title) || (landed.length > 0 && landed.every((text) => REVERT.test(text)))) {
     return `${short} is itself a revert, and undoing it brings back what it took out.`;
   }
   const [tag] = git(['tag', '--contains', merge, '--sort=creatordate']).split('\n');
