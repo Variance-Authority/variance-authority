@@ -47,9 +47,7 @@ describe('`variance select --ran-at` in a merge queue', () => {
       expect(here.out).toBe('test/other.test.ts\ntest/total.test.ts\n');
       expect(here.err).toContain('the pull request and the mainline it meets reach no test in common');
       expect(here.err).toContain(`test/other.test.ts: only the pull request reaches it; \`--ran-at\` names its tree ${queue.tested.slice(0, 12)} as tested`);
-      if (recordAt === 'fork') {
-        expect(here.err).toContain(`test/total.test.ts: only the mainline reaches it; \`--since\` names its tree ${queue.base.slice(0, 12)} as tested`);
-      }
+      if (recordAt === 'fork') expect(here.err).toContain('1 test file is left to the mainline');
     },
   );
 
@@ -114,10 +112,11 @@ describe('`variance select --ran-at` in a merge queue', () => {
     expect(here.out).toBe('test/other.test.ts\n');
   });
 
+  // A package only the mainline bumped is the mainline's to test, as any change of its own is.
   it.each([
-    ['the pull request', 'base', { 'src/other.ts': OTHER.replace('+ 1', '+ 2') }, { 'package-lock.json': npmLock('1.4.0') }],
-    ['the mainline', 'fork', { 'package-lock.json': npmLock('1.4.0') }, { 'src/other.ts': OTHER.replace('+ 1', '+ 2') }],
-  ] as const)('runs the tests a package %s bumped reaches, though the other side reaches none of them', async (_, recordAt, base, pr) => {
+    ['the pull request', 'base', { 'src/other.ts': OTHER.replace('+ 1', '+ 2') }, { 'package-lock.json': npmLock('1.4.0') }, 'test/other.test.ts\n'],
+    ['the mainline', 'fork', { 'package-lock.json': npmLock('1.4.0') }, { 'src/other.ts': OTHER.replace('+ 1', '+ 2') }, 'test/other.test.ts\ntest/total.test.ts\n'],
+  ] as const)('runs the tests a package bumped reaches only when the pull request bumped it: %s', async (_, recordAt, base, pr, skipped) => {
     const queue = await queued(home(), {
       start: { 'src/total.ts': PADDED, 'package-lock.json': npmLock('1.3.0') },
       base,
@@ -127,7 +126,7 @@ describe('`variance select --ran-at` in a merge queue', () => {
 
     const here = await selected(queue.dir, queue.base, queue.tested);
 
-    expect(here.out).toBe('test/other.test.ts\n');
+    expect(here.out).toBe(skipped);
   });
 
   it('runs a test the pull request reaches through an import it adds to a module the mainline changed', async () => {

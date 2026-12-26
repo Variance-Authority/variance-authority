@@ -59,6 +59,14 @@
         "INVARIANT Accounted"
       ],
       "violates": "Accounted"
+    },
+    {
+      "name": "charge-the-mainline",
+      "config": [
+        "CONSTANT Policy = \"charge-the-mainline\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
     }
   ]
 }

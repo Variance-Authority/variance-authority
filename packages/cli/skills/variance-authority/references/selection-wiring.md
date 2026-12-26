@@ -298,8 +298,8 @@ and writes it to no file; write no git header and no `GIT_CONFIG_*` for it.
 ## Measure a pull request from the record's commit
 
 A host checks a pull request out as its head merged into the base tip, and the
-mainline's record was made at an older commit, so the diff `select` measures
-holds what the base gained since too. Merge the head with the record's commit
+mainline's record was made at an older commit, so the checkout holds commits the
+record never saw. Merge the head with the record's commit
 instead, before the install:
 
 ```bash

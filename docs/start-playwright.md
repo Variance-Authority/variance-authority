@@ -30,7 +30,9 @@ Choose a locator around the part of the page you want to review. The test
 should reach the same state each time.
 
 Install the helper and Chromium. By default the helper captures the
-document under the locator and renders it in Chromium.
+document under the locator and renders it again in the browser engine the page
+is open in, so a project that opens pages in WebKit has `webkit` in place of
+`chromium` in the file names below.
 
 ```bash
 npm install --save-dev @variance-authority/playwright-test @playwright/test

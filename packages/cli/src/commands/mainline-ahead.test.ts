@@ -12,9 +12,9 @@ import { npmLock } from './select-install-fixture.js';
 
 /**
  * A checkout whose mainline moved past the record it published: a pull
- * brought commits CI has not recorded yet. The record cannot say what those
- * commits made a test load, so they count as changed with the checkout's own,
- * and a test either reaches runs.
+ * brought commits CI has not recorded yet. Those commits are the mainline's to
+ * test, so a test only they reach is left to it, and the checkout runs what its
+ * own change reaches, through a file the mainline moved included.
  *
  * Two folders, one test each: `total` (package A) and `other` (package B).
  */
@@ -135,20 +135,23 @@ async function branched(origin: string, file: string, source: string | undefined
 }
 
 describe('`variance select` a commit past the record its mainline published', () => {
-  it('runs a test only the mainline\'s change reaches, whose record cannot say what that change made it load', async () => {
+  it('leaves a test only the mainline\'s change reaches to the mainline, and says so', async () => {
     const ci = await mainline();
     await landed(ci.dir, { 'src/total.ts': TOTAL.replace('0.9', '0.8') });
     const clone = await branched(ci.origin, 'src/other.ts', OTHER.replace('+ 1', '+ 2'));
 
     const here = await selectedIn(clone);
 
-    expect(here.out).toBe('');
+    expect(here.out).toBe('test/total.test.ts\n');
+    expect(here.err).toContain('1 test file is left to the mainline');
   });
 
-  it('runs a test the mainline changed when it reaches the checkout\'s change, though its record never entered it', async () => {
-    const ci = await mainline();
-    // The mainline's change sends `total` into `other`; the record, made before it, says `total` never entered `other`.
-    await landed(ci.dir, { 'src/total.ts': "import { other } from './other';\nexport function total(price: number): number {\n  return other(price) * 0.9;\n}\n" });
+  it.each([
+    ['a file it changed', {}, { 'src/total.ts': "import { other } from './other';\nexport function total(price: number): number {\n  return other(price) * 0.9;\n}\n" }],
+    ['a file it created where an import already led', { total: "import { rate } from './rate';\nexport function total(price: number): number {\n  return price * rate;\n}\n", files: { 'src/rate.js': 'export const rate = 0.9;\n' } }, { 'src/rate.ts': "import { other } from './other';\nexport const rate = other(1);\n" }],
+  ])('runs a test the mainline sent into the checkout\'s change through %s, though its record never entered it', async (_, at, lands) => {
+    const ci = await mainline(at);
+    await landed(ci.dir, lands);
     const clone = await branched(ci.origin, 'src/other.ts', OTHER.replace('+ 1', '+ 2'));
 
     const here = await selectedIn(clone);
@@ -171,7 +174,7 @@ describe('`variance select` a commit past the record its mainline published', ()
     expect(here.out).toBe('test/other.test.ts\n');
   });
 
-  it('runs a test a computed load the mainline moved turns onto the checkout\'s change, which neither the record nor the graph sees', async () => {
+  it('leaves a test a computed load the mainline moved turns onto the checkout\'s change, which neither the record nor the graph sees', async () => {
     // At the record `total` loads `w`. The mainline moves the name, and the graph follows no computed path.
     const ci = await mainline({
       total: "import { target } from './target';\nexport async function total(price: number): Promise<number> {\n  return (await import(`./${target}`)).run(price);\n}\n",
@@ -188,7 +191,7 @@ describe('`variance select` a commit past the record its mainline published', ()
     const here = await selectedIn(clone);
 
     // Plain output is what to skip.
-    expect(here.out).not.toContain('test/total.test.ts');
+    expect(here.out).toContain('test/total.test.ts');
   });
 
   it.each([
@@ -209,7 +212,7 @@ describe('`variance select` a commit past the record its mainline published', ()
     expect(here.out).toBe('test/other.test.ts\n');
   });
 
-  it('runs a test the mainline made import a file the checkout deletes, which fails at the checkout', async () => {
+  it('leaves a test the mainline made import a file the checkout deletes, which no record holds and the compiler refuses', async () => {
     const ci = await mainline();
     await landed(ci.dir, { 'src/total.ts': "import { other } from './other';\nexport function total(price: number): number {\n  return other(price) * 0.9;\n}\n" });
     // A deleted file is in no graph at the checkout, and the record never saw `total` enter it.
@@ -217,8 +220,8 @@ describe('`variance select` a commit past the record its mainline published', ()
 
     const here = await selectedIn(clone);
 
-    // `other` entered the deleted file; `total` still imports it, which the graph holds as an import it could not resolve.
-    expect(here.out).toBe('');
+    // `other` is recorded entering the deleted file. Nothing recorded `total` using it, and its import no longer resolves.
+    expect(here.out).toBe('test/total.test.ts\n');
   });
 
   it('runs a test the mainline changed when the checkout renames the module it imports', async () => {
@@ -236,7 +239,7 @@ describe('`variance select` a commit past the record its mainline published', ()
     expect(here.out).toBe('test/other.test.ts\n');
   });
 
-  it('runs a test that entered a file both the mainline and the checkout changed', async () => {
+  it('runs a test that entered a function both the mainline and the checkout changed', async () => {
     const ci = await mainline();
     await landed(ci.dir, { 'src/total.ts': TOTAL.replace('0.9', '0.8') });
     const clone = await branched(ci.origin, 'src/total.ts', TOTAL.replace('0.9', '0.7'));
@@ -294,35 +297,34 @@ describe('`variance select` a commit past the record its mainline published', ()
     expect(here.out).toBe('test/other.test.ts\n');
   });
 
-  it('runs a test only a package the mainline bumped reaches', async () => {
+  it('leaves a test only a package the mainline bumped reaches', async () => {
     const ci = await mainline({ total: PADDED, files: { 'package-lock.json': npmLock('1.3.0') } });
     await landed(ci.dir, { 'package-lock.json': npmLock('1.4.0') });
     const clone = await branched(ci.origin, 'src/other.ts', OTHER.replace('+ 1', '+ 2'));
 
     const here = await selectedIn(clone);
 
-    expect(here.out).toBe('');
+    expect(here.out).toBe('test/total.test.ts\n');
   });
 
-  it('runs a test the mainline added, which no record holds', async () => {
+  it('leaves a test the mainline added, which no record holds and the checkout does not reach', async () => {
     const ci = await mainline();
     await landed(ci.dir, { 'test/added.test.ts': "import { total } from '../src/total';\nit('adds', () => total(2));\n" });
     const clone = await branched(ci.origin, 'src/other.ts', OTHER.replace('+ 1', '+ 2'));
 
     const here = await selectedIn(clone);
 
-    // Plain output is what to skip, and a test no record holds is never on it.
-    expect(here.out).toBe('test/total.test.ts\n');
+    expect(here.out).toBe('test/added.test.ts\ntest/total.test.ts\n');
   });
 
-  it('runs the whole suite when the mainline changed a file the suite rests on before reach', async () => {
+  it('runs only what the checkout reaches when the mainline changed a file the suite rests on before reach', async () => {
     const ci = await mainline({ before: ['test/setup.ts'], files: { 'test/setup.ts': 'export const seed = 1;\n' } });
     await landed(ci.dir, { 'test/setup.ts': 'export const seed = 2;\n' });
     const clone = await branched(ci.origin, 'src/other.ts', OTHER.replace('+ 1', '+ 2'));
 
     const here = await selectedIn(clone);
 
-    expect(here.out).toBe('');
+    expect(here.out).toBe('test/total.test.ts\n');
   });
 
   it('runs the whole suite when the checkout changes a file the suite rests on before reach', async () => {
@@ -385,8 +387,8 @@ describe('`variance select` a commit past the record its mainline published', ()
 
 /**
  * The mainline moved `total` past the record, and the checkout changed only
- * Markdown. No test reads it, so the checkout can break none, and the tests
- * the mainline's commits reach are the mainline's to run.
+ * Markdown. Where no test reads it the checkout runs none, and where one does
+ * it runs that one, as it would for any other file.
  */
 describe('`variance select` a checkout that changes only Markdown, past the record its mainline published', () => {
   const README = { 'README.md': '# Prices\n' };
@@ -412,12 +414,11 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     const ci = await mainline();
     await landed(ci.dir, MOVED);
     const clone = await cloneOf(home, ci.origin);
+    await git(clone, 'checkout', '--quiet', '-b', 'mine');
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(home, 'laptop-cache'));
     await writeFile(join(clone, 'NOTES.md'), '# Notes\n');
 
-    const here = await selectedIn(clone);
-
-    expect(here.out).toBe(NONE);
+    expect((await selectedIn(clone)).out).toBe(NONE);
   });
 
   it.each([
@@ -448,7 +449,7 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     expect(here.err).not.toMatch(/\d+ test files? (is|are) left to the mainline|\d+ left to the mainline/);
   });
 
-  it('runs what the mainline\'s commits reach when the checkout changes a code file beside it', async () => {
+  it('runs no test the checkout\'s change does not reach when it changes a code file beside the Markdown', async () => {
     const ci = await mainline({ files: { ...README, 'src/unread.ts': 'export const unread = 1;\n' } });
     await landed(ci.dir, MOVED);
     const clone = await branched(ci.origin, 'README.md', '# Prices, rounded\n');
@@ -456,7 +457,7 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
 
     const here = await selectedIn(clone);
 
-    expect(here.out).toBe('test/other.test.ts\n');
+    expect(here.out).toBe(NONE);
   });
 
   it.each([
@@ -465,23 +466,24 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     ['a test declares as a precondition', { files: { 'src/notes.md': '# Notes\n' }, preconditions: ['src/notes.md'] }],
     ['the suite declares in `before`', { files: { 'src/notes.md': '# Notes\n' }, before: ['src/notes.md'] }],
     ['a module imports, and the mainline moved a lockfile nobody can compare', { total: `import './notes.md';\n${PADDED}`, files: { 'src/notes.md': '# Notes\n', 'package-lock.json': npmLock('1.3.0') } }, { 'package-lock.json': '{' }],
-  ])('runs what the mainline\'s commits reach when it is Markdown %s', async (_why, recorded, moved = {}) => {
+  ])('runs what reaches the Markdown when it is Markdown %s', async (why, recorded, moved = {}) => {
     const ci = await mainline(recorded);
-    // The mainline reaches `other`, which the Markdown does not: only the mainline's commits charge it.
+    // The mainline reaches `other`, which the Markdown does not: only the mainline's commits charge it, so it is left.
     await landed(ci.dir, { 'src/other.ts': OTHER.replace('+ 1', '+ 2'), ...moved });
     const clone = await branched(ci.origin, 'src/notes.md', '# Notes, longer\n');
 
     const here = await selectedIn(clone);
 
-    expect(here.out).toBe('');
+    // `before` is every test's precondition, so a change to it runs them all.
+    expect(here.out).toBe(why === 'the suite declares in `before`' ? '' : 'test/other.test.ts\n');
   });
 
-  it('runs a test the mainline made import Markdown the checkout deletes, which fails at the checkout', async () => {
+  it('leaves a test the mainline made import Markdown the checkout deletes, which no record holds', async () => {
     const ci = await mainline({ files: { 'src/notes.md': '# Notes\n' } });
     await landed(ci.dir, { 'src/total.ts': `import './notes.md';\n${TOTAL}` });
     const clone = await branched(ci.origin, 'src/notes.md', undefined);
 
-    expect((await selectedIn(clone)).out).toBe('test/other.test.ts\n');
+    expect((await selectedIn(clone)).out).toBe(NONE);
   });
 
   it('runs what the mainline\'s commits reach at the mainline itself, which nobody else will run', async () => {

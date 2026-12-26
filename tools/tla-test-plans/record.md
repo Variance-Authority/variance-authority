@@ -5,6 +5,7 @@ reports it.
 
 Keeps:
 
+- [a pull request runs its own tests](promises/a-pull-request-runs-its-own-tests.md)
 - [evidence belongs to the text it was made from](promises/evidence-belongs-to-its-text.md)
 - [a run speaks only for what it reached](promises/a-run-speaks-only-for-what-it-reached.md)
 - [every row names the run it came from](promises/every-row-names-its-run.md)

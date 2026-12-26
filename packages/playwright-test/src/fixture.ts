@@ -33,7 +33,8 @@ import { varianceDocumentFixtures, type VarianceDocumentFixtures } from './docum
 import { journeyOrigin } from './journey-origin.js';
 import { arrangedText, snapshotCaseOf, type SnapshotCase } from './arranged.js';
 import { withEvidence, type Observed } from './evidence.js';
-import { engineOf, promote } from './promote.js';
+import { engineOf } from './engine.js';
+import { promote } from './promote.js';
 import { createExecutionRecorder } from './execution.js';
 import type { ExecutionRecorder } from './execution-recorder.js';
 import type { ExecutionRecording } from './execution-recording.js';

@@ -1,26 +1,16 @@
 /**
- * Two things the observation path needs and does not decide.
+ * Promoting a baseline, the acceptance path's last step.
  *
- * Which engine painted a subject is part of a baseline's identity, and
- * promoting one is the acceptance path's last step. Both are here because the
- * fixture module is about wiring a runner's fixtures together, and neither of
- * these knows a runner exists.
+ * Here because the fixture module is about wiring a runner's fixtures together,
+ * and this does not know a runner exists.
  */
 
-import type { Page } from '@playwright/test';
 import { hashComponents } from '@variance-authority/core/attribute';
 import { documentDigest } from '@variance-authority/core/format';
 import type { AccessibilitySnapshot, SemanticSnapshot } from '@variance-authority/core/format';
 import { packSnapshot } from '@variance-authority/observe';
 import type { BaselineKey, RasterStore, Renderer } from '@variance-authority/raster';
 import { keptRaster } from '@variance-authority/store/keep';
-
-
-export function engineOf(page: Page): string {
-  const browser = page.context().browser();
-  const name = browser?.browserType().name() ?? 'browser';
-  return `${name}@${browser?.version() ?? 'unknown'}`;
-}
 
 /**
  * Promote the candidate this run already painted.

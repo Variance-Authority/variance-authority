@@ -124,11 +124,11 @@ npm exec -- variance select --suite unit --since origin/main
 The checkout needs enough Git history to find the merge base and compare the
 record's commit with it. In GitHub Actions, use `fetch-depth: 0` and
 `filter: tree:0`, as [the CI checkout guide](selecting.md#what-a-ci-checkout-needs)
-shows. When the record and merge base are at different commits, intervening
-mainline commits count as changes too, so selection widens to include tests
-those commits reach. Rebase or merge the branch when you want the selection to
-measure only changes from a base that contains the published record. The
-selector prints the `record of "unit":` line that says what it read.
+shows. When the record is behind the merge base, `select` leaves the tests only
+the mainline's commits reach to the mainline, and says how many. When the record
+is past the merge base, the mainline commits between them count as changes too:
+rebase or merge the branch to measure only its own. The selector prints the
+`record of "unit":` line that says what it read.
 
 ### Keep the record current
 
