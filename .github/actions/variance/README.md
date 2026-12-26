@@ -532,8 +532,8 @@ a checkout beside the job's and fetches the history it needs. The job stays busy
 until the search ends, so a job with `timeout-minutes` needs room for
 [what the search costs](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red).
 
-A job that runs in a `container` needs two things GitHub's own runners have: the
-[GitHub CLI](https://cli.github.com) in the image, and a checkout that git trusts.
+A job that runs in a `container` needs what GitHub's own runners have: `bash` and
+the [GitHub CLI](https://cli.github.com) in the image, and a checkout that git trusts.
 Git refuses a directory another user owns, so add this step after the checkout:
 
 ```yaml

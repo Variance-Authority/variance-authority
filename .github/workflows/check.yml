@@ -122,18 +122,17 @@ jobs:
       # changelog do not.
       #
       # The version pull request removes changesets rather than adding them, so
-      # it is not asked. It is recognised by its branch and by coming from this
-      # repository: a fork can name a branch `changeset-release/main` too, and is
-      # asked like any other. A revert GitHub makes, on a branch that starts with
+      # it is not asked. A revert GitHub makes, on a branch that starts with
       # `revert-`, is not asked when it takes the merge's changeset away with it.
       # The changeset of a released merge is already gone, and its revert is a
-      # change the next release has to name.
+      # change the next release has to name. Both count only on a branch of this
+      # repository: a fork can name a branch either way, and is asked like any other.
       - name: changeset
         if: ${{ github.event_name == 'pull_request' && !(github.head_ref == 'changeset-release/main' && github.event.pull_request.head.repo.full_name == github.repository) }}
         shell: bash
         env:
           BASE: ${{ github.base_ref }}
-          HEAD: ${{ github.head_ref }}
+          HEAD: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
         run: |
           if [[ "$HEAD" == revert-* && -n "$(git diff --name-only --no-renames --diff-filter=D "origin/$BASE...HEAD" -- '.changeset/*.md')" ]]; then
             echo "this revert takes the merge's changeset away with it"
