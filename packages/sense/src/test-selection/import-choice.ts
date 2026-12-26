@@ -6,8 +6,9 @@
 
 // compass: variance-authority.reach
 
-import { native, nativeRefusal } from '../addon.js';
+import { native } from '../addon.js';
 import type { NativeImportChoice } from '../native-import-choice.js';
+import { whyAbsent } from './native-modules.js';
 
 /** What the walk from the changed files found, and why the record could not answer. */
 export interface ImportsWalked {
@@ -15,6 +16,8 @@ export interface ImportsWalked {
   readonly files: string[];
   /** The test files a record holds, which count whatever their names say. */
   readonly tests: string[];
+  /** Those of `tests` the record holds only in part, which run whatever changed. */
+  readonly partial: string[];
   /** Every file a changed file reaches, itself among them. */
   readonly reached: string[];
   /** The changed files the source index does not hold, which select nothing. */
@@ -44,7 +47,7 @@ export interface UnrecordedTests {
 
 function owned<K extends 'chooseByImports' | 'unrecordedByImports'>(name: K): NonNullable<NativeImportChoice[K]> {
   const answer = native()?.[name];
-  if (answer === undefined) throw new Error(`choosing tests by imports requires the Sense native addon: ${nativeRefusal() ?? `the loaded addon has no \`${name}\``}`);
+  if (answer === undefined) throw new Error(`choosing tests by imports requires the Sense native addon: ${whyAbsent(name)}`);
   return answer as NonNullable<NativeImportChoice[K]>;
 }
 

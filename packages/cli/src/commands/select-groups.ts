@@ -56,8 +56,8 @@ export interface Group {
 
 /** What the record cannot answer of a group's change: all of it unread, its install not compared, or what the suite rests on moved by it, which alone runs it whole. */
 export type Hit =
-  | { readonly kind: 'undiffable'; readonly whole?: string }
-  | { readonly kind: 'install'; readonly whole: string }
+  | ({ readonly kind: 'undiffable' } & Partial<Unreached>)
+  | ({ readonly kind: 'install' } & Unreached)
   | { readonly kind: 'before'; readonly says: string; readonly rests: readonly string[] };
 
 /**
@@ -88,8 +88,9 @@ export async function groupsOf(
   const own = { diff, changed: names(diff) };
   if (stands.length + edited.length === 0) return [own];
   const { sinceTexts } = await import('@variance-authority/sense/stands');
+  const unread = new Set(stands.filter((stand) => stand.unread !== undefined).map((stand) => stand.commit));
   const since = new Map(await Promise.all([...new Set([...stands, ...edited].map((stand) => stand.commit))].map(async (at) => {
-    const one = at === commit ? diff : snapshot === undefined ? undefined : await diffToTree(at, snapshot.tree, { cwd: here, env: snapshot.env });
+    const one = at === commit ? diff : snapshot === undefined || unread.has(at) ? undefined : await diffToTree(at, snapshot.tree, { cwd: here, env: snapshot.env });
     return [at, one === undefined ? undefined : { diff: one, named: new Set(names(one)) }] as const;
   })));
   // Read from the tree the diffs name, and by git, so an ending or a byte no hunk shows is read as it stands.
@@ -170,19 +171,30 @@ export function unreadHits(
 ): Map<Group, Hit> {
   const hits = new Map<Group, Hit>();
   for (const group of groups) {
-    const whole = unreachedInstall(installs.get(group.stand), indexRefusal);
-    if (group.diff === undefined) hits.set(group, { kind: 'undiffable', ...(whole === undefined ? {} : { whole }) });
-    else if (whole !== undefined) hits.set(group, { kind: 'install', whole });
+    const unreached = unreachedInstall(installs.get(group.stand), indexRefusal);
+    if (group.diff === undefined) hits.set(group, { kind: 'undiffable', ...unreached });
+    else if (unreached !== undefined) hits.set(group, { kind: 'install', ...unreached });
   }
   return hits;
 }
 
-/** Why no file can be charged what `installed` moved: it was not compared, or it moved and `indexRefusal` leaves the graph at an older commit. */
-export function unreachedInstall(installed: InstallDiff | undefined, indexRefusal: string | undefined): string | undefined {
+/** Why an install's reach is not known: it was not compared, so nothing is reached, or it was and the graph is an `older` commit's, whose importers still are. */
+export interface Unreached {
+  readonly whole: string;
+  readonly older?: true;
+}
+
+/** Why the files `installed` moved are not all known: it was not compared, or it moved and `indexRefusal` leaves the graph at an older commit. */
+export function unreachedInstall(installed: InstallDiff | undefined, indexRefusal: string | undefined): Unreached | undefined {
   if (installed === undefined) return undefined;
-  if ('whole' in installed) return installed.whole;
+  if ('whole' in installed) return { whole: installed.whole };
   if (indexRefusal === undefined || installed.packages.length + installed.moved.length === 0) return undefined;
-  return `${indexRefusal}, so the changed install's reach could not be established`;
+  return { whole: `${indexRefusal}, so the changed install's reach could not be established`, older: true };
+}
+
+/** What an install whose reach is not known selected, after why. */
+export function unreachedSays({ whole, older }: Unreached): string {
+  return `${whole}, so ${older ? 'only the tests the older index reaches were' : 'no test was'} selected for it`;
 }
 
 /**
@@ -234,10 +246,10 @@ export function hitNote(group: Group, hit: Hit, commit: string | undefined, runs
   const at = (group.stand?.commit ?? commit)?.slice(0, 12);
   // An install that cannot be compared is one part of the change: it is named, and the rest is answered without it.
   if (hit.kind === 'install' && !runs) {
-    const why = `${hit.whole}, so no test was selected for it`;
+    const why = unreachedSays(hit);
     return group.stand === undefined ? why : `${many(group.stand.tests.length, 'test file')} last ran at ${at}, and ${why}`;
   }
-  const apart = hit.kind === 'undiffable' && hit.whole !== undefined && !runs ? `; ${hit.whole}, so no test was selected for it` : '';
+  const apart = hit.kind === 'undiffable' && hit.whole !== undefined && !runs ? `; ${unreachedSays({ ...hit, whole: hit.whole })}` : '';
   if (group.stand === undefined) {
     const which = `every test file read from the journal's commit ${at}`;
     const why = hit.kind === 'before' ? hit.says : hit.kind === 'install' ? hit.whole : `git could not write the diff from ${at} to the tree`;

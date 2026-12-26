@@ -288,9 +288,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   ];
   const placed = handed || stood === undefined || 'unread' in stood ? [] : stood.stands;
   const recorded = { at, ...(commit === undefined ? {} : { commit }), ...(standing.length === 0 ? {} : { standing }) };
-  if (!handed && reading?.widened !== undefined) {
-    return said({ ...recorded, ground: { kind: 'no-diff', from: reading.from! } });
-  }
   const { declared } = await namedSuite(here, request.suite);
   const suite = declared?.name;
   const job = declared?.kind === 'job';
@@ -384,9 +381,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     return said(withEdits({ ...recorded, ground: { kind: 'no-install', whole: unread.whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
   }
   const relations = ownedGraph ?? await graph();
-  // Exact install reach requires a graph read for this checkout.
-  const currentGraph = stale === undefined ? relations : undefined;
-  const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(currentGraph, installed)] as const));
+  const beyond = new Map([...installs].map(([stand, installed]) => [stand, beyondOf(relations, installed)] as const));
   const beyondFiles = (group: Group) => beyond.get(group.stand)?.files ?? [];
   // What the suite rests on before reach, moved by a group's own diff or install, runs every test of that group.
   const what = (group: Group) =>
@@ -405,12 +400,13 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const whole = suiteHit(groups, hits);
   const hitNotes = owned === undefined && (whole?.kind === 'before' || (job && whole !== undefined)) ? [] : [...new Set(groups.flatMap((group) => {
     const hit = hits.get(group);
-    if (hit === undefined || (owned !== undefined && hit.kind !== 'install')) return [];
-    return [hitNote(group, hit, commit, job && owned === undefined)];
+    if (hit === undefined || (owned !== undefined && hit.kind === 'before')) return [];
+    return [hitNote(group, hit, commit, job && (owned === undefined || hit.kind === 'undiffable'))];
   }))];
   // An older graph cannot say what a file the record did not measure reaches, so each is named.
   const unplacedNow = stale === undefined ? [] : withoutManifests((await recordAgainst(here, changeOfFiles(moved), { at, checkout: request.root, unmeasured, ignore, undone: false }))?.narrowing.unread ?? [], manifests);
-  const notes = [...(recorded.standing ?? []), ...staleNote(stale, unplacedNow), ...unkept, ...groups.flatMap(unknownNote), ...hitNotes];
+  const beside = snapshot?.beside === undefined ? [] : [`git could not read part of the working state, which selects no test file: ${snapshot.beside}`];
+  const notes = [...(recorded.standing ?? []), ...beside, ...staleNote(stale, unplacedNow), ...unkept, ...groups.flatMap(unknownNote), ...hitNotes];
   const rested = { ...recorded, ...(job ? { job: true as const } : {}), ...(notes.length === 0 ? {} : { standing: notes }), ...(resting.length === 0 ? {} : { resting }), ...(install === undefined ? {} : { install }) };
   if (whole?.kind === 'before' && owned === undefined) {
     return said(withEdits({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, moved));
@@ -450,7 +446,9 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   };
   const charged = stands.length === 0 ? await ask({ read: 'tree', at: undefined, whole: [] }) : await recordPerStand(stands, ask);
   const mine = owned === undefined || charged === undefined ? undefined : await recordAgainst(here, owned.change, { ...options, ranOver: groups[0]!.ranOver });
-  const mainline = mine === undefined ? undefined : leftToMainline(charged!.narrowing, mine.narrowing.entered, owned!);
+  // The imports chose the tests of a group git could not diff, by this checkout's own files, so none of them is the mainline's.
+  const undiffable = groups.flatMap((group) => (hits.get(group)?.kind === 'undiffable' ? group.stand?.tests ?? [] : []));
+  const mainline = mine === undefined ? undefined : leftToMainline(charged!.narrowing, [...mine.narrowing.entered, ...undiffable], owned!);
   const kept = mainline === undefined ? charged : withoutLeft(charged!, mine!, mainline);
   // A test the record does not hold is the imports' to answer, over the change this checkout is charged.
   const unrecorded = kept === undefined ? undefined : job ? { narrowing: kept.narrowing, distances: [], reached: [], left: [], note: undefined } : unrecordedBy(relations, owned === undefined ? moved : [...owned.change.lines.keys()], kept.narrowing);

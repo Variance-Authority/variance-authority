@@ -20,6 +20,8 @@ fn named(files: &[&str]) -> String {
 /// What the walk from the changed files found.
 pub(crate) struct Walked<'a> {
     pub(crate) reached: HashSet<&'a str>,
+    /// The tests a record holds only in part: what they reach is not known whole, so each runs.
+    pub(crate) partial: HashSet<&'a str>,
     /// The changed files the source index does not hold.
     pub(crate) unheld: Vec<&'a str>,
     /// Nothing changed, so there was nothing to walk from.
@@ -45,7 +47,7 @@ pub(crate) fn choose<'a>(
     from: &str,
 ) -> Choice<'a> {
     let every: BTreeSet<_> = files.filter(|file| is_test_path(file)).chain(tests).collect();
-    let (mut selected, mut left): (Vec<_>, Vec<_>) = every.into_iter().partition(|test| walked.reached.contains(test));
+    let (mut selected, mut left): (Vec<_>, Vec<_>) = every.into_iter().partition(|test| walked.reached.contains(test) || walked.partial.contains(test));
     selected.sort_unstable_by(|a, b| code_unit(a, b));
     left.sort_unstable_by(|a, b| code_unit(a, b));
 
@@ -55,6 +57,12 @@ pub(crate) fn choose<'a>(
     }
     if let Some(stale) = walked.stale {
         notes.push(format!("{stale}, so the imports are read as an earlier checkout left them"));
+    }
+    let mut partial: Vec<_> = walked.partial.iter().copied().collect();
+    partial.sort_unstable_by(|a, b| code_unit(a, b));
+    if !partial.is_empty() {
+        let (is, it) = if partial.len() == 1 { ("is", "it runs") } else { ("are", "each runs") };
+        notes.push(format!("{} {is} recorded only in part, so {it} whatever changed: {}", many(partial.len(), "test file"), named(&partial)));
     }
     let unheld = &walked.unheld;
     if !unheld.is_empty() {
@@ -70,7 +78,8 @@ pub(crate) fn choose<'a>(
         notes.push(format!("{} {are} left, and {keeps} stand: {}", many(left.len(), "test file"), named(&left)));
     }
     let because = format!(
-        "{from}, so imports chose: the test files that import the changed files, by the source index, {} of {}",
+        "{from}, so imports chose: the test files that import the changed files, by the source index{}, {} of {}",
+        if partial.is_empty() { "" } else { ", and those recorded only in part" },
         selected.len(),
         many(selected.len() + left.len(), "test file")
     );

@@ -1,4 +1,7 @@
+import { writeFile } from 'node:fs/promises';
 import { digestString } from '@variance-authority/core/format';
+import { commitRunsFile } from '@variance-authority/sense/commit-runs';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { indexedAt, recordedAt, type Evidence } from './select-evidence.fixture.js';
 import { written } from './select-tested.fixture.js';
 
@@ -60,6 +63,16 @@ const LATER = { [RATE]: '1\n', [TESTS.importer]: "import rate from '../src/rate.
 export async function handover(root: string, { record, index }: Evidence): Promise<void> {
   const commit = await indexedAt(root, index, TEXTS, LATER);
   if (record !== 'none') await recorded(root, commit, record === 'stale' ? `// older\n${SOURCE}` : SOURCE, record !== 'parts');
+  if (record === 'apart') await ranElsewhere(root, commit, [TESTS.partial, TESTS.twin]);
+}
+
+/** Says beside the record of `commit` that `files` last ran at a commit this checkout does not hold. */
+async function ranElsewhere(root: string, commit: string, files: readonly string[]): Promise<void> {
+  const latest = new Date(0).toISOString();
+  const here = Object.values(TESTS).filter((file) => file !== TESTS.unseen && !files.includes(file)).sort();
+  await writeFile(commitRunsFile(testCoverageFile(root, { suite: 'unit' })), JSON.stringify({
+    commit, latest, runs: 1, landings: [{ files: here, first: latest, latest, runs: 1 }], standing: [{ commit: 'f'.repeat(40), files }],
+  }));
 }
 
 /** Leaves the files a piece may be in as they were committed, with `change` made on top. */

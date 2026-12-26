@@ -9,7 +9,7 @@ import { readExecutionFor } from './execution-input.js';
 import { installDiff, installDiffOfPatch, patchPreimages, withoutManifests } from './installed.js';
 import { beyondOf, compared, withWhole } from './select-beyond.js';
 import { isJobSuite, journeySuite, restingOf } from './select-before.js';
-import { unreachedInstall } from './select-groups.js';
+import { unreachedInstall, unreachedSays } from './select-groups.js';
 import { suiteOf, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import { staleNote, type Held } from './select-fallback.js';
 import { withEdits, type SelectInput } from './select.js';
@@ -68,16 +68,16 @@ export async function journeyReading(
   }
   const installed = given
     ? await installDiffOfPatch(text, here)
-    : await installDiff(await diffPoint(from, [], here), [...changedLines(text).keys()]);
+    : await installDiff(await diffPoint(from, [], here), [...changedLines(text).keys()], here);
   const stale = request.relations === undefined ? await indexUpToCheckout(request.root, false, !request.noGit) : undefined;
-  // An install whose reach is not known is named, and the lines are answered without it; only a job has nothing else to ask.
+  // An install whose reach is not known is named, and the lines are answered apart from it; only a job has nothing else to ask.
   const uncompared = unreachedInstall(installed, stale);
   if (uncompared !== undefined && await isJobSuite(here, request.suite)) {
-    return fall({ at: request.execution, given: true, ground: { kind: 'no-install', whole: uncompared } }, { changed: [...changedLines(text).keys()] });
+    return fall({ at: request.execution, given: true, ground: { kind: 'no-install', whole: uncompared.whole } }, { changed: [...changedLines(text).keys()] });
   }
   const relations = request.relations ?? await relationsFor(request.root, ['.'], [], [], request.noGit, [...changedLines(text).keys()]);
   // A bump or a moved manifest is the files it changed, changed whole.
-  const beyond = beyondOf(uncompared === undefined ? relations : undefined, installed);
+  const beyond = beyondOf(relations, installed);
   const changed = changedLines(withWhole(text, beyond.files));
   // What the suite rests on, moved by the patch or the install, runs the whole suite.
   const suite = await journeySuite(here, request.suite);
@@ -102,7 +102,7 @@ export async function journeyReading(
     ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, options);
   const unread = [...withoutManifests(narrowing.unread, manifests), ...beyond.unplaced].sort();
   const every = withEveryReading({ ...narrowing, unread, readings }, changed.keys());
-  const standing = [...(uncompared === undefined ? [] : [`${uncompared}, so no test was selected for it`]), ...staleNote(stale, stale === undefined ? [] : withoutManifests((await selectJourneyFile(request.execution, changed, recordAlone)
+  const standing = [...(uncompared === undefined ? [] : [unreachedSays(uncompared)]), ...staleNote(stale, stale === undefined ? [] : withoutManifests((await selectJourneyFile(request.execution, changed, recordAlone)
     ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, recordAlone)).unread, manifests))];
   return fall({ ...base, ...(standing.length === 0 ? {} : { standing }), ground: { kind: 'read', narrowing: every } }, { changed: [...changed.keys()], relations });
 }

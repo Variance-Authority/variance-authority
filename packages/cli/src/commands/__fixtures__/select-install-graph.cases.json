@@ -64,5 +64,16 @@
       "decision": "skip",
       "named": true
     }
+  },
+  {
+    "question": {
+      "fails": true,
+      "name": "old graph with an importer"
+    },
+    "answers": {
+      "admits": true,
+      "decision": "keep",
+      "named": true
+    }
   }
 ]

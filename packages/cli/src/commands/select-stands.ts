@@ -60,7 +60,8 @@ export async function standsOf(
  */
 export function standingNotes(reading: StandReading, commit: string): readonly string[] {
   const ran = new Map<string, { readonly at: string; readonly over: boolean; readonly files: string[] }>();
-  for (const { commit: at, texts, tests } of reading.stands) {
+  for (const { commit: at, texts, tests, unread } of reading.stands) {
+    if (unread !== undefined) continue;
     const over = Object.keys(texts ?? {}).length > 0;
     const key = `${at} ${over}`;
     const one = ran.get(key) ?? { at: at.slice(0, 12), over, files: [] };
@@ -73,10 +74,10 @@ export function standingNotes(reading: StandReading, commit: string): readonly s
       `${commit.slice(0, 12)}, so ${files.length === 1 ? 'it is' : 'they are'} ` +
       `charged what changed from ${over ? `the text ${files.length === 1 ? 'it' : 'they'} ran over` : at} to the tree, read in the journal's lines`,
   );
-  const elsewhere = reading.stands.flatMap((stand) => (knowsTexts(stand) ? [] : stand.tests));
+  const elsewhere = reading.stands.flatMap((stand) => (knowsTexts(stand) || stand.unread !== undefined ? [] : stand.tests));
   const unsaid = [...elsewhere, ...(reading.unsaid ?? [])].sort(codeUnitOrder);
   if (unsaid.length > 0) notes.push(`the runs record does not say which uncommitted edits ${many(unsaid.length, 'test file')} ran over, so one taken back since may not be seen: ${listed(unsaid)}`);
-  if (reading.widened !== undefined) notes.push(reading.widened);
+  notes.push(...new Set(reading.stands.flatMap(({ unread }) => unread ?? [])));
   if (reading.assumed !== undefined) notes.push(reading.assumed);
   const gone = reading.gone ?? [];
   const [is, it] = gone.length === 1 ? ['is', 'it'] : ['are', 'them'];
@@ -91,8 +92,8 @@ export function standingNotes(reading: StandReading, commit: string): readonly s
  */
 export function handedNotes(reading: StandReading, commit: string): readonly string[] {
   const count = reading.stands.reduce((sum, stand) => sum + stand.tests.length, 0);
-  if (count === 0 && reading.widened === undefined) return [];
-  const which = count === 0 ? 'some test files' : many(count, 'test file');
+  if (count === 0) return [];
+  const which = many(count, 'test file');
   const at = commit.slice(0, 12);
   return [
     `${which} last ran before the journal's commit ${at}, and a patch handed in with \`--diff\` is read as the ` +

@@ -327,7 +327,7 @@ describe('a test that did not run at the journal commit', () => {
     expect(said.err).toContain(`1 test file last ran at ${S.slice(0, 12)}`);
   });
 
-  it('names the stand git cannot read, not the oldest one, and leaves every test to the imports', async () => {
+  it('names the stand git cannot read, not the oldest one, and leaves the tests of that stand alone to the imports', async () => {
     const { root, file, P } = await partialRun();
     const gone = 'e'.repeat(40);
     const runs = (await readCommitRuns(file))!;
@@ -336,8 +336,9 @@ describe('a test that did not run at the journal commit', () => {
 
     const said = await selectOutput({ cwd: root, format: 'plain' });
 
-    expect(said.out).toBe('test/far.test.ts\ntest/gone.test.ts\ntest/near.test.ts\n');
-    expect(said.err).toContain(`cannot read what changed since ${gone}`);
+    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.err).not.toContain('cannot read what changed since');
+    expect(said.err).toContain(`where 1 test file last ran, to the tree, so imports chose whether it runs`);
     expect(said.err).toContain(`git could not diff ${gone.slice(0, 12)}, where 1 test(s) last ran, against`);
     expect(said.err).toContain(`commit ${gone.slice(0, 12)} is not in this checkout's object store. Fetch it with \`git fetch origin ${gone}\`, or check out every commit: \`fetch-depth: 0\` with \`filter: tree:0\` on \`actions/checkout\``);
   });

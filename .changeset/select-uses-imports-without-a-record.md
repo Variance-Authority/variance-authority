@@ -24,9 +24,6 @@ and so is a CI checkout too shallow to hold the merge base with the mainline:
 fetch it with `fetch-depth: 0`, or name the base with `--since`. A job, which has
 no imports, still runs when its record cannot answer.
 
-When the mainline moved past the commit a record was made at, only the branch's
-own change selects tests.
-
 A test that depends on a change without importing it is found by a run that asks
 for no selection, so keep one on your main branch. That run also makes the
 record.

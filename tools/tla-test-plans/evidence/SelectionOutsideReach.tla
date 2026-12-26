@@ -28,6 +28,7 @@ EXTENDS Sequences, TLC, Json
 \*   `doubt-runs-all`: everything runs when a piece has no answer.
 \*   `open-unnamed`: a piece nobody can answer for is not mentioned.
 \*   `lost-install-drops-record`: an install nobody can compare takes the record away from the other pieces.
+\*   `old-index-is-silent`: a package that moved concerns nobody that an older index still shows.
 \*   `no-record-no-packages`: a package that moved concerns nobody until a run is recorded.
 CONSTANT Policy
 VARIABLE state
@@ -62,6 +63,8 @@ Recorded(world) ==
        /\ ("unreadable" \in world.change \/ (world.index = "old" /\ world.change \cap Packages # {})))
 
 Found(tests) == [found |-> TRUE, tests |-> tests]
+\* These tests are concerned, and nothing says that no other is.
+AtLeast(tests) == [found |-> FALSE, tests |-> tests]
 Open == [found |-> FALSE, tests |-> {}]
 \* What a package's importers are: the packages that depend on it, and then the files.
 Importer(piece) ==
@@ -88,12 +91,13 @@ Answer(world, piece) ==
          ELSE Found(Files)
     [] piece = "otherSuite" /\ Policy = "any-suites-before" -> Found(Files)
     [] piece \in Packages /\ Policy = "any-bump" -> Found(Files)
-    [] piece = "unreadable" \/ (piece \in Packages /\ world.index = "old") ->
-         IF Policy = "untraced-is-nobody" THEN Found({}) ELSE Open
+    [] piece = "unreadable" -> IF Policy = "untraced-is-nobody" THEN Found({}) ELSE Open
     [] piece \in Packages ->
          \* Only a record knows the setup that imports the last one.
          IF world.record = "none" /\ (piece = "givenLib" \/ Policy = "no-record-no-packages") THEN Open
-         ELSE Found(Traced(piece))
+         ELSE IF world.index = "current" THEN Found(Traced(piece))
+         \* An older index still shows importers. It cannot show that there are no others.
+         ELSE AtLeast(IF Policy = "old-index-is-silent" THEN {} ELSE Traced(piece))
     [] piece = "code" -> IF Recorded(world) THEN Found({"user"}) ELSE Found({"user", "loader"})
     [] piece = "recorded" /\ Recorded(world) ->
          Found(CASE Policy = "recorded-as-code" -> {} [] Policy = "recorded-for-all" -> Files [] OTHER -> {"governed"})
@@ -102,7 +106,7 @@ Answer(world, piece) ==
 \* The pieces a plan looks at: a wrong one stops where the code is answered.
 Heard(world) == IF Policy = "code-answers-for-all" /\ "code" \in world.change THEN {"code"} ELSE world.change
 Opened(world, ends) == {piece \in world.change : ~ends[piece].found}
-\* A piece with no answer is named, and runs nothing.
+\* A piece with no whole answer is named, and runs only what is known to be concerned.
 Whole(world, ends) ==
   \/ Policy = "doubt-runs-all" /\ Opened(world, ends) # {}
   \/ \E piece \in Heard(world) : ends[piece].tests = Files
@@ -155,6 +159,13 @@ Supports(piece) ==
     [] piece = "givenLib" /\ Index = "current" /\ Joined -> {{"governed"}}
     [] piece \in {"typeLib", "idleLib", "wiredLib"} /\ Index = "current" -> {{}}
     [] OTHER -> {}
+\* What an older index still shows of a package that moved. It is no answer, since others may import it now.
+Shows(piece) ==
+  CASE Index = "current" -> {}
+    [] piece \in {"bumped", "deep"} -> {"user", "loader"}
+    [] piece \in {"setupLib", "setupDeep"} -> Files
+    [] piece = "givenLib" /\ Joined -> {"governed"}
+    [] OTHER -> {}
 readings == IF state.phase = "start" THEN {}
             ELSE UNION {{Finding(piece, tests) : tests \in Supports(piece)} : piece \in Change}
 
@@ -170,8 +181,8 @@ gaps ==
 
 \* The contract holds the answers. These hold what is run on them, again by world.
 Unanswered == {piece \in Change : Supports(piece) = {}}
-Rested == Change \cap Declared # {} \/ (Change \cap {"setupLib", "setupDeep"} # {} /\ Index = "current")
-Concerned == UNION UNION {Supports(piece) : piece \in Change}
+Rested == Change \cap (Declared \cup {"setupLib", "setupDeep"}) # {}
+Concerned == UNION UNION {Supports(piece) \cup {Shows(piece)} : piece \in Change}
 Owed == IF Rested THEN Files ELSE Concerned
 \* Keeps: ../promises/skip-only-on-evidence.md
 \* Keeps: ../promises/the-best-signal-available.md

@@ -22,6 +22,8 @@ EXTENDS Sequences, TLC, Json
 \*   `unseen-cleared`: a test the record does not hold is left out, though it imports the change.
 \*   `partial-cleared`: a test that ran in part is cleared by what the part did not enter.
 \*   `parts-are-no-record`: where every recorded test ran in part, the record is read as no record.
+\*   `one-unread-for-all`: one commit git cannot read leaves every test to its imports.
+\*   `unread-is-clear`: a test whose own commit git cannot read is left out, though it imports the change.
 \*   `open-unnamed`: a piece nobody can answer for is not mentioned.
 \*   `own-only`: locally only the file's own test runs, though it misses the changed code.
 \*   `partial-left`: locally a test whose record is not whole is left to CI.
@@ -43,12 +45,15 @@ Changes == {{piece} : piece \in Pieces} \cup {{"shared", "unrecorded"}, Pieces}
 \* is not whole. "unseen" imports it too, and no run has recorded it.
 \* "importer" imports the data file. "idle" opens "unplaced" by a path it computes.
 Files == {"own", "wide", "twin", "loader", "partial", "unseen", "importer", "idle"}
-\* In "parts" the record holds the same tests, and none of them ran whole.
+\* In "parts" the record holds the same tests, and none of them ran whole. In "apart" the record is
+\* current, and "twin" and "partial" last ran at a commit git cannot read, so nothing says what
+\* changed for those two since.
 Worlds == [record : {"current", "stale", "none"}, index : {"current", "old"},
            place : {"gate", "local"}, change : Changes]
-  \cup [record : {"parts"}, index : {"current", "old"}, place : {"gate"}, change : Changes]
+  \cup [record : {"parts", "apart"}, index : {"current", "old"}, place : {"gate"}, change : Changes]
 \* Whether a record answers. One whose tests all ran in part still does.
 Kept(world) == world.record # "none" /\ ~(world.record = "parts" /\ Policy = "parts-are-no-record")
+               /\ ~(world.record = "apart" /\ Policy = "one-unread-for-all")
 
 Measured == {"shared", "far", "added"}
 Regions(file) == CASE file = "own" -> {"top", "shared"}
@@ -67,6 +72,10 @@ ByImports(piece) == IF piece = "unrecorded" THEN {"importer"}
                     ELSE {"own", "wide", "twin", "loader", "partial", "unseen"}
 \* The record says nothing of this test, so it neither calls it nor clears it: its imports answer.
 Unseen == {"unseen"}
+\* The tests whose imports answer beside a record that answers for the others.
+Unread(world) == IF world.record = "apart" THEN {"twin", "partial"} ELSE {}
+ToImports(world) == (IF Policy = "unseen-cleared" THEN {} ELSE Unseen)
+                    \cup (IF Policy = "unread-is-clear" THEN {} ELSE Unread(world))
 
 Found(tests) == [found |-> TRUE, tests |-> tests]
 Open == [found |-> FALSE, tests |-> {}]
@@ -74,8 +83,8 @@ Answer(world, piece) ==
   IF Kept(world) /\ piece \in Measured
      \* The record has no region of a new function: it is read as a file that no run measured.
      /\ ~(Policy = "new-to-imports" /\ piece = "added")
-  THEN Found(ByRecord(world, piece) \cup
-             (IF Policy = "unseen-cleared" THEN {} ELSE ByImports(piece) \cap Unseen) \cup
+  THEN Found((ByRecord(world, piece) \ Unread(world)) \cup
+             (ByImports(piece) \cap ToImports(world)) \cup
              \* Both sources, always: a test the record cleared runs because it imports the file.
              (IF Policy = "always-both" THEN ByImports(piece) ELSE {}))
   \* No row in the record is read as a row that no test entered.
@@ -162,6 +171,9 @@ Supports(piece) ==
   CASE piece = "shared" /\ Record \in {"current", "parts"} -> {{"own", "wide", "unseen"}}
     [] piece = "far" /\ Record \in {"current", "parts"} -> {{"wide", "twin", "unseen"}}
     [] piece = "added" /\ Record \in {"current", "parts"} -> {{"unseen"}}
+    [] piece = "shared" /\ Record = "apart" -> {{"own", "wide", "twin", "partial", "unseen"}}
+    [] piece = "far" /\ Record = "apart" -> {{"wide", "twin", "partial", "unseen"}}
+    [] piece = "added" /\ Record = "apart" -> {{"twin", "partial", "unseen"}}
     [] piece \in {"shared", "far", "added"} /\ Record \in {"stale", "none"} ->
          {{"own", "wide", "twin", "loader", "partial", "unseen"}}
     [] piece = "unrecorded" /\ Index = "current" -> {{"importer"}}

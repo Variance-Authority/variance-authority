@@ -29,7 +29,7 @@ import { diffPoint, diffSince, topLevel } from './since.js';
 import { selectMainline } from './mainline-selected.js';
 import { installDiff, installDiffOfPatch, withoutManifests, type InstallDiff } from './installed.js';
 import { beyondOf, compared, installReached } from './select-beyond.js';
-import { unreachedInstall, type Group, type GroupAnswer } from './select-groups.js';
+import { unreachedInstall, unreachedSays, type Group, type GroupAnswer } from './select-groups.js';
 import { restingOf, suiteIgnore, type Resting } from './select-before.js';
 import { handedChange, isHanded } from './select-journey.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
@@ -189,7 +189,7 @@ export async function fallbackAnswer(
   // Two lockfiles and the graph say what a moved package reaches, so no record is needed for it.
   const install = read === undefined ? undefined : await installOf(root, read, changed);
   const uncompared = unreachedInstall(install, stale);
-  const beyond = beyondOf(uncompared === undefined ? relations : undefined, install);
+  const beyond = beyondOf(relations, install);
   const moved = [...changed, ...beyond.files];
   // A reading that declined before it looked at what the suite rests on has not said, so it is asked here.
   const { whole } = await restingOf(root, request.suite, moved, await suiteIgnore(root, request.suite));
@@ -198,12 +198,12 @@ export async function fallbackAnswer(
   const unheld = [...withoutManifests(missing, uncompared === undefined ? compared(install)?.manifests ?? [] : []), ...beyond.unplaced];
   const from = read?.base === undefined ? 'before the patch' : `at ${/^[0-9a-f]{40}$/u.test(read.base) ? read.base.slice(0, 12) : read.base}`;
   const says = [
-    ...(uncompared === undefined ? [] : [`${uncompared}, so no test was selected for it`]),
+    ...(uncompared === undefined ? [] : [unreachedSays(uncompared)]),
     ...installReached(new Map([[undefined, install]]), new Map([[undefined, beyond]]), () => from)?.says ?? [],
   ];
   return {
     files: nodesOfKind(relations, 'file').map((id) => relations.names[id]!),
-    tests: [...recordedTests(record)],
+    ...recordedTests(record),
     reached: [...new Set(files)].sort(codeUnitOrder),
     unheld: [...new Set(unheld)].sort(codeUnitOrder),
     unchanged: changed.length === 0,
@@ -214,7 +214,7 @@ export async function fallbackAnswer(
 
 /** What the change moved in the install, read from the patch or from the commit the change was. */
 async function installOf(root: string, { diff, base }: ReadChange, changed: readonly string[]): Promise<InstallDiff | undefined> {
-  return base === undefined ? await installDiffOfPatch(diff, root) : await installDiff(await diffPoint(base, [], root), changed);
+  return base === undefined ? await installDiffOfPatch(diff, root) : await installDiff(await diffPoint(base, [], root), changed, root);
 }
 
 /** The diff from `since`, or, unasked, from the mainline fork, else, outside CI, `HEAD`; a `since` it cannot read is refused. */
@@ -236,13 +236,17 @@ async function changeSince(root: string, since: string | undefined): Promise<Req
   return { diff, base: since };
 }
 
-/** The test files `record` holds, or none when it is no record or holds no coverage. */
-function recordedTests(record: string | undefined): readonly string[] {
-  if (record === undefined || !existsSync(record) || !isTestCoverageFile(record)) return [];
+/** The test files `record` holds, and those it holds only in part, or none when it is no record or holds no coverage. */
+function recordedTests(record: string | undefined): Pick<FallbackAnswer, 'tests' | 'partial'> {
+  const none = { tests: [], partial: [] };
+  if (record === undefined || !existsSync(record) || !isTestCoverageFile(record)) return none;
   try {
-    return askCoverageFile(record, (view) => Array.from(view.testPath.all(), (path) => view.string(path)));
+    return askCoverageFile(record, (view) => {
+      const tests = Array.from(view.testPath.all(), (path) => view.string(path));
+      return { tests, partial: tests.filter((_, test) => view.testComplete.at(test) !== 1) };
+    });
   } catch {
-    return [];
+    return none;
   }
 }
 
@@ -261,7 +265,7 @@ export function fellTo(selection: TestSelection, answer: FallbackAnswer): TestSe
     ...rest,
     skip: left,
     // No evidence, no test: a file the seam discovers that no changed file reaches is not selected.
-    only: answer.reached,
+    only: [...new Set([...answer.reached, ...answer.partial])].sort(codeUnitOrder),
     fell: { rung: 'importers', from: widened!, left, selected },
     because,
     notes: [...says, ...notes, ...selection.notes],

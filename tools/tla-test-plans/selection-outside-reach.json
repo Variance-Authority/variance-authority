@@ -141,6 +141,14 @@
       "violates": "RunsEnough"
     },
     {
+      "name": "old-index-is-silent",
+      "config": [
+        "CONSTANT Policy = \"old-index-is-silent\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
       "name": "no-record-no-packages",
       "config": [
         "CONSTANT Policy = \"no-record-no-packages\"",

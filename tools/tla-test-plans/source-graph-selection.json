@@ -18,7 +18,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-install-graph.cases.json",
-        "count": 6
+        "count": 7
       }
     },
     {
@@ -27,6 +27,14 @@
         "CONSTANT Policy = \"trust-old-graph\""
       ],
       "violates": "Grounded"
+    },
+    {
+      "name": "old-graph-is-silent",
+      "config": [
+        "CONSTANT Policy = \"old-graph-is-silent\"",
+        "INVARIANT RunsWhereEvidenceReaches"
+      ],
+      "violates": "RunsWhereEvidenceReaches"
     },
     {
       "name": "trust-missing-record",

@@ -102,16 +102,23 @@ describe('a checkout whose merge base is past its record', () => {
     }
   });
 
-  it.each([
-    ['git could not diff a group of its tests', 'README.md', [{ changed: [] }], false],
-    ['a job moved a lockfile nobody can compare', 'package-lock.json', [], true],
-  ])('owns no part it can name when %s', async (_, ours, groups, job) => {
+  it('owns no part it can name when a job moved a lockfile nobody can compare', async () => {
     await commit('package-lock.json', '{ "lockfileVersion": 3, "packages": {} }\n');
     const base = await commit('total.ts', 'export const total = 2;\n');
-    await writeFile(join(dir, ours), '{');
-    const past = { fork: base, base, ours: [ours], theirs: ['total.ts'], added: [] };
+    await writeFile(join(dir, 'package-lock.json'), '{');
+    const past = { fork: base, base, ours: ['package-lock.json'], theirs: ['total.ts'], added: [] };
 
-    expect(await ownChange(dir, undefined, undefined, relationsOf({ relations: [] }), past, { diff: '', groups, job })).toBeUndefined();
+    expect(await ownChange(dir, undefined, undefined, relationsOf({ relations: [] }), past, { diff: '', groups: [], job: true })).toBeUndefined();
+  });
+
+  it('names its own part beside a group of its tests git could not diff', async () => {
+    const base = await commit('total.ts', 'export const total = 2;\n');
+    const past = { fork: base, base, ours: ['README.md'], theirs: ['total.ts'], added: [], apart: [], diff: '' };
+    const stand = { commit: base, tests: ['test/total.test.ts'], changed: [], whole: [] };
+
+    const own = await ownChange(dir, undefined, undefined, relationsOf({ relations: [] }), past, { diff: '', groups: [{ stand, changed: ['README.md', 'total.ts'] }] });
+
+    expect([...own!.change.lines.keys()]).toEqual(['README.md']);
   });
 
   it('owns a lockfile nobody can compare beside what else it changed, and leaves the mainline its own', async () => {

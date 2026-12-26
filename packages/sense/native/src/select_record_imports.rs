@@ -70,6 +70,7 @@ pub(super) fn fallback<'a>(
     let reach = tree.reach(changed.iter().copied());
     let walked = Walked {
         reached: reach.files().into_iter().collect(),
+        partial: HashSet::new(),
         unheld: reach.missing.iter().map(String::as_str).collect(),
         unchanged: changed.is_empty(),
         stale: None,

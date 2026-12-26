@@ -49,7 +49,7 @@ function decided(reading: GateReading) {
   const admits = !reading.skip.includes(testFile);
   const hasGap = reading.widened !== undefined || reading.incomplete?.includes(testFile) === true;
   // The answer says that nothing placed the changed lockfile, and names it.
-  const named = (reading.notes ?? []).some((line) => line.includes('package-lock.json') && /no test was selected for it|holds no measurement of/u.test(line));
+  const named = (reading.notes ?? []).some((line) => line.includes('package-lock.json') && /selected for it|holds no measurement of/u.test(line));
   return { admits, decision: !admits ? 'skip' : hasGap ? 'gap' : 'keep', named };
 }
 
@@ -58,7 +58,7 @@ replaysTogether('runs the test that evidence points at, and names the lockfile t
   const moments: Readonly<Record<string, GateReading>> = { ...moved, 'incomplete recording': await runUnfinished() };
   // Both histories run the test at these moments, and it fails there.
   expect(questions.filter(({ fails }) => fails).map(({ name }) => name).sort())
-    .toEqual(['current graph with an importer', 'incomplete recording', 'old graph with a package bump']);
+    .toEqual(['current graph with an importer', 'incomplete recording', 'old graph with a package bump', 'old graph with an importer']);
   return questions.map(({ name }) => {
     const reading = moments[name];
     if (reading === undefined) throw new Error(`No history reaches the exported moment ${name}`);
@@ -125,10 +125,20 @@ test('works without the dependency', () => expect(peerMode()).toBe('peer'));
     git(root, ['commit', '--quiet', '-m', 'import the dependency']);
     await run(root);
 
+    const lock = `${sourceIndexPath(root)}.lock`;
+    await indexOutput({ cwd: root });
+    await writeFile(join(root, 'src/unseen.ts'), 'export const unseen = true;\n');
+    await rm(lock, { force: true });
+    await mkdir(lock);
+    await install(root, '1.0.1', 'broken');
+    const reached = await selected(root);
+    await install(root, '1.0.0', 'ok');
+    await rm(join(root, 'src/unseen.ts'));
+    await rm(lock, { recursive: true });
+
     git(root, ['checkout', '--quiet', beforeImport]);
     await indexOutput({ cwd: root });
     git(root, ['checkout', '--quiet', 'main']);
-    const lock = `${sourceIndexPath(root)}.lock`;
     await rm(lock, { force: true });
     await mkdir(lock);
     const unmoved = await selected(root);
@@ -142,13 +152,13 @@ test('works without the dependency', () => expect(peerMode()).toBe('peer'));
       selected: [expect.objectContaining({ test: testFile })],
       install: { files: [{ file: 'src/work.ts', through: [dependency] }] },
     });
-    // The index that cannot be brought up to the checkout reaches nothing from the lockfile, so no test
-    // runs for it, and the gate names the lockfile and the reason. `fresh` shows what it left.
+    // The older index holds no importer of the package, so no test runs for it, and the gate names
+    // the lockfile and the reason. `fresh` shows what it left.
     const gate = await run(root, [], gateCache);
     expect(gate.stderr).toContain('selected none of 2');
     expect(gate.stderr).toContain('could not be updated to the checkout');
     expect(gate.stderr).toContain('package-lock.json');
-    expect(stale).toMatchObject({ ground: 'read', notes: expect.arrayContaining([expect.stringContaining('reach could not be established, so no test was selected for it')]) });
+    expect(stale).toMatchObject({ ground: 'read', notes: expect.arrayContaining([expect.stringContaining('reach could not be established, so only the tests the older index reaches were selected for it')]) });
     expect(stale).not.toHaveProperty('widened');
     await expect(run(root, [], cache)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("expected 'broken' to be 'ok'") });
 
@@ -162,14 +172,15 @@ test('works without the dependency', () => expect(peerMode()).toBe('peer'));
     const mixed = await selected(root);
     expect(mixed).toMatchObject({
       skip: [peerFile],
-      notes: expect.arrayContaining([expect.stringContaining("the changed install's reach could not be established")]),
+      install: { files: [{ file: 'src/work.ts', through: [dependency] }] },
+      notes: expect.arrayContaining([expect.stringContaining('so only the tests the older index reaches were selected for it')]),
     });
-    expect(mixed).not.toHaveProperty('install');
     return {
       'no recording': unrecorded,
       'current graph without an importer': unimported,
       'old graph with no package bump': unmoved,
       'old graph with a package bump': stale,
+      'old graph with an importer': reached,
       'current graph with an importer': fresh,
     };
   } finally {

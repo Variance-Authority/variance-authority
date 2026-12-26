@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { encodeExecutionIndex } from '@variance-authority/sense/execution';
@@ -31,6 +31,10 @@ const IMPORTING = `import rate from './rate.json';\n${TOTAL}`;
 const lockfile = (version: string): Files => ({
   'package-lock.json': `${JSON.stringify({ name: 'app', lockfileVersion: 3, packages: { '': { name: 'app', dependencies: { left: '*' } }, 'node_modules/left': { version } } })}\n`,
 });
+
+/** `src/other.ts` importing the locked package since before the index was built. */
+const USING: Files = { ...lockfile('1.0.0'), 'src/other.ts': `import 'left';\n${OTHER}` };
+const TRACED = `${STALE}, so the changed install's reach could not be established, so only the tests the older index reaches were selected for it`;
 
 /** A checkout holding `change` past the record, and the graph of the commit before the import. */
 async function changed(change: Files, start: Files = {}): Promise<Queued> {
@@ -70,7 +74,27 @@ describe('`variance select` over a source index that could not be updated', () =
 
     const hits = unreadHits([still, moved], new Map([[moved.stand, { packages: ['left'], moved: [] }]]), STALE);
 
-    expect([...hits]).toEqual([[moved, { kind: 'install', whole: `${STALE}, so the changed install's reach could not be established` }]]);
+    expect([...hits]).toEqual([[moved, { kind: 'install', whole: `${STALE}, so the changed install's reach could not be established`, older: true }]]);
+  });
+
+  it('runs the test the older graph reaches from a moved package, and says a newer import is not seen', async () => {
+    const { dir } = await changed(lockfile('2.0.0'), USING);
+
+    const said = await selectOutput({ cwd: dir, format: 'plain' });
+
+    expect(said.out).toBe('test/total.test.ts\n');
+    expect(said.err).toContain(TRACED);
+  });
+
+  it('runs it with no record too', async () => {
+    const { dir, base } = await changed(lockfile('2.0.0'), USING);
+    await rm(join(dir, 'node_modules'), { recursive: true, force: true });
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(dir, '..', 'empty'));
+
+    const said = await selectOutput({ cwd: dir, format: 'plain', since: base });
+
+    expect(said.out).toBe('test/total.test.ts\n');
+    expect(said.err).toContain(TRACED);
   });
 
   describe('with `--execution`', () => {
@@ -110,6 +134,16 @@ describe('`variance select` over a source index that could not be updated', () =
 
       expect(said.out).toBe('test/other.test.ts\ntest/total.test.ts\n');
       expect(said.err).toContain(`${STALE}, so the changed install's reach could not be established`);
+    });
+
+    it('selects the test the older graph reaches from a moved package', async () => {
+      const { dir, base } = await changed(lockfile('2.0.0'), USING);
+      const execution = await journeys(dir);
+
+      const said = await selectOutput({ cwd: dir, format: 'plain', execution, since: base });
+
+      expect(said.out).toBe('test/total.test.ts\n');
+      expect(said.err).toContain(TRACED);
     });
 
     it('skips by the journeys when they hold every changed file', async () => {

@@ -65,18 +65,75 @@ describe('a test whose stand git cannot diff against the tree', () => {
     expect((await repo.select()).out).toBe('test/near.test.ts\n');
   });
 
-  it('chooses by imports when git cannot write the working state as a tree, and says what git said', async () => {
+  it('answers a test from its record where only another test last ran at a commit git cannot diff', async () => {
     const repo = checkout();
-    const P = repo.commit(sources(1, NAMES), 'P');
+    // The import is computed, so only the record knows that `near` reaches its module.
+    const computed = { 'test/near.test.ts': "const name = 'near';\nawait import(`../src/${name}.js`);\n" };
+    const P = repo.commit({ ...sources(1, NAMES), ...computed }, 'P');
+    await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
+    const C = repo.commit({ 'src/near.ts': sources(2, ['near'])['src/near.ts']! }, 'C');
+    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+    writeFileSync(join(repo.root, 'src/near.ts'), sources(3)['src/near.ts']!);
+    const actual = await vi.importActual<typeof import('./since.js')>('./since.js');
+    vi.mocked(diffToTree).mockImplementation(async (from, tree, options) => (from === P ? undefined : actual.diffToTree(from, tree, options)));
+
+    expect((await repo.select()).out).toBe('test/far.test.ts\n');
+  });
+
+  it('runs a test recorded only in part where git does not hold the commit of the record, and says why', async () => {
+    const repo = checkout();
+    repo.commit(sources(1, NAMES), 'P');
+    const recorded = run(repo.root, 'e'.repeat(40), NAMES);
+    const tests = recorded.tests.map((test) => ({ ...test, complete: test.file !== 'test/near.test.ts' }));
+    await landRun(repo.file, { ...recorded, tests }, repo.root);
+
+    const said = await repo.select();
+
+    // Nothing changed: `far` is left, and what `near` reaches was never seen whole.
+    expect(said.out).toBe('test/far.test.ts\n');
+    expect(said.err).toContain('1 test file is recorded only in part, so it runs whatever changed: test/near.test.ts');
+  });
+
+  it('answers from the record what changed beside a file git cannot write, and names that file', async () => {
+    const repo = checkout();
+    const computed = { 'test/near.test.ts': "const name = 'near';\nawait import(`../src/${name}.js`);\n" };
+    const P = repo.commit({ ...sources(1, NAMES), ...computed }, 'P');
     await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
     // An untracked folder that is a repository with no commit: `git add -A` refuses it.
     mkdirSync(join(repo.root, 'vendor', 'empty'), { recursive: true });
     execFileSync('git', ['init', '--quiet'], { cwd: join(repo.root, 'vendor', 'empty') });
+    writeFileSync(join(repo.root, 'src/near.ts'), sources(2)['src/near.ts']!);
 
     const said = await repo.select();
 
-    // No test imports the untracked folder.
-    expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
-    expect(said.err).toContain(`git could not write the working state as a tree to read what changed since ${P.slice(0, 12)}: error: 'vendor/empty/' does not have a commit checked out`);
+    expect(said.out).toBe('test/far.test.ts\n');
+    expect(said.err).toContain("git could not read part of the working state, which selects no test file: error: 'vendor/empty/' does not have a commit checked out");
+  });
+
+  it.each([
+    ['the module the record saw it load', 2, 'export const far = 2;\nglobalThis.far = 2;\n'],
+    ['a part of the module no run entered', 1, 'export const far = 1;\nglobalThis.far = 1;\nexport function idle() {\n  return 2;\n}\n'],
+  ])('leaves the mainline its own tests beside a test git cannot diff the commit of, which runs by its import of %s', async (_, value, edited) => {
+    const repo = checkout();
+    const idle = 'export function idle() {\n  return 1;\n}\n';
+    const start = sources(1, NAMES);
+    const P = repo.commit({ ...start, 'src/far.ts': value === 1 ? start['src/far.ts']! + idle : start['src/far.ts']! }, 'P');
+    await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
+    const C = repo.commit({ 'src/near.ts': sources(2)['src/near.ts']! }, 'C');
+    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+    // The mainline moved on past the record, and `near` is what its commit reaches.
+    const M = repo.commit({ 'src/near.ts': sources(3)['src/near.ts']! }, 'M');
+    repo.git('update-ref', 'refs/remotes/origin/main', M);
+    repo.git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main');
+    repo.git('switch', '--quiet', '-c', 'topic');
+    writeFileSync(join(repo.root, 'src/far.ts'), edited);
+    const actual = await vi.importActual<typeof import('./since.js')>('./since.js');
+    vi.mocked(diffToTree).mockImplementation(async (from, tree, options) => (from === P ? undefined : actual.diffToTree(from, tree, options)));
+
+    const said = await repo.select();
+
+    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.err).toContain('1 test file is left to the mainline');
+    expect(said.err).toContain(`git could not write the diff from ${P.slice(0, 12)}, where 1 test file last ran`);
   });
 });

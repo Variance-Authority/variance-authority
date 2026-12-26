@@ -14,7 +14,8 @@
 EXTENDS Sequences, TLC, Json
 
 \* `contract` is the right one. The wrong ones:
-\*   `trust-old-graph`: a graph made of an older checkout is believed about the package.
+\*   `trust-old-graph`: a graph made of an older checkout is believed when it shows no importer.
+\*   `old-graph-is-silent`: an importer that an older graph does show is not asked for.
 \*   `trust-missing-record`: a test whose record is incomplete is skipped as if it were clear.
 \*   `drop-gap`: a test whose record is incomplete is reported as such, and not run.
 \*   `name-reached`: a test that imports the package is left out, and the lockfile named instead.
@@ -39,6 +40,7 @@ Inputs == {
   Input("no recording", "absent", "current", FALSE, FALSE, "skip", FALSE),
   Input("incomplete recording", "partial", "current", FALSE, FALSE, "unfinished", TRUE),
   Input("old graph with a package bump", "whole", "old", TRUE, FALSE, "unplaced", TRUE),
+  Input("old graph with an importer", "whole", "old", TRUE, TRUE, "keep", TRUE),
   Input("current graph with an importer", "whole", "current", TRUE, TRUE, "keep", TRUE),
   Input("current graph without an importer", "whole", "current", TRUE, FALSE, "skip", FALSE),
   Input("old graph with no package bump", "whole", "old", FALSE, FALSE, "skip", FALSE)
@@ -55,23 +57,26 @@ Ask == /\ state.phase = "new"
 Observe == /\ state.phase = "asked"
            /\ state' = [state EXCEPT !.phase = "observed"]
 
+\* An older graph shows importers as well as a current one. What it cannot show is that there are no others.
+Unsure(input) == input.bump /\ input.graph # "current" /\ Policy # "trust-old-graph"
 \* The decision on trial, in the words of `evidence`. A test with no record is judged by its imports.
 Decision(input) ==
   CASE input.record = "partial" -> IF Policy = "trust-missing-record" THEN "skip" ELSE "unfinished"
-    [] input.bump /\ input.graph # "current" /\ Policy # "trust-old-graph" -> "unplaced"
-    [] input.bump /\ input.importer -> IF Policy = "name-reached" THEN "unplaced" ELSE "keep"
+    [] input.bump /\ input.importer /\ ~(Policy = "old-graph-is-silent" /\ Unsure(input)) ->
+         IF Policy = "name-reached" THEN "unplaced" ELSE "keep"
+    [] Unsure(input) -> "unplaced"
     [] OTHER -> "skip"
 Runs(input, decision) ==
   \/ decision = "keep"
   \/ decision = "unfinished" /\ Policy # "drop-gap"
   \/ Policy = "doubt-runs-all" /\ (decision = "unplaced" \/ input.record = "absent")
 
-\* `named` is that the answer names the lockfile as a change that reached no test it could show.
+\* `named` is that the answer names the lockfile as a change that may reach a test it does not show.
 Answer == /\ state.phase = "observed"
           /\ LET decision == Decision(state.input)
              IN state' = [state EXCEPT !.phase = "answered", !.decision = decision,
                            !.admits = Runs(state.input, decision),
-                           !.named = decision = "unplaced" /\ Policy # "name-nothing"]
+                           !.named = (decision = "unplaced" \/ Unsure(state.input)) /\ Policy # "name-nothing"]
 
 \* The change lands, and the push to `main` asks for no selection, so every test runs.
 Land == /\ state.phase = "answered"

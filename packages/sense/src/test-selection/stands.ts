@@ -78,6 +78,8 @@ export interface Stand {
   readonly whole: readonly string[];
   /** The install `tests` ran on, as the runs record keeps it (`kept-install.ts`); absent when it does not say one for all of them. */
   readonly installed?: KeptInstall;
+  /** Why git could not read `commit`, such as one a rebase rewrote away; `changed` is then empty, and the record says nothing of these tests alone. */
+  readonly unread?: string;
 }
 
 /**
@@ -88,7 +90,7 @@ export interface Stand {
 export interface StandReading {
   /** The commit the hunk diff and the recorded text are read from. */
   readonly base?: string;
-  /** The stand landed earliest, the oldest along one line of history; with `widened`, the stand git could not read. */
+  /** The stand landed earliest, the oldest along one line of history. */
   readonly from?: string;
   /** In the order they were landed. A test in no stand is read from `base`. */
   readonly stands: readonly Stand[];
@@ -98,8 +100,6 @@ export interface StandReading {
   readonly assumed?: string;
   /** A ref git cannot read. */
   readonly refused?: string;
-  /** A stand git cannot read, such as one a rebase rewrote away; the caller asks the imports about its tests. */
-  readonly widened?: string;
   /** Tests the runs place before the snapshot's commit that are not on disk, in no stand; only {@link standsAt} asks. */
   readonly gone?: readonly string[];
   /**
@@ -294,18 +294,12 @@ export function readingFrom({
       read.push({ commit: stand, ...(texts === undefined ? {} : { texts }), ...(measuredOnly === undefined ? {} : { measuredOnly }), tests: standing, changed, whole, ...(installed === undefined ? {} : { installed }) });
     } catch {
       const why = heldNot(git, stand);
-      return {
-        base: commit,
-        from: stand,
-        stands: [],
-        says: `${reason}${said}`,
-        ...also,
-        widened: `git could not diff ${stand.slice(0, 12)}, where ${standing.length} test(s) last ran, against ${at}${why === undefined ? '' : `: ${why}`}`,
-      };
+      const unread = `git could not diff ${stand.slice(0, 12)}, where ${standing.length} test(s) last ran, against ${at}${why === undefined ? '' : `: ${why}`}`;
+      read.push({ commit: stand, ...(texts === undefined ? {} : { texts }), tests: standing, changed: [], whole: [], unread });
     }
   }
   const readings = [false, true].flatMap((whole) => {
-    const these = read.filter((stand) => (stand.commit === merged) === whole);
+    const these = read.filter((stand) => stand.unread === undefined && (stand.commit === merged) === whole);
     if (these.length === 0) return [];
     const files = new Set(these.flatMap((stand) => stand.changed)).size;
     const count = these.reduce((sum, stand) => sum + stand.tests.length, 0);
@@ -313,7 +307,7 @@ export function readingFrom({
       ? [`${files} file(s) changed between the merge base with ${ref} and ${at} are read whole for the ${count} test(s) read from it`]
       : [`${count} test(s) that last ran before ${at}, where the snapshot was recorded, are charged what changed from where each ran to the tree, in the snapshot's lines`];
   });
-  return { base: commit, from: first, stands: read, says: `${reason}${note}; ${readings.join('; ')}${said}`, ...also };
+  return { base: commit, from: first, stands: read, says: `${[`${reason}${note}`, ...readings].join('; ')}${said}`, ...also };
 }
 
 /**

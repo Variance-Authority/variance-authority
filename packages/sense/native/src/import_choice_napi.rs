@@ -13,6 +13,8 @@ pub struct ImportsWalked {
     pub files: Vec<String>,
     /// The test files a record holds.
     pub tests: Vec<String>,
+    /// Those of `tests` the record holds only in part, which run.
+    pub partial: Vec<String>,
     /// The files a changed file reaches, itself among them.
     pub reached: Vec<String>,
     /// The changed files the index does not hold.
@@ -41,6 +43,7 @@ fn owned(files: Vec<&str>) -> Vec<String> {
 pub fn choose_by_imports(asked: ImportsWalked) -> ImportsChose {
     let walked = Walked {
         reached: asked.reached.iter().map(String::as_str).collect(),
+        partial: asked.partial.iter().map(String::as_str).collect(),
         unheld: asked.unheld.iter().map(String::as_str).collect(),
         unchanged: asked.unchanged,
         stale: asked.stale.as_deref(),

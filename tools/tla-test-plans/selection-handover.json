@@ -17,7 +17,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-handover.cases.json",
-        "statesWithoutCases": 99
+        "statesWithoutCases": 113
       }
     },
     {
@@ -160,6 +160,30 @@
       "name": "parts-are-no-record",
       "config": [
         "CONSTANT Policy = \"parts-are-no-record\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "one-unread-for-all",
+      "config": [
+        "CONSTANT Policy = \"one-unread-for-all\"",
+        "INVARIANT RunsNoMore"
+      ],
+      "violates": "RunsNoMore"
+    },
+    {
+      "name": "one-unread-for-all loses a test",
+      "config": [
+        "CONSTANT Policy = \"one-unread-for-all\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "unread-is-clear",
+      "config": [
+        "CONSTANT Policy = \"unread-is-clear\"",
         "INVARIANT RunsEnough"
       ],
       "violates": "RunsEnough"
