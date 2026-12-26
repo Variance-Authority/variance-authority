@@ -1,5 +1,4 @@
-import { documentTitle } from "./markdown-text";
-import type { ListedDocument } from "./listed-docs";
+import { folderDocuments, type ListedDocument } from "./listed-docs";
 
 /**
  * One page for each tool a reader may be searching for, found by its file name.
@@ -13,10 +12,7 @@ const sources = import.meta.glob<string>("../../../docs/compare/*.md", {
   eager: true,
 });
 
-export const COMPARE_DOCUMENTS: readonly ListedDocument[] = Object.entries(sources).flatMap(([path, source]) => {
-  const slug = /\/([a-z0-9-]+)\.md$/.exec(path)?.[1];
-  return slug ? [{ slug, title: documentTitle(source), source, sourcePath: `docs/compare/${slug}.md` }] : [];
-});
+export const COMPARE_DOCUMENTS: readonly ListedDocument[] = folderDocuments("docs/compare/", sources);
 
 export function compareDocument(slug: string): ListedDocument | undefined {
   return COMPARE_DOCUMENTS.find((document) => document.slug === slug);
