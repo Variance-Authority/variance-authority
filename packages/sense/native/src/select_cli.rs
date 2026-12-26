@@ -47,7 +47,7 @@ pub(super) fn answer(args: &[&str], root: &Path, waiting: &mut impl FnMut(&str))
     if (execution.is_some() && suite.is_some()) || (diff.is_some() && (execution.is_none() || since.is_some())) {
         return None;
     }
-    let recorded = record::Request { suite, execution, diff, format, no_git };
+    let recorded = record::Request { suite, execution, diff, since, format, no_git };
     if let Some(answer) = record::answer(root, recorded, waiting) {
         return Some(answer);
     }
@@ -73,7 +73,7 @@ pub(super) fn answer(args: &[&str], root: &Path, waiting: &mut impl FnMut(&str))
         _ => return None,
     };
     let files = patch::changes(&patch)?;
-    if files.is_empty() || files.iter().any(|file| language_of(&file.change.file) != Some(Language::Module)) {
+    if files.is_empty() || files.iter().any(|file| file.created || file.deleted || language_of(&file.change.file) != Some(Language::Module)) {
         return None;
     }
     let (changes, readings) = read_patch(root.to_str()?, files)?;
@@ -107,7 +107,7 @@ fn read_patch(root: &str, files: Vec<patch::File<'_>>) -> Option<(Vec<JourneyCha
                         Some(change) if change.kind == "bodies" && !change.imported.is_empty() => return None,
                         Some(change) => {
                             let read = matches!(change.kind.as_str(), "none" | "bodies").then(|| change.kind.clone());
-                            (Read::Compared { verdict: change.kind, names: change.names }, read)
+                            (Read::Compared { verdict: change.kind, names: change.names, effects: Vec::new(), unseen: None }, read)
                         }
                     },
                 }
@@ -131,7 +131,16 @@ struct Reading {
 #[serde(untagged)]
 enum Read {
     Unread { unread: Unread },
-    Compared { verdict: String, names: Vec<String> },
+    Compared {
+        verdict: String,
+        names: Vec<String>,
+        /// The files whose declared side effects the change starts to run.
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        effects: Vec<String>,
+        /// The tests that loaded the file through no importer its moved values were followed to.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        unseen: Option<Vec<String>>,
+    },
 }
 
 #[derive(Serialize)]
@@ -142,14 +151,22 @@ enum Unread {
     Parse,
     Stale,
     Answered,
+    Language,
+    Exports,
+    Nothing,
 }
 
 impl Read {
     fn said(&self) -> (String, &str, &'static str) {
         match self {
-            Self::Compared { verdict, names } => match verdict.as_str() {
+            Self::Compared { verdict, names, effects, .. } => match verdict.as_str() {
                 "none" => (verdict.clone(), verdict, " — the runtime text is equal"),
                 "bodies" => (verdict.clone(), verdict, " — the changed regions are charged, not the whole module"),
+                "load" if !effects.is_empty() => (
+                    format!("{verdict} (`sideEffects` declares {})", effects.join(", ")),
+                    verdict,
+                    " — every test that loaded it is charged",
+                ),
                 "load" => (verdict.clone(), verdict, " — every test that loaded it is charged"),
                 _ => {
                     let said =
@@ -162,6 +179,17 @@ impl Read {
                     Unread::Source => "no recorded text to read it against",
                     Unread::Hunk => "the diff does not apply to the recorded text",
                     Unread::Parse => "one side does not parse",
+                    Unread::Language => "not a JavaScript or TypeScript module",
+                    Unread::Exports => return (
+                        "unread (it names no export to follow)".to_owned(),
+                        "importers",
+                        " — every test that loaded its nearest measured importers is charged",
+                    ),
+                    Unread::Nothing => return (
+                        "unread (the record and the file graph hold nothing about it)".to_owned(),
+                        "keepsNone",
+                        " — it keeps no test in the run",
+                    ),
                     Unread::Answered => return (
                         "unread (its rows, its preconditions, its importers or the install comparison answer for it)"
                             .to_owned(),
@@ -222,7 +250,7 @@ fn render(
     whole.sort_unstable_by(|a, b| crate::order::code_unit(a, b));
     let skip: Vec<_> = whole.into_iter().filter(|test| !entered.contains(test)).collect();
     let because = format!(
-        "skipping {} of {} {noun} recorded whole: none covered a changed line; every other test file runs",
+        "skipping {} of {} {noun} recorded whole: none covered a changed line; a test file this record does not hold runs when it imports a changed file",
         skip.len(),
         recorded.whole
     );

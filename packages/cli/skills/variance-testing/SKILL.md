@@ -546,7 +546,8 @@ How the breaks are made and run, and every label of a row:
   citing its story or coverage.
 - **Start from the runner's inventory.** Use `covering` to find candidates.
   Plain `variance select` prints files to **skip**. Remove only those paths
-  from the files the runner discovers, so new tests stay in the run. An
+  from the files the runner discovers, so a new test that imports the change
+  stays in the run. An
   empty skip list leaves every file in the run. In the default selection's
   JSON, use `skip` for exclusions and `widened` for the reason when present.
   `selected` can explain recorded matches but can omit tests never recorded.

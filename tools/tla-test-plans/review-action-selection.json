@@ -40,6 +40,13 @@
         "CONSTANT Policy = \"select-on-push\""
       ],
       "violates": "Grounded"
+    },
+    {
+      "name": "doubt-runs-all",
+      "config": [
+        "CONSTANT Policy = \"doubt-runs-all\""
+      ],
+      "violates": "Accounted"
     }
   ]
 }

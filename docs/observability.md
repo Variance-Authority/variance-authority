@@ -399,8 +399,9 @@ lookup, a merge and a fold across shards.
 
 ### Passing the record between CI runs
 
-A fresh runner has no record, so the first `--since` there runs everything. Two
-ways to give the next job something to read:
+A fresh runner has no record, so a `--since` there selects [by
+imports](selection-safety.md#before-the-first-recorded-run). Two ways to give the
+next job something to read:
 
 - **Cache the directory.** Cache and restore the directory the snapshot sits in,
   and restore it to the same place in the checkout it was written from — the

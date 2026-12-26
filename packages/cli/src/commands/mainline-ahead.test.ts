@@ -57,8 +57,7 @@ async function mainline(
   await git(home, 'init', '--quiet', '--initial-branch', 'main', dir);
   await git(dir, 'config', 'user.email', 'fixture@example.test');
   await git(dir, 'config', 'user.name', 'Fixture');
-  await mkdir(join(dir, 'src'));
-  await mkdir(join(dir, 'test'));
+  for (const folder of ['src', 'test']) await mkdir(join(dir, folder));
   await writeFile(join(dir, 'src/total.ts'), total);
   for (const [file, source] of Object.entries({ ...files, ...entered })) await writeFile(join(dir, file), source);
   await writeFile(join(dir, 'src/other.ts'), OTHER);
@@ -424,7 +423,7 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
   it.each([
     ['a file the suite rests on before reach', { before: ['test/setup.ts'], files: { ...README, 'test/setup.ts': 'export const seed = 1;\n' } }, { 'test/setup.ts': 'export const seed = 2;\n' }, '2 test files are'],
     ['a package a test imports', { total: PADDED, files: { ...README, 'package-lock.json': npmLock('1.3.0') } }, { 'package-lock.json': npmLock('1.4.0') }, '1 test file is'],
-    ['a lockfile nobody can compare', { total: PADDED, files: { ...README, 'package-lock.json': npmLock('1.3.0') } }, { 'package-lock.json': '{' }, '2 test files are'],
+    ['a lockfile nobody can compare, which reaches no test and is named', { total: PADDED, files: { ...README, 'package-lock.json': npmLock('1.3.0') } }, { 'package-lock.json': '{' }, undefined],
   ])('selects no test when the mainline moved %s', async (_what, recorded, moved, count) => {
     const ci = await mainline(recorded);
     await landed(ci.dir, moved);
@@ -433,7 +432,9 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
     const here = await selectedIn(clone);
 
     expect(here.out).toBe(NONE);
-    expect(here.err).toContain(await left(clone, ci.recorded, count));
+    if (count !== undefined) return expect(here.err).toContain(await left(clone, ci.recorded, count));
+    expect(here.err).toMatch(/package-lock\.json[^\n]*, and only the mainline's commits moved the install, so it selects no test here/);
+    expect(here.err).not.toContain('left to the mainline');
   });
 
   it('leaves a test the mainline added to the mainline too, and counts none, since it may be another suite\'s', async () => {
@@ -445,7 +446,7 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
 
     expect(here.out).toBe(`test/added.test.ts\n${NONE}`);
     expect(here.err).toContain('a test file the mainline added from');
-    expect((await selectOutput({ cwd: clone, format: 'explain' })).out).toContain('is in no skip list unless the mainline added it');
+    expect((await selectOutput({ cwd: clone, format: 'explain' })).out).toContain('a test file the record does not hold runs only when it changed or imports a changed file, unless the mainline added it');
     expect(here.err).not.toMatch(/\d+ test files? (is|are) left to the mainline|\d+ left to the mainline/);
   });
 

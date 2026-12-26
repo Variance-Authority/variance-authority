@@ -13,11 +13,13 @@
 \*   old index is made by replacing the update that would have refreshed it.
 EXTENDS Sequences, TLC, Json
 
-\* `each-in-turn` is the right one: the record where it has the file, else the imports, else the
-\* piece is named. "gate" is CI, where a missing record, or a graph too old to place the piece,
-\* runs everything; "local" is the edit loop, where neither does. Some wrong ones are explained
-\* where they act. The others:
+\* `each-in-turn` is the right one: for each test the record where it holds both the test and the
+\* file, else the imports, else the piece is named, in CI and in the edit loop alike. "local" is the edit loop, which sets a budget
+\* and cuts the selection down; "gate" is CI, which sets none. Some wrong ones are explained where
+\* they act. The others:
 \*   `stale-by-line`: lines are looked up in a record made of an older text of the file.
+\*   `unseen-always`: a test the record does not hold runs whatever the change is.
+\*   `unseen-cleared`: a test the record does not hold is left out, though it imports the change.
 \*   `partial-cleared`: a test that ran in part is cleared by what the part did not enter.
 \*   `open-unnamed`: a piece nobody can answer for is not mentioned.
 \*   `own-only`: locally only the file's own test runs, though it misses the changed code.
@@ -36,8 +38,9 @@ Pieces == {"shared", "far", "added", "unrecorded", "unplaced"}
 Changes == {{piece} : piece \in Pieces} \cup {Pieces}
 \* "own" is the module's own test. "wide" and "twin" are another package's, and "twin" is slower.
 \* "loader" loads the module and calls nothing. "partial" loaded it and ran in part, so its record
-\* is not whole. "importer" imports the data file. "idle" opens "unplaced" by a path it computes.
-Files == {"own", "wide", "twin", "loader", "partial", "importer", "idle"}
+\* is not whole. "unseen" imports it too, and no run has recorded it.
+\* "importer" imports the data file. "idle" opens "unplaced" by a path it computes.
+Files == {"own", "wide", "twin", "loader", "partial", "unseen", "importer", "idle"}
 Worlds == [record : {"current", "stale", "none"}, index : {"current", "old"},
            place : {"gate", "local"}, change : Changes]
 
@@ -54,7 +57,10 @@ Touched(world, piece) ==
 ByRecord(world, piece) == {file \in Files : Regions(file) \cap Touched(world, piece) # {}}
 \* The old index was made before the data file came.
 Held(world, piece) == piece \in Measured \/ (piece = "unrecorded" /\ world.index = "current")
-ByImports(piece) == IF piece = "unrecorded" THEN {"importer"} ELSE {"own", "wide", "twin", "loader", "partial"}
+ByImports(piece) == IF piece = "unrecorded" THEN {"importer"}
+                    ELSE {"own", "wide", "twin", "loader", "partial", "unseen"}
+\* The record says nothing of this test, so it neither calls it nor clears it: its imports answer.
+Unseen == {"unseen"}
 
 Found(tests) == [found |-> TRUE, tests |-> tests]
 Open == [found |-> FALSE, tests |-> {}]
@@ -63,36 +69,35 @@ Answer(world, piece) ==
      \* The record has no region of a new function: it is read as a file that no run measured.
      /\ ~(Policy = "new-to-imports" /\ piece = "added")
   THEN Found(ByRecord(world, piece) \cup
+             (IF Policy = "unseen-cleared" THEN {} ELSE ByImports(piece) \cap Unseen) \cup
              \* Both sources, always: a test the record cleared runs because it imports the file.
              (IF Policy = "always-both" THEN ByImports(piece) ELSE {}))
   \* No row in the record is read as a row that no test entered.
   ELSE IF world.record # "none" /\ Policy = "no-row-is-nobody" THEN Found({})
-  ELSE IF world.record = "none" /\ world.place = "gate" THEN Open
   ELSE IF Held(world, piece) THEN Found(ByImports(piece))
   \* A file the old graph lacks is read as a file nobody imports.
   ELSE IF world.index = "old" /\ Policy = "old-graph-trusted" THEN Found({})
   ELSE Open
 
 Opened(world, ends) == {piece \in world.change : ~ends[piece].found}
-Whole(world, ends) ==
-  \/ /\ world.place = "gate"
-     /\ Opened(world, ends) # {}
-     /\ world.record = "none" \/ world.index = "old"
-  \* The gate's answer to a doubt, given in the local loop.
-  \/ Policy = "local-doubt-runs-all" /\ Opened(world, ends) # {}
+\* A piece nobody answers for runs nothing. The wrong plan runs everything for it.
+Whole(world, ends) == Policy = "doubt-runs-all" /\ Opened(world, ends) # {}
 
 Chosen(world, ends) == UNION {ends[piece].tests : piece \in world.change}
-Unsure(world) == IF world.record = "none" \/ Policy = "partial-cleared" THEN {} ELSE {"partial"}
+Unsure(world) == IF world.record = "none" \/ Policy = "partial-cleared" THEN {}
+                 ELSE {"partial"} \cup (IF Policy = "unseen-always" THEN Unseen ELSE {})
 \* Of the tests that enter the same missed region, one runs: the shorter.
 One(files) == IF "wide" \in files THEN {"wide"} ELSE files
 \* The changed files' own tests, then one that enters what they missed, then the test whose record is
-\* not whole where it loaded a changed module: what else it enters is unknown, and it is near.
+\* not whole where it loaded a changed module, and the test the record does not hold where it imports
+\* one: what else they enter is unknown, and they are near.
 Guided(world, ends) ==
   LET near == Chosen(world, ends) \cap {"own", "importer"}
       changed == UNION {Touched(world, piece) : piece \in world.change \cap Measured}
       missed == changed \ UNION {Regions(file) : file \in near}
       enter == {file \in Chosen(world, ends) : Regions(file) \cap missed # {}}
-      unread == IF world.change \cap Measured = {} \/ Policy = "partial-left" THEN {} ELSE Unsure(world)
+      unread == (Chosen(world, ends) \cap Unseen) \cup
+                (IF world.change \cap Measured = {} \/ Policy = "partial-left" THEN {} ELSE Unsure(world))
   IN CASE Policy = "own-only" -> near \cup unread
        [] Policy = "widen-covered" -> Chosen(world, ends) \cup unread
        [] Policy = "widen-to-each" -> near \cup enter \cup unread
@@ -145,15 +150,15 @@ requested == IF state.phase = "start" THEN {} ELSE {Question(subject) : subject 
 
 \* What the evidence supports, written out by world and apart from the operators the plan uses. It
 \* is one answer to a piece: imports say what may reach a test, and the record what did, so where
-\* the record is of this file the imports have nothing to add. With no record the gate has none:
-\* a load the graph cannot see would be missing from both.
+\* the record is of this file and holds the test the imports have nothing to add. For a test it does
+\* not hold, and for every test with no record, the imports are the evidence.
 Supports(piece) ==
-  CASE piece = "shared" /\ Record = "current" -> {{"own", "wide"}}
-    [] piece = "far" /\ Record = "current" -> {{"wide", "twin"}}
-    [] piece = "added" /\ Record = "current" -> {{}}
-    [] piece \in {"shared", "far", "added"} /\ (Record = "stale" \/ (Record = "none" /\ ~Gate)) ->
-         {{"own", "wide", "twin", "loader", "partial"}}
-    [] piece = "unrecorded" /\ Index = "current" /\ (Record # "none" \/ ~Gate) -> {{"importer"}}
+  CASE piece = "shared" /\ Record = "current" -> {{"own", "wide", "unseen"}}
+    [] piece = "far" /\ Record = "current" -> {{"wide", "twin", "unseen"}}
+    [] piece = "added" /\ Record = "current" -> {{"unseen"}}
+    [] piece \in {"shared", "far", "added"} /\ Record \in {"stale", "none"} ->
+         {{"own", "wide", "twin", "loader", "partial", "unseen"}}
+    [] piece = "unrecorded" /\ Index = "current" -> {{"importer"}}
     [] OTHER -> {}
 readings == IF state.phase = "start" THEN {}
             ELSE UNION {{Finding(piece, tests) : tests \in Supports(piece)} : piece \in Change}
@@ -174,38 +179,37 @@ gaps ==
 
 \* The contract holds the answers. These hold what is run on them, again by world.
 Concerned == UNION UNION {Supports(piece) : piece \in Change}
-\* At the gate a doubt runs more. The one it only names is a file that a current graph lacks.
-Doubt == Gate /\ (Record = "none" \/ (Index = "old" /\ Change \cap {"unrecorded", "unplaced"} # {}))
 \* In the local loop: the own test where it runs the changed code, one other where it does not, and
-\* the test that loaded the module and whose record is not whole.
+\* the two that load the module and whose record is not whole or not there.
 Nearest(piece) ==
-  CASE piece \in {"shared", "far", "added"} /\ Record = "stale" -> {"own", "wide", "partial"}
-    [] piece = "shared" -> {"own", "partial"}
-    [] piece = "far" -> {"wide", "partial"}
-    [] piece = "added" -> {"partial"}
+  CASE piece \in {"shared", "far", "added"} /\ Record = "stale" -> {"own", "wide", "partial", "unseen"}
+    [] piece = "shared" -> {"own", "partial", "unseen"}
+    [] piece = "far" -> {"wide", "partial", "unseen"}
+    [] piece = "added" -> {"partial", "unseen"}
     [] piece = "unrecorded" -> {"importer"}
     [] OTHER -> {}
-Owed == IF Doubt THEN Files
-        ELSE IF ~Gate /\ Record # "none" /\ Index = "current" THEN UNION {Nearest(piece) : piece \in Change}
+Owed == IF ~Gate /\ Record # "none" /\ Index = "current" THEN UNION {Nearest(piece) : piece \in Change}
         ELSE Concerned \cup Doubted
 \* Keeps: ../promises/skip-only-on-evidence.md
-\* Keeps: ../promises/doubt-costs-what-the-place-can-pay.md
+\* Keeps: ../promises/the-best-signal-available.md
+\* Keeps: ../promises/a-doubt-adds-no-tests.md
 RunsEnough == published => Owed \subseteq state.runs
 \* Keeps: ../promises/every-run-has-a-reason.md
-\* Keeps: ../promises/doubt-costs-what-the-place-can-pay.md
+\* Keeps: ../promises/the-best-signal-available.md
+\* Keeps: ../promises/a-doubt-adds-no-tests.md
 RunsNoMore == published => state.runs \subseteq Owed
-\* What the local loop does not run is left by name, and nothing is left at the gate. A piece nobody
-\* answers for is named, unless everything runs for it.
+\* What the budget cuts, and what the imports did not choose where there is no record, is left by
+\* name. A piece nobody answers for is named.
 \* Keeps: ../promises/nothing-lost-silently.md
 LeavesByName == published =>
-  /\ state.named = IF Doubt THEN {} ELSE {piece \in Change : Supports(piece) = {}}
-  /\ state.left = IF Gate THEN {} ELSE (IF Record = "none" THEN Files ELSE Concerned \cup Doubted) \ Owed
+  /\ state.named = {piece \in Change : Supports(piece) = {}}
+  /\ state.left = (IF Record = "none" THEN Files ELSE Concerned \cup Doubted) \ Owed
 
 \* What is so, whatever the evidence holds: the tests that can fail by a piece. A test that ran in
 \* part may enter in its other cases any function of the module it loads.
 CanFail(piece) ==
-  CASE piece = "shared" -> {"own", "wide", "partial"}
-    [] piece = "far" -> {"wide", "twin", "partial"}
+  CASE piece = "shared" -> {"own", "wide", "partial", "unseen"}
+    [] piece = "far" -> {"wide", "twin", "partial", "unseen"}
     [] piece = "added" -> {}
     [] piece = "unrecorded" -> {"importer"}
     [] piece = "unplaced" -> {"idle"}

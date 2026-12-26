@@ -190,6 +190,7 @@ describe('`variance select --suite` beside `--execution`', () => {
 describe('`variance select --suite`', () => {
   test('reads the named suite record, and says where it looked', async () => {
     const root = await repository(TWO);
+    execFileSync('git', ['-c', 'user.name=v', '-c', 'user.email=v@v', 'commit', '--quiet', '--allow-empty', '-m', 'c'], { cwd: root });
     const said = await selectOutput({ cwd: root, format: 'plain', suite: 'stories', noGit: true });
 
     expect(said.err).toContain('/suites/stories/coverage.bin');

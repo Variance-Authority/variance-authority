@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,8 +16,13 @@ import * as timing from './suite-times.js';
 async function unrecordedQueue() {
   const root = mkdtempSync(join(tmpdir(), 'va-shards-unrecorded-'));
   await git(root, 'init', '--quiet', '--initial-branch=main');
-  await git(root, ...DEV, 'commit', '--quiet', '--allow-empty', '-m', 'queue');
+  mkdirSync(join(root, 'src'));
+  writeFileSync(join(root, 'src/changed.ts'), 'export const changed = 1;\n');
+  writeFileSync(join(root, 'unrecorded.test.ts'), "import './src/changed';\nit('runs', () => {});\n");
+  await git(root, 'add', '-A');
+  await git(root, ...DEV, 'commit', '--quiet', '-m', 'queue');
   const since = await git(root, 'rev-parse', 'HEAD');
+  writeFileSync(join(root, 'src/changed.ts'), 'export const changed = 2;\n');
   return { root, since, ranAt: 'f'.repeat(40), hand: join(root, 'reading.json') };
 }
 
@@ -114,8 +119,7 @@ describe('variance shards', () => {
   });
 
   it('refuses an ordinary handoff when the shard asks for a merge queue decision', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'va-shards-ordinary-'));
-    const hand = join(root, 'reading.json');
+    const { root, hand } = await unrecordedQueue();
     await shardsOutput({ cwd: root, since: 'main', hand, format: 'json' });
 
     await expect(selectSuite({ root, since: 'main', ranAt: 'checked', reading: hand }))

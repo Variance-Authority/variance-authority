@@ -15,7 +15,7 @@ import type { SuiteTimes } from '@variance-authority/sense/suites';
 import { OperatorError } from '../exit.js';
 import { mainlineMissed } from './mainline-base.js';
 import { sharedWithMainline } from './mainline-selected.js';
-import { mainlineFork } from './select-local.js';
+import { mainlineFork } from './select-fallback.js';
 import { recordedOrMainline } from './suite-base.js';
 
 /** The misses every shard reads alike: nothing published, or no share configured. */

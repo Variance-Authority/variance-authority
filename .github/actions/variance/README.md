@@ -105,12 +105,11 @@ jest` work the same. The action restores the suite's record from the runner
 cache and sets the mainline's record aside for the review. The command runs
 the full suite by default on a push to a mainline. On a pull request it
 selects the affected files from the restored record and prints how many it
-kept. If neither cache provides a recording, the pull request runs the full
-suite. After the review, the action saves what the tests
-ran: on a push to a mainline the
-record every pull request compares with, and on a pull request what its next push
-reads. A red test still reviews and saves, then fails the step with the test's
-exit code.
+kept. If neither cache provides a recording, the pull request runs the test
+files that import a changed file. After the review, the action saves what the
+tests ran: on a push to a mainline the record every pull request compares with,
+and on a pull request what its next push reads. A red test still reviews and saves, then fails the step with the
+test's exit code.
 
 Without `test` the action reviews the record a step before it left, and the
 mainline record comes from `against`: the `against-<suite>` output of a `variance

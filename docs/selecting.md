@@ -418,10 +418,10 @@ under
 [`ignore`](changes-before-and-beyond.md#what-a-suite-ignores),
 such as a unit suite's stylesheets and images. A changed file that matches
 selects only the tests behind a `/// <depends>` on it, or every test recorded
-when it is a precondition, and the run lists it as ignored. Two refusals stand over the
-record, because it never saw what they are about — a change to a file named in
-[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared),
-and an install that could not be compared.
+when it is a precondition, and the run lists it as ignored. A change to a file
+named in
+[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
+runs the whole suite whatever the record holds.
 
 ## How precisely a suite selects
 
@@ -447,6 +447,10 @@ flowchart LR
   class region chosen
   class d0,d1,d2 dropped
 ```
+
+Before the suite has a record, every step answers as `file` does: a test file
+runs when it imports a changed file. [Before the first recorded
+run](selection-safety.md#before-the-first-recorded-run) shows the output.
 
 A suite declares its step in the configuration:
 

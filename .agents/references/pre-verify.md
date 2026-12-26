@@ -129,7 +129,7 @@ change has stopped moving.
 
 **The far wave is CI's.** `yarn verify:far` is the leg `3-`. CI runs `0-2` and
 `3-`, which partition the selection, so together they run every selected file
-once, and a test file the recording never saw in both. Locally near runs 60 s of
+once. Locally near runs 60 s of
 the loop's selection, 20 s for each of its three slices, and sets no leg. An agent runs near and rules, then opens
 the pull request: a local far run costs many minutes and repeats what CI runs. A
 failure CI reports is reproduced per file, never by re-running the wave.
@@ -237,7 +237,8 @@ with `HEAD`, and the tests it did not run are still read from where they last
 ran, so the next leg selects them. Once every test has run at the snapshot's
 commit, the reading starts there. A file this machine skips whole, such as a
 browser-gated one with no browser installed, never records whole here, so it
-is selected every time. A test file the recording never saw runs.
+is selected every time. A test file the recording never saw
+runs when it is changed or imports a changed file.
 
 It selects on what the recording measured, and on nothing else. Each changed
 file is read from both of its texts first, and prints a `read` line saying what

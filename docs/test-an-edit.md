@@ -222,8 +222,9 @@ ways:
   as the runner fails: check `testMatch` and the working directory.
 - **Some tests run.** The run prints `selected 1 of 340`, runs that file, and
   exits with its result.
-- **Every test runs.** The run prints `declined:` and a reason: the record
-  could not answer this edit, as [below](#when-it-runs-everything).
+- **Every test runs.** The run prints `declined:` and a reason: the edit
+  changed a file the suite names in `before`, as
+  [below](#when-the-record-cannot-answer).
 
 When a run keeps or leaves out a test you did not expect, ask why.
 [`variance select`](cli-reference.md#select-what-your-own-runner-may-skip)
@@ -287,15 +288,17 @@ By default, the review action runs the whole suite on your main branch and
 saves the record. On a pull request it restores the record, runs the test files
 the change needs, and prints how many it kept. [Set up the CI workflow](cache.md#in-ci).
 
-## When it runs everything
+## When the record cannot answer
 
-A new test file runs until a run records it, and every doubt about the record
-prints `declined:` and runs every file;
-[what a skipped test promises](selection-safety.md) lists each doubt, and the
-changed files that keep no test. On a laptop, `VARIANCE_AUTHORITY_LOCAL=1` runs
-only the tests that import a changed file, in place of every file, and names the
-doubt and the files it left; it is
-[`--local`](selection-safety.md#ask-for-a-local-answer-with---local). If a test reads a fixture with `fs`, name it in
+A test file the record does not hold runs when it is changed or imports a
+changed file, and is left out otherwise. The same holds for the whole suite
+[before the first recorded run](selection-safety.md#before-the-first-recorded-run)
+and when the record cannot be used; the first line names the reason. Only a
+change to a file the suite names in
+[`before`](changes-before-and-beyond.md#how-a-change-before-reach-is-declared)
+prints `declined:` and runs every file.
+[What a skipped test promises](selection-safety.md) lists each doubt, and the
+changed files that keep no test. If a test reads a fixture with `fs`, name it in
 the module that reads it, as `/// <depends path="…" />`, and a change to it runs
 the tests that load that module.
 

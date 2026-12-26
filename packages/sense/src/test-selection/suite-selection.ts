@@ -37,7 +37,7 @@ export interface SuiteSelection {
    */
   readonly handed?: true;
   /**
-   * The test files in `skip` a leg or a local selection left for a later run,
+   * The test files in `skip` a leg, or a selection by imports, left for a later run,
    * reached or not: absent when the selection left none. `notes` names the
    * run that takes them.
    */
@@ -45,7 +45,7 @@ export interface SuiteSelection {
   /**
    * The only test files that run, when a later wave of one shard was asked: a
    * file outside it, one the record never saw included, runs in an earlier
-   * wave. A local selection names every file a change reaches here, and a
+   * wave. A selection by imports names every file a change reaches here, and a
    * file outside them runs in no wave. Absent, every file not in `skip` runs.
    */
   readonly only?: ReadonlySet<string>;
@@ -118,12 +118,12 @@ export function placed<File = string>(
  * then the notes.
  *
  * `discovered` is every test file the runner found, named as `skip` names
- * them. The count is of those, so a file the record never saw counts as
- * selected, which is what it is: it runs.
+ * them. The count is of those, so a file `skip` does not name counts as
+ * selected, whether or not the record holds it: it runs.
  *
  * A selection that keeps none of the files says none runs, and why: the
- * change reached none, or a leg or a local selection left them for a later run. That is
- * all it can say: Jest asks once per project, so what the runner does next is
+ * change reached none, or a leg, or a selection by imports, left them for a
+ * later run. That is all it can say: Jest asks once per project, so what the runner does next is
  * not known here.
  */
 export function selectedLines(selection: SuiteSelection, discovered: readonly string[]): readonly string[] {

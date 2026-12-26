@@ -2,8 +2,8 @@
  * The selection a run asks for through its environment.
  *
  * `VARIANCE_AUTHORITY_SINCE` turns selection on and is `--since`; set and
- * empty, it has no fallback base. Beside it, `_AT_DISTANCE`, `_LOCAL=1` and
- * `_RAN_AT` are `--at-distance`, `--local` and `--ran-at`, the last only beside
+ * empty, it has no fallback base. Beside it, `_AT_DISTANCE` and
+ * `_RAN_AT` are `--at-distance` and `--ran-at`, the last only beside
  * a base that is not empty, and `_GRAIN=case` also skips the cases of a kept
  * file that ran none of the change. `_BUDGET` is a ceiling, in seconds of
  * recorded test time, that the selection is cut to: the edit loop's, never a gate's.
@@ -69,7 +69,6 @@ interface Selector {
     /** Absent from a cli older than placing a shard's waves as one. */
     readonly placeAtDistance?: { readonly from: number; readonly to: number };
     readonly grain?: 'case';
-    readonly local?: boolean;
     readonly beneath?: boolean;
     /** Ignored by a cli older than `selectSuite` taking it, which selects as without it. */
     readonly ranAt?: string;
@@ -116,10 +115,6 @@ export function selectionFrom(
   if (grain !== undefined && grain !== 'file' && grain !== 'case') {
     throw new Error(`VARIANCE_AUTHORITY_GRAIN=${grain} is not a grain: write \`case\` to skip the cases a change did not reach, or \`file\``);
   }
-  const local = env['VARIANCE_AUTHORITY_LOCAL'];
-  if (local !== undefined && local !== '1' && local !== '0') {
-    throw new Error(`VARIANCE_AUTHORITY_LOCAL=${local} is not 1 or 0: write \`1\` to run only the changed files' importers when the record cannot narrow`);
-  }
   const ranAt = env['VARIANCE_AUTHORITY_RAN_AT'];
   if (ranAt !== undefined && ranAt !== '' && since === '') {
     throw new Error(`VARIANCE_AUTHORITY_RAN_AT=${ranAt} names the pull request a merge queue merged onto VARIANCE_AUTHORITY_SINCE, which is empty: set it to the base the queue merged onto`);
@@ -157,7 +152,6 @@ export function selectionFrom(
       ...(leg === undefined ? {} : { atDistance: { ...leg, by: 'environment' } }),
       ...(leg === undefined || span === undefined ? {} : { placeAtDistance: span }),
       ...(grain === 'case' ? { grain } : {}),
-      ...(local === '1' ? { local: true } : {}),
       ...(request.beneath?.() === true ? { beneath: true } : {}),
       ...(ranAt === undefined || ranAt === '' ? {} : { ranAt }),
       ...(budget === undefined ? {} : { budget, ...(collected === undefined ? {} : { collected }) }),

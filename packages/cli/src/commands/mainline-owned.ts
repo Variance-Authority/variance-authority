@@ -99,9 +99,9 @@ export async function pastRecord(here: string, recorded: string, snapshot: Extra
 
 /**
  * The checkout's own part of `groups`, whose diff from the record is `diff`.
- * `undefined` where none of it is the mainline's alone, and where the
- * checkout's own change runs the whole suite: it moved an install that cannot
- * be compared, or what the suite rests on before reach.
+ * `undefined` where none of it is the mainline's alone, where the
+ * checkout moved an install that cannot be compared, so its part cannot be told,
+ * and where it changed a file the whole suite rests on.
  */
 export async function ownChange(
   here: string,

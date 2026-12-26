@@ -28,7 +28,7 @@ use crate::stored::{partition, Stored};
 
 #[path = "source_runtime.rs"]
 mod runtime;
-pub(crate) use runtime::RuntimeTree;
+pub(crate) use runtime::{Moved, RuntimeTree};
 
 #[path = "source_scope.rs"]
 mod scope;
@@ -490,4 +490,4 @@ impl SourceWalk {
 
 #[cfg(test)]
 #[path = "source_query_tests.rs"]
-mod tests;
+pub(crate) mod tests;

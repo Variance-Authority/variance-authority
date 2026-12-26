@@ -77,7 +77,7 @@ commit it was made at and, for each test file, the commit and the landing of the
 run that last finished it: its time, its install and the texts it ran over that
 the commit does not hold. That is the whole of its position; nothing walks
 lineage or scores a distance, and a recording that cannot say where it stands
-has nothing to diff against, so its holder runs everything.
+has nothing to diff against, so its holder selects by imports.
 
 A file a **subject** showed and no code names — a document read at build time,
 a string bundled as text — has no region to cross. The element that shows it

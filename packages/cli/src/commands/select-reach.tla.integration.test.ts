@@ -12,14 +12,14 @@ const outdated = vi.hoisted(() => ({ because: undefined as string | undefined })
 // that update is refused, and the refusal is all that this replaces.
 vi.mock('./source-graph.js', async (original) => {
   const own = await original<typeof import('./source-graph.js')>();
-  return { ...own, indexUpToCheckout: async (root: string) => outdated.because ?? own.indexUpToCheckout(root) };
+  return { ...own, indexUpToCheckout: async (...args: Parameters<typeof own.indexUpToCheckout>) => outdated.because ?? own.indexUpToCheckout(...args) };
 });
 
 const checkout = checkouts(resting);
 /** Whether these are named is issue 2973's, so neither the cases nor this reads it. The model requires it. */
 const UNSPOKEN = ['otherSuite', 'undeclared', 'recorded'];
 
-replays('$place, record $record, index $index: $change', cases, async ({ record, index, place, change }) => {
+replays('record $record, index $index: $change', cases, async ({ record, index, change }) => {
   outdated.because = undefined;
   const root = await checkout({ record, index });
   await changed(root, change);
@@ -27,7 +27,6 @@ replays('$place, record $record, index $index: $change', cases, async ({ record,
 
   // Moved packages share the lockfile, so only the pieces of this change are looked for.
   const spoken = Object.entries(PIECES).filter(([name]) => change.includes(name) && !UNSPOKEN.includes(name));
-  // The local loop's budget cuts what this selects, and that cut is another plan's.
-  const reading = await selectSuite({ root, suite: 'unit', ...(place === 'local' ? { local: true } : {}) });
+  const reading = await selectSuite({ root, suite: 'unit' });
   return answered(reading, TESTS, Object.fromEntries(spoken.map(([name, piece]) => [name, fileOf(piece)])));
 }, 60_000);

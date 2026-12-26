@@ -20,9 +20,19 @@ let patterns: readonly [RegExp, RegExp] | undefined;
  * that package, so a package named `test` is not its own test.
  */
 export function isTestPath(file: string): boolean {
+  const [, withTheTests] = compiled();
+  return isTestName(file) || withTheTests.test(file);
+}
+
+/** Whether `file` is named as a test: a file that only sits with the tests, such as a setup or a fixture, is not. */
+export function isTestName(file: string): boolean {
+  return compiled()[0].test(file);
+}
+
+function compiled(): readonly [RegExp, RegExp] {
   if (patterns === undefined) {
     const { named, withTheTests } = nativePaths().testPathPatterns();
     patterns = [new RegExp(named, 'u'), new RegExp(withTheTests, 'iu')];
   }
-  return patterns[0].test(file) || patterns[1].test(file);
+  return patterns;
 }

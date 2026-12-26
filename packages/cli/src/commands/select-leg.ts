@@ -94,7 +94,7 @@ export function inLeg(selection: TestSelection, input: SelectInput, leg: Leg | u
   if (selection.fell !== undefined) {
     const why = 'hops are counted only on a record that narrowed';
     if (later(leg)) return nearest(selection, leg, range, why);
-    return { ...selection, ...asked, left: [], notes: [`${asking(leg, range)} runs every test file \`--local\` selected: ${why}`, ...selection.notes] };
+    return { ...selection, ...asked, left: [], notes: [`${asking(leg, range)} runs every test file that imports the change: ${why}`, ...selection.notes] };
   }
   if (selection.widened !== undefined || input.ground.kind !== 'read') {
     if (later(leg)) return nearest(selection, leg, range, 'nothing was narrowed');

@@ -12,7 +12,7 @@
 import type { Relations } from '@variance-authority/core/relate';
 import type { SuiteSelection } from '@variance-authority/sense/suites';
 import { inLeg, type Leg } from './select-leg.js';
-import { fellTo } from './select-local.js';
+import { fellTo } from './select-fallback.js';
 import { skippableTests, type SelectInput, type TestSelection } from './select.js';
 
 /** What `selectSuite` is asked: the checkout, the base, the suite and the leg. */
@@ -66,13 +66,6 @@ export interface SuiteRequest {
    */
   readonly grain?: 'file' | 'case';
   /**
-   * A local seam: a reading the record cannot answer runs only the changed
-   * files' importers, by the source index, and names the rest, instead of
-   * running every test file (`select-local.ts`). Asked by name: a gate never
-   * sets it.
-   */
-  readonly local?: boolean;
-  /**
    * Read the record under this checkout's own, as one shard of a run does: it
    * selects from the record it was handed, never from what it or an earlier
    * wave of it ran, so every shard and wave cut the same selection.
@@ -103,17 +96,17 @@ export interface SuiteReading extends SuiteSelection {
   readonly reading: TestSelection;
   /**
    * Changed paths a budget admits outside its ceiling, for the runner to keep
-   * those it collects, in a readable reading or a local `before` one.
+   * those it collects, in a readable reading or a `before` one.
    */
   readonly changed?: readonly string[];
 }
 
 /** The reading, fallen to `fell` when it widened and one is given, cut to the leg asked for, as sets. */
-export function suiteOf(input: SelectInput, atDistance: Leg | undefined, local = false): SuiteReading {
+export function suiteOf(input: SelectInput, atDistance: Leg | undefined): SuiteReading {
   const read = skippableTests(input);
-  const base = local && input.fell !== undefined && read.widened !== undefined ? fellTo(read, input.fell) : read;
+  const base = input.fell !== undefined && read.widened !== undefined ? fellTo(read, input.fell) : read;
   const reading = inLeg(base, input, atDistance);
-  const edited = reading.distances !== undefined || (local && input.ground.kind === 'before') ? input.edited : undefined;
+  const edited = reading.distances !== undefined || input.ground.kind === 'before' ? input.edited : undefined;
   const whole = input.ground.kind === 'read' ? input.ground.narrowing.whole : [];
   return {
     ...suiteAnswer(reading, whole, edited),

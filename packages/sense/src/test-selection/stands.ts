@@ -98,7 +98,7 @@ export interface StandReading {
   readonly assumed?: string;
   /** A ref git cannot read. */
   readonly refused?: string;
-  /** A stand git cannot read, such as one a rebase rewrote away; the caller runs every test. */
+  /** A stand git cannot read, such as one a rebase rewrote away; the caller asks the imports about its tests. */
   readonly widened?: string;
   /** Tests the runs place before the snapshot's commit that are not on disk, in no stand; only {@link standsAt} asks. */
   readonly gone?: readonly string[];

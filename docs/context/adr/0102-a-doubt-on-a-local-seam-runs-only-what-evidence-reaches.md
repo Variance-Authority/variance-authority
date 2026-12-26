@@ -5,9 +5,13 @@
 **Supersedes in part:** [ADR-0062](./0062-a-skip-list-is-bounded-by-what-the-record-witnessed.md),
 its decision that every doubt in the record erases the whole difference, for
 the local seams only; the gate keeps it as written
+**Superseded in part by:** [ADR-0106](./0106-a-doubt-runs-only-what-evidence-reaches-everywhere.md):
+the rule holds everywhere, so the gate no longer keeps ADR-0062, and `--local`
+and `VARIANCE_AUTHORITY_LOCAL` are removed. That no evidence means no test, and
+that a moved `before` file runs the suite and is cut under a budget, stays.
 **Relates to:** [spec 0091](../../specs/0091-a-suite-is-selected-by-a-machine.md)
 item 5, [ADR-0099](./0099-the-edit-loop-is-the-published-recipe.md),
-[`select-local.ts`](../../../packages/cli/src/commands/select-local.ts),
+[`select-fallback.ts`](../../../packages/cli/src/commands/select-fallback.ts),
 [`selection-safety.md`](../../selection-safety.md)
 
 ## Context

@@ -75,7 +75,7 @@ async function reviewed(runner: Runner, { event, restored }: (typeof cases)[numb
   const eventPath = join(scratch, 'event.json');
   await mkdir(scratch);
   await writeFile(eventPath, JSON.stringify({ repository: { default_branch: 'main' } }));
-  const { VARIANCE_AUTHORITY_LOCAL: _local, VARIANCE_AUTHORITY_BUDGET: _budget, ...envNoSelectionOverrides } = process.env;
+  const { VARIANCE_AUTHORITY_BUDGET: _budget, ...envNoSelectionOverrides } = process.env;
   const mainline = {
     ...envNoSelectionOverrides,
     CI: 'true',
@@ -101,7 +101,11 @@ async function reviewed(runner: Runner, { event, restored }: (typeof cases)[numb
     await rename(layer, savedPath);
   }
 
-  if (event === 'pull_request') git(root, ['checkout', '-qb', 'change']);
+  // A pull request's checkout fetches its base, which is what it changed from when no record is restored.
+  if (event === 'pull_request') {
+    git(root, ['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    git(root, ['checkout', '-qb', 'change']);
+  }
   await writeFile(join(root, `src/affected.${runner.extension}`), runner.source(2));
   git(root, ['commit', '-qam', 'change the affected source']);
 

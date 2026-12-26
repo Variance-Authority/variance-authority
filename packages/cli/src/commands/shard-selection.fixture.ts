@@ -115,8 +115,7 @@ export async function playShards(runner: StartShard, distinct: <Member>(members:
   if (line.starting !== line.plan) await publish(line.starting);
 
   const start = async (root: string, index: number, leg: (typeof legs)[number]) => {
-    // `yarn test:loop` sets both for the run this replay may be part of; a shard in CI has neither.
-    vi.stubEnv('VARIANCE_AUTHORITY_LOCAL', undefined);
+    // `yarn test:loop` sets it for the run this replay may be part of; a shard in CI has none.
     vi.stubEnv('VARIANCE_AUTHORITY_BUDGET', undefined);
     vi.stubEnv('VARIANCE_AUTHORITY_AT_DISTANCE', LEGS[leg]);
     try {

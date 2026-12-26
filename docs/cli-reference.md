@@ -169,7 +169,7 @@ ids are the safe default after initial setup.
 ```bash
 variance run     [--config <path>] [--profile jsdom|chromium] [--subjects <glob>] [--shard <k>/<n>] [--intent <text>] [--run <id> --commit <sha>] [--since <ref>] [--against <ref>] [--suite <name>] [--flakes] [--exit-zero-on-changes]
 variance index   [--no-git] [--wait | --follow-ups | --fast-index]
-variance select  [--since <ref> [--ran-at <commit>]] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--local] [--format plain|json|vitest|jest|explain] [--no-git]
+variance select  [--since <ref> [--ran-at <commit>]] [--execution <journey-file> [--diff <patch>|-] | --suite <name>] [--at-distance <hops>] [--format plain|json|vitest|jest|explain] [--no-git]
 variance shards  [--setup <seconds>] [--budget <seconds>] [--max <n>] [--workers <n>] [--since <ref> [--ran-at <commit>] [--collected <file>] [--hand <file>]] [--at-distance <hops>] [--suite <name>] [--unrecorded <n>] [--format text|json]
 variance reach   --since <ref> [--format plain|json] [--whole-files] [--no-git]
 variance trace   [--format otlp] [--suite <name>]
@@ -2616,7 +2616,7 @@ record of "unit": read from mainline main, published at 51ab09e…, 3 commit(s) 
 Once the suite runs in your checkout, its own recording is read instead. The
 record a branch published to the share, on its `branch/<name>` line, is never
 read: only a mainline's is. When the mainline's record cannot be read either,
-stderr names what the share answered, and `select` skips nothing.
+stderr names what the share answered, and imports select, as below.
 
 It prints a **skip** list, never a run list, and that is the whole of its safety.
 A run list has to be complete to be correct, and this journal is never
@@ -2640,8 +2640,8 @@ an agent, and it says why each test file runs. `ground` names the reading:
 `read` when the record answered, or the reason it could not: `no-journal`,
 `no-coverage`, `no-diff`, `no-install`, or `before` when the diff moved what
 the suite rests on, with the changed files under `rests`. `widened` is present
-whenever every test file runs, under `read` too when the record holds no whole
-observation. When the record narrowed, `selected` lists each test file the
+when every test file runs, which is what `before` asks for. `fell` is present
+when imports selected. When the record narrowed, `selected` lists each test file the
 change reached with the positions of its reasons in `reasons`, which names each
 reason once however many test files it selected. A reason is a changed
 `region` the test file entered, a changed `precondition` it declared, a
@@ -2652,8 +2652,9 @@ the reading treat as changed whole, which the diff never touched; `through` is
 the chain from the bumped package. A journey file names the tests it reached
 and not why, so a reading of one carries neither list. `incomplete`, when the
 record keeps one, lists the recorded test files whose observation was not
-whole, which run whatever changed. With `selected` present, a test file in no
-list is one the record never saw, and runs too. An excerpt:
+whole, which run whatever changed, and the test files the record does not hold
+that are changed or import a changed file. Any other test file the record does
+not hold is under `skip`. A test file in no list runs. An excerpt:
 
 ```json
 {
@@ -2675,9 +2676,8 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=0-2 vitest run   # or j
 VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- vitest run
 ```
 
-A leg is still a skip list. A selection that declines to narrow skips nothing
-in any leg, and a test new since the recording is on no skip list, so it runs in
-both. The passes of one `--shard` run are the exception: a later pass runs only
+A leg is still a skip list. A selection with no hop counts, because imports made
+it or a `before` file changed, is the same in every leg. The passes of one `--shard` run are the exception: a later pass runs only
 what the record placed in its range, so a new file, and every file of a
 selection that declined, runs in the pass that starts at 0 hops alone. A test the change entered by no import it executed has no hop count, and
 runs in the *end leg*: the one leg that holds the furthest hop measured, so
@@ -2694,33 +2694,32 @@ runs them. `--format json` gives the leg as `leg`, those files as `left`, and
 each entered or placed test's `hops`, `bearing` and, where no distance was
 measured, `because`, as `distances`.
 
-It declines to narrow, out loud on stderr and with an empty stdout, whenever the
-journal holds no answer: no record of the suite, neither this checkout's nor the
-mainline's, a diff git would not produce, a lockfile that cannot be compared at the diff's base, or a journal
-with no whole observation in it.
+When the journal holds no answer, the test files that import a changed file run,
+by the [source index](#index-publish-the-file-graph-once), which is built if it
+is missing. That is so with no record of the suite, neither this checkout's nor
+the mainline's, a record with no coverage or no whole observation in it, a diff
+git would not produce from its commit, or a lockfile that cannot be compared. A
+changed file the index does not hold selects none, and stderr names it. The
+first line names the doubt; stderr names the test files the importers left,
+which stay on the skip list, and `--format json` gives them under `fell`, with
+its `rung`, `importers`, `left`, and `only`, the files that may run: a runner's
+seam runs none outside it. With nothing changed, nothing is selected.
 
-`--local` answers each of those with only the test files that import a changed
-file, by the [source index](#index-publish-the-file-graph-once), and never with
-every test file: a changed file the index does not hold selects none, and
-stderr names it. The first line names the doubt; stderr names the test files
-the importers left, which stay on the skip list, and `--format json` carries no
-`widened` and gives them under `fell`, with its `rung`, `importers`, `left`, and
-`only`, the test files that run: a runner's seam runs none outside it.
-A diff that moves what the suite rests on still runs every test file, unless
-`VARIANCE_AUTHORITY_BUDGET` sets a ceiling on the seam: then only the test files
-the diff edited run, the timed ones as many as fit and a new one besides, and
-the rest is left for CI. With no diff from any base `--local` exits non-zero. It is for a laptop's edit loop,
-never a gate, and `VARIANCE_AUTHORITY_LOCAL=1` asks the same of a runner's
-seam.
+A diff that moves what the suite rests on runs every test file, out loud on
+stderr and with an empty stdout, unless `VARIANCE_AUTHORITY_BUDGET` sets a
+ceiling on the seam: then only the test files the diff edited run, the timed ones
+as many as fit and a new one besides, and the rest is left for CI. With a
+`--since` git cannot read, or no diff from any base, the command exits non-zero
+and says how to fix it.
 
-A changed file the journal records nothing about is not one of those. Prose, a
+A changed file the journal records nothing about does not change that. Prose, a
 workflow, or a fixture your tests read with `fs` keeps no test in the run, and
 stderr names it beside the answer, as `json` does under `unread`:
 
 ```
 $ variance select
 skipping 212 of 240 test files recorded whole: none covered a changed line;
-every other test file runs.
+a test file this record does not hold runs when it imports a changed file.
 the journal records nothing about 1 changed file (fixtures/cart.json), so it
 keeps no test in the run; a file read without importing it is named by a
 `/// <depends>` in the module that reads it.
@@ -2755,7 +2754,8 @@ the lockfile, the packages, the moved manifests and the count of files under
 ```
 $ variance select
 skipping 13 of 198 test files recorded whole: none covered a changed line or
-entered a file the install moved; every other test file runs.
+entered a file the install moved; a test file this record does not hold runs
+when it imports a changed file.
 pnpm-lock.yaml resolves 1 package differently than at c921284daa53 (tinyglobby
 through vitest), so 185 files importing it (src/a.test.ts, src/b.test.ts,
 src/c.test.ts and 182 more) were read as changed whole.

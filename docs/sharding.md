@@ -407,7 +407,7 @@ jobs:
 Playwright shards kept out of the share as [above](#start-only-what-the-change-needs).
 `VARIANCE_AUTHORITY_SINCE` is set only on a pull request, since setting it at
 all selects. The record comes from the share, so the suite needs
-`"carry": "share"`: with no record to read, every test file runs. `plan` hands every
+`"carry": "share"`: with no record to read, imports select. `plan` hands every
 shard its one read, as in [a shard run again](#run-a-failed-shard-again).
 The planner builds the [source index](source-index.md) and hands every pull
 request shard the reading with the distances it measured.

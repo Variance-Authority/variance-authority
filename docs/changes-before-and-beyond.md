@@ -90,8 +90,9 @@ its commit.
   thing they just explained.
 
 `yarn.lock` (classic and Berry), `pnpm-lock.yaml` and `package-lock.json` are
-read. **A lockfile that cannot be read widens the run**: a comparison that could
-not be made is not a comparison that found nothing.
+read. **A lockfile that cannot be read selects no test file by itself**: `variance
+select` names it and the reason, and the tests that import the other changed
+files run. List the lockfile in `before` to run the whole suite when it changes.
 
 ## How a change before reach is declared
 

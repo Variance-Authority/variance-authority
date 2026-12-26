@@ -53,6 +53,22 @@
       "violates": "Grounded"
     },
     {
+      "name": "unseen-always",
+      "config": [
+        "CONSTANT Policy = \"unseen-always\"",
+        "INVARIANT RunsNoMore"
+      ],
+      "violates": "RunsNoMore"
+    },
+    {
+      "name": "unseen-cleared",
+      "config": [
+        "CONSTANT Policy = \"unseen-cleared\"",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
+    },
+    {
       "name": "partial-cleared",
       "config": [
         "CONSTANT Policy = \"partial-cleared\"",
@@ -117,9 +133,9 @@
       "violates": "RunsNoMore"
     },
     {
-      "name": "local-doubt-runs-all",
+      "name": "doubt-runs-all",
       "config": [
-        "CONSTANT Policy = \"local-doubt-runs-all\"",
+        "CONSTANT Policy = \"doubt-runs-all\"",
         "INVARIANT RunsNoMore"
       ],
       "violates": "RunsNoMore"

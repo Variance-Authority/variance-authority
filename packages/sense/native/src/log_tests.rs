@@ -130,13 +130,14 @@ fn publication_digest_checks_hold_the_same_writer_lock_and_refuse_a_moved_manife
     let other = std::fs::File::options().write(true).open(format!("{path}.lock")).unwrap();
     assert!(matches!(other.try_lock(), Err(std::fs::TryLockError::WouldBlock)));
     drop(held);
-    other.try_lock().unwrap();
+    // Waits: a child another test is starting holds a copy of the lock's file until it execs.
+    other.lock().unwrap();
     drop(other);
     publish(path, &[], &[b"different source"], &[]).unwrap();
     assert!(super::Locked::at(path, super::Over::Digest(&digest)).unwrap().is_none());
     // Refusal must release the lock too.
     let other = std::fs::File::options().write(true).open(format!("{path}.lock")).unwrap();
-    other.try_lock().unwrap();
+    other.lock().unwrap();
     drop(other);
     std::fs::remove_dir_all(directory).unwrap();
 }

@@ -17,7 +17,7 @@
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-reach.cases.json",
-        "statesWithoutCases": 197
+        "statesWithoutCases": 113
       }
     },
     {
@@ -72,9 +72,9 @@
       "name": "untraced-is-nobody",
       "config": [
         "CONSTANT Policy = \"untraced-is-nobody\"",
-        "INVARIANT NoneLost"
+        "INVARIANT Grounded"
       ],
-      "violates": "NoneLost"
+      "violates": "Grounded"
     },
     {
       "name": "loose-is-nobody",
@@ -117,9 +117,9 @@
       "violates": "Grounded"
     },
     {
-      "name": "local-doubt-runs-all",
+      "name": "doubt-runs-all",
       "config": [
-        "CONSTANT Policy = \"local-doubt-runs-all\"",
+        "CONSTANT Policy = \"doubt-runs-all\"",
         "INVARIANT RunsNoMore"
       ],
       "violates": "RunsNoMore"

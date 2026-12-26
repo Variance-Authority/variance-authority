@@ -30,5 +30,5 @@ replays('$place, record $record, index $index: $change', cases, async ({ record,
   const suite = { root, suite: 'unit' };
   return answered(place === 'gate'
     ? await selectSuite(suite)
-    : await budgetedSuite({ ...suite, local: true, budget: AMPLE }, selectSuite), TESTS, FILES);
+    : await budgetedSuite({ ...suite, budget: AMPLE }, selectSuite), TESTS, FILES);
 }, 60_000);

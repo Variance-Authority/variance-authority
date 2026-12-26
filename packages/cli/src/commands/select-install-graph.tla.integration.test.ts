@@ -22,7 +22,7 @@ const imports = { [dependency]: '^1.0.0' };
 const config = readFileSync(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), 'utf8');
 
 function run(root: string, args: readonly string[] = [], gateCache?: string) {
-  const { VARIANCE_AUTHORITY_SINCE: _since, VARIANCE_AUTHORITY_LOCAL: _local, VARIANCE_AUTHORITY_BUDGET: _budget, ...env } = process.env;
+  const { VARIANCE_AUTHORITY_SINCE: _since, VARIANCE_AUTHORITY_BUDGET: _budget, ...env } = process.env;
   return promisify(execFile)(process.execPath, [join(repository, 'node_modules', 'vitest', 'vitest.mjs'), 'run', ...args], {
     cwd: root,
     env: gateCache === undefined ? env : { ...env, VARIANCE_AUTHORITY_SINCE: 'HEAD', VARIANCE_AUTHORITY_CACHE: gateCache },
@@ -31,6 +31,7 @@ function run(root: string, args: readonly string[] = [], gateCache?: string) {
 
 interface GateReading {
   readonly because: string;
+  readonly ground?: string;
   readonly skip: readonly string[];
   readonly incomplete?: readonly string[];
   readonly widened?: string;
@@ -44,10 +45,12 @@ async function selected(root: string): Promise<GateReading> {
 function decided(reading: GateReading) {
   const admits = !reading.skip.includes(testFile);
   const hasGap = reading.widened !== undefined || reading.incomplete?.includes(testFile) === true;
-  return { admits, decision: !admits ? 'skip' : hasGap ? 'gap' : 'keep' };
+  // The answer says that nothing placed the changed lockfile, and names it.
+  const named = reading.ground === 'no-install' && [reading.because, ...reading.notes ?? []].some((line) => line.includes('package-lock.json'));
+  return { admits, decision: !admits ? 'skip' : hasGap ? 'gap' : 'keep', named };
 }
 
-replaysTogether('admits the test an install or an unfinished run left unproven', cases, async (questions) => {
+replaysTogether('runs the test that evidence points at, and names the lockfile that nothing could place', cases, async (questions) => {
   const moved = await packageMoved();
   const moments: Readonly<Record<string, GateReading>> = { ...moved, 'incomplete recording': await runUnfinished() };
   // Both histories run the test at these moments, and it fails there.
@@ -136,9 +139,15 @@ test('works without the dependency', () => expect(peerMode()).toBe('peer'));
       selected: [expect.objectContaining({ test: testFile })],
       install: { files: [{ file: 'src/work.ts', through: [dependency] }] },
     });
-    await expect(run(root, [], gateCache)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("expected 'broken' to be 'ok'") });
-    expect(stale.widened).toContain('source index');
-    expect(stale.because).toBe('the reach of the change is unknown, so every test file runs');
+    // The index that cannot be brought up to the checkout reaches nothing from the lockfile, so the imports
+    // choose, no test runs for it, and the gate names the lockfile and the reason. `fresh` shows what it left.
+    const gate = await run(root, [], gateCache);
+    expect(gate.stderr).toContain('selected none of 2');
+    expect(gate.stderr).toContain('could not be updated to the checkout');
+    expect(gate.stderr).toContain('package-lock.json');
+    expect(stale).toMatchObject({ ground: 'no-install', because: expect.stringContaining('so imports chose') });
+    expect(stale).not.toHaveProperty('widened');
+    await expect(run(root, [], cache)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("expected 'broken' to be 'ok'") });
 
     git(root, ['add', 'package-lock.json']);
     git(root, ['commit', '--quiet', '-m', 'change the install']);

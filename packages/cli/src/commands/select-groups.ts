@@ -11,10 +11,10 @@
  * the journal's commit is no change for a test that ran later on a branch that
  * merged it.
  *
- * A group whose change cannot be read or placed, whose install cannot be
- * compared, or whose change moves what the suite rests on runs whole, and a
- * note names it.
- * Only every group doing so runs the suite.
+ * A group whose change cannot be read, or whose install cannot be compared, is
+ * answered by imports (`importedOf`), and one whose change moves what the suite
+ * rests on runs whole. A note names each. A job has no imports, so either doubt
+ * runs it.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -37,7 +37,7 @@ export interface Group {
   readonly stand?: Stand;
   /** The change from there to the tree, with no context lines; absent when git could not write it. */
   readonly diff?: string;
-  /** The files the group's change names. */
+  /** The files the group's change names; without a diff, those changed since the mainline's merge base (`withFallbackChange`). */
   readonly changed: readonly string[];
   /** The files the group ran over a text of that nobody kept, charged whole (`sinceTexts`). */
   readonly unknown?: readonly string[];
@@ -51,7 +51,7 @@ export interface Group {
   readonly ranOver?: ReadonlyMap<string, string | null>;
 }
 
-/** Why a group runs whole: its change unread, its install or a file not placed, or what the suite rests on moved by it. */
+/** Why the record cannot answer for a group: its change unread, its install not compared, or what the suite rests on moved by it, which alone runs it whole. */
 export type Hit =
   | { readonly kind: 'undiffable' }
   | { readonly kind: 'install'; readonly whole: string }
@@ -150,17 +150,15 @@ export async function heldOf(
 }
 
 /**
- * The groups that run whole because their change, install comparison or
- * install reach could not be established. `installs` is keyed by the stand,
+ * The groups the record cannot answer for, because their change, install
+ * comparison or install reach could not be established. `installs` is keyed by the stand,
  * `undefined` for the journal's own. With `indexRefusal` the graph is an
- * older commit's, which cannot show that no test reaches one of `unplaced`, the
- * changed files the record holds no measurement of.
+ * older commit's, which cannot say what a changed install reaches.
  */
 export function unreadHits(
   groups: readonly Group[],
   installs: ReadonlyMap<Stand | undefined, InstallDiff | undefined>,
   indexRefusal: string | undefined,
-  unplaced: readonly string[] = [],
 ): Map<Group, Hit> {
   const hits = new Map<Group, Hit>();
   for (const group of groups) {
@@ -174,21 +172,18 @@ export function unreadHits(
       continue;
     }
     if (indexRefusal === undefined) continue;
-    const file = group.changed.find((one) => unplaced.includes(one));
     if (installed !== undefined && (installed.packages.length > 0 || installed.moved.length > 0)) {
       hits.set(group, { kind: 'install', whole: `${indexRefusal}, so the changed install's reach could not be established` });
-    } else if (file !== undefined) {
-      hits.set(group, { kind: 'install', whole: `${indexRefusal}, and the record holds no measurement of ${file}` });
     }
   }
   return hits;
 }
 
 /**
- * Why the suite runs whole, when every group in `hits` does; `undefined` while
- * one group is still read. A `before` hit answers first, with every rest any
- * group moved, then the journal's install: the journal's own change is never
- * unwritten, since without it nothing is selected at all.
+ * What every group meets alike: a `before` move, with every rest any group
+ * moved, which runs the suite whole, or an install that cannot be compared, the
+ * journal's said, which leaves the suite to the imports. `undefined` when the
+ * groups differ, or one is still read: each is then answered by itself.
  */
 export function suiteHit(groups: readonly Group[], hits: ReadonlyMap<Group, Hit>): Exclude<Hit, { kind: 'undiffable' }> | undefined {
   if (hits.size < groups.length) return undefined;
@@ -197,7 +192,8 @@ export function suiteHit(groups: readonly Group[], hits: ReadonlyMap<Group, Hit>
     const hit = hits.get(group)!;
     return hit.kind === 'before' ? [hit] : [];
   });
-  if (befores.length === 0) return journal.kind === 'install' ? journal : undefined;
+  if (journal.kind === 'install' && groups.every((group) => hits.get(group)!.kind === 'install')) return journal;
+  if (befores.length < groups.length) return undefined;
   const says = (journal.kind === 'before' ? journal : befores[0]!).says;
   return { kind: 'before', says, rests: [...new Set(befores.flatMap((hit) => hit.rests))].sort() };
 }
@@ -227,29 +223,36 @@ export function undoneNote(groups: readonly Group[]): readonly string[] {
   ];
 }
 
-/** The note a group that runs whole gives, after the verdict; none for the journal's group when every group runs. */
-export function hitNote(group: Group, hit: Hit, commit: string | undefined): string {
+/** The note a group in `hits` gives, after the verdict: why the record cannot answer for it, and what does. `runs` says a doubt runs it, as a job's does. */
+export function hitNote(group: Group, hit: Hit, commit: string | undefined, runs = false): string {
   const at = (group.stand?.commit ?? commit)?.slice(0, 12);
   if (group.stand === undefined) {
     const which = `every test file read from the journal's commit ${at}`;
     const why = hit.kind === 'before' ? hit.says : hit.kind === 'install' ? hit.whole : `git could not write the diff from ${at} to the tree`;
-    return `${why}, so ${which} runs`;
+    return hit.kind === 'before' || runs ? `${why}, so ${which} runs` : `${why}, so imports chose which test files read from the journal's commit ${at} run`;
   }
   const count = group.stand.tests.length;
-  const they = count === 1 ? 'it runs' : 'they run';
-  if (hit.kind === 'undiffable') return `git could not write the diff from ${at}, where ${many(count, 'test file')} last ran, to the tree, so ${they}`;
+  const they = runs ? (count === 1 ? 'it runs' : 'they run') : `imports chose ${count === 1 ? 'whether it runs' : 'which of them run'}`;
+  if (hit.kind === 'undiffable') return `git could not write the diff from ${at}, where ${many(count, 'test file')} last ran, to the tree, so ${they}${runs ? '' : ', by what changed since the mainline\'s merge base'}`;
   if (hit.kind === 'install') return `${many(count, 'test file')} last ran at ${at}, and ${hit.whole}, so ${they}`;
   return `${hit.says}, so ${count === 1 ? 'the test file that last ran there runs' : `the ${count} test files that last ran there run`}`;
 }
 
-type Answer = { readonly narrowing: ExecutionNarrowing; readonly distances?: readonly TestDistance[] };
+/** The note for each install that cannot be compared where only the mainline's commits moved it: the checkout's own change is answered without it. */
+export function mainlineInstallNotes(hits: ReadonlyMap<Group, Hit>): readonly string[] {
+  const whys = [...hits.values()].flatMap((hit) => (hit.kind === 'install' ? [hit.whole] : []));
+  return [...new Set(whys)].map((why) => `${why}, and only the mainline's commits moved the install, so it selects no test here`);
+}
+
+/** What one group's reading answers. */
+export type GroupAnswer = { readonly narrowing: ExecutionNarrowing; readonly distances?: readonly TestDistance[] };
 
 /**
  * The answer that runs every one of `tests`: a stand's, given without asking
  * the journal, or the journal's own with every test it holds entered. A moved
  * rest is each test's reason, as a precondition the suite runs first.
  */
-export function everyTest(tests: readonly string[], hit: Hit, answer?: Answer): Answer {
+export function everyTest(tests: readonly string[], hit: Hit, answer?: GroupAnswer): GroupAnswer {
   const all = answer === undefined ? tests : [...new Set([...answer.narrowing.entered, ...answer.narrowing.whole, ...(answer.narrowing.incomplete ?? [])])];
   const narrowing = answer?.narrowing ?? { whole: [], entered: [], unread: [], stale: [], because: [] };
   if (hit.kind !== 'before') return { ...answer, narrowing: { ...narrowing, entered: all } };

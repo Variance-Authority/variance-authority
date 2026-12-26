@@ -68,6 +68,7 @@ needs](test-an-edit.md) walks through the loop.
 ### When a left-out test could still have failed
 
 No case is known where `node:test` leaves out a file that would have failed:
-each file runs in its own process, and a kept file runs whole. A file the record
-has no row for, or whose row is incomplete, runs. [What a skipped test
-promises](selection-safety.md) states the rule for every runner.
+each file runs in its own process, and a kept file runs whole. A file whose row
+is incomplete runs. A file the record has no row for runs when it imports a
+changed file. [What a skipped test promises](selection-safety.md) states the
+rule for every runner, and what a file with no row can miss.

@@ -31,12 +31,12 @@ leave out.
 
 ## When you can rely on what was left out
 
-Every runner keeps one rule: a test file is left out only when its last whole
-run covered none of the code you changed. When the record cannot answer, the run
-skips nothing, unless you ask for
-[`--local`](selection-safety.md#ask-for-a-local-answer-with---local), which keeps
-only the tests that import a changed file. [What a skipped test promises](selection-safety.md) states the
-rule and every case where it runs more.
+Every runner keeps one rule: a test file the record holds is left out only when
+its last whole run covered none of the code you changed. For a test file the
+record does not hold, or [before the first recorded
+run](selection-safety.md#before-the-first-recorded-run), imports decide: it is
+left out when it imports no changed file. [What a skipped test
+promises](selection-safety.md) states the rule and what it can miss.
 
 What differs between runners is what the recorder can see, and that depends on
 one thing: **whether each test file runs in a process or module graph of its

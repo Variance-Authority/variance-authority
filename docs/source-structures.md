@@ -466,8 +466,8 @@ there for whoever reports on the scan.
 One walk answers what a diff affected. The seed set is every changed file the
 graph has a node for, and nothing else. Changed paths with no node in the graph
 are returned as missing rather than as *affects nothing*. That is a refusal the
-caller acts on: the selector widens to the whole suite, and the report
-prints the refusal where the attribution would have been.
+caller acts on: test selection names the file and selects no test by it, and the
+report prints the refusal where the attribution would have been.
 
 **The walk.** One breadth-first search from every seed at once, against the
 arrows, with a visited bitmask and an array recording the node each one was

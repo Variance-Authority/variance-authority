@@ -3,27 +3,76 @@
 // compass: variance-authority.reach
 
 use crate::journey_query::JourneyChange;
+use crate::line_map;
 use regex::Regex;
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
 static HEADER: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^@@ -(\d+)(?:,(\d+))? \+\d+(?:,(\d+))? @@").expect("valid hunk header"));
+    LazyLock::new(|| Regex::new(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@").expect("valid hunk header"));
 
 pub(super) struct File<'a> {
     pub change: JourneyChange,
     pub preimage: Option<&'a str>,
-    hunks: Vec<Hunk<'a>>,
+    pub created: bool,
+    pub deleted: bool,
+    pub hunks: Vec<Hunk<'a>>,
+    /// The lines charged in place of the hunks', where two changes were told
+    /// apart and no one text holds the part; empty names the whole file.
+    pub part: Option<Vec<Range>>,
     added: HashSet<(u32, u32)>,
 }
 
-struct Hunk<'a> {
+#[derive(Clone)]
+pub(super) struct Hunk<'a> {
+    pub at: line_map::Hunk,
+    /// The old lines this hunk alone charges.
+    pub ranges: Vec<Range>,
     /// Offset into the old text, including the line before an insertion.
     begin: usize,
     lines: Vec<&'a str>,
 }
 
-impl File<'_> {
+/// Old lines a change is charged to, both ends included.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Range {
+    pub start: u32,
+    pub end: u32,
+    /// What was written in the gap between them, for a range that is a gap.
+    pub text: Option<String>,
+}
+
+impl<'a> File<'a> {
+    /// The part of a file's change that is one side's own, by its lines alone.
+    pub(super) fn part(file: String, ranges: Vec<Range>) -> File<'static> {
+        File {
+            change: JourneyChange { file, ranges: ranges.iter().flat_map(|range| [range.start, range.end]).collect(), read: None },
+            preimage: None,
+            created: false,
+            deleted: false,
+            hunks: Vec::new(),
+            part: Some(ranges),
+            added: HashSet::new(),
+        }
+    }
+
+    /// The same change, read again.
+    pub(super) fn again(&self) -> File<'a> {
+        File {
+            change: JourneyChange { file: self.change.file.clone(), ranges: self.change.ranges.clone(), read: None },
+            preimage: self.preimage,
+            created: self.created,
+            deleted: self.deleted,
+            hunks: self.hunks.clone(),
+            part: self.part.clone(),
+            added: self.added.clone(),
+        }
+    }
+
+    pub(super) fn ranges(&self) -> Vec<Range> {
+        self.part.clone().unwrap_or_else(|| self.hunks.iter().flat_map(|hunk| hunk.ranges.iter().cloned()).collect())
+    }
+
     pub(super) fn insertion(&self, range: (u32, u32)) -> bool {
         self.added.contains(&range)
     }
@@ -63,43 +112,63 @@ pub(super) fn changes(patch: &str) -> Option<Vec<File<'_>>> {
     let mut lines = patch.lines().peekable();
     while let Some(header) = lines.next() {
         let paths = header.strip_prefix("diff --git ")?;
-        let line = lines.next()?;
+        let mut line = lines.next()?;
+        let (created, deleted) = (line.starts_with("new file mode "), line.starts_with("deleted file mode "));
+        if created || deleted {
+            line = lines.next()?;
+        }
+        let half = paths.len().checked_sub(1)? / 2;
+        let file = paths.get(..half)?.strip_prefix("a/")?;
+        if paths.get(half..)?.strip_prefix(" b/")? != file {
+            return None;
+        }
         let (preimage, old) = if let Some(index) = line.strip_prefix("index ") {
             let (old, new) = index.split(' ').next()?.split_once("..")?;
-            for oid in [old, new] {
+            for (oid, absent) in [(old, created), (new, deleted)] {
                 if !(4..=64).contains(&oid.len())
                     || !oid.bytes().all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-                    || oid.bytes().all(|byte| byte == b'0')
+                    || oid.bytes().all(|byte| byte == b'0') != absent
                 {
                     return None;
                 }
             }
-            (Some(old), lines.next()?)
+            ((!created).then_some(old), lines.next_if(|line| line.starts_with("--- ")))
         } else {
-            (None, line)
+            (None, Some(line))
         };
-        let file = old.strip_prefix("--- a/")?;
         if file.split('/').any(|part| part.is_empty() || part == "." || part == "..")
             || file.contains(['\t', '\\', '"', '\0'])
-            || paths != format!("a/{file} b/{file}")
-            || lines.next()?.strip_prefix("+++ b/")? != file
             || !seen.insert(file)
         {
             return None;
         }
-        let mut ranges = Vec::new();
-        let mut hunks = Vec::new();
-        let mut added = HashSet::new();
-        while lines.peek().is_some_and(|line| line.starts_with("@@ ")) {
-            hunks.push(read_hunk(&mut lines, &mut ranges, &mut added)?);
-        }
-        if ranges.is_empty() {
-            return None;
+        let (mut ranges, mut hunks, mut added) = (Vec::new(), Vec::new(), HashSet::new());
+        match old {
+            // An empty file is added or deleted by its header alone.
+            None if created || deleted => {}
+            None => return None,
+            Some(old) => {
+                let new = lines.next()?;
+                let from = if created { old == "--- /dev/null" } else { old.strip_prefix("--- a/") == Some(file) };
+                let to = if deleted { new == "+++ /dev/null" } else { new.strip_prefix("+++ b/") == Some(file) };
+                if !from || !to {
+                    return None;
+                }
+                while lines.peek().is_some_and(|line| line.starts_with("@@ ")) {
+                    hunks.push(read_hunk(&mut lines, &mut ranges, &mut added)?);
+                }
+                if ranges.is_empty() {
+                    return None;
+                }
+            }
         }
         changes.push(File {
             change: JourneyChange { file: file.to_owned(), ranges, read: None },
             preimage,
+            created,
+            deleted,
             hunks,
+            part: None,
             added,
         });
     }
@@ -113,18 +182,26 @@ fn read_hunk<'a>(
 ) -> Option<Hunk<'a>> {
     let header = HEADER.captures(lines.next()?)?;
     let number = |at| header.get(at).map_or(Some(1), |s| s.as_str().parse::<u32>().ok());
-    let (mut old_left, mut new_left) = (number(2)?, number(3)?);
+    let (mut old_left, mut new_left) = (number(2)?, number(4)?);
+    let at = line_map::Hunk {
+        old_start: number(1)?.into(),
+        old_count: old_left.into(),
+        new_start: number(3)?.into(),
+        new_count: new_left.into(),
+    };
     let mut old = if old_left == 0 { number(1)?.checked_add(1)? } else { number(1)? };
     let begin = old.checked_sub(1)? as usize;
     let (mut removed, mut added) = (0u32, 0u32);
     let before = ranges.len();
     let mut body = Vec::new();
+    let mut charged: Vec<Range> = Vec::new();
     while old_left != 0 || new_left != 0 {
         let line = lines.next()?;
         match line.as_bytes().first()? {
             b'-' => {
                 old_left = old_left.checked_sub(1)?;
                 ranges.extend([old, old]);
+                charged.push(Range { start: old, end: old, text: None });
                 old = old.checked_add(1)?;
                 removed += 1;
             }
@@ -136,6 +213,10 @@ fn read_hunk<'a>(
                     if ranges.len() == before || !ranges.ends_with(&gap) {
                         ranges.extend(gap);
                         insertions.insert((gap[0], gap[1]));
+                        charged.push(Range { start: gap[0], end: gap[1], text: Some(line[1..].to_owned()) });
+                    } else if let Some(text) = charged.last_mut().and_then(|last| last.text.as_mut()) {
+                        text.push('\n');
+                        text.push_str(&line[1..]);
                     }
                 }
             }
@@ -152,5 +233,9 @@ fn read_hunk<'a>(
             lines.next();
         }
     }
-    (ranges.len() > before).then_some(Hunk { begin, lines: body })
+    (ranges.len() > before).then_some(Hunk { at, ranges: charged, begin, lines: body })
 }
+
+#[cfg(test)]
+#[path = "select_patch_tests.rs"]
+mod tests;

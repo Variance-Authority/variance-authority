@@ -3,9 +3,8 @@
  * `VARIANCE_AUTHORITY_BUDGET`: a ceiling of recorded test time on one run of
  * the selection, which the edit loop sets so it answers in seconds. It bounds
  * what runs beside the change, never the change: every path the change edited
- * is admitted outside it. A selection that declined to narrow runs whole
- * (ADR-0062), unless a local change moved a `before` entry: then the edited
- * test files run and CI runs the rest.
+ * is admitted outside it. When the
+ * change moved a `before` entry the edited test files run and CI runs the rest.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
@@ -64,7 +63,7 @@ export function withinBudget(
     reading: { ...selection.reading, notes: [`${variable} cuts nothing: ${why}`, ...selection.reading.notes] },
   });
   if (selection.declined !== undefined) {
-    // Only a local seam hands the change on, and only with a `before` reading: its suite runs whole by declaration, not by doubt.
+    // Only a `before` reading hands the change on: its suite runs whole by declaration, not by doubt.
     if (selection.reading.ground !== 'before' || selection.changed === undefined) {
       return unchanged('the selection did not narrow, and a selection that does not narrow skips nothing');
     }
@@ -72,8 +71,8 @@ export function withinBudget(
     if (times.times.size === 0) return unchanged(`${times.recording} holds no test durations to price by`);
     return editedOnly({ ...selection, declined: selection.declined, changed: selection.changed }, times.times, budget);
   }
-  // A selection `--local` fell to holds no hops to rank by, and its rung already chose by containment.
-  if (selection.reading.fell !== undefined) return unchanged(`the selection fell to the ${selection.reading.fell.rung} \`--local\` chose, which holds no hops to rank by`);
+  // Without a record there are no hops to rank by, and the imports already chose.
+  if (selection.reading.fell !== undefined) return unchanged(`imports chose the selection, which holds no hops to rank by`);
   // The leg leaves a selection on a stale, widened or unread graph uncut and measures no hops; the budget would rank all of it last.
   if (selection.reading.distances === undefined) return unchanged('the leg measured no hops to rank by, and left the selection whole');
   if ('unread' in times) return unchanged(times.unread);
@@ -148,10 +147,10 @@ export function withinBudget(
 }
 
 /**
- * A suite run whole because a local change moved a `before` entry, cut to the
+ * A suite run whole because the change moved a `before` entry, cut to the
  * files the change edited, intersected with collection when known: every one,
  * whatever the budget, since the budget bounds only what is run beside them.
- * Every other test file of the suite is left for CI, which runs it whole (ADR-0102).
+ * Every other test file of the suite is left for CI, which runs it whole.
  */
 function editedOnly(
   selection: SuiteReading & { readonly declined: string; readonly changed: readonly string[] },

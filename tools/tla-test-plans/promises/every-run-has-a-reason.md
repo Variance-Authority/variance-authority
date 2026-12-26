@@ -1,8 +1,8 @@
 # Every run has a reason
 
 A test runs because evidence says the change under test concerns it, because
-its last run does not stand, because a file that was declared to concern it
-changed, or because of a doubt that the place pays for.
+its last run does not stand, or because a file that was declared to concern it
+changed.
 
 Because: people are told they [wait less for their
 tests](../../../docs/what-to-expect.md#wait-less-for-your-tests), and a selection
@@ -15,4 +15,4 @@ Decided in:
 [ADR 0062](../../../docs/context/adr/0062-a-skip-list-is-bounded-by-what-the-record-witnessed.md),
 [spec 0091](../../../docs/specs/0091-a-suite-is-selected-by-a-machine.md), item 6.
 
-Rests on: [doubt costs what the place can pay](doubt-costs-what-the-place-can-pay.md)
+Rests on: [a doubt adds no tests](a-doubt-adds-no-tests.md)

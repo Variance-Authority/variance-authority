@@ -686,7 +686,9 @@ record of "unit": read from this checkout's own, over mainline main at 3f1c9a2â€
 A [miss](#when-a-share-fails), or an execution record that names no commit or
 was recorded at a commit other than the one it was published at, is not used,
 and the `record of "<suite>":` line says why. With no execution record, `select`
-runs every test file, and `review` requires `--since`.
+runs [the test files that import a changed
+file](selection-safety.md#before-the-first-recorded-run), and `review` requires
+`--since`.
 
 `select` diffs from the commit the mainline's execution record names, so a
 record past your merge base adds mainline's changes in between to yours: a
@@ -1346,8 +1348,8 @@ other form's inputs.
 
 When a pull request runs more tests than its change should, read the
 `record of "<name>":` line `select` prints on stderr. When it names a miss, such as nothing published,
-the mainline has no record of the suite and `select` runs every test file:
-publish one, as the section above does. When it reads
+the mainline has no record of the suite and `select` runs every test file that
+imports a changed file: publish one, as the section above does. When it reads
 `read from mainline <name>, published at <commit>`, the extra tests come from
 where your change and the mainline's meet, or from an index that is not current,
 which cannot say where they meet.

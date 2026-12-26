@@ -76,7 +76,7 @@ describe('a diff that moved the install', () => {
       skip: ['test/alpha.test.ts', 'test/gamma.test.ts'],
       because:
         'skipping 2 of 3 test files recorded whole: none covered a changed line or entered a file the install ' +
-        'moved; every other test file runs',
+        'moved; a test file this record does not hold runs when it imports a changed file',
       notes: expect.arrayContaining([
         `package-lock.json resolves 1 package differently than at ${head.slice(0, 12)} (pad-core through left-pad), ` +
           'so 1 file importing it (src/pad.ts) was read as changed whole',
@@ -126,7 +126,7 @@ describe('a diff that moved the install', () => {
     expect(said.err).not.toContain('skipping nothing');
   });
 
-  it('skips nothing when the install cannot be compared', async () => {
+  it('chooses by imports when the install cannot be compared, and says why', async () => {
     // No lockfile at the base, one in the tree: any package in it may have
     // moved, and nothing here can say which.
     const { root, head } = checkout();
@@ -138,8 +138,9 @@ describe('a diff that moved the install', () => {
     await indexOutput({ cwd: root });
     const said = await selectOutput({ cwd: root, format: 'plain' });
 
-    expect(said.out).toBe('');
-    expect(said.err).toContain('skipping nothing');
+    // No test imports a lockfile.
+    expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/gamma.test.ts\n');
+    expect(said.err).toContain('so imports chose');
     expect(said.err).toContain(`package-lock.json is not in the tree at ${head.slice(0, 12)}, where this install is compared from`);
   });
 });
@@ -324,7 +325,7 @@ describe('the install a recording ran on', () => {
 
     const said = await selectOutput({ cwd: root, format: 'plain' });
 
-    expect(said.out).toBe('');
+    expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/gamma.test.ts\n');
     expect(said.err).toContain(
       `the suite ran at ${head.slice(0, 12)} with no package-lock.json, so there is no install to compare it against and any package in it may have moved`,
     );

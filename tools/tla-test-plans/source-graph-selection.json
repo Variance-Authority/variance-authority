@@ -14,7 +14,7 @@
       "name": "selection requires applicable evidence",
       "config": [
         "CONSTANT Policy = \"contract\"",
-        "INVARIANTS AdmitsWhileUnresolved NoMissedFailure Export"
+        "INVARIANTS RunsWhereEvidenceReaches DoubtAddsNoTest MissIsNamed MissIsCaught Export"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-install-graph.cases.json",
@@ -39,9 +39,41 @@
       "name": "drop-gap",
       "config": [
         "CONSTANT Policy = \"drop-gap\"",
-        "INVARIANT AdmitsWhileUnresolved"
+        "INVARIANT RunsWhereEvidenceReaches"
       ],
-      "violates": "AdmitsWhileUnresolved"
+      "violates": "RunsWhereEvidenceReaches"
+    },
+    {
+      "name": "name-reached",
+      "config": [
+        "CONSTANT Policy = \"name-reached\"",
+        "INVARIANT RunsWhereEvidenceReaches"
+      ],
+      "violates": "RunsWhereEvidenceReaches"
+    },
+    {
+      "name": "doubt-runs-all",
+      "config": [
+        "CONSTANT Policy = \"doubt-runs-all\"",
+        "INVARIANT DoubtAddsNoTest"
+      ],
+      "violates": "DoubtAddsNoTest"
+    },
+    {
+      "name": "name-nothing",
+      "config": [
+        "CONSTANT Policy = \"name-nothing\"",
+        "INVARIANT MissIsNamed"
+      ],
+      "violates": "MissIsNamed"
+    },
+    {
+      "name": "select-on-main",
+      "config": [
+        "CONSTANT Policy = \"select-on-main\"",
+        "INVARIANT MissIsCaught"
+      ],
+      "violates": "MissIsCaught"
     }
   ]
 }

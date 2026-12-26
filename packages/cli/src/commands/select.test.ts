@@ -31,7 +31,7 @@ describe('what a foreign runner may skip', () => {
 
     expect(skip).toEqual(['test/alpha.test.ts', 'test/gamma.test.ts']);
     expect(widened).toBeUndefined();
-    expect(because).toContain('every other test file runs');
+    expect(because).toContain('a test file this record does not hold runs when it imports a changed file');
   });
 
   it('skips every recorded test file when the diff entered none, and never says run nothing', () => {

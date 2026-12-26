@@ -1,0 +1,50 @@
+use super::*;
+use crate::source_query::tests::{open, tree_of};
+
+const FILES: [&str; 5] = ["src/a.ts", "src/b.ts", "test/far.test.ts", "test/helpers.ts", "test/near.test.ts"];
+
+fn tree() -> RuntimeTree {
+    let edges = [("test/near.test.ts", "src/a.ts", "imports"), ("src/a.ts", "src/b.ts", "imports"), ("test/helpers.ts", "src/b.ts", "imports")];
+    RuntimeTree::new(open(&tree_of(&FILES, &edges, &[]), "/w"), &[])
+}
+
+fn fell(format: Option<&str>) -> Fell<'_> {
+    Fell { ground: "missing", from: "no execution journal at x".to_owned(), at: "x", format }
+}
+
+#[test]
+fn a_test_the_record_lacks_runs_only_when_an_import_reaches_it() {
+    let tree = tree();
+    let (reached, left) = unrecorded(&tree, &HashSet::from(["src/b.ts"]), &HashSet::new());
+    assert_eq!(reached.iter().map(|test| test.test).collect::<Vec<_>>(), ["test/near.test.ts"]);
+    let Reason::Importer { trail } = &reached[0].via[0] else { panic!("an import reaches it") };
+    assert_eq!(trail, &["src/b.ts", "src/a.ts", "test/near.test.ts"]);
+    assert_eq!(left, ["test/far.test.ts"], "a helper beside the tests is not a test");
+}
+
+#[test]
+fn a_changed_test_is_its_own_reason_and_a_recorded_one_is_not_asked() {
+    let tree = tree();
+    let (reached, left) = unrecorded(&tree, &HashSet::from(["test/far.test.ts"]), &HashSet::from(["test/near.test.ts"]));
+    assert!(matches!(&reached[0].via[0], Reason::Precondition { name } if *name == "test/far.test.ts"));
+    assert_eq!((reached.len(), left.len()), (1, 0));
+}
+
+#[test]
+fn the_fallback_skips_what_no_import_reaches_and_names_a_file_the_index_lacks() {
+    let tree = tree();
+    let changed = HashSet::from(["src/a.ts", "notes.txt"]);
+    let (out, err) = fallback(&tree, &changed, std::iter::empty(), fell(None), Measured::default()).unwrap();
+    assert!(out.lines().any(|test| test == "test/far.test.ts") && !out.contains("near"), "{out}");
+    assert!(err.starts_with("no execution journal at x, so imports chose:"), "{err}");
+    assert!(err.contains("does not hold 1 changed file, so it selects no test file") && err.contains("notes.txt"), "{err}");
+}
+
+#[test]
+fn no_change_selects_no_test() {
+    let tree = tree();
+    let (out, _) = fallback(&tree, &HashSet::new(), std::iter::empty(), fell(Some("json")), Measured::default()).unwrap();
+    let answer: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(answer["fell"]["selected"], serde_json::json!([]));
+    assert!(answer["notes"][0].as_str().unwrap().starts_with("nothing changed"));
+}

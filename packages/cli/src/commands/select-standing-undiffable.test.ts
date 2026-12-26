@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +17,7 @@ vi.mock('./since.js', async (original) => {
  * A test placed at an earlier commit is charged what changed from there to the
  * tree. When git cannot write that diff — past its buffer on a stand far
  * behind, say — nothing says what changed for the tests that ran there, so
- * each of them runs, and a note names the commit.
+ * the imports answer for each of them, and a note names the commit.
  */
 describe('a test whose stand git cannot diff against the tree', () => {
   const cwd = process.cwd();
@@ -32,7 +32,7 @@ describe('a test whose stand git cannot diff against the tree', () => {
     vi.mocked(diffToTree).mockReset();
   });
 
-  it('runs the tests that last ran at a commit git cannot diff against the tree, and names it', async () => {
+  it('leaves the tests that last ran at a commit git cannot diff against the tree to the imports, and names it', async () => {
     // `far` last ran at P; the run at C ran `near` alone, so `far` stands at P.
     const repo = checkout();
     const P = repo.commit(sources(1, NAMES), 'P');
@@ -44,12 +44,25 @@ describe('a test whose stand git cannot diff against the tree', () => {
 
     const said = await repo.select();
 
-    // `near` ran at C, and nothing moved since; `far` runs, whatever moved since P.
-    expect(said.out).toBe('test/near.test.ts\n');
-    expect(said.err).toContain(`git could not write the diff from ${P.slice(0, 12)}, where 1 test file last ran, to the tree, so it runs`);
+    // `near` ran at C, and nothing moved since; nothing changed that `far` imports.
+    expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
+    expect(said.err).toContain(`git could not write the diff from ${P.slice(0, 12)}, where 1 test file last ran, to the tree, so imports chose whether it runs, by what changed since the mainline's merge base`);
   });
 
-  it('runs every test when git cannot write the working state as a tree, and says what git said', async () => {
+  it('runs a test that last ran at a commit git cannot diff against the tree, where it imports a changed file', async () => {
+    const repo = checkout();
+    const P = repo.commit(sources(1, NAMES), 'P');
+    await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
+    const C = repo.commit({ 'src/near.ts': sources(2, ['near'])['src/near.ts']! }, 'C');
+    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
+    writeFileSync(join(repo.root, 'src/far.ts'), sources(2)['src/far.ts']!);
+    const actual = await vi.importActual<typeof import('./since.js')>('./since.js');
+    vi.mocked(diffToTree).mockImplementation(async (from, tree, options) => (from === P ? undefined : actual.diffToTree(from, tree, options)));
+
+    expect((await repo.select()).out).toBe('test/near.test.ts\n');
+  });
+
+  it('chooses by imports when git cannot write the working state as a tree, and says what git said', async () => {
     const repo = checkout();
     const P = repo.commit(sources(1, NAMES), 'P');
     await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
@@ -59,8 +72,8 @@ describe('a test whose stand git cannot diff against the tree', () => {
 
     const said = await repo.select();
 
-    // An empty list with `skipping nothing` is every test file.
-    expect(said.out).toBe('');
-    expect(said.err).toContain(`skipping nothing: git could not write the working state as a tree to read what changed since ${P.slice(0, 12)}: error: 'vendor/empty/' does not have a commit checked out`);
+    // No test imports the untracked folder.
+    expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
+    expect(said.err).toContain(`git could not write the working state as a tree to read what changed since ${P.slice(0, 12)}: error: 'vendor/empty/' does not have a commit checked out`);
   });
 });

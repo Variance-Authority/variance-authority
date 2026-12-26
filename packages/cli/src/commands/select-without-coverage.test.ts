@@ -1,4 +1,5 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -11,7 +12,8 @@ import { selectOutput } from './select-command.js';
 /**
  * A record whose run kept its cases and instrumented no module holds no
  * coverage (spec 0094, item 2). Absent coverage is unmeasured, not a record of
- * tests that reach nothing, so every reader of it narrows nothing.
+ * tests that reach nothing, so `select` reads the imports instead and every
+ * other reader narrows nothing.
  */
 describe('a record without coverage', () => {
   beforeEach(() => {
@@ -24,7 +26,11 @@ describe('a record without coverage', () => {
 
   /** A checkout whose record holds the cases of `a.test.ts` and no coverage, as `landRun` writes it. */
   function uncovered(): string {
-    const root = mkdtempSync(join(tmpdir(), 'va-select-uncovered-'));
+    const root = realpathSync(mkdtempSync(join(tmpdir(), 'va-select-uncovered-')));
+    execFileSync('git', ['init', '--quiet'], { cwd: root });
+    writeFileSync(join(root, 'a.test.ts'), "it('one', () => {});\n");
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    execFileSync('git', ['-c', 'user.name=v', '-c', 'user.email=v@v', 'commit', '--quiet', '-m', 'c'], { cwd: root });
     const file = testCoverageFile(root);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, recordOfCases({
@@ -39,13 +45,15 @@ describe('a record without coverage', () => {
     return root;
   }
 
-  it('skips nothing under `variance select`, and says the record holds no coverage', async () => {
+  it('chooses by imports under `variance select`, and says the record holds no coverage', async () => {
     const root = uncovered();
 
     const said = await selectOutput({ cwd: root, format: 'plain' });
 
-    expect(said.out).toBe('');
-    expect(said.err).toContain(`skipping nothing: the record at ${testCoverageFile(root)} holds no coverage`);
+    // Nothing changed since the commit.
+    expect(said.out).toBe('a.test.ts\n');
+    expect(said.err).toMatch(/holds no coverage[^\n]*, so imports chose/u);
+    expect(said.err).toContain(`the record at ${testCoverageFile(root)} holds no coverage`);
   });
 
   it('narrows nothing for `variance run --since`, which reads it as no record', async () => {

@@ -132,12 +132,12 @@ describe('selecting from a journey file', () => {
     expect(said.out).toBe('test/branch.test.ts\n');
   });
 
-  it('keeps every test when the patch changes the lockfile and names no blob to compare', async () => {
+  it('chooses by imports when the patch changes the lockfile and names no blob to compare', async () => {
     writeFileSync(join(root, 'change.patch'), [
       'diff --git a/yarn.lock b/yarn.lock', '--- a/yarn.lock', '+++ b/yarn.lock', '@@ -1,1 +1,1 @@', '-a', '+b', '',
     ].join('\n'));
     const said = await selectOutput({ cwd: root, format: 'plain', execution: 'journeys.bin', diff: 'change.patch', noGit: true });
-    expect(said.out).toBe('');
+    expect(said.out).toBe('test/branch.test.ts\ntest/other.test.ts\n');
     expect(said.err).toContain('no install to compare');
   });
 

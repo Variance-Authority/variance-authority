@@ -2,8 +2,9 @@
  * `variance select` — the skip list, for a runner this tool does not drive.
  *
  * It emits what to skip, never what to run. The journal speaks only for the
- * tests it recorded whole, so a run list would silently drop a test it has never
- * seen, and a skip list keeps it. `entered` coming back empty means the diff
+ * tests it recorded whole; the imports speak for a test file it does not hold,
+ * which runs when it changed or imports a changed file and is skipped otherwise.
+ * `entered` coming back empty means the diff
  * reached nobody recorded, which is the longest honest skip list; `journey.ts`
  * holds that apart from an instruction to run nothing.
  *
@@ -19,7 +20,7 @@ import type { ExecutionNarrowing, SelectionCause, TestDistance } from '@variance
 import { jsonOf } from './select-json.js';
 import { many } from './prose-counts.js';
 import { declinedNotes, ignoredNotes, recordingNotes, unreadNotes } from './select-notes.js';
-import type { LocalAnswer } from './select-local.js';
+import type { FallbackAnswer } from './select-fallback.js';
 import type { SelectInstall } from './select-beyond.js';
 import type { LeftToMainline } from './mainline-owned.js';
 import type { RecordSource } from './suite-base.js';
@@ -30,10 +31,10 @@ export type SelectFormat = 'plain' | 'json' | 'vitest' | 'jest';
 /**
  * What the journal answered, or why it did not.
  *
- * Five states rather than an optional reading, because *no snapshot*, *no
- * diff*, *no install to compare*, *a diff that moved what the suite rests on*
- * and *a snapshot that answered* are five different claims and only the last
- * is about the tests. Collapsing the first four into an empty narrowing would
+ * States rather than an optional reading, because *no snapshot*, *a snapshot
+ * with no coverage*, *no diff*, *no install to compare*, *a diff that moved what the suite rests on*
+ * and *a snapshot that answered* are different claims and only the last
+ * is about the tests. Collapsing the others into an empty narrowing would
  * make a broken `git` print the same thing as a clean recording.
  */
 export type SelectGround =
@@ -56,6 +57,10 @@ export type SelectGround =
       readonly stale?: string;
       /** The test files left to the mainline, which `narrowing.entered` no longer holds (`mainline-owned.ts`). */
       readonly mainline?: LeftToMainline;
+      /** The test files the record does not hold that import no changed file (`unrecordedBy`). */
+      readonly unrecorded?: readonly string[];
+      /** Those that import one, which `narrowing.incomplete` holds too. */
+      readonly unheld?: readonly string[];
     }
   | { readonly kind: 'no-journal' }
   | { readonly kind: 'no-coverage' }
@@ -75,7 +80,7 @@ export type SelectGround =
 
 /**
  * A readable budget prices direct edits since the journal. Without a whole
- * observation, the local fallback must account for every stand and install.
+ * observation the imports choose, over what every stand and install moved.
  */
 export function withEdits(input: SelectInput, moved: readonly string[], journal: readonly string[] = moved): SelectInput {
   const { ground } = input;
@@ -107,8 +112,10 @@ export interface SelectInput {
   readonly install?: SelectInstall;
   /** Journal edits including empty additions, or all moved paths for a before change, preserved for shards. */
   readonly edited?: readonly string[];
-  /** Importers selected by the local planner when the record could not narrow. */
-  readonly fell?: LocalAnswer;
+  /** What the imports selected when the record could not narrow. */
+  readonly fell?: FallbackAnswer;
+  /** The suite is a job: a command no import reaches, which every doubt runs. */
+  readonly job?: true;
   readonly ground: SelectGround;
 }
 
@@ -120,7 +127,7 @@ export interface TestSelection {
    * Test files the journal proves this diff did not reach.
    *
    * A skip list. Empty means *skip nothing*, never *run nothing*, and
-   * {@link TestSelection.widened} says which of the four reasons it was.
+   * {@link TestSelection.widened} says why nothing was ruled out.
    */
   readonly skip: readonly string[];
 
@@ -134,6 +141,9 @@ export interface TestSelection {
    */
   readonly widened?: string;
 
+  /** The suite is a job, a command and not a test file, so a widened answer runs that one command. */
+  readonly job?: true;
+
   /** One sentence for the operator, whichever way it went. */
   readonly because: string;
 
@@ -146,8 +156,14 @@ export interface TestSelection {
    */
   readonly causes?: readonly SelectionCause[];
 
-  /** Recorded tests whose observation was not whole, so absence is no evidence and they run. */
+  /**
+   * Test files that run without a whole observation: those recorded in part,
+   * where absence is no evidence, and those of `unheld`.
+   */
   readonly incomplete?: readonly string[];
+
+  /** The test files the record does not hold at all, which run because they import a changed file. */
+  readonly unheld?: readonly string[];
 
   /** Facts about the recording itself that survive the answer. */
   readonly notes: readonly string[];
@@ -182,10 +198,10 @@ export interface TestSelection {
   readonly left?: readonly string[];
   /**
    * The only test files this leg runs, present when it is a later wave of one
-   * shard (`Leg.partition`): those the record placed in its range; or under
-   * `--local`, every file a changed file reaches, of which the runner runs
+   * shard (`Leg.partition`): those the record placed in its range; or, when the
+   * imports chose, every file a changed file reaches, of which the runner runs
    * those it discovers. Absent, every file not in `skip`
-   * runs, a file the record never saw included.
+   * runs: a file the record never saw is in it when it imports no changed file.
    */
   readonly only?: readonly string[];
   /** How far the change travelled to each test it entered. Present when a leg cut a narrowed selection. */
@@ -197,9 +213,9 @@ export interface TestSelection {
   /** The test files in `skip` that no record holds: the mainline added them, and they are left to it. */
   readonly added?: readonly string[];
   /**
-   * Under `--local`, the rung a reading the record could not answer fell to
-   * (the changed files' importers), the reason, the test files that rung
-   * left, which `skip` holds, and the test files it chose. Absent otherwise.
+   * Where the record could not answer, so the changed files' importers did:
+   * the reason, the test files they left, which `skip` holds, and the test
+   * files they chose. Absent otherwise.
    */
   readonly fell?: { readonly rung: 'importers'; readonly from: string; readonly left: readonly string[]; readonly selected: readonly string[] };
 }
@@ -213,8 +229,19 @@ export interface TestSelection {
  * suite.
  */
 export function skippableTests(input: SelectInput): TestSelection {
+  const reading = readingOf(input);
+  if (input.job === undefined || reading.widened === undefined) return reading;
+  return {
+    ...reading,
+    widened: input.ground.kind === 'before' ? reading.widened : `${reading.widened}, so the job runs`,
+    because: 'a job is a command that no import reaches, so every doubt runs it',
+  };
+}
+
+function readingOf(input: SelectInput): TestSelection {
   const base = {
     ground: input.ground.kind,
+    ...(input.job === undefined ? {} : { job: input.job }),
     skip: [] as readonly string[],
     at: input.at,
     ...(input.commit === undefined ? {} : { commit: input.commit }),
@@ -275,10 +302,11 @@ export function skippableTests(input: SelectInput): TestSelection {
   }
 
   const { whole, entered, unread, declined, ignored, stale, readings, because, incomplete } = input.ground.narrowing;
-  const { mainline } = input.ground;
+  const { mainline, unrecorded = [], unheld = [] } = input.ground;
   const notes = [
     ...base.notes,
     ...(mainline === undefined ? [] : mainline.says),
+    ...(unrecorded.length === 0 ? [] : [`${many(unrecorded.length, 'test file')} this record does not hold ${unrecorded.length === 1 ? 'is' : 'are'} left out: none imports a changed file`]),
     ...unreadNotes(unread),
     ...declinedNotes(declined ?? []),
     ...ignoredNotes(ignored ?? []),
@@ -293,13 +321,14 @@ export function skippableTests(input: SelectInput): TestSelection {
     stale,
     ...(readings === undefined ? {} : { readings }),
     ...(incomplete === undefined ? {} : { incomplete }),
+    ...(unheld.length === 0 ? {} : { unheld }),
     recorded: { whole: whole.length, entered: entered.length },
   };
 
   if (whole.length === 0) {
     return {
       ...measured,
-      widened: 'the journal holds no whole observation of any test file',
+      widened: `the journal holds no whole observation of ${input.job === undefined ? 'any test file' : 'the job'}`,
       because: 'nothing recorded whole, so every test file runs',
     };
   }
@@ -309,13 +338,13 @@ export function skippableTests(input: SelectInput): TestSelection {
 
   return {
     ...measured,
-    skip: mainline === undefined ? unreached : [...unreached, ...mainline.tests, ...mainline.added].sort(codeUnitOrder),
+    skip: [...new Set([...unreached, ...unrecorded, ...(mainline === undefined ? [] : [...mainline.tests, ...mainline.added])])].sort(codeUnitOrder),
     ...(mainline === undefined || mainline.tests.length === 0 ? {} : { mainline: mainline.tests }),
     ...(mainline === undefined || mainline.added.length === 0 ? {} : { added: mainline.added }),
     ...(because === undefined ? {} : { causes: because }),
     because:
       `skipping ${unreached.length} of ${many(whole.length, 'test file')} recorded whole: none covered a changed ` +
-      `line${input.install === undefined ? '' : ' or entered a file the install moved'}; ${mainline === undefined || mainline.tests.length === 0 ? '' : `${mainline.tests.length} left to the mainline; `}every other test file runs`,
+      `line${input.install === undefined ? '' : ' or entered a file the install moved'}; ${mainline === undefined || mainline.tests.length === 0 ? '' : `${mainline.tests.length} left to the mainline; `}${input.job === undefined ? 'a test file this record does not hold runs when it imports a changed file' : 'every doubt runs the job'}`,
   };
 }
 

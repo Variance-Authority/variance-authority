@@ -5,7 +5,6 @@ import { encodeExecutionIndex } from '@variance-authority/sense/execution';
 import { indexOutput } from './index-command.js';
 import { git } from './mainline-fixture.js';
 import { selectOutput } from './select-command.js';
-import { unreadHits } from './select-groups.js';
 import { OTHER, TOTAL, queued, scratch, type Files, type Queued } from './select-tested.fixture.js';
 
 /**
@@ -48,12 +47,12 @@ async function changed(change: Files, start: Files = {}): Promise<Queued> {
 }
 
 describe('`variance select` over a source index that could not be updated', () => {
-  it('runs every test when the change holds a file the record holds no measurement of', async () => {
+  it('selects no test for a changed file neither the record nor the graph can place, and names it', async () => {
     const { dir } = await changed({ 'src/rate.json': '2\n' });
 
     const said = await selectOutput({ cwd: dir, format: 'plain' });
 
-    expect(said.out).toBe('');
+    expect(said.out).toBe('test/other.test.ts\ntest/total.test.ts\n');
     expect(said.err).toContain(`${STALE}, and the record holds no measurement of src/rate.json`);
   });
 
@@ -61,26 +60,6 @@ describe('`variance select` over a source index that could not be updated', () =
     const { dir } = await changed({ 'src/other.ts': OTHER.replace('price + 1', 'price + 2') });
 
     expect((await selectOutput({ cwd: dir, format: 'plain' })).out).toBe('test/total.test.ts\n');
-  });
-
-  it('leaves `--local` to the importers it reads, whatever the record holds', async () => {
-    const { dir } = await changed({ 'src/rate.json': '2\n' });
-
-    const said = await selectOutput({ cwd: dir, format: 'plain', local: true });
-
-    expect(said.out).toBe('test/other.test.ts\ntest/total.test.ts\n');
-    expect(said.err).not.toContain(STALE);
-  });
-
-  it('runs whole only the group whose own change holds such a file', () => {
-    const placed = { diff: '', changed: ['src/other.ts'] };
-    const changed = ['src/rate.json'];
-    const stand = { commit: 'b'.repeat(40), tests: ['test/total.test.ts'], changed, whole: [] };
-    const unplaced = { stand, diff: '', changed };
-
-    const hits = unreadHits([placed, unplaced], new Map(), STALE, changed);
-
-    expect([...hits]).toEqual([[unplaced, { kind: 'install', whole: `${STALE}, and the record holds no measurement of src/rate.json` }]]);
   });
 
   describe('with `--execution`', () => {
@@ -102,34 +81,24 @@ describe('`variance select` over a source index that could not be updated', () =
       return file;
     }
 
-    it('runs every test when the change holds a file the journeys hold no measurement of', async () => {
+    it('selects no test for a changed file neither the journeys nor the graph can place, and names it', async () => {
       const { dir, base } = await changed({ 'src/rate.json': '2\n' });
       const execution = await journeys(dir);
 
       const said = await selectOutput({ cwd: dir, format: 'plain', execution, since: base });
 
-      expect(said.out).toBe('');
+      expect(said.out).toBe('test/other.test.ts\ntest/total.test.ts\n');
       expect(said.err).toContain(`${STALE}, and the record holds no measurement of src/rate.json`);
     });
 
-    it('runs every test when a package moved, whose importers only the graph names', async () => {
+    it('selects by the graph it has when a package moved', async () => {
       const { dir, base } = await changed(lockfile('2.0.0'), lockfile('1.0.0'));
       const execution = await journeys(dir);
 
       const said = await selectOutput({ cwd: dir, format: 'plain', execution, since: base });
 
-      expect(said.out).toBe('');
-      expect(said.err).toContain(`${STALE}, so the changed install's reach could not be established`);
-    });
-
-    it('leaves `--local` to the importers it reads, whatever the journeys hold', async () => {
-      const { dir, base } = await changed({ 'src/rate.json': '2\n' });
-      const execution = await journeys(dir);
-
-      const said = await selectOutput({ cwd: dir, format: 'plain', execution, since: base, local: true });
-
       expect(said.out).toBe('test/other.test.ts\ntest/total.test.ts\n');
-      expect(said.err).not.toContain(STALE);
+      expect(said.err).toContain(`${STALE}, so the changed install's reach could not be established`);
     });
 
     it('skips by the journeys when they hold every changed file', async () => {

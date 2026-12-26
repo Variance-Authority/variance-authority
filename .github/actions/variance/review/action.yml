@@ -33,8 +33,8 @@ inputs:
       record of the suite `suite` names and the pull request's last push,
       sets the mainline's record aside, runs the command, reviews, and saves
       what it ran. Pull requests select from the restored record. Pushes to
-      the mainline run the full suite by default. A pull request runs the full
-      suite by default when selection has no recording to read. Needs `suite`. A red exit still
+      the mainline run the full suite by default. With no recording
+      to read, a pull request runs the test files that import a changed file. Needs `suite`. A red exit still
       reviews and saves, then fails the step with its code.
       Left empty, the action
       reviews the record a step before it left.

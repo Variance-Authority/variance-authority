@@ -94,22 +94,24 @@ describe('select --format explain', () => {
     }
   });
 
-  it('says a test file the record never saw runs in every block', async () => {
+  it('says when a test file the record does not hold runs, and lays the one the change adds out by hop', async () => {
     const root = await changed({ 'src/widget.ts': WIDGET.replace("return 'a';", "return 'z';"), 'test/fresh.test.ts': SELF_TEXT });
 
     const { out } = await selectOutput({ cwd: root, format: 'explain' });
 
-    expect(out).toContain('a test file the record never saw, such as one the change adds, is in no skip list, and runs in every block');
+    expect(out).toContain('recorded test files and 1 the record does not hold, ');
+    expect(out).toContain('  test/fresh.test.ts, no recorded time: ');
+    expect(out).toContain('a test file the record does not hold runs only when it changed or imports a changed file\n');
     expect(out).not.toContain('also runs any nearer test file');
   });
 
-  it('says a test file the record never saw runs under the command, when no recorded test does', async () => {
+  it('counts a test file the record does not hold apart, when no recorded test runs', async () => {
     const root = await changed({ 'test/fresh.test.ts': SELF_TEXT });
 
     const { out } = await selectOutput({ cwd: root, format: 'explain' });
 
-    expect(out).toContain('the change selects 0 of 4 recorded test files');
-    expect(out).toContain('a test file the record never saw, such as one the change adds, is in no skip list, and runs under `variance select`');
+    expect(out).toContain('the change selects 0 of 4 recorded test files and 1 the record does not hold, 0 ms recorded, 1 with no recorded time.');
+    expect(blocksOf(out).map(({ tests }) => tests)).toEqual([['test/fresh.test.ts']]);
   });
 
   it('lays a snapshot `--execution` names out by hop, priced by that snapshot', async () => {
@@ -226,30 +228,30 @@ describe('select --format explain', () => {
     expect(out).toContain('the record times 3 of 4 test files, 6.0 s; 1 has no recorded time\n');
   });
 
-  it('under `--local`, says why the selection fell to a rung, and lays out what the rung runs', async () => {
+  it('says why imports chose the tests when no record can answer, and lays out what they run', async () => {
     const root = await changed({ 'src/widget.ts': WIDGET.replace("return 'a';", "return 'z';") }, { suites: { unit: { kind: 'unit' } } });
     rmSync(testCoverageFile(root, { suite: 'unit' }));
 
-    const { out } = await selectOutput({ cwd: root, format: 'explain', suite: 'unit', local: true });
+    const { out } = await selectOutput({ cwd: root, format: 'explain', suite: 'unit' });
 
     expect(out).toContain('the change selects 3 test files, 0 ms recorded, 3 with no recorded time.\n');
-    expect(out).toContain('so `--local` selected the test files that import the changed files, by the source index: 3 of 5 test files.');
-    expect(out).toContain(`no measured distance: 3 test files, 0 ms recorded, 3 with no recorded time — variance select --suite unit --local\n`);
-    for (const test of [MID, NEAR, SELF]) expect(out).toContain(`  ${test}, no recorded time: the importers rung \`--local\` fell to\n`);
+    expect(out).toContain('so imports chose: ');
+    expect(out).toContain(`no measured distance: 3 test files, 0 ms recorded, 3 with no recorded time — variance select --suite unit\n`);
+    for (const test of [MID, NEAR, SELF]) expect(out).toContain(`  ${test}, no recorded time: imports the change\n`);
     expect(out).not.toContain('src/widget.ts,');
   });
 
-  it('under `--local` with no record, lays out the test files the rung chose by the source index', () => {
+  it('with no record, lays out the test files imports chose', () => {
     const selection = {
-      ground: 'read', skip: [], because: 'w, so `--local` selected', notes: [], at: 'a', unread: [], stale: [],
+      ground: 'read', skip: [], because: 'w, so imports chose: ', notes: [], at: 'a', unread: [], stale: [],
       only: [NEAR, 'src/widget.ts'], fell: { rung: 'importers', from: 'w', left: [], selected: [NEAR] },
     } as const;
 
-    const out = explainOf(selection, new Set(), { unread: 'no record' }, 'variance select --local');
+    const out = explainOf(selection, new Set(), { unread: 'no record' }, 'variance select');
 
     expect(out).toContain('the change selects 1 test file, 0 ms recorded, 1 with no recorded time.');
-    expect(out).toContain(`no measured distance: 1 test file, 0 ms recorded, 1 with no recorded time — variance select --local\n  ${NEAR}, `);
-    // `only` runs what the rung chose: a test file the record never saw runs only when the rung chose it.
+    expect(out).toContain(`no measured distance: 1 test file, 0 ms recorded, 1 with no recorded time — variance select\n  ${NEAR}, `);
+    // `only` runs what imports chose: a test file the record never saw runs only when it is one of them.
     expect(out).not.toContain('the record never saw');
   });
 

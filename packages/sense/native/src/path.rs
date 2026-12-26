@@ -98,6 +98,11 @@ pub(crate) fn is_test_path(file: &str) -> bool {
     TESTS.0.is_match(file) || TESTS.1.is_match(file)
 }
 
+/// Whether `file` is named as a test, which a file beside the tests is not.
+pub(crate) fn is_test_name(file: &str) -> bool {
+    TESTS.0.is_match(file)
+}
+
 /// The two patterns [`is_test_path`] reads, for JavaScript to compile the same
 /// test once rather than ask it per path: `named` as written, `withTheTests`
 /// without case.

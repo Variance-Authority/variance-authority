@@ -557,7 +557,7 @@ flowchart TB
   `packages/sense/src/lock/` throws rather than returning an empty install, and
   `changedPackages` compares two reads instead of a path. A caller that cannot
   produce both reads has no comparison, which is not the same value as a
-  comparison that found nothing, and the run widens. A moved package the
+  comparison that found nothing, and the output names it. A moved package the
   comparison names is never `ExecutionNarrowing.unread` in
   `packages/sense/src/test-selection/select.ts`: its importers answer for it
   through `packages/sense/src/test-selection/importers.ts`, each chain for

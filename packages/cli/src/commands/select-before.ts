@@ -150,6 +150,17 @@ export async function journeySuite(root: string, named: string | undefined): Pro
   return onlySuite(declaredSuites(root));
 }
 
+/**
+ * Whether the suite {@link journeySuite} names is a job: a command and not a
+ * test file, so nothing imports it and a doubt about it runs it.
+ */
+export async function isJobSuite(root: string, named: string | undefined): Promise<boolean> {
+  const suite = await journeySuite(root, named);
+  if (suite === undefined) return false;
+  const { declaredSuites } = await import('@variance-authority/sense/suites');
+  return declaredSuites(root)?.find((one) => one.name === suite)?.kind === 'job';
+}
+
 /** The `ignore` globs of the suite {@link journeySuite} names; absent ignores nothing. */
 export async function suiteIgnore(root: string, named: string | undefined): Promise<readonly string[] | undefined> {
   const suite = await journeySuite(root, named);

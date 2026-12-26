@@ -232,15 +232,13 @@ off, `run` updates the index only when it has to read it: a package moved, or
 the record holds nothing about a changed file.
 
 An index that cannot be updated may lack the import a change arrives through.
-Both commands print the reason and skip less:
+Both commands print the reason:
 
 - `variance run --since` observes every subject. With `source.relations` off,
   only the record stops skipping: a subject the baselines rule out is still
   skipped.
-- `variance select` runs every test file when the record holds no measurement of
-  a changed file and no test declares it, since only the index could say which
-  tests import it. For any other change it selects with the index as it stands.
-  So does `--local`, whatever the record holds.
+- `variance select` selects with the index as it stands. A changed file that
+  neither the record nor the index holds selects no test file, and is named.
 - A leg runs every selected test file, since a hop is an import the checkout
   holds now.
 
@@ -248,6 +246,8 @@ When a reader finds no index, or one it can read only up to a bad segment, the
 answer depends on where it runs. In CI it exits with an error that names
 `variance index` as the step the pipeline lacks, because building the index
 there would hide a cache that never arrived. Add the step, or fix the restore.
+`variance select` is the exception: it builds the index it lacks, in CI too, so
+a selection needs no earlier step.
 Anywhere else it updates the index once, prints that in one line on stderr, and
 reads it. CI is decided from the runner's own environment variables, the same
 way Jest decides it.

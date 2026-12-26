@@ -69,7 +69,7 @@ describe('a change to a source the record holds under its built name', () => {
     expect(printed.skip).toEqual([OTHER]);
   });
 
-  it('selects it when the source is deleted', async () => {
+  it('selects it when the source is deleted, and not a test nothing recorded: an import of a missing file reaches nothing', async () => {
     const { root, head } = checkout();
     await writeTestCoverage(testCoverageFile(root), snapshot(head, false));
     rmSync(join(root, 'packages/lib/src/kinds.ts'));
@@ -78,7 +78,7 @@ describe('a change to a source the record holds under its built name', () => {
 
     const { skip } = await selectSuite({ root });
 
-    expect([...skip]).toEqual([OTHER]);
+    expect([...skip]).toEqual([OTHER, OWN]);
   });
 
   it('selects it when an edit a run recorded over is undone', async () => {

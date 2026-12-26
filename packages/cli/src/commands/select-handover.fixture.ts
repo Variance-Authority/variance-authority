@@ -7,7 +7,7 @@ import { written } from './select-tested.fixture.js';
  *
  * `thing` exports two functions. Its own test enters the first. Of the other package's tests,
  * `wide` enters both, `twin` the second alone and slower, and `loader` neither. `partial` loaded
- * the module and did not run all its cases. No run measures a JSON file, so only its import says
+ * the module and did not run all its cases. `unseen` imports it, and no run recorded that test. No run measures a JSON file, so only its import says
  * that `importer` reads the rate. `idle` opens `NOTICE` by a path no source can read.
  */
 const THING = 'packages/thing/src/thing.ts';
@@ -22,6 +22,7 @@ export const TESTS = {
   twin: 'packages/app/test/twin.test.ts',
   loader: 'packages/app/test/loader.test.ts',
   partial: 'packages/app/test/partial.test.ts',
+  unseen: 'packages/app/test/unseen.test.ts',
   importer: 'packages/app/test/importer.test.ts',
   idle: 'packages/app/test/idle.test.ts',
 } as const;
@@ -49,6 +50,7 @@ const TEXTS = {
   [TESTS.twin]: THING_TEST,
   [TESTS.loader]: THING_TEST,
   [TESTS.partial]: THING_TEST,
+  [TESTS.unseen]: THING_TEST,
   [TESTS.idle]: "import { readFileSync } from 'node:fs';\nit('reads', () => readFileSync(['NOT', 'ICE'].join('')));\n",
   [TESTS.importer]: "it('reads', () => {});\n",
 };
@@ -76,7 +78,7 @@ async function recorded(root: string, commit: string, source: string): Promise<v
     ordinal, owner: 0, kind: 'function' as const, digest: digestString(name), name, path: name,
     startLine, endLine: startLine + 2, source: true, testFiles,
   });
-  const tests = Object.values(TESTS).map((file) => ({
+  const tests = Object.values(TESTS).filter((file) => file !== TESTS.unseen).map((file) => ({
     file, complete: file !== TESTS.partial, preconditions: [], duration: file === TESTS.twin ? 2_000 : 1_000,
   }));
   await recordedAt(root, commit, tests, [{

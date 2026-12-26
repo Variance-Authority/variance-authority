@@ -575,9 +575,8 @@ jobs:
     # the unit and chromium slices, and in `queue`, in no job of their own.
     #
     # `base` prices the selection from the record a leg selects from, and
-    # shards it to fit the budget. It runs whole only when nothing prices the
-    # selection, or when the selection misses the budget and a sharded whole
-    # run is faster. No job installs merely to skip. A shard reads the record
+    # shards it to fit the budget. With no record, imports select and the
+    # suite's configured shard count stands. No job installs merely to skip. A shard reads the record
     # `base` gave it and writes only what it ran; `record` folds the parts
     # over that same record.
     #
@@ -698,14 +697,13 @@ jobs:
           path: ${{ runner.temp }}/readings
 
       # A pull request runs its selection, in as many shards as `plan` counts
-      # and one, `1/1`, when one job fits, unless no record prices it or the
-      # selection misses the budget where a sharded whole run is faster; `plan`
-      # says which. Otherwise it runs the whole suite.
+      # and one, `1/1`, when one job fits. With no record, imports select.
       # `VARIANCE_AUTHORITY_SINCE` turns on the selection the slice's config is
       # wrapped in: it diffs each test from the commit it last ran at, which for
       # a record the mainline made whole is the commit it was published at, and
-      # Vitest runs the files whose recorded regions the change entered. When
-      # the reading cannot be made, the shard runs whole and the run says why.
+      # Vitest runs the files whose recorded regions the change entered. A test
+      # the record does not hold, or every test when the record cannot answer,
+      # runs when it imports a changed file, and the run says why.
       #
       # The selection runs in two waves: the tests within two imports of the
       # change, then the rest, the leg `verify:far` runs on a laptop. A red near wave ends the step before the far
@@ -730,8 +728,7 @@ jobs:
       # places its files by the times the same record holds; none asks the
       # line. They start the files nearest the change first, by the distances
       # `base` handed with that record. A selected shard orders by the distances
-      # in the reading `plan` handed it, so only a pull request's shard that
-      # runs every file builds the index. Nothing here asks a question, so what
+      # in the reading `plan` handed it, so it builds no index. Nothing here asks a question, so what
       # `variance ask` reads is not made.
       - name: test
         id: test
@@ -742,7 +739,6 @@ jobs:
           SHARD: ${{ matrix.shard }}
           READING: ${{ runner.temp }}/readings/${{ matrix.suite }}.json
         run: |
-          [ "$GITHUB_EVENT_NAME" != pull_request ] || [ "$SELECT" = true ] || yarn variance index --fast-index
           if [ "$SELECT" = true ]; then
             export VARIANCE_AUTHORITY_READING="$READING"
             VARIANCE_AUTHORITY_SINCE='' VARIANCE_AUTHORITY_AT_DISTANCE=0-2 VARIANCE_AUTHORITY_PLACE_AT_DISTANCE=0- yarn "test:$SUITE" --shard "$SHARD"

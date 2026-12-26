@@ -22,15 +22,18 @@ EXTENDS Naturals, Sequences, TLC, Json
 \*   `read-own`: a second start places by the record the first one wrote.
 \*   `count-alone`: a shard that finds no record splits by count while the others split by time.
 \*   `time-alone`: a shard that finds a record splits by time while the others split by count.
-\*   `whole-in-both`: when nothing is narrowed, both starts of a shard run every file it holds.
+\*   `whole-in-both`: when no record says which files are near, both starts of a shard run every file it holds.
 \*   `place-starts-apart`: one shard splits each start's files alone; the others split them as one.
 \*   `drop-unrecorded`: a file no record holds is given to nobody.
+\*   `doubt-runs-all`: a change read against no record selects every file.
 CONSTANT Policy
 VARIABLE state
 
 \* "far" and "ghost" are left for the second start. "fresh" is collected and in no record. The change
-\* does not reach "idle".
+\* does not reach "idle". Only the record shows that it reaches "ghost", which loads the changed file
+\* by a path it works out as it runs, so no import names it.
 Selected == {"far", "fresh", "ghost", "mid", "near"}
+Imported == Selected \ {"ghost"}
 Collected == Selected \cup {"idle"}
 Legs == {"near", "far"}
 
@@ -95,11 +98,17 @@ Part(files, book, shard) ==
       owner == Deal(SelectSeq(Order(book), kept), book, [i \in 1..state.count |-> 0], <<>>)
   IN {file \in DOMAIN owner : owner[file] = shard}
 
-\* A change nobody could read, or read against no record, selects every file.
-Whole(shard) ==
-  \/ PlanBook = "none"
-  \/ ~GitReads(shard) /\ (Policy = "read-git-alone" \/ (~Handed /\ Policy = "run-unhanded"))
-\* A start that selects every file runs them all near, and leaves the second start nothing.
+\* The wrong shards that select every file, since they cannot read the change.
+Unread(shard) ==
+  ~GitReads(shard) /\ (Policy = "read-git-alone" \/ (~Handed /\ Policy = "run-unhanded"))
+\* What the change selects: by the record, or by imports where there is none.
+Chosen(shard) ==
+  CASE Unread(shard) -> Collected
+    [] PlanBook = "none" -> IF Policy = "doubt-runs-all" THEN Collected ELSE Imported
+    [] OTHER -> Selected
+\* Only a record says how near a test is to the change. Without one the first start runs every file
+\* the shard holds, and leaves the second nothing.
+Whole(shard) == PlanBook = "none" \/ Unread(shard)
 Leg(files, leg, whole) ==
   IF whole THEN IF leg = "near" \/ Policy = "whole-in-both" THEN files ELSE {}
   ELSE files \cap (IF leg = "near" THEN {"fresh", "mid", "near"} ELSE {"far", "ghost", "idle"})
@@ -115,7 +124,7 @@ Refuses(shard, leg) ==
 Take(shard, leg) ==
   IF Refuses(shard, leg) THEN [result |-> "refused", files |-> {}]
   ELSE LET whole == Whole(shard)
-           files == (IF whole THEN Collected ELSE Selected)
+           files == Chosen(shard)
                       \ (IF Policy = "drop-unrecorded" THEN {"fresh"} ELSE {})
            apart == /\ Policy = "place-starts-apart" /\ shard = 2
                     /\ state.scenario \in {"record-landed-alone", "record-read-alone"}
@@ -138,15 +147,15 @@ Start ==
        /\ state' = [state EXCEPT !.starts[start] = Take(start[1], start[2])]
 Next == Plan \/ Start
 
-\* The one start each file belongs to, written out from the plan's record and the change.
+\* The one start each file belongs to, written out from the plan's record and the change. With no
+\* record, "ghost" belongs to none: no import shows that the change reaches it.
 ByTime(count) ==
   CASE count = 2 -> [mid |-> 1, ghost |-> 2, fresh |-> 2, far |-> 2, near |-> 2]
     [] count = 3 -> [mid |-> 1, ghost |-> 3, fresh |-> 2, far |-> 2, near |-> 3]
 SecondLeg == {"far", "ghost"}
 Placement ==
   IF state.scenario \in {"nothing-recorded", "record-appeared"}
-  THEN [far |-> <<1, "near">>, fresh |-> <<2, "near">>, ghost |-> <<1, "near">>,
-        idle |-> <<2, "near">>, mid |-> <<1, "near">>, near |-> <<2, "near">>]
+  THEN [far |-> <<1, "near">>, fresh |-> <<2, "near">>, mid |-> <<1, "near">>, near |-> <<2, "near">>]
   ELSE [file \in {"far", "fresh", "ghost", "mid", "near"} |->
           <<ByTime(state.count)[file], IF file \in SecondLeg THEN "far" ELSE "near">>]
 

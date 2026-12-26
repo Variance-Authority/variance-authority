@@ -9,15 +9,20 @@ requirements that several parts share.
 
 ## Wait less for your tests
 
-On a pull request, tests can be left out when their last recorded run did not
-touch the code you changed. CI jobs can be split by how long the tests took,
-so they finish closer together. Keep a full run on your main branch as the
-backstop.
+On a pull request, tests that your change does not concern can be left out. Each
+test is judged by the best signal available: the code it ran, where that is
+recorded, and the files it imports, where it is not. CI jobs can be split by how
+long the tests took, so they finish closer together. Keep a full run on your
+main branch as the backstop.
 
-- Record the whole suite once first.
+- It works before you record anything, by imports. A recorded run makes it more
+  precise: a test that imports the file you changed, but never ran the part you
+  changed, can be left out too.
   [Set up your runner](test-an-edit.md#wrap-once-then-set-one-variable) shows how.
-- How much you save depends on the project and the change. A new test, or one
-  whose last run failed or stopped, runs until a whole run of it is recorded.
+- A record with gaps still helps. Tests it holds are chosen by what they ran, and
+  the others by what they import.
+- How much you save depends on the project and the change. A test that you added
+  or edited runs, and so does one whose last run failed or stopped.
   [What a skipped test promises](selection-safety.md) says what else makes a
   test run.
 - A test you needed can be left out. A changed file that nothing connects to a

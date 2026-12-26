@@ -76,7 +76,9 @@ export async function selectedFor(source: GapSource, file: string): Promise<Sele
     });
     if (reading.declined !== undefined) return { whole: reading.declined };
     // A test file the record holds no whole observation of runs whatever changed, as selection runs it.
-    const files = [...new Set([...[...reading.whole].filter((one) => !reading.skip.has(one)), ...(reading.reading.incomplete ?? [])])].sort();
+    const never = new Set(reading.reading.unheld ?? []);
+    const partial = (reading.reading.incomplete ?? []).filter((one) => !never.has(one));
+    const files = [...new Set([...[...reading.whole].filter((one) => !reading.skip.has(one)), ...partial])].sort();
     return files.length === 0 ? { none: true } : { files };
   } catch (error) {
     if (error instanceof OperatorError) return { unread: error.message };

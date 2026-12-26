@@ -25,7 +25,7 @@ EXTENDS Sequences, TLC, Json
 \*   `types-count`: a package imported only for its types runs the tests of its importer.
 \*   `any-bump`: any package that moves runs everything.
 \*   `recorded-for-all`: a setup recorded by one test runs every test.
-\*   `local-doubt-runs-all`: the local loop runs everything when in doubt, as the gate does.
+\*   `doubt-runs-all`: everything runs when a piece has no answer.
 \*   `open-unnamed`: a piece nobody can answer for is not mentioned.
 CONSTANT Policy
 VARIABLE state
@@ -49,17 +49,15 @@ Changes == {{piece} : piece \in Pieces}
 \* "user" calls the changed function and "loader" only loads its module. "governed" ran under the
 \* recorded setup. "shaper" imports the module that imports a type.
 Files == {"user", "loader", "governed", "shaper"}
-\* The gate asks nothing of an index where there is no record, so one index stands for both there.
-Worlds == {world \in [record : {"current", "none"}, index : {"current", "old"}, place : {"gate", "local"}, change : Changes] :
-  world.record = "current" \/ world.place = "local" \/ world.index = "current"}
+Worlds == [record : {"current", "none"}, index : {"current", "old"}, change : Changes]
 
 Install == Packages \cup {"unreadable"}
 \* An install is compared, and then its packages are traced to files on the graph of this checkout.
 Untraced(world) ==
   LET moved == world.change \cap Install
   IN moved # {} /\ (moved = {"unreadable"} \/ world.index = "old")
-\* The local loop has the imports alone where there is no record, or where the install stays untraced.
-ImportsOnly(world) == world.place = "local" /\ (world.record = "none" \/ Untraced(world))
+\* The imports answer alone where there is no record, or where the install stays untraced.
+ImportsOnly(world) == world.record = "none" \/ Untraced(world)
 
 Found(tests) == [found |-> TRUE, tests |-> tests]
 Open == [found |-> FALSE, tests |-> {}]
@@ -87,7 +85,6 @@ Answer(world, piece) ==
          IF Policy = "declared-as-code" \/ (Policy = "declared-alone" /\ piece = "beneath") THEN Found({})
          ELSE Found(Files)
     [] piece = "otherSuite" /\ Policy = "any-suites-before" -> Found(Files)
-    [] world.record = "none" /\ world.place = "gate" -> Open
     [] piece \in Packages /\ Policy = "any-bump" -> Found(Files)
     [] piece \in Install /\ Untraced(world) ->
          IF Policy = "untraced-is-nobody" THEN Found({}) ELSE Open
@@ -102,12 +99,10 @@ Answer(world, piece) ==
 \* The pieces a plan looks at: a wrong one stops where the code is answered.
 Heard(world) == IF Policy = "code-answers-for-all" /\ "code" \in world.change THEN {"code"} ELSE world.change
 Opened(world, ends) == {piece \in world.change : ~ends[piece].found}
-\* At the gate a doubt runs everything. A file that a current graph holds and nobody imports is named instead.
-Doubts(world, ends) ==
-  /\ Opened(world, ends) # {}
-  /\ \/ world.place = "gate" /\ (world.record = "none" \/ world.index = "old" \/ Untraced(world))
-     \/ Policy = "local-doubt-runs-all"
-Whole(world, ends) == Doubts(world, ends) \/ \E piece \in Heard(world) : ends[piece].tests = Files
+\* A piece with no answer is named, and runs nothing.
+Whole(world, ends) ==
+  \/ Policy = "doubt-runs-all" /\ Opened(world, ends) # {}
+  \/ \E piece \in Heard(world) : ends[piece].tests = Files
 
 Runs(world, ends) ==
   IF Whole(world, ends) THEN Files ELSE UNION {ends[piece].tests : piece \in Heard(world)}
@@ -138,7 +133,6 @@ published == state.phase = "planned"
 Change == state.world.change
 Record == state.world.record
 Index == state.world.index
-Gate == state.world.place = "gate"
 
 \* Of every changed piece: which tests does it concern?
 Question(piece) == <<piece, state.world, "concerns">>
@@ -153,10 +147,8 @@ Joined == Record = "current" /\ ~Lost
 Supports(piece) ==
   CASE piece \in {"declared", "beneath", "everySuite"} -> {Files}
     [] piece = "code" /\ Joined -> IF {"bumped", "deep"} \cap Change = {} THEN {{"user"}} ELSE {{"user", "loader"}}
-    \* The gate runs everything here, by the lockfile. The record still answers for the code.
-    [] piece = "code" /\ Record = "current" /\ Gate -> {{"user"}, {"user", "loader"}}
-    [] piece = "code" /\ ~Gate -> {{"user", "loader"}}
-    [] piece = "recorded" /\ Record = "current" /\ (Gate \/ ~Lost) -> {{"governed"}}
+    [] piece = "code" -> {{"user", "loader"}}
+    [] piece = "recorded" /\ Joined -> {{"governed"}}
     [] piece \in {"bumped", "deep"} /\ Joined -> {{"user", "loader"}}
     [] piece \in {"setupLib", "setupDeep"} /\ Joined -> {Files}
     [] piece = "givenLib" /\ Joined -> {{"governed"}}
@@ -177,21 +169,23 @@ gaps ==
 
 \* The contract holds the answers. These hold what is run on them, again by world.
 Unanswered == {piece \in Change : Supports(piece) = {}}
-Doubt == Gate /\ Unanswered # {} /\ (Record = "none" \/ Index = "old" \/ Lost)
 Rested == Change \cap Declared # {} \/ (Change \cap {"setupLib", "setupDeep"} # {} /\ Joined)
 Concerned == UNION UNION {Supports(piece) : piece \in Change}
-Owed == IF Doubt \/ Rested THEN Files ELSE Concerned
+Owed == IF Rested THEN Files ELSE Concerned
 \* Keeps: ../promises/skip-only-on-evidence.md
-\* Keeps: ../promises/doubt-costs-what-the-place-can-pay.md
+\* Keeps: ../promises/the-best-signal-available.md
+\* Keeps: ../promises/a-doubt-adds-no-tests.md
 RunsEnough == published => Owed \subseteq state.runs
 \* Keeps: ../promises/every-run-has-a-reason.md
-\* Keeps: ../promises/doubt-costs-what-the-place-can-pay.md
+\* Keeps: ../promises/the-best-signal-available.md
+\* Keeps: ../promises/a-doubt-adds-no-tests.md
 RunsNoMore == published => state.runs \subseteq Owed
-\* A piece nobody answers for is named, unless everything runs for it. Nothing is left at the gate.
+\* A piece nobody answers for is named, unless everything runs for it. Where the
+\* imports answered alone, the tests that do not run are left by name.
 \* Keeps: ../promises/nothing-lost-silently.md
 LeavesByName == published =>
-  /\ state.named = IF Doubt \/ Rested THEN {} ELSE Unanswered
-  /\ state.left = IF Gate \/ Joined THEN {} ELSE Files \ Owed
+  /\ state.named = IF Rested THEN {} ELSE Unanswered
+  /\ state.left = IF Joined THEN {} ELSE Files \ Owed
 
 \* What is so, whatever the evidence holds: the tests that can fail by a piece. "undeclared" is
 \* loaded by a path that a test computes.

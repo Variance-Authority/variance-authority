@@ -9,6 +9,7 @@ import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { landRun } from '@variance-authority/sense/landing';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import { OperatorError } from '../exit.js';
 import { selectOutput, selectSuite } from './select-command.js';
 import { indexOutput } from './index-command.js';
 
@@ -36,14 +37,14 @@ describe('reading this checkout', () => {
     vi.unstubAllEnvs();
   });
 
-  it('skips nothing and names the file when nothing has been recorded here', async () => {
+  it('refuses outside a git checkout where nothing has been recorded, and names the file it looked for', async () => {
     const root = mkdtempSync(join(tmpdir(), 'va-select-bare-'));
 
-    const said = await selectOutput({ cwd: root, format: 'plain' });
+    const refused = selectOutput({ cwd: root, format: 'plain' });
 
-    expect(said.out).toBe('');
-    expect(said.err).toContain('skipping nothing: no execution journal at');
-    expect(said.err).toContain(testCoverageFile(root));
+    await expect(refused).rejects.toBeInstanceOf(OperatorError);
+    await expect(refused).rejects.toThrow(`no execution journal at ${testCoverageFile(root)}, and git could not read what changed`);
+    await expect(refused).rejects.toThrow('Run it in a git checkout');
   });
 
   it('refuses a snapshot it cannot read, rather than reporting nothing recorded', async () => {
@@ -108,13 +109,14 @@ describe('reading this checkout', () => {
     expect(selected.read).toBe(`sha256:${createHash('sha256').update(readFileSync(testCoverageFile(root))).digest('hex')}`);
   });
 
-  it('hands a runner nothing to skip, and which reading declined, where nothing was recorded', async () => {
-    const root = mkdtempSync(join(tmpdir(), 'va-select-bare-'));
+  it('hands a runner what the imports leave out, and why the record did not answer, where nothing was recorded', async () => {
+    const { root } = checkout({ 'test/near.test.ts': "import '../src/widget';\n", 'test/far.test.ts': "it('far', () => {});\n" });
+    writeFileSync(join(root, 'src/widget.ts'), SOURCE.replace("return 'b';", "return 'c';"));
 
     const selected = await selectSuite({ root });
 
-    expect(selected.skip.size).toBe(0);
-    expect(selected.declined).toBe(`no execution journal at ${testCoverageFile(root)}`);
+    expect([...selected.skip]).toEqual(['test/far.test.ts']);
+    expect(selected.reading.because).toContain(`no execution journal at ${testCoverageFile(root)}, so imports chose`);
     expect(selected.read).toBeUndefined();
   });
 
