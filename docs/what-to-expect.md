@@ -23,6 +23,9 @@ backstop.
 - A test you needed can be left out. A changed file that nothing connects to a
   test runs no test, and the output names the file. The full run on main shows
   the miss only if a test fails there, after the merge.
+- When a test job on main fails, an action can find the merge that broke it and
+  [open the pull request that reverts it](https://github.com/Variance-Authority/action#reverting-a-break).
+  You decide whether to merge it.
 - With some test runners the skipping is built in. With others you get a list of
   tests to skip, and your script applies it. [Splitting by time](sharding.md)
   works with fewer runners than skipping does.

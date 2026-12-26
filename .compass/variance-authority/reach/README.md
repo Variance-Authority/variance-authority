@@ -39,7 +39,9 @@ read, and a later ask runs only the breaks whose reads changed.
 It starts `culprit`'s runs on other trees: the files a red run failed, under the
 caller's command, until one commit or none explains them. It reads which runs
 were green from the code forge and writes nothing there. It is not a **verdict**
-either: it says which tree a test fails on, and leaves the commit in place.
+either: it says which tree a test fails on, and leaves the commit in place. The
+[code forge](../../externals/code-forge.md)'s integration is what proposes the
+revert.
 
 ## Technology
 

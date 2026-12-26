@@ -1,0 +1,91 @@
+{
+  "model": "tools/tla-test-plans/evidence/MainlineRevert.tla",
+  "replays": [
+    "packages/cli/src/commands/mainline-revert.tla.integration.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANT Grounded"
+  ],
+  "checks": [
+    {
+      "name": "a break comes with its revert",
+      "config": [
+        "CONSTANT Policy = \"contract\"",
+        "INVARIANTS Accounted StartsAtRed Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/mainline-revert.cases.json",
+        "count": 21
+      }
+    },
+    {
+      "name": "the search waits for the whole run",
+      "config": [
+        "CONSTANT Policy = \"wait-for-the-run\"",
+        "INVARIANT StartsAtRed"
+      ],
+      "violates": "StartsAtRed"
+    },
+    {
+      "name": "the last merge is blamed",
+      "config": [
+        "CONSTANT Policy = \"revert-the-tip\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "GitHub is read only before the search",
+      "config": [
+        "CONSTANT Policy = \"look-once\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "a closed revert is opened again",
+      "config": [
+        "CONSTANT Policy = \"ask-again\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "a second revert is opened beside the first",
+      "config": [
+        "CONSTANT Policy = \"one-each\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "reverts and releases are undone too",
+      "config": [
+        "CONSTANT Policy = \"undo-anything\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "one undecided test holds back the merge",
+      "config": [
+        "CONSTANT Policy = \"all-or-nothing\"",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "a revert already there is not mentioned",
+      "config": [
+        "CONSTANT Policy = \"silent\"",
+        "INVARIANT Accounted"
+      ],
+      "violates": "Accounted"
+    },
+    {
+      "name": "a search that did not run clears every merge",
+      "config": [
+        "CONSTANT Policy = \"no-answer-is-no\""
+      ],
+      "violates": "Grounded"
+    }
+  ]
+}

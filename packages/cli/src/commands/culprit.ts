@@ -16,7 +16,7 @@ import type { ParsedCulprit } from '../culprit-args.js';
 import { WHOLE, ranText, verdictsOf, type Answers, type Question } from '../culprit-verdict.js';
 import { EXIT_CLEAN, EXIT_REVIEW, type ExitCode } from '../exit.js';
 import type { Streams } from './configless.js';
-import { failuresOf, redRun, renamedBy } from './culprit-runs.js';
+import { failuresOf, hasFailed, redRun, renamedBy } from './culprit-runs.js';
 import { openTrees, type Trees } from './culprit-trees.js';
 import { gh, type Gh } from './gh.js';
 
@@ -24,6 +24,7 @@ import { gh, type Gh } from './gh.js';
 export async function runCulprit(parsed: ParsedCulprit, streams: Pick<Streams, 'out' | 'err'>, { cwd = process.cwd(), exec = gh }: { readonly cwd?: string; readonly exec?: Gh } = {}): Promise<ExitCode> {
   const root = repositoryRoot(cwd);
   const run = await redRun(root, parsed.id, exec);
+  if (parsed.records === undefined) await hasFailed(root, run, exec);
   const failed = parsed.records === undefined ? [{ file: WHOLE, cases: [], beside: [] }] : await failuresOf(root, run, parsed.records, exec);
   const asked = { run, failures: new Map(failed.map((failure) => [failure.file, failure])) };
   const trees = await openTrees(root, parsed, streams.err);
@@ -31,9 +32,10 @@ export async function runCulprit(parsed: ParsedCulprit, streams: Pick<Streams, '
     const rules = verdictsOf(asked);
     let step = rules.next();
     while (step.done !== true) step = rules.next(await answer(root, trees, step.value));
-    for (const { text } of step.value) streams.out(`${text}\n`);
-    streams.out(ranText(asked, trees.ran()));
-    return step.value.every(({ decided }) => decided) ? EXIT_CLEAN : EXIT_REVIEW;
+    const verdicts = step.value;
+    const ran = ranText(asked, trees.ran());
+    streams.out(parsed.format === 'json' ? `${JSON.stringify({ verdicts, ran }, undefined, 2)}\n` : `${verdicts.map(({ text }) => `${text}\n`).join('')}${ran}`);
+    return verdicts.some(({ kind }) => kind === 'undecided') ? EXIT_REVIEW : EXIT_CLEAN;
   } finally {
     await trees.close();
   }

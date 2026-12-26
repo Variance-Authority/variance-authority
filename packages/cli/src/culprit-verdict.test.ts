@@ -34,24 +34,24 @@ it('settles every file on the red tree before it asks about the green one', () =
 
 it('names the merge the failure starts with, trying the one the record reached first', () => {
   const { verdicts, asked } = judged(['a'], { tally: brokenAt(3), runsTests: () => true });
-  expect(verdicts).toEqual([{ decided: true, text: expect.stringMatching(/^commit: m3 change m3\n/) }]);
+  expect(verdicts).toEqual([{ kind: 'commit', commit: 'm3', text: expect.stringMatching(/^commit: m3 change m3\n/) }]);
   expect(asked[3]).toBe('tally m2 a');
 });
 
 it('answers the merges left when no tree between can be made ready', () => {
   const { verdicts } = judged(['a'], { tally: (question) => (['m0', 'm4'].includes(question.commit) ? brokenAt(3)(question) : undefined), runsTests: () => true });
-  expect(verdicts).toEqual([{ decided: false, text: expect.stringContaining('undecided: a started failing in one of 4 merges') }]);
+  expect(verdicts).toEqual([{ kind: 'undecided', text: expect.stringContaining('undecided: a started failing in one of 4 merges') }]);
 });
 
 it('gives no verdict on a file that wavers on a tree the search tried', () => {
   const { verdicts } = judged(['a'], { tally: (question) => (question.commit === 'm2' ? { passed: 1, failed: 1 } : brokenAt(3)(question)), runsTests: () => true });
-  expect(verdicts).toEqual([{ decided: false, text: expect.stringContaining('passed 1 of 2 runs at m2') }]);
+  expect(verdicts).toEqual([{ kind: 'undecided', text: expect.stringContaining('passed 1 of 2 runs at m2') }]);
 });
 
 it('gives no verdict on a file the merge renamed, and asks only where the tree before lacks it', () => {
   const { verdicts, asked } = judged(['a'], {
     tally: ({ commit, runs }) => (Number(commit.slice(1)) < 3 ? { passed: 0, failed: 0 } : steady(false, runs)), runsTests: () => true, renamed: () => 'old',
   });
-  expect(verdicts).toEqual([{ decided: false, text: expect.stringContaining('m3 change m3 renamed old to a') }]);
+  expect(verdicts).toEqual([{ kind: 'undecided', text: expect.stringContaining('m3 change m3 renamed old to a') }]);
   expect(asked.at(-1)).toBe('renamed m3 a');
 });

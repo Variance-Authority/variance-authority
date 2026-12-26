@@ -454,6 +454,98 @@ store leaves the input off. The box needs the docket written by a bot or an app:
 with a personal token as `github-token` the comment is a person's, the workflow
 skips the edit, and the box does nothing.
 
+## Reverting a break
+
+When a job that tests your main branch fails, `Variance-Authority/action/revert`
+finds the merge that broke it with
+[`variance culprit`](https://variance-authority.dev/docs/cli-reference#culprit-why-a-run-on-a-branch-went-red)
+and opens the pull request that reverts it. You decide whether to merge it. It is
+the last step of the job that runs the tests, so it starts at the first job that
+fails and does not wait for the others:
+
+```yaml
+name: tests
+on:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    permissions:
+      actions: read # the last run that passed, and what this one recorded
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npx vitest run --shard ${{ matrix.shard }}
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: variance-records-${{ strategy.job-index }}
+          path: node_modules/.cache/variance-authority/test-selection
+          include-hidden-files: true
+      - if: ${{ failure() && github.ref == 'refs/heads/main' }}
+        uses: Variance-Authority/action/revert@v1
+        with:
+          test: npx vitest run {files}
+          records: variance-records-${{ strategy.job-index }}
+          setup: npm ci
+          github-token: ${{ secrets.REVERT_TOKEN }}
+```
+
+`records` names the artifact this job uploaded its
+[suite's record](https://variance-authority.dev/docs/execution-record#one-record-for-each-suite)
+as, and `{files}` then stands for the test files that failed. Leave both out for a
+suite that records nothing: the whole command runs on every tree the search tries.
+A job that runs another suite gets a step of its own, with its own `test`.
+
+`setup` makes another commit's tree ready before its tests run. The search runs in
+a checkout beside the job's and fetches the history it needs. The job stays busy
+until the search ends.
+
+`github-token` opens the pull request, so it needs
+`actions: read`, `contents: write` and `pull-requests: write`. It also decides
+whether the pull request's own checks start. GitHub holds the checks of a pull
+request opened with the workflow's own token until somebody with write access
+approves them, so give an app's token or a personal one. The tests that run again
+never see a token you give here.
+
+With the workflow's own token, which is the default, the job itself needs the
+write permissions, and every test in it runs with them, the ones that run again
+included. The pull request says that its checks wait, and the repository setting
+"Allow GitHub Actions to create and approve pull requests" has to be on.
+
+GitHub makes the revert, as its own Revert button does. When it refuses for any
+reason but a conflict, the step fails and prints what GitHub said.
+
+No pull request is opened, and the job's summary says why, when:
+
+- the tests failed because of a flaky test, their order or the environment
+- the search could not tell which merge broke them
+- the branch passes again by the time the search ends
+- a revert is still open, whether this step or a person opened it with GitHub's button
+- that merge was reverted this way before, even if you closed the pull request
+- no pull request merged the commit
+- the pull request is itself a revert, by the branch GitHub gave it or by a title
+  such as `Revert "…"` or `revert: …`
+- a tag already holds the merge
+- the revert conflicts with later work
+
+An open revert holds back the next one, because merging it changes what the next
+run shows. Each job that fails searches on its own, so two that finish within
+seconds of each other can each open a revert: close one of them.
+When two merges broke the branch, the second is reverted after a later run fails
+with the first out of the way. The step never merges. To have a revert merge without you, turn on auto-merge for
+it in your repository.
+
 ## Committing the accepted images
 
 A store committed to git, as files or through git-LFS, accepts by a commit.

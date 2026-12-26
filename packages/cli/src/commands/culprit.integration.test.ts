@@ -39,6 +39,39 @@ describe('variance culprit', () => {
     expect(code).toBe(EXIT_CLEAN);
   });
 
+  it('answers in JSON for a program, with the whole commit of the merge', async () => {
+    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }, { [OTHER]: 'process.exit(1);\n' }]);
+    const { code, out } = await ask(made, [failed, { ...passed, ended: 'failed' }], { format: 'json' });
+
+    expect(JSON.parse(out)).toEqual({
+      verdicts: [
+        { kind: 'commit', commit: made.commits[2], text: expect.stringMatching(/^commit: [0-9a-f]{12} change 2\n/) },
+        { kind: 'commit', commit: made.commits[3], text: expect.stringMatching(/^commit: [0-9a-f]{12} change 3\n/) },
+      ],
+      ran: expect.stringContaining('Ran 2 test files'),
+    });
+    expect(code).toBe(EXIT_CLEAN);
+  });
+
+  it('answers a run that still goes from the records it has', async () => {
+    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
+    const { out } = await ask(made, [failed, passed], { facts: { conclusion: null } });
+
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
+    expect(out).toMatch(/\. Run 9 still goes: a job that fails after this is not in the answer\.\n$/);
+  });
+
+  it.each([
+    ['a job that failed', { status: 'completed', conclusion: 'failure', steps: [] }],
+    ['a step that failed in a job that still runs', { status: 'in_progress', conclusion: null, steps: [{ conclusion: 'success' }, { conclusion: 'failure' }] }],
+  ])('runs the whole command for a run that still goes and has %s, on any page of its jobs', async (_, job) => {
+    const made = await history(FILES, [note(1), { 'src/total.mjs': sum('a - b') }]);
+    const going = Array.from({ length: 100 }, () => ({ status: 'in_progress', conclusion: null, steps: [{ conclusion: null }] }));
+    const { out } = await ask(made, [], { records: undefined, run: [process.execPath, TOTAL], facts: { conclusion: null }, jobs: [...going, job] });
+
+    expect(out).toContain(`commit: ${made.commits[2]!.slice(0, 12)} change 2\n`);
+  });
+
   it('tries the merges the record reached first', async () => {
     const merges = Array.from({ length: 40 }, (_, at) => (at === 4 ? { 'src/total.mjs': sum('a - b') } : note(at)));
     const { ran } = await ask(await history(FILES, merges), [failed]);

@@ -1,0 +1,74 @@
+name: variance revert
+description: >-
+  Answers a failed job of the main branch. It asks `variance culprit` which merge
+  broke the branch, and opens the pull request that reverts it, one at a time. A
+  person decides whether to merge. A step of the job that failed, after its tests and the upload
+  of their record, so it does not wait for the jobs that still run.
+
+inputs:
+  command:
+    description: >-
+      How to invoke the CLI. Split on whitespace, so
+      `node packages/cli/dist/bin.js` works as well as a bin on PATH.
+    required: false
+    default: npx --no-install variance
+  test:
+    description: >-
+      The command that runs the tests, split on whitespace. `{files}` in it
+      stands for the test files to run, and needs `records`.
+    required: true
+  records:
+    description: >-
+      The name, or the pattern, of the artifacts that hold what the failed run
+      recorded. Without it the whole command decides, with no test file named.
+    required: false
+    default: ''
+  setup:
+    description: >-
+      The command that makes a checkout ready to run tests, such as
+      `npm ci`, run in every tree that is tried.
+    required: false
+    default: ''
+  github-token:
+    description: >-
+      Token that opens the pull request. It needs
+      `actions: read`, `contents: write` and `pull-requests: write`. A
+      token given here is kept from the tests that are run again. The checks of
+      a pull request opened with the workflow's own token wait until somebody with write access
+      approves them; an app's token or a personal one starts them at once.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: find the merge that broke the branch
+      shell: bash
+      env:
+        # The job's own token, because the tests of other commits run here. A token given as `github-token` stays out.
+        GH_TOKEN: ${{ github.token }}
+        VARIANCE_COMMAND: ${{ inputs.command }}
+        VARIANCE_TEST: ${{ inputs.test }}
+        RECORDS: ${{ inputs.records }}
+        SETUP: ${{ inputs.setup }}
+      run: |
+        if [[ "$GITHUB_REF" != refs/heads/* ]]; then
+          echo "::error::variance: this step answers a break of a branch, and this run is on \`$GITHUB_REF\`. Give it \`if: failure() && github.ref == 'refs/heads/main'\`."
+          exit 2
+        fi
+        if [ "$(git rev-parse --is-shallow-repository)" = true ]; then
+          git fetch --quiet --unshallow origin "$GITHUB_SHA"
+        fi
+        set -f
+        status=0
+        # shellcheck disable=SC2086
+        $VARIANCE_COMMAND culprit --run "$GITHUB_RUN_ID" --format json ${RECORDS:+--records "$RECORDS"} ${SETUP:+--setup "$SETUP"} -- $VARIANCE_TEST > "$RUNNER_TEMP/variance-culprit.json" || status=$?
+        # 1 is a failure it could not decide, which the next step says.
+        [ "$status" -le 1 ] || exit "$status"
+
+    - name: open its revert
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        OWN_TOKEN: ${{ inputs.github-token == github.token }}
+      run: node "$GITHUB_ACTION_PATH/revert.mjs" "$RUNNER_TEMP/variance-culprit.json"

@@ -199,7 +199,7 @@ variance job     --suite <name> [--complete-on <exit>] -- <command>...
 variance cargo   [--suite <name>] [-- <cargo test argument>...]
 variance python  [--suite <name>] [-- <pytest argument>...]
 variance janus   --since <ref> --file <path>... -- <command>...
-variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] -- <command>...
+variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] [--format text|json] -- <command>...
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
@@ -3011,8 +3011,12 @@ none can be given, the answer is `undecided` and says what is left: `--setup`
 fails on the trees that would tell two commits apart, the file wavers on a tree
 before the one it broke on, or the commit only renamed it. Files that failed for
 different reasons get a verdict each, and the last line says how many files ran,
-how many times, and on how many trees. Nothing is reverted and nothing is written
-to GitHub.
+how many times, and on how many trees. `--format json` prints the same for a
+program, as `verdicts` and `ran`: each verdict has its `kind`, its `text`, and for a
+`commit` the whole commit id. Nothing is reverted and nothing is written
+to GitHub. To have the revert opened as a pull request whenever your main branch
+fails, use
+[the action that calls it](https://github.com/Variance-Authority/action#reverting-a-break).
 
 A tree that was not made ready fails every test, so before a failure there is
 blamed on anything, one of up to three files that passed in the red run has to
@@ -3031,6 +3035,10 @@ with neither:
 ```bash
 variance culprit --run 1234567890 -- cargo test --locked parser
 ```
+
+The run may still be going, as it is when one of its jobs asks, once a job or a
+step of it has failed. The answer then covers what has failed so far, and the last
+line says that the run still goes.
 
 The suspects are the commits that landed on the branch after the last green run
 of the same workflow. The record puts the commits that changed a file the failed

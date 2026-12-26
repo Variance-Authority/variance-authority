@@ -23,6 +23,8 @@ export interface RedRun {
   readonly greenRun: string;
   /** What landed after `green` up to `red`, oldest first. */
   readonly merges: readonly CommitChange[];
+  /** Whether other jobs of it still run, so that it holds the records of some jobs and not of all. */
+  readonly going?: boolean;
 }
 
 interface RunFacts {
@@ -34,23 +36,34 @@ interface RunFacts {
   readonly conclusion: string | null;
 }
 
+interface JobFacts {
+  readonly conclusion: string | null;
+  readonly steps?: readonly { readonly conclusion: string | null }[];
+}
+
+const PER_PAGE = 100;
+
+/** Reads what GitHub Actions answers at `path`. */
+async function actions<T>(root: string, repo: string | undefined, path: string, exec: Gh): Promise<T> {
+  try {
+    return JSON.parse((await exec(['api', `repos/${repo ?? '{owner}/{repo}'}/actions/${path}`], { cwd: root })).stdout) as T;
+  } catch (error) {
+    throw new OperatorError(ghFailed(error, `gh api actions/${path}`, '--run'));
+  }
+}
+
 /** Reads the run `text` names and finds the last green one before it. */
 export async function redRun(root: string, text: string, exec: Gh): Promise<RedRun> {
   const { id, repo } = runOf(text, '--run');
-  const api = async <T>(path: string): Promise<T> => {
-    try {
-      return JSON.parse((await exec(['api', `repos/${repo ?? '{owner}/{repo}'}/actions/${path}`], { cwd: root })).stdout) as T;
-    } catch (error) {
-      throw new OperatorError(ghFailed(error, `gh api actions/${path}`, '--run'));
-    }
-  };
+  const api = <T>(path: string): Promise<T> => actions<T>(root, repo, path, exec);
   const run = await api<RunFacts>(`runs/${id}`);
-  if (run.conclusion !== 'failure') throw new OperatorError(`run ${id} did not fail: its conclusion is ${run.conclusion ?? 'not known yet'}`);
+  // A run has no conclusion until its last job ends, and a job that failed asks before that.
+  if (run.conclusion !== null && run.conclusion !== 'failure') throw new OperatorError(`run ${id} did not fail: its conclusion is ${run.conclusion}`);
   // GitHub tests such a run on a merge with the base, and names the head: the tree that failed is not one to check out.
   if (run.event.startsWith('pull_request')) throw new OperatorError(`run ${id} tested a pull request merged with its base, and \`culprit\` reads the runs of a branch, such as a push to main`);
   const git = gitIn(root, {});
   if (!(await holds(git, run.head_sha))) throw new OperatorError(`this clone does not hold ${short(run.head_sha)}, the commit run ${id} failed on: run \`git fetch origin ${run.head_sha}\`, with history back to the last green run`);
-  const query = new URLSearchParams({ branch: run.head_branch ?? '', event: run.event, status: 'success', per_page: '100' });
+  const query = new URLSearchParams({ branch: run.head_branch ?? '', event: run.event, status: 'success', per_page: String(PER_PAGE) });
   const { workflow_runs: greens } = await api<{ workflow_runs: readonly Pick<RunFacts, 'id' | 'head_sha'>[] }>(`workflows/${run.workflow_id}/runs?${query.toString()}`);
   let missing = 0;
   for (const { id: greenRun, head_sha: green } of greens) {
@@ -62,7 +75,7 @@ export async function redRun(root: string, text: string, exec: Gh): Promise<RedR
     const merges = [...firstParentChangesBetween(root, green, run.head_sha)].reverse();
     // A green commit off the first-parent line, such as one merged in later, bounds no window of merges.
     if (merges.length > 0 && (await git(['rev-parse', `${merges[0]!.commit}^`])).stdout.trim() !== green) continue;
-    return { id, repo, red: run.head_sha, green, greenRun: String(greenRun), merges };
+    return { id, repo, red: run.head_sha, green, greenRun: String(greenRun), merges, going: run.conclusion === null };
   }
   throw new OperatorError(
     `no green run of the same workflow stands before run ${id} on \`${run.head_branch ?? ''}\` in the last ${greens.length} GitHub lists` +
@@ -70,8 +83,18 @@ export async function redRun(root: string, text: string, exec: Gh): Promise<RedR
   );
 }
 
+/** Refuses a run that still goes and has no failure yet. A job that asks about its own run still goes too, with a step that failed. */
+export async function hasFailed(root: string, { id, repo, going }: RedRun, exec: Gh): Promise<void> {
+  if (going !== true) return;
+  for (let page = 1; ; page += 1) {
+    const { jobs } = await actions<{ jobs: readonly JobFacts[] }>(root, repo, `runs/${id}/jobs?per_page=${PER_PAGE}&page=${page}`, exec);
+    if (jobs.some(({ conclusion, steps = [] }) => [conclusion, ...steps.map((step) => step.conclusion)].includes('failure'))) return;
+    if (jobs.length < PER_PAGE) throw new OperatorError(`run ${id} still goes, and no job of it has failed so far`);
+  }
+}
+
 /** What the run's records say failed, one entry a file, in code-unit order. */
-export async function failuresOf(root: string, { id, repo }: RedRun, pattern: string, exec: Gh): Promise<readonly RecordedFailure[]> {
+export async function failuresOf(root: string, { id, repo, going }: RedRun, pattern: string, exec: Gh): Promise<readonly RecordedFailure[]> {
   const got = await recordsOfRun({ root, id, repo, pattern, flag: '--records' }, exec);
   if ('none' in got) throw new OperatorError(got.none);
   const byFile = new Map<string, RecordedFailure>();
@@ -85,7 +108,8 @@ export async function failuresOf(root: string, { id, repo }: RedRun, pattern: st
   } finally {
     await rm(got.dir, { recursive: true, force: true });
   }
-  if (byFile.size === 0) throw new OperatorError(`run ${id} failed, and no test failed in its records named \`${pattern}\`: give the command that failed after \`--\`, without --records and {files}`);
+  const read = going === true ? `run ${id} still goes, and no test failed in the records named \`${pattern}\` it has so far: upload the failed job's record first, or give` : `run ${id} failed, and no test failed in its records named \`${pattern}\`: give`;
+  if (byFile.size === 0) throw new OperatorError(`${read} the command that failed after \`--\`, without --records and {files}`);
   return [...byFile.values()].sort((left, right) => codeUnitOrder(left.file, right.file));
 }
 

@@ -1,0 +1,275 @@
+[
+  {
+    "question": {
+      "kind": "conflicts",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "both"
+    },
+    "answers": {
+      "after": "opened",
+      "broke": "unsettled",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "conflicts",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "unsettled",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "direct",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "unsettled",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "green",
+      "revert": "none",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "closed",
+      "verdict": "both"
+    },
+    "answers": {
+      "after": "opened",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "closed",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "both"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "opened",
+      "opened": true
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "environment"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "flake"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "opened",
+      "opened": true
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "none"
+    },
+    "answers": {
+      "after": "unsettled",
+      "broke": "unsettled",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "order"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "partly"
+    },
+    "answers": {
+      "after": "unsettled",
+      "broke": "opened",
+      "opened": true
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "undecided"
+    },
+    "answers": {
+      "after": "unsettled",
+      "broke": "unsettled",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "open",
+      "verdict": "both"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "open",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "nothing",
+      "revert": "other",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "opened",
+      "revert": "none",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "plain",
+      "meanwhile": "other",
+      "revert": "none",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "needless",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "released",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "unsettled",
+      "opened": false
+    }
+  },
+  {
+    "question": {
+      "kind": "revert",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "unsettled",
+      "opened": false
+    }
+  }
+]
