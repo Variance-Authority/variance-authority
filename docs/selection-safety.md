@@ -3,13 +3,13 @@
 [Variance Authority](README.md) leaves a test file out of a run when the record
 of its last run shows it ran none of the code you changed. Where there is no
 record of a test file, it is left out when it imports no changed file. When the
-record cannot answer for the whole suite — there is none, it holds nothing
-whole, or git cannot compare the install — the first line of output names why,
+record cannot answer for the whole suite, the first line of output names why,
 and imports decide for every test file, in CI and on a laptop alike. A record
 that is there but cannot be read stops the command. A changed file that no
-import connects to a test runs no test, and is named so you can add a
-`/// <depends>` for it. The whole-suite run on your main branch is where a test
-a skip hid fails.
+import connects to a test runs no test, and the output names it, so you can
+declare which test reads it. The whole-suite run on your main branch is where a
+test a skip hid fails.
+
 To see what it would have done on your own pull requests before it skips
 anything, go to [try it before it skips anything](#try-it-before-it-skips-anything).
 
@@ -95,32 +95,10 @@ Only a change to a file the suite declares in `before` runs every test file for
 the whole diff. The first line then reads `skipping nothing: <why>.`, or
 `variance-authority: declined: <why>` through a runner's seam.
 
-The output calls the file the record is kept in the *journal*. Each line range in
-it was cut from a module's text at the journal's commit, so a range is checked
-against that text before it is compared with your diff.
-
-| Doubt | What runs | What the output says |
-|---|---|---|
-| No record of the suite: not this checkout's, not the mainline's | the test files that import a changed file | `no execution journal at <path>, so imports chose: …` |
-| The record holds no coverage | the test files that import a changed file | `the record at <path> holds no coverage, so imports chose: …` |
-| The record holds no test file whole | the test files that import a changed file | `the journal holds no whole observation of any test file, so imports chose: …` |
-| git cannot produce the diff from the record's commit | the test files that import a changed file, by the diff from another base | `cannot read what changed since <ref>, so imports chose: …` |
-| git cannot write the working state as a tree | the test files that import a changed file | `git could not write the working state as a tree to read what changed since <commit>: <what git said>, so imports chose: …` |
-| The install cannot be compared or a current graph is unavailable to trace its changes | the test files that import a changed file, when the doubt applies to the whole suite; the install itself selects none | the reason the comparison or trace could not be made, naming the lockfile, then `so imports chose: …` |
-| The [source index](source-index.md) could not be updated | the selection the index makes as it stands; a changed file that neither the index nor the record holds selects none | `the source index at <path> could not be updated to the checkout: <reason>`, then the changed files nothing could place |
-| The diff moves a file the suite declares in `before` | every test file | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and this diff moves it `` / `what a suite rests on runs before every test in it, so every test file runs` |
-| The diff from the commit some test files last ran at moves a file the suite declares in `before` | those test files | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and the diff from <commit> moves it, so the N test files that last ran there run `` |
-| The diff from the journal's commit moves a file the suite declares in `before`, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence, then `, so every test file read from the journal's commit <commit> runs` |
-| The install's reach is unknown at the journal's commit, while some test files last ran elsewhere | those read from the journal's commit that import a changed file | the install's reason, then `, so imports chose which test files read from the journal's commit <commit> run` |
-| The install's reach is unknown for the commit where some test files last ran | those of them that import a changed file | `N test files last ran at <commit>, and <the reason>, so imports chose which of them run` |
-| A changed module was recorded from a text nobody kept | every test that ran any region of it | `N changed modules were recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of them was charged rather than read` |
-| The record names no commit, and `--since` names the base | every test that ran a changed module | `the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole` |
-| Some test files last ran at an earlier commit | those files are charged what changed from their commit to the tree | `N test files last ran at <commit>, before the journal's commit <commit>, so they are charged what changed from <commit> to the tree, read in the journal's lines` |
-| Some test files last ran at an earlier commit, over edits that were not committed | those files are charged what changed from the text they ran over to the tree | `N test files last ran at <commit> over uncommitted edits, before the journal's commit <commit>, so they are charged what changed from the text they ran over to the tree, read in the journal's lines` |
-| The run of some test files did not record which edits were not committed | those files are charged what changed from their commit to the tree, and at the journal's commit also what changed from an edited text that was kept | `the runs record does not say which uncommitted edits N test files ran over, so one taken back since may not be seen:` and up to three of those files, with a count of the rest |
-| The text one of those edits held is not in this cache, the run did not measure the file, or folded shards ran over different texts of the file | every test of that run that ran any region of the file, or imports it when the run did not measure it | `N test files last ran at <commit> over N uncommitted texts not known here, so the files are read as changed whole: <files>` |
-| Some test files last ran at the journal's commit, over edits that are gone from the tree | those files are charged what changed from the text they ran over to the tree | `N test files last ran while the tree held texts it no longer holds, so they are charged what changed from those texts: <files>`, and where no text of a file is kept, `; no text is kept of <files>, so they are read as changed whole` |
-| git cannot write the diff from an earlier commit to the tree | those of them that import a changed file, by what changed since the mainline's merge base | `git could not write the diff from <commit>, where N test files last ran, to the tree, so imports chose which of them run, by what changed since the mainline's merge base` |
+In short: where the record cannot answer, imports do; where an older record or a
+kept text can still answer, it does, and more tests are charged rather than
+fewer. [What each doubt prints](#what-each-doubt-prints) lists every message
+with what runs for it.
 
 When the lockfile comparison finds a package version changed, the current
 source graph identifies its importers. Those files are read as changed whole,
@@ -158,7 +136,8 @@ shows the declaration.
 
 You do not need a record to start. With none, `variance select` and a runner's
 seam select by the [source index](source-index.md), which they build if it is
-missing. The same answer is given for the first six doubts in the table, and for
+missing. The same answer is given for
+the first six doubts in [the list of messages](#what-each-doubt-prints), and for
 a suite whose [precision](selecting.md#how-precisely-a-suite-selects) is `file`:
 
 ```text
@@ -238,7 +217,12 @@ file is listed as declined even when a `/// <depends>` on it selected tests.
 ## What no record shows
 
 A record shows what ran. A few ways a test can depend on a change leave no
-trace a record or a file graph can read:
+trace a record or a file graph can read, and there a skip can be wrong. The
+common ones are an import computed at run time, a file read without importing
+it, and a program a test starts. The output warns you about three of them: a
+load the file graph does not list, a changed file nothing connects to a test,
+and a test whose run did not record what it ran over. The rest pass in silence,
+and only the whole run on your main branch finds them.
 
 - **A load the file graph does not list.** A test reached a changed module
   through a path the graph has no edge for: a computed `import()`, a plugin
@@ -334,8 +318,6 @@ trace a record or a file graph can read:
   fixture after them. Both reach a spec that names only `page`: when its page
   reports nothing itself, it runs every time without
   [`heads`](../packages/playwright-test/README.md), and can be skipped with them.
-
-None of these is a doubt the run can detect, so the output names none of them.
 
 ## The whole run on main catches what a skip hid
 
@@ -482,6 +464,37 @@ What this path cannot tell you:
 - **It keeps nothing for you.** `variance select` answers one change. Saving
   each `selection.json`, joining it to that run's failures and counting over a
   window is yours to do.
+
+## What each doubt prints
+
+Look a message up here when a run prints it.
+
+The output calls the file the record is kept in the *journal*. Each line range in
+it was cut from a module's text at the journal's commit, so a range is checked
+against that text before it is compared with your diff.
+
+| Doubt | What runs | What the output says |
+|---|---|---|
+| No record of the suite: not this checkout's, not the mainline's | the test files that import a changed file | `no execution journal at <path>, so imports chose: …` |
+| The record holds no coverage | the test files that import a changed file | `the record at <path> holds no coverage, so imports chose: …` |
+| The record holds no test file whole | the test files that import a changed file | `the journal holds no whole observation of any test file, so imports chose: …` |
+| git cannot produce the diff from the record's commit | the test files that import a changed file, by the diff from another base | `cannot read what changed since <ref>, so imports chose: …` |
+| git cannot write the working state as a tree | the test files that import a changed file | `git could not write the working state as a tree to read what changed since <commit>: <what git said>, so imports chose: …` |
+| The install cannot be compared or a current graph is unavailable to trace its changes | the test files that import a changed file, when the doubt applies to the whole suite; the install itself selects none | the reason the comparison or trace could not be made, naming the lockfile, then `so imports chose: …` |
+| The [source index](source-index.md) could not be updated | the selection the index makes as it stands; a changed file that neither the index nor the record holds selects none | `the source index at <path> could not be updated to the checkout: <reason>`, then the changed files nothing could place |
+| The diff moves a file the suite declares in `before` | every test file | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and this diff moves it `` / `what a suite rests on runs before every test in it, so every test file runs` |
+| The diff from the commit some test files last ran at moves a file the suite declares in `before` | those test files | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and the diff from <commit> moves it, so the N test files that last ran there run `` |
+| The diff from the journal's commit moves a file the suite declares in `before`, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence, then `, so every test file read from the journal's commit <commit> runs` |
+| The install's reach is unknown at the journal's commit, while some test files last ran elsewhere | those read from the journal's commit that import a changed file | the install's reason, then `, so imports chose which test files read from the journal's commit <commit> run` |
+| The install's reach is unknown for the commit where some test files last ran | those of them that import a changed file | `N test files last ran at <commit>, and <the reason>, so imports chose which of them run` |
+| A changed module was recorded from a text nobody kept | every test that ran any region of it | `N changed modules were recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of them was charged rather than read` |
+| The record names no commit, and `--since` names the base | every test that ran a changed module | `the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole` |
+| Some test files last ran at an earlier commit | those files are charged what changed from their commit to the tree | `N test files last ran at <commit>, before the journal's commit <commit>, so they are charged what changed from <commit> to the tree, read in the journal's lines` |
+| Some test files last ran at an earlier commit, over edits that were not committed | those files are charged what changed from the text they ran over to the tree | `N test files last ran at <commit> over uncommitted edits, before the journal's commit <commit>, so they are charged what changed from the text they ran over to the tree, read in the journal's lines` |
+| The run of some test files did not record which edits were not committed | those files are charged what changed from their commit to the tree, and at the journal's commit also what changed from an edited text that was kept | `the runs record does not say which uncommitted edits N test files ran over, so one taken back since may not be seen:` and up to three of those files, with a count of the rest |
+| The text one of those edits held is not in this cache, the run did not measure the file, or folded shards ran over different texts of the file | every test of that run that ran any region of the file, or imports it when the run did not measure it | `N test files last ran at <commit> over N uncommitted texts not known here, so the files are read as changed whole: <files>` |
+| Some test files last ran at the journal's commit, over edits that are gone from the tree | those files are charged what changed from the text they ran over to the tree | `N test files last ran while the tree held texts it no longer holds, so they are charged what changed from those texts: <files>`, and where no text of a file is kept, `; no text is kept of <files>, so they are read as changed whole` |
+| git cannot write the diff from an earlier commit to the tree | those of them that import a changed file, by what changed since the mainline's merge base | `git could not write the diff from <commit>, where N test files last ran, to the tree, so imports chose which of them run, by what changed since the mainline's merge base` |
 
 ## Where to go next
 
