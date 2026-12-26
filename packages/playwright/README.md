@@ -153,7 +153,7 @@ subjects into one document and let one decide the other's verdict.
 | `url` | required | the page navigated once and reused. `file://` is fine and needs no server |
 | `bundle` | required | IIFE source installing a `PageAgent` at `AGENT_GLOBAL`. Not ESM: a module evaluates asynchronously, so the harness would poll instead of failing the moment the bundle is broken |
 | `viewport` | required | width, height, scale, colour scheme |
-| `isMobile`, `hasTouch` | `false` | open the page as a phone: the viewport meta tag is obeyed, and `(pointer: coarse)` matches. Playwright's [device descriptors](https://playwright.dev/docs/emulation#devices) carry both. One harness is one device, and harnesses share the browser |
+| `isMobile`, `hasTouch` | `false` | open the page as a phone: the viewport meta tag is obeyed, and `(pointer: coarse)` matches. Playwright's [device descriptors](https://playwright.dev/docs/emulation#devices) carry both. The browser is still Chromium with its desktop user agent, and a capture does not record either option, so give each device its own subject names. One harness is one device, and harnesses share the browser |
 | `fonts` | optional | families this capture is asserted to have; when it is omitted the capture records that nothing was asserted |
 | `features` | optional | environment facts recorded with the capture. A `prefers-reduced-motion` declared here is the value `stabilize` asks the browser for |
 | `assets` | optional | asset digests recorded with the capture |

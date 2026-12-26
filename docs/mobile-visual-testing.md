@@ -38,8 +38,8 @@ On the upright phone the only change is that the image is shorter: rows of pixel
 are gone, and every row that is left looks the same. That is why it counts 0
 pixels that differ.
 
-The [mobile example](../examples/mobile-case) contains a page like this one, its
-images and its report.
+The [mobile example](../examples/mobile-case) contains a page like this one and its
+images.
 
 ## Test each device against its own baseline
 

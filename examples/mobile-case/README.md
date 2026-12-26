@@ -18,7 +18,7 @@ The desktop image does not change. Both phone images do.
 three images as baselines, `variance run` again on the same page, and
 `variance run` on the page without the rule. It pushes the last run to a
 [review service](../../packages/tribunal) on this machine and photographs what
-the reviewer sees. The files are committed in [`artifacts/`](artifacts).
+the reviewer sees. The pictures are committed in [`artifacts/`](artifacts).
 
 | Device | Kept baseline | This run |
 | --- | --- | --- |
@@ -30,8 +30,7 @@ The reviewer sees each phone as a change of its own, with its own decision:
 
 ![The review service with two phone images waiting for a decision, and the Pixel 7 baseline beside the new image.](artifacts/tribunal.png)
 
-[`run.json`](artifacts/run.json) is the run report, and
-[`report.txt`](artifacts/report.txt) is what `variance` prints for it.
+The run report, `.variance/run.json`, stays on your machine.
 
 ## What it does not show
 
@@ -67,5 +66,5 @@ Without a Chromium binary it skips its cases, with a note.
 | [`src/page-agent.js`](src/page-agent.js) | The script the collector runs inside the page to read it. |
 | [`variance.config.json`](variance.config.json) | The project, with its baselines in `.variance/baselines`. |
 | [`scripts/run-case.mjs`](scripts/run-case.mjs) | Runs the `variance` commands and the review service. |
-| [`scripts/generate.mjs`](scripts/generate.mjs) | Copies the run's files to `artifacts/` and photographs the review page. |
+| [`scripts/generate.mjs`](scripts/generate.mjs) | Copies the run's pictures to `artifacts/` and photographs the review page. |
 | [`src/mobile.chromium.test.ts`](src/mobile.chromium.test.ts) | The Vitest file above. |

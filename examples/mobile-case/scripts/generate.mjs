@@ -1,18 +1,17 @@
-import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
 import { ARTIFACT_ROOT, BUILD, RUN_ROOT, reviewed, runMobileCase } from './run-case.mjs';
 
 const { text } = await runMobileCase();
 
-// The run's own files, in the layout `variance run` wrote them, so the paths
-// in `run.json` resolve inside `artifacts/`.
+// Only the pictures a page shows; the run's report stays in `.variance/`.
 await rm(ARTIFACT_ROOT, { recursive: true, force: true });
-await mkdir(ARTIFACT_ROOT, { recursive: true });
-await cp(join(RUN_ROOT, 'run.json'), join(ARTIFACT_ROOT, 'run.json'));
-await cp(join(RUN_ROOT, 'images'), join(ARTIFACT_ROOT, 'images'), { recursive: true });
-// The last line names the render cache by its path on this machine.
-await writeFile(join(ARTIFACT_ROOT, 'report.txt'), text.replace(/^renders: .*\n/m, ''), 'utf8');
+const images = join(ARTIFACT_ROOT, 'images');
+await mkdir(images, { recursive: true });
+for (const name of await readdir(join(RUN_ROOT, 'images'))) {
+  if (/\.(before\.webp|after\.png)$/.test(name)) await cp(join(RUN_ROOT, 'images', name), join(images, name));
+}
 
 await reviewed(async (url) => {
   const browser = await chromium.launch();
