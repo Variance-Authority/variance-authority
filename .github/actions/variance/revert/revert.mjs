@@ -35,7 +35,7 @@ function fail(message) {
 
 const refused = (method, url, why) =>
   fail(
-    `${method} ${url} was refused: ${why}. The token needs \`actions: read\`, \`contents: write\` and ` +
+    `${method} ${url} was refused: ${why}. If the token is the reason, it needs \`actions: read\`, \`contents: write\` and ` +
       "`pull-requests: write`. The workflow's own token also needs the repository setting " +
       '"Allow GitHub Actions to create and approve pull requests".',
   );
