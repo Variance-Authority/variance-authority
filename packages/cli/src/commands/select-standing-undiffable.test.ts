@@ -7,6 +7,9 @@ import { landRun } from '@variance-authority/sense/landing';
 import { checkout, NAMES, run, sources } from './select-standing.fixture.js';
 import { diffToTree } from './since.js';
 
+// The fixtures have no mainline, which a CI run refuses to do without.
+vi.mock('ci-info', () => ({ isCI: false }));
+
 // Spied, not replaced: one case fails the diff from where a test last ran, and every other diff is git's.
 vi.mock('./since.js', async (original) => {
   const actual = await original<typeof import('./since.js')>();

@@ -7,8 +7,9 @@ import { readFile, realpath } from 'node:fs/promises';
 import { OperatorError } from '../exit.js';
 import { readExecutionFor } from './execution-input.js';
 import { installDiff, installDiffOfPatch, patchPreimages, withoutManifests } from './installed.js';
-import { beyondOf, withWhole } from './select-beyond.js';
-import { journeySuite, restingOf } from './select-before.js';
+import { beyondOf, compared, withWhole } from './select-beyond.js';
+import { isJobSuite, journeySuite, restingOf } from './select-before.js';
+import { unreachedInstall } from './select-groups.js';
 import { suiteOf, type SuiteReading, type SuiteRequest } from './select-suite.js';
 import { staleNote, type Held } from './select-fallback.js';
 import { withEdits, type SelectInput } from './select.js';
@@ -68,17 +69,15 @@ export async function journeyReading(
   const installed = given
     ? await installDiffOfPatch(text, here)
     : await installDiff(await diffPoint(from, [], here), [...changedLines(text).keys()]);
-  if (installed !== undefined && 'whole' in installed) {
-    return fall({ at: request.execution, given: true, ground: { kind: 'no-install', whole: installed.whole } }, { changed: [...changedLines(text).keys()] });
-  }
   const stale = request.relations === undefined ? await indexUpToCheckout(request.root, false, !request.noGit) : undefined;
-  if (stale !== undefined && installed !== undefined && (installed.packages.length > 0 || installed.moved.length > 0)) {
-    const whole = `${stale}, so the changed install's reach could not be established`;
-    return fall({ at: request.execution, given: true, ground: { kind: 'no-install', whole } }, { changed: [...changedLines(text).keys()] });
+  // An install whose reach is not known is named, and the lines are answered without it; only a job has nothing else to ask.
+  const uncompared = unreachedInstall(installed, stale);
+  if (uncompared !== undefined && await isJobSuite(here, request.suite)) {
+    return fall({ at: request.execution, given: true, ground: { kind: 'no-install', whole: uncompared } }, { changed: [...changedLines(text).keys()] });
   }
   const relations = request.relations ?? await relationsFor(request.root, ['.'], [], [], request.noGit, [...changedLines(text).keys()]);
   // A bump or a moved manifest is the files it changed, changed whole.
-  const beyond = beyondOf(relations, installed);
+  const beyond = beyondOf(uncompared === undefined ? relations : undefined, installed);
   const changed = changedLines(withWhole(text, beyond.files));
   // What the suite rests on, moved by the patch or the install, runs the whole suite.
   const suite = await journeySuite(here, request.suite);
@@ -98,13 +97,13 @@ export async function journeyReading(
     ...(declared?.ignore === undefined ? {} : { ignore: declared.ignore }),
   };
   const options = { ...recordAlone, relations };
-  const manifests = installed?.manifests ?? [];
+  const manifests = uncompared === undefined ? compared(installed)?.manifests ?? [] : [];
   const narrowing = await selectJourneyFile(request.execution, changed, options)
     ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, options);
   const unread = [...withoutManifests(narrowing.unread, manifests), ...beyond.unplaced].sort();
   const every = withEveryReading({ ...narrowing, unread, readings }, changed.keys());
-  const standing = staleNote(stale, stale === undefined ? [] : withoutManifests((await selectJourneyFile(request.execution, changed, recordAlone)
-    ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, recordAlone)).unread, manifests));
+  const standing = [...(uncompared === undefined ? [] : [`${uncompared}, so no test was selected for it`]), ...staleNote(stale, stale === undefined ? [] : withoutManifests((await selectJourneyFile(request.execution, changed, recordAlone)
+    ?? narrowByJourneys((await readExecutionFor(request.execution, changed)).index, changed, recordAlone)).unread, manifests))];
   return fall({ ...base, ...(standing.length === 0 ? {} : { standing }), ground: { kind: 'read', narrowing: every } }, { changed: [...changed.keys()], relations });
 }
 

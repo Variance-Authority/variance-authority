@@ -126,9 +126,10 @@ describe('a diff that moved the install', () => {
     expect(said.err).not.toContain('skipping nothing');
   });
 
-  it('chooses by imports when the install cannot be compared, and says why', async () => {
+  it('selects no test for an install it cannot compare, and says why', async () => {
     // No lockfile at the base, one in the tree: any package in it may have
-    // moved, and nothing here can say which.
+    // moved, and nothing here can say which, so it adds no test and takes none
+    // away from the record.
     const { root, head } = checkout();
     await writeTestCoverage(testCoverageFile(root), snapshot(head));
 
@@ -138,9 +139,9 @@ describe('a diff that moved the install', () => {
     await indexOutput({ cwd: root });
     const said = await selectOutput({ cwd: root, format: 'plain' });
 
-    // No test imports a lockfile.
     expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/gamma.test.ts\n');
-    expect(said.err).toContain('so imports chose');
+    expect(said.err).toContain('so no test was selected for it');
+    expect(said.err).not.toContain('so imports chose');
     expect(said.err).toContain(`package-lock.json is not in the tree at ${head.slice(0, 12)}, where this install is compared from`);
   });
 });

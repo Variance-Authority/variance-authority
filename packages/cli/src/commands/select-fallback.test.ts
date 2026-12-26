@@ -20,10 +20,13 @@ vi.mock('ci-info', () => ({ get isCI() { return place.isCI; } }));
 
 /**
  * `variance select` over a checkout of two packages, each a module and the
- * test that imports it, for each reason the record cannot narrow: the
+ * test that imports it, for each reason there is no record to ask: the
  * selection runs only the changed files' importers, names what it could not
- * place, and skips the rest, in CI as on a workstation. A change to what the
- * suite rests on runs the whole suite: that is declared, not a doubt.
+ * place, and skips the rest, in CI as on a workstation. A record that answers
+ * for part of the change keeps answering for it: an install nothing can be
+ * compared with, or a test recorded in part, takes nothing away from it. A
+ * change to what the suite rests on runs the whole suite: that is declared,
+ * not a doubt.
  */
 
 const A = 'packages/a/test/a.test.ts';
@@ -143,7 +146,7 @@ describe('a selection the record cannot narrow', () => {
     expect(selection.reading.fell).toMatchObject({ rung: 'importers' });
   });
 
-  it('selects nothing for a lockfile it cannot compare, or for the manifest that moved with it, and names them', async () => {
+  it('selects nothing for a lockfile it cannot compare and the manifest that moved with it, and names the lockfile', async () => {
     const { root, head } = checkout();
     await writeTestCoverage(testCoverageFile(root), snapshot(head, true));
     const selection = await after(root, () => {
@@ -151,13 +154,13 @@ describe('a selection the record cannot narrow', () => {
       write(root, 'packages/a/package.json', JSON.stringify({ name: 'a', dependencies: { 'left-pad': '^1.0.0' } }));
     });
 
-    expect(selection.reading.ground).toBe('no-install');
+    expect(selection.reading.ground).toBe('read');
     expect([...selection.skip]).toEqual([A, B]);
-    expect(selection.reading.fell).toMatchObject({ rung: 'importers', left: [A, B] });
-    expect(selection.reading.notes.join('\n')).toMatch(/source index does not hold.*package-lock\.json/);
+    expect(selection.reading).not.toHaveProperty('fell');
+    expect(selection.reading.notes.join('\n')).toMatch(/package-lock\.json is not in the tree.*so no test was selected for it/);
   });
 
-  it('hands a budget the same importers when it cannot compare the install', async () => {
+  it('hands a budget the test the record holds for the edit, though the install cannot be compared', async () => {
     const { root, head } = checkout();
     await writeTestCoverage(testCoverageFile(root), snapshot(head, true));
     write(root, 'package-lock.json', JSON.stringify({ name: 'fixture', lockfileVersion: 3, packages: { '': { name: 'fixture' } } }));
@@ -167,7 +170,7 @@ describe('a selection the record cannot narrow', () => {
     const reading = join(root, 'local.json');
     const request = { root, budget: 1 };
     const fresh = await selectSuite({ ...request, hand: reading });
-    expect(fresh.reading.ground).toBe('no-install');
+    expect(fresh.reading.ground).toBe('read');
     expect([...fresh.skip]).toEqual([B]);
     const replay = await selectSuite({ ...request, reading });
     expect(replay.skip).toEqual(fresh.skip);
@@ -183,10 +186,10 @@ describe('a selection the record cannot narrow', () => {
       write(root, 'package-lock.json', JSON.stringify({ name: 'fixture', lockfileVersion: 3, packages: { '': { name: 'fixture' } } }));
     });
 
-    expect(selection.reading.ground).toBe('no-install');
+    expect(selection.reading.ground).toBe('read');
     expect([...selection.skip]).toEqual([A, B]);
-    expect(selection.reading.fell).toMatchObject({ rung: 'importers', left: [A, B] });
-    expect(selection.reading.notes.join('\n')).toMatch(/source index does not hold.*package-lock\.json/);
+    expect(selection.reading).not.toHaveProperty('fell');
+    expect(selection.reading.notes.join('\n')).toMatch(/package-lock\.json is not in the tree.*so no test was selected for it/);
   });
 
   it('selects nothing for a file the index does not hold, in a single-package repository, and names it', async () => {
@@ -293,14 +296,15 @@ describe('a selection the record cannot narrow', () => {
     expect(selection.reading.fell).toMatchObject({ rung: 'importers', left: [HEALTH, B] });
   });
 
-  it('falls to the importers when the record holds no test whole', async () => {
+  it('runs every test recorded in part, whatever imports say, when the record holds none whole', async () => {
     const { root, head } = checkout();
     await writeTestCoverage(testCoverageFile(root), snapshot(head, false));
     const selection = await after(root, editA(root));
 
-    expect(selection.reading.fell?.from).toContain('no whole observation');
-    expect([...selection.skip]).toEqual([B]);
-    expect(selection.reading.fell).toMatchObject({ rung: 'importers' });
+    expect(selection.reading.ground).toBe('read');
+    expect([...selection.skip]).toEqual([]);
+    expect(selection.reading).not.toHaveProperty('fell');
+    expect(selection.reading.because).toContain('no test file is recorded whole, so the record skips none');
   });
 
   it('names the rung and the tests it left, which stay on the skip list so the landing keeps their stands', async () => {
@@ -319,13 +323,12 @@ describe('a selection the record cannot narrow', () => {
   });
 
   it.each([
-    ['no journal', 'no execution journal', async (_root: string, _head: string) => {}],
+    ['no journal', 'no execution journal', async (_root: string) => {}],
     ['no coverage', 'holds no coverage', async (root: string) => uncovered(root)],
-    ['nothing recorded whole', 'no whole observation', async (root: string, head: string) => writeTestCoverage(testCoverageFile(root), snapshot(head, false))],
     ['no diff from the record', 'cannot read what changed', async (root: string) => writeTestCoverage(testCoverageFile(root), snapshot('f'.repeat(40), true))],
   ])('on %s, prints no `widened`, skips every test file no import reaches, and names the doubt first', async (_name, doubt, record) => {
-    const { root, head } = checkout();
-    await record(root, head);
+    const { root } = checkout();
+    await record(root);
     editA(root)();
     process.chdir(root);
     await indexOutput({ cwd: root });
@@ -338,7 +341,7 @@ describe('a selection the record cannot narrow', () => {
     expect(err.split('\n')[0]).toContain(doubt);
   });
 
-  it('on an install it cannot compare, prints no `widened`, and names the doubt first', async () => {
+  it('on an install it cannot compare, runs the test the record holds for the edit, and names the install', async () => {
     const { root, head } = checkout();
     await writeTestCoverage(testCoverageFile(root), snapshot(head, true));
     write(root, 'package-lock.json', JSON.stringify({ name: 'fixture', lockfileVersion: 3, packages: { '': { name: 'fixture' } } }));
@@ -350,8 +353,8 @@ describe('a selection the record cannot narrow', () => {
     const json = JSON.parse(out) as Record<string, unknown>;
 
     expect(json).not.toHaveProperty('widened');
-    expect(json).toMatchObject({ ground: 'no-install', skip: [B] });
-    expect(err.split('\n')[0]).toMatch(/lockfile|install|package-lock/);
+    expect(json).toMatchObject({ ground: 'read', skip: [B] });
+    expect(err).toMatch(/package-lock\.json is not in the tree.*so no test was selected for it/);
   });
 
   it('builds the source index CI published none of, and gives the same answer there', async () => {
@@ -403,7 +406,8 @@ function checkout(extra: Readonly<Record<string, string>> = {}): { root: string;
     'packages/a/package.json': JSON.stringify({ name: 'a' }),
     'packages/a/src/a.ts': A_SOURCE,
     'packages/a/setup.ts': 'export const ready = 1;\n',
-    [A]: "import { a } from '../src/a';\nexport const seen = a;\n",
+    // It acts on the value: a constant that only copies it would leave nothing to run for.
+    [A]: "import { a } from '../src/a';\nif (a === 0) throw new Error('a');\n",
     'packages/b/package.json': JSON.stringify({ name: 'b' }),
     'packages/b/src/b.ts': 'export const b = 1;\n',
     [B]: "import { b } from '../src/b';\nexport const seen = b;\n",

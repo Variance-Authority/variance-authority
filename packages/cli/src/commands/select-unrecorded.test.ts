@@ -120,11 +120,59 @@ it('answers from the record in CI where no source index was published, building 
   expect([...selection.skip].sort()).toEqual([APART, READS, TYPES]);
 });
 
+/**
+ * Each part of a change is answered by the best evidence there is for it, and
+ * the answers add up. `ENTERS` runs `src/value.ts` and imports nothing, so only
+ * the record can answer for it.
+ */
+describe('a change of several parts', () => {
+  const ENTERS = APART;
+  const EDIT = { 'src/value.ts': SOURCE.replace('1', '2') };
+  const ADDED = { 'src/added.ts': 'export const added = 1;\n', 'test/added.test.ts': "import { added } from '../src/added';\nif (added !== 1) throw new Error();\n" };
+  const UNREADABLE = { 'package-lock.json': 'not a lockfile\n' };
+  const edited = [ENTERS, DIRECT, RECORDED, THROUGH_SETUP].sort();
+
+  it.each([
+    { parts: 'an edit in an existing file', change: EDIT, runs: edited },
+    { parts: 'a new file and its new test', change: ADDED, runs: ['test/added.test.ts'] },
+    { parts: 'both', change: { ...EDIT, ...ADDED }, runs: ['test/added.test.ts', ...edited] },
+  ])('runs for $parts what each part reaches, with and without an install nothing can read beside it', async ({ change, runs }) => {
+    for (const beside of [{}, UNREADABLE]) {
+      const { ran, selection } = await selected({ ...change, ...beside });
+
+      expect(ran).toEqual(runs);
+      expect(selection.notes.some((line) => line.includes('package-lock.json') && line.includes('no test was selected for it'))).toBe(beside === UNREADABLE);
+    }
+  });
+
+  it('runs a test recorded in part, which the record cannot skip', async () => {
+    const { ran } = await selected(ADDED, false);
+
+    expect(ran).toEqual(['test/added.test.ts', ENTERS, RECORDED].sort());
+  });
+
+  /** The tests that run for `change`, over a record holding `RECORDED` and `ENTERS`. */
+  async function selected(change: Readonly<Record<string, string>>, complete = true) {
+    const { root, head } = checkout({ 'package-lock.json': '{"lockfileVersion":3,"packages":{}}\n' });
+    await writeTestCoverage(testCoverageFile(root), {
+      version: 3,
+      instrumentation: 'fixture',
+      commit: head,
+      tests: [ENTERS, RECORDED].map((file) => ({ file, complete, preconditions: [] })),
+      modules: [moduleOf('src/value.ts', SOURCE, 3, [ENTERS, RECORDED], 'value')],
+    });
+    for (const [file, text] of Object.entries(change)) writeFileSync(join(root, file), text);
+    const selection = await selectSuite({ root });
+    const tests = [RECORDED, DIRECT, THROUGH_SETUP, READS, TYPES, APART, ...Object.keys(change).filter((file) => file.endsWith('.test.ts'))];
+    return { selection, ran: tests.filter((test) => !selection.skip.has(test)).sort() };
+  }
+});
+
 /** {@link FILES} at a commit. */
-function checkout(): { root: string; head: string } {
+function checkout(extra: Readonly<Record<string, string>> = {}): { root: string; head: string } {
   const root = mkdtempSync(join(tmpdir(), 'va-select-unrecorded-'));
   const git = (...args: readonly string[]) => execFileSync('git', ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', ...args], { cwd: root, encoding: 'utf8' }).trim();
-  for (const [file, text] of Object.entries(FILES)) {
+  for (const [file, text] of Object.entries({ ...FILES, ...extra })) {
     mkdirSync(dirname(join(root, file)), { recursive: true });
     writeFileSync(join(root, file), text);
   }

@@ -327,10 +327,11 @@ function readingOf(input: SelectInput): TestSelection {
     recorded: { whole: whole.length, entered: entered.length },
   };
 
-  if (whole.length === 0) {
+  // A test file recorded in part runs and one not recorded is the imports' to answer, so only a job is left with a doubt.
+  if (whole.length === 0 && input.job !== undefined) {
     return {
       ...measured,
-      widened: `the journal holds no whole observation of ${input.job === undefined ? 'any test file' : 'the job'}`,
+      widened: 'the journal holds no whole observation of the job',
       because: 'nothing recorded whole, so every test file runs',
     };
   }
@@ -344,8 +345,9 @@ function readingOf(input: SelectInput): TestSelection {
     ...(mainline === undefined || mainline.tests.length === 0 ? {} : { mainline: mainline.tests }),
     ...(mainline === undefined || mainline.added.length === 0 ? {} : { added: mainline.added }),
     ...(because === undefined ? {} : { causes: because }),
-    because:
-      `skipping ${unreached.length} of ${many(whole.length, 'test file')} recorded whole: none covered a changed ` +
+    because: whole.length === 0
+      ? 'no test file is recorded whole, so the record skips none; a test file this record does not hold runs when it imports a changed file'
+      : `skipping ${unreached.length} of ${many(whole.length, 'test file')} recorded whole: none covered a changed ` +
       `line${input.install === undefined ? '' : ' or entered a file the install moved'}; ${mainline === undefined || mainline.tests.length === 0 ? '' : `${mainline.tests.length} left to the mainline; `}${input.job === undefined ? 'a test file this record does not hold runs when it imports a changed file' : 'every doubt runs the job'}`,
   };
 }

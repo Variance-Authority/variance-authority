@@ -33,7 +33,7 @@
  * the journal can see. A test that last ran before the journal's commit ran on
  * the install at that commit, so its install is compared from there. The graph
  * answers a bumped name by the measured files that import it, and a lockfile
- * that cannot be compared leaves the choice to the imports of the changed files.
+ * that cannot be compared is named and changes no other answer.
  */
 
 import type { Stand, StandQuestion } from '@variance-authority/sense/stands';
@@ -45,7 +45,7 @@ import { budgetedSuite } from './select-budget.js';
 import { explainedOutput } from './select-explain.js';
 import { journeyAgainst, recordAgainst, recordPerStand } from './resources.js';
 import { commitPoint, diffPoint, diffSince, diffToTree, topLevel } from './since.js';
-import { everyTest, groupsOf, heldOf, hitNote, mainlineInstallNotes, suiteHit, undoneNote, unreadHits, unknownNote, type Group, type GroupAnswer } from './select-groups.js';
+import { everyTest, groupsOf, heldOf, hitNote, suiteHit, uncomparedOf, undoneNote, unreadHits, unknownNote, type Group, type GroupAnswer } from './select-groups.js';
 import { isJobSuite, restingOf } from './select-before.js';
 import { withCases } from './select-cases.js';
 import { handedChange, isHanded, journeyReading } from './select-journey.js';
@@ -192,7 +192,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       return { input: job, reading: suiteOf(job, leg) };
     }
     if (input.ground.kind === 'before') return { input, reading };
-    const answer = await fallbackAnswer(request, input.ground, reading.declined, held, record);
+    const answer = await fallbackAnswer(request, reading.declined, held, record);
     const resolved: SelectInput = 'whole' in answer
       ? withEdits({ ...input, ground: { kind: 'before', whole: answer.whole.says, rests: answer.whole.rests } }, answer.changed)
       : { ...input, fell: answer };
@@ -337,8 +337,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
 
   // Each group's install is read from the commit it last ran at, through the
   // install its runs kept, keyed by the stand (`undefined` for the journal's).
-  // A comparison that could not be made leaves that group to the imports; a kept text this
-  // checkout cannot read is read whole, with one note per commit.
+  // A comparison that could not be made is named and takes nothing from what the record and the
+  // imports answer; a kept text this checkout cannot read is read whole, with one note per commit.
   const installs = new Map<Stand | undefined, InstallDiff | undefined>();
   const unkept = new Set<string>();
   const ranOver = new Set<Stand | undefined>();
@@ -364,18 +364,23 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     for (const { note } of asked) if (note !== undefined) unkept.add(note);
     const answers = await installDiffs(asked, here);
     read.forEach(({ stand }, index) => installs.set(stand, answers[index]));
+    // Git cannot read where these last ran, so their install is compared from where their change is.
+    const unread = groups.filter((group) => group.diff === undefined && group.base !== undefined);
+    const since = await installDiffs(await Promise.all(unread.map(async ({ base, changed }) => ({ point: await diffPoint(base!, [], here), changed }))), here);
+    unread.forEach(({ stand }, index) => installs.set(stand, since[index]));
   }
-  const manifests = [...installs.values()].flatMap((installed) => compared(installed)?.manifests ?? []);
   // Read the index to part the mainline's change from this one, or for a stand still open to narrowing.
-  const readIndex = changes.past !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
+  const readIndex = !job || changes.past !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
   const stale = request.relations === undefined && readIndex ? await indexRefusal() : undefined;
   const hits = unreadHits(groups, installs, stale);
+  // A lockfile whose reach is not known stays among the changed files no test was selected for.
+  const manifests = groups.flatMap((group) => (uncomparedOf(hits.get(group)) === undefined ? compared(installs.get(group.stand))?.manifests ?? [] : []));
   const unread = suiteHit(groups, hits);
   const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit, groups.flatMap((group) => group.changed));
   // An install or `before` file only the mainline moved widens nothing here; only a current graph can part the two changes.
   const ownedGraph = changes.past !== undefined && stale === undefined ? await graph() : undefined;
-  const owned = ownedGraph === undefined ? undefined : await ownChange(here, suite, ignore, ownedGraph, changes.past!, changes);
-  if (unread?.kind === 'install' && owned === undefined) {
+  const owned = ownedGraph === undefined ? undefined : await ownChange(here, suite, ignore, ownedGraph, changes.past!, { ...changes, job });
+  if (job && unread?.kind === 'install' && owned === undefined) {
     return said(withEdits({ ...recorded, ground: { kind: 'no-install', whole: unread.whole } }, [...new Set(groups.flatMap((group) => group.changed))]));
   }
   const relations = ownedGraph ?? await graph();
@@ -395,13 +400,14 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const moved = [...new Set(groups.flatMap((group) => [...group.changed, ...beyondFiles(group)]))];
   // What the install changed whole is named whichever way the answer goes: a test it entered was entered by no line.
   const install = installReached(installs, beyond, (stand) =>
-    handed ? 'before the patch' : `${ranOver.has(stand) ? 'the install recorded ' : ''}at ${(stand?.commit ?? commit)?.slice(0, 12) ?? base}`,
+    handed ? 'before the patch' : `${ranOver.has(stand) ? 'the install recorded ' : ''}at ${(groups.find((group) => group.stand === stand)?.base ?? stand?.commit ?? commit)?.slice(0, 12) ?? base}`,
   );
   const whole = suiteHit(groups, hits);
-  const hitNotes = owned !== undefined ? mainlineInstallNotes(hits) : whole !== undefined ? [] : groups.flatMap((group) => {
+  const hitNotes = owned === undefined && (whole?.kind === 'before' || (job && whole !== undefined)) ? [] : [...new Set(groups.flatMap((group) => {
     const hit = hits.get(group);
-    return hit === undefined ? [] : [hitNote(group, hit, commit, job)];
-  });
+    if (hit === undefined || (owned !== undefined && hit.kind !== 'install')) return [];
+    return [hitNote(group, hit, commit, job && owned === undefined)];
+  }))];
   // An older graph cannot say what a file the record did not measure reaches, so each is named.
   const unplacedNow = stale === undefined ? [] : withoutManifests((await recordAgainst(here, changeOfFiles(moved), { at, checkout: request.root, unmeasured, ignore, undone: false }))?.narrowing.unread ?? [], manifests);
   const notes = [...(recorded.standing ?? []), ...staleNote(stale, unplacedNow), ...unkept, ...groups.flatMap(unknownNote), ...hitNotes];
@@ -409,7 +415,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   if (whole?.kind === 'before' && owned === undefined) {
     return said(withEdits({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, moved));
   }
-  if (whole?.kind === 'install' && owned === undefined) {
+  if (job && whole?.kind === 'install' && owned === undefined) {
     return said(withEdits({ ...rested, ground: { kind: 'no-install', whole: whole.whole } }, moved));
   }
   // Each group is charged the install that moved since it ran. A placed test is
@@ -423,10 +429,12 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const ask = async (question: StandQuestion) => {
     const group = groups.find((one) => one.stand === question.at)!;
     const hit = hits.get(group);
-    // Only a `before` move runs a group whole, or any doubt about a job; the imports answer for the rest.
+    // Only a `before` move runs a group whole, or any doubt about a job. Where git cannot write a group's change the
+    // imports answer for it; an install that cannot be compared is only named, and the record answers for the rest.
+    const off = hit !== undefined && (hit.kind !== 'install' || job);
     const doubted = (tests: readonly string[], answered?: GroupAnswer) =>
-      hit!.kind === 'before' || job ? everyTest(tests, hit!, answered) : importedOf(relations, group.changed, tests, answered);
-    if (hit !== undefined && group.stand !== undefined) return doubted(group.stand.tests);
+      hit!.kind === 'before' || job ? everyTest(tests, hit!, answered) : importedOf(relations, [...group.changed, ...beyondFiles(group)], tests, answered);
+    if (off && group.stand !== undefined) return doubted(group.stand.tests);
     const files = beyondFiles(group);
     // A file the install moved is charged whole, whatever text of it was read.
     const texts = group.ranOver && new Map([...group.ranOver].filter(([file]) => !files.includes(file)));
@@ -438,7 +446,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]),
           handed ? { ...options, undone: false } : { ...options, ranOver: texts },
         );
-    return hit === undefined || answer === undefined ? answer : doubted([], answer);
+    return !off || answer === undefined ? answer : doubted([], answer);
   };
   const charged = stands.length === 0 ? await ask({ read: 'tree', at: undefined, whole: [] }) : await recordPerStand(stands, ask);
   const mine = owned === undefined || charged === undefined ? undefined : await recordAgainst(here, owned.change, { ...options, ranOver: groups[0]!.ranOver });

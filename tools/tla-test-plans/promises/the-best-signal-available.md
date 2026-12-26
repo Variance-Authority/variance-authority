@@ -1,9 +1,10 @@
 # The best signal available answers
 
-Each test is judged by the most precise evidence there is for it. Where a
-coverage record holds the test, the record says which code it ran. Where none
-does, the import graph says which files it can reach. A gap is filled for the
-tests it touches, and the others keep the precise answer.
+Each test is judged against each part of a change by the most precise evidence
+there is for the two. Where a coverage record holds the test, the record says
+whether it ran that part. Where none does, the import graph says whether it can
+reach it. A test runs when any part says so. Evidence missing for one part takes
+nothing from what is known about another.
 
 Because: people are told they [wait less for their
 tests](../../../docs/what-to-expect.md#wait-less-for-your-tests) from the first
@@ -12,7 +13,9 @@ is a reason to stop answering.
 
 Broken when: there is no record, and the whole suite runs. Or a record lacks
 one test, and that test runs on every change, or the recorded tests lose their
-precision. Or somebody has to ask for the fallback.
+precision. Or a lockfile nobody can read stands beside an edit, and a test that
+ran the edited code is left out. Or a test recorded only in part is skipped. Or
+somebody has to ask for the fallback.
 
 Decided in:
 [ADR 0106](../../../docs/context/adr/0106-a-doubt-runs-only-what-evidence-reaches-everywhere.md).

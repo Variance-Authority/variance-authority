@@ -27,6 +27,8 @@ EXTENDS Sequences, TLC, Json
 \*   `recorded-for-all`: a setup recorded by one test runs every test.
 \*   `doubt-runs-all`: everything runs when a piece has no answer.
 \*   `open-unnamed`: a piece nobody can answer for is not mentioned.
+\*   `lost-install-drops-record`: an install nobody can compare takes the record away from the other pieces.
+\*   `no-record-no-packages`: a package that moved concerns nobody until a run is recorded.
 CONSTANT Policy
 VARIABLE state
 
@@ -51,13 +53,13 @@ Changes == {{piece} : piece \in Pieces}
 Files == {"user", "loader", "governed", "shaper"}
 Worlds == [record : {"current", "none"}, index : {"current", "old"}, change : Changes]
 
-Install == Packages \cup {"unreadable"}
-\* An install is compared, and then its packages are traced to files on the graph of this checkout.
-Untraced(world) ==
-  LET moved == world.change \cap Install
-  IN moved # {} /\ (moved = {"unreadable"} \/ world.index = "old")
-\* The imports answer alone where there is no record, or where the install stays untraced.
-ImportsOnly(world) == world.record = "none" \/ Untraced(world)
+\* Every piece is answered by itself, from the best evidence that can speak about that piece. The
+\* record speaks for code and for the setup it recorded, two installs and the graph of this checkout
+\* for a package, a declaration for a declared file. Evidence missing for one piece is missing there only.
+Recorded(world) ==
+  /\ world.record = "current"
+  /\ ~(Policy = "lost-install-drops-record"
+       /\ ("unreadable" \in world.change \/ (world.index = "old" /\ world.change \cap Packages # {})))
 
 Found(tests) == [found |-> TRUE, tests |-> tests]
 Open == [found |-> FALSE, tests |-> {}]
@@ -86,13 +88,14 @@ Answer(world, piece) ==
          ELSE Found(Files)
     [] piece = "otherSuite" /\ Policy = "any-suites-before" -> Found(Files)
     [] piece \in Packages /\ Policy = "any-bump" -> Found(Files)
-    [] piece \in Install /\ Untraced(world) ->
+    [] piece = "unreadable" \/ (piece \in Packages /\ world.index = "old") ->
          IF Policy = "untraced-is-nobody" THEN Found({}) ELSE Open
-    [] piece \in Install -> IF world.record = "none" THEN Open ELSE Found(Traced(piece))
-    [] piece = "code" ->
-         IF ImportsOnly(world) \/ world.change \cap {"bumped", "deep"} # {}
-         THEN Found({"user", "loader"}) ELSE Found({"user"})
-    [] piece = "recorded" /\ ~ImportsOnly(world) ->
+    [] piece \in Packages ->
+         \* Only a record knows the setup that imports the last one.
+         IF world.record = "none" /\ (piece = "givenLib" \/ Policy = "no-record-no-packages") THEN Open
+         ELSE Found(Traced(piece))
+    [] piece = "code" -> IF Recorded(world) THEN Found({"user"}) ELSE Found({"user", "loader"})
+    [] piece = "recorded" /\ Recorded(world) ->
          Found(CASE Policy = "recorded-as-code" -> {} [] Policy = "recorded-for-all" -> Files [] OTHER -> {"governed"})
     [] OTHER -> IF Policy = "loose-is-nobody" THEN Found({}) ELSE Open
 
@@ -122,8 +125,8 @@ Plan ==
          runs == Runs(world, ends)
      IN state' = [state EXCEPT !.phase = "planned", !.ends = ends, !.whole = Whole(world, ends),
           !.runs = runs,
-          \* Without a record that answers, no test is known to be clear: what does not run is left.
-          !.left = IF ImportsOnly(world) THEN Files \ runs ELSE {},
+          \* Without a record, no test is known to be clear: what does not run is left.
+          !.left = IF Recorded(world) THEN {} ELSE Files \ runs,
           !.named = IF Whole(world, ends) \/ Policy = "open-unnamed" THEN {} ELSE Opened(world, ends)]
 
 Next == Ask \/ Plan
@@ -139,20 +142,18 @@ Question(piece) == <<piece, state.world, "concerns">>
 Finding(piece, tests) == [subject |-> piece, scope |-> state.world, question |-> "concerns", outcome |-> tests]
 requested == IF state.phase = "start" THEN {} ELSE {Question(piece) : piece \in Change}
 
-\* What the evidence supports, written out by world and apart from the operators the plan uses. A
-\* declaration needs no other evidence. An install needs both the graph of this checkout and a
-\* record, and a lockfile that does not parse supports nothing.
-Lost == Change \cap Install # {} /\ (Index = "old" \/ "unreadable" \in Change)
-Joined == Record = "current" /\ ~Lost
+\* What the evidence supports, written out by world and apart from the operators the plan uses. It
+\* reads the piece, the record and the index, and never the other pieces of the change: no answer to
+\* one piece, and no missing answer, moves the answer to another.
+Joined == Record = "current"
 Supports(piece) ==
   CASE piece \in {"declared", "beneath", "everySuite"} -> {Files}
-    [] piece = "code" /\ Joined -> IF {"bumped", "deep"} \cap Change = {} THEN {{"user"}} ELSE {{"user", "loader"}}
-    [] piece = "code" -> {{"user", "loader"}}
+    [] piece = "code" -> IF Joined THEN {{"user"}} ELSE {{"user", "loader"}}
     [] piece = "recorded" /\ Joined -> {{"governed"}}
-    [] piece \in {"bumped", "deep"} /\ Joined -> {{"user", "loader"}}
-    [] piece \in {"setupLib", "setupDeep"} /\ Joined -> {Files}
-    [] piece = "givenLib" /\ Joined -> {{"governed"}}
-    [] piece \in {"typeLib", "idleLib", "wiredLib"} /\ Joined -> {{}}
+    [] piece \in {"bumped", "deep"} /\ Index = "current" -> {{"user", "loader"}}
+    [] piece \in {"setupLib", "setupDeep"} /\ Index = "current" -> {Files}
+    [] piece = "givenLib" /\ Index = "current" /\ Joined -> {{"governed"}}
+    [] piece \in {"typeLib", "idleLib", "wiredLib"} /\ Index = "current" -> {{}}
     [] OTHER -> {}
 readings == IF state.phase = "start" THEN {}
             ELSE UNION {{Finding(piece, tests) : tests \in Supports(piece)} : piece \in Change}
@@ -169,7 +170,7 @@ gaps ==
 
 \* The contract holds the answers. These hold what is run on them, again by world.
 Unanswered == {piece \in Change : Supports(piece) = {}}
-Rested == Change \cap Declared # {} \/ (Change \cap {"setupLib", "setupDeep"} # {} /\ Joined)
+Rested == Change \cap Declared # {} \/ (Change \cap {"setupLib", "setupDeep"} # {} /\ Index = "current")
 Concerned == UNION UNION {Supports(piece) : piece \in Change}
 Owed == IF Rested THEN Files ELSE Concerned
 \* Keeps: ../promises/skip-only-on-evidence.md
@@ -180,8 +181,8 @@ RunsEnough == published => Owed \subseteq state.runs
 \* Keeps: ../promises/the-best-signal-available.md
 \* Keeps: ../promises/a-doubt-adds-no-tests.md
 RunsNoMore == published => state.runs \subseteq Owed
-\* A piece nobody answers for is named, unless everything runs for it. Where the
-\* imports answered alone, the tests that do not run are left by name.
+\* A piece nobody answers for is named, unless everything runs for it. Without a
+\* record, the tests that do not run are left by name.
 \* Keeps: ../promises/nothing-lost-silently.md
 LeavesByName == published =>
   /\ state.named = IF Rested THEN {} ELSE Unanswered
@@ -204,9 +205,10 @@ Limit == {"wiredLib"}
 NoneLost == published => \A piece \in Change \ Limit :
   piece \in state.named \/ CanFail(piece) \subseteq state.runs \cup state.left
 
-\* A file that the graph holds and nothing leads from is not named by the code: issue 2973. The
-\* replay leaves out whether these are named, and compares what runs for them.
-Unspoken == Loose \cup {"recorded"}
+\* A file that the graph holds and nothing leads from is not named by the code: issue 2973. A package
+\* that only such a file imports is not named either. The replay leaves out whether these are named,
+\* and compares what runs for them.
+Unspoken == Loose \cup {"recorded"} \cup (IF Joined THEN {} ELSE {"givenLib"})
 Export ==
   IF ~published THEN TRUE
   ELSE PrintT("VARIANCE_TEST_PLAN " \o ToJson([

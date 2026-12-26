@@ -1,14 +1,17 @@
 /**
- * What a selection runs when the record cannot answer: the test files that
- * import a changed file, by the source index.
+ * What the imports answer, for each test and each part of a change the record
+ * does not.
  *
- * A test runs only for a reason, so a doubt adds none. No journal, no coverage,
- * a diff from the record git cannot produce, an install it cannot compare and
- * nothing recorded whole all read the imports, on a laptop and in CI alike,
- * building the source index where none is kept. A changed file the index does
- * not hold, a lockfile among them, selects nothing and is named. A change to
- * what the suite declares in `before` still runs the whole suite, because that
- * is declared, not a doubt. When no diff can be read from any base there is
+ * Every part is asked of the best evidence there is for it, and by itself: the
+ * record for a test it holds, the imports for a test it does not and for every
+ * test when there is no record or git cannot write the diff from it, and the
+ * lockfiles for a moved package, whose importers count as changed whole. What
+ * none of them answers, such as a file the index does not hold or an install
+ * that cannot be compared, selects nothing, is named, and takes nothing from
+ * the other parts' answers. A test runs only for a reason, on a laptop and in
+ * CI alike, and the source index is built where none is kept. A change to what
+ * the suite declares in `before` still runs the whole suite, because that is
+ * declared, not a doubt. When no diff can be read from any base there is
  * nothing to select by, and the command refuses. The tests left are skipped and
  * named, and a skipped file keeps its stand; the run on the mainline that asks
  * for no selection is where a test only it reaches fails (ADR-0106).
@@ -22,18 +25,27 @@ import { affectedBy, idOf, nodesOfKind, RUNTIME_EDGES, trailOf, type Relations, 
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { chooseByImports, preconditionDistance, unrecordedByImports, type ExecutionNarrowing, type SelectionCause, type TestDistance } from '@variance-authority/sense/narrowing';
 import { OperatorError } from '../exit.js';
-import { diffSince, topLevel } from './since.js';
+import { diffPoint, diffSince, topLevel } from './since.js';
 import { selectMainline } from './mainline-selected.js';
-import type { Group, GroupAnswer } from './select-groups.js';
+import { installDiff, installDiffOfPatch, withoutManifests, type InstallDiff } from './installed.js';
+import { beyondOf, compared, installReached } from './select-beyond.js';
+import { unreachedInstall, type Group, type GroupAnswer } from './select-groups.js';
 import { restingOf, suiteIgnore, type Resting } from './select-before.js';
 import { handedChange, isHanded } from './select-journey.js';
 import { indexUpToCheckout, relationsFor } from './source-graph.js';
 import type { SuiteRequest } from './select-suite.js';
-import type { SelectGround } from './select.js';
 import type { TestSelection } from './select.js';
 
-/** What the change reaches by imports, which `fellTo` chooses the test files from. */
-export type FallbackAnswer = Omit<Parameters<typeof chooseByImports>[0], 'from'>;
+/** What the change reaches by imports, which `fellTo` chooses the test files from, and what is said of its install. */
+export interface FallbackAnswer extends Omit<Parameters<typeof chooseByImports>[0], 'from'> {
+  readonly says?: readonly string[];
+}
+
+/** A diff, and the commit it was read from; a patch handed in names none. */
+interface ReadChange {
+  readonly diff: string;
+  readonly base?: string;
+}
 
 /** The test files a record does not hold, parted by the imports: those the change reaches, and those it leaves. */
 export interface Unrecorded {
@@ -125,13 +137,14 @@ export function importedOf(relations: Relations, changed: readonly string[], tes
 
 /**
  * `groups`, with the change from the mainline's merge base, or `since`, as the
- * changed files of each group git could not write a diff for.
+ * changed files of each group git could not write a diff for, else the change
+ * from the journal's commit, the nearest one it can write.
  */
 export async function withFallbackChange(groups: readonly Group[], root: string, since: string | undefined): Promise<readonly Group[]> {
   if (groups.every((group) => group.diff !== undefined)) return groups;
-  const diff = await changeSince(root, since);
-  const changed = diff === undefined ? groups[0]!.changed : [...changedLines(diff).keys()];
-  return groups.map((group) => (group.diff === undefined ? { ...group, changed } : group));
+  const read = await changeSince(root, since);
+  const found = read === undefined ? { changed: groups[0]!.changed } : { changed: [...changedLines(read.diff).keys()], base: read.base };
+  return groups.map((group) => (group.diff === undefined ? { ...group, ...found } : group));
 }
 
 /** What the selection already read when it declined: the changed files, and the graph once it was built. */
@@ -141,8 +154,7 @@ export interface Held {
 }
 
 /**
- * The imports' answer for a reading declined on `ground` for the reason `declined`, or the changed files
- * the suite rests on, which run the whole suite, with the change they were read from. A change not yet read is the
+ * The imports' answer for a reading declined for the reason `declined`, or the changed files the suite rests on, which run the whole suite, with the change they were read from. A change not yet read is the
  * patch handed in, or the diff from `--since`, else from `HEAD`'s merge base
  * with the mainline, so committed work counts, else, outside CI, from `HEAD`:
  * CI's change is committed, so there `HEAD` would read as no change. A `--since`
@@ -152,14 +164,13 @@ export interface Held {
  */
 export async function fallbackAnswer(
   request: SuiteRequest,
-  ground: SelectGround,
   declined: string,
   held?: Held,
   record?: string,
 ): Promise<FallbackAnswer | (Required<Pick<Resting, 'whole'>> & { readonly changed: readonly string[] })> {
   const root = (await topLevel(request.root)) ?? request.root;
-  const diff = held !== undefined ? undefined : isHanded(request) ? await handedChange(request) : await changeSince(root, request.since);
-  const changed = held?.changed ?? (diff === undefined ? undefined : [...changedLines(diff).keys()]);
+  const read: ReadChange | undefined = held !== undefined ? undefined : isHanded(request) ? { diff: await handedChange(request) } : await changeSince(root, request.since);
+  const changed = held?.changed ?? (read === undefined ? undefined : [...changedLines(read.diff).keys()]);
   if (changed === undefined) {
     throw new OperatorError(
       isCI
@@ -175,26 +186,46 @@ export async function fallbackAnswer(
     stale = await indexUpToCheckout(root, false, !request.noGit);
     relations = await relationsFor(root, ['.'], [], [], request.noGit, changed);
   }
+  // Two lockfiles and the graph say what a moved package reaches, so no record is needed for it.
+  const install = read === undefined ? undefined : await installOf(root, read, changed);
+  const uncompared = unreachedInstall(install, stale);
+  const beyond = beyondOf(uncompared === undefined ? relations : undefined, install);
+  const moved = [...changed, ...beyond.files];
   // A reading that declined before it looked at what the suite rests on has not said, so it is asked here.
-  const { whole } = await restingOf(root, request.suite, changed, await suiteIgnore(root, request.suite));
+  const { whole } = await restingOf(root, request.suite, moved, await suiteIgnore(root, request.suite));
   if (whole !== undefined) return { whole, changed };
-  const { files, missing } = affectedBy(relations, changed, { through: RUNTIME_EDGES });
+  const { files, missing } = affectedBy(relations, moved, { through: RUNTIME_EDGES });
+  const unheld = [...withoutManifests(missing, uncompared === undefined ? compared(install)?.manifests ?? [] : []), ...beyond.unplaced];
+  const from = read?.base === undefined ? 'before the patch' : `at ${/^[0-9a-f]{40}$/u.test(read.base) ? read.base.slice(0, 12) : read.base}`;
+  const says = [
+    ...(uncompared === undefined ? [] : [`${uncompared}, so no test was selected for it`]),
+    ...installReached(new Map([[undefined, install]]), new Map([[undefined, beyond]]), () => from)?.says ?? [],
+  ];
   return {
     files: nodesOfKind(relations, 'file').map((id) => relations.names[id]!),
-    tests: [...(ground.kind === 'read' ? ground.narrowing.whole : []), ...recordedTests(record)],
+    tests: [...recordedTests(record)],
     reached: [...new Set(files)].sort(codeUnitOrder),
-    unheld: [...new Set(missing)].sort(codeUnitOrder),
+    unheld: [...new Set(unheld)].sort(codeUnitOrder),
     unchanged: changed.length === 0,
     ...(stale === undefined ? {} : { stale }),
+    ...(says.length === 0 ? {} : { says }),
   };
 }
 
+/** What the change moved in the install, read from the patch or from the commit the change was. */
+async function installOf(root: string, { diff, base }: ReadChange, changed: readonly string[]): Promise<InstallDiff | undefined> {
+  return base === undefined ? await installDiffOfPatch(diff, root) : await installDiff(await diffPoint(base, [], root), changed);
+}
+
 /** The diff from `since`, or, unasked, from the mainline fork, else, outside CI, `HEAD`; a `since` it cannot read is refused. */
-async function changeSince(root: string, since: string | undefined): Promise<string | undefined> {
+async function changeSince(root: string, since: string | undefined): Promise<Required<ReadChange> | undefined> {
   if (since === undefined) {
     const fork = await mainlineFork(root);
-    const diff = fork === undefined ? undefined : await diffSince(fork, [], undefined, { cwd: root });
-    return diff ?? (isCI ? undefined : await diffSince('HEAD', [], undefined, { cwd: root }));
+    for (const base of [...(fork === undefined ? [] : [fork]), ...(isCI ? [] : ['HEAD'])]) {
+      const diff = await diffSince(base, [], undefined, { cwd: root });
+      if (diff !== undefined) return { diff, base };
+    }
+    return undefined;
   }
   const diff = await diffSince(since, [], undefined, { cwd: root });
   if (diff === undefined) {
@@ -202,7 +233,7 @@ async function changeSince(root: string, since: string | undefined): Promise<str
       `\`--since ${since}\` could not read what changed. Reading it from another base would select for a change you did not ask about, so it refuses instead. Check that the ref exists, and in a shallow clone fetch it.`,
     );
   }
-  return diff;
+  return { diff, base: since };
 }
 
 /** The test files `record` holds, or none when it is no record or holds no coverage. */
@@ -224,7 +255,8 @@ export async function mainlineFork(root: string): Promise<string | undefined> {
 /** A widened reading, fallen to the imports' answer: it skips what they left, and says why the record could not answer. */
 export function fellTo(selection: TestSelection, answer: FallbackAnswer): TestSelection {
   const { widened, ...rest } = selection;
-  const { selected, left, because, notes } = chooseByImports({ ...answer, from: widened! });
+  const { says = [], ...reach } = answer;
+  const { selected, left, because, notes } = chooseByImports({ ...reach, from: widened! });
   return {
     ...rest,
     skip: left,
@@ -232,6 +264,6 @@ export function fellTo(selection: TestSelection, answer: FallbackAnswer): TestSe
     only: answer.reached,
     fell: { rung: 'importers', from: widened!, left, selected },
     because,
-    notes: [...notes, ...selection.notes],
+    notes: [...says, ...notes, ...selection.notes],
   };
 }

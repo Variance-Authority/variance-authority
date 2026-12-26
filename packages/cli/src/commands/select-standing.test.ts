@@ -11,6 +11,9 @@ import { selectOutput } from './select-command.js';
 import { indexOutput } from './index-command.js';
 import { checkout, NAMES, run, sources } from './select-standing.fixture.js';
 
+// The fixtures have no mainline, which a CI run refuses to do without.
+vi.mock('ci-info', () => ({ isCI: false }));
+
 /**
  * A runner handed the skip list runs only what it was not told to skip, and
  * that run is laid into the journal and stamps it at `HEAD`. Every test it did
@@ -201,7 +204,7 @@ describe('a test that did not run at the journal commit', () => {
     expect(said.err).toContain(`1 test file last ran at ${P.slice(0, 12)}`);
   });
 
-  it('leaves a test whose install cannot be compared since it ran to the imports, and says why', async () => {
+  it('selects no test for an install that cannot be compared since the test ran, and says why', async () => {
     // P holds no lockfile; C adds one and runs only `near`. The tree holds C's
     // lockfile, so the journal's install is unmoved, and `far`'s has nothing at P
     // to be compared against.
@@ -213,15 +216,14 @@ describe('a test that did not run at the journal commit', () => {
 
     const said = await repo.select();
 
-    // A lockfile is imported by nothing, so it selects no test.
     expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
     const at = P.slice(0, 12);
     expect(said.err).toContain(
-      `1 test file last ran at ${at}, and package-lock.json is not in the tree at ${at}, where this install is compared from, so there is no install to compare it against and any package in it may have moved, so imports chose whether it runs.\n`,
+      `1 test file last ran at ${at}, and package-lock.json is not in the tree at ${at}, where this install is compared from, so there is no install to compare it against and any package in it may have moved, so no test was selected for it.\n`,
     );
   });
 
-  it('runs a test whose install cannot be compared since it ran, where it imports a file changed since', async () => {
+  it('runs a test the record says ran code changed since, though its install cannot be compared', async () => {
     const repo = checkout();
     const P = repo.commit(sources(1, NAMES), 'P');
     await landRun(repo.file, run(repo.root, P, NAMES), repo.root);
@@ -231,7 +233,7 @@ describe('a test that did not run at the journal commit', () => {
     const said = await repo.select();
 
     expect(said.out).toBe('test/near.test.ts\n');
-    expect(said.err).toContain('so imports chose whether it runs.\n');
+    expect(said.err).toContain('so no test was selected for it.\n');
   });
 
   it('runs a test that last ran before the suite\'s `before` moved, whatever its install says', async () => {

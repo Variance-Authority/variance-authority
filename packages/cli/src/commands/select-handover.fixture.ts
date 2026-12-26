@@ -59,7 +59,7 @@ const LATER = { [RATE]: '1\n', [TESTS.importer]: "import rate from '../src/rate.
 /** The checkout at `root`, committed, recorded and indexed as `evidence` says. It moves the process there. */
 export async function handover(root: string, { record, index }: Evidence): Promise<void> {
   const commit = await indexedAt(root, index, TEXTS, LATER);
-  if (record !== 'none') await recorded(root, commit, record === 'stale' ? `// older\n${SOURCE}` : SOURCE);
+  if (record !== 'none') await recorded(root, commit, record === 'stale' ? `// older\n${SOURCE}` : SOURCE, record !== 'parts');
 }
 
 /** Leaves the files a piece may be in as they were committed, with `change` made on top. */
@@ -72,14 +72,14 @@ export async function changed(root: string, change: readonly string[]): Promise<
   await written(root, texts);
 }
 
-/** The record of a run at `commit` that read `source` as the text of `thing`. */
-async function recorded(root: string, commit: string, source: string): Promise<void> {
+/** The record of a run at `commit` that read `source` as the text of `thing`. Unless `whole`, no test ran all its cases. */
+async function recorded(root: string, commit: string, source: string, whole: boolean): Promise<void> {
   const region = (ordinal: number, name: string, startLine: number, testFiles: readonly string[]) => ({
     ordinal, owner: 0, kind: 'function' as const, digest: digestString(name), name, path: name,
     startLine, endLine: startLine + 2, source: true, testFiles,
   });
   const tests = Object.values(TESTS).filter((file) => file !== TESTS.unseen).map((file) => ({
-    file, complete: file !== TESTS.partial, preconditions: [], duration: file === TESTS.twin ? 2_000 : 1_000,
+    file, complete: whole && file !== TESTS.partial, preconditions: [], duration: file === TESTS.twin ? 2_000 : 1_000,
   }));
   await recordedAt(root, commit, tests, [{
     file: THING,

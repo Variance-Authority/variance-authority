@@ -186,12 +186,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     // not reorder a handed patch, whose order is part of its reading.
     let paths: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
     let ours = sides.iter().flat_map(|(_, past)| past.ours.iter().map(String::as_str));
-    if paths.iter().copied().chain(ours).any(|file| {
-        matches!(
-            file.rsplit('/').next(),
-            Some("package.json" | "pnpm-lock.yaml" | "yarn.lock" | "package-lock.json" | "npm-shrinkwrap.json")
-        )
-    }) {
+    if paths.iter().copied().chain(ours).any(installs) {
         return None;
     }
     let tree = &source::refresh(root, request.no_git, held.tsconfig.clone())?;
@@ -295,6 +290,14 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     render::answer(told, state)
 }
 
+/// Whether a changed file says which packages are installed, which is compared outside this path.
+fn installs(file: &str) -> bool {
+    matches!(
+        file.rsplit('/').next(),
+        Some("package.json" | "pnpm-lock.yaml" | "yarn.lock" | "package-lock.json" | "npm-shrinkwrap.json")
+    )
+}
+
 /// The answer without a record: the imports choose, and a job runs.
 fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, case_only: bool) -> Option<(String, String)> {
     if held.job {
@@ -312,6 +315,9 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
             .or_else(|| (!crate::cli::index::ci()).then(|| source::changed_names(root, "HEAD")).flatten())?,
     };
     let changed: HashSet<_> = names.iter().map(String::as_str).collect();
+    if changed.iter().copied().any(installs) {
+        return None;
+    }
     let tree = source::refresh(root, request.no_git, held.tsconfig.clone())?;
     if let Some((reason, rests)) = resting(root, &tree, &held.before, request.suite, &changed, &mut Vec::new()) {
         let on = render::Rests { at, commit: None, format: request.format, job: false };
@@ -319,7 +325,7 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     }
     let (ground, from) = render::missing(at, case_only);
     let fell = imports::Fell { ground, from, at, format: request.format };
-    imports::fallback(&tree, &changed, std::iter::empty(), fell, imports::Measured::default())
+    imports::fallback(&tree, &changed, std::iter::empty(), fell)
 }
 
 fn resting(

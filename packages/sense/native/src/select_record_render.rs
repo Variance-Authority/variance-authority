@@ -118,7 +118,6 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
     let recorded = Counts { whole: whole.len(), entered: entered.len() };
     let from = if split { &walked } else { changed };
     let tests_left = mainline.tests.len();
-    let falls = whole.is_empty() && !job;
 
     let mut left = Vec::new();
     let kept: HashSet<_> = entered.iter().map(|one| one.test).collect();
@@ -157,23 +156,11 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
     rest.sort_unstable_by(|a, b| code_unit(a, b));
     readings.extend(read(&rest, || Unread::Answered));
 
-    if falls {
-        let from = "the journal holds no whole observation of any test file".to_owned();
-        let tests = incomplete.clone().into_iter().chain(entered.iter().map(|one| one.test));
-        let measured = imports::Measured {
-            commit: Some(commit),
-            recorded: Some(recorded),
-            incomplete: Some(incomplete),
-            notes,
-            unread,
-            stale,
-            readings: Some(readings),
-        };
-        return imports::fallback(tree, changed, tests, imports::Fell { ground: "read", from, at, format }, measured);
-    }
-    let widened = whole.is_empty().then(|| "the journal holds no whole observation of the job, so the job runs".to_owned());
+    let widened = (whole.is_empty() && job).then(|| "the journal holds no whole observation of the job, so the job runs".to_owned());
     let because = if widened.is_some() {
         JOB.to_owned()
+    } else if whole.is_empty() {
+        "no test file is recorded whole, so the record skips none; a test file this record does not hold runs when it imports a changed file".to_owned()
     } else {
         let tail = if job { "every doubt runs the job" } else { "a test file this record does not hold runs when it imports a changed file" };
         let to_mainline = if tests_left == 0 { String::new() } else { format!("{tests_left} left to the mainline; ") };

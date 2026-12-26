@@ -6,7 +6,6 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
-use super::super::Reading;
 use super::regions::{Reason, Selected};
 use super::render;
 use crate::import_choice::{self, choose, Choice, Walked};
@@ -32,18 +31,6 @@ pub(super) fn unrecorded<'a>(
     (reached.collect(), parted.left, parted.note)
 }
 
-/// What a record that chose nothing still said.
-#[derive(Default)]
-pub(super) struct Measured<'a> {
-    pub(super) commit: Option<&'a str>,
-    pub(super) recorded: Option<render::Counts>,
-    pub(super) incomplete: Option<Vec<&'a str>>,
-    pub(super) notes: Vec<String>,
-    pub(super) unread: Vec<String>,
-    pub(super) stale: Vec<String>,
-    pub(super) readings: Option<Vec<Reading>>,
-}
-
 /// Why the imports choose, and where the record would have been.
 pub(super) struct Fell<'a> {
     pub(super) ground: &'static str,
@@ -59,14 +46,10 @@ struct Answer<'a> {
     fell: Rung<'a>,
     only: Vec<&'a str>,
     because: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    incomplete: Option<Vec<&'a str>>,
     notes: Vec<String>,
     journal: render::Journal<'a>,
     unread: Vec<String>,
     stale: Vec<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    readings: Option<Vec<Reading>>,
 }
 
 #[derive(Serialize)]
@@ -83,7 +66,6 @@ pub(super) fn fallback<'a>(
     changed: &HashSet<&str>,
     tests: impl Iterator<Item = &'a str>,
     fell: Fell<'a>,
-    measured: Measured<'a>,
 ) -> Option<(String, String)> {
     let reach = tree.reach(changed.iter().copied());
     let walked = Walked {
@@ -92,26 +74,21 @@ pub(super) fn fallback<'a>(
         unchanged: changed.is_empty(),
         stale: None,
     };
-    let Choice { selected, left, because, mut notes } = choose(tree.files(), tests, &walked, &fell.from);
-    notes.extend(measured.notes);
+    let Choice { selected, left, because, notes } = choose(tree.files(), tests, &walked, &fell.from);
 
     let mut err = format!("{because}.\n");
-    render::say(&mut err, &notes, measured.readings.as_deref().unwrap_or_default());
+    render::say(&mut err, &notes, &[]);
     let out = if fell.format == Some("json") {
-        let skipped: HashSet<_> = left.iter().copied().collect();
-        let incomplete = measured.incomplete.map(|files| files.into_iter().filter(|file| !skipped.contains(file)).collect());
         let answer = Answer {
             ground: fell.ground,
             skip: &left,
             fell: Rung { rung: "importers", from: &fell.from, left: &left, selected: &selected },
             only: reach.files(),
             because,
-            incomplete,
             notes,
-            journal: render::Journal { at: fell.at, commit: measured.commit, recorded: measured.recorded },
-            unread: measured.unread,
-            stale: measured.stale,
-            readings: measured.readings,
+            journal: render::Journal { at: fell.at, commit: None, recorded: None },
+            unread: Vec::new(),
+            stale: Vec::new(),
         };
         format!("{}\n", serde_json::to_string_pretty(&answer).ok()?)
     } else {

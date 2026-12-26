@@ -11,6 +11,9 @@ import { review } from './review.js';
 import { formatReview } from './review-text.js';
 import { selectOutput } from './select-command.js';
 
+// `ci-info` decides CI once, when it loads, so the module is cut: these questions are asked outside CI.
+vi.mock('ci-info', () => ({ isCI: false }));
+
 /**
  * What `select` and `review` say when this checkout recorded nothing and the
  * mainline's record could not be read either: each miss by name, and never as

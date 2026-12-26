@@ -13,6 +13,9 @@ import { OperatorError } from '../exit.js';
 import { selectOutput, selectSuite } from './select-command.js';
 import { indexOutput } from './index-command.js';
 
+// The fixtures have no mainline, which a CI run refuses to do without.
+vi.mock('ci-info', () => ({ isCI: false }));
+
 /**
  * The same rules with a real snapshot, a real checkout and a real diff under
  * them.

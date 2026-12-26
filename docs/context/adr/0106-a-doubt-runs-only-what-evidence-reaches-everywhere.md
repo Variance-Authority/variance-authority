@@ -48,8 +48,10 @@ imports with no recorded run.
 
 ## Decision
 
-**Each test file is answered by the best signal there is for it, with no flag,
-and the same in CI as on a laptop.**
+**Each test file is answered for each part of the change by the best signal
+there is for the two, with no flag, and the same in CI as on a laptop.** A part
+is an edited region, a file, or a moved package. The test runs when any part says
+so.
 
 - Where the record holds a test, the regions it ran decide.
 - Where it does not, imports decide: the test runs when it is itself changed or
@@ -58,16 +60,24 @@ and the same in CI as on a laptop.**
 
 **A gap is filled for the tests it touches.** A record that lacks one test file
 leaves that one to imports, and the others keep their regions. A test file no
-run recorded no longer runs on every change. Without a usable record (none, one
-with no coverage, one with nothing whole) imports answer for the whole suite. A
-test recorded incomplete still runs: the record holds it, and knows it is
-partial.
+run recorded no longer runs on every change. Without a record, or with one that
+holds no coverage, imports answer for the whole suite. A test recorded incomplete
+still runs, and so does every one of them when nothing is recorded whole: the
+record holds them, and knows they are partial.
+
+**A signal missing for one part cancels no answer for another.** The record, the
+import graph, the two lockfiles and the declared readers are asked separately.
+The first design chose one of them for a whole run or a group of tests, so a
+lockfile it could not read turned the record off, and a test that had run the
+edited code was skipped. A moved package needs the lockfiles and the graph alone,
+so its importers count as changed with no record too.
 
 **A doubt never adds a test.** The first line of output names it. A changed file
 the index does not hold selects no test and is named; a file a test reads
 without importing it is declared by `/// <depends>` in the module that reads
-it. An install that cannot be compared selects no test by itself, and the output
-names the lockfile and the reason.
+it. An install that cannot be compared selects no test and takes none away: the
+output names the lockfile and the reason, and the rest of the change is answered
+as it would be alone.
 
 **Only a changed `before` file runs the whole suite**, because that is declared
 and not a doubt. A project that wants every lockfile change to run everything
@@ -101,15 +111,15 @@ not another way to make one.
   where the index cannot be refreshed or the install cannot be compared. The
   same net finds them.
 - A test that depends on a change through no import, and no declaration, is found
-  on `main` and not in the pull request. With no record, a change to a lockfile
-  alone selects no test.
+  on `main` and not in the pull request. So is one behind a lockfile that cannot
+  be compared.
 - The selection models hold one answer for a doubt, whatever the place.
 
 ## What this forecloses
 
 - **A switch between a careful and a quick selection**, as a flag, a variable or
   a reading of `CI`.
-- **A new doubt that runs the suite.** It names itself and leaves the answer to
-  the next signal. What must run everything is declared in `before`.
+- **A new doubt that runs the suite, or turns a signal off.** It names itself and
+  leaves its own part of the change to the next signal. What must run everything is declared in `before`.
 - **A wider selection as the way to keep `main` green.** A red `main` is answered
   by a faster verdict and a cheaper revert.

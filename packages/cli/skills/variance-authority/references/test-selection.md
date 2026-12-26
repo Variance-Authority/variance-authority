@@ -146,8 +146,10 @@ variance reach --since origin/main              # files a diff reaches over impo
 - **With no record, imports choose**, in CI too: the test files that import a
   changed file run. The first line names why the record could not answer, and
   stderr names the test files left and the changed files the index does not hold,
-  which select none. A lockfile-only bump then selects nothing, so an affected
-  test fails in the whole run on main. Only a changed `before` file runs the
+  which select none. A package the lockfile moved counts its importers as changed.
+- **Each part of a change is answered by itself**: a lockfile that cannot be
+  compared selects no test and is named, and the rest of the change selects as it
+  would without it. Only a changed `before` file runs the
   whole suite.
 - **To try `select` before it skips anything**, ask it first in a job that still
   runs the whole suite, keep its `--format json`, and check each failed test

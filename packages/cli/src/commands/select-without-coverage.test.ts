@@ -9,6 +9,9 @@ import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { journeyAgainst, recordedJourneys } from './resources.js';
 import { selectOutput } from './select-command.js';
 
+// The fixtures have no mainline, which a CI run refuses to do without.
+vi.mock('ci-info', () => ({ isCI: false }));
+
 /**
  * A record whose run kept its cases and instrumented no module holds no
  * coverage (spec 0094, item 2). Absent coverage is unmeasured, not a record of

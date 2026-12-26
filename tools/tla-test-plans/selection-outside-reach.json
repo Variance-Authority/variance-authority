@@ -131,6 +131,22 @@
         "INVARIANT Accounted"
       ],
       "violates": "Accounted"
+    },
+    {
+      "name": "lost-install-drops-record",
+      "config": [
+        "CONSTANT Policy = \"lost-install-drops-record\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
+    },
+    {
+      "name": "no-record-no-packages",
+      "config": [
+        "CONSTANT Policy = \"no-record-no-packages\"",
+        "INVARIANT RunsEnough"
+      ],
+      "violates": "RunsEnough"
     }
   ]
 }

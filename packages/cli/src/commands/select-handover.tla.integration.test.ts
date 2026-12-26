@@ -6,6 +6,9 @@ import { changed, handover, PIECES, TESTS } from './select-handover.fixture.js';
 import { answered, checkouts } from './select-replay.fixture.js';
 import cases from './__fixtures__/select-handover.cases.json' with { type: 'json' };
 
+// The fixtures have no mainline, which a CI run refuses to do without.
+vi.mock('ci-info', () => ({ isCI: false }));
+
 /** @spec TLA+ ../../../../tools/tla-test-plans/evidence/SelectionHandover.tla */
 
 const outdated = vi.hoisted(() => ({ because: undefined as string | undefined }));

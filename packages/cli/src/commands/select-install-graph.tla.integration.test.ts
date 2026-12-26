@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { appendFile, cp, mkdir, rm, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { expect } from 'vitest';
+import { expect, vi } from 'vitest';
 import { replaysTogether } from '../../../../tools/tla-replay.js';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { committedCheckout, repository } from './committed-checkout.fixture.js';
@@ -12,6 +12,9 @@ import { indexOutput } from './index-command.js';
 import { git } from './review-fixture.js';
 import { selectOutput } from './select-command.js';
 import cases from './__fixtures__/select-install-graph.cases.json' with { type: 'json' };
+
+// The fixtures have no mainline, which a CI run refuses to do without.
+vi.mock('ci-info', () => ({ isCI: false }));
 
 // Test plan: tools/tla-test-plans/source-graph-selection.json
 
@@ -46,7 +49,7 @@ function decided(reading: GateReading) {
   const admits = !reading.skip.includes(testFile);
   const hasGap = reading.widened !== undefined || reading.incomplete?.includes(testFile) === true;
   // The answer says that nothing placed the changed lockfile, and names it.
-  const named = reading.ground === 'no-install' && [reading.because, ...reading.notes ?? []].some((line) => line.includes('package-lock.json'));
+  const named = (reading.notes ?? []).some((line) => line.includes('package-lock.json') && /no test was selected for it|holds no measurement of/u.test(line));
   return { admits, decision: !admits ? 'skip' : hasGap ? 'gap' : 'keep', named };
 }
 
@@ -139,13 +142,13 @@ test('works without the dependency', () => expect(peerMode()).toBe('peer'));
       selected: [expect.objectContaining({ test: testFile })],
       install: { files: [{ file: 'src/work.ts', through: [dependency] }] },
     });
-    // The index that cannot be brought up to the checkout reaches nothing from the lockfile, so the imports
-    // choose, no test runs for it, and the gate names the lockfile and the reason. `fresh` shows what it left.
+    // The index that cannot be brought up to the checkout reaches nothing from the lockfile, so no test
+    // runs for it, and the gate names the lockfile and the reason. `fresh` shows what it left.
     const gate = await run(root, [], gateCache);
     expect(gate.stderr).toContain('selected none of 2');
     expect(gate.stderr).toContain('could not be updated to the checkout');
     expect(gate.stderr).toContain('package-lock.json');
-    expect(stale).toMatchObject({ ground: 'no-install', because: expect.stringContaining('so imports chose') });
+    expect(stale).toMatchObject({ ground: 'read', notes: expect.arrayContaining([expect.stringContaining('reach could not be established, so no test was selected for it')]) });
     expect(stale).not.toHaveProperty('widened');
     await expect(run(root, [], cache)).rejects.toMatchObject({ code: 1, stderr: expect.stringContaining("expected 'broken' to be 'ok'") });
 

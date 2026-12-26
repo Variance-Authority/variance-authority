@@ -23,8 +23,11 @@ Here:
   runs a test that the local loop names
 - "named" is listed in the answer: the test as left out, or the file as one
   nobody can answer for
-- "a doubt" is a missing or incomplete record, a graph out of date, or a
-  lockfile that cannot be compared
+- "a part" of a change is one edited region, one file, or one moved package. Each
+  is answered by itself, for each test
+- "a doubt" is a part of the change, or a test, that some evidence cannot answer
+  for: a missing or incomplete record, a graph out of date, or a lockfile that
+  cannot be compared
 - "its own change" is what the branch changed since it left the main branch,
   edits not committed yet included. On the main branch it is every commit since
   the record

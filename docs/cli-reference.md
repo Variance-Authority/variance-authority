@@ -2694,12 +2694,16 @@ runs them. `--format json` gives the leg as `leg`, those files as `left`, and
 each entered or placed test's `hops`, `bearing` and, where no distance was
 measured, `because`, as `distances`.
 
-When the journal holds no answer, the test files that import a changed file run,
-by the [source index](#index-publish-the-file-graph-once), which is built if it
-is missing. That is so with no record of the suite, neither this checkout's nor
-the mainline's, a record with no coverage or no whole observation in it, a diff
-git would not produce from its commit, or a lockfile that cannot be compared. A
-changed file the index does not hold selects none, and stderr names it. The
+Each part of a change is answered by itself, and a test file runs when any part
+selects it. The journal answers for the test files it holds. For the others, the
+ones that import a changed file or a moved package run, by the
+[source index](#index-publish-the-file-graph-once), which is built if it is
+missing. Imports answer for every test file with no record of the suite, neither
+this checkout's nor the mainline's, a record with no coverage in it, or a diff
+git would not produce from its commit. A changed file the index does not hold and
+a lockfile that cannot be compared select none, and stderr names them; the rest
+of the change selects as it would without them. When imports answer for every
+test file, the
 first line names the doubt; stderr names the test files the importers left,
 which stay on the skip list, and `--format json` gives them under `fell`, with
 its `rung`, `importers`, `left`, and `only`, the files that may run: a runner's

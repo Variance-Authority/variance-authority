@@ -44,7 +44,7 @@ const NOTHING: BeyondReach = { files: [], unplaced: [], traced: [], chains: new 
 
 /**
  * What the install moved, as files. Nothing for no install to compare; an
- * install that cannot be compared names nothing either, and the caller asks the imports instead.
+ * install that cannot be compared names nothing either, and the caller says so.
  */
 export function beyondOf(relations: Relations | undefined, install: InstallDiff | undefined): BeyondReach {
   if (relations === undefined || install === undefined || 'whole' in install) return NOTHING;

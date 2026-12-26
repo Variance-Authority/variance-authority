@@ -21,6 +21,7 @@ EXTENDS Sequences, TLC, Json
 \*   `unseen-always`: a test the record does not hold runs whatever the change is.
 \*   `unseen-cleared`: a test the record does not hold is left out, though it imports the change.
 \*   `partial-cleared`: a test that ran in part is cleared by what the part did not enter.
+\*   `parts-are-no-record`: where every recorded test ran in part, the record is read as no record.
 \*   `open-unnamed`: a piece nobody can answer for is not mentioned.
 \*   `own-only`: locally only the file's own test runs, though it misses the changed code.
 \*   `partial-left`: locally a test whose record is not whole is left to CI.
@@ -35,14 +36,19 @@ VARIABLE state
 \* a function the change adds to it, which nothing calls yet. "unrecorded" is a data file that only an import holds.
 \* "unplaced" is a file neither source holds.
 Pieces == {"shared", "far", "added", "unrecorded", "unplaced"}
-Changes == {{piece} : piece \in Pieces} \cup {Pieces}
+\* The pair is an edited file together with a new one, which only its importer's own answer concerns.
+Changes == {{piece} : piece \in Pieces} \cup {{"shared", "unrecorded"}, Pieces}
 \* "own" is the module's own test. "wide" and "twin" are another package's, and "twin" is slower.
 \* "loader" loads the module and calls nothing. "partial" loaded it and ran in part, so its record
 \* is not whole. "unseen" imports it too, and no run has recorded it.
 \* "importer" imports the data file. "idle" opens "unplaced" by a path it computes.
 Files == {"own", "wide", "twin", "loader", "partial", "unseen", "importer", "idle"}
+\* In "parts" the record holds the same tests, and none of them ran whole.
 Worlds == [record : {"current", "stale", "none"}, index : {"current", "old"},
            place : {"gate", "local"}, change : Changes]
+  \cup [record : {"parts"}, index : {"current", "old"}, place : {"gate"}, change : Changes]
+\* Whether a record answers. One whose tests all ran in part still does.
+Kept(world) == world.record # "none" /\ ~(world.record = "parts" /\ Policy = "parts-are-no-record")
 
 Measured == {"shared", "far", "added"}
 Regions(file) == CASE file = "own" -> {"top", "shared"}
@@ -65,7 +71,7 @@ Unseen == {"unseen"}
 Found(tests) == [found |-> TRUE, tests |-> tests]
 Open == [found |-> FALSE, tests |-> {}]
 Answer(world, piece) ==
-  IF world.record # "none" /\ piece \in Measured
+  IF Kept(world) /\ piece \in Measured
      \* The record has no region of a new function: it is read as a file that no run measured.
      /\ ~(Policy = "new-to-imports" /\ piece = "added")
   THEN Found(ByRecord(world, piece) \cup
@@ -73,7 +79,7 @@ Answer(world, piece) ==
              \* Both sources, always: a test the record cleared runs because it imports the file.
              (IF Policy = "always-both" THEN ByImports(piece) ELSE {}))
   \* No row in the record is read as a row that no test entered.
-  ELSE IF world.record # "none" /\ Policy = "no-row-is-nobody" THEN Found({})
+  ELSE IF Kept(world) /\ Policy = "no-row-is-nobody" THEN Found({})
   ELSE IF Held(world, piece) THEN Found(ByImports(piece))
   \* A file the old graph lacks is read as a file nobody imports.
   ELSE IF world.index = "old" /\ Policy = "old-graph-trusted" THEN Found({})
@@ -84,8 +90,8 @@ Opened(world, ends) == {piece \in world.change : ~ends[piece].found}
 Whole(world, ends) == Policy = "doubt-runs-all" /\ Opened(world, ends) # {}
 
 Chosen(world, ends) == UNION {ends[piece].tests : piece \in world.change}
-Unsure(world) == IF world.record = "none" \/ Policy = "partial-cleared" THEN {}
-                 ELSE {"partial"} \cup (IF Policy = "unseen-always" THEN Unseen ELSE {})
+Unsure(world) == IF ~Kept(world) \/ Policy = "partial-cleared" THEN {}
+                 ELSE (IF world.record = "parts" THEN Files \ Unseen ELSE {"partial"}) \cup (IF Policy = "unseen-always" THEN Unseen ELSE {})
 \* Of the tests that enter the same missed region, one runs: the shorter.
 One(files) == IF "wide" \in files THEN {"wide"} ELSE files
 \* The changed files' own tests, then one that enters what they missed, then the test whose record is
@@ -106,13 +112,13 @@ Guided(world, ends) ==
 Runs(world, ends) ==
   IF Whole(world, ends) THEN Files
   \* Own and near are read from the graph, so an old one leaves the selection uncut.
-  ELSE IF world.record # "none" /\ world.index = "current"
+  ELSE IF Kept(world) /\ world.index = "current"
           /\ (world.place = "local" \/ Policy = "gate-cut")
        THEN Guided(world, ends)
   ELSE Chosen(world, ends) \cup Unsure(world)
 Left(world, ends, runs) ==
   IF Policy = "left-unnamed" THEN {}
-  ELSE (IF world.record = "none" THEN Files ELSE Chosen(world, ends) \cup Unsure(world)) \ runs
+  ELSE (IF ~Kept(world) THEN Files ELSE Chosen(world, ends) \cup Unsure(world)) \ runs
 
 Init == state = [phase |-> "start"]
 
@@ -145,7 +151,7 @@ Gate == state.world.place = "gate"
 Question(subject) == <<subject, state.world, "concerns">>
 Finding(subject, tests) ==
   [subject |-> subject, scope |-> state.world, question |-> "concerns", outcome |-> tests]
-Doubted == IF Record = "none" THEN {} ELSE {"partial"}
+Doubted == CASE Record = "none" -> {} [] Record = "parts" -> Files \ {"unseen"} [] OTHER -> {"partial"}
 requested == IF state.phase = "start" THEN {} ELSE {Question(subject) : subject \in Change \cup Doubted}
 
 \* What the evidence supports, written out by world and apart from the operators the plan uses. It
@@ -153,9 +159,9 @@ requested == IF state.phase = "start" THEN {} ELSE {Question(subject) : subject 
 \* the record is of this file and holds the test the imports have nothing to add. For a test it does
 \* not hold, and for every test with no record, the imports are the evidence.
 Supports(piece) ==
-  CASE piece = "shared" /\ Record = "current" -> {{"own", "wide", "unseen"}}
-    [] piece = "far" /\ Record = "current" -> {{"wide", "twin", "unseen"}}
-    [] piece = "added" /\ Record = "current" -> {{"unseen"}}
+  CASE piece = "shared" /\ Record \in {"current", "parts"} -> {{"own", "wide", "unseen"}}
+    [] piece = "far" /\ Record \in {"current", "parts"} -> {{"wide", "twin", "unseen"}}
+    [] piece = "added" /\ Record \in {"current", "parts"} -> {{"unseen"}}
     [] piece \in {"shared", "far", "added"} /\ Record \in {"stale", "none"} ->
          {{"own", "wide", "twin", "loader", "partial", "unseen"}}
     [] piece = "unrecorded" /\ Index = "current" -> {{"importer"}}

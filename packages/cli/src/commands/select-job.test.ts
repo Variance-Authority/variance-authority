@@ -10,6 +10,9 @@ import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { selectOutput, selectSuite } from './select-command.js';
 
+// The fixtures have no mainline, which a CI run refuses to do without.
+vi.mock('ci-info', () => ({ isCI: false }));
+
 /**
  * `variance select --suite <job>`. A job is a command, not a test file, so no
  * import reaches it and a doubt cannot be answered by imports: every doubt runs

@@ -35,7 +35,7 @@ fn a_changed_test_is_its_own_reason_and_a_recorded_one_is_not_asked() {
 fn the_fallback_skips_what_no_import_reaches_and_names_a_file_the_index_lacks() {
     let tree = tree();
     let changed = HashSet::from(["src/a.ts", "notes.txt"]);
-    let (out, err) = fallback(&tree, &changed, std::iter::empty(), fell(None), Measured::default()).unwrap();
+    let (out, err) = fallback(&tree, &changed, std::iter::empty(), fell(None)).unwrap();
     assert!(out.lines().any(|test| test == "test/far.test.ts") && !out.contains("near"), "{out}");
     assert!(err.starts_with("no execution journal at x, so imports chose:"), "{err}");
     assert!(err.contains("does not hold 1 changed file, so it selects no test file") && err.contains("notes.txt"), "{err}");
@@ -44,7 +44,7 @@ fn the_fallback_skips_what_no_import_reaches_and_names_a_file_the_index_lacks() 
 #[test]
 fn no_change_selects_no_test() {
     let tree = tree();
-    let (out, _) = fallback(&tree, &HashSet::new(), std::iter::empty(), fell(Some("json")), Measured::default()).unwrap();
+    let (out, _) = fallback(&tree, &HashSet::new(), std::iter::empty(), fell(Some("json"))).unwrap();
     let answer: serde_json::Value = serde_json::from_str(&out).unwrap();
     assert_eq!(answer["fell"]["selected"], serde_json::json!([]));
     assert!(answer["notes"][0].as_str().unwrap().starts_with("nothing changed"));

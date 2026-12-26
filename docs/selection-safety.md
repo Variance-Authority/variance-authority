@@ -85,8 +85,10 @@ the same JSON document under `--format json`.
 
 ## Every doubt about the record is named first
 
-When the record cannot answer for the whole diff, the first line on stderr names
-the doubt, and the test files that import a changed file run:
+Each part of a change is answered by itself, and a test file runs when any part
+selects it. A part nothing can answer for is named, and changes no other part's
+answer. When there is no record to ask, or no diff from its commit, the first line
+on stderr names the doubt, and the test files that import a changed file run:
 `<why>, so imports chose: …`. [Before the first recorded
 run](#before-the-first-recorded-run) shows that answer. It is the same at a gate
 and in an edit loop.
@@ -95,7 +97,8 @@ Only a change to a file the suite declares in `before` runs every test file for
 the whole diff. The first line then reads `skipping nothing: <why>.`, or
 `variance-authority: declined: <why>` through a runner's seam.
 
-In short: where the record cannot answer, imports do; where an older record or a
+In short: for each test and each part of a change, where the record cannot
+answer, imports do; where an older record or a
 kept text can still answer, it does, and more tests are charged rather than
 fewer. [What each doubt prints](#what-each-doubt-prints) lists every message
 with what runs for it.
@@ -105,9 +108,8 @@ source graph identifies its importers. Those files are read as changed whole,
 and a note names the packages and the files. See
 [what a bumped package reaches](changes-before-and-beyond.md#what-a-bumped-package-reaches).
 If the source index could not be refreshed after an install change, that change
-cannot be traced to its importers. Imports of the other changed files then
-decide for the test files it applies to: all the record holds, or those that
-last ran at one commit. For any other change, the
+cannot be traced to its importers. It selects no test and is named, and the other
+changes select what they would without it. For any other change, the
 selection is the one it makes with the index as it stands, so a test behind an
 import the index lacks can be skipped.
 
@@ -149,8 +151,10 @@ no execution journal at <path>, so imports chose: the test files that import the
   and so does a test file that is itself changed. The others are on the skip list
   and named on stderr; `--format json` lists them under `fell.left`. A left test
   file is still compared from the commit it last ran at, if it ever ran.
+- **A package the lockfile moved** counts the files that import it as changed.
+  A lockfile that cannot be compared selects no test and is named.
 - **A file the index does not hold selects no test**, and stderr names it. A
-  lockfile, a fixture read with `fs`, or prose is such a file. Declare a file
+  fixture read with `fs`, or prose, is such a file. Declare a file
   your tests read without importing it with `/// <depends path="…" />` in the
   module that reads it, and a change to it then runs the tests that load that
   module. To run the whole suite when the lockfile changes, list the lockfile in
@@ -477,16 +481,15 @@ against that text before it is compared with your diff.
 |---|---|---|
 | No record of the suite: not this checkout's, not the mainline's | the test files that import a changed file | `no execution journal at <path>, so imports chose: …` |
 | The record holds no coverage | the test files that import a changed file | `the record at <path> holds no coverage, so imports chose: …` |
-| The record holds no test file whole | the test files that import a changed file | `the journal holds no whole observation of any test file, so imports chose: …` |
+| The record holds no test file whole | every test file it holds, and those it does not hold that import a changed file | `no test file is recorded whole, so the record skips none; a test file this record does not hold runs when it imports a changed file` |
 | git cannot produce the diff from the record's commit | the test files that import a changed file, by the diff from another base | `cannot read what changed since <ref>, so imports chose: …` |
 | git cannot write the working state as a tree | the test files that import a changed file | `git could not write the working state as a tree to read what changed since <commit>: <what git said>, so imports chose: …` |
-| The install cannot be compared or a current graph is unavailable to trace its changes | the test files that import a changed file, when the doubt applies to the whole suite; the install itself selects none | the reason the comparison or trace could not be made, naming the lockfile, then `so imports chose: …` |
+| The install cannot be compared or a current graph is unavailable to trace its changes | what the rest of the change selects; the install itself selects none | the reason the comparison or trace could not be made, then `, so no test was selected for it` |
 | The [source index](source-index.md) could not be updated | the selection the index makes as it stands; a changed file that neither the index nor the record holds selects none | `the source index at <path> could not be updated to the checkout: <reason>`, then the changed files nothing could place |
 | The diff moves a file the suite declares in `before` | every test file | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and this diff moves it `` / `what a suite rests on runs before every test in it, so every test file runs` |
 | The diff from the commit some test files last ran at moves a file the suite declares in `before` | those test files | `` the suite <name> rests on <files> before any test imports it, through its `before` entry `<entry>`, and the diff from <commit> moves it, so the N test files that last ran there run `` |
 | The diff from the journal's commit moves a file the suite declares in `before`, while some test files last ran elsewhere | the test files read from the journal's commit | the `before` sentence, then `, so every test file read from the journal's commit <commit> runs` |
-| The install's reach is unknown at the journal's commit, while some test files last ran elsewhere | those read from the journal's commit that import a changed file | the install's reason, then `, so imports chose which test files read from the journal's commit <commit> run` |
-| The install's reach is unknown for the commit where some test files last ran | those of them that import a changed file | `N test files last ran at <commit>, and <the reason>, so imports chose which of them run` |
+| The install's reach is unknown for the commit where some test files last ran | those of them the rest of the change selects | `N test files last ran at <commit>, and <the reason>, so no test was selected for it` |
 | A changed module was recorded from a text nobody kept | every test that ran any region of it | `N changed modules were recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of them was charged rather than read` |
 | The record names no commit, and `--since` names the base | every test that ran a changed module | `the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole` |
 | Some test files last ran at an earlier commit | those files are charged what changed from their commit to the tree | `N test files last ran at <commit>, before the journal's commit <commit>, so they are charged what changed from <commit> to the tree, read in the journal's lines` |

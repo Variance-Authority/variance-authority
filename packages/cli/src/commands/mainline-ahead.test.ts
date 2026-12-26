@@ -433,7 +433,7 @@ describe('`variance select` a checkout that changes only Markdown, past the reco
 
     expect(here.out).toBe(NONE);
     if (count !== undefined) return expect(here.err).toContain(await left(clone, ci.recorded, count));
-    expect(here.err).toMatch(/package-lock\.json[^\n]*, and only the mainline's commits moved the install, so it selects no test here/);
+    expect(here.err).toMatch(/package-lock\.json[^\n]*, so no test was selected for it/);
     expect(here.err).not.toContain('left to the mainline');
   });
 
