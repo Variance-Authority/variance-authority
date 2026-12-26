@@ -3284,6 +3284,7 @@
         "TestDistance": "interface",
         "Unmeasured": "type",
         "atDistance": "function",
+        "chooseByImports": "function",
         "distanceFromView": "function",
         "distanceRange": "function",
         "groupByDistance": "function",
@@ -3292,7 +3293,8 @@
         "nearestFirst": "function",
         "preconditionDistance": "function",
         "remaining": "function",
-        "unmeasuredOf": "function"
+        "unmeasuredOf": "function",
+        "unrecordedByImports": "function"
       },
       "./selection": {
         "JourneyProjection": "interface",
