@@ -124,6 +124,6 @@ if (await passesAgain()) {
   if (merges.length > 0) git('fetch', '--quiet', '--force', 'origin', 'refs/tags/*:refs/tags/*');
   let open = merges.length > 0 ? await openRevert() : undefined;
   for (const merge of merges) open = await revert(merge, open);
-  const left = rest(verdicts, branch);
+  const left = rest(verdicts);
   if (left !== undefined) say(left);
 }

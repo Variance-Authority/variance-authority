@@ -73,7 +73,7 @@ replays('$verdict on a $kind merge, its revert $revert, $meanwhile meanwhile', c
   // A merge with no revert has its reason in the job's log, or its answer is `silent`, which no case expects.
   const answered = (merge: string): string => {
     if (reverts(merge)) return 'opened';
-    if (said('passes again', 'No merge broke', `so ${merge.slice(0, 12)} waits`) || (merge === broke && said('/pull/12 already', '/pull/12 was'))) return 'needless';
+    if (said('passes again', 'The search named no merge', `so ${merge.slice(0, 12)} waits`) || (merge === broke && said('/pull/12 already', '/pull/12 was'))) return 'needless';
     if (said('could not decide', 'gave no answer')) return 'unsettled';
     if (merge === broke) return said('a person has to decide') ? 'unsettled' : 'silent';
     // The search names every merge at fault, and `after` is not one of them.

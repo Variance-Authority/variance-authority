@@ -44,21 +44,21 @@ export function stopped({ short, branch, pull, reverts, open, tag }) {
 }
 
 /** What to say of the whole break once each merge was answered, or undefined when nothing is left to say. */
-export function rest(verdicts, branch) {
+export function rest(verdicts) {
   if (verdicts.some(({ kind }) => kind === 'undecided')) return '`variance culprit` could not decide every failure, so a person has to look at the ones it lists as undecided.';
-  return verdicts.some(({ kind }) => kind === 'commit') ? undefined : `No merge broke \`${branch}\`, so nothing is reverted.`;
+  return verdicts.some(({ kind }) => kind === 'commit') ? undefined : 'The search named no merge, so nothing is reverted.';
 }
 
 /** What to say when GitHub could not make the revert because of the code, or undefined when it refused for another reason. */
 export const conflict = (message, short) =>
   /merge conflict/i.test(message) ? `The revert of ${short} conflicts with later work. GitHub said: ${message}. ${PERSON}` : undefined;
 
-/** The text of the pull request that reverts `pull`, merged as `merge`. `waits` says why its checks do, when they do. */
+/** The text of the pull request that reverts `pull`, which brought in `merge`. `waits` says why its checks do, when they do. */
 export const body = ({ run, branch, pull, merge, text, waits }) =>
   [
     `[This run](${run}) of \`${branch}\` failed. The failed tests were run with this merge and without it:`,
     text.trimEnd().replaceAll(/^/gm, '    '),
     `Merge this pull request to take the change out of \`${branch}\`. Close it to keep the change: it will not be opened again.`,
     ...(waits === undefined ? [] : [waits]),
-    `Reverts #${pull.number}, merged as ${merge}.`,
+    `Reverts #${pull.number}, which brought in ${merge}.`,
   ].join('\n\n');

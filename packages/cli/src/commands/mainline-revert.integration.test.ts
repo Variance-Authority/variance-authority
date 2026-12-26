@@ -49,6 +49,7 @@ describe('Variance-Authority/action/revert', () => {
     expect({ status, others }).toEqual({ status: 0, others: [] });
     expect(pull!.merge).toBe(broke);
     expect(pull!.body).toContain('https://github.test/o/r/actions/runs/9');
+    expect(pull!.body).toContain(`which brought in ${broke}.`);
     expect(pull!.body).toContain(`    commit: ${broke.slice(0, 12)} change 3\n      ${TOTAL} fails with it`);
   }, 60_000);
 
