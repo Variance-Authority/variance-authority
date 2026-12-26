@@ -2,7 +2,7 @@ import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, onTestFinished } from 'vitest';
 import { replays } from '../../../../tools/tla-replay.js';
-import { reverted } from '../../../../tools/variance-action-revert-steps.js';
+import { reverted, revertOf } from '../../../../tools/variance-action-revert-steps.js';
 import { verdictsOf, type Answers, type Question } from '../culprit-verdict.js';
 import cases from './__fixtures__/mainline-revert.cases.json' with { type: 'json' };
 import { committedCheckout } from './committed-checkout.fixture.js';
@@ -54,8 +54,8 @@ replays('$verdict on a $kind merge, its revert $revert, $meanwhile meanwhile', c
   if (kind === 'released') git(root, ['tag', 'v1.0.0']);
   const after = await (kind === 'conflicts' ? landed('total.txt', '3\n', 'three') : landed('note.txt', 'sound\n', 'a note'));
 
-  const pull = { number: 12, head: `variance/revert-${broke}` };
-  const other = { number: 13, head: `variance/revert-${'a'.repeat(40)}`, state: 'open' as const };
+  const pull = { number: 12, head: revertOf(root, broke) };
+  const other = { number: 13, head: 'revert-7-something-else', state: 'open' as const };
   const { printed, opened } = await reverted({
     root,
     culprit: searched(verdict, [green, broke, after]),
@@ -63,11 +63,12 @@ replays('$verdict on a $kind merge, its revert $revert, $meanwhile meanwhile', c
     meanwhile: {
       ...(meanwhile === 'green' ? { green: true } : {}),
       pulls: { opened: [{ ...pull, state: 'open' as const }], other: [other] }[meanwhile] ?? [],
-      ...(meanwhile === 'raced' ? { raced: { ...pull, state: 'open' } } : {}),
     },
+    ...(kind === 'direct' ? { direct: broke } : {}),
+    ...(kind === 'conflicts' ? { refuses: { [broke]: 'Merge conflict' } } : {}),
   });
 
-  const reverts = (merge: string) => opened.some(({ body }) => body.includes(`This reverts commit ${merge}`));
+  const reverts = (merge: string) => opened.some((one) => one.merge === merge);
   const said = (...reasons: readonly string[]) => reasons.some((reason) => printed.includes(reason));
   // A merge with no revert has its reason in the job's log, or its answer is `silent`, which no case expects.
   const answered = (merge: string): string => {

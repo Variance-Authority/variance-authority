@@ -31,7 +31,7 @@ inputs:
     default: ''
   github-token:
     description: >-
-      Token that pushes the branch and opens the pull request. It needs
+      Token that opens the pull request. It needs
       `actions: read`, `contents: write` and `pull-requests: write`. A
       token given here is kept from the tests that are run again. The checks of
       a pull request opened with the workflow's own token wait until somebody with write access

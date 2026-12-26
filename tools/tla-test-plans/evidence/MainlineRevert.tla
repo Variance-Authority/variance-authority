@@ -5,9 +5,9 @@
 \* If wrong: a sound merge is taken out, a person who said no is asked again, or the main
 \*   branch stays red and nobody is told why.
 \* Leaves out: how the merge is found. `variance culprit` decides that, and is asked once per
-\*   failed job. Who merges the revert: a person does. Two jobs that name different merges
-\*   within the same seconds: each can open a revert.
-\* Held by: `.github/actions/variance/revert/revert.mjs`, through
+\*   failed job. How the revert is made: GitHub makes it. Who merges it: a person does. Two
+\*   jobs that answer within the same seconds: each can open a revert, and a person closes one.
+\* Held by: `.github/actions/variance/revert/decision.mjs` and `revert.mjs` beside it, through
 \*   `packages/cli/src/commands/mainline-revert.tla.integration.test.ts`.
 EXTENDS Sequences, TLC, Json
 
@@ -17,7 +17,7 @@ EXTENDS Sequences, TLC, Json
 \*   `look-once`: the main branch and its pull requests are read before the search and not after.
 \*   `ask-again`: only an open revert counts, so one that a person closed is opened again.
 \*   `one-each`: a revert is opened while the revert of another merge waits for a person.
-\*   `undo-anything`: a revert, a released merge and one that conflicts are reverted as well.
+\*   `undo-anything`: a merge that has to be left to a person is reverted as well.
 \*   `all-or-nothing`: one test the search could not decide holds back the merge it did name.
 \*   `silent`: the step finds the revert already there and says nothing.
 \*   `no-answer-is-no`: a search that did not run is read as one that found no merge.
@@ -28,17 +28,17 @@ VARIABLE state
 \* branch, is the one the red run is on, and is sound unless the search finds `both`.
 Merges == {"broke", "after"}
 
-\* kind: what `broke` is. verdict: what the search finds; `partly` names `broke` for one test
+\* kind: what `broke` is; `direct` was pushed with no pull request, and `conflicts` changed
+\* lines that later work changed too, so GitHub cannot revert it. verdict: what the search finds; `partly` names `broke` for one test
 \* and leaves another undecided, and `none` is a search that did not run. revert: a pull
 \* request that already reverts `broke`, or, as `other`, an open one that reverts a merge the
 \* search did not name. run: whether other jobs of the run still go. meanwhile: what happens
-\* on GitHub during the search, which runs tests for minutes; `raced` is another job that
-\* opens the same revert after this one has looked for it.
+\* on GitHub during the search, which runs tests for minutes.
 Start(kind, verdict, revert) ==
   [kind |-> kind, verdict |-> verdict, revert |-> revert, meanwhile |-> "nothing",
    run |-> "going", at |-> "green", opened |-> {}, needless |-> {}, unsettled |-> {}]
 Init == state \in
-  {Start(kind, "merge", "none") : kind \in {"plain", "revert", "released", "conflicts"}}
+  {Start(kind, "merge", "none") : kind \in {"plain", "revert", "released", "conflicts", "direct"}}
   \cup {Start("plain", verdict, "none") : verdict \in {"flake", "order", "environment", "undecided", "partly", "both", "none"}}
   \cup {Start("plain", "merge", revert) : revert \in {"open", "closed", "other"}}
   \cup {Start("plain", "both", revert) : revert \in {"open", "closed"}}
@@ -59,11 +59,11 @@ Look == /\ state.at = "red"
 World == /\ state.at = "searching"
          /\ state.kind = "plain" /\ state.verdict = "merge" /\ state.revert = "none"
          /\ state.meanwhile = "nothing"
-         /\ \E event \in {"green", "opened", "raced", "other"} : state' = [state EXCEPT !.meanwhile = event]
+         /\ \E event \in {"green", "opened", "other"} : state' = [state EXCEPT !.meanwhile = event]
 
 Seen(events) == state.meanwhile \in events /\ Policy # "look-once"
 Blameless == state.verdict \in {"flake", "order", "environment"}
-Open == \/ state.revert = "open" \/ Seen({"opened", "raced"})
+Open == \/ state.revert = "open" \/ Seen({"opened"})
         \/ (state.revert = "other" \/ Seen({"other"})) /\ Policy # "one-each"
 Closed == state.revert = "closed" /\ Policy # "ask-again"
 ForAPerson == state.kind # "plain" /\ Policy # "undo-anything"
@@ -94,14 +94,14 @@ pending == state.at \in {"red", "searching"}
 
 \* What is there to see, each from its own place.
 Searched == state.at \in {"searching", "said"}
-Reverted == state.revert \in {"open", "closed"} \/ state.meanwhile \in {"opened", "raced"}
-\* A merge the search named, and git can take out.
+Reverted == state.revert \in {"open", "closed"} \/ state.meanwhile = "opened"
+\* A merge the search named, and nothing leaves to a person.
 Named(merge) == Searched /\ IF merge = "after" THEN state.verdict = "both"
   ELSE state.verdict \in {"merge", "partly", "both"} /\ state.kind = "plain"
 \* The revert of another merge is open.
 Waits(merge) == \/ state.revert = "other" \/ state.meanwhile = "other"
                 \/ state.opened \ {merge} # {}
-                \/ merge = "after" /\ (state.revert = "open" \/ state.meanwhile \in {"opened", "raced"})
+                \/ merge = "after" /\ (state.revert = "open" \/ state.meanwhile = "opened")
 When(seen, findings) == IF seen THEN findings ELSE {}
 requested == When(state.at # "green",
   {<<merge, "this break", "open its revert now">> : merge \in Merges})

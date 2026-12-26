@@ -21,4 +21,5 @@ Here:
 - "shows which merge" is that `variance culprit` ran the failed tests before and
   after the merge, and they fail only after it
 - "a revert would be wrong" is that the merge is itself a revert, that a release
-  holds it, or that later work changed the same lines
+  holds it, that no pull request merged it, or that later work changed the same
+  lines

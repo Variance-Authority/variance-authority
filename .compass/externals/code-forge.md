@@ -41,9 +41,9 @@ one's number, head commit, branch, base and changed paths, never its title or
 body.
 
 One change is proposed there. When a job of the main branch fails and a merge
-explains it, the integration pushes a branch that reverts the merge and opens its
-pull request, once for each merge and one at a time. A person merges it or closes
-it. Nothing else crosses.
+explains it, the integration asks the forge to open the pull request that reverts
+it, once for each merge and one at a time. The forge makes the revert, and a
+person merges it or closes it. Nothing else crosses.
 
 ## Their chart
 

@@ -511,7 +511,7 @@ A job that runs another suite gets a step of its own, with its own `test`.
 a checkout beside the job's and fetches the history it needs. The job stays busy
 until the search ends.
 
-`github-token` pushes the branch and opens the pull request, so it needs
+`github-token` opens the pull request, so it needs
 `actions: read`, `contents: write` and `pull-requests: write`. It also decides
 whether the pull request's own checks start. GitHub holds the checks of a pull
 request opened with the workflow's own token until somebody with write access
@@ -523,25 +523,25 @@ write permissions, and every test in it runs with them, the ones that run again
 included. The pull request says that its checks wait, and the repository setting
 "Allow GitHub Actions to create and approve pull requests" has to be on.
 
-GitHub refuses a push that changes `.github/workflows/` unless the token may write
-workflows, which the workflow's own token never may. The step fails with git's
-error when the merge to revert changed a workflow and the token may not.
+GitHub makes the revert, as its own Revert button does. When it refuses for any
+reason but a conflict, the step fails and prints what GitHub said.
 
 No pull request is opened, and the job's summary says why, when:
 
 - the tests failed because of a flaky test, their order or the environment
 - the search could not tell which merge broke them
 - the branch passes again by the time the search ends
-- a revert this step opened is still open
-- this step opened a revert of that merge before, even if you closed it
-- the merge is itself a revert, by a title such as `Revert "…"` or `revert: …`
+- a revert is still open, whether this step or a person opened it with GitHub's button
+- that merge was reverted this way before, even if you closed the pull request
+- no pull request merged the commit
+- the pull request is itself a revert, by a title such as `Revert "…"` or `revert: …`
 - a tag already holds the merge
 - the revert conflicts with later work
 
 One revert is open at a time, because merging it changes what the next run shows.
 When two merges broke the branch, the second is reverted after a later run fails
-with the first out of the way. The step never merges. To have a revert merge without you, turn on auto-merge for it in your
-repository.
+with the first out of the way. The step never merges. To have a revert merge without you, turn on auto-merge for
+it in your repository.
 
 ## Committing the accepted images
 

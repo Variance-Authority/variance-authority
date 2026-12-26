@@ -1,5 +1,6 @@
 /// <depends path="../.github/actions/variance/revert/action.yml" />
 /// <depends path="../.github/actions/variance/revert/revert.mjs" />
+/// <depends path="../.github/actions/variance/revert/decision.mjs" />
 /// <depends path="../.github/actions/variance/forge.mjs" />
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -25,11 +26,10 @@ export interface Pull {
   readonly fork?: string;
 }
 
-/** A pull request the action opened. */
+/** A revert the action asked GitHub for. */
 export interface Opened {
-  readonly title: string;
-  readonly head: string;
-  readonly base: string;
+  /** The commit on `main` its pull request was merged as. */
+  readonly merge: string;
   readonly body: string;
 }
 
@@ -41,14 +41,16 @@ export interface Break {
   /** What `culprit` prints, and the code it exits with. */
   readonly culprit: { readonly out: string; readonly code: number };
   readonly pulls?: readonly Pull[];
-  /** What happens on GitHub while `culprit` runs, and what another job opens just before this one does. */
-  readonly meanwhile?: { readonly green?: true; readonly pulls?: readonly Pull[]; readonly raced?: Pull };
+  /** A commit no pull request merged into `main`. */
+  readonly direct?: string;
+  /** What happens on GitHub while `culprit` runs; `tagged` is a commit that is released as `v1.0.0`. */
+  readonly meanwhile?: { readonly green?: true; readonly pulls?: readonly Pull[]; readonly tagged?: string };
   /** The action's inputs, over their defaults. */
   readonly inputs?: Readonly<Record<string, string>>;
   /** The ref the run is on, when it is not `main`. */
   readonly ref?: string;
-  /** The status GitHub refuses a new pull request with. */
-  readonly refuses?: number;
+  /** What GitHub says of each commit whose revert it does not make. */
+  readonly refuses?: Readonly<Record<string, string>>;
 }
 
 export interface Answered {
@@ -58,8 +60,6 @@ export interface Answered {
   readonly opened: readonly Opened[];
   /** The words `culprit` was started with. */
   readonly asked: string;
-  /** The remote a revert is pushed to. */
-  readonly remote: string;
 }
 
 const sent = async (request: IncomingMessage): Promise<string> => {
@@ -68,34 +68,50 @@ const sent = async (request: IncomingMessage): Promise<string> => {
   return text;
 };
 
+/** The pull request that merged `commit`, titled as the commit is, and named by its place in the history. */
+function merged(root: string, commit: string) {
+  const line = (...args: readonly string[]) => execFileSync('git', [...args, commit], { cwd: root, encoding: 'utf8' }).trim();
+  const number = Number(line('rev-list', '--count', '--first-parent'));
+  return { number, node_id: `PR_${commit}`, title: line('log', '-1', '--format=%s'), merged_at: '2026-12-26T09:00:00Z', head: { ref: `change-${number}` } };
+}
+
+/** The branch GitHub's own revert of `commit` is on. */
+export const revertOf = (root: string, commit: string): string => {
+  const { number, head } = merged(root, commit);
+  return `revert-${number}-${head.ref}`;
+};
+
 /** Runs every step of the action as a runner would, until one fails. */
-export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inputs = {}, refuses, shallow, ref = 'refs/heads/main' }: Break): Promise<Answered> {
+export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inputs = {}, refuses = {}, shallow, direct, ref = 'refs/heads/main' }: Break): Promise<Answered> {
   const at = await mkdtemp(join(tmpdir(), 'variance-action-revert-'));
   onTestFinished(() => rm(at, { recursive: true, force: true }));
   const remote = join(at, 'o', 'r.git');
   execFileSync('git', ['clone', '--quiet', '--bare', root, remote], { stdio: 'pipe' });
 
-  const checkout = shallow === true ? join(at, 'checkout') : root;
-  if (shallow === true) execFileSync('git', ['clone', '--quiet', '--depth', '1', `file://${remote}`, checkout], { stdio: 'pipe' });
+  const checkout = join(at, 'checkout');
+  execFileSync('git', ['clone', '--quiet', ...(shallow === true ? ['--depth', '1'] : []), `file://${remote}`, checkout], { stdio: 'pipe' });
 
   const searched = join(at, 'searched');
-  let raced: readonly Pull[] = [];
   const opened: Opened[] = [];
   const server = createServer((request, response) => {
     void (async () => {
       const { pathname, searchParams } = new URL(request.url ?? '', 'http://github.test');
       const answer = (status: number, body: unknown) => response.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-      if (request.method === 'POST' && pathname === '/repos/o/r/pulls') {
-        if (refuses !== undefined) return answer(refuses, { message: 'refused' });
-        if (meanwhile.raced !== undefined) {
-          raced = [meanwhile.raced];
-          return answer(422, { message: 'Validation Failed', errors: [{ message: `A pull request already exists for o:${meanwhile.raced.head}.` }] });
-        }
-        opened.push(JSON.parse(await sent(request)) as Opened);
-        return answer(201, { number: 70, html_url: 'https://github.test/o/r/pull/70' });
+      if (request.method === 'POST' && pathname === '/graphql') {
+        const { query, variables } = JSON.parse(await sent(request)) as { readonly query: string; readonly variables: { readonly id: string; readonly body: string } };
+        if (!query.includes('revertPullRequest(')) return answer(200, { errors: [{ message: `nothing answers ${query}` }] });
+        const merge = variables.id.replace('PR_', '');
+        const message = refuses[merge];
+        // GraphQL answers a refusal with 200.
+        if (message !== undefined) return answer(200, { data: { revertPullRequest: null }, errors: [{ type: 'UNPROCESSABLE', message }] });
+        opened.push({ merge, body: variables.body });
+        return answer(200, { data: { revertPullRequest: { revertPullRequest: { url: 'https://github.test/o/r/pull/70' } } } });
       }
+      const [, commit] = /^\/repos\/o\/r\/commits\/(\w+)\/pulls$/.exec(pathname) ?? [];
+      // A commit pushed to `main` can be in a pull request that was merged somewhere else.
+      if (commit !== undefined) return answer(200, [{ ...merged(root, commit), base: { ref: commit === direct ? 'next' : 'main' } }]);
       if (pathname === '/repos/o/r/pulls') {
-        const known = [...pulls, ...raced, ...(existsSync(searched) ? meanwhile.pulls ?? [] : [])];
+        const known = [...pulls, ...(existsSync(searched) ? meanwhile.pulls ?? [] : [])];
         const size = Number(searchParams.get('per_page') ?? 30);
         const from = (Number(searchParams.get('page') ?? 1) - 1) * size;
         // A pull request this run opened is not listed yet: GitHub's list can lag behind it.
@@ -116,7 +132,8 @@ export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inpu
   await mkdir(join(at, 'temp'));
   await writeFile(join(at, 'verdict'), culprit.out);
   const command = join(at, 'variance');
-  await writeFile(command, `#!/bin/bash\necho "$*" > "${at}/asked"\ntouch "${searched}"\ncat "${at}/verdict"\nexit ${culprit.code}\n`, { mode: 0o755 });
+  const tag = meanwhile.tagged === undefined ? '' : `git -C "${remote}" tag v1.0.0 ${meanwhile.tagged}\n`;
+  await writeFile(command, `#!/bin/bash\necho "$*" > "${at}/asked"\ntouch "${searched}"\n${tag}cat "${at}/verdict"\nexit ${culprit.code}\n`, { mode: 0o755 });
   await writeFile(join(at, 'summary'), '');
 
   const action = parse(readFileSync(join(FOLDER, 'action.yml'), 'utf8')) as {
@@ -135,6 +152,7 @@ export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inpu
     return value;
   });
 
+  const api = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const sha = execFileSync('git', ['rev-parse', 'refs/heads/main'], { cwd: root, encoding: 'utf8' }).trim();
   let status = 0;
   let printed = '';
@@ -145,14 +163,15 @@ export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inpu
       env: {
         ...process.env,
         GITHUB_ACTION_PATH: FOLDER,
-        GITHUB_API_URL: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        GITHUB_API_URL: api,
         GITHUB_EVENT_NAME: 'push',
+        GITHUB_GRAPHQL_URL: `${api}/graphql`,
         GITHUB_REF: ref,
         GITHUB_REF_NAME: ref.replace(/^refs\/\w+\//, ''),
         GITHUB_REPOSITORY: 'o/r',
         GITHUB_RUN_ID: '9',
         GITHUB_RUN_NUMBER: '10',
-        GITHUB_SERVER_URL: at,
+        GITHUB_SERVER_URL: 'https://github.test',
         GITHUB_SHA: sha,
         GITHUB_STEP_SUMMARY: join(at, 'summary'),
         GITHUB_WORKFLOW_REF: `o/r/.github/workflows/check.yml@${ref}`,
@@ -164,5 +183,5 @@ export async function reverted({ root, culprit, pulls = [], meanwhile = {}, inpu
     status = await new Promise<number>((ended, broken) => step.on('error', broken).on('close', (code) => ended(code ?? 1)));
     if (status !== 0) break;
   }
-  return { status, printed, opened, remote, summary: await readFile(join(at, 'summary'), 'utf8'), asked: (await readFile(join(at, 'asked'), 'utf8').catch(() => '')).trim() };
+  return { status, printed, opened, summary: await readFile(join(at, 'summary'), 'utf8'), asked: (await readFile(join(at, 'asked'), 'utf8').catch(() => '')).trim() };
 }

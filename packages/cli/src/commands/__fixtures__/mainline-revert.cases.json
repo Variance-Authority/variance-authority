@@ -27,6 +27,19 @@
   },
   {
     "question": {
+      "kind": "direct",
+      "meanwhile": "nothing",
+      "revert": "none",
+      "verdict": "merge"
+    },
+    "answers": {
+      "after": "needless",
+      "broke": "unsettled",
+      "opened": false
+    }
+  },
+  {
+    "question": {
       "kind": "plain",
       "meanwhile": "green",
       "revert": "none",
@@ -224,19 +237,6 @@
     "question": {
       "kind": "plain",
       "meanwhile": "other",
-      "revert": "none",
-      "verdict": "merge"
-    },
-    "answers": {
-      "after": "needless",
-      "broke": "needless",
-      "opened": false
-    }
-  },
-  {
-    "question": {
-      "kind": "plain",
-      "meanwhile": "raced",
       "revert": "none",
       "verdict": "merge"
     },

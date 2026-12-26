@@ -133,3 +133,11 @@ which then says which question would have seen the test.
    that cost people who do not have the problem. On #3130, 136 of 194 integration
    files here ran for no reason in the change. The author answers with the count
    from one unrelated change, and the `occam` agent asks it of the idea. #3070.
+26. **When a person can already do this with a button, does the platform do it
+   for a program too?** The idea review of the automatic revert named GitHub's
+   Revert button as the cheapest alternative and stopped there, because a person
+   has to press it. GitHub offers the same revert through its API. The first
+   build committed, pushed and opened the revert by hand instead, and a second
+   way to log in to git, a reading of conflicts and a guard against the job's
+   hooks came with it. The `occam` agent asks it of the idea, and the author
+   again before writing a mechanism. #3157.

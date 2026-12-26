@@ -1,5 +1,5 @@
-// The GitHub API as the action's scripts speak it: one request, and one walk of
-// a pull request's comments. No SDK, for the reason `post-comment.mjs` gives.
+// The GitHub API as the action's scripts speak it: one request, one GraphQL query,
+// and one walk of a pull request's comments. No SDK, for the reason `post-comment.mjs` gives.
 //
 // What a failure means is the caller's. A comment the token may not write is a
 // warning to the poster and a failed tick to `tick.mjs`, so `refused` and `fail`
@@ -27,8 +27,7 @@ export function forge({ refused, fail = thrown } = {}) {
   const api = (process.env['GITHUB_API_URL'] ?? 'https://api.github.com').replace(/\/+$/, '');
   const repository = `${api}/repos/${process.env['GITHUB_REPOSITORY']}`;
 
-  async function request(method, path, payload) {
-    const url = `${repository}/${path}`;
+  async function send(method, url, payload) {
     let response;
     try {
       response = await fetch(url, {
@@ -55,6 +54,12 @@ export function forge({ refused, fail = thrown } = {}) {
     return text === '' ? undefined : JSON.parse(text);
   }
 
+  const request = (method, path, payload) => send(method, `${repository}/${path}`, payload);
+
+  /** `{ data, errors }`: GraphQL answers a query it refuses with 200, so its `errors` are the caller's to read. */
+  const graphql = (query, variables) =>
+    send('POST', process.env['GITHUB_GRAPHQL_URL'] ?? 'https://api.github.com/graphql', { query, variables });
+
   /** Every page of `pull`'s comments, or a failure: never an early "that was all". */
   async function* commentPages(pull) {
     for (let page = 1; page <= MAX_PAGES; page += 1) {
@@ -69,5 +74,5 @@ export function forge({ refused, fail = thrown } = {}) {
     );
   }
 
-  return { request, commentPages };
+  return { request, graphql, commentPages };
 }
