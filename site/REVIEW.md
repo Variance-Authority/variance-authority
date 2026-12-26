@@ -4,7 +4,7 @@ The site at <https://variance-authority.dev> is how a person meets variance.
 It publishes the top-level `docs/*.md` pages that
 [`app/content/product-docs.ts`](app/content/product-docs.ts) imports, the
 package READMEs that [`app/content/package-docs.ts`](app/content/package-docs.ts)
-imports, the posts in `docs/blog/`, the release pages in `docs/releases/`, and the copy in `app/`; the root README is the same reader's first page
+imports, the posts in `docs/blog/`, the release pages in `docs/releases/`, the pages about other tools in `docs/compare/`, and the copy in `app/`; the root README is the same reader's first page
 on GitHub, and is held here too. This file adds to the root
 [`REVIEW.md`](../REVIEW.md) for every change: a page that still says the old
 thing is broken by that change, whichever file the diff edits. A finding on a

@@ -14,7 +14,9 @@ Public pages are the top-level `docs/*.md`, excluding this file and
 imported there, those two are not. `docs/blog/` is public too, and its
 `README.md` lists every post. So is `docs/releases/`: one page for each release,
 written by [release notes](../.agents/references/release-notes.md) and published
-by being there. Everything in any other subdirectory of `docs/` is
+by being there. So is `docs/compare/`: one page for each tool a reader may be
+searching for, published by being there, in the sitemap and in no navigation,
+index or search (`tools/compare.check.ts`). Everything in any other subdirectory of `docs/` is
 internal — repository history and specification notes — and is never published
 and never linked from a public page. Package `README.md` files are public and
 may be linked.
@@ -157,6 +159,23 @@ it.
 
 It **may**: state what the thing is, how it is measured, what a number is, what
 the product refuses to conclude, and what it cannot reach — all in the present.
+
+A page in `docs/compare/` answers a search for how one other tool works. It is
+research, not an advertisement, and the other tool is its subject:
+
+- **How the tool works comes first**, from its own documentation or source,
+  linked once where it is used. A behaviour nobody ran or found documented is
+  left out.
+- **Its own question and its own example.** Each page is built around the one
+  thing people ask about that tool. A page that would still read true with
+  another tool's name in it is not written.
+- **What variance does differently** is one mechanism, linked to the page that
+  owns it, with what it costs: the recorded run it needs, and what it cannot
+  see.
+- **When to stay with the other tool** is a section, and it is specific.
+- It may name a version and a date for a run or for a fact that can go stale,
+  such as a tool being discontinued. A price is linked, never quoted. The
+  section on versions of ourselves applies in full.
 
 A post in `docs/blog/` is a lesson: one puzzle an engineer meets, the mechanism
 that explains it taken step by step on a small example, where that mechanism

@@ -1,4 +1,5 @@
 import { BLOG_DOCUMENTS } from "../content/blog-docs";
+import { COMPARE_DOCUMENTS } from "../content/compare-docs";
 import { PACKAGE_DOCUMENTS } from "../content/package-docs";
 import { RELEASE_DOCUMENTS } from "../content/release-docs";
 import { SITE } from "../metadata";
@@ -53,9 +54,14 @@ function urlset(): string {
     changeFrequency: "monthly",
     priority: 0.6,
   }));
+  const compared: readonly Entry[] = COMPARE_DOCUMENTS.map(({ slug }) => ({
+    url: new URL(`/compare/${slug}`, SITE).toString(),
+    changeFrequency: "monthly",
+    priority: 0.6,
+  }));
   const entries = [
     ...new Map(
-      [landing, ...documented, ...packages, ...posts, ...releases].map((entry) => [entry.url, entry]),
+      [landing, ...documented, ...packages, ...posts, ...releases, ...compared].map((entry) => [entry.url, entry]),
     ).values(),
   ];
 

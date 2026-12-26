@@ -1,4 +1,5 @@
 import { NAVIGATION_ITEMS, navigationItem } from "../navigation";
+import { compareDocument } from "./compare-docs";
 import { listedDocument, listedSection } from "./listed-sections";
 import { packageDocument } from "./package-docs";
 import { productDocument } from "./product-docs";
@@ -19,6 +20,9 @@ export interface RoutedDocument {
 export function routedDocument(path: string): RoutedDocument | undefined {
   const packageName = /^\/reference\/packages\/([^/]+)$/.exec(path)?.[1];
   if (packageName) return packageDocument(packageName);
+
+  const compared = /^\/compare\/([^/]+)$/.exec(path)?.[1];
+  if (compared) return compareDocument(compared);
 
   if (listedSection(path)) return listedDocument(path);
 

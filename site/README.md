@@ -98,7 +98,9 @@ field outside the framework's.
 ## To add or change a page
 
 A blog post needs two things: its file in `docs/blog/`, and a row in
-`docs/blog/README.md` under the post's own title. For a docs page, read on.
+`docs/blog/README.md` under the post's own title. A
+page about another tool needs only its file in `docs/compare/`: nothing on the
+site links to it, and the sitemap finds it. For a docs page, read on.
 
 Three files decide what is published and in what order, and a page needs a line
 in each:
