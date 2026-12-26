@@ -26,7 +26,7 @@ import { bundlePageAgent } from './bundle.js';
 import { checkoutStore } from './render-cache.js';
 import { acquireFrom, refocusAfter } from './acquire.js';
 import { workerLanding } from './worker-landing.js';
-import { baselineKeyOf, runOf, subjectFromRun, viewportOf, type VarianceRun } from './run.js';
+import { baselineKeyOf, runOf, subjectFromRun, assertViewport, type VarianceRun } from './run.js';
 import { regionOf, settledCapture } from './in-place.js';
 import { varianceCompletedFixtures, type VarianceCompletedFixtures } from './completed.js';
 import { varianceDocumentFixtures, type VarianceDocumentFixtures } from './documents.js';
@@ -326,6 +326,7 @@ export async function observeLocator(
   options: VarianceOptions = {},
 ): Promise<Observed> {
   const { page, run } = runtime;
+  assertViewport(page.viewportSize());
   const subject: SubjectRef = {
     id: options.subjectId ?? subjectFromRun(run),
     kind: options.subjectKind ?? 'route',
@@ -339,7 +340,6 @@ export async function observeLocator(
   const request: AcquireRequest = {
     subject,
     ...(materialization.kind === 'in-place' ? { tier: 'raster' as const } : {}),
-    viewport: viewportOf(page.viewportSize(), run),
     engine: engineOf(page),
     ...(await regionOf(page)),
     ...(options.fonts !== undefined ? { fonts: options.fonts } : {}),

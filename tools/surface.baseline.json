@@ -907,7 +907,8 @@
         "stabilizeAsRequested": "function",
         "stabilizeForObservation": "function",
         "stateOf": "function",
-        "statesProps": "function"
+        "statesProps": "function",
+        "viewportOf": "function"
       }
     }
   },

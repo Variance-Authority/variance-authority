@@ -22,8 +22,6 @@ function context(overrides: Partial<RstestContext> = {}): RstestContext {
     },
     playwright: {
       contextOptions: {
-        colorScheme: 'dark',
-        deviceScaleFactor: 2,
         baseURL: 'http://localhost:3000',
       },
     },
@@ -32,12 +30,10 @@ function context(overrides: Partial<RstestContext> = {}): RstestContext {
 }
 
 describe('runOf', () => {
-  it('reads the subject, the raster partition and the origin from one test context', () => {
+  it('reads the subject and the origin from one test context', () => {
     expect(runOf(context())).toEqual({
       id: 'checkout/shows an empty cart',
       titlePath: ['checkout', 'shows an empty cart'],
-      colorScheme: 'dark',
-      deviceScaleFactor: 2,
       baseURL: 'http://localhost:3000',
       owner: 'e2e/checkout.test.ts',
       accepting: false,
@@ -66,10 +62,9 @@ describe('runOf', () => {
     expect('failed' in runOf(context())).toBe(false);
   });
 
-  it('defaults the partition a project that configured no context options runs in', () => {
+  it('names no origin for a project that configured no context options', () => {
     const run = runOf(context({ playwright: { contextOptions: undefined } }));
 
-    expect(run).toMatchObject({ colorScheme: 'light', deviceScaleFactor: 1 });
     expect('baseURL' in run).toBe(false);
   });
 

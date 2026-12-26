@@ -211,10 +211,10 @@ painted before it. Pass them here *and* to the observation below: the browser
 has to be launched with them, and the run has to declare that it was, because
 renderer identity is what decides whether a difference between two images is the code's.
 
-`colorScheme` and `deviceScaleFactor` are read off this config by the adapter
-and become part of the renderer identity a baseline records. Changing either
-compares every subject with the old image and names the moved value as the
-cause, until you accept.
+The colour scheme and the device scale factor are read from the page, so what
+this config sets is what a baseline is painted with. Changing either compares
+every subject with the old image until you accept, and the scale factor, which
+is part of the renderer identity a baseline records, is named as the cause.
 
 ### Observe inside the test
 
@@ -260,7 +260,8 @@ it reads everything the run needs about itself:
 | --- | --- |
 | the subject id | the suite chain and test name, `cart > empty`, rewritten as `cart/empty` |
 | which file owns it | `task.filepath`, relative to the project root |
-| colour scheme, scale, base URL | whatever `definePlaywrightConfig` resolved |
+| base URL | whatever `definePlaywrightConfig` resolved |
+| colour scheme, scale | the page, when the subject is observed |
 | whether this run may approve | `rstest run -u`, and nothing else |
 
 Nothing in the test spells the subject id out. Renaming the test renames the

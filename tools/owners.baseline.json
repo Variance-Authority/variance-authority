@@ -1047,7 +1047,7 @@
   {
     "idiom": "fresh-page",
     "at": "packages/playwright-test/src/device-emulation.chromium.test.ts",
-    "count": 2
+    "count": 3
   },
   {
     "idiom": "fresh-page",

@@ -1,7 +1,7 @@
 import type { TestInfo } from '@playwright/test';
 import { describe, expect, it } from 'vitest';
 import { parseBaselinePath } from '@variance-authority/store/durable';
-import { asRun, baselineKeyOf, runOf, type VarianceRun } from './run.js';
+import { asRun, assertViewport, baselineKeyOf, runOf, type VarianceRun } from './run.js';
 
 /**
  * The seam exists so a suite need not lie about its runner.
@@ -19,17 +19,15 @@ function testInfo(overrides: Partial<TestInfo> = {}): TestInfo {
     file: `${process.cwd()}/test/checkout.spec.ts`,
     status: 'passed',
     config: { updateSnapshots: 'missing' },
-    project: { use: { colorScheme: 'dark', deviceScaleFactor: 2, baseURL: 'http://localhost:3000' } },
+    project: { use: { baseURL: 'http://localhost:3000' } },
     ...overrides,
   } as unknown as TestInfo;
 }
 
 describe('runOf', () => {
-  it('reads the subject, the raster partition and the origin from one TestInfo', () => {
+  it('reads the subject and the origin from one TestInfo', () => {
     expect(runOf(testInfo())).toEqual({
       id: 'checkout/shows an empty cart',
-      colorScheme: 'dark',
-      deviceScaleFactor: 2,
       baseURL: 'http://localhost:3000',
       owner: 'test/checkout.spec.ts',
       titlePath: ['checkout', 'shows an empty cart'],
@@ -79,7 +77,7 @@ describe('baselineKeyOf', () => {
   });
 
   it('carries the project, so two projects can be filed apart', () => {
-    const run = runOf(testInfo({ project: { name: 'mobile', use: { deviceScaleFactor: 2 } } } as Partial<TestInfo>));
+    const run = runOf(testInfo({ project: { name: 'mobile', use: {} } } as Partial<TestInfo>));
 
     expect(baselineKeyOf(run, run.id!)).toMatchObject({ subject: 'checkout/shows an empty cart', project: 'mobile' });
     expect(baselineKeyOf(run, 'cart/empty', { named: true })).toMatchObject({ project: 'mobile' });
@@ -106,7 +104,7 @@ describe('baselineKeyOf', () => {
 
 describe('asRun', () => {
   it('passes a descriptor through untouched', () => {
-    const run: VarianceRun = { id: 'cart', accepting: true, deviceScaleFactor: 1 };
+    const run: VarianceRun = { id: 'cart', accepting: true };
 
     expect(asRun(run)).toBe(run);
   });
@@ -120,12 +118,19 @@ describe('asRun', () => {
   it('passes a descriptor that carries its titles through untouched', () => {
     // An rstest run is a descriptor with `titlePath`, the field a TestInfo also
     // has; it holds no `project` to be read from.
-    const run: VarianceRun = { id: 'cart/empty', titlePath: ['cart', 'empty'], accepting: true, deviceScaleFactor: 1 };
+    const run: VarianceRun = { id: 'cart/empty', titlePath: ['cart', 'empty'], accepting: true };
 
     expect(asRun(run)).toBe(run);
   });
 
   it('reads a TestInfo rather than treating it as one', () => {
     expect(asRun(testInfo()).id).toBe('checkout/shows an empty cart');
+  });
+});
+
+describe('assertViewport', () => {
+  it('refuses a page whose driver declared no viewport, and no other', () => {
+    expect(() => assertViewport(null)).toThrow(/needs a viewport and this page has none/);
+    expect(() => assertViewport({ width: 390, height: 844 })).not.toThrow();
   });
 });

@@ -81,7 +81,7 @@ function info(updateSnapshots: Update): TestInfo {
   return {
     titlePath: ['recipe re-baseline', 'cart'],
     config: { updateSnapshots },
-    project: { use: { colorScheme: 'light', deviceScaleFactor: 1 } },
+    project: { use: {} },
   } as unknown as TestInfo;
 }
 

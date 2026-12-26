@@ -29,7 +29,7 @@ function info(updateSnapshots: 'all' | 'none'): TestInfo {
   return {
     titlePath: ['direct integration', 'cart'],
     config: { updateSnapshots },
-    project: { use: { colorScheme: 'light', deviceScaleFactor: 1 } },
+    project: { use: {} },
   } as unknown as TestInfo;
 }
 

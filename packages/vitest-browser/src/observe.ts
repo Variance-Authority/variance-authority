@@ -1,5 +1,5 @@
-import type { SubjectRef, Viewport } from '@variance-authority/core/format';
-import { stabilizeForObservation } from '@variance-authority/dom';
+import type { SubjectRef } from '@variance-authority/core/format';
+import { stabilizeForObservation, viewportOf } from '@variance-authority/dom';
 import {
   awaitSuspense,
   digestPass,
@@ -250,30 +250,6 @@ function subjectFromRunner(): string {
     );
   }
   return name;
-}
-
-/**
- * The size the subject was laid out in, read from the window it was laid out in.
- *
- * `window.innerWidth` rather than the browser tab's viewport: a browser-mode
- * test runs inside an iframe the orchestrator sizes, and every media query the
- * subject resolved was resolved against this frame.
- */
-function viewportOf(document: Document): Viewport {
-  const view = document.defaultView;
-  if (view === null) {
-    throw new Error(
-      'variance needs a viewport and this document has none; ' +
-        'a detached document has no declared size, so no two runs are comparable',
-    );
-  }
-  const dark = view.matchMedia?.('(prefers-color-scheme: dark)').matches === true;
-  return {
-    width: view.innerWidth,
-    height: view.innerHeight,
-    deviceScaleFactor: view.devicePixelRatio === 0 ? 1 : view.devicePixelRatio,
-    colorScheme: dark ? 'dark' : 'light',
-  };
 }
 
 /**

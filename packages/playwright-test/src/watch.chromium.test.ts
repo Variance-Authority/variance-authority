@@ -32,7 +32,7 @@ function info(updateSnapshots: 'all' | 'none'): TestInfo {
   return {
     titlePath: ['in-place watch', 'cart'],
     config: { updateSnapshots },
-    project: { use: { colorScheme: 'light', deviceScaleFactor: 1 } },
+    project: { use: {} },
   } as unknown as TestInfo;
 }
 

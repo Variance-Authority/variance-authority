@@ -94,7 +94,7 @@ function info(updateSnapshots: 'all' | 'none'): TestInfo {
     file: join(directory, 'untouched.spec.ts'),
     testId: 'untouched',
     config: { updateSnapshots },
-    project: { name: 'chromium', use: { colorScheme: 'light', deviceScaleFactor: 1 } },
+    project: { name: 'chromium', use: {} },
     annotations: [],
     outputPath: (...parts: string[]) => join(directory, 'output', ...parts),
     attach: async () => {},

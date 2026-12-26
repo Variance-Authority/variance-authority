@@ -17,6 +17,8 @@ export type { CollectOptions } from './collect.js';
 
 export { detectProfile } from './profile.js';
 
+export { viewportOf } from './viewport.js';
+
 export { assetsFor, referencedAssets } from './assets.js';
 
 export { stabilizeAsRequested, stabilizeForObservation, STABILIZE_ATTRIBUTE } from './stabilize.js';

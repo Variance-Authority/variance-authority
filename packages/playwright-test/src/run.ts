@@ -2,10 +2,10 @@
  * What this package needs to know about the run it is observing inside.
  *
  * Everything here is read from `TestInfo` when there is one, and `TestInfo` is
- * the reason the list is this short: five fields out of an interface with
- * dozens, four of which are configuration the caller states once. A suite that
+ * the reason the list is this short: a handful of fields out of an interface with
+ * dozens, most of them configuration the caller states once. A suite that
  * drives Playwright from somewhere other than Playwright's runner — vitest,
- * node:test, a script — has all five and no `TestInfo` to put them in, and
+ * node:test, a script — has them all and no `TestInfo` to put them in, and
  * demanding a fabricated one would be asking it to lie about its runner to use
  * a library that never needed the answer.
  *
@@ -17,7 +17,6 @@
 
 import type { TestInfo } from '@playwright/test';
 import { relative, resolve, sep } from 'node:path';
-import type { Viewport } from '@variance-authority/core/format';
 import { testBaselineKey, type BaselineKey } from '@variance-authority/raster';
 
 /** The run an observation belongs to, independent of what is driving it. */
@@ -30,10 +29,6 @@ export interface VarianceRun {
    * through `subjectId` does not need it.
    */
   readonly id?: string;
-
-  /** Both partition the baseline: the same subject at 2x is a different image. */
-  readonly colorScheme?: 'light' | 'dark';
-  readonly deviceScaleFactor?: number;
 
   /** Where the page under observation is served, for journeys and heads. */
   readonly baseURL?: string;
@@ -85,14 +80,11 @@ export interface VarianceRun {
 
 /** Read a Playwright `TestInfo` as the run it describes. */
 export function runOf(testInfo: TestInfo): VarianceRun {
-  const scheme = testInfo.project.use.colorScheme;
   const flag = testInfo.config.updateSnapshots;
   const baseURL = testInfo.project.use.baseURL;
   const projectName = testInfo.project.name;
   return {
     id: testInfo.titlePath.slice(1).join('/'),
-    colorScheme: scheme === 'dark' ? 'dark' : 'light',
-    deviceScaleFactor: testInfo.project.use.deviceScaleFactor ?? 1,
     ...(baseURL === undefined ? {} : { baseURL }),
     ...(typeof projectName === 'string' && projectName !== '' ? { projectName } : {}),
     // Absent on a `TestInfo` the runner did not build — which is exactly the
@@ -163,20 +155,17 @@ export function baselineKeyOf(
   });
 }
 
-export function viewportOf(
-  size: { width: number; height: number } | null,
-  run: VarianceRun,
-): Viewport {
+/**
+ * Refuse a page its driver declared no viewport for.
+ *
+ * The page agent reads the viewport from the window, and a window nobody sized
+ * is as large as the machine left it.
+ */
+export function assertViewport(size: { width: number; height: number } | null): void {
   if (size === null) {
     throw new Error(
       'variance needs a viewport and this page has none; ' +
         'a null viewport means the image has no declared size, so no two runs are comparable',
     );
   }
-
-  return {
-    ...size,
-    deviceScaleFactor: run.deviceScaleFactor ?? 1,
-    colorScheme: run.colorScheme === 'dark' ? 'dark' : 'light',
-  };
 }
