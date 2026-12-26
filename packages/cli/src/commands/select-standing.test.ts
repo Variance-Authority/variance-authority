@@ -15,13 +15,10 @@ import { checkout, NAMES, run, sources } from './select-standing.fixture.js';
 vi.mock('ci-info', () => ({ isCI: false }));
 
 /**
- * A runner handed the skip list runs only what it was not told to skip, and
- * that run is laid into the journal and stamps it at `HEAD`. Every test it did
- * not run still stands on the text it last ran on, so a selection read from the
- * journal's commit alone finds nothing changed for it and skips it, however
- * much changed after it last ran. The runs recorded beside the journal say
- * where each test last ran, and these cases lay both down through `landRun`,
- * the way the seam does.
+ * A run of what the skip list left stamps the journal at `HEAD`, while each
+ * skipped test still stands on the text it last ran on. Read from the journal's
+ * commit alone, it is skipped however much changed since. The runs recorded
+ * beside the journal say where each test last ran; `landRun` lays both down.
  */
 describe('a test that did not run at the journal commit', () => {
   const cwd = process.cwd();

@@ -17,14 +17,9 @@ import { indexOutput } from './index-command.js';
 vi.mock('ci-info', () => ({ isCI: false }));
 
 /**
- * The same rules with a real snapshot, a real checkout and a real diff under
- * them.
- *
- * The fixtures above assert the decision; these assert that the four things the
- * decision needs are actually fetched — the journal's path, the commit its line
- * ranges are coordinates in, the hunks, and the text at that commit. Every one
- * of them has a failure mode that reads as a clean answer, so none of them is
- * stood in for here.
+ * The same rules with nothing stood in for: the journal's path, the commit its
+ * line ranges are coordinates in, the hunks, and the text at that commit are
+ * all fetched, because each can fail in a way that reads as a clean answer.
  */
 describe('reading this checkout', () => {
   const cwd = process.cwd();
