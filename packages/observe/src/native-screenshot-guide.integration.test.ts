@@ -8,7 +8,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { screenshot } from './screenshot.fixture.js';
+import { screenshot } from './__fixtures__/screenshot.js';
 
 /**
  * The script the mobile guide has a reader save as `compare-screen.mjs`, taken

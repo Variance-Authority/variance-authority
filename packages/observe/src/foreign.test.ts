@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { foreignRaster } from '@variance-authority/png';
 import { observeRasters } from './observe.js';
-import { screenshot } from './screenshot.fixture.js';
+import { screenshot } from './__fixtures__/screenshot.js';
 
 /**
  * *Existing raster library input* — the gate row, run.
