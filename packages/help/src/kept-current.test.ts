@@ -107,5 +107,5 @@ it('does not call the reading it holds current when what the daemon published wa
 it('says in the answer that the daemon could not update the index', () => serving(async (_request, search) => {
   let answer = '';
   await asked(async () => { answer = await search(); }, (question) => writeFileSync(question, 'failed\n'));
-  expect(answer).toMatch(/may miss later changes \(`variance daemon` could not update the index/u);
+  expect(answer).toMatch(/may miss later changes \(`variance daemon` could not update the index, and its output says why\): run/u);
 }));

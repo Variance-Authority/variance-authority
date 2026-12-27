@@ -28,7 +28,6 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   }
   const git = await hearGit(root);
   const gitDirectory = git.directory;
-  const partial = gitDirectory !== undefined && !existsSync(join(root, '.git'));
   let child: ChildProcess | undefined;
   let stopping = false;
   let updates = 0;
@@ -55,7 +54,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   };
 
   const own = `${relative(root, dirname(index)).split(sep).join('/')}/`;
-  const seen = moves(partial);
+  const seen = moves(git.partial);
   const look = async (): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     const moved = await git.compared();

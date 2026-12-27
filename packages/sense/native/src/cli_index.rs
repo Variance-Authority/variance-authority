@@ -155,7 +155,7 @@ fn entry(
     no_git: bool,
     waiting: &mut impl FnMut(&str),
 ) -> Option<Result<(String, bool), String>> {
-    if !root.join(".git").exists() && root.ancestors().skip(1).any(|dir| dir.join(".git").exists()) {
+    if crate::git_inputs::partial(root) {
         return None;
     }
     let layers = Layers::at(root)?;

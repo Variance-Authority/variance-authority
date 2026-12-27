@@ -149,7 +149,7 @@ impl Heard {
 
     fn sort(&self, path: &Path, kind: EventKind, files: &mut BTreeSet<String>, asked: &mut Vec<String>) {
         if let Ok(question) = path.strip_prefix(&self.questions) {
-            if question.extension().is_some_and(|end| end == "ask") && !matches!(kind, EventKind::Remove(RemoveKind::File | RemoveKind::Any)) {
+            if !question.as_os_str().is_empty() && !matches!(kind, EventKind::Remove(RemoveKind::File | RemoveKind::Any)) {
                 let question = question.to_string_lossy().into_owned();
                 if !asked.contains(&question) {
                     asked.push(question);

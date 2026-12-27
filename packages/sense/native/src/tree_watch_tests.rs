@@ -52,8 +52,8 @@ fn an_edit_is_told_no_later_than_the_question_after_it() {
         for round in 0..20 {
             let file = format!("src/{round}.ts");
             std::fs::write(at.root.join(&file), "").unwrap();
-            ask(&at, &format!("{round}.ask"));
-            assert!(holds(&until(&told, &format!("{round}.ask")), &file), "{file}");
+            ask(&at, &round.to_string());
+            assert!(holds(&until(&told, &round.to_string()), &file), "{file}");
         }
     }
 }
@@ -64,11 +64,11 @@ fn a_file_in_a_folder_put_in_place_of_another_is_told() {
     let (_watch, told) = open(&at, Some(&at.root));
     std::fs::rename(at.root.join("src"), at.root.join("old")).unwrap();
     std::fs::create_dir(at.root.join("src")).unwrap();
-    ask(&at, "1.ask");
-    until(&told, "1.ask");
+    ask(&at, "1");
+    until(&told, "1");
     std::fs::write(at.root.join("src/late.ts"), "").unwrap();
-    ask(&at, "2.ask");
-    assert!(holds(&until(&told, "2.ask"), "src/late.ts"));
+    ask(&at, "2");
+    assert!(holds(&until(&told, "2"), "src/late.ts"));
 }
 
 #[test]
@@ -77,8 +77,8 @@ fn a_question_kept_outside_the_checkout_on_its_disk_leaves_the_edits_named() {
     let at = fixture("elsewhere");
     let (_watch, told) = open(&at, Some(&at.root));
     std::fs::write(at.root.join("src/one.ts"), "").unwrap();
-    ask(&at, "1.ask");
-    assert!(until(&told, "1.ask").is_some_and(|files| files.contains(&"src/one.ts".to_owned())));
+    ask(&at, "1");
+    assert!(until(&told, "1").is_some_and(|files| files.contains(&"src/one.ts".to_owned())));
 }
 
 #[test]
@@ -86,8 +86,8 @@ fn a_watch_of_the_questions_alone_tells_no_edit() {
     let at = fixture("checkout/.cache/asked");
     let (_watch, told) = open(&at, None);
     std::fs::write(at.root.join("src/a.ts"), "").unwrap();
-    ask(&at, "1.ask");
-    assert_eq!(until(&told, "1.ask"), Some(Vec::new()));
+    ask(&at, "1");
+    assert_eq!(until(&told, "1"), Some(Vec::new()));
 }
 
 /// What a watch told of `wakes`, put in by hand.

@@ -33,13 +33,13 @@ export function daemonRuns(index: string): { release(): void } {
 
 /**
  * Wait for the daemon to index every edit made before this call. True when it
- * says it has; false after saying why to `say`, when the answer comes from the
- * last index it finished; undefined at once where no daemon runs.
+ * says it has; false when it could not, after giving `say` the line for standard
+ * error and the reason alone; undefined at once where no daemon runs.
  */
-export async function daemonCaughtUp(index: string, say: (text: string) => void): Promise<boolean | undefined> {
+export async function daemonCaughtUp(index: string, say: (line: string, why: string) => void): Promise<boolean | undefined> {
   const ended = await native()?.daemonCaughtUp(index);
   if (ended === undefined) return undefined;
-  if (ended.said !== '') say(ended.said);
+  if (ended.said !== undefined && ended.why !== undefined) say(ended.said, ended.why);
   return ended.caughtUp;
 }
 
@@ -58,6 +58,8 @@ export function snapshotLine(at: string, unseen: boolean | string): string {
 export interface GitState {
   /** The checkout's own git directory. */
   readonly directory: string;
+  /** Whether the checkout is one folder of a repository, so git reads files above it too. */
+  readonly partial: boolean;
   /** Whether any of them was written, made or removed since. */
   moved(): boolean;
 }

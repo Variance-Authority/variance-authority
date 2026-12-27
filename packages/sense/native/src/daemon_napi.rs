@@ -16,17 +16,20 @@ use crate::off_thread::{off_thread_on_libuv, OffThread};
 pub struct DaemonWait {
     /// Whether the daemon says the index holds every edit made before the call; absent where none runs.
     pub caught_up: Option<bool>,
-    /// Why it does not, for the reader of the answer; empty without a daemon.
-    pub said: String,
+    /// Why it does not, where a daemon runs and it does not.
+    pub why: Option<String>,
+    /// The line that says so on standard error.
+    pub said: Option<String>,
 }
 
 /// Wait, off the JavaScript thread, until the daemon of the index at `index` has indexed every edit made before the call.
 #[napi(ts_return_type = "Promise<DaemonWait>")]
 pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
     off_thread_on_libuv(move || {
-        let mut said = String::new();
-        let caught_up = crate::cli::daemon::caught_up(Path::new(&index), |text| said.push_str(text));
-        Ok(DaemonWait { caught_up, said })
+        let kept = crate::cli::daemon::caught_up(Path::new(&index));
+        let caught_up = kept.as_ref().map(Result::is_ok);
+        let why = kept.and_then(Result::err);
+        Ok(DaemonWait { caught_up, said: why.as_deref().map(crate::cli::daemon::said), why })
     })
 }
 
@@ -67,6 +70,9 @@ pub struct GitState {
     /// The checkout's own git directory.
     #[napi(readonly)]
     pub directory: String,
+    /// Whether the checkout is one folder of a repository, so git reads files above it too.
+    #[napi(readonly)]
+    pub partial: bool,
     was: crate::git_inputs::Looks,
 }
 
@@ -84,7 +90,7 @@ impl GitState {
 #[napi(ts_return_type = "Promise<GitState | null>")]
 pub fn git_state(root: String) -> AsyncTask<OffThread<Option<GitState>>> {
     off_thread_on_libuv(move || {
-        Ok(crate::git_inputs::watched(&root).map(|(directory, files)| GitState { directory: directory.to_string_lossy().into_owned(), was: crate::git_inputs::looks(&files) }))
+        Ok(crate::git_inputs::watched(&root).map(|(directory, files)| GitState { directory: directory.to_string_lossy().into_owned(), partial: crate::git_inputs::partial(Path::new(&root)), was: crate::git_inputs::looks(&files) }))
     })
 }
 

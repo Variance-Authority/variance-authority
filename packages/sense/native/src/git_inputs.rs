@@ -11,6 +11,11 @@ use std::path::{Path, PathBuf};
 use crate::file_stamp::{stamp, Stamp};
 use crate::git;
 
+/// Whether `root` is one folder of a repository rather than the whole of it.
+pub(crate) fn partial(root: &Path) -> bool {
+    !root.join(".git").exists() && root.ancestors().skip(1).any(|dir| dir.join(".git").exists())
+}
+
 /// What git says of where it keeps its state and which files configure it.
 pub(crate) struct Places {
     pub(crate) dir: PathBuf,

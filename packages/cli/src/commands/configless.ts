@@ -72,7 +72,7 @@ export async function daemonAnswer(parsed: Parsed, streams: Pick<Streams, 'err'>
   if (source === undefined || Object.hasOwn(GIT_READERS, source.name)) return undefined;
   if (asked !== undefined) return asked === 'yes';
   const { daemonCaughtUp, sourceIndexPath } = await import('@variance-authority/sense/source-index');
-  return daemonCaughtUp(sourceIndexPath(process.cwd()), (text) => streams.err(text));
+  return daemonCaughtUp(sourceIndexPath(process.cwd()), (line) => streams.err(line));
 }
 
 /**
@@ -319,7 +319,7 @@ export async function answerConfigless(
         import('./step-progress.js'),
       ]);
       // On stderr, beside the waiting lines: stdout is the answer a pipeline reads.
-      const ticker = stepTicker((text) => streams.err(text), process.stderr.isTTY === true);
+      const ticker = stepTicker((line) => streams.err(line), process.stderr.isTTY === true);
       // A walk that failed, or answers not written, are the operator's, told once every line is printed.
       let failed = false;
       const request = { cwd: process.cwd(), ...(parsed.noGit ? { noGit: true } : {}), progress: ticker.progress, failed: () => { failed = true; }, unanswered: () => { failed = true; } };

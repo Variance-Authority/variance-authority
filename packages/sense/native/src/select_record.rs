@@ -141,7 +141,7 @@ fn valid_suite(name: &str, suite: &Value) -> Option<()> {
 }
 
 pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut(&str)) -> Option<(String, String)> {
-    if !root.join(".git").exists() && root.ancestors().skip(1).any(|dir| dir.join(".git").exists()) {
+    if crate::git_inputs::partial(root) {
         return None;
     }
     let held = snapshot(root, request.suite)?;

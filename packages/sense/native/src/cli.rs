@@ -83,7 +83,11 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
     };
     let index = layers.top.join("source-index.bin");
     // A daemon's update makes the follow-ups too, so its one deadline is the whole wait.
-    *caught_up = daemon::caught_up(&index, &mut waiting);
+    let kept = daemon::caught_up(&index);
+    if let Some(Err(why)) = &kept {
+        waiting(&daemon::said(why));
+    }
+    *caught_up = kept.map(|kept| kept.is_ok());
     if caught_up.is_none() {
         follow_ups::settled(&index, &mut waiting)?;
     }

@@ -31,9 +31,9 @@ export function keptCurrent(index: string, justAnswer: boolean): KeptCurrent {
   return {
     ask: async () => {
       let why: string | undefined;
-      const current = await daemonCaughtUp(index, (text) => {
-        process.stderr.write(text);
-        why = text.replace(/^variance: /u, '').trim();
+      const current = await daemonCaughtUp(index, (line, reason) => {
+        process.stderr.write(line);
+        why = reason;
       });
       unseen = current === true ? false : why;
     },

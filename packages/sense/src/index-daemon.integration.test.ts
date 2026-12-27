@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
@@ -29,6 +29,12 @@ it('hears git move by a stage, a switch and a rule, and not by an edit', async (
     if (before.moved()) heard.push(name);
   }
   expect(heard).toEqual(['add', 'commit', 'switch', 'exclude']);
+});
+
+it('knows one folder of a repository from the whole of it', async () => {
+  git('init', '-b', 'main');
+  mkdirSync(join(root, 'part'));
+  expect([(await gitState(root))!.partial, (await gitState(join(root, 'part')))!.partial]).toEqual([false, true]);
 });
 
 it('has no git state outside a repository', async () => {

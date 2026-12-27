@@ -49,9 +49,9 @@ export function claim(index: string, root: string): Claim | undefined {
   };
 }
 
-/** The questions left beside the index: every file whose name says it still waits. */
+/** The questions left beside the index: every file there is one that still waits. */
 export function questionsAt(index: string): readonly string[] {
-  return readdirSync(daemonPlaces(index).questions).filter((name) => name.endsWith('.ask'));
+  return readdirSync(daemonPlaces(index).questions);
 }
 
 /** Let a question go: its file away, or written in when the update failed. */

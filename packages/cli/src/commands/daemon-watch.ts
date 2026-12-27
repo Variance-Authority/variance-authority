@@ -119,6 +119,8 @@ export async function hearTree(root: string, index: string, heard: Heard, say: (
 export interface GitHeard {
   /** The checkout's own git directory; undefined outside a repository. */
   readonly directory: string | undefined;
+  /** Whether the checkout is one folder of a repository. */
+  readonly partial: boolean;
   /** Whether any of it moved since the last comparison. */
   moved(): boolean;
   /** The same, and compares with how it looks now from here on. What git could not read counts as moved. */
@@ -130,6 +132,7 @@ export async function hearGit(root: string): Promise<GitHeard> {
   const directory = state?.directory;
   return {
     directory,
+    partial: state?.partial === true,
     moved: () => state?.moved() === true,
     compared: async () => {
       if (directory === undefined || state?.moved() === false) return false;

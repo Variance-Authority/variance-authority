@@ -60,16 +60,16 @@ it('says the checkout is gone, and does not make it again', () => {
 
 it('takes an answered question away, and writes in one whose update failed', () => {
   const held = claim(index, cache)!;
-  for (const name of ['a.ask', 'b.ask', 'ear']) writeFileSync(join(questions, name), '');
-  expect([...questionsAt(index)].sort()).toEqual(['a.ask', 'b.ask']);
-  answer(index, 'a.ask', true);
-  answer(index, 'b.ask', false);
-  expect(readdirSync(questions).sort()).toEqual(['b.ask', 'ear']);
-  expect(readFileSync(join(questions, 'b.ask'), 'utf8')).not.toBe('');
+  for (const name of ['a', 'b']) writeFileSync(join(questions, name), '');
+  expect([...questionsAt(index)].sort()).toEqual(['a', 'b']);
+  answer(index, 'a', true);
+  answer(index, 'b', false);
+  expect(readdirSync(questions).sort()).toEqual(['b']);
+  expect(readFileSync(join(questions, 'b'), 'utf8')).not.toBe('');
   // Whoever asked may have given up and taken its question away.
-  answer(index, 'gone.ask', false);
-  answer(index, 'gone.ask', true);
-  expect(questionsAt(index)).toEqual(['b.ask']);
+  answer(index, 'gone', false);
+  answer(index, 'gone', true);
+  expect(questionsAt(index)).toEqual(['b']);
   held.release();
 });
 
@@ -77,8 +77,8 @@ it('stops on a file it cannot read or write, rather than taking it for one that 
   const held = claim(index, cache)!;
   rmSync(holder);
   mkdirSync(holder);
-  mkdirSync(join(questions, 'a.ask'));
+  mkdirSync(join(questions, 'a'));
   expect(() => held.keep()).toThrow();
-  expect(() => answer(index, 'a.ask', false)).toThrow();
+  expect(() => answer(index, 'a', false)).toThrow();
   held.release();
 });
