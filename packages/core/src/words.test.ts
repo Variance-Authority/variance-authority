@@ -62,6 +62,7 @@ describe('a question typed as one argument is split as a shell splits it', () =>
       [['ls'], false],
     ]);
     expect(read('a |\n b')).toEqual([[['a'], false], [['b'], true]]);
+    expect(commandsOf('a & b && c 2>&1 &> out; d |& e &').map(({ background }) => background)).toEqual([true, false, false, false, true]);
     expect(read('wc <<< text; ls')).toEqual([[['wc'], false], [['ls'], false]]);
   });
 
@@ -75,6 +76,8 @@ describe('a question typed as one argument is split as a shell splits it', () =>
     ['"a$|b$"', {}],
     ['src/*.ts', { glob: 4 }],
     ['a/{b,c}*', { glob: 2 }],
+    ['a/[bc]', { glob: 2 }],
+    ["'a/[bc]'", {}],
     ["'src/*.ts'", {}],
     ['src/\\*.ts', {}],
     ['~/a', { home: true }],

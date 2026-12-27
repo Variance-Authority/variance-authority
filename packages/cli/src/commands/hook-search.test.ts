@@ -153,6 +153,16 @@ describe('a search the note has nothing for', () => {
     expect(logged().map(({ why }) => why)).toEqual(['not exported', 'not exported']);
   });
 
+  it('gets none when the only imports are by a path that reaches no file, since none is of the declaration found', async () => {
+    root = checkout({
+      'apps/app/src/keeps.ts': 'function kept(): number {\n  return 1;\n}\nvoid kept();\n',
+      'apps/app/src/reads.ts': "import { kept } from '@acme/lib/missing';\nexport const count = kept();\n",
+    });
+    await published();
+    expect(await bash('rg kept')).toBeUndefined();
+    expect(logged().at(-1)).toMatchObject({ why: 'not exported' });
+  });
+
   it('gets none when a line searches two checkouts, or may have, since one index answers', async () => {
     await published();
     const other = checkout();
@@ -253,7 +263,7 @@ describe('the names a command searches for', () => {
     expect(places('cd /b && rg one src; cd /c')).toEqual(['/b/src']);
     expect(places('rg one /b ~/a; cd /c')).toEqual(['/b', '/home/a']);
     for (const after of ['cd /b', 'cd b', 'cd']) expect(places(`rg one src; ${after}`), after).toBeUndefined();
-    for (const unknown of ['cd "$D"', 'cd -', 'cd ~bob/x', 'cd a*', 'cd a b', 'popd', 'cd "$D" && cd /b']) expect(places(`${unknown} && rg one src`), unknown).toBeUndefined();
+    for (const unknown of ['cd "$D"', 'cd -', 'cd ~bob/x', 'cd a*', 'cd /[ab]', 'cd a b', 'cd /b | cat;', 'ls | cd /b;', 'cd /b & ls;', 'cd /b && ls & ls;', 'popd', 'cd "$D" && cd /b']) expect(places(`${unknown}${unknown.endsWith(';') ? '' : ' &&'} rg one src`), unknown).toBeUndefined();
     for (const unknown of ['"$D"', '"$D" src', '~bob/x']) expect(places(`rg one ${unknown}`), unknown).toBeUndefined();
   });
 });

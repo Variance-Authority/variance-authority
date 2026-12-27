@@ -51,7 +51,7 @@ function* tokens(text: string, ends: RegExp): Generator<{ readonly word: Word } 
       quote = char;
     } else {
       if (char === '`' || (char === '$' && (/[\w{(@*#?$!-]/.test(next) || (quote === undefined && /['"]/.test(next))))) word.variable = true;
-      if (quote === undefined && /[*?{]/.test(char)) word.glob ??= word.text.length;
+      if (quote === undefined && /[*?{[]/.test(char)) word.glob ??= word.text.length;
       if (quote === undefined && char === '~' && first) word.home = true;
       word.text += char;
     }
@@ -79,12 +79,12 @@ function lineWordsOf(line: string): readonly string[] {
 
 /**
  * The commands of a whole shell line, in the order written, each with its words
- * and whether another command's output is piped into it. A redirection is no
- * word of its command. Throws on a bracket, a backtick or a heredoc outside
+ * whether another command's output is piped into it, and whether a lone `&`
+ * sends it to the background. A redirection is no word of its command. Throws on a bracket, a backtick or a heredoc outside
  * quotes: what stands in one is not split here.
  */
-function commandsOf(line: string): readonly { readonly words: readonly Word[]; readonly piped: boolean }[] {
-  const commands: { words: Word[]; piped: boolean }[] = [];
+function commandsOf(line: string): readonly { readonly words: readonly Word[]; readonly piped: boolean; readonly background: boolean }[] {
+  const commands: { words: Word[]; piped: boolean; background: boolean }[] = [];
   let [words, piped, redirected, heredoc]: [Word[], boolean, boolean, boolean] = [[], false, false, false];
   let before = '';
 
@@ -98,6 +98,8 @@ function commandsOf(line: string): readonly { readonly words: readonly Word[]; r
       continue;
     }
     if (end === '<' || end === '>') {
+      // `&>` redirects both streams and sends nothing to the background.
+      if (before === '&' && commands.length > 0) commands.at(-1)!.background = false;
       // `2>` names the stream it redirects.
       if (/^\d+$/.test(before)) words.pop();
       // A third `<` makes it a word given as input.
@@ -105,17 +107,18 @@ function commandsOf(line: string): readonly { readonly words: readonly Word[]; r
       redirected = true;
     } else if (/[\n;&|]/.test(end) && !(end === '&' && /^[<>]$/.test(before))) {
       if (words.length > 0) {
-        commands.push({ words, piped });
+        commands.push({ words, piped, background: end === '&' });
         piped = end === '|';
         // The second `|` of `||` takes the pipe back.
       } else if (end === '|') piped = false;
+      else if (end === '&' && before === '&') commands.at(-1)!.background = false;
       words = [];
       redirected = false;
     }
     before = end;
   }
 
-  return words.length > 0 ? [...commands, { words, piped }] : commands;
+  return words.length > 0 ? [...commands, { words, piped, background: false }] : commands;
 }
 
 /** Whether `word` is one JavaScript identifier, in any script. */

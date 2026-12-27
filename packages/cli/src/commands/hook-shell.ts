@@ -24,18 +24,23 @@ export interface Ran {
  * or it cannot be split. The host reports the directory as the line left it, or
  * as it was when the host puts it back, so a relative `cd` is read both ways.
  * What ran before a `cd` ran in a directory nobody reports, unless an earlier
- * one named its directory from the root or the home.
+ * one named its directory from the root or the home. A `cd` in a pipeline, or
+ * on a line that sends a command to the background, may have run in a shell of
+ * its own, so it says nothing of the rest.
  */
 export function ranBy(line: string, cwd: string, home: string): readonly Ran[] {
   let ran: Ran[] = [];
   let dirs: readonly [string, ...string[]] = [cwd];
   // Whether a `cd` has named its directory from the root or the home, so what follows it is not read from `cwd`.
   let anchored = false;
-  for (const { words, piped } of commandsRead(line)) {
+  const commands = commandsRead(line);
+  const background = commands.some((command) => command.background);
+  for (const [index, { words, piped }] of commands.entries()) {
     if (!words.some(({ text }) => /^(?:cd|pushd|popd)$/.test(text))) {
       ran.push({ words, piped, dirs });
       continue;
     }
+    if (background || piped || commands[index + 1]?.piped) return [];
     const [to = { text: '~', home: true }, ...more]: readonly Word[] = words.slice(words[1]?.text === '--' ? 2 : 1);
     const at = words[0]?.text !== 'cd' || more.length > 0 || to.text.startsWith('-') ? undefined : pathAt(to, dirs[0], home);
     if (at === undefined) return [];

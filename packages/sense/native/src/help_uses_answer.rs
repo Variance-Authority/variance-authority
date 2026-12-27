@@ -333,11 +333,10 @@ fn stray_sites(lines: &mut Vec<String>, asking: &Asking<'_>, mut sites: Vec<Site
 }
 
 /// `uses` for a name only imports by path name, which no file here exports:
-/// each import, with its package.
+/// each import, with its package. None is of a declaration found here, so it gives no headline.
 fn path_uses(asking: &Asking<'_>, paths: &[crate::help_symbol_rows::PathSite<'_>]) -> String {
     let sites: Vec<_> = paths.iter().map(|path| path.site).collect();
     let mut lines = vec![format!("`{}` is imported in {}, and no entry publishes it.", asking.name, places(sites.len())), order_line(asking)];
-    asking.listed.borrow_mut().headline = Some(crate::help_name_answer::Headline::of(&lines[0], !sites.is_empty()));
     list_kinds(&mut lines, asking, None, sites);
     lines.join("\n")
 }
