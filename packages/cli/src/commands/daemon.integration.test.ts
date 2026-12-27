@@ -39,8 +39,11 @@ const uses = (program: readonly string[]): string => {
   return stdout;
 };
 
-/** A command run here holds back what the daemon printed meanwhile. */
-const heard = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 500); });
+/**
+ * A command run here holds back what the daemon printed. It prints an update before it answers, so it is in the
+ * pipe by now, and the first turn may end before the pipe is read.
+ */
+const heard = (): Promise<void> => new Promise((resolve) => { setImmediate(() => setImmediate(resolve)); });
 
 /** Asked until nothing is left to update, so the next answer owes nothing to an earlier edit. */
 const settled = async (): Promise<string> => {
@@ -108,8 +111,10 @@ it('a question over MCP sees an importer added while the server was up', async (
     write('src/idle.ts', 'export const idle = 1;\n');
     await call(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
     await call(5, 'tools/list', {});
+    uses(native);
     await heard();
-    expect(updates()).toBe(before);
+    // The one this question asked for.
+    expect(updates()).toBe(before + 1);
     rmSync(join(root, '.git/index.lock'));
     expect(await call(2, 'tools/call', asked)).not.toContain('src/mcp.ts');
     write('src/mcp.ts', "import { price } from './price.js';\nexport const mcp = price;\n");
@@ -238,10 +243,11 @@ it('a command that reads no source index does not have it updated', async () => 
   write('.git/index.lock', '');
   write('src/late.ts', "import { price } from './price.js';\nexport const late = price;\n");
   expect(variance(node, ['prune']).stderr).not.toContain('daemon');
-  await heard();
-  expect(updates()).toBe(before);
-  rmSync(join(root, '.git/index.lock'));
   expect(uses(native)).toContain('src/late.ts');
+  await heard();
+  // The one this question asked for.
+  expect(updates()).toBe(before + 1);
+  rmSync(join(root, '.git/index.lock'));
 });
 
 it('refuses a second daemon on the checkout', () => {
