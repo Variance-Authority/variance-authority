@@ -108,6 +108,7 @@ export interface NativeRecords {
    * `recut` is the modules whose text moved on disk, cut again in it: a record under `current`'s probes,
    * with no tests. `readings` says, per edit keyed by `editKey`, what it reached; an edit with no reading
    * reaches every region whose text moved. `cases` is the run's case index, where `current` carries none.
+   * `drop` names the tests of `previous` that leave it with everything they entered.
    */
   layRecords?(
     previous: Buffer,
@@ -116,6 +117,7 @@ export interface NativeRecords {
       readonly recut?: Buffer;
       readonly readings?: Readonly<Record<string, 'none' | 'bodies' | 'load'>>;
       readonly cases?: Buffer;
+      readonly drop?: string[];
     },
   ): Buffer | null;
   /**

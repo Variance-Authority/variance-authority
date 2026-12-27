@@ -21,7 +21,7 @@
 //! move. The crossings are mislaid, and the row is carried as it was with every
 //! crosser owed a run, where the text does not cut.
 
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::record_coverage::{Coverage, Text};
 use crate::record_coverage_columns::{Columns, Region};
@@ -176,4 +176,49 @@ pub(crate) fn write_cut(
         });
     }
     Ok(())
+}
+
+/// Per region of a module row, the previous region its crossings come from:
+/// its own, else the nearest region around it that has one.
+///
+/// A region born in a re-cut has no identity to carry crossings by, and an
+/// empty crossing list is not an absence: it says *no test entered these
+/// lines*, which nobody measured. Selection would then skip every test over a
+/// diff inside it, because no valve opens for a row that exists. Arrival nests,
+/// so every test on the enclosing region was somewhere inside it, perhaps here;
+/// handing those tests down answers only diffs that land in the new region,
+/// where demoting every holder of the module would run them on every diff in
+/// the file. Both crossing lists ride together, and the walk stops at the module
+/// root, which no cut ever bears anew; `landedThrough` in `region-edit.ts`
+/// hands a born case index region its owner's cases by the same owners.
+pub(crate) fn around(coverage: &Coverage, blocks: std::ops::Range<usize>, own: &[Option<usize>]) -> Vec<Option<usize>> {
+    let ordinals: FxHashMap<u32, usize> = blocks.clone().enumerate().map(|(at, block)| (coverage.block_ordinal[block], at)).collect();
+    let owner = |at: usize| {
+        let owner = coverage.block_owner[blocks.start + at];
+        (owner != LAYOUT.coverage.no_owner).then(|| ordinals.get(&owner).copied()).flatten()
+    };
+    let mut resolved: Vec<Option<Option<usize>>> = vec![None; own.len()];
+    for start in 0..own.len() {
+        let (mut handed, mut seen, mut at, mut answer) = (Vec::new(), FxHashSet::default(), Some(start), None);
+        while let Some(region) = at {
+            if !seen.insert(region) {
+                break;
+            }
+            if let Some(already) = resolved[region] {
+                answer = already;
+                break;
+            }
+            if own[region].is_some() {
+                resolved[region] = Some(own[region]);
+                answer = own[region];
+                break;
+            }
+            handed.push(region);
+            at = owner(region);
+        }
+        for region in handed {
+            resolved[region] = Some(answer);
+        }
+    }
+    resolved.into_iter().map(Option::flatten).collect()
 }

@@ -29,6 +29,7 @@
 //!   reaches every region whose text moved, unless the caller's reading of it
 //!   says otherwise: `none` reaches nothing, `bodies` every region but a
 //!   module's own.
+//! - A previous test the caller drops leaves with everything it entered.
 //!
 //! The output is a function of the records' contents only: read and written in
 //! one pass, in code-unit order, rows of one path re-recorded first, through
@@ -45,7 +46,7 @@ use crate::crossing_sets::{self, SetPool};
 use crate::record_coverage_columns::{Columns, Region};
 use crate::record_coverage_dictionary::{Merged, Spelled};
 use crate::record_coverage_address::addressed_alike;
-use crate::record_coverage_recut::{is_top, reaches, recut, write_cut, Readings, Recut};
+use crate::record_coverage_recut::{around, is_top, reaches, recut, write_cut, Readings, Recut};
 use crate::record_coverage_time::CaseTimes;
 use crate::record_layout::LAYOUT;
 
@@ -62,6 +63,8 @@ pub struct LayOptions {
     pub readings: Option<std::collections::HashMap<String, String>>,
     /// The case index of the run `current` is, where `current` does not carry it.
     pub cases: Option<Buffer>,
+    /// The tests of the previous record that leave it, with everything they entered.
+    pub drop: Option<Vec<String>>,
 }
 
 /// Lay `current` over `previous`: the coverage record that lands, or `None`
@@ -85,14 +88,14 @@ pub(crate) fn laid(previous: &[u8], current: &[u8], options: LayOptions) -> Resu
             let partial = (0..laid.tests()).filter(|test| laid.test_complete[*test] != 1).map(|test| text.at(laid.test_path[test])).collect();
             CaseTimes::between(previous, options.cases.as_deref().unwrap_or(current), &partial)?
         };
-        lay(held, laid, recut, &options.readings.unwrap_or_default(), &times)?
+        lay(held, laid, recut, &options.readings.unwrap_or_default(), &options.drop.unwrap_or_default(), &times)?
     };
     journey_columns::encode(columns, LAYOUT.coverage.format).map(Some)
 }
 
 /// `current` laid over `previous`, as coverage sections.
-fn lay(previous: Coverage, current: Coverage, recut: Option<Coverage>, readings: &Readings, times: &CaseTimes) -> Result<Vec<Column>, String> {
-    let Written { merged, mut out, pool, instrumentation, commit } = written(&previous, &current, recut.as_ref(), readings, times)?;
+fn lay(previous: Coverage, current: Coverage, recut: Option<Coverage>, readings: &Readings, dropped: &[String], times: &CaseTimes) -> Result<Vec<Column>, String> {
+    let Written { merged, mut out, pool, instrumentation, commit } = written(&previous, &current, recut.as_ref(), readings, dropped, times)?;
     // Every row is written, and the dictionaries are all that is read from here.
     let strings: Vec<_> = [Some(previous), Some(current), recut].into_iter().flatten().map(Coverage::into_strings).collect();
     let texts = strings.iter().map(|strings| strings.text()).collect::<Result<Vec<_>, _>>()?;
@@ -115,7 +118,7 @@ struct Written {
     commit: Option<u32>,
 }
 
-fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, readings: &Readings, times: &CaseTimes) -> Result<Written, String> {
+fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, readings: &Readings, dropped: &[String], times: &CaseTimes) -> Result<Written, String> {
     let (ps, cs) = (previous.text()?, current.text()?);
     let fs = fresh.map(Coverage::text).transpose()?;
     let (before, now) = (ps.at(previous.instrumentation), cs.at(current.instrumentation));
@@ -136,6 +139,7 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
         .collect();
 
     // The universe: the tests `current` recorded, then the previous tests it did not.
+    let dropped: FxHashSet<&str> = dropped.iter().map(String::as_str).collect();
     let mut carried = 0;
     let mut again = vec![false; previous.tests()];
     let universe: Vec<Option<u32>> = (0..previous.tests())
@@ -143,6 +147,10 @@ fn written(previous: &Coverage, current: &Coverage, fresh: Option<&Coverage>, re
             Some(now) => {
                 again[test] = true;
                 (!retired[*now]).then_some(*now as u32)
+            }
+            None if dropped.contains(ps.at(previous.test_path[test])) => {
+                again[test] = true;
+                None
             }
             None => {
                 carried += 1;
@@ -447,51 +455,6 @@ fn ascending(coverage: &Coverage, test: usize) -> bool {
     let range = coverage.preconditions(test);
     let id = |input: usize| (coverage.precondition_name[input], coverage.precondition_digest[input]);
     (range.start + 1..range.end).all(|input| id(input - 1) < id(input))
-}
-
-/// Per region of a module row, the previous region its crossings come from:
-/// its own, else the nearest region around it that has one.
-///
-/// A region born in a re-cut has no identity to carry crossings by, and an
-/// empty crossing list is not an absence: it says *no test entered these
-/// lines*, which nobody measured. Selection would then skip every test over a
-/// diff inside it, because no valve opens for a row that exists. Arrival nests,
-/// so every test on the enclosing region was somewhere inside it, perhaps here;
-/// handing those tests down answers only diffs that land in the new region,
-/// where demoting every holder of the module would run them on every diff in
-/// the file. Both crossing lists ride together, and the walk stops at the module
-/// root, which no cut ever bears anew; `landedThrough` in `region-edit.ts`
-/// hands a born case index region its owner's cases by the same owners.
-fn around(coverage: &Coverage, blocks: std::ops::Range<usize>, own: &[Option<usize>]) -> Vec<Option<usize>> {
-    let ordinals: FxHashMap<u32, usize> = blocks.clone().enumerate().map(|(at, block)| (coverage.block_ordinal[block], at)).collect();
-    let owner = |at: usize| {
-        let owner = coverage.block_owner[blocks.start + at];
-        (owner != LAYOUT.coverage.no_owner).then(|| ordinals.get(&owner).copied()).flatten()
-    };
-    let mut resolved: Vec<Option<Option<usize>>> = vec![None; own.len()];
-    for start in 0..own.len() {
-        let (mut handed, mut seen, mut at, mut answer) = (Vec::new(), FxHashSet::default(), Some(start), None);
-        while let Some(region) = at {
-            if !seen.insert(region) {
-                break;
-            }
-            if let Some(already) = resolved[region] {
-                answer = already;
-                break;
-            }
-            if own[region].is_some() {
-                resolved[region] = Some(own[region]);
-                answer = own[region];
-                break;
-            }
-            handed.push(region);
-            at = owner(region);
-        }
-        for region in handed {
-            resolved[region] = Some(answer);
-        }
-    }
-    resolved.into_iter().map(Option::flatten).collect()
 }
 
 #[cfg(test)]

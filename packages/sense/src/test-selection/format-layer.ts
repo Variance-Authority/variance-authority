@@ -18,12 +18,13 @@ import type { CoverageModule, TestCoverage } from './coverage.js';
  * A `previous` that measured nothing leaves `current` as it is; one this build
  * cannot read, or under other probes, is refused with the reason, and the caller
  * names the file. `cases` is the run's case index, where `current` carries none:
- * it says which part of a file's held time an incomplete run replaces.
+ * it says which part of a file's held time an incomplete run replaces. `drop`
+ * is the tests of `previous` that leave it with everything they entered.
  */
 export function layRecord(
   previous: Uint8Array,
   current: Uint8Array,
-  options: { readonly recut?: Buffer; readonly readings?: EditReadings; readonly cases?: Uint8Array } = {},
+  options: { readonly recut?: Buffer; readonly readings?: EditReadings; readonly cases?: Uint8Array; readonly drop?: readonly string[] } = {},
 ): Buffer {
   const lay = native()?.layRecords;
   if (lay === undefined) {
@@ -34,6 +35,7 @@ export function layRecord(
     ...(options.recut === undefined ? {} : { recut: options.recut }),
     ...(options.readings === undefined ? {} : { readings: Object.fromEntries(options.readings) }),
     ...(options.cases === undefined ? {} : { cases: bytes(options.cases) }),
+    ...(options.drop === undefined ? {} : { drop: [...options.drop] }),
   }) ?? bytes(current);
 }
 
