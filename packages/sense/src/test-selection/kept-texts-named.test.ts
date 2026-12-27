@@ -6,7 +6,8 @@ import { promisify } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 import { native } from '../addon.js';
 import { digestString } from '../digest.js';
-import { repositoryLayers } from './cache-layers.js';
+import { recordPlaces, repositoryLayers } from './cache-layers.js';
+import { copyNamedTexts } from './kept-texts-named.js';
 import { seedTestCoverage } from './seed-record.js';
 import { landRun } from './commit-runs.js';
 import { readCommitRuns } from './commit-runs-read.js';
@@ -212,6 +213,44 @@ describe('a landing leaves only the texts a record names', () => {
       expect(warned.mock.lastCall?.[0]).toContain(resolve(at.top, 'suites/other', name));
       warned.mockRestore();
       expect((await readCommitRuns(file))?.landings?.at(-1)?.texts).toEqual({ [FILE]: digestString(SECOND) });
+    });
+  });
+});
+
+describe('a cache directory that cannot be read or written', () => {
+  it('drops nothing while the records from outside the cache cannot be listed', async () => {
+    await checkout(async (at) => {
+      await at.run(FIRST);
+      await writeFile(resolve(at.top, '.outside'), 'not a directory', 'utf8');
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await at.run(SECOND);
+
+      expect(warned.mock.lastCall?.[0]).toContain('no text kept for an earlier run was dropped');
+      warned.mockRestore();
+      expect(at.read(digestString(FIRST))).toBe(FIRST);
+    });
+  });
+
+  it('warns that a text a copied record names could not be kept', async () => {
+    await checkout(async (at) => {
+      const record = await at.run(FIRST);
+      const other = resolve(at.root, '..', 'other');
+      await mkdir(other);
+      await writeFile(resolve(other, KEPT_TEXTS), 'not a directory', 'utf8');
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      await copyNamedTexts(at.top, other, record);
+
+      expect(warned.mock.lastCall?.[0]).toContain(other);
+      warned.mockRestore();
+    });
+  });
+
+  it('finds the layer\'s own record beside a `suites` that is not a directory', async () => {
+    await checkout(async (at) => {
+      await at.run(FIRST);
+      await writeFile(resolve(at.top, 'suites'), 'not a directory', 'utf8');
+
+      expect(await recordPlaces(at.top)).toEqual([at.top]);
     });
   });
 });
