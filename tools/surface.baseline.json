@@ -3713,6 +3713,7 @@
         "EncodedStore": "interface",
         "ExportedDeclaration": "interface",
         "Grepped": "interface",
+        "Headline": "interface",
         "HelpEncoded": "interface",
         "HelpEntry": "interface",
         "HelpPublish": "interface",
