@@ -72,7 +72,7 @@ import type { ParserOptions } from 'oxc-parser';
 import type { EdgeKind } from '@variance-authority/core/relate';
 import { native, nativeRefusal } from './addon.js';
 import type { BindingMember, MemberDeclaration, OwnUse, SourceSize } from './cache.js';
-import { isTypeOnly, type SourceSymbol, type TextSpan } from './harvest.js';
+import type { SourceSymbol, TextSpan } from './harvest.js';
 import type { ImportDiff } from './taint/index.js';
 import { lineOfStart, lineStarts } from './test-selection/line-starts.js';
 
@@ -335,15 +335,6 @@ export function readModule(file: string, contents: string): Read {
     throw new Error(`sense: reading ${file} needs the native addon, which did not load: ${nativeRefusal()}`);
   }
   return JSON.parse(addon.readSource(file, contents)) as Read;
-}
-
-/**
- * The exports of `read` that hand out a value, an `export *` among them. A
- * name declared only as a type is none, however its export is written.
- */
-export function valueExports(read: Pick<Read, 'exports' | 'symbols'>): readonly Export[] {
-  const types = new Set((read.symbols ?? []).filter(({ kind }) => isTypeOnly(kind)).map(({ name }) => name));
-  return (read.exports ?? []).filter(({ type, local }) => !type && (local === undefined || !types.has(local)));
 }
 
 /**

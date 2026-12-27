@@ -16,9 +16,9 @@ import { EDGE_KINDS, type EdgeKind, type Relations } from '@variance-authority/c
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { entry, journeysPath } from './journeys.js';
 import { readPublishedSources } from './published.js';
-import { valueExports } from './read.js';
 import { sourceIndexPath } from './source-index.js';
 import { isTestPath } from './test-path.js';
+import { valueExports } from './value-exports.js';
 
 /** One file that calls were observed crossing, from two or more files into two or more. */
 export interface Bridge {

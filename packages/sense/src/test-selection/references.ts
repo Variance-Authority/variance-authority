@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { Relations } from '@variance-authority/core/relate';
 import { native } from '../addon.js';
-import { readModule, valueExports, type Read } from '../read.js';
+import { readModule, type Read } from '../read.js';
+import { valueExports } from '../value-exports.js';
 import { resolvedImports } from './effects.js';
 
 /** Where one file references what it imports, by the repository file each import lands on. */
