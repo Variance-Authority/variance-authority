@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
+import { native } from '../addon.js';
 import { digestString } from '../digest.js';
 import { repositoryLayers } from './cache-layers.js';
 import { seedTestCoverage } from './seed-record.js';
@@ -13,6 +14,13 @@ import type { TestCoverage } from './coverage.js';
 import { narrowByExecution } from './file-readers.js';
 import { withIndexLock } from './index-lock.js';
 import { KEPT_TEXTS, keepText, keptDigests, keptTexts } from './kept-texts.js';
+
+/** What happens right before a record is written, for a landing in the middle of a seeding. */
+const meanwhile = vi.hoisted(() => ({ writing: async (_file: string): Promise<void> => {} }));
+vi.mock('./record-bytes.js', async (original) => {
+  const real = await original<typeof import('./record-bytes.js')>();
+  return { ...real, writeCoverageBytes: async (file: string, bytes: Uint8Array) => { await meanwhile.writing(file); await real.writeCoverageBytes(file, bytes); } };
+});
 
 /**
  * A layer keeps the texts some record names and no other, so a day of edits
@@ -138,6 +146,36 @@ describe('a landing leaves only the texts a record names', () => {
     });
   });
 
+  it('gives a worktree the text its copied record names when the primary checkout lands a run during the copy', async () => {
+    await checkout(async (at) => {
+      // By default each checkout has a cache of its own, so the primary's landing does not see the worktree's record.
+      vi.stubEnv('VARIANCE_AUTHORITY_CACHE', undefined);
+      const worktree = resolve(at.root, '..', 'worktree');
+      await at.git('worktree', 'add', '--quiet', '--detach', worktree, at.commit);
+      const { base, top } = repositoryLayers(worktree);
+      const land = async (over: string): Promise<void> => {
+        await writeFile(resolve(at.root, FILE), over, 'utf8');
+        await landRun(resolve(base, 'coverage.bin'), recording(over, at.commit), at.root);
+      };
+      await mkdir(base, { recursive: true });
+      await mkdir(top, { recursive: true });
+      await land(FIRST);
+      const own = resolve(top, 'coverage.bin');
+      let landed = 0;
+      meanwhile.writing = async (file) => { if (file === own && landed++ === 0) await land(SECOND); };
+      try {
+        await withIndexLock(own, (lock) => seedTestCoverage(lock, worktree, 'fixture-instrumentation'));
+
+        expect(landed).toBe(1);
+        expect(keptTexts(at.root)(digestString(FIRST))).toBeUndefined();
+        expect(keptTexts(worktree)(digestString(FIRST))).toBe(FIRST);
+      } finally {
+        meanwhile.writing = async () => {};
+        vi.unstubAllEnvs();
+      }
+    });
+  });
+
   it.each(['coverage.bin', 'record'])('keeps a text that a record outside the cache, `%s`, names', async (file) => {
     await checkout(async (at) => {
       await at.run(FIRST, resolve(at.root, '..', 'outside', file));
@@ -196,6 +234,16 @@ describe('a kept text is compressed', () => {
       expect(await keepText(top, digest, LONG)).toBe(true);
 
       expect((await stat(stored)).size).toBeLessThan(LONG.length / 10);
+    });
+  });
+
+  it('reads one an older build stored as it was', async () => {
+    await layer(async (top, stored) => {
+      await mkdir(dirname(stored), { recursive: true });
+      await writeFile(stored, LONG, 'utf8');
+
+      expect(native()!.keptText!([top], digest)).toBe(LONG);
+      expect(native()!.keptText!([top], digestString(FIRST))).toBeNull();
     });
   });
 

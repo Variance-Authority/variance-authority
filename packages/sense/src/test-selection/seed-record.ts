@@ -96,13 +96,17 @@ export async function seedTestCoverage(
   // The cases are seeded with the record, or a first partial run would stand for
   // the whole suite. A base that measured nothing seeds its cases alone, with no
   // runs record: no test stands at a commit nothing measured.
+  const primaryRecord = resolve(layers.base, inside);
+  // Copied before the record and again after it: a run landing there in between drops the texts of the
+  // record it replaces, and keeps its own before it writes one. A base that does not read is `seedFrom`'s to answer.
+  await copyNamedTexts(layers.base, layers.top, primaryRecord).catch(() => undefined);
   const seeded = await seedFrom(layers.base, inside, file, (bytes) => {
     try {
       snapshot = openTestCoverage(bytes);
     } catch (error) {
       if (!(error instanceof RecordWithoutCoverage)) throw error;
     }
-    primary = passedOver(resolve(layers.base, inside), bytes, instrumentation);
+    primary = passedOver(primaryRecord, bytes, instrumentation);
     if (primary !== undefined) return undefined;
     const { index } = caseSectionsOf(bytes);
     if (index !== undefined && openSetExecutionIndex(index) === undefined) decodeExecutionTests(index);
@@ -110,14 +114,14 @@ export async function seedTestCoverage(
   });
   if (primary !== undefined) return { from: 'nothing', passed: [...(passed ?? []), primary] };
   if (!seeded) return nothing();
-  if (snapshot !== undefined) await seedCommitRuns(file, resolve(layers.base, inside), snapshot);
+  if (snapshot !== undefined) await seedCommitRuns(file, primaryRecord, snapshot);
   await copyNamedTexts(layers.base, layers.top, file);
   // The primary checkout's record is no milestone: nothing is pinned, and no
   // fetch moves it. Its tests are not this checkout's.
   await writeOwnLayer(file, { ran: [] });
   return {
     from: 'primary',
-    file: resolve(layers.base, inside),
+    file: primaryRecord,
     ...(shared === undefined ? {} : { shared }),
     ...(passed === undefined ? {} : { passed }),
   };

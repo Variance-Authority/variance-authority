@@ -39,10 +39,21 @@ pub(crate) fn layers(layers: &Layers) -> Vec<String> {
     nearest(layers).map(|layer| layer.to_string_lossy().into_owned()).collect()
 }
 
-/// The text stored at `at`, when it decompresses to the one `digest` names.
+/// The text `digest` names, when `bytes` are its bytes.
+fn verified(bytes: Vec<u8>, digest: &str) -> Option<String> {
+    String::from_utf8(bytes).ok().filter(|text| crate::digest::of_string(text) == digest)
+}
+
+/// The text `digest` names, when `bytes` decompress to it.
+fn packed(bytes: &[u8], digest: &str) -> Option<String> {
+    verified(decompress(bytes, u32::MAX as usize).ok()?, digest)
+}
+
+/// The text stored at `at`, when it is the one `digest` names. 0.42 and older stored it as it was,
+/// and a record written then still needs it.
 fn stored(at: &Path, digest: &str) -> Option<String> {
-    let text = String::from_utf8(decompress(&std::fs::read(at).ok()?, u32::MAX as usize).ok()?).ok()?;
-    (crate::digest::of_string(&text) == digest).then_some(text)
+    let bytes = std::fs::read(at).ok()?;
+    packed(&bytes, digest).or_else(|| verified(bytes, digest))
 }
 
 /// The text `digest` names in the first of `directories` that holds it. None when
@@ -90,11 +101,11 @@ pub fn kept_digests(layers: Vec<String>) -> Vec<String> {
 }
 
 /// Keep `text` in the layer at `layer` under `digest`, its own digest, and answer whether
-/// it is there. One that reads back is not written again: the name is the content.
+/// it is there. One compressed already is not written again: the name is the content.
 #[napi(catch_unwind)]
 pub fn keep_text(layer: String, digest: String, text: String) -> bool {
     let at = directory(Path::new(&layer)).join(name(&digest));
-    stored(&at, &digest).is_some() || compress(text.as_bytes(), 3).is_ok_and(|packed| write(&at, &packed).is_ok())
+    std::fs::read(&at).is_ok_and(|bytes| packed(&bytes, &digest).is_some()) || compress(text.as_bytes(), 3).is_ok_and(|packed| write(&at, &packed).is_ok())
 }
 
 fn write(at: &Path, bytes: &[u8]) -> Result<(), String> {
