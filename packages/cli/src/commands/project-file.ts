@@ -1,6 +1,6 @@
 // compass: variance-authority.report.agent-surface
 /** A project's own file as it stands, and its replacement by one worked out from that. */
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { physical } from '@variance-authority/sense/checkout';
 import { checkoutPath } from '@variance-authority/sense/checkout-path';
@@ -44,7 +44,7 @@ export function replaceAt(root: string, { path, before, after }: Change): string
   if (now.fixed !== undefined) return now.fixed;
   try {
     const at = join(root, path);
-    if (after === undefined) removeAt(root, at);
+    if (after === undefined) rmSync(at);
     else {
       mkdirSync(dirname(at), { recursive: true });
       writeFileSync(at, after);
@@ -53,12 +53,6 @@ export function replaceAt(root: string, { path, before, after }: Change): string
   } catch (error) {
     return messageOf(error);
   }
-}
-
-/** Removes the file at `at`, and the folders under `root` that it leaves empty. */
-function removeAt(root: string, at: string): void {
-  rmSync(at);
-  for (let folder = dirname(at); folder !== root && lstatSync(folder).isDirectory() && readdirSync(folder).length === 0; folder = dirname(folder)) rmdirSync(folder);
 }
 
 /** Whether a link on the way from `root` to `at` points at nothing, which leaves no place to compare. */

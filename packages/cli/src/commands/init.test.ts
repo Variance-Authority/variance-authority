@@ -96,7 +96,7 @@ describe('`variance init --agent`', () => {
   });
 
   it.each([
-    ['no file of its own', undefined, undefined],
+    ['only an empty settings folder', undefined, undefined],
     ['its own settings', TEAM, '# Ours\n'],
     ['no newline at the end', TEAM.trimEnd(), '# Ours'],
     ['CRLF and no newline at the end', TEAM.trimEnd().replaceAll('\n', '\r\n'), '# Ours\r\nmore'],
@@ -106,6 +106,7 @@ describe('`variance init --agent`', () => {
     ['a lone CR in its last line', undefined, '# Ours\rmore\r'],
     ['numbers, words and strings with brackets', `{"a": -1.5e3, "b": null, "c": "]}\\"", "d": 1${'0'.repeat(600)}}`, '# Ours'],
   ])('is taken out to the byte by --remove from a checkout with %s', async (_, settings, agents) => {
+    mkdirSync(join(root, '.claude'));
     if (settings !== undefined) put('.claude/settings.json', settings);
     if (agents !== undefined) put('AGENTS.md', agents);
     const before = held(root);
@@ -161,7 +162,7 @@ describe('`variance init --agent`', () => {
 
     expect((await init('--remove --yes')).code).toBe(0);
 
-    expect(readdirSync(root)).toEqual(['.git']);
+    expect(held(root)).toEqual({ [join(root, '.claude')]: 'folder', [join(root, '.git')]: 'folder' });
   });
 
   it.each(['--yes', '--remove --yes'])('names a block edited by hand and leaves it, on %s', async (flags) => {
@@ -365,7 +366,7 @@ describe('`variance init --agent`', () => {
     expect((await init()).out).toMatch(/^Left AGENTS\.md: .*older.*--remove.*\nLeft \.claude\/settings\.json: .*older.*--remove.*\nNothing else to change\.\n$/);
     await init('--remove --yes');
 
-    expect(readdirSync(root).sort()).toEqual(['.git', 'node_modules']);
+    expect(readdirSync(root, { recursive: true }).filter((path) => !/^(?:\.git|node_modules)/.test(String(path)))).toEqual(['.claude']);
   });
 
   it('is written and taken out through a folder that is a link inside the checkout', async () => {

@@ -2916,7 +2916,7 @@ Claude Code reads `AGENTS.md` only in a project with no `CLAUDE.md` or
 `CLAUDE.local.md`. If yours has one, the command prints the line to add to it.
 
 What it writes is marked, and `variance init --agent --remove` takes out that
-and nothing else. A file you edited the added part of, or one the command cannot
+and nothing else; a `.claude/` folder it made stays, empty. A file you edited the added part of, or one the command cannot
 read, is named with the reason and left as it is, and the rest is done. The exit
 code is 2 when a change you approved could not be written, and 0 when you decline
 or when every file was left.
