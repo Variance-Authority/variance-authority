@@ -49,7 +49,7 @@ export interface KnownName {
   readonly name: string;
   /** Every place that declares it, as `file:line`. */
   readonly declared: readonly string[];
-  /** Whether a file that declares, publishes or imports the name changed after the index was read, or the line that declared it no longer spells it. */
+  /** Whether a file that declares, publishes or imports the name changed after the index was read. */
   readonly changed: boolean;
   /** The line that counts the places importing the name, and whether any does: absent when no file exports or imports it. */
   readonly headline?: Headline;

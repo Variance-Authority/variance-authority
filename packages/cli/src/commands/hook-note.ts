@@ -2,8 +2,8 @@
 
 /** What the source index knows of the names a search looks for, as `variance ask symbol` and `ask uses` answer it. */
 
-import { existsSync, readFileSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, statSync } from 'node:fs';
+import { dirname } from 'node:path';
 import type { Help } from '@variance-authority/package/help';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { messageOf } from '../config-values.js';
@@ -38,26 +38,19 @@ async function lookedUp(name: string, help: Help, root: string, started: number)
   const asker = { ...invocationOf<Help>({ root }), root };
   const { question } = spellingOf(asker);
   const next = `${question(uses, { name })} lists the importers, and ${question(symbol, { name })} prints the signature and documentation.`;
+  // One input for both, so what the answer rests on is looked at without asking again.
+  const asked = { name, limit: 1 };
   try {
     // One question, so both answers are read from one index.
-    const [found, { headline }] = asOneQuestion(() => [symbol.files?.(help, { name }, asker), usesListed(help, { name, limit: 1 }, asker)] as const);
+    const [found, { headline }] = asOneQuestion(() => [symbol.files?.(help, { name }, asker), usesListed(help, asked, asker)] as const);
     const { files = new Map<string, readonly number[]>() } = (await found) ?? {};
     const declared = [...files].flatMap(([path, lines]) => lines.map((line) => `${path}:${line}`));
-    // A file moved into place keeps the time it was written, so the line is read as well.
-    const gone = [...files].some(([path, lines]) => !spelledAt(join(root, path), lines, name));
-    const changed = gone || await outlived(uses.name, help, { name }, asker, started);
+    const changed = await outlived(uses.name, help, asked, asker, started);
     return { name, next, declared, changed, ...(headline === undefined ? {} : { headline }) };
   } catch (error) {
     if (error instanceof FoundNothing) return { name, next, declared: [], changed: false };
     throw error;
   }
-}
-
-/** Whether each of `lines` of the file at `path` still spells `name`. */
-function spelledAt(path: string, lines: readonly number[], name: string): boolean {
-  if (!existsSync(path)) return false;
-  const text = readFileSync(path, 'utf8').split('\n');
-  return lines.every((line) => text[line - 1]?.includes(name));
 }
 
 /** The checkout `place` is in. */

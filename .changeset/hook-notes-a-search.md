@@ -13,6 +13,9 @@ search printed. It needs the index `variance index` publishes, gives no
 note when a file the answer rests on changed since, and tells an agent of a name
 once in a session.
 
+`variance serve` and the help server also ask again when a file an answer rests on
+was replaced by one with an older date, not only when it was written since.
+
 Add `Grep` to the hook's matcher, `Read|Bash|Grep`, for searches made with that
 tool; searches in `Bash` are noted without a change.
 

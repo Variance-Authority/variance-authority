@@ -9,7 +9,7 @@
  */
 
 import { isAbsolute, join, resolve } from 'node:path';
-import { namesIn, PATH, pathOf, type Searched, searchedBy } from './hook-search.js';
+import { BAR, namesIn, PATH, pathOf, type Searched, searchedBy } from './hook-search.js';
 
 /** A read of one file, as the agent asked for it. */
 export interface FileRead {
@@ -115,7 +115,7 @@ export function callOf(payload: unknown, home: string): Call | undefined {
 /** What the host's own search tool was asked for. */
 function grepped(input: Fields, cwd: string): readonly Searched[] {
   const places = [resolve(cwd, textOf(input['path']) ?? '.')];
-  return namesIn(textOf(input['pattern']) ?? '').map((name) => ({ name, places }));
+  return namesIn(textOf(input['pattern']) ?? '', BAR).map((name) => ({ name, places }));
 }
 
 /** Whether `text`, a file's, is what a shell printed: all of it, or its beginning when the host kept no more. */

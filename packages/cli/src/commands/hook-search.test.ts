@@ -45,6 +45,13 @@ const bash = async (command: string, over: object = {}): Promise<string | undefi
 
 const write = (path: string, text: string): void => writeFileSync(join(root, path), text);
 
+/** Puts a file with a date of long ago in the place of the one at `path`. */
+const swap = (path: string, text: string): void => {
+  write('draft', text);
+  utimesSync(join(root, 'draft'), 1, 1);
+  renameSync(join(root, 'draft'), join(root, path));
+};
+
 const logged = (): readonly Record<string, unknown>[] => {
   const file = readdirSync(cache, { recursive: true, encoding: 'utf8' }).find((name) => name.endsWith('s1.jsonl'));
   return file === undefined ? [] : readFileSync(join(cache, file), 'utf8').trim().split('\n').map((row) => JSON.parse(row) as Record<string, unknown>);
@@ -179,11 +186,8 @@ describe('a search the note has nothing for', () => {
 
   it.each<[string, () => void]>([
     ['the declaration moved down its file', () => write('packages/lib/src/internal/math.ts', '\n\nexport function addTax(amount: number): number {\n  return amount;\n}\n')],
-    ['a file written before the index took its place', () => {
-      write('packages/lib/src/internal/draft.ts', '\n\nexport function addTax(amount: number): number {\n  return amount;\n}\n');
-      utimesSync(join(root, 'packages/lib/src/internal/draft.ts'), 1, 1);
-      renameSync(join(root, 'packages/lib/src/internal/draft.ts'), join(root, 'packages/lib/src/internal/math.ts'));
-    }],
+    ['a file written before the index took the place of the declaring one, though its old line still spells the name', () => swap('packages/lib/src/internal/math.ts', '// addTax below\n\nexport function addTax(amount: number): number {\n  return amount;\n}\n')],
+    ['a file written before the index took the place of an importing one', () => swap('apps/app/src/total.ts', 'export const total = 10;\n')],
     ['the declaring file is gone', () => rmSync(join(root, 'packages/lib/src/internal/math.ts'))],
     ['an importing file no longer imports it', () => write('apps/app/src/total.ts', 'export const total = 10;\n')],
   ])('gets none once %s, since the index would state what was as what is', async (_, change) => {
@@ -240,7 +244,13 @@ describe('the names a command searches for', () => {
     expect(names(`rg '\\b(?:one|two)\\b' a`)).toEqual(['one', 'two']);
     for (const text of ['get(One|Two)', '(one|two)Three', '[one|two]']) expect(names(`rg '${text}' a`), text).toEqual([]);
     expect(names(`grep -rn "one\\|two" src`)).toEqual(['one', 'two']);
+    expect(names(`grep -rnE 'one|two' src`)).toEqual(['one', 'two']);
     expect(names('rg größe')).toEqual(['größe']);
+  });
+
+  it('are none where its program reads the bar between them as text', () => {
+    for (const command of [`rg 'one\\|two' src`, `grep -rn 'one|two' src`, `git grep 'one|two'`, `rg -F 'one|two' src`, `fgrep 'one|two' src`]) expect(names(command), command).toEqual([]);
+    expect(names('rg -F one src')).toEqual(['one']);
   });
 
   it('are read past options that take no value, in either program and in git', () => {

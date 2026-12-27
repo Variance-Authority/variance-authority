@@ -57,10 +57,9 @@ note. Neither does a search of two checkouts, a pattern that is not a name, or t
 name of a member, such as a field or a method.
 
 The note needs the index `variance index` publishes. It is withheld when a file
-that declares, publishes or imports the name was changed or deleted after that, or
-the declared line no longer holds the name. A file that began to import the name
-since is not counted, and neither is a change to an importer that kept its old
-date, which is what the snapshot line warns of.
+that declares, publishes or imports the name was changed, replaced or deleted
+after that. A file that began to declare or import the name since is not seen,
+which is what the snapshot line warns of.
 
 ## Turn it on
 
