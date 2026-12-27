@@ -5,6 +5,7 @@
  * where that program stood.
  */
 
+import { existsSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { commandsOf } from '@variance-authority/core/words';
 
@@ -51,11 +52,17 @@ export function ranBy(line: string, cwd: string, home: string): readonly Ran[] {
   return ran;
 }
 
-/** Where the one file or folder `word` names is, for a command run in `dir`. Nothing when the shell writes a part of it, for another user's home, or for a relative path when `dir` is not known. */
+/**
+ * Where the one file or folder `word` names is, for a command run in `dir`.
+ * Nothing when the shell writes a part of it, for another user's home, or for a
+ * relative path when `dir` is not known. A shell takes a pattern that matches
+ * nothing as it is written, so `app/[slug]` names the folder of that name.
+ */
 export function pathAt(word: Word, dir: string | undefined, home: string): string | undefined {
-  if (word.variable || word.glob !== undefined || (word.home && /^~[^/]/.test(word.text))) return undefined;
-  if (word.home) return join(home, word.text.slice(1));
-  return dir === undefined && !isAbsolute(word.text) ? undefined : resolve(dir ?? '/', word.text);
+  if (word.variable || (word.home && /^~[^/]/.test(word.text))) return undefined;
+  if (dir === undefined && !word.home && !isAbsolute(word.text)) return undefined;
+  const at = word.home ? join(home, word.text.slice(1)) : resolve(dir ?? '/', word.text);
+  return word.glob === undefined || existsSync(at) ? at : undefined;
 }
 
 /** The folder everything `word` matches is under: the path itself, or what stands above its first glob. */
