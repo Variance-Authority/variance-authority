@@ -120,7 +120,7 @@ export async function main(
     // every command left in the union has a `--config` to load, and only then are
     // the modules that read one loaded. A mistyped question is refused here, by
     // `constantAnswer`, before a file is opened.
-    const constant = await constantAnswer(parsed, streams, current);
+    const constant = await constantAnswer(parsed, streams, current === true ? { unseen: false } : {});
     if (constant !== undefined) return answered(constant);
     if (withoutConfig(parsed)) return answered(await answerConfigless(parsed, streams));
     const { dispatch } = await import('./dispatch.js');

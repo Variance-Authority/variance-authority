@@ -180,8 +180,8 @@ export interface AskRequest extends Crossing {
 export type SourceRequest = Flagged &
   Pick<AskRequest, 'source' | 'changedFile' | 'taintFile' | 'format' | 'reports' | 'unknown' | 'warn'> & {
   readonly question: string;
-  /** Whether `variance daemon` brought the index up to this question. */
-  readonly current?: boolean;
+  /** `false` when `variance daemon` had the index compared for this question, as `ToolInvocation.unseen` says it of a call. */
+  readonly unseen?: false;
 };
 
 export interface SourceReadOptions {
@@ -286,7 +286,7 @@ export async function askSource(request: SourceRequest): Promise<string> {
     ...(tool.wants?.(input) === true ? { tree: true } : {}),
   };
   const answering = await sourceAnswering(request, tool, input, reading);
-  const unseen = (!named && request.current !== true) || answering.unseen === true;
+  const unseen = (request.unseen ?? !named) || answering.unseen === true;
   // A refusal is the answer here, not a crash. Every one of them names what is
   // there instead — the packages, the doors, the name one letter away — and it
   // is thrown because that is the contract the tool shares with the wire, where

@@ -23,6 +23,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { EXIT_CLEAN, EXIT_OPERATOR, EXIT_REVIEW, OperatorError, type ExitCode } from '../exit.js';
 import type { Parsed } from '../parse.js';
+import type { SourceRequest } from './ask.js';
 import type { Launch } from './daemon-run.js';
 import type { Apart, Detach, HandBack } from './index-follow-ups.js';
 import { writePieces } from '../json-pieces.js';
@@ -96,7 +97,7 @@ export async function daemonAnswer(parsed: Parsed, streams: Pick<Streams, 'err'>
 export async function constantAnswer(
   parsed: Parsed,
   streams: Pick<Streams, 'out' | 'err'>,
-  current = false,
+  compared: Pick<SourceRequest, 'unseen'> = {},
 ): Promise<ExitCode | undefined> {
   if (parsed.command !== 'ask') return undefined;
   const [{ askSource }, { questions }, { questionFor }, { unasked }] = await Promise.all([
@@ -112,7 +113,7 @@ export async function constantAnswer(
   }
   const { source } = questionFor(parsed.question);
   if (source !== undefined) {
-    streams.out(await askSource({ ...parsed, question: parsed.question, current, warn: (line) => streams.err(`${line}\n`) }));
+    streams.out(await askSource({ ...parsed, question: parsed.question, ...compared, warn: (line) => streams.err(`${line}\n`) }));
     return EXIT_CLEAN;
   }
   // A question only a watcher answers reads no project either: the watcher
