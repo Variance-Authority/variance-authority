@@ -7,10 +7,11 @@ import { digestString } from '../digest.js';
 import { diffLines } from '../git-plain.js';
 import { newFileDiffs } from '../new-file-diff.js';
 import type { TestCoverageView } from './format-view.js';
-import { frameOf } from './frame.js';
+import { arrivedFrame, frameOf } from './frame.js';
 import { testsGovernedBy } from './lookup.js';
 import { keepText, keptDigests, keptTexts } from './kept-texts.js';
 import { placeInTexts } from './placed.js';
+import { withRanOver } from './ran-over.js';
 import { reachOf, stateOf } from './range-state.js';
 import { readingLines } from './reading-lines.js';
 import { diffTextPairs, rebasedChange } from './text-diff.js';
@@ -66,6 +67,15 @@ describe('recorded texts with no addon', () => {
 
     expect(() => testsGovernedBy(declared, ['a.ts']))
       .toThrow('the tests a file governs are found by the native addon, which scan.node: not found');
+  });
+
+  it('refuses to read what a change leaves of a file, and that a run was taken over it, naming why the addon did not load', () => {
+    const cut = { commit: 'recorded' } as TestCoverageView;
+
+    expect(() => arrivedFrame(cut, ['new.ts'], [], () => undefined))
+      .toThrow('the text a change arrives at is read by the native addon, which scan.node: not found');
+    expect(() => withRanOver([], new Set(['new.ts'])))
+      .toThrow('the reading of a file a run was taken over is made by the native addon, which scan.node: not found');
   });
 
   it('refuses to answer how far cases got, naming why the addon did not load', () => {

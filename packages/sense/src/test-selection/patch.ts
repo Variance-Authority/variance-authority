@@ -96,6 +96,20 @@ export function applied(before: string, hunks: readonly Hunk[]): string | undefi
   return addon.patchedText(before, ...hunkColumns(hunks)) ?? undefined;
 }
 
+/**
+ * What a change leaves of a file, from the text the commit holds, and that
+ * text's digest, by the addon as its own selector reads them (`text_diff.rs`).
+ * `undefined` when the commit holds none and the diff does not add the file,
+ * whose old text nobody read, or the hunks do not apply.
+ */
+export function arrivedText(held: string | undefined, hunks: readonly Hunk[]): { readonly text: string; readonly digest: string } | undefined {
+  const addon = native();
+  if (addon?.arrivedText === undefined) {
+    throw new Error(`the text a change arrives at is read by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return addon.arrivedText(held, hunks.every((hunk) => hunk.added === true), ...hunkColumns(hunks)) ?? undefined;
+}
+
 /** Hunks as the addon takes them: where each starts, how many old lines, and its body. */
 export function hunkColumns(hunks: readonly Hunk[]): [at: number[], count: number[], lines: string[][]] {
   return [hunks.map(({ at }) => at), hunks.map(({ count }) => count), hunks.map(({ lines }) => [...lines])];

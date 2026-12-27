@@ -8,6 +8,7 @@ use std::rc::Rc;
 use crate::module_readers::{module_readers, ModuleReaders};
 use crate::order::code_unit;
 use crate::read_any::{language_of, Language};
+use crate::reading_lines::read_over;
 use crate::recorded_text::{cut_from, Cut};
 use crate::side_effects::{declared_effects, resolve_sources};
 use crate::source_query::{Moved, RuntimeTree};
@@ -82,14 +83,12 @@ impl<'r> Held<'r> {
             return before.filter(|_| cut_from(named, digest.as_deref()) == Cut::Committed);
         }
         match self.files.iter().find(|one| one.change.file == file) {
-            Some(change) if before.is_some() || change.created => change.applied(before.as_deref().unwrap_or("")),
-            Some(_) => None,
+            Some(change) => change.arrived(before.as_deref()),
             None => before,
         }
     }
 
-    /// The digest of the text the change takes a file without rows to, read from the change as
-    /// `arrivedDigests` (`ran-over.ts`) reads it.
+    /// The digest of the text the change takes a file without rows to.
     fn arrived(&self, file: &str) -> Option<String> {
         let change = self.files.iter().find(|one| one.change.file == file)?;
         if change.change.ranges.is_empty() || !self.rows(file).is_empty() {
@@ -405,12 +404,7 @@ impl<'r> Held<'r> {
                 state.pick(test, why.clone());
             }
         }
-        for &file in changed.iter().filter(|file| found.over.contains(*file)) {
-            match readings.iter_mut().find(|reading| reading.file == file) {
-                Some(reading) => reading.reading = Read::ran_over(),
-                None => readings.push(Reading { file: file.to_owned(), reading: Read::ran_over() }),
-            }
-        }
+        read_over(readings, changed.iter().copied().filter(|file| found.over.contains(*file)));
         for reading in readings {
             if let Read::Compared { unseen: Some(unseen), .. } = &mut reading.reading {
                 unseen.retain(|path| !self.tests.get(path.as_str()).is_some_and(|&test| through.contains(&(reading.file.as_str(), test))));

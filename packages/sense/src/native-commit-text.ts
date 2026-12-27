@@ -49,6 +49,8 @@ export interface NativeCommitTexts {
   diffTextPairs?(before: string[], after: string[]): string[];
   /** `base` under the diff whose hunk `at[i]` takes `count[i]` old lines and writes `lines[i]`; `null` when the diff was written against another text. */
   patchedText?(base: string, at: number[], count: number[], lines: string[][]): string | null;
+  /** What a change leaves of a file the commit holds as `held`, or that it adds, under the diff `patchedText` takes, and that text's digest; `null` when the commit does not hold it and the change does not add it, or the diff was written against another text. */
+  arrivedText?(held: string | undefined, added: boolean, at: number[], count: number[], lines: string[][]): { text: string; digest: string } | null;
   /** The digest a text read from a file is known by; `null` when its bytes were not all text. */
   decodedDigest?(text: string): string | null;
   /** The `-U0` hunks from `recorded` to what `base` becomes under the diff whose hunk `at[i]` takes `count[i]` old lines and writes `lines[i]`; `null` when the diff does not apply to `base`, or git wrote no change between two that differ. */

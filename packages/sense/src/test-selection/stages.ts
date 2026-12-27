@@ -24,7 +24,7 @@ import { hunksFor } from './patch.js';
 import { routeOf, type Route } from './route.js';
 import { disownedIn, type Disowned } from './shadowed.js';
 import { rebasedChange } from './text-diff.js';
-import { arrivedDigests, ranOverReading } from './ran-over.js';
+import { arrivedDigests, withRanOver } from './ran-over.js';
 
 type ReaderReason = Extract<SelectionReason, { readonly kind: 'reader' }>;
 
@@ -148,7 +148,7 @@ export function chargeMeasured(
       // when it landed. No parser was asked, so the reading says so rather
       // than claim equal runtime text. An undone file read empty is one the
       // diff never named, and no reading is made of it.
-      if (!undone) run.readings.push(ranOverReading(file));
+      if (!undone) run.readings.push(...withRanOver([], new Set([file])));
       return;
     } else {
       ranges = rebased.ranges;

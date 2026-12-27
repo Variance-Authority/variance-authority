@@ -13,7 +13,7 @@ use crate::journey_query::JourneyChange;
 use crate::journey_select::{self, JourneySelection};
 use crate::module_verdict::classified;
 use crate::read_any::{language_of, Language};
-use crate::reading_lines::{lines, How, Said, Unread};
+use crate::reading_lines::{lines, How, RanOver, ReadOver, Said, Unread};
 
 #[path = "select_patch.rs"]
 mod patch;
@@ -133,11 +133,7 @@ struct Reading {
 enum Read {
     Unread { unread: Unread },
     /// A run held the file's text as it is now, so nothing moved since.
-    RanOver {
-        verdict: &'static str,
-        names: [&'static str; 0],
-        kept: bool,
-    },
+    RanOver(RanOver),
     Compared {
         verdict: String,
         names: Vec<String>,
@@ -152,7 +148,17 @@ enum Read {
 
 impl Read {
     fn ran_over() -> Self {
-        Self::RanOver { verdict: "none", names: [], kept: true }
+        Self::RanOver(RanOver::READING)
+    }
+}
+
+impl ReadOver for Reading {
+    fn file(&self) -> &str {
+        &self.file
+    }
+
+    fn over(file: String) -> Self {
+        Self { file, reading: Read::ran_over() }
     }
 }
 
@@ -160,7 +166,7 @@ impl Reading {
     fn said(&self) -> Said<'_> {
         let (how, unseen) = match &self.reading {
             Read::Unread { unread } => (How::Unread(*unread), None),
-            Read::RanOver { .. } => (How::Kept, None),
+            Read::RanOver(_) => (How::Kept, None),
             Read::Compared { verdict, names, effects, unseen } => (How::Compared { verdict, names, effects }, unseen.as_deref()),
         };
         Said { file: &self.file, how, unseen: unseen.unwrap_or_default() }

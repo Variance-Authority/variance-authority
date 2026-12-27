@@ -2,7 +2,7 @@ import { native, nativeRefusal } from '../addon.js';
 import { digestString } from '../digest.js';
 import type { TestCoverageView } from './format-view.js';
 import type { ExecutionNarrowingOptions } from './narrowing.js';
-import { applied, type Hunk } from './patch.js';
+import { arrivedText, type Hunk } from './patch.js';
 
 /** The text a module's rows were recorded from, under the name that proved it. */
 export interface Frame {
@@ -126,13 +126,13 @@ export function arrivedFrame(
   if (sourceAt === undefined) return undefined;
   const held = heldFrame(coverage, names, sourceAt);
   if (hunks === undefined) return held;
-  if (held === undefined && hunks.some((hunk) => hunk.added !== true)) return undefined;
-  const after = applied(held?.text ?? '', hunks);
+  const after = arrivedText(held?.text, hunks);
   const name = held?.name ?? names[0];
-  return after === undefined || name === undefined ? undefined : { name, text: after };
+  return after === undefined || name === undefined ? undefined : { name, text: after.text };
 }
 
-function heldFrame(
+/** The text the commit holds a file as, under the first of its names it holds. */
+export function heldFrame(
   coverage: TestCoverageView,
   names: readonly string[],
   sourceAt: NonNullable<ExecutionNarrowingOptions['sourceAt']>,

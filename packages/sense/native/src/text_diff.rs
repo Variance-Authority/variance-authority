@@ -101,6 +101,13 @@ pub(crate) fn patched<'t>(before: &'t str, hunks: impl IntoIterator<Item = (usiz
     Some(after.join("\n"))
 }
 
+/// [`patched`] from the text the commit holds, or from nothing for a file the
+/// change adds. None for one the commit does not hold and the change does not
+/// add: it has an old text nobody read.
+pub(crate) fn arrived<'t>(held: Option<&'t str>, added: bool, hunks: impl IntoIterator<Item = (usize, &'t [&'t str])>) -> Option<String> {
+    patched(held.or(added.then_some(""))?, hunks)
+}
+
 /// A change written against one text, to be read from another.
 pub(crate) struct Rebase<'t> {
     /// The text the change is read from.
@@ -124,7 +131,7 @@ pub(crate) fn rebased(changes: &[Rebase]) -> Vec<Option<String>> {
 /// bound: one file's texts and its own hunks
 #[napi(catch_unwind)]
 pub fn rebased_hunks(recorded: String, base: String, at: Vec<u32>, count: Vec<u32>, lines: Vec<Vec<String>>) -> Option<String> {
-    let arrived = patched_text(base, at, count, lines);
+    let arrived = with_hunks(&at, &count, &lines, |hunks| patched(&base, hunks));
     rebased(&[Rebase { recorded: &recorded, arrived }]).pop().flatten()
 }
 
@@ -133,7 +140,27 @@ pub fn rebased_hunks(recorded: String, base: String, at: Vec<u32>, count: Vec<u3
 /// bound: one file's text and its hunks
 #[napi(catch_unwind)]
 pub fn patched_text(base: String, at: Vec<u32>, count: Vec<u32>, lines: Vec<Vec<String>>) -> Option<String> {
+    with_hunks(&at, &count, &lines, |hunks| patched(&base, hunks))
+}
+
+/// What a change leaves of a file, and the digest a test that ran over it recorded.
+#[napi(object, object_from_js = false)]
+pub struct ArrivedText {
+    pub text: String,
+    pub digest: String,
+}
+
+/// [`arrived`] for the selector in Node: `held` is the text the commit holds, and the hunks are [`patched_text`]'s.
+/// bound: one file's text and its hunks
+#[napi(catch_unwind)]
+pub fn arrived_text(held: Option<String>, added: bool, at: Vec<u32>, count: Vec<u32>, lines: Vec<Vec<String>>) -> Option<ArrivedText> {
+    let text = with_hunks(&at, &count, &lines, |hunks| arrived(held.as_deref(), added, hunks))?;
+    Some(ArrivedText { digest: crate::digest::of_string(&text), text })
+}
+
+/// `apply` over the hunks these columns hold.
+fn with_hunks(at: &[u32], count: &[u32], lines: &[Vec<String>], apply: impl for<'t> FnOnce(Vec<(usize, &'t [&'t str])>) -> Option<String>) -> Option<String> {
     let lines: Vec<Vec<&str>> = lines.iter().map(|lines| lines.iter().map(String::as_str).collect()).collect();
-    let hunks: Option<Vec<_>> = at.iter().zip(&count).zip(&lines).map(|((&at, &count), lines)| Some((begin(at, count)?, lines.as_slice()))).collect();
-    patched(&base, hunks?)
+    let hunks: Option<Vec<_>> = at.iter().zip(count).zip(&lines).map(|((&at, &count), lines)| Some((begin(at, count)?, lines.as_slice()))).collect();
+    apply(hunks?)
 }

@@ -6,7 +6,7 @@
 
 // compass: variance-authority.reach
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use napi_derive::napi;
 use serde::{Deserialize, Serialize};
@@ -99,6 +99,40 @@ impl How<'_> {
     }
 }
 
+/// The reading of a file a run held the text of as it is now, so nothing moved since.
+#[derive(Serialize)]
+pub(crate) struct RanOver {
+    verdict: &'static str,
+    names: [String; 0],
+    kept: bool,
+}
+
+impl RanOver {
+    pub(crate) const READING: Self = Self { verdict: "none", names: [], kept: true };
+}
+
+/// A reading of one changed file, which a run over the file's text as it is now replaces.
+pub(crate) trait ReadOver {
+    fn file(&self) -> &str;
+    /// `file` read as [`RanOver`].
+    fn over(file: String) -> Self;
+}
+
+/// `readings` with each of the `over` files' read as [`RanOver`] in its place, and one added for an `over` file nothing read.
+pub(crate) fn read_over<'a, T: ReadOver>(readings: &mut Vec<T>, over: impl IntoIterator<Item = &'a str>) {
+    let mut at = HashMap::new();
+    for (place, reading) in readings.iter().enumerate() {
+        at.entry(reading.file().to_owned()).or_insert_with(Vec::new).push(place);
+    }
+    for file in over {
+        let reading = || T::over(file.to_owned());
+        match at.get(file) {
+            Some(places) => places.iter().for_each(|&place| readings[place] = reading()),
+            None => readings.push(reading()),
+        }
+    }
+}
+
 /// One changed file as its line says it.
 pub(crate) struct Said<'a> {
     pub(crate) file: &'a str,
@@ -126,7 +160,7 @@ pub(crate) fn lines<'a>(readings: impl IntoIterator<Item = Said<'a>>) -> Vec<Str
 }
 
 /// `FileReading` in TypeScript: `unread` alone, or a verdict and what goes with it.
-#[napi(object, object_to_js = false)]
+#[napi(object)]
 pub struct ReadFile {
     pub file: String,
     pub unread: Option<String>,
@@ -135,6 +169,25 @@ pub struct ReadFile {
     pub effects: Option<Vec<String>>,
     pub kept: Option<bool>,
     pub unseen: Option<Vec<String>>,
+}
+
+impl ReadOver for ReadFile {
+    fn file(&self) -> &str {
+        &self.file
+    }
+
+    fn over(file: String) -> Self {
+        let RanOver { verdict, names, kept } = RanOver::READING;
+        Self { file, unread: None, verdict: Some(verdict.to_owned()), names: Some(names.into()), effects: None, kept: Some(kept), unseen: None }
+    }
+}
+
+/// [`read_over`] for the selector in Node.
+/// bound: the files of one change
+#[napi(catch_unwind)]
+pub fn readings_ran_over(mut readings: Vec<ReadFile>, over: Vec<String>) -> Vec<ReadFile> {
+    read_over(&mut readings, over.iter().map(String::as_str));
+    readings
 }
 
 /// [`lines`] for the selector in Node.

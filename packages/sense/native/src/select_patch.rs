@@ -86,7 +86,12 @@ impl<'a> File<'a> {
 
     /// Apply only when the patch's context and removals agree with the named blob.
     pub(super) fn applied(&self, before: &str) -> Option<String> {
-        crate::text_diff::patched(before, self.hunks.iter().map(|hunk| (hunk.begin, hunk.lines.as_slice())))
+        self.arrived(Some(before))
+    }
+
+    /// The text the change takes the file to, from the one the commit holds.
+    pub(super) fn arrived(&self, held: Option<&str>) -> Option<String> {
+        crate::text_diff::arrived(held, self.created, self.hunks.iter().map(|hunk| (hunk.begin, hunk.lines.as_slice())))
     }
 }
 
