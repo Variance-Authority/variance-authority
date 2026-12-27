@@ -3,7 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { caseBody, forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions, testGroups, testsRan } from './journeys.js';
+import { caseBody } from './checkout-lines.js';
+import { forksBetween, journeysAmong, journeysAround, journeyMap, journeysPath, pathsThrough, prepareJourneys, testCompositions, testGroups, testsRan } from './journeys.js';
 import { updateSourceIndex } from './published.js';
 import { sourceIndexPath } from './source-index.js';
 import { recordOfCases, withCaseSections } from './test-selection/case-record.js';

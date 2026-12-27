@@ -18,7 +18,7 @@ import { existsSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
 import { checkoutListing, checkoutPath, existedAt, type CheckoutListing } from './checkout-path.js';
 import { native, nativeRefusal } from './addon.js';
-import type { NativeForksBetween, NativeJourneyEnd, NativeJourneyMap, NativeJourneyMapFile, NativePathsThrough, NativeJourneysAmong, NativeJourneysAnswer, NativeJourneysAsk, NativeJourneysCommit, NativeJourneysPrepared, NativeLinesAsked, NativeLinesThen, NativeTestComposition, NativeTestRan } from './native-journeys.js';
+import type { NativeForksBetween, NativeJourneyEnd, NativeJourneyMap, NativeJourneyMapFile, NativePathsThrough, NativeJourneysAmong, NativeJourneysAnswer, NativeJourneysAsk, NativeJourneysCommit, NativeJourneysPrepared, NativeTestComposition, NativeTestRan } from './native-journeys.js';
 import type { NativeCasesReached, NativeTestFileEntered, NativeTestGroups } from './native-test-groups.js';
 import type { SourceUpdate } from './published.js';
 import { sourceIndexPath } from './source-index.js';
@@ -30,7 +30,7 @@ import { RecordWithoutCoverage } from './test-selection/format-validation.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
 import { declaredSuites } from './test-selection/suites.js';
 
-function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testGroups' | 'testFileEntered' | 'casesReached' | 'testsRan' | 'linesThen' | 'caseBody'>(name: Name) {
+export function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'journeysBridges' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testGroups' | 'testFileEntered' | 'casesReached' | 'testsRan' | 'linesThen' | 'caseBody'>(name: Name) {
   const scanner = native();
   const call = scanner?.[name];
   if (scanner === undefined || call === undefined) {
@@ -123,12 +123,14 @@ export type PreparedJourneys =
  * the journeys beside it, unless the kept ones were made from this recording,
  * this index and this walk. `scanned` is the update that
  * published the index: its listing of the checkout is carried, and git is not
- * asked again; a scan that ran without one lists nothing, and says so.
+ * asked again; a scan that ran without one lists nothing, and says so. With
+ * `suites`, only those are walked, `undefined` being the one with no name.
  */
 export async function prepareJourneys(
   root: string,
   index: string = sourceIndexPath(root),
   scanned?: Pick<SourceUpdate, 'listing'>,
+  suites?: ReadonlySet<string | undefined>,
 ): Promise<readonly PreparedJourneys[]> {
   const listing = scanned?.listing;
   const walk = listing?.prepareJourneys?.bind(listing) ?? entry('prepareJourneys');
@@ -136,6 +138,7 @@ export async function prepareJourneys(
   const tsconfig = declaredTsconfig(root);
   const prepared: PreparedJourneys[] = [];
   for (const { suite, recording, looked } of recordings(root)) {
+    if (suites?.has(suite) === false) continue;
     const named = suite === undefined ? {} : { suite };
     const out = journeysPath(index, suite);
     if (recording === undefined) {
@@ -434,34 +437,6 @@ export function* eachTestRan(
   )) {
     yield { ...named, ...answer };
   }
-}
-
-/**
- * Where each line of each file `asked`, as the checkout under `root` has it, stood at `commit`: one answer to a file, in order.
- * A `git diff` answers a few hundred files, so ask for every file in one call.
- */
-export function linesThen(root: string, commit: string, asked: readonly NativeLinesAsked[]): readonly NativeLinesThen[] {
-  // bound: the files the caller names
-  return entry('linesThen')(root, commit, asked);
-}
-
-/** The lines of a case's `it`, or why the file that declares it is not read. */
-export type CaseBody = { readonly line: number; readonly end: number } | { readonly unread: string };
-
-/**
- * The lines of the `it` that declares the case `name` in the test file `file`
- * under `root`, as the checkout has it: off the disk, or for a file a sparse
- * checkout leaves out of the working tree, its committed blob. Why the file is
- * not read where git holds no blob for it, as a `blob:none` clone leaves one,
- * its blob is not the file checkout writes, or the disk refuses it; `null`
- * when neither holds the file, or it declares no body for the case, as a
- * shared or data-driven suite does not.
- */
-export function caseBody(root: string, file: string, name: string): CaseBody | null {
-  const body = entry('caseBody')(root, file, name);
-  if (body?.unread != null) return { unread: body.unread };
-  if (body?.line == null || body.end == null) return null;
-  return { line: body.line, end: body.end };
 }
 
 /**

@@ -95,3 +95,21 @@ export interface NativeCasesReached {
   /** Packages those modules sit in; a module no package holds adds none. */
   readonly packages: Uint32Array;
 }
+
+/** The calls a recording's cases were observed making from one file into another, no test file at either end. */
+export interface NativeJourneysBridges {
+  /** Why the prepared file cannot answer; every other field is empty then. */
+  readonly notPrepared?: string | null;
+  /** Cases the recording holds. */
+  readonly cases: number;
+  /** Files, which every number below but a count of cases points into. */
+  readonly text: readonly string[];
+  /** `middle, caller, reached`, repeated: `caller` called into `middle`, which went on to call into `reached`, in one case. */
+  readonly through: Uint32Array;
+  /** `middle, cases`, repeated: how many cases passed through it. */
+  readonly throughCases: Uint32Array;
+  /** `barrel, caller, reached`, repeated: `caller` called a function of `reached` that it imports through `barrel`. */
+  readonly barrels: Uint32Array;
+  /** `barrel, cases`, repeated: how many cases called through it. */
+  readonly barrelCases: Uint32Array;
+}

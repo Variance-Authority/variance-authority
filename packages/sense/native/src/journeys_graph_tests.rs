@@ -60,8 +60,8 @@ fn an_import_is_followed_through_a_barrel_to_its_declaration() {
     ]);
     let parsed = graph.parsed(0).unwrap();
     let targets: Vec<Target> = parsed.calls.iter().map(|call| graph.target_of(0, call.from, &call.callee, call.callback)).collect();
-    assert!(matches!(targets[0], Target::Fn { file: 2, func: 0, how: How::Import }));
-    assert!(matches!(targets[1], Target::Fn { file: 2, func: 0, how: How::Namespace }));
+    assert!(matches!(targets[0], Target::Fn { file: 2, func: 0, how: How::Import, .. }));
+    assert!(matches!(targets[1], Target::Fn { file: 2, func: 0, how: How::Namespace, .. }));
     assert!(matches!(&targets[2], Target::NotFunction { file: 3, local } if local == "value"));
     assert!(matches!(targets[3], Target::Member));
     assert!(matches!(targets[4], Target::Free));
@@ -77,8 +77,29 @@ fn an_export_star_fan_out_routes_a_name_only_to_the_file_that_declares_it() {
     ]);
     let parsed = graph.parsed(0).unwrap();
     let targets: Vec<Target> = parsed.calls.iter().map(|call| graph.target_of(0, call.from, &call.callee, call.callback)).collect();
-    assert!(matches!(targets[0], Target::Fn { file: 3, func: 0, how: How::Import }));
+    assert!(matches!(targets[0], Target::Fn { file: 3, func: 0, how: How::Import, .. }));
     assert!(!matches!(targets[1], Target::Fn { .. } | Target::NotFunction { .. }), "a name no star target declares reaches no file");
+}
+
+#[test]
+fn a_call_keeps_the_files_that_handed_its_name_on_and_none_that_did_not() {
+    let graph = graph(&[
+        ("a.ts", "import { run, renamed, straight } from './index';\nimport * as ns from './index';\nimport { run as near } from './b';\nrun();\nrenamed();\nstraight();\nns.run();\nnear();\n"),
+        ("index.ts", "import { straight } from './b';\nexport * from './other';\nexport * from './mid';\nexport { straight };\n"),
+        ("mid.ts", "export { run, run as renamed } from './b';\n"),
+        ("other.ts", "export function beside() {}\n"),
+        ("b.ts", "export function run() {}\nexport function straight() {}\n"),
+    ]);
+    let parsed = graph.parsed(0).unwrap();
+    let through: Vec<Vec<u32>> = parsed
+        .calls
+        .iter()
+        .map(|call| match graph.target_of(0, call.from, &call.callee, call.callback) {
+            Target::Fn { file: 4, through, .. } => through.into_vec(),
+            other => panic!("every call reaches the file that declares it: {other:?}"),
+        })
+        .collect();
+    assert_eq!(through, [vec![2, 1], vec![2, 1], vec![1], vec![2, 1], vec![]]);
 }
 
 #[test]
@@ -93,7 +114,7 @@ fn a_name_two_stars_answer_and_a_default_behind_a_star_reach_no_declaration() {
     let targets: Vec<Target> = parsed.calls.iter().map(|call| graph.target_of(0, call.from, &call.callee, call.callback)).collect();
     assert!(matches!(targets[0], Target::External), "two stars that reach different declarations leave the name ambiguous: {:?}", targets[0]);
     assert!(matches!(targets[1], Target::External), "no star passes `default`: {:?}", targets[1]);
-    assert!(matches!(targets[2], Target::Fn { file: 3, func: 1, how: How::Import }), "one star answers alone: {:?}", targets[2]);
+    assert!(matches!(targets[2], Target::Fn { file: 3, func: 1, how: How::Import, .. }), "one star answers alone: {:?}", targets[2]);
 }
 
 #[test]
@@ -106,7 +127,7 @@ fn a_name_behind_a_star_to_no_file_of_the_checkout_reaches_no_declaration() {
     let parsed = graph.parsed(0).unwrap();
     let targets: Vec<Target> = parsed.calls.iter().map(|call| graph.target_of(0, call.from, &call.callee, call.callback)).collect();
     assert!(matches!(targets[0], Target::External), "a star the checkout cannot read may export the name too: {:?}", targets[0]);
-    assert!(matches!(targets[1], Target::Fn { file: 2, func: 1, how: How::Import }), "a named `export … from` decides before the stars: {:?}", targets[1]);
+    assert!(matches!(targets[1], Target::Fn { file: 2, func: 1, how: How::Import, .. }), "a named `export … from` decides before the stars: {:?}", targets[1]);
 }
 
 #[test]

@@ -44,6 +44,9 @@ export type SourceSymbolKind =
   | 'property'
   | 'variable';
 
+/** Whether a declaration of `kind` is a type alone: nothing of it is left when the file runs. */
+export const isTypeOnly = (kind: string): boolean => kind === 'interface' || kind === 'type';
+
 /**
  * Who can name a declaration when no export of its file binds it, as the reader
  * of its language knows: its file alone (an ES module, a Swift or Kotlin

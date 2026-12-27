@@ -19,7 +19,7 @@
  */
 
 import { nearest } from '@variance-authority/core/nearest';
-import type { CaseBody } from '../journeys.js';
+import type { CaseBody } from '../checkout-lines.js';
 import { failedAttempt, unpassedAttempt } from '../recorded-attempts.js';
 import { areaOf, growCounts, type GrowAreaOf, type GrowAsk, type GrowCounts, type GrowReading, type GrowRegion } from './grow-area.js';
 import { editLines } from './edit-lines.js';

@@ -9,7 +9,7 @@ use crate::journeys_steps::Step;
 
 /// The tree: region nodes, and the test helpers and unrecorded functions on a
 /// route to one, each placed once, depth first in call order.
-pub(super) fn emit(walk: &Walk, starts: &[u32], parent: &[u32]) -> Vec<Step> {
+pub(super) fn emit<'w>(walk: &Walk<'w, '_>, starts: &[u32], parent: &[u32]) -> Vec<Step<'w>> {
     let mut kids: Vec<Vec<u32>> = vec![Vec::new(); walk.nodes.len()];
     for &rank in parent.iter().filter(|&&rank| rank != NONE) {
         kids[walk.edges[rank as usize].from as usize].push(rank);
@@ -46,7 +46,7 @@ pub(super) fn emit(walk: &Walk, starts: &[u32], parent: &[u32]) -> Vec<Step> {
             }
             placed[edge.to as usize] = true;
             let to = &walk.nodes[edge.to as usize];
-            steps.push(Step { depth, region: to.region, file: to.file, tag: edge.tag, known: edge.known });
+            steps.push(Step { depth, region: to.region, file: to.file, tag: edge.tag, known: edge.known, through: edge.through });
             stack.push((edge.to, depth + 1, 0));
         }
     }

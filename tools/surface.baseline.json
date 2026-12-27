@@ -3451,6 +3451,9 @@
         "withoutFiles": "function"
       },
       "./coverage-count": {
+        "Bridge": "interface",
+        "Bridges": "interface",
+        "BridgesRecord": "interface",
         "CountedSuite": "interface",
         "CoverageAtDistance": "interface",
         "CoverageCount": "interface",
@@ -3473,6 +3476,7 @@
         "countCoverage": "function",
         "countCoverageByFile": "function",
         "coverageAtDistance": "function",
+        "coverageBridges": "function",
         "coverageByOwner": "function",
         "coverageChange": "function",
         "coverageFanIn": "function",

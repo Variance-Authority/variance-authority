@@ -8,7 +8,7 @@
  * `native/src/journeys.rs` prepares and `native/src/journeys_read.rs` answers.
  */
 
-import type { NativeCasesReached, NativeTestFileEntered, NativeTestGroups } from './native-test-groups.js';
+import type { NativeCasesReached, NativeJourneysBridges, NativeTestFileEntered, NativeTestGroups } from './native-test-groups.js';
 
 /** What preparing the journeys walked and kept. */
 export interface NativeJourneysPrepared {
@@ -450,6 +450,8 @@ export interface NativeJourneys {
   journeysFor?(root: string, index: string, recording: string, out: string, asks: NativeJourneysAsk[]): NativeJourneysAnswer;
   /** Every call the cases numbered `cases`, by their position in the recording, placed in the journeys kept at `out`. */
   journeysAmong?(index: string, recording: string, out: string, cases: number[]): NativeJourneysAmong;
+  /** The calls each case was observed making between files, in the journeys kept at `out`. */
+  journeysBridges?(index: string, recording: string, out: string): NativeJourneysBridges;
   /** Every path through the innermost function the recording holds at `file:line`. */
   pathsThrough?(recording: string, file: string, line: number): NativePathsThrough;
   /** How the function at `a` is connected to the one at `b`. */

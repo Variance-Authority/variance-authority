@@ -132,6 +132,8 @@ mod journey_stitch;
 mod journeys;
 mod journeys_among;
 mod journeys_answer;
+mod journeys_bridges;
+mod journeys_crossed;
 mod journeys_fold;
 mod journeys_graph;
 mod journeys_parse;

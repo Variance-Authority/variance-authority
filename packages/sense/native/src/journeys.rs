@@ -29,11 +29,11 @@ use crate::package_owners::{owner_of, owners, shown};
 use crate::resolve::Tsconfig;
 use crate::GitTree;
 
-pub(crate) const FORMAT: u8 = 2;
+pub(crate) const FORMAT: u8 = 3;
 /// The walk that prepared a file: the addon's version, and a revision moved
 /// whenever the walk or the fold changes what it writes within one version.
 /// A file another walk prepared is prepared again, never answered from.
-pub(crate) const WALK: &str = concat!(env!("CARGO_PKG_VERSION"), "/walk.9");
+pub(crate) const WALK: &str = concat!(env!("CARGO_PKG_VERSION"), "/walk.10");
 /// The caller of a case's first placed function: the test itself.
 pub(crate) const TEST: u32 = u32::MAX;
 /// The package of a file no package holds.
@@ -313,7 +313,7 @@ fn prepare(
     let (_, names) = shown(&owners.packages);
     let directories: Vec<String> = owners.packages.iter().map(|package| package.directory.clone()).collect();
 
-    let mut folded = fold(&record, &walked, &package);
+    let mut folded = fold(&record, &walked, &package, &graph);
     let meta = Meta {
         format: FORMAT,
         walk: WALK.to_owned(),
