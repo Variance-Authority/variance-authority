@@ -53,6 +53,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
       return code === 0;
     },
     answered: (question, updated) => answer(index, question, updated),
+    now: Date.now,
+    after: (ms, then) => {
+      const timer = setTimeout(then, ms);
+      return () => clearTimeout(timer);
+    },
   });
 
   const own = `${relative(root, dirname(index)).split(sep).join('/')}/`;

@@ -32,12 +32,7 @@
   {
     "idiom": "timer",
     "at": "packages/cli/src/commands/daemon-run.ts",
-    "count": 2
-  },
-  {
-    "idiom": "timer",
-    "at": "packages/cli/src/commands/daemon.ts",
-    "count": 1
+    "count": 3
   },
   {
     "idiom": "timer",
@@ -967,7 +962,7 @@
   {
     "idiom": "timer",
     "at": "packages/cli/src/commands/daemon.test.ts",
-    "count": 1
+    "count": 2
   },
   {
     "idiom": "timer",

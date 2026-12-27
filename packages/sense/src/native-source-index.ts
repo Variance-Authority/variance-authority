@@ -32,9 +32,13 @@ export interface NativeSourceIndexes {
   /** Whether a file the dependency lexicon beside `index` was read from has moved; true when no lexicon can say. */
   lexiconMoved(root: string, index: string): Promise<boolean>;
   /** What Watchman says moved below `root` since `since`; `null` where none watches all of it. Its socket is found once and kept beside `index`. */
-  watchmanMoved(root: string, index: string, since: string | undefined, synced: boolean): Promise<WatchmanMoved | null>;
-  /** Tell what moves below `root` and which questions are left for `index`, in order; the questions alone without `edits`. */
-  watchTree(root: string, index: string, edits: boolean, tell: (told: TreeTold) => void): Promise<TreeWatch>;
+  watchmanMoved(root: string, index: string, since: string | undefined): Promise<WatchmanMoved | null>;
+  /** `watchmanMoved`, once Watchman has seen every change made before the call. */
+  watchmanSettled(root: string, index: string, since: string): Promise<WatchmanMoved | null>;
+  /** Tell what moves below `root` and which questions are left for `index`, in order. */
+  watchTree(root: string, index: string, tell: (told: TreeTold) => void): Promise<TreeWatch>;
+  /** Tell which questions are left for `index`. */
+  watchQuestions(index: string, tell: (told: TreeTold) => void): Promise<TreeWatch>;
   /**
    * A source-index generation as bytes, from the JSON documents
    * `sourceIndexDocuments` writes of it. The only encoder of the format.

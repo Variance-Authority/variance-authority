@@ -6,7 +6,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { watchmanMoved, watchTree, type TreeWatch } from '@variance-authority/sense/source-index';
+import { watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
 
 /** Paths that moved, from the watched root, or undefined when the watcher cannot say which. */
@@ -48,12 +48,12 @@ export async function hearTree(root: string, index: string, heard: Heard, say: (
   };
   // The system tells the questions in order with the edits. Watchman may be told to ignore their folder, so beside it
   // the system tells the questions alone and `settled` puts the edits first.
-  const listen = (edits: boolean): Promise<TreeWatch> => watchTree(root, index, edits, (told) => {
+  const tell = (told: TreeTold): void => {
     if (closed) return;
     if (told.said !== undefined) say(`Every question updates the index: ${told.said}. Watchman, once it watches this checkout, says what moved instead`);
     if (told.files?.length !== 0) heard.moved(told.files);
     for (const question of told.asked) hear(question);
-  });
+  };
 
   teller = await watchman(root, index, heard.moved, () => {
     say('Watchman is gone; the operating system says what moved from here on');
@@ -61,13 +61,13 @@ export async function hearTree(root: string, index: string, heard: Heard, say: (
     // The question that found it gone is heard next, before the new watch is set.
     heard.moved(undefined);
     const questions = tree;
-    tree = listen(true);
+    tree = watchTree(root, index, tell);
     // What moved until it was set.
     tree.then(() => heard.moved(undefined), (error: unknown) => say(String(error)));
     onTree(questions, (watch) => watch.close());
   });
   const by = teller === undefined ? 'system' : 'watchman';
-  let tree = listen(teller === undefined);
+  let tree = teller === undefined ? watchTree(root, index, tell) : watchQuestions(index, tell);
   await tree;
   for (const question of questionsAt(index)) hear(question);
 
@@ -98,16 +98,16 @@ function onTree(tree: Promise<TreeWatch>, then: (watch: TreeWatch) => void): voi
 
 /** Undefined when no server runs here, or none of its watches holds all of `root`. */
 async function watchman(root: string, index: string, moved: Moved, lost: () => void): Promise<Watchman | undefined> {
-  let clock = (await watchmanMoved(root, index, undefined, false))?.clock;
+  let clock = (await watchmanMoved(root, index, undefined))?.clock;
   if (clock === undefined) return undefined;
   let closed = false;
   let pending = 0;
   // One at a time, because each asks from the clock the one before it was given.
   let polls = Promise.resolve();
-  const poll = (synced: boolean): Promise<void> => {
+  const poll = (ask: typeof watchmanSettled): Promise<void> => {
     pending += 1;
     polls = polls.then(async () => {
-      const told = closed ? undefined : await watchmanMoved(root, index, clock, synced);
+      const told = closed || clock === undefined ? undefined : await ask(root, index, clock);
       pending -= 1;
       if (closed) return;
       if (told === undefined) {
@@ -120,8 +120,8 @@ async function watchman(root: string, index: string, moved: Moved, lost: () => v
     return polls;
   };
   return {
-    settled: () => poll(true),
-    beat: () => { if (pending === 0) void poll(false); },
+    settled: () => poll(watchmanSettled),
+    beat: () => { if (pending === 0) void poll(watchmanMoved); },
     close: () => { closed = true; },
   };
 }

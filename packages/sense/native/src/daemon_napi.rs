@@ -135,17 +135,27 @@ impl TreeWatch {
 }
 
 /// Tell what moves in the checkout at `root` and which questions are left for the index at `index`, in the order it
-/// happened; the questions alone without `edits`. Resolves once every later change is told.
-#[napi(ts_return_type = "Promise<TreeWatch>", ts_args_type = "root: string, index: string, edits: boolean, tell: (told: TreeTold) => void")]
-pub fn watch_tree(root: String, index: String, edits: bool, tell: ThreadsafeFunction<TreeTold, (), TreeTold, napi::Status, false>) -> AsyncTask<OffThread<TreeWatch>> {
-    off_thread_on_libuv(move || {
-        let questions = crate::cli::daemon::questions(&index);
-        crate::tree_watch::TreeWatch::open(Path::new(&root), Path::new(&questions), edits, move |told| {
-            tell.call(TreeTold { files: told.files, asked: told.asked, said: told.said }, ThreadsafeFunctionCallMode::NonBlocking);
-        })
-        .map(|watch| TreeWatch(Some(watch)))
-        .map_err(napi::Error::from_reason)
+/// happened. Resolves once every later change is told.
+#[napi(ts_return_type = "Promise<TreeWatch>", ts_args_type = "root: string, index: string, tell: (told: TreeTold) => void")]
+pub fn watch_tree(root: String, index: String, tell: Tell) -> AsyncTask<OffThread<TreeWatch>> {
+    off_thread_on_libuv(move || open(Some(Path::new(&root)), &index, tell))
+}
+
+/// Tell which questions are left for the index at `index`. Resolves once every later one is told.
+#[napi(ts_return_type = "Promise<TreeWatch>", ts_args_type = "index: string, tell: (told: TreeTold) => void")]
+pub fn watch_questions(index: String, tell: Tell) -> AsyncTask<OffThread<TreeWatch>> {
+    off_thread_on_libuv(move || open(None, &index, tell))
+}
+
+type Tell = ThreadsafeFunction<TreeTold, (), TreeTold, napi::Status, false>;
+
+fn open(root: Option<&Path>, index: &str, tell: Tell) -> napi::Result<TreeWatch> {
+    let questions = crate::cli::daemon::questions(index);
+    crate::tree_watch::TreeWatch::open(root, Path::new(&questions), move |told| {
+        tell.call(TreeTold { files: told.files, asked: told.asked, said: told.said }, ThreadsafeFunctionCallMode::NonBlocking);
     })
+    .map(|watch| TreeWatch(Some(watch)))
+    .map_err(napi::Error::from_reason)
 }
 
 /// What Watchman says moved below a checkout.
@@ -157,35 +167,65 @@ pub struct WatchmanMoved {
     pub files: Option<Vec<String>>,
 }
 
-/// What moved below `root` since the clock `since`, or the clock to ask from without one. `synced` waits for
-/// Watchman to see every change made before the call. `null` when no server here watches all of the checkout:
+/// What moved below `root` since the clock `since`, or the clock to ask from without one. `null` when no server here watches all of the checkout:
 /// none is started, no watch is added, and a watch told to ignore folders would miss an installed package,
 /// as would one that takes a folder here for version control and never reports what is in it.
 /// bound: a thousand files, `tree_watch::NAMED`
 #[napi(ts_return_type = "Promise<WatchmanMoved | null>")]
-pub fn watchman_moved(root: String, index: String, since: Option<String>, synced: bool) -> AsyncTask<OffThread<Option<WatchmanMoved>>> {
-    off_thread_on_libuv(move || Ok(moved(&root, &index, since, synced)))
+pub fn watchman_moved(root: String, index: String, since: Option<String>) -> AsyncTask<OffThread<Option<WatchmanMoved>>> {
+    off_thread_on_libuv(move || Ok(watched::moved(&root, &index, since)))
+}
+
+/// `watchman_moved`, once Watchman has seen every change made before the call.
+#[napi(ts_return_type = "Promise<WatchmanMoved | null>")]
+pub fn watchman_settled(root: String, index: String, since: String) -> AsyncTask<OffThread<Option<WatchmanMoved>>> {
+    off_thread_on_libuv(move || Ok(watched::settled(&root, &index, since)))
 }
 
 #[cfg(unix)]
-fn moved(root: &str, index: &str, since: Option<String>, synced: bool) -> Option<WatchmanMoved> {
-    use crate::watchman;
-    let mut watch = watchman::watch(&watchman::socket(&watchman::kept(index))?, root)?;
-    if !watch.ignored.is_empty() || watch.hides(|folder| folder != ".git" && Path::new(root).join(folder).is_dir()) {
-        return None;
+mod watched {
+    use std::path::Path;
+
+    use super::WatchmanMoved;
+    use crate::watchman::{self, Since, Watch};
+
+    pub(super) fn moved(root: &str, index: &str, since: Option<String>) -> Option<WatchmanMoved> {
+        let watch = watch(root, index)?;
+        match since {
+            None => Some(WatchmanMoved { clock: watch.clock, files: None }),
+            Some(since) => Some(told(watch, since, watchman::seen)),
+        }
     }
-    let now = watch.clock.clone();
-    let Some(since) = since else { return Some(WatchmanMoved { clock: now, files: None }) };
-    watch.clock = since;
-    let answer = if synced { watchman::since(&watch, &[]) } else { watchman::seen(&watch) };
-    Some(match answer {
-        // The clock was taken before the question, so what this one could not name is asked for again or counts as moved.
-        None => WatchmanMoved { clock: now, files: None },
-        Some(answer) => WatchmanMoved { clock: answer.clock, files: (!answer.fresh && answer.files.len() <= crate::tree_watch::NAMED).then_some(answer.files) },
-    })
+
+    pub(super) fn settled(root: &str, index: &str, since: String) -> Option<WatchmanMoved> {
+        Some(told(watch(root, index)?, since, |watch| watchman::since(watch, &[])))
+    }
+
+    fn watch(root: &str, index: &str) -> Option<Watch> {
+        let watch = watchman::watch(&watchman::socket(&watchman::kept(index))?, root)?;
+        let whole = watch.ignored.is_empty() && !watch.hides(|folder| folder != ".git" && Path::new(root).join(folder).is_dir());
+        whole.then_some(watch)
+    }
+
+    fn told(mut watch: Watch, since: String, ask: impl Fn(&Watch) -> Option<Since>) -> WatchmanMoved {
+        let now = std::mem::replace(&mut watch.clock, since);
+        match ask(&watch) {
+            // The clock was taken before the question, so what this one could not name is asked for again or counts as moved.
+            None => WatchmanMoved { clock: now, files: None },
+            Some(answer) => WatchmanMoved { clock: answer.clock, files: (!answer.fresh && answer.files.len() <= crate::tree_watch::NAMED).then_some(answer.files) },
+        }
+    }
 }
 
 #[cfg(not(unix))]
-fn moved(_: &str, _: &str, _: Option<String>, _: bool) -> Option<WatchmanMoved> {
-    None
+mod watched {
+    use super::WatchmanMoved;
+
+    pub(super) fn moved(_: &str, _: &str, _: Option<String>) -> Option<WatchmanMoved> {
+        None
+    }
+
+    pub(super) fn settled(_: &str, _: &str, _: String) -> Option<WatchmanMoved> {
+        None
+    }
 }

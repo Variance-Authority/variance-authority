@@ -87,11 +87,15 @@ export interface WatchmanMoved {
 
 /**
  * What moved below `root` since the clock `since`; without one, the clock to ask
- * from. `synced` waits until Watchman has seen every change made before the call.
- * Undefined where no Watchman watches all of the checkout: none is started.
+ * from. Undefined where no Watchman watches all of the checkout: none is started.
  */
-export async function watchmanMoved(root: string, index: string, since: string | undefined, synced: boolean): Promise<WatchmanMoved | undefined> {
-  return await native()?.watchmanMoved(root, index, since, synced) ?? undefined;
+export async function watchmanMoved(root: string, index: string, since: string | undefined): Promise<WatchmanMoved | undefined> {
+  return await native()?.watchmanMoved(root, index, since) ?? undefined;
+}
+
+/** `watchmanMoved`, once Watchman has seen every change made before the call. */
+export async function watchmanSettled(root: string, index: string, since: string): Promise<WatchmanMoved | undefined> {
+  return await native()?.watchmanSettled(root, index, since) ?? undefined;
 }
 
 /** What the system told of a checkout since the last time. */
@@ -104,7 +108,7 @@ export interface TreeTold {
   readonly said?: string;
 }
 
-/** A checkout being watched, from `watchTree` until it is closed. */
+/** A watch, from `watchTree` or `watchQuestions` until it is closed. */
 export interface TreeWatch {
   /** Watch anew, and tell that everything moved. */
   again(): void;
@@ -113,11 +117,20 @@ export interface TreeWatch {
 
 /**
  * Tell what moves in the checkout at `root` and which questions are left for the
- * index at `index`, in the order it happened; without `edits`, the questions
- * alone. Resolves once every later change is told.
+ * index at `index`, in the order it happened. Resolves once every later change
+ * is told.
  */
-export async function watchTree(root: string, index: string, edits: boolean, tell: (told: TreeTold) => void): Promise<TreeWatch> {
+export async function watchTree(root: string, index: string, tell: (told: TreeTold) => void): Promise<TreeWatch> {
+  return watching().watchTree(root, index, tell);
+}
+
+/** Tell which questions are left for the index at `index`. Resolves once every later one is told. */
+export async function watchQuestions(index: string, tell: (told: TreeTold) => void): Promise<TreeWatch> {
+  return watching().watchQuestions(index, tell);
+}
+
+function watching(): NonNullable<ReturnType<typeof native>> {
   const addon = native();
   if (addon === undefined) throw new Error(`the checkout is watched by the native addon, which did not load: ${nativeRefusal()}`);
-  return addon.watchTree(root, index, edits, tell);
+  return addon;
 }

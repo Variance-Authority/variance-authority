@@ -18,9 +18,9 @@ fn fixture(questions: &str) -> Fixture {
     Fixture { _held: held, root, questions }
 }
 
-fn open(at: &Fixture, edits: bool) -> (TreeWatch, Receiver<Told>) {
+fn open(at: &Fixture, root: Option<&Path>) -> (TreeWatch, Receiver<Told>) {
     let (sender, told) = channel();
-    (TreeWatch::open(&at.root, &at.questions, edits, move |heard| { let _ = sender.send(heard); }).unwrap(), told)
+    (TreeWatch::open(root, &at.questions, move |heard| { let _ = sender.send(heard); }).unwrap(), told)
 }
 
 /// Everything told up to the question, or `None` in place of the files when any telling could not name them.
@@ -48,7 +48,7 @@ fn an_edit_is_told_no_later_than_the_question_after_it() {
     // The second folder is watched beside the checkout, and where the two may tell out of order everything moved.
     for questions in ["checkout/.cache/asked", "elsewhere"] {
         let at = fixture(questions);
-        let (_watch, told) = open(&at, true);
+        let (_watch, told) = open(&at, Some(&at.root));
         for round in 0..20 {
             let file = format!("src/{round}.ts");
             std::fs::write(at.root.join(&file), "").unwrap();
@@ -61,7 +61,7 @@ fn an_edit_is_told_no_later_than_the_question_after_it() {
 #[test]
 fn a_file_in_a_folder_put_in_place_of_another_is_told() {
     let at = fixture("checkout/.cache/asked");
-    let (_watch, told) = open(&at, true);
+    let (_watch, told) = open(&at, Some(&at.root));
     std::fs::rename(at.root.join("src"), at.root.join("old")).unwrap();
     std::fs::create_dir(at.root.join("src")).unwrap();
     ask(&at, "1.ask");
@@ -75,7 +75,7 @@ fn a_file_in_a_folder_put_in_place_of_another_is_told() {
 #[cfg(unix)]
 fn a_question_kept_outside_the_checkout_on_its_disk_leaves_the_edits_named() {
     let at = fixture("elsewhere");
-    let (_watch, told) = open(&at, true);
+    let (_watch, told) = open(&at, Some(&at.root));
     std::fs::write(at.root.join("src/one.ts"), "").unwrap();
     ask(&at, "1.ask");
     assert!(until(&told, "1.ask").is_some_and(|files| files.contains(&"src/one.ts".to_owned())));
@@ -84,7 +84,7 @@ fn a_question_kept_outside_the_checkout_on_its_disk_leaves_the_edits_named() {
 #[test]
 fn a_watch_of_the_questions_alone_tells_no_edit() {
     let at = fixture("checkout/.cache/asked");
-    let (_watch, told) = open(&at, false);
+    let (_watch, told) = open(&at, None);
     std::fs::write(at.root.join("src/a.ts"), "").unwrap();
     ask(&at, "1.ask");
     assert_eq!(until(&told, "1.ask"), Some(Vec::new()));
@@ -94,7 +94,7 @@ fn a_watch_of_the_questions_alone_tells_no_edit() {
 fn told_of(at: &Fixture, wakes: Vec<Wake>) -> Vec<Told> {
     let (sender, queue) = channel();
     let real = |path: &Path| std::fs::canonicalize(path).unwrap();
-    let mut heard = Heard { root: real(&at.root), questions: real(&at.questions), edits: true, sender: channel().0, watcher: None, blind: None };
+    let mut heard = Heard { root: Some(real(&at.root)), questions: real(&at.questions), sender: channel().0, watcher: None, blind: None };
     let all = std::cell::RefCell::new(Vec::new());
     for wake in wakes {
         sender.send(wake).unwrap();

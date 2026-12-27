@@ -12,6 +12,11 @@ function kept(outcomes: boolean[] = []): { readonly states: Machine; readonly lo
       return new Promise((resolve) => setTimeout(() => resolve(outcomes.shift() ?? true), 1_000));
     },
     answered: (question, updated) => log.push(`${question} ${updated ? 'answered' : 'failed'}`),
+    now: Date.now,
+    after: (ms, then) => {
+      const timer = setTimeout(then, ms);
+      return () => clearTimeout(timer);
+    },
   });
   return { states, log, git };
 }
@@ -22,6 +27,7 @@ afterEach(() => { vi.useRealTimers(); });
 it.each([
   ['an installed package', ['node_modules/a/index.d.ts'], true, ['node_modules/a/index.d.ts']],
   ['a nested ignore list', ['packages/a/.gitignore'], true, ['packages/a/.gitignore']],
+  ['a list of attributes', ['.gitattributes'], true, ['.gitattributes']],
   ['a source file', ['src/a.ts'], false, ['src/a.ts']],
   ["git's folder, a tool's cache and the index's own files", ['.git/index', 'node_modules/.cache/x', 'cache/source-index.bin'], false, []],
 ])('takes %s as it should', (_, moved, counts, askGit) => {

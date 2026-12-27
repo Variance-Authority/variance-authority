@@ -39,13 +39,13 @@ enum Wake {
 pub(crate) struct TreeWatch(Sender<Wake>);
 
 impl TreeWatch {
-    /// Watch the checkout at `root` and the folder `questions`; without `edits`, the folder alone. Every change made
+    /// Watch the checkout at `root` and the folder `questions`; without a `root`, the folder alone. Every change made
     /// after this returns is told.
-    pub(crate) fn open(root: &Path, questions: &Path, edits: bool, tell: impl Fn(Told) + Send + 'static) -> Result<TreeWatch, String> {
+    pub(crate) fn open(root: Option<&Path>, questions: &Path, tell: impl Fn(Told) + Send + 'static) -> Result<TreeWatch, String> {
         // The system tells real paths, whatever the caller spells.
         let real = |path: &Path| std::fs::canonicalize(path).map_err(|error| format!("{}: {error}", path.display()));
         let (sender, wakes) = channel();
-        let mut heard = Heard { root: real(root)?, questions: real(questions)?, edits, sender: sender.clone(), watcher: None, blind: None };
+        let mut heard = Heard { root: root.map(real).transpose()?, questions: real(questions)?, sender: sender.clone(), watcher: None, blind: None };
         let said = heard.watch()?;
         if said.is_some() {
             tell(Told { said, ..Told::default() });
@@ -67,9 +67,9 @@ impl Drop for TreeWatch {
 }
 
 struct Heard {
-    root: PathBuf,
+    /// The checkout, where its edits are told too.
+    root: Option<PathBuf>,
     questions: PathBuf,
-    edits: bool,
     sender: Sender<Wake>,
     watcher: Option<RecommendedWatcher>,
     /// Why the checkout is not watched.
@@ -80,25 +80,25 @@ impl Heard {
     /// Set the watches; `Err` when not even the questions can be heard, else why the checkout is not, if that is news.
     fn watch(&mut self) -> Result<Option<String>, String> {
         let was = self.blind.take();
-        if self.edits {
-            match self.set(true) {
+        if let Some(root) = self.root.clone() {
+            match self.set(Some(&root)) {
                 Ok(()) => return Ok(None),
                 Err(error) => self.blind = Some(reason(&error)),
             }
         }
-        self.set(false).map_err(|error| format!("{}: {error}", self.questions.display()))?;
+        self.set(None).map_err(|error| format!("{}: {error}", self.questions.display()))?;
         Ok(self.blind.clone().filter(|blind| was.as_ref() != Some(blind)))
     }
 
-    fn set(&mut self, edits: bool) -> notify::Result<()> {
+    fn set(&mut self, root: Option<&Path>) -> notify::Result<()> {
         // Closed first: the system counts the watches of both.
         self.watcher = None;
         let sender = self.sender.clone();
         let mut watcher = RecommendedWatcher::new(move |event| { let _ = sender.send(Wake::Event(event)); }, Config::default().with_follow_symlinks(false))?;
-        if edits {
-            watcher.watch(&self.root, RecursiveMode::Recursive)?;
+        if let Some(root) = root {
+            watcher.watch(root, RecursiveMode::Recursive)?;
         }
-        if !edits || !self.questions.starts_with(&self.root) {
+        if root.is_none_or(|root| !self.questions.starts_with(root)) {
             watcher.watch(&self.questions, RecursiveMode::NonRecursive)?;
         }
         self.watcher = Some(watcher);
@@ -107,16 +107,16 @@ impl Heard {
 
     /// Whether the system tells an edit before the question left after it. Inotify queues both watches as one, and so
     /// does the one stream of FSEvents for one disk; Windows tells each watch by itself.
-    fn in_order(&self) -> bool {
+    fn in_order(&self, root: &Path) -> bool {
         #[cfg(unix)]
         let one = {
             use std::os::unix::fs::MetadataExt;
             let disk = |path: &Path| std::fs::metadata(path).ok().map(|at| at.dev());
-            disk(&self.root).is_some_and(|root| disk(&self.questions) == Some(root))
+            disk(root).is_some_and(|root| disk(&self.questions) == Some(root))
         };
         #[cfg(not(unix))]
         let one = false;
-        one || self.questions.starts_with(&self.root)
+        one || self.questions.starts_with(root)
     }
 
     fn listen(&mut self, wakes: &Receiver<Wake>, tell: impl Fn(Told)) {
@@ -139,7 +139,7 @@ impl Heard {
             }
             // Watched again before anything is told, so what moves meanwhile is in the update or heard.
             let said = if lost { self.watch().unwrap_or_else(Some) } else { None };
-            let unsure = !asked.is_empty() && self.edits && (self.blind.is_some() || !self.in_order());
+            let unsure = !asked.is_empty() && self.root.as_deref().is_some_and(|root| self.blind.is_some() || !self.in_order(root));
             let files = (!lost && !unsure && files.len() <= NAMED).then(|| files.into_iter().collect::<Vec<_>>());
             if files.as_ref().is_none_or(|files| !files.is_empty()) || !asked.is_empty() || said.is_some() {
                 tell(Told { files, asked, said });
@@ -155,8 +155,8 @@ impl Heard {
                     asked.push(question);
                 }
             }
-        } else if let Ok(file) = path.strip_prefix(&self.root) {
-            if self.edits && !file.as_os_str().is_empty() {
+        } else if let Some(file) = self.root.as_deref().and_then(|root| path.strip_prefix(root).ok()) {
+            if !file.as_os_str().is_empty() {
                 files.insert(file.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"));
             }
         }

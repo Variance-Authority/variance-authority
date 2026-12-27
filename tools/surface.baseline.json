@@ -3651,8 +3651,10 @@
         "sourceIndexWrittenIn": "function",
         "sourceTreeOf": "function",
         "treeShapeOf": "function",
+        "watchQuestions": "function",
         "watchTree": "function",
-        "watchmanMoved": "function"
+        "watchmanMoved": "function",
+        "watchmanSettled": "function"
       },
       "./checkout-path": {
         "CheckoutListing": "type",
