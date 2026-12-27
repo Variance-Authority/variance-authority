@@ -1853,8 +1853,8 @@ call in, and the calls go on into two or more others. A barrel, a file that
 hands on names other files declare, runs nothing when a call goes through it, so
 no recorded call holds it. The command follows each recorded call's import to
 the function it names, and keeps the files that handed the name on. That walk is
-the one `variance index` prepares: a suite whose walk is missing or out of date
-is prepared first, and kept beside the index.
+the one `variance index` prepares. A suite whose walk is missing or out of date
+is named with why, and `variance index` prepares it.
 
 ```text
 bridges: files whose own code was called and called on, 10 of 209

@@ -218,6 +218,7 @@ hub or changing what a public entry point exports. For a file with code, read
 split between them; with one there is
 nothing to split by, and a file that wide may be doing too much behind one name,
 so read what is inside it. `?` is a file whose exports the index does not name.
+A suite `not read` needs `variance index`, which prepares what the lists read.
 What the lists do not say: a caller
 may reach more than was seen, since a case keeps one caller for each function
 called; a file in neither list is not proved uncrossed, only not seen crossed; a

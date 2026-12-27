@@ -68,7 +68,7 @@ function sides({ callers, reached, pairs, cases }: Bridge): readonly string[] {
 }
 
 function notRead({ missed }: Bridges): string[] {
-  return missed.map(({ suite, reason }) => `bridges: ${suite === undefined ? 'the record' : `suite ${suite}`} was not read: ${reason}`);
+  return missed.map(({ suite, reason }) => `bridges: ${suite === undefined ? 'the record' : `suite ${suite}`} was not read: its journeys are not prepared: ${reason}. \`variance index\` prepares them from the latest recording.`);
 }
 
 function closing({ cases, own, barrels, unseen, missed }: Bridges): readonly string[] {

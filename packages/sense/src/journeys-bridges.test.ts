@@ -127,7 +127,7 @@ describe('files recorded calls fan into and out of', () => {
       'src/y.ts': { functions: { y: ['2', [1]] } },
     }, ['a calls x', 'b calls y']);
 
-    expect(bridges()).toEqual({
+    expect(await bridges()).toEqual({
       cases: 2, own: [], unseen: 0, missed: [],
       barrels: [{ file: 'src/barrel.ts', callers: 2, reached: 2, pairs: 2, cases: 2 }],
     });
@@ -145,7 +145,7 @@ describe('files recorded calls fan into and out of', () => {
       'src/y.ts': { functions: { y: ['2', [1]] } },
     }, ['a calls first', 'b calls second']);
 
-    expect(bridges()).toEqual({
+    expect(await bridges()).toEqual({
       cases: 2, barrels: [], unseen: 0, missed: [],
       own: [{ file: 'src/middle.ts', exports: ['first', 'second'], callers: 2, reached: 2, pairs: 2, cases: 2 }],
     });
@@ -168,7 +168,7 @@ describe('files recorded calls fan into and out of', () => {
       'src/y.ts': { functions: { y: ['2', [0, 1]] } },
     }, names);
 
-    expect(bridges()).toMatchObject({ own: [], barrels: [], unseen: 1 });
+    expect(await bridges()).toMatchObject({ own: [], barrels: [], unseen: 1 });
   });
 
   it('names the one value a file exports, and neither its types nor what it keeps to itself', async () => {
@@ -183,7 +183,23 @@ describe('files recorded calls fan into and out of', () => {
       'src/y.ts': { functions: { y: ['2', [1]] } },
     }, ['a calls only', 'b calls only']);
 
-    expect(bridges().own.map(({ file, exports }) => ({ file, exports }))).toEqual([{ file: 'src/middle.ts', exports: ['only'] }]);
+    expect((await bridges()).own.map(({ file, exports }) => ({ file, exports }))).toEqual([{ file: 'src/middle.ts', exports: ['only'] }]);
+  });
+
+  it('names what a file exports under the names it exports, and no class it exports only as a type', async () => {
+    await recorded({
+      'src/a.ts': { head: ["import { first } from './middle';"], functions: { a: ['first()', [0]] } },
+      'src/b.ts': { head: ["import { second } from './middle';"], functions: { b: ['second()', [1]] } },
+      'src/middle.ts': {
+        head: ["import { x } from './x';", "import { y } from './y';"],
+        functions: { first: ['x()', [0]], second: ['y()', [1]] },
+        tail: ['class Kept {}', 'export type { Kept };', 'function own() { return new Kept(); }', 'export { own as one, own as two };', "export { x } from './x';"],
+      },
+      'src/x.ts': { functions: { x: ['1', [0]] } },
+      'src/y.ts': { functions: { y: ['2', [1]] } },
+    }, ['a calls first', 'b calls second']);
+
+    expect((await bridges()).own.map(({ exports }) => exports)).toEqual([['first', 'second', 'one', 'two']]);
   });
 
   it('does not name a hub many files call which calls on into one', async () => {
@@ -194,7 +210,7 @@ describe('files recorded calls fan into and out of', () => {
       'src/x.ts': { functions: { x: ['1', [0, 1]] } },
     }, ['a', 'b']);
 
-    expect(bridges()).toEqual({ cases: 2, own: [], barrels: [], unseen: 0, missed: [] });
+    expect(await bridges()).toEqual({ cases: 2, own: [], barrels: [], unseen: 0, missed: [] });
   });
 
   it('counts, without naming it, a file two import and which imports two when no case called across it', async () => {
@@ -206,7 +222,7 @@ describe('files recorded calls fan into and out of', () => {
       'src/y.ts': { functions: { y: ['2', []] } },
     }, ['a stops short']);
 
-    expect(bridges()).toEqual({ cases: 1, own: [], barrels: [], unseen: 1, missed: [] });
+    expect(await bridges()).toEqual({ cases: 1, own: [], barrels: [], unseen: 1, missed: [] });
   });
 
   /** Two callers that import `x` and `y` through `src/barrel.ts`, declared in `x` and `y`. */
@@ -225,19 +241,19 @@ describe('files recorded calls fan into and out of', () => {
       'src/inner.ts': { head: ["export { x } from './x';", "export * from './y';"] },
     });
 
-    expect(bridges().barrels.map(({ file, pairs }) => ({ file, pairs }))).toEqual([
+    expect((await bridges()).barrels.map(({ file, pairs }) => ({ file, pairs }))).toEqual([
       { file: 'src/barrel.ts', pairs: 2 },
       { file: 'src/inner.ts', pairs: 2 },
     ]);
   });
 
-  it('names two barrels that re-export each other once each', async () => {
+  it('names, of two barrels that re-export each other, the one the callers import', async () => {
     await throughBarrel({
       'src/barrel.ts': { head: ["export * from './inner';", "export { x } from './x';"] },
       'src/inner.ts': { head: ["export * from './barrel';", "export { y } from './y';"] },
     });
 
-    expect(bridges().barrels.map(({ file, callers, reached }) => ({ file, callers, reached }))).toEqual([
+    expect((await bridges()).barrels.map(({ file, callers, reached }) => ({ file, callers, reached }))).toEqual([
       { file: 'src/barrel.ts', callers: 2, reached: 2 },
     ]);
   });
@@ -247,7 +263,7 @@ describe('files recorded calls fan into and out of', () => {
       'src/barrel.ts': { head: ["export * from './a';", "export * from './b';", "export * from './x';", "export * from './y';"] },
     });
 
-    expect(bridges().barrels.map(({ file, callers, reached }) => ({ file, callers, reached }))).toEqual([
+    expect((await bridges()).barrels.map(({ file, callers, reached }) => ({ file, callers, reached }))).toEqual([
       { file: 'src/barrel.ts', callers: 2, reached: 2 },
     ]);
   });
@@ -261,7 +277,7 @@ describe('files recorded calls fan into and out of', () => {
       'src/y.ts': { functions: { y: ['2', [1]] } },
     }, ['a calls x', 'b calls y']);
 
-    expect(bridges().barrels.map(({ file, pairs }) => ({ file, pairs }))).toEqual([{ file: 'src/barrel.ts', pairs: 2 }]);
+    expect((await bridges()).barrels.map(({ file, pairs }) => ({ file, pairs }))).toEqual([{ file: 'src/barrel.ts', pairs: 2 }]);
   });
 
   it('names a barrel its callers import whole', async () => {
@@ -273,7 +289,7 @@ describe('files recorded calls fan into and out of', () => {
       'src/y.ts': { functions: { y: ['2', [1]] } },
     }, ['a calls x', 'b calls y']);
 
-    expect(bridges().barrels.map(({ file, pairs }) => ({ file, pairs }))).toEqual([{ file: 'src/barrel.ts', pairs: 2 }]);
+    expect((await bridges()).barrels.map(({ file, pairs }) => ({ file, pairs }))).toEqual([{ file: 'src/barrel.ts', pairs: 2 }]);
   });
 
   it('does not name a barrel for a call that went round it', async () => {
@@ -287,7 +303,7 @@ describe('files recorded calls fan into and out of', () => {
       'src/y.ts': { functions: { y: ['2', [1]] } },
     }, ['a calls x', 'b calls y']);
 
-    expect(bridges()).toMatchObject({ barrels: [], unseen: 1 });
+    expect(await bridges()).toMatchObject({ barrels: [], unseen: 1 });
   });
 
   it('puts the file with the wider narrow side first, and then the one more pairs crossed', async () => {
@@ -309,7 +325,7 @@ describe('files recorded calls fan into and out of', () => {
       'src/z.ts': { functions: { z: ['3', [4, 5, 6]] } },
     }, ['0', '1', '2', '3', '4', '5', '6']);
 
-    expect(bridges().own.map(({ file, callers, reached, pairs }) => ({ file, callers, reached, pairs }))).toEqual([
+    expect((await bridges()).own.map(({ file, callers, reached, pairs }) => ({ file, callers, reached, pairs }))).toEqual([
       { file: 'src/wide.ts', callers: 3, reached: 3, pairs: 9 },
       { file: 'src/more.ts', callers: 2, reached: 2, pairs: 4 },
       { file: 'src/few.ts', callers: 2, reached: 2, pairs: 2 },
@@ -319,7 +335,7 @@ describe('files recorded calls fan into and out of', () => {
   it('names no file and says why when no journeys were prepared from the recording', async () => {
     await recorded({ 'src/a.ts': { functions: { a: ['1', [0]] } } }, ['a']);
     rmSync(journeysPath(sourceIndexPath(root)));
-    const { own, barrels, missed } = bridges();
+    const { own, barrels, missed } = await bridges();
 
     expect({ own, barrels }).toEqual({ own: [], barrels: [] });
     expect(missed).toEqual([{ reason: expect.any(String) as string }]);

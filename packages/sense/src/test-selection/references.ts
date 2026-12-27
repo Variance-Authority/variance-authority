@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 import type { Relations } from '@variance-authority/core/relate';
 import { native } from '../addon.js';
-import { isTypeOnly } from '../harvest.js';
-import { readModule, type Read } from '../read.js';
+import { readModule, valueExports, type Read } from '../read.js';
 import { resolvedImports } from './effects.js';
 
 /** Where one file references what it imports, by the repository file each import lands on. */
@@ -84,10 +83,8 @@ function exportsOf(file: string, text: string): readonly string[] | undefined {
   } catch {
     return undefined;
   }
-  const values = (read.exports ?? []).filter((entry) => !entry.type);
-  // A file with no module export may publish through CommonJS in a shape the reader does not list.
-  if (values.length === 0 || values.some((entry) => entry.exported === undefined || entry.assigned)) return undefined;
-  const types = new Set((read.symbols ?? []).filter(({ kind }) => isTypeOnly(kind)).map(({ name }) => name));
-  const names = [...new Set(values.flatMap(({ exported, local }) => (local !== undefined && types.has(local) ? [] : [exported!])))];
+  const values = valueExports(read);
+  if (values.some((entry) => entry.exported === undefined || entry.assigned)) return undefined;
+  const names = [...new Set(values.map(({ exported }) => exported!))];
   return names.length === 0 ? undefined : names;
 }

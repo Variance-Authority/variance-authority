@@ -167,16 +167,15 @@ export async function selectedRecord(root: string, suite: string | undefined, de
 }
 
 /**
- * {@link selectedRecord}, its origin when a layer holds it, the command
- * to fetch a configured share, and the mainline `selected`, for a reader below
- * to find the same record by. A checkout's own record answers first.
+ * {@link selectedRecord}, its origin when a layer holds it, and the command
+ * to fetch a configured share. A checkout's own record answers first.
  */
 export async function selectedRecordOf(
   root: string,
   suite: string | undefined,
   declared: DeclaredSuite | undefined,
   options: { readonly beneath?: boolean } = {},
-): Promise<{ readonly file: string; readonly origin?: RecordOrigin; readonly selected?: string | null; readonly fetchCommand?: string }> {
+): Promise<{ readonly file: string; readonly origin?: RecordOrigin; readonly fetchCommand?: string }> {
   const { testCoverageFile } = await import('@variance-authority/sense/record-location');
   const { readsHanded, nearestRecord } = await import('@variance-authority/sense/mainline');
   const own = testCoverageFile(root, { suite });
@@ -185,5 +184,5 @@ export async function selectedRecordOf(
   const { selected, fetchCommand } = await mainlineForRecord(root, declared);
   const nearest = nearestRecord(root, { suite, selected, beneath: options.beneath });
   const held = nearest.origin === 'own' ? { file: nearest.file } : nearest;
-  return { ...held, ...(selected === undefined ? {} : { selected }), ...(fetchCommand === undefined ? {} : { fetchCommand }) };
+  return fetchCommand === undefined ? held : { ...held, fetchCommand };
 }

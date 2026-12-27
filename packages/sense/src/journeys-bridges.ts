@@ -14,9 +14,9 @@
 
 import { EDGE_KINDS, type EdgeKind, type Relations } from '@variance-authority/core/relate';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { isTypeOnly } from './harvest.js';
-import { declarationsOf } from './help-reading.js';
 import { entry, journeysPath } from './journeys.js';
+import { readPublishedSources } from './published.js';
+import { valueExports } from './read.js';
 import { sourceIndexPath } from './source-index.js';
 import { isTestPath } from './test-path.js';
 
@@ -24,9 +24,10 @@ import { isTestPath } from './test-path.js';
 export interface Bridge {
   readonly file: string;
   /**
-   * The values it declares and exports, by line; a type is none. A file with
-   * several can be split between them, and one with a single export holds all
-   * its code behind it. Absent on a barrel, and where the index names none.
+   * The values it declares and exports, by the names it exports them under; a
+   * type is none. A file with several can be split between them, and one with a
+   * single export holds all its code behind it. Absent on a barrel, and where
+   * the index names none, as for one that writes `exports.name =`.
    */
   readonly exports?: readonly string[];
   /** Files whose calls crossed it. */
@@ -70,7 +71,7 @@ export interface BridgesRecord {
  * each went half the way crossed nothing. With `within`, only its files are
  * named; the calls counted for them are still every call.
  */
-export function coverageBridges(root: string, records: readonly BridgesRecord[], relations: Relations, within?: ReadonlySet<string>): Bridges {
+export async function coverageBridges(root: string, records: readonly BridgesRecord[], relations: Relations, within?: ReadonlySet<string>): Promise<Bridges> {
   const index = sourceIndexPath(root);
   const own = new Crossings();
   const barrels = new Crossings();
@@ -91,25 +92,20 @@ export function coverageBridges(root: string, records: readonly BridgesRecord[],
   const inScope = (file: string) => within === undefined || within.has(file);
   return {
     cases,
-    own: withExports(root, index, named.own.filter((bridge) => inScope(bridge.file))),
+    own: await withExports(index, named.own.filter((bridge) => inScope(bridge.file))),
     barrels: named.barrels.filter((bridge) => inScope(bridge.file)),
     unseen: twoSided(relations).filter((file) => !both.has(file) && inScope(file)).length,
     missed,
   };
 }
 
-/** More lines than a file declares: the outline is read whole, not cut to a budget. */
-const EVERY_LINE = 1_000_000;
-
-/** Each bridge with the values its file exports, read from the index in one question. */
-function withExports(root: string, index: string, bridges: readonly Bridge[]): readonly Bridge[] {
+/** Each bridge with the values its file declares and exports, from the parses the index holds. */
+async function withExports(index: string, bridges: readonly Bridge[]): Promise<readonly Bridge[]> {
   if (bridges.length === 0) return bridges;
-  const exported = new Map((declarationsOf(root, bridges.map(({ file }) => file), EVERY_LINE, index) ?? []).map(({ file, declarations }) => [
-    file,
-    [...new Set(declarations.flatMap(({ name, kind, exported }) => (exported === true && !isTypeOnly(kind) ? [name] : [])))],
-  ]));
+  const { indexed } = await readPublishedSources(index);
   return bridges.map(({ file, ...rest }) => {
-    const exports = exported.get(file) ?? [];
+    const values = valueExports(indexed(file)?.parsed ?? {});
+    const exports = [...new Set(values.flatMap(({ exported, from }) => (exported === undefined || from !== undefined ? [] : [exported])))];
     return { file, ...(exports.length === 0 ? {} : { exports }), ...rest };
   });
 }

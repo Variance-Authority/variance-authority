@@ -12,7 +12,8 @@ they reached, how many of the possible pairs were crossed, and the cases that
 crossed it. A file with code also shows how many values it exports: one with
 several can be split between them, and one with a single export holds everything
 behind it. A file in neither list was not seen crossed, which does not prove
-that nothing crosses it.
+that nothing crosses it. The lists are read from the journeys `variance index`
+prepares, and a suite with none is named with why.
 
 Where nothing is recorded, `variance coverage` now also says how to make the
 first recording, with the flag or without.
