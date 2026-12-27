@@ -1,5 +1,4 @@
 // compass: variance-authority.report.agent-surface
-import { isRecord } from '../is-record.js';
 import { markOf, type Edited } from './init-agents-md.js';
 import { cut, put, spanOf, under, type Span } from './json-spans.js';
 
@@ -14,6 +13,7 @@ import { cut, put, spanOf, under, type Span } from './json-spans.js';
  */
 const EVENT = 'PostToolUse';
 const COMMAND = 'npx --no-install variance hook';
+const EDITED = 'its `variance hook` entry was edited by hand';
 const MARK = / # variance init ([0-3]) ([0-9a-f]+)$/;
 
 interface Group { readonly matcher?: string; readonly hooks: readonly { readonly type: string; readonly command: string }[] }
@@ -25,27 +25,33 @@ export function withHook(before: string | undefined): Edited {
   if (before === undefined) return { text: `${JSON.stringify({ hooks: { [EVENT]: [markedGroup(3)] } }, null, 2)}\n` };
   const read = readSettings(before);
   if ('left' in read) return read;
-  if (read.entry === undefined) return { text: added(before, read.span) };
-  return read.entry.made === undefined ? { left: read.entry.why } : { text: before };
+  if (read.edited) return { left: EDITED };
+  if (read.ours.length > 0) return { text: before };
+  return read.foreign ? { left: 'a `variance hook` this command did not add is already in it' } : { text: added(before, read.span) };
 }
 
 export function withoutHook(before: string | undefined): Edited {
   if (before === undefined) return { text: before };
   const read = readSettings(before);
   if ('left' in read) return before.includes(' # variance init ') ? read : { text: before };
+  if (read.edited) return { left: EDITED };
   // A hook somebody else turned on is nothing of ours to take out.
-  if (read.entry === undefined) return { text: before };
-  const { made } = read.entry;
-  if (made === undefined) return read.entry.ours ? { left: read.entry.why } : { text: before };
-  let text = cut(before, under(under(read.span, 'hooks')!, EVENT)!, read.entry.index);
+  const [first] = read.ours;
+  // A merge can leave the entry in twice, and each cut moves the places of the rest.
+  return first === undefined ? { text: before } : withoutHook(withoutEntry(before, read.span, first));
+}
+
+/** `before` without `entry`, and without the containers made for it that hold nothing else now. */
+function withoutEntry(before: string, span: Span, { made, index }: Entry): string | undefined {
+  let text = cut(before, under(under(span, 'hooks')!, EVENT)!, index);
   for (const [holds, key] of [[1, EVENT], [2, 'hooks']] as const) {
-    const root = spanOf(text)!;
+    const root = spanOf(text);
     const holder = holds === 1 ? under(root, 'hooks')! : root;
     const at = holder.items.map((item) => item.key).lastIndexOf(key);
-    if (made < holds || holder.items[at]!.value.items.length > 0) return { text };
+    if (made < holds || holder.items[at]!.value.items.length > 0) return text;
     text = cut(text, holder, at);
   }
-  return { text: made === 3 && spanOf(text)!.items.length === 0 ? undefined : text };
+  return made === 3 && spanOf(text).items.length === 0 ? undefined : text;
 }
 
 /** The settings with the entry first in the outermost container already there. */
@@ -58,37 +64,47 @@ function added(before: string, root: Span): string {
   return put(before, root, `"hooks": ${printed(before, { [EVENT]: [markedGroup(2)] }, 1)}`, line(1));
 }
 
-type Entry =
-  | { readonly made: number; readonly index: number }
-  | { readonly made?: undefined; readonly ours: boolean; readonly why: string };
+/** An entry this command added, as it wrote it. */
+interface Entry { readonly made: number; readonly index: number }
 
-/** The entry that runs `variance hook`, or why the settings cannot take one. */
-function readSettings(text: string): { readonly span: Span; readonly entry?: Entry } | { readonly left: string } {
+interface Settings {
+  readonly span: Span;
+  readonly ours: readonly Entry[];
+  /** Whether an entry with this command's mark reads otherwise than it was written. */
+  readonly edited: boolean;
+  /** Whether a `variance hook` without the mark is there. */
+  readonly foreign: boolean;
+}
+
+/** Every entry that runs `variance hook`, or why the settings cannot take one. */
+function readSettings(text: string): Settings | { readonly left: string } {
   let settings: unknown;
   try {
     settings = JSON.parse(text);
   } catch {
     return { left: 'it is not JSON this command can read' };
   }
-  const span = spanOf(text);
-  if (span === undefined) return { left: 'it is not JSON this command can read' };
   if (!isRecord(settings)) return { left: 'it does not hold an object' };
   const hooks = settings['hooks'] ?? (('hooks' in settings) ? null : {});
   if (!isRecord(hooks)) return { left: 'its `hooks` is not an object' };
   if (EVENT in hooks && !Array.isArray(hooks[EVENT])) return { left: `its \`hooks.${EVENT}\` is not a list` };
+  const ours: Entry[] = [];
+  let [edited, foreign] = [false, false];
   for (const [event, groups] of Object.entries(hooks)) {
     for (const [index, group] of (Array.isArray(groups) ? groups : []).entries()) {
       const commands = commandsOf(group);
-      const command = commands.find((one) => /\bvariance hook\b/.test(one));
-      if (command === undefined) continue;
-      const mark = MARK.exec(command);
-      if (mark === null) return { span, entry: { ours: false, why: 'a `variance hook` this command did not add is already in it' } };
-      const bare = JSON.stringify(group).replace(JSON.stringify(command), JSON.stringify(command.slice(0, mark.index)));
-      if (event !== EVENT || markOf(bare) !== mark[2]) return { span, entry: { ours: true, why: 'its `variance hook` entry was edited by hand' } };
-      return { span, entry: { made: Number(mark[1]), index } };
+      const command = commands.find((one) => MARK.test(one));
+      if (command === undefined) {
+        foreign ||= commands.some((one) => /\bvariance hook\b/.test(one));
+        continue;
+      }
+      const [mark, made, digest] = MARK.exec(command)!;
+      const bare = JSON.stringify(group).replace(JSON.stringify(command), JSON.stringify(command.slice(0, -mark.length)));
+      if (event === EVENT && markOf(bare) === digest) ours.push({ made: Number(made), index });
+      else edited = true;
     }
   }
-  return { span };
+  return { span: spanOf(text), ours, edited, foreign };
 }
 
 function commandsOf(group: unknown): readonly string[] {
@@ -103,3 +119,5 @@ function printed(text: string, value: unknown, depth: number): string {
 
 const eolOf = (text: string): string => (text.includes('\r\n') ? '\r\n' : '\n');
 const unitOf = (text: string): string => /^\s*\{\r?\n([ \t]+)"/.exec(text)?.[1] ?? '  ';
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);

@@ -1,6 +1,6 @@
 /// <depends path="../../../../docs/agent-workspace-api.md" />
 /// <depends path="../../skills/variance-authority/references/hook.md" />
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -52,6 +52,9 @@ async function init(flags = '--yes', ask?: (question: string) => Promise<boolean
 
 const TEAM = '{\n  "permissions": {\n    "allow": ["Bash(ls)"]\n  },\n  "hooks": {\n    "PostToolUse": [\n      { "matcher": "Edit", "hooks": [{ "type": "command", "command": "yarn lint" }] }\n    ]\n  }\n}\n';
 
+interface Hooks { readonly PostToolUse: readonly unknown[] }
+const THEIRS = { hooks: [{ type: 'command', command: 'yarn variance hook' }] };
+
 describe('`variance init --agent`', () => {
   it('prints each file and the lines it adds, and writes nothing on --dry-run', async () => {
     put('.claude/settings.json', TEAM);
@@ -99,6 +102,7 @@ describe('`variance init --agent`', () => {
     ['empty files', '{}', ''],
     ['an empty list, tabs and CRLF', '{\r\n\t"hooks": {\r\n\t\t"PostToolUse": [ ]\r\n\t}\r\n}\r\n', '# Ours\r\n'],
     ['one line', '{"model":"x","hooks":{"Stop":[]}}', '\n\n'],
+    ['a lone CR in its last line', undefined, '# Ours\rmore\r'],
     ['numbers, words and strings with brackets', `{"a": -1.5e3, "b": null, "c": "]}\\"", "d": 1${'0'.repeat(600)}}`, '# Ours'],
   ])('is taken out to the byte by --remove from a checkout with %s', async (_, settings, agents) => {
     if (settings !== undefined) put('.claude/settings.json', settings);
@@ -215,14 +219,56 @@ describe('`variance init --agent`', () => {
     vi.spyOn(process, 'cwd').mockReturnValue(root);
     vi.spyOn(process, 'stdin', 'get').mockReturnValue(stdin as never);
     vi.spyOn(process, 'stdout', 'get').mockReturnValue(stdout as never);
+    let printed = '';
+    stdout!.on('data', (chunk) => void (printed += String(chunk)));
     stdin!.write(`${answer}\n`);
     const parsed = parseArgs(['init', '--agent']);
 
     expect(await runInit(parsed as ParsedInit, { out: () => {}, err: () => {} })).toBe(0);
 
     vi.restoreAllMocks();
-    expect(String(stdout!.read())).toContain(`Make these changes in ${root}? [y/N]`);
+    expect(printed).toContain(`Make these changes in ${root}? [y/N]`);
     expect(existsSync(join(root, 'AGENTS.md'))).toBe(written);
+  });
+
+  it.each([
+    ['somebody else\'s hook above it', (hooks: Hooks) => ({ PostToolUse: [THEIRS, ...hooks.PostToolUse] }), { hooks: { PostToolUse: [THEIRS] } }],
+    ['somebody else\'s hook on an earlier event', (hooks: Hooks) => ({ PreToolUse: [THEIRS], ...hooks }), { hooks: { PreToolUse: [THEIRS] } }],
+    ['a second copy of it', (hooks: Hooks) => ({ PostToolUse: [...hooks.PostToolUse, ...hooks.PostToolUse] }), undefined],
+  ])('is taken out from beside %s, and not added again', async (_, edit, left) => {
+    await init();
+    put('.claude/settings.json', JSON.stringify({ hooks: edit(JSON.parse(text('.claude/settings.json')).hooks) }));
+    expect((await init()).out).toBe('Nothing to change.\n');
+
+    await init('--remove --yes');
+
+    expect(existsSync(join(root, '.claude/settings.json')) ? JSON.parse(text('.claude/settings.json')) : undefined).toEqual(left);
+  });
+
+  it.each([
+    ['a folder in place of the guidance', 'AGENTS.md', () => mkdirSync(join(root, 'AGENTS.md'))],
+    ['a file in place of the settings folder', '.claude/settings.json', () => put('.claude', 'mine\n')],
+  ])('names %s and does the rest', async (_, path, make) => {
+    make();
+
+    const { code, out } = await init();
+
+    expect(code).toBe(0);
+    expect(out).toContain(`Left ${path}: `);
+    expect(existsSync(join(root, path === 'AGENTS.md' ? '.claude/settings.json' : 'AGENTS.md'))).toBe(true);
+  });
+
+  it.runIf(process.getuid?.() !== 0).each([['read', 0o000], ['write', 0o444]])('names a file it may not %s and does the rest', async (_, mode) => {
+    put('AGENTS.md', '# Ours\n');
+    chmodSync(join(root, 'AGENTS.md'), mode);
+
+    const { code, out } = await init();
+
+    chmodSync(join(root, 'AGENTS.md'), 0o644);
+    expect(code).toBe(0);
+    expect(out).toMatch(/Left AGENTS\.md: .*permission denied/);
+    expect(text('AGENTS.md')).toBe('# Ours\n');
+    expect(existsSync(join(root, '.claude/settings.json'))).toBe(true);
   });
 
   it('names settings that hold its entry and cannot be read, on --remove', async () => {
@@ -303,6 +349,15 @@ describe('the approval `variance init --agent` waits for', () => {
     expect(code).toBe(0);
     expect(text('AGENTS.md')).toBe('# Theirs\n');
     expect(out).toMatch(/Left AGENTS\.md: .*changed/);
+    expect(out).toContain('Done.');
+  });
+});
+
+describe('what `variance init --agent` says at the end', () => {
+  it('is that nothing was written, where every file changed since', async () => {
+    const { out } = await init('', async () => (put('AGENTS.md', '# Theirs\n'), put('.claude/settings.json', '{}'), true));
+    expect(out).toContain('Nothing was written.');
+    expect(out).not.toContain('Done.');
   });
 });
 

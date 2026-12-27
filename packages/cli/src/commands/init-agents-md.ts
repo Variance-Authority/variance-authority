@@ -52,7 +52,9 @@ export function withoutGuide(before: string | undefined): Edited {
   if ('left' in found) return found;
   const [above, below] = [before.slice(0, found.start), before.slice(found.end)];
   if (found.made === 'new' && above + below === '') return { text: undefined };
-  return { text: found.made === 'eol' && below === '' ? above.replace(/\r?\n$/, '') : above + below };
+  // The line end an install put in is the one its block uses: a lone CR before it was there.
+  const eol = before.slice(found.start, found.end).includes('\r\n') ? '\r\n' : '\n';
+  return { text: found.made === 'eol' && below === '' && above.endsWith(eol) ? above.slice(0, -eol.length) : above + below };
 }
 
 function blockIn(text: string): { readonly start: number; readonly end: number; readonly made: string | undefined } | { readonly left: string } | undefined {

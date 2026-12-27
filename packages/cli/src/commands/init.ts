@@ -12,6 +12,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { diffTexts } from '@variance-authority/sense/change';
+import { messageOf } from '../config-values.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import type { ParsedInit } from '../init-args.js';
 import { heldAt, planInit, type Change, type Left } from './init-plan.js';
@@ -47,12 +48,18 @@ export async function runInit(
     }
   }
 
+  let written = false;
   for (const change of changes) {
-    // What was approved is a change to the bytes that were shown.
-    if (heldAt(root, change.path) !== change.before) streams.out(leftLine({ path: change.path, why: 'it changed after it was shown' }));
-    else apply(root, change);
+    try {
+      // What was approved is a change to the bytes that were shown.
+      if (heldAt(root, change.path) !== change.before) throw new Error('it changed after it was shown');
+      apply(root, change);
+      written = true;
+    } catch (error) {
+      streams.out(leftLine({ path: change.path, why: messageOf(error) }));
+    }
   }
-  streams.out(parsed.remove ? 'Removed. Start a new agent session to work without it.\n' : 'Done. Start a new agent session to use it.\n');
+  streams.out(!written ? 'Nothing was written.\n' : parsed.remove ? 'Removed. Start a new agent session to work without it.\n' : 'Done. Start a new agent session to use it.\n');
   return EXIT_CLEAN;
 }
 

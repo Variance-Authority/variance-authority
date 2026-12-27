@@ -4,6 +4,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { physical } from '@variance-authority/sense/checkout';
 import { checkoutPath } from '@variance-authority/sense/checkout-path';
+import { messageOf } from '../config-values.js';
 import { OperatorError } from '../exit.js';
 import { withGuide, withoutGuide, type Edited } from './init-agents-md.js';
 import { withHook, withoutHook } from './init-settings.js';
@@ -37,13 +38,14 @@ export function planInit(root: string, remove: boolean): Plan {
   const changes: Change[] = [];
   const left: Left[] = [];
   for (const [path, put, take] of FILES) {
-    const before = heldAt(root, path);
-    const edited = (remove ? take : put)(before);
-    if ('left' in edited) left.push({ path, why: edited.left });
-    else if (edited.text !== before) {
-      const why = unwritable(root, path, before);
-      if (why === undefined) changes.push({ path, before, after: edited.text });
-      else left.push({ path, why });
+    try {
+      const before = heldAt(root, path);
+      const edited = (remove ? take : put)(before);
+      const why = 'left' in edited ? edited.left : edited.text === before ? undefined : unwritable(root, path, before);
+      if (why !== undefined) left.push({ path, why });
+      else if ('text' in edited && edited.text !== before) changes.push({ path, before, after: edited.text });
+    } catch (error) {
+      left.push({ path, why: messageOf(error) });
     }
   }
   return { changes, left };

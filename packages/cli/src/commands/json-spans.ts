@@ -1,5 +1,5 @@
 // compass: variance-authority.report.agent-surface
-import { parseSync, type Expression } from 'oxc-parser';
+import { parseSync, type Expression, type ExpressionStatement } from 'oxc-parser';
 
 /**
  * Where each value of a JSON text stands, so that one entry can be put in or
@@ -19,12 +19,11 @@ export interface Item {
   readonly value: Span;
 }
 
-/** Undefined where the parser refuses a text `JSON.parse` takes, such as one that names `__proto__` twice. */
-export function spanOf(text: string): Span | undefined {
+/** The places in `text`, which `JSON.parse` has read. */
+export function spanOf(text: string): Span {
   // The bracket makes an object of what would open a block, and moves every place by one.
-  const { program, errors } = parseSync('settings.js', `(${text})`, { preserveParens: false });
-  const [statement] = program.body;
-  return errors.length === 0 && statement?.type === 'ExpressionStatement' ? spanAt(statement.expression) : undefined;
+  const { program } = parseSync('settings.js', `(${text})`, { preserveParens: false });
+  return spanAt((program.body[0] as ExpressionStatement).expression);
 }
 
 function spanAt(node: Expression): Span {
