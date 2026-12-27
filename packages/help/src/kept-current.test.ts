@@ -45,9 +45,9 @@ it('says an answer is current, and no refusal outdated, once the daemon brought 
   await asked(kept.ask);
   expect(kept.unseen()).toBe(false);
   expect(kept.outdated(undefined, MADE, LATER)).toBe(false);
-  kept.unread('it is being written');
-  expect(kept.unseen()).toBe('it is being written');
-  expect(kept.outdated(undefined, MADE, LATER)).toBe('it is being written');
+  kept.unread('unreadable');
+  expect(kept.unseen()).toBe('the index could not be read again');
+  expect(kept.outdated(undefined, MADE, LATER)).toBe('the index could not be read again');
 });
 
 it('leaves a server that compares for itself to say when its reading is older than the question', async () => {
