@@ -2,6 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { symbol } from '@variance-authority/help/tools';
 import { checkout, run } from './ask-packages.fixture.js';
 import { runHook } from './hook.js';
 import { searchedBy } from './hook-search.js';
@@ -65,6 +66,12 @@ describe('a search for a declared name', () => {
     expect(await bash('grep -rn "greet(" apps')).toMatch(/`greet` .*packages\/lib\/src\/greet\.ts:\d+/);
   });
 
+  it('says what its paths start at when the agent stands elsewhere in the checkout', async () => {
+    await published();
+    expect(await bash('rg addTax', { cwd: join(root, 'packages/lib') })).toContain(`Its paths start at ${root}.`);
+    expect(await bash('rg greet')).not.toContain('Its paths start at');
+  });
+
   it('is read from the host\'s own search tool too', async () => {
     await published();
     expect((await hook('Grep', { pattern: '\\baddTax\\b', path: 'packages' }))?.['additionalContext']).toContain('`addTax`');
@@ -102,6 +109,23 @@ describe('a search the note has nothing for', () => {
     expect(await bash('rg addTax')).toBeUndefined();
     expect(said).toEqual([]);
     expect(logged()).toMatchObject([{ did: 'left', why: 'no index' }]);
+  });
+});
+
+describe('a search the note cannot answer', () => {
+  it('is left when nothing it names is on the disk, whatever is searched beside it', async () => {
+    await published();
+    expect(await bash('rg addTax gone')).toBeUndefined();
+    expect(logged()).toMatchObject([{ did: 'left', why: 'not on disk' }]);
+    expect(await bash('rg addTax gone packages')).toBeDefined();
+  });
+
+  it('is left with the reason on stderr, and exit 0, when the index fails under the question', async () => {
+    await published();
+    const broken = vi.spyOn(symbol, 'files').mockRejectedValue(new Error('the index is torn'));
+    expect(await bash('rg addTax')).toBeUndefined();
+    broken.mockRestore();
+    expect(said.join('')).toContain('variance hook: the index is torn');
   });
 });
 

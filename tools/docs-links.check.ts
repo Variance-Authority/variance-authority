@@ -39,6 +39,7 @@ const FOREIGN: Readonly<Record<string, string>> = {
   'src/shapes/props.ts': "a reader's own module, quoted from a sample answer of uses",
   'src/shapes/use.ts': "a reader's own module, quoted from a sample answer of uses",
   'src/shapes/fit.ts': "a reader's own module, quoted from a sample answer of uses",
+  'src/pay.ts': "a reader's own module, quoted from a sample note of `variance hook`",
   'src/page.ts': "a reader's own module, quoted from a sample answer of symbol --line",
   'src/session.ts': "a reader's own module, quoted from a sample answer of symbol --line",
   'src/legacy.ts': "a reader's own module, quoted from a sample answer of symbol --line",
