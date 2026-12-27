@@ -47,7 +47,9 @@ socket and asking `since <clock>`:
 
 The Watchman row does not grow with the checkout. Most of it is the cookie
 Watchman writes and waits for, so on Linux the answer covers every write before
-the question; on macOS it may not (§3). It is the same tick git's fsmonitor IPC costs (12.6 ms, spec 0056). The Kibana
+the question; on macOS it may not (§3). Git's fsmonitor IPC costs the same tick: 12.6 ms
+median and 17 ms at worst, for a round trip from a held Node process, on 41,171
+and on 288,197 paths alike. The Kibana
 clone here sets both accelerators; `docs/performance.md` measures it with
 neither in its config and an untracked cache left in its index, where the same
 `status` costs about 280 ms. The `status` row is one of four parts the update
@@ -85,7 +87,8 @@ update is the same code whichever source answered.
   `overlayKnownChanges` is deleted. A caller's delta names the generation it is
   relative to; when the generation on disk is another one, because a process
   published in between or the reading was older, the update takes the git
-  source. Spec 0056's daemon feeds the same input on the same terms. `help`'s
+  source. Spec 0056's daemon is no such caller: it runs this update and hands it
+  no paths. `help`'s
   own scan, which saves into the source index today, routes through this
   update rather than keeping a second writer, so `--changed-file` comes to mean
   changed since the generation the caller read; the changeset that ships the
@@ -337,8 +340,8 @@ which is the position here.
 - Starting Watchman, adding a watch, or writing any configuration for it.
 - Watchman's `content.sha1hex`. It is SHA-1 of the bytes on disk, not git's
   blob name, and skips git's clean filters.
-- A subscription that pushes changes. That is spec 0056's daemon, which feeds
-  this update.
+- A subscription that pushes changes. That is spec 0056's daemon, which only
+  decides when this update runs.
 - Git's builtin fsmonitor IPC as a source. §5 says why it is next.
 - The decode of the generation a reader opens (1,275 ms of Kibana's warm run in
   `docs/performance.md`). This spec removes the scan's share, not the read's.
