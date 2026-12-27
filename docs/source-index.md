@@ -42,10 +42,11 @@ directory waits until the index covers every change made before the question.
   if it already watches the checkout, and otherwise the operating system's own file events.
   Files git ignores cause no update, except those of installed packages. A new
   test recording causes none either, so `variance ask orient` may show the calls
-  of the recording before it until a file changes. The system's events have to arrive in the
-  order the files changed for a question to see every edit before it; after a
-  flood of changes, which can lose events, the daemon updates until it has
-  checked that it still hears. An edit behind a link that leaves the checkout
+  of the recording before it until a file changes. When the system
+  drops events, everything counts as changed. A checkout the system cannot
+  watch, such as one with more folders than Linux allows watches, costs an update
+  at every question, and the daemon says so; let Watchman watch a checkout that
+  large. An edit behind a link that leaves the checkout
   is not heard.
 - **Many changes at once.** One update runs at a time, and it covers everything
   that changed before it started. After an update the daemon rests for nine times

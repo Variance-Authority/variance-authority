@@ -3601,6 +3601,7 @@
         "DaemonPlaces": "interface",
         "FileSize": "interface",
         "GitState": "interface",
+        "HeldFile": "interface",
         "IndexTurnHolder": "interface",
         "ListedScope": "interface",
         "ParseCache": "interface",
@@ -3620,6 +3621,8 @@
         "SourceTree": "interface",
         "SourceWalk": "interface",
         "TreeShape": "interface",
+        "TreeTold": "interface",
+        "TreeWatch": "interface",
         "WatchmanMoved": "interface",
         "carriedSourceIndex": "function",
         "daemonCaughtUp": "function",
@@ -3647,6 +3650,7 @@
         "sourceIndexWrittenIn": "function",
         "sourceTreeOf": "function",
         "treeShapeOf": "function",
+        "watchTree": "function",
         "watchmanMoved": "function"
       },
       "./checkout-path": {

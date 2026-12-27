@@ -15,22 +15,22 @@ published index, as before.
 
 - **A question asks to be sure, not to update.** When nothing moved since the
   last update began, it is answered at once. Otherwise it waits for one update.
-- **The question follows the edits.** It is a file beside the index. Under
-  `fs.watch` it is seen by the watcher that sees the edits. Under Watchman the
+- **The question follows the edits.** It is a file beside the index. Without
+  Watchman it is seen by the watcher that sees the edits. Under Watchman the
   daemon first asks what moved, and Watchman catches up before it answers.
-- **What it rests on.** `fs.watch` is only as good as the order in which the
-  operating system tells of changes. Two losses are known and covered: after
-  more than 1,000 events in a second the checkout counts as changed until the
-  daemon hears a file it wrote itself, and a question that was never heard
-  within two seconds counts as lost events.
+- **Lost events are told, not guessed.** When the operating system says it
+  dropped events, the watch is set anew and everything counts as moved. A
+  checkout that cannot be watched at all, such as one past Linux's limit on
+  watches, is said once on stderr, and every question then costs an update.
 - **Git is compared, not heard.** `HEAD`, git's index and the other files git
   reads before it says what is in the checkout, such as `info/exclude`, are
   compared before every question, because `git add` moves what is indexed and
   writes no source file.
 - **Installed packages count, though git ignores them.** The lexicon holds what
   they declare.
-- **A cache outside the checkout** is not reached by the watch of the checkout.
-  Under `fs.watch` every question then costs an update.
+- **A cache outside the checkout** is watched by the same stream on macOS and
+  Linux, so a question there still comes after the edits before it. On Windows,
+  or on another disk, every question costs an update.
 - **A link that leaves the checkout** is not followed: an edit behind it is not
   heard.
 - **It covers everything `variance index` publishes.** An update is
@@ -56,9 +56,12 @@ update before it, which holds background work to a tenth of the time.
 ## 4. Where changes come from
 
 Watchman, where it already watches the checkout; no server is started and no
-watch is added. Otherwise the daemon's own recursive `fs.watch`, because most
+watch is added. Otherwise the daemon's own watcher, in Rust over
+the `notify` crate, because most
 checkouts have no Watchman, and git's own monitor is usually off in an agent's
-sandbox. When Watchman goes away the daemon says so and carries on with `fs.watch`.
+sandbox. When Watchman goes away the daemon says so and carries on with its own.
+Large checkouts are better served by Watchman: on Linux the daemon's watcher
+needs one watch for each folder.
 
 ## 5. Why files and not a socket
 
@@ -66,7 +69,25 @@ A sandboxed agent may write its checkout, and may not open a socket or see the
 daemon's process. So a question is a file, and the daemon proves it runs by
 holding a file locked, which the kernel lets go however the daemon ends.
 
-## 6. Out of scope
+## 6. What discharges this
+
+Measured on macOS, without Watchman, on a checkout of 125,911 files unless said
+otherwise. Linux runs the same tests in CI. Windows was never run.
+
+| Asked | Found |
+| --- | --- |
+| A question after an edit holds it | 60 random adds, deletes and moves in a small repository, each followed at once by a question: none stale, 0.30 s at the median, 0.35 s at most |
+| An idle daemon costs under 1% of a core | 0.15% over a minute |
+| Nothing moved | 0.13 to 0.16 s for a question |
+| An importer added or removed | 2.1 to 2.2 s, and the answer names it or no longer does |
+| 20,000 files added, then removed | 4.2 s and 5.3 s |
+| An edit, a delete, a branch switch and a lost cache end in the right answer | `daemon.integration.test.ts` |
+| Without a daemon nothing changes | a question answers at once from the last index |
+
+One thing is left open on purpose: a daemon outlives the process that started
+it. An agent's shell that starts it in the background exits at once.
+
+## 7. Out of scope
 
 - A second way to update an index: the daemon only schedules `variance index`.
 - Holding an index in the daemon's memory.

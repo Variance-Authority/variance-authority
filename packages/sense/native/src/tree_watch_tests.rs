@@ -45,13 +45,16 @@ fn holds(files: &Option<Vec<String>>, file: &str) -> bool {
 
 #[test]
 fn an_edit_is_told_no_later_than_the_question_after_it() {
-    let at = fixture("checkout/.cache/asked");
-    let (_watch, told) = open(&at, true);
-    for round in 0..20 {
-        let file = format!("src/{round}.ts");
-        std::fs::write(at.root.join(&file), "").unwrap();
-        ask(&at, &format!("{round}.ask"));
-        assert!(holds(&until(&told, &format!("{round}.ask")), &file), "{file}");
+    // The second folder is watched beside the checkout, and where the two may tell out of order everything moved.
+    for questions in ["checkout/.cache/asked", "elsewhere"] {
+        let at = fixture(questions);
+        let (_watch, told) = open(&at, true);
+        for round in 0..20 {
+            let file = format!("src/{round}.ts");
+            std::fs::write(at.root.join(&file), "").unwrap();
+            ask(&at, &format!("{round}.ask"));
+            assert!(holds(&until(&told, &format!("{round}.ask")), &file), "{file}");
+        }
     }
 }
 
@@ -69,11 +72,13 @@ fn a_file_in_a_folder_put_in_place_of_another_is_told() {
 }
 
 #[test]
-fn a_question_kept_outside_the_checkout_counts_everything_as_moved() {
+#[cfg(unix)]
+fn a_question_kept_outside_the_checkout_on_its_disk_leaves_the_edits_named() {
     let at = fixture("elsewhere");
     let (_watch, told) = open(&at, true);
+    std::fs::write(at.root.join("src/one.ts"), "").unwrap();
     ask(&at, "1.ask");
-    assert_eq!(until(&told, "1.ask"), None);
+    assert!(until(&told, "1.ask").is_some_and(|files| files.contains(&"src/one.ts".to_owned())));
 }
 
 #[test]

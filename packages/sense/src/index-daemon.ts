@@ -99,6 +99,7 @@ export interface TreeTold {
   readonly said?: string;
 }
 
+/** A checkout being watched, from `watchTree` until it is closed. */
 export interface TreeWatch {
   /** Watch anew, and tell that everything moved. */
   again(): void;

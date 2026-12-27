@@ -105,6 +105,20 @@ impl Heard {
         Ok(())
     }
 
+    /// Whether the system tells an edit before the question left after it. Inotify queues both watches as one, and so
+    /// does the one stream of FSEvents for one disk; Windows tells each watch by itself.
+    fn in_order(&self) -> bool {
+        #[cfg(unix)]
+        let one = {
+            use std::os::unix::fs::MetadataExt;
+            let disk = |path: &Path| std::fs::metadata(path).ok().map(|at| at.dev());
+            disk(&self.root).is_some_and(|root| disk(&self.questions) == Some(root))
+        };
+        #[cfg(not(unix))]
+        let one = false;
+        one || self.questions.starts_with(&self.root)
+    }
+
     fn listen(&mut self, wakes: &Receiver<Wake>, tell: impl Fn(Told)) {
         while let Ok(first) = wakes.recv() {
             let mut lost = false;
@@ -125,8 +139,7 @@ impl Heard {
             }
             // Watched again before anything is told, so what moves meanwhile is in the update or heard.
             let said = if lost { self.watch().unwrap_or_else(Some) } else { None };
-            // Two watches of the system may tell in another order than things happened.
-            let unsure = !asked.is_empty() && self.edits && (self.blind.is_some() || !self.questions.starts_with(&self.root));
+            let unsure = !asked.is_empty() && self.edits && (self.blind.is_some() || !self.in_order());
             let files = (!lost && !unsure && files.len() <= NAMED).then(|| files.into_iter().collect::<Vec<_>>());
             if files.as_ref().is_none_or(|files| !files.is_empty()) || !asked.is_empty() || said.is_some() {
                 tell(Told { files, asked, said });
