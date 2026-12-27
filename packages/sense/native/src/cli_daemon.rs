@@ -17,7 +17,7 @@ const GONE_AFTER: Duration = Duration::from_secs(5);
 const PATIENCE: Duration = Duration::from_secs(30);
 
 /// Whether a daemon says the index holds every edit made before this call. Without a daemon, false at once.
-pub(super) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
+pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
     let Some(index) = index.to_str() else { return false };
     let daemon = format!("{index}.daemon");
     if !alive(&daemon) {

@@ -58,6 +58,7 @@ mod conditions;
 mod conventions;
 mod coverage_rows;
 mod crossing_sets;
+mod daemon_napi;
 mod declared_roles_check;
 mod dependency_lexicon;
 mod dependency_namespace;

@@ -3617,6 +3617,7 @@
         "SourceTree": "interface",
         "SourceWalk": "interface",
         "TreeShape": "interface",
+        "WatchmanWatch": "interface",
         "askedPath": "const",
         "carriedSourceIndex": "function",
         "daemonAlive": "function",
@@ -3625,6 +3626,7 @@
         "decidesResolution": "function",
         "fetchedSourceIndexPath": "function",
         "gitDigests": "function",
+        "ignoresAll": "function",
         "inIndexTurn": "function",
         "indexTurnPath": "function",
         "memoryParseCache": "function",
@@ -3639,7 +3641,8 @@
         "sourceIndexPath": "function",
         "sourceIndexWrittenIn": "function",
         "sourceTreeOf": "function",
-        "treeShapeOf": "function"
+        "treeShapeOf": "function",
+        "watchmanWatch": "function"
       },
       "./checkout-path": {
         "CheckoutListing": "type",

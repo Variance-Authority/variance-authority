@@ -176,6 +176,15 @@ pub(crate) fn ignored(root: &Path, paths: &[&[u8]]) -> (HashSet<Vec<u8>>, bool) 
     (found, whole)
 }
 
+/// Git ignores every one of `paths` under `root`, so none of them is in a listing.
+/// A tool's cache, a build's output: most of what moves in a checkout is these.
+/// A tracked file is never ignored, whatever pattern matches it.
+pub(crate) fn ignores_all(root: &str, paths: &[String]) -> bool {
+    let paths: Vec<&[u8]> = paths.iter().map(|path| path.as_bytes()).collect();
+    let (found, whole) = ignored(Path::new(root), &paths);
+    whole && paths.iter().all(|path| found.contains(*path))
+}
+
 /// Which of `paths` git ignores, from `root`; `None` when git did not answer.
 /// `check-ignore` left to spare the tracked files itself compares every path with every entry of the index:
 /// 20,000 new files beside 107,000 tracked ones took it 25 s. Without the index it takes 0.3 s, and what is

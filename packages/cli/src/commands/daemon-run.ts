@@ -2,14 +2,13 @@
 
 // compass: variance-authority.reach.source-index
 
-import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, watch, writeFileSync } from 'node:fs';
+import { spawnSync, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { existsSync, statSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { basename, dirname, join, relative, sep } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { askedPath, daemonPath, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { askedPath, daemonPath, ignoresAll, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { answer, beat, claim, machine, questionsAt } from './daemon.js';
-import { watchTree, type Watcher } from './daemon-watch.js';
+import { answer, claim, keep, machine, questionsAt, release } from './daemon.js';
+import { watchFiles, watchTree, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
@@ -20,7 +19,10 @@ const EAR = 'ear';
 /** Git holds one of these while it rewrites the checkout. */
 const GIT_LOCKS = ['index.lock', 'HEAD.lock', 'packed-refs.lock'];
 
-export async function runDaemon(root: string, streams: { readonly out: (text: string) => void; readonly err: (text: string) => void }): Promise<ExitCode> {
+/** Start this program again with `argv`. Only the program can hand this over, because only it knows what to run. */
+export type Launch = (argv: readonly string[], options: SpawnOptions) => ChildProcess;
+
+export async function runDaemon(root: string, launch: Launch, streams: { readonly out: (text: string) => void; readonly err: (text: string) => void }): Promise<ExitCode> {
   const index = sourceIndexPath(root);
   if (!claim(index)) {
     streams.err(`A daemon already keeps the index of this checkout: ${daemonPath(index)}\n`);
@@ -38,7 +40,7 @@ export async function runDaemon(root: string, streams: { readonly out: (text: st
     gitBusy: () => gitDirectory !== undefined && GIT_LOCKS.some((lock) => existsSync(join(gitDirectory, lock))),
     update: async () => {
       const started = Date.now();
-      const { code, said } = await indexed(root, (spawned) => { child = spawned; });
+      const { code, said } = await indexed(root, launch, (spawned) => { child = spawned; });
       child = undefined;
       if (stopping) return false;
       updates += 1;
@@ -50,12 +52,17 @@ export async function runDaemon(root: string, streams: { readonly out: (text: st
   });
 
   const own = relative(root, dirname(index)).split(sep).join('/');
+  let gitState = '';
   const look = async (): Promise<void> => {
+    // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
+    const state = gitDirectory === undefined ? '' : gitStateOf(gitDirectory);
+    if (state !== gitState) unnamed = true;
+    gitState = state;
     const paths = [...moved].filter((path) => !path.startsWith(`${own}/`) && !/(?:^|\/)(?:\.git|node_modules)(?:\/|$)/u.test(path));
     const any = unnamed;
     moved = new Set();
     unnamed = false;
-    if (any || (paths.length > 0 && await someTracked(root, paths))) states.changed();
+    if (any || (paths.length > 0 && !await ignoresAll(root, paths))) states.changed();
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
@@ -94,76 +101,74 @@ export async function runDaemon(root: string, streams: { readonly out: (text: st
   };
 
   let tree: Watcher | undefined;
-  tree = await watchTree(root, tell);
-  // A commit or a switch that writes no file still moves what git compares with.
-  const git = gitDirectory === undefined ? undefined : watch(gitDirectory, (_, name) => { if (name === 'HEAD') tell(undefined); });
   // Watchman may be told to ignore the cache, so its questions are heard here and `settled` puts the edits first.
-  const asked = tree.by === 'watchman' ? watch(askedPath(index), (_, name) => { if (name?.endsWith('.ask') === true) hear(name); }) : undefined;
+  let asked: FSWatcher | undefined;
+  const hearAsked = (): void => {
+    asked?.close();
+    asked = tree?.by === 'watchman' ? watch(askedPath(index), (_, name) => { if (name?.endsWith('.ask') === true) hear(name); }) : undefined;
+  };
+  tree = await watchTree(root, index, tell, () => {
+    if (stopping) return;
+    streams.err('Watchman is gone; the operating system says what moved from here on\n');
+    tree = watchFiles(root, tell);
+    hearAsked();
+    tell(undefined);
+  });
+  // `git add` and a switch may write no file, and still move what is in the index.
+  const git = gitDirectory === undefined ? undefined : watch(gitDirectory, (_, name) => { if (name === 'HEAD' || name === 'index') tell([]); });
+  hearAsked();
   let unheard = new Set<string>();
-  const stopBeating = beat(index, () => {
+  let stop = (): void => undefined;
+  const beat = setInterval(() => {
     burst = 0;
+    const kept = keep(index);
+    if (kept === false) {
+      streams.err('Another daemon keeps this checkout now; this one stops\n');
+      return stop();
+    }
+    if (kept === 'again') { hearAsked(); tell(undefined); }
     const now = new Set(questionsAt(index));
     for (const question of heard) if (!now.has(question)) heard.delete(question);
     // A question that was there a second ago and was never heard: events were lost, and edits with them.
     for (const question of now) if (unheard.has(question) && !heard.has(question)) { unnamed = true; hear(question); }
     unheard = now;
     if (deaf) { writeFileSync(join(askedPath(index), EAR), ''); states.changed(); }
-  });
+  }, 1_000);
 
   streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);
   states.changed();
 
-  await new Promise<void>((resolve) => { for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => resolve()); });
+  await new Promise<void>((resolve) => { stop = resolve; for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => resolve()); });
   stopping = true;
   tree.close();
   git?.close();
   asked?.close();
   clearTimeout(soon);
-  child?.kill();
-  stopBeating();
-  // The timer of an update still to come would keep the process.
+  clearInterval(beat);
   states.stop();
+  child?.kill();
+  release(index);
   return EXIT_CLEAN;
 }
 
-/** `variance index --wait` as a process of its own: the program beside this file, or this file's own entry where there is none. */
-function indexed(root: string, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
-  const dist = dirname(dirname(fileURLToPath(import.meta.url)));
-  const program = join(dist, process.platform === 'win32' ? 'variance.exe' : 'variance');
-  const [command, before] = existsSync(program) ? [program, []] : [process.execPath, [...process.execArgv, join(dist, 'bin.js')]];
+/** `variance index --wait` as a process of its own. */
+function indexed(root: string, launch: Launch, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
   return new Promise((resolve) => {
     let said = '';
-    const child = spawn(command, [...before, 'index', '--wait'], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
+    const child = launch(['index', '--wait'], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
     started(child);
-    child.stderr.setEncoding('utf8').on('data', (text: string) => { said += text; });
+    child.stderr?.setEncoding('utf8').on('data', (text: string) => { said += text; });
     child.once('error', (error) => resolve({ code: 1, said: `${error.message}\n` }));
     child.once('close', (code) => resolve({ code: code ?? 1, said }));
   });
 }
 
-/**
- * Whether any of these is a path git does not ignore. A git that cannot say counts as yes.
- * `check-ignore` with the index compares every path with every tracked file, so it is asked without it.
- */
-async function someTracked(root: string, paths: readonly string[]): Promise<boolean> {
-  const ignored = await listed(root, ['check-ignore', '--no-index', '-z', '--stdin'], paths);
-  if (ignored === undefined || ignored.length < paths.length) return true;
-  // bound: the tracked files a rule of git would ignore, which git picks out itself.
-  const tracked = await listed(root, ['ls-files', '-z', '--cached', '--ignored', '--exclude-standard'], []);
-  const asked = new Set(paths);
-  return tracked === undefined || tracked.some((path) => asked.has(path));
-}
-
-function listed(root: string, args: readonly string[], paths: readonly string[]): Promise<readonly string[] | undefined> {
-  return new Promise((resolve) => {
-    let said = '';
-    const git = spawn('git', args, { cwd: root, stdio: ['pipe', 'pipe', 'ignore'] });
-    git.once('error', () => resolve(undefined));
-    git.stdin.on('error', () => undefined);
-    git.stdout.setEncoding('utf8').on('data', (text: string) => { said += text; });
-    git.once('close', (code) => resolve(code === 0 ? said.split('\0').slice(0, -1) : undefined));
-    git.stdin.end(paths.map((path) => `${path}\0`).join(''));
-  });
+/** Git's index and what is checked out, as one text: git replaces either file when it writes it. */
+function gitStateOf(directory: string): string {
+  return ['HEAD', 'index'].map((name) => {
+    const file = statSync(join(directory, name), { bigint: true, throwIfNoEntry: false });
+    return `${file?.ino} ${file?.mtimeNs} ${file?.size}`;
+  }).join('\n');
 }
 
 function gitDirectoryOf(root: string): string | undefined {

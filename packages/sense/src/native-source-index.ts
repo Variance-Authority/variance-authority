@@ -7,6 +7,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { FileEdge } from '@variance-authority/core/relate';
+import type { WatchmanWatch } from './index-daemon.js';
 import type { OtherIndex } from './native-update.js';
 import type { SourceTree } from './source-tree.js';
 
@@ -16,6 +17,12 @@ export interface GlobImport extends FileEdge {
 }
 
 export interface NativeSourceIndexes {
+  /** Wait off this thread for `variance daemon` to index every edit made before the call; `said` is why it did not, empty without a daemon. */
+  daemonCaughtUp(index: string): Promise<{ readonly caughtUp: boolean; readonly said: string }>;
+  /** Whether git ignores every one of `paths`, relative to `root`; false when it could not say. */
+  ignoresAll(root: string, paths: string[]): Promise<boolean>;
+  /** The Watchman watch over `root`, its socket found once and kept beside `index`. */
+  watchmanWatch(root: string, index: string): Promise<WatchmanWatch | null>;
   /**
    * A source-index generation as bytes, from the JSON documents
    * `sourceIndexDocuments` writes of it. The only encoder of the format.

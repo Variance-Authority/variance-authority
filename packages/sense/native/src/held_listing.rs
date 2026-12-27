@@ -95,15 +95,6 @@ fn held(index: &str) -> Option<(Snapshot, Meta, Vec<u8>)> {
     (oids.len() == paths.len() && regular.len() == paths.len()).then_some((Snapshot { paths, oids, regular, unhashed }, meta, manifest))
 }
 
-/// Git ignores every one of `paths` under `root`, so none of them is in a listing.
-/// A tool's cache, a build's output: most of what moves in a checkout is these.
-/// A tracked file is never ignored, whatever pattern matches it.
-fn ignores_all(root: &str, paths: &[String]) -> bool {
-    let paths: Vec<&[u8]> = paths.iter().map(|path| path.as_bytes()).collect();
-    let (found, whole) = git::worktree_moved::ignored(Path::new(root), &paths);
-    whole && paths.iter().all(|path| found.contains(*path))
-}
-
 /// Whether a held listing can still be vouched for, before Watchman is asked:
 /// the same checkout, server and roots, a watch that hides none of its paths, and git's inputs as they were.
 /// A watch that ignores directories still vouches: what it ignores is out of the source, whatever git lists there.
@@ -149,7 +140,7 @@ fn hides(watch: &Watch, paths: &[String]) -> bool {
 /// Watchman vouches for it, else git's, with what makes it carried when a watch covers `root`.
 /// `listing` is called once git is to list, before it does.
 pub(crate) fn change_tree(root: &str, index: &str, dirs: &[String], listing: impl FnOnce()) -> Option<(Snapshot, Option<Change>)> {
-    let (held, socket) = crate::stages::summed(crate::stages::Sum::Held, || (held(index), watchman::socket(Path::new(&format!("{index}.watchman.json")))));
+    let (held, socket) = crate::stages::summed(crate::stages::Sum::Held, || (held(index), watchman::socket(&watchman::kept(index))));
     // What the update writes, and what git writes as it answers, are left out of what Watchman is asked.
     let below = |dir: &Path| dir.strip_prefix(root).ok().map(|dir| dir.to_string_lossy().into_owned()).filter(|dir| !dir.is_empty());
     let index_dir = Path::new(index).parent().and_then(below);
@@ -163,7 +154,7 @@ pub(crate) fn change_tree(root: &str, index: &str, dirs: &[String], listing: imp
                 return (false, false);
             }
             match watchman::since(&meta.watch, &excluded) {
-                Some(since) => (!since.fresh && ignores_all(root, &since.files), false),
+                Some(since) => (!since.fresh && git::worktree_moved::ignores_all(root, &since.files), false),
                 None => (false, true),
             }
         });

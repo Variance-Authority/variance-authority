@@ -27,7 +27,7 @@ pub(crate) fn prepare(root: &Path, index: &Path, tree: &SourceTree) -> Option<Pr
     let watch = match &old {
         Some(old) => old.now.clone(),
         None => {
-            let socket = watchman::socket(Path::new(&format!("{}.watchman.json", index.display())))?;
+            let socket = watchman::socket(&watchman::kept(index.to_str()?))?;
             let watch = watchman::watch(&socket, root.to_str()?)?;
             if !watchman::settled(&watch) { return None; }
             watch

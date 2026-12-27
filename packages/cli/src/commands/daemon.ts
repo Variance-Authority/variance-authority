@@ -18,7 +18,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { askedPath, daemonAlive, daemonPath } from '@variance-authority/sense/source-index';
 
@@ -46,6 +46,7 @@ export interface Machine {
 export function machine({ update, gitBusy, answered }: Updates): Machine {
   let dirty = false;
   let running = false;
+  let stopped = false;
   let restUntil = 0;
   let timer: NodeJS.Timeout | undefined;
   let waiting: string[] = [];
@@ -68,7 +69,7 @@ export function machine({ update, gitBusy, answered }: Updates): Machine {
   };
 
   const next = (): void => {
-    if (running) return;
+    if (running || stopped) return;
     if (!dirty) {
       // Nothing moved since the last update began, so a question that arrived during it is answered by it.
       for (const question of waiting.splice(0)) answered(question, true);
@@ -82,7 +83,7 @@ export function machine({ update, gitBusy, answered }: Updates): Machine {
   return {
     changed: () => { dirty = true; next(); },
     asked: (question) => { waiting.push(question); next(); },
-    stop: () => clearTimeout(timer),
+    stop: () => { stopped = true; clearTimeout(timer); },
   };
 }
 
@@ -101,19 +102,38 @@ export function claim(index: string): boolean {
   return true;
 }
 
-/** Say the daemon is alive and call `each`, once a second; the returned function takes its file away. */
-export function beat(index: string, each: () => void): () => void {
+/**
+ * Say this process still keeps the checkout: `false` when another daemon took it,
+ * as after a machine slept, and `'again'` when the cache was deleted, and its
+ * files with it, so they were written anew.
+ */
+export function keep(index: string): boolean | 'again' {
   const path = daemonPath(index);
-  const timer = setInterval(() => {
+  try {
+    if (!keeps(index)) return false;
     const now = new Date();
     utimesSync(path, now, now);
-    each();
-  }, 1_000);
-  return () => {
-    clearInterval(timer);
-    rmSync(path, { force: true });
-  };
+    // `keep` is asked for the questions next, so their folder has to be there too.
+    questionsAt(index);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    mkdirSync(askedPath(index), { recursive: true });
+    writeFileSync(path, `${process.pid}\n`);
+    return 'again';
+  }
 }
+
+/** Take this process's file away, and leave one that another daemon wrote. */
+export function release(index: string): void {
+  try {
+    if (keeps(index)) rmSync(daemonPath(index), { force: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
+const keeps = (index: string): boolean => readFileSync(daemonPath(index), 'utf8') === `${process.pid}\n`;
 
 /** The questions left beside the index: every file whose name says it still waits. */
 export function questionsAt(index: string): readonly string[] {
@@ -123,8 +143,11 @@ export function questionsAt(index: string): readonly string[] {
 /** Let a question go: its file away, or renamed when the update failed. */
 export function answer(index: string, question: string, updated: boolean): void {
   const path = join(askedPath(index), question);
-  // The question that wrote it may have given up and taken it away.
-  if (!existsSync(path)) return;
-  if (updated) rmSync(path, { force: true });
-  else renameSync(path, path.replace(/\.ask$/u, '.failed'));
+  if (updated) return rmSync(path, { force: true });
+  try {
+    renameSync(path, path.replace(/\.ask$/u, '.failed'));
+  } catch (error) {
+    // The question that wrote it gave up and took it away.
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
 }

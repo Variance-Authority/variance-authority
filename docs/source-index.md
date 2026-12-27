@@ -32,14 +32,18 @@ files:
 variance daemon
 ```
 
-It runs until you stop it, one per checkout, and needs no config. It updates
-the index once when it starts and again after files change, and prints one line
-for each update. A question from `variance ask` or from an MCP server on the same
+It runs until you stop it, one per checkout, and needs no config. While it runs
+you never need `variance index`: it updates the index once when it starts and
+again after files change, and prints a line such as `update 3: done in 240 ms`
+each time. A question from `variance ask` or from an MCP server on the same
 checkout waits until the index covers every change made before the question.
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.
-  Files git ignores cause no update.
+  Files git ignores cause no update. The system's events have to arrive in the
+  order the files changed for a question to see every edit before it; after a
+  flood of changes, which can lose events, the daemon updates until it has
+  checked that it still hears.
 - **Many changes at once.** One update runs at a time, and it covers everything
   that changed before it started. After an update the daemon rests for nine times
   as long as the update took, and it waits while git holds a lock. A question

@@ -23,6 +23,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { EXIT_CLEAN, EXIT_OPERATOR, EXIT_REVIEW, OperatorError, type ExitCode } from '../exit.js';
 import type { Parsed } from '../parse.js';
+import type { Launch } from './daemon-run.js';
 import type { Apart, Detach, HandBack } from './index-follow-ups.js';
 import { writePieces } from '../json-pieces.js';
 
@@ -120,6 +121,8 @@ export interface Streams {
   drained?(): Promise<boolean>;
   detach?: Detach;
   apart?: Apart;
+  /** Set by the program: this command line again, for what `variance daemon` runs. */
+  launch?: Launch;
   /** Set in a process a run waits on: where its follow-ups go back to that run. */
   handBack?: HandBack;
 }
@@ -147,7 +150,8 @@ export async function answerConfigless(
     // that need no config either.
     case 'daemon': {
       const { runDaemon } = await import('./daemon-run.js');
-      return await runDaemon(process.cwd(), streams);
+      if (streams.launch === undefined) throw new OperatorError('`variance daemon` runs from the command line only');
+      return await runDaemon(process.cwd(), streams.launch, streams);
     }
 
     // Evidence named on the command line, and nothing else consulted: the paths

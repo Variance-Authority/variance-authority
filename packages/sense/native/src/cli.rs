@@ -28,7 +28,7 @@ pub(crate) mod index;
 #[path = "cli_manifests.rs"]
 mod manifests;
 #[path = "cli_daemon.rs"]
-mod daemon;
+pub(crate) mod daemon;
 #[path = "cli_follow_ups.rs"]
 mod follow_ups;
 #[path = "help_discover.rs"]

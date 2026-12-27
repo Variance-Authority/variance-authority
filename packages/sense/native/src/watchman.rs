@@ -73,6 +73,11 @@ fn command() -> Option<Found> {
     })
 }
 
+/// Where `socket` keeps the command's answer: beside the index at `index`.
+pub(crate) fn kept(index: &str) -> std::path::PathBuf {
+    format!("{index}.watchman.json").into()
+}
+
 /// The socket a server listens on: `$WATCHMAN_SOCK`, else where the `watchman`
 /// command names it, without starting one. `None` when there is no command.
 ///

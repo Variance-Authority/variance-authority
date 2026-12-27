@@ -23,7 +23,7 @@ let daemon: ChildProcess;
 let said = '';
 
 const variance = (program: readonly string[], args: readonly string[]): { status: number | null; stdout: string; stderr: string } =>
-  spawnSync(program[0]!, [...program.slice(1), ...args], { cwd: root, encoding: 'utf8', env });
+  spawnSync(program[0]!, [...program.slice(1), ...args], { cwd: root, encoding: 'utf8', env, timeout: 60_000 });
 const git = (...args: string[]): void => { expect(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.invalid', ...args], { cwd: root }).status).toBe(0); };
 const write = (path: string, text: string): void => {
   mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -100,6 +100,34 @@ it('a question after a branch switch answers from the branch switched to', () =>
   expect(uses(native)).not.toContain('src/other.ts');
   git('switch', '-q', 'other');
   expect(uses(native)).toContain('src/other.ts');
+});
+
+it('a question sees a file that only git was told about', async () => {
+  write('out/kept.ts', "import { price } from '../src/price.js';\nexport const kept = price;\n");
+  expect(uses(native)).not.toContain('out/kept.ts');
+  git('add', '-f', 'out/kept.ts');
+  expect(uses(native)).toContain('out/kept.ts');
+  git('rm', '-q', '--cached', 'out/kept.ts');
+  expect(uses(native)).not.toContain('out/kept.ts');
+});
+
+it('a question sees an edit in a folder replaced by another of its name', () => {
+  write('src/again/one.ts', 'export const one = 1;\n');
+  uses(native);
+  rmSync(join(root, 'src/again'), { recursive: true });
+  write('src/again/one.ts', 'export const one = 1;\n');
+  uses(native);
+  write('src/again/two.ts', "import { price } from '../price.js';\nexport const two = price;\n");
+  expect(uses(native)).toContain('src/again/two.ts');
+});
+
+it('keeps on, and answers from a new index, after its cache is deleted', async () => {
+  const index = sourceIndexPath(root);
+  rmSync(dirname(index), { recursive: true, force: true });
+  write('src/late.ts', "import { price } from './price.js';\nexport const late = price;\n");
+  await vi.waitFor(() => expect(existsSync(daemonPath(index))).toBe(true), { timeout: 5_000 });
+  expect(uses(native)).toContain('src/late.ts');
+  expect(daemon.exitCode).toBe(null);
 });
 
 it('makes no update of files git ignores', () => {

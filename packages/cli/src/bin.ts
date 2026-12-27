@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
-import { closeSync, openSync, realpathSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, openSync, realpathSync, writeSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isCI } from 'ci-info';
 import { messageOf } from './config-values.js';
@@ -182,6 +182,7 @@ if (entry !== undefined && isProgram(entry)) {
     // waits on the process apart, as `--wait` does.
     ...(isCI ? {} : { detach: relaunch }),
     apart: rejoin,
+    launch,
     // Only a run that waits on this process opened a channel to it.
     ...(process.send === undefined ? {} : { handBack }),
   });
@@ -197,6 +198,12 @@ function again(argv: readonly string[], options: SpawnOptions): ChildProcess {
   const env = { ...process.env };
   delete env['npm_config_user_agent'];
   return spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), ...argv], { ...options, env });
+}
+
+/** The native program beside this file with `argv`, which answers an index update without starting Node; this one where there is none. */
+function launch(argv: readonly string[], options: SpawnOptions): ChildProcess {
+  const program = fileURLToPath(new URL(process.platform === 'win32' ? 'variance.exe' : 'variance', import.meta.url));
+  return existsSync(program) ? spawn(program, [...argv], options) : again(argv, options);
 }
 
 /**

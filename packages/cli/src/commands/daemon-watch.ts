@@ -6,10 +6,10 @@
 
 // compass: variance-authority.reach.source-index
 
-import { execFileSync } from 'node:child_process';
 import { watch } from 'node:fs';
 import { createConnection, type Socket } from 'node:net';
 import { sep } from 'node:path';
+import { watchmanWatch } from '@variance-authority/sense/source-index';
 
 /** Paths that moved, from the watched root, or undefined when the watcher cannot say which. */
 export type Moved = (paths: readonly string[] | undefined) => void;
@@ -21,11 +21,12 @@ export interface Watcher {
   close(): void;
 }
 
-export async function watchTree(root: string, moved: Moved): Promise<Watcher> {
-  return await watchman(root, moved).catch(() => undefined) ?? watchFiles(root, moved);
+/** `lost` is called once, when Watchman was answering and no longer does. */
+export async function watchTree(root: string, index: string, moved: Moved, lost: () => void): Promise<Watcher> {
+  return await watchman(root, index, moved, lost).catch(() => undefined) ?? watchFiles(root, moved);
 }
 
-function watchFiles(root: string, moved: Moved): Watcher {
+export function watchFiles(root: string, moved: Moved): Watcher {
   const watcher = watch(root, { recursive: true }, (_, name) => moved(name === null ? undefined : [name.split(sep).join('/')]));
   watcher.on('error', () => moved(undefined));
   // A question's file arrives through the watcher that carries the edits, in order.
@@ -35,14 +36,17 @@ function watchFiles(root: string, moved: Moved): Watcher {
 type Message = Readonly<Record<string, unknown>>;
 
 /** Undefined when no server runs here, or none of its watches holds `root`. */
-async function watchman(root: string, moved: Moved): Promise<Watcher | undefined> {
-  const socket = await connected(socketPath());
+async function watchman(root: string, index: string, moved: Moved, lost: () => void): Promise<Watcher | undefined> {
+  const watched = await watchmanWatch(root, index);
+  if (watched === undefined) return undefined;
+  const socket = await connected(watched.socket);
   const replies: { readonly take: (message: Message) => void; readonly drop: (error: Error) => void }[] = [];
   let closed = false;
+  let subscribed = false;
   let held = '';
   const ended = (): void => {
     for (const reply of replies.splice(0)) reply.drop(new Error('Watchman closed the connection'));
-    if (!closed) moved(undefined);
+    if (!closed && subscribed) lost();
     closed = true;
   };
   socket.setEncoding('utf8');
@@ -67,29 +71,19 @@ async function watchman(root: string, moved: Moved): Promise<Watcher | undefined
   };
   const close = (): void => { closed = true; socket.destroy(); };
   try {
-    const { roots } = await ask(['watch-list']) as { roots: readonly string[] };
-    const watched = roots.filter((each) => root === each || root.startsWith(`${each}/`)).sort((a, b) => b.length - a.length)[0];
-    if (watched === undefined) { close(); return undefined; }
-    const { clock } = await ask(['clock', watched, { sync_timeout: 10_000 }]);
-    await ask(['subscribe', watched, 'variance-daemon', {
-      since: clock, fields: ['name'], ...(watched === root ? {} : { relative_root: root.slice(watched.length + 1) }),
+    await ask(['subscribe', watched.watched, 'variance-daemon', {
+      since: watched.clock, fields: ['name'], ...(watched.relative === undefined ? {} : { relative_root: watched.relative }),
     }]);
+    subscribed = true;
     return {
       by: 'watchman',
-      settled: async () => { await ask(['flush-subscriptions', watched, { sync_timeout: 10_000, subscriptions: ['variance-daemon'] }]).catch(() => moved(undefined)); },
+      settled: async () => { await ask(['flush-subscriptions', watched.watched, { sync_timeout: 10_000, subscriptions: ['variance-daemon'] }]).catch(() => moved(undefined)); },
       close,
     };
   } catch (error) {
     close();
     throw error;
   }
-}
-
-function socketPath(): string {
-  const said = process.env['WATCHMAN_SOCK'];
-  if (said !== undefined && said !== '') return said;
-  const answer = execFileSync('watchman', ['--no-spawn', '--no-pretty', 'get-sockname'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5_000 });
-  return String((JSON.parse(answer) as Message)['sockname']);
 }
 
 function connected(path: string): Promise<Socket> {
