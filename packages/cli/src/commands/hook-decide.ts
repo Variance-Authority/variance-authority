@@ -8,6 +8,7 @@
  */
 
 import type { Outline } from '@variance-authority/package/outline';
+import { under } from '@variance-authority/sense/checkout';
 import { quoted } from '../direct-call.js';
 import { said } from '../here.js';
 import { besides, type Call, type FileRead, isPrinted } from './hook-call.js';
@@ -128,7 +129,7 @@ function whyUntold({ readings, declared, used }: KnownName): Why | undefined {
   if (used === undefined) return 'not exported';
   if (used.files.every((file) => file === declared[0]?.path)) return 'used in one file';
   const files = [...used.files, ...declared.map(({ path }) => path)];
-  const holding = readings.filter((places) => files.some((file) => places.some((place) => `${file}/`.startsWith(place.endsWith('/') ? place : `${place}/`))));
+  const holding = readings.filter((places) => files.some((file) => places.some((place) => under(file, place))));
   if (holding.length === readings.length) return undefined;
   return holding.length === 0 ? 'not of a file searched' : 'either of two folders';
 }

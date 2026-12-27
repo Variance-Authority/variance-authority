@@ -82,7 +82,7 @@ describe('a whole read of a large source file', () => {
     expect(await hook(read('a/index.ts'))).toBeUndefined();
   });
 
-  it.each([['cat big.ts', 500], ['cat -n big.ts', 500], ['cat -n big.ts', 5_003], ['nl -ba "big.ts"', 5_005], ['cd . && cat ./big.ts', 500]])('is read from `%s` too, past the %i characters the host kept of it', async (command, at) => {
+  it.each([['cat big.ts', 500], ['cat -n big.ts', 500], ['cat -n big.ts', 5_003], ['nl -ba "big.ts"', 5_005], ['cd . && cat ./big.ts', 500], ['cat big.ts 2>/dev/null', 500], ['cd "."; cat -- big.ts', 500]])('is read from `%s` too, past the %i characters the host kept of it', async (command, at) => {
     let line = 0;
     const numbered = /-n|nl/.test(command) ? big.replace(/^/gm, () => `${String(++line).padStart(6)}\t`) : big;
     const output = await hook(bash(command, numbered.slice(0, at), { persistedOutputPath: '/kept', persistedOutputSize: big.length }));

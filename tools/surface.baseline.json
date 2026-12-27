@@ -3670,6 +3670,7 @@
         "physical": "function",
         "readTexts": "function",
         "recentFixes": "function",
+        "under": "function",
         "untrackedFiles": "function",
         "workingTreeChanges": "function"
       },
