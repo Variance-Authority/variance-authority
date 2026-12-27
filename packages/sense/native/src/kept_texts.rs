@@ -145,6 +145,7 @@ fn forget_spelled(bytes: &[u8], unnamed: &mut HashSet<String>) {
 }
 
 /// Empty the text the layer at `layer` keeps for each of `digests`. Its name stays listed.
+/// bound: the texts landings kept over uncommitted edits
 #[napi(catch_unwind)]
 pub fn empty_texts(layer: String, digests: Vec<String>) -> napi::Result<()> {
     let texts = directory(Path::new(&layer));
