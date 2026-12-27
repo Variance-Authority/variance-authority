@@ -368,22 +368,6 @@ describe('`variance init --agent`', () => {
     expect(readdirSync(root).sort()).toEqual(['.git', 'node_modules']);
   });
 
-  it.each([
-    ['CLAUDE.md', '# Ours\n', '@AGENTS.md'],
-    ['.claude/CLAUDE.md', '# Ours\n', '@../AGENTS.md'],
-    ['CLAUDE.md', 'See @AGENTS.md\n', undefined],
-  ])('says what makes the host read it beside %s that holds %j', async (path, held, line) => {
-    put(path, held);
-    const { out } = await init();
-    expect(/add the line `(.*)` to (\S+)$/m.exec(out)?.slice(1)).toEqual(line && [line, path]);
-  });
-
-  it('asks for no line in a CLAUDE.md that is the same file', async () => {
-    put('CLAUDE.md', '# Ours\n');
-    symlinkSync('CLAUDE.md', join(root, 'AGENTS.md'));
-    expect((await init()).out).not.toContain('add the line');
-  });
-
   it('is written and taken out through a folder that is a link inside the checkout', async () => {
     mkdirSync(join(root, 'agent'));
     symlinkSync('agent', join(root, '.claude'));
@@ -428,6 +412,13 @@ describe('the approval `variance init --agent` waits for', () => {
     expect(text('AGENTS.md')).toBe('# Theirs\n');
     expect(out).toMatch(/Left AGENTS\.md: .*changed/);
     expect(out).toContain('Done, except for what was left.');
+  });
+
+  it.each([['a file outside that is not there', undefined], ['a file outside that reads the same', '# Ours\n']])('does not cover a link put in its place since, to %s', async (_, held) => {
+    if (held !== undefined) for (const at of [root, top]) writeFileSync(join(at, 'AGENTS.md'), held);
+    const { code, out } = await init('', async () => (rmSync(join(root, 'AGENTS.md'), { force: true }), symlinkSync('../AGENTS.md', join(root, 'AGENTS.md')), true));
+    expect([code, existsSync(join(top, 'AGENTS.md')) ? readFileSync(join(top, 'AGENTS.md'), 'utf8') : undefined]).toEqual([2, held]);
+    expect(out).toMatch(/Left AGENTS\.md: .*outside this checkout/);
   });
 });
 

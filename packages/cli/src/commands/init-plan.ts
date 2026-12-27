@@ -66,7 +66,7 @@ export function heldAt(root: string, path: string): string | undefined {
 }
 
 /** Why the file at `path`, which reads as `before`, cannot be shown, or be written without touching something else. */
-function unwritable(root: string, path: string, before: string | undefined): string | undefined {
+export function unwritable(root: string, path: string, before: string | undefined): string | undefined {
   const at = join(root, path);
   if (leadsNowhere(root, at) || 'outside' in checkoutPath(physical(root), physical(at))) return 'it leads outside this checkout, or nowhere';
   if (before?.includes('\0') === true) return 'it holds a NUL byte, so its change cannot be shown';

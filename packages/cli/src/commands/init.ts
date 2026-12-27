@@ -15,7 +15,7 @@ import { diffTexts } from '@variance-authority/sense/change';
 import { messageOf } from '../config-values.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import type { ParsedInit } from '../init-args.js';
-import { heldAt, importNeeded, planInit, type Change, type Left } from './init-plan.js';
+import { heldAt, importNeeded, planInit, unwritable, type Change, type Left } from './init-plan.js';
 
 export interface Asking {
   readonly cwd: string;
@@ -32,8 +32,7 @@ export async function runInit(
   const { changes, left } = planInit(root, parsed.remove);
   for (const change of changes) streams.out(`${shown(change)}\n`);
   for (const one of left) streams.out(leftLine(one));
-  const needed = parsed.remove ? undefined : importNeeded(root);
-  if (needed !== undefined) streams.out(`Claude Code does not read AGENTS.md beside ${needed.path}: add the line \`${needed.line}\` to ${needed.path}\n`);
+  if (!parsed.remove) streams.out(importLine(root));
   if (changes.length === 0) {
     streams.out(left.length === 0 ? 'Nothing to change.\n' : 'Nothing else to change.\n');
     return EXIT_CLEAN;
@@ -55,6 +54,8 @@ export async function runInit(
     try {
       // What was approved is a change to the bytes that were shown.
       if (heldAt(root, change.path) !== change.before) throw new Error('it changed after it was shown');
+      const why = unwritable(root, change.path, change.before);
+      if (why !== undefined) throw new Error(why);
       apply(root, change);
       written += 1;
     } catch (error) {
@@ -68,6 +69,16 @@ export async function runInit(
 }
 
 const leftLine = ({ path, why }: Left): string => `Left ${path}: ${why}.\n`;
+
+/** What a person has to add for Claude Code to read `AGENTS.md`; empty where that is nothing. */
+function importLine(root: string): string {
+  try {
+    const needed = importNeeded(root);
+    return needed === undefined ? '' : `Claude Code does not read AGENTS.md beside ${needed.path}: add the line \`${needed.line}\` to ${needed.path}\n`;
+  } catch (error) {
+    return `Could not tell whether Claude Code will read AGENTS.md here: ${messageOf(error)}\n`;
+  }
+}
 
 function apply(root: string, { path, after }: Change): void {
   const at = join(root, path);
