@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { due, machine, questions, type Machine } from './daemon.js';
+import { machine, moves, questions, type Machine, type Moves } from './daemon.js';
 
 /** An update takes a second here, and ends as `outcomes` says: true when none is left. */
 function kept(outcomes: boolean[] = []): { readonly states: Machine; readonly log: string[]; readonly git: { busy: boolean } } {
@@ -38,11 +38,35 @@ it.each([
   ['a source file first in a flood, without asking of the rest', ['src/a.ts', ...IGNORED], true, ['git 1000']],
 ])('takes %s as it should', async (_, moved, updates, asked) => {
   const log: string[] = [];
-  const answer = await due(moved, 'cache/', {
+  const seen = moves('cache/', false, {
+    gitMoved: async () => false,
     ignoresAll: async (paths) => { log.push(`git ${paths.length}`); return paths.every((path) => path.startsWith('out/')); },
     lexiconMoved: async () => { log.push('lexicon'); return moved.includes('out/linked'); },
   });
-  expect([answer, log]).toEqual([updates, asked]);
+  await seen.due();
+  seen.heard(moved);
+  expect([await seen.due(), log]).toEqual([updates, asked]);
+  expect(await seen.due()).toBe(false);
+});
+
+it.each([
+  ['the first look', false, false, () => undefined, true],
+  ['a look nothing was heard before', true, false, () => undefined, false],
+  ['a move nobody can name', true, false, (seen: Moves) => seen.heard(undefined), true],
+  ['a question of a whole checkout', true, false, (seen: Moves) => seen.asked(), false],
+  ['a question of one folder of a repository', true, true, (seen: Moves) => seen.asked(), true],
+])('updates for %s as it should, asking nothing of git', async (_, looked, partial, hear, updates) => {
+  const refused = async (): Promise<boolean> => { throw new Error('asked'); };
+  const seen = moves('cache/', partial, { gitMoved: async () => false, ignoresAll: refused, lexiconMoved: refused });
+  if (looked) await seen.due();
+  hear(seen);
+  expect(await seen.due()).toBe(updates);
+});
+
+it('updates when only what git reads has moved', async () => {
+  const git = [false, true, false];
+  const seen = moves('cache/', false, { gitMoved: async () => git.shift()!, ignoresAll: async () => true, lexiconMoved: async () => false });
+  expect([await seen.due(), await seen.due(), await seen.due()]).toEqual([true, true, false]);
 });
 
 it('misses a question that was there at two looks and never heard, once for each time it is left', () => {

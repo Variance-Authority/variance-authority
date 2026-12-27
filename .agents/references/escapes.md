@@ -178,7 +178,8 @@ which then says which question would have seen the test.
    finish?** `sorted` split the paths that moved into those that count by name
    and those git must be asked about, and the wiring around `variance daemon`
    joined the two again with three more rules. The function was tested and the
-   answer was not. It now takes what git and the lexicon say as calls, and
-   returns whether an update is due. The author asks it of each exported
+   answer was not. Moving the rules alone left the flags they read in the wiring,
+   which finished the answer again. What was heard is now kept beside the rule,
+   which returns whether an update is due. The author asks it of each exported
    function whose result the shell combines with another condition, and the
    `alignment` agent of each `||=` in a shell. #3177.

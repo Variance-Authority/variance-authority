@@ -33,21 +33,54 @@ const RULES = /(?:^|\/)\.git(?:ignore|attributes)$/u;
 /** Git lists every tracked file each time it is asked, so it is asked about this many paths first, and about the rest together only when it ignores all of these. */
 const SLICE = 1_000;
 
-/** What only git and the lexicon can say of the paths that moved. */
+/** What only git and the lexicon can say. */
 export interface Asked {
+  /** Whether what git reads before it lists a checkout has moved since this was last asked. */
+  readonly gitMoved: () => Promise<boolean>;
   readonly ignoresAll: (paths: readonly string[]) => Promise<boolean>;
   /** Whether a file the lexicon read has moved. */
   readonly lexiconMoved: () => Promise<boolean>;
 }
 
-/** Whether the index is due an update once the `moved` paths have moved. `own` is the index's folder. */
-export async function due(moved: Iterable<string>, own: string, { ignoresAll, lexiconMoved }: Asked): Promise<boolean> {
-  const read = [...moved].filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
-  if (read.length === 0) return false;
-  if (read.some((path) => INSTALLED.test(path) || RULES.test(path))) return true;
-  for (const some of [read.slice(0, SLICE), read.slice(SLICE)]) if (some.length > 0 && !await ignoresAll(some)) return true;
-  // A package may be linked from a folder git ignores, and the index holds what it declares.
-  return lexiconMoved();
+/** What moved since the last look. */
+export interface Moves {
+  /** These paths moved, or something nobody can name. */
+  heard(paths: readonly string[] | undefined): void;
+  /** Somebody asked. */
+  asked(): void;
+  /** Whether the index is due an update for what was heard since the last call. */
+  due(): Promise<boolean>;
+}
+
+/**
+ * `own` is the index's folder. An index is `partial` when it is of one folder of a repository: it holds
+ * what that folder imports from beside it, where no watch of the folder reaches, so every question is due an update.
+ */
+export function moves(own: string, partial: boolean, { gitMoved, ignoresAll, lexiconMoved }: Asked): Moves {
+  let paths = new Set<string>();
+  // Nothing is known of the checkout yet.
+  let unnamed = true;
+  return {
+    heard: (moved) => {
+      if (moved === undefined) unnamed = true;
+      else for (const path of moved) paths.add(path);
+    },
+    asked: () => { unnamed ||= partial; },
+    due: async () => {
+      // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
+      const git = await gitMoved();
+      const [named, all] = [paths, unnamed];
+      paths = new Set();
+      unnamed = false;
+      if (git || all) return true;
+      const read = [...named].filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
+      if (read.length === 0) return false;
+      if (read.some((path) => INSTALLED.test(path) || RULES.test(path))) return true;
+      for (const some of [read.slice(0, SLICE), read.slice(SLICE)]) if (some.length > 0 && !await ignoresAll(some)) return true;
+      // A package may be linked from a folder git ignores, and the index holds what it declares.
+      return lexiconMoved();
+    },
+  };
 }
 
 /** Which questions were heard, and which were not though they are there. */

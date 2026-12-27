@@ -6,7 +6,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
+import { gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questions } from './daemon.js';
 import { questionsAt } from './daemon-files.js';
 
@@ -83,6 +83,30 @@ export async function hearTree(root: string, index: string, heard: Heard, say: (
       }
     },
     close: () => { closed = true; teller?.close(); onTree(tree, (watch) => watch.close()); },
+  };
+}
+
+/** What git reads before it lists the checkout at `root`. */
+export interface GitHeard {
+  /** The checkout's own git directory; undefined outside a repository. */
+  readonly directory: string | undefined;
+  /** Whether any of it moved since the last comparison. */
+  moved(): boolean;
+  /** The same, and compares with how it looks now from here on. What git could not read counts as moved. */
+  compared(): Promise<boolean>;
+}
+
+export async function hearGit(root: string): Promise<GitHeard> {
+  let state = await gitState(root);
+  const directory = state?.directory;
+  return {
+    directory,
+    moved: () => state?.moved() === true,
+    compared: async () => {
+      if (directory === undefined || state?.moved() === false) return false;
+      state = await gitState(root);
+      return true;
+    },
   };
 }
 

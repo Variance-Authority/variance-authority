@@ -5,11 +5,11 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { daemonPlaces, gitState, ignoresAll, lexiconMoved, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonPlaces, ignoresAll, lexiconMoved, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { due, machine } from './daemon.js';
+import { machine, moves } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
-import { hearTree, type Watcher } from './daemon-watch.js';
+import { hearGit, hearTree, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
@@ -26,16 +26,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(index).hold}\n`);
     return EXIT_OPERATOR;
   }
-  let git = await gitState(root);
-  const gitDirectory = git?.directory;
-  // An index of one folder holds what that folder imports from beside it, where no watch of the folder reaches.
+  const git = await hearGit(root);
+  const gitDirectory = git.directory;
   const partial = gitDirectory !== undefined && !existsSync(join(root, '.git'));
   let child: ChildProcess | undefined;
   let stopping = false;
-
-  let moved = new Set<string>();
-  // Nothing is known of the checkout yet.
-  let unnamed = true;
   let updates = 0;
 
   const states = machine({
@@ -59,19 +54,12 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   });
 
   const own = `${relative(root, dirname(index)).split(sep).join('/')}/`;
-  const asked = { ignoresAll: (paths: readonly string[]) => ignoresAll(root, paths), lexiconMoved: () => lexiconMoved(root, index) };
-  const look = async (): Promise<void> => {
-    // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
-    if (gitDirectory !== undefined && git?.moved() !== false) {
-      unnamed = true;
-      // What moved since the comparison is in the update this look asks for.
-      git = await gitState(root);
-    }
-    const [paths, all] = [moved, unnamed];
-    moved = new Set();
-    unnamed = false;
-    if (all || await due(paths, own, asked)) states.changed();
-  };
+  const seen = moves(own, partial, {
+    gitMoved: git.compared,
+    ignoresAll: (paths) => ignoresAll(root, paths),
+    lexiconMoved: () => lexiconMoved(root, index),
+  });
+  const look = async (): Promise<void> => { if (await seen.due()) states.changed(); };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
   let soon: NodeJS.Timeout | undefined;
@@ -81,14 +69,13 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     looks = looks.then(look).then(then);
   };
   const tell = (paths: readonly string[] | undefined): void => {
-    if (paths === undefined) unnamed = true;
-    else for (const path of paths) moved.add(path);
+    seen.heard(paths);
     soon ??= setTimeout(() => lookNow(), BATCH);
   };
 
   let tree: Watcher;
   try {
-    tree = await hearTree(root, index, { moved: tell, asked: (question) => { unnamed ||= partial; lookNow(() => states.asked(question)); } }, (line) => streams.err(`${line}\n`));
+    tree = await hearTree(root, index, { moved: tell, asked: (question) => { seen.asked(); lookNow(() => states.asked(question)); } }, (line) => streams.err(`${line}\n`));
   } catch (error) {
     claimed.release();
     throw error;
@@ -103,7 +90,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     }
     tree.beat(kept === 'again');
     // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
-    if (git?.moved() === true) tell([]);
+    if (git.moved()) tell([]);
   }, 1_000);
 
   streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);
