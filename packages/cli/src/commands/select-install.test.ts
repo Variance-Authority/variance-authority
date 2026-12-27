@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { commitRunsFile, readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { landRun } from '@variance-authority/sense/landing';
+import { seedTestCoverage } from '@variance-authority/sense/mainline';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
-import { whatLanded } from '@variance-authority/sense/record-upkeep';
+import { whatLanded, withIndexLock } from '@variance-authority/sense/record-upkeep';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { selectOutput } from './select-command.js';
 import { indexOutput } from './index-command.js';
@@ -216,6 +217,23 @@ describe('the install a recording ran on', () => {
 
     writeFileSync(join(root, 'package-lock.json'), npmLock('1.3.0'));
     const said = await selectOutput({ cwd: root, format: 'plain' });
+
+    expect(said.out).toBe('test/alpha.test.ts\ntest/gamma.test.ts\n');
+  });
+
+  it('runs them in a worktree whose record was copied before the primary checkout undid the bump and ran again', async () => {
+    // Each checkout has its own cache, so nothing in the primary's knows that the worktree's record names the bumped lockfile.
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', undefined);
+    const { root, head } = await recordedOver('1.4.0');
+    const worktree = join(mkdtempSync(join(tmpdir(), 'va-select-install-worktree-')), 'checkout');
+    execFileSync('git', ['worktree', 'add', '--quiet', '--detach', worktree, head], { cwd: root });
+    await withIndexLock(testCoverageFile(worktree), (lock) => seedTestCoverage(lock, worktree, snapshot(head).instrumentation));
+    writeFileSync(join(root, 'package-lock.json'), npmLock('1.3.0'));
+    await landRun(testCoverageFile(root), snapshot(head), root);
+
+    process.chdir(worktree);
+    await indexOutput({ cwd: worktree });
+    const said = await selectOutput({ cwd: worktree, format: 'plain' });
 
     expect(said.out).toBe('test/alpha.test.ts\ntest/gamma.test.ts\n');
   });

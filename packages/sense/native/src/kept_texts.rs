@@ -18,9 +18,6 @@ use crate::journey_columns::{compress, decompress, FileFrame};
 use crate::journey_output::replace;
 use crate::record_layout::LAYOUT;
 
-/// What starts the name of a note in `.texts` that holds the path of a record outside the layer.
-const OUTSIDE: &str = "at-";
-
 /// Where the layer at `layer` keeps its texts.
 fn directory(layer: &Path) -> PathBuf { layer.join(".texts") }
 
@@ -64,7 +61,7 @@ fn listed(directory: &Path) -> io::Result<Vec<String>> {
     names.filter_map(|entry| entry.map(|entry| entry.file_name().to_str().and_then(crate::digest::of_hex)).transpose()).collect()
 }
 
-/// Every digest `layers` keep a text for. An error where a layer that exists does not read.
+/// Every digest `layers` once kept a text for, dropped since or not. An error where a layer that exists does not read.
 pub(crate) fn digests(layers: &Layers) -> io::Result<HashSet<String>> {
     let mut found = HashSet::new();
     for directory in directories(layers) { found.extend(listed(&directory)?); }
@@ -83,7 +80,7 @@ pub fn kept_text(layers: Vec<String>, digest: String) -> Option<String> {
     kept(&layers, &digest)
 }
 
-/// Every digest `layers` keep a text for, no text read. A layer
+/// Every digest `layers` once kept a text for, dropped since or not, no text read. A layer
 /// that does not read adds none.
 /// bound: the texts landings kept over uncommitted edits, not the checkout's files
 #[napi(catch_unwind)]
@@ -104,85 +101,57 @@ fn write(at: &Path, bytes: &[u8]) -> Result<(), String> {
     replace(at.to_str().ok_or("the path is not UTF-8")?, bytes)
 }
 
-/// Drop every text of the layer at `layer` that no record names, after a landing in `record`.
-/// The records are the layer's own, its suites', those of each worktree whose layer is in this
-/// cache, and each that landed here from outside the layer. A dropped text is emptied and stays
-/// listed, so a record not counted has its file charged whole. A record that cannot be read may
-/// name any of them, so it drops none and answers why.
+/// Those of `digests` that a recording among `records`, or a runs record among `runs`, spells
+/// anywhere, in their order. One that does not exist names none; one that cannot be read may name
+/// any of them, and is the error.
+/// bound: the texts landings kept over uncommitted edits, and one record a suite and worktree
 #[napi(catch_unwind)]
-pub fn drop_unnamed_texts(layer: String, record: String) -> napi::Result<()> {
-    drop_unnamed(Path::new(&layer), Path::new(&record)).map_err(napi::Error::from_reason)
+pub fn digests_named(digests: Vec<String>, records: Vec<String>, runs: Vec<String>) -> napi::Result<Vec<String>> {
+    named(digests, &records, &runs).map_err(napi::Error::from_reason)
 }
 
-fn drop_unnamed(layer: &Path, record: &Path) -> Result<(), String> {
-    let texts = directory(layer);
-    // Listed before any record is read: a text kept meanwhile is not looked at.
-    let mut unnamed: HashSet<String> = listed(&texts).map_err(|why| why.to_string())?.into_iter().collect();
-    if unnamed.is_empty() { return Ok(()) }
-    let mut records = Vec::new();
-    for top in std::iter::once(layer.to_owned()).chain(directories_in(&layer.join(".work"))?) {
-        for place in directories_in(&top.join("suites"))?.into_iter().chain([top]) { records.push(place.join("coverage.bin")); }
+fn named(mut digests: Vec<String>, records: &[String], runs: &[String]) -> Result<Vec<String>, String> {
+    let mut unnamed: HashSet<String> = digests.iter().cloned().collect();
+    for (files, forget) in [(records, in_recording as fn(&Path, &mut HashSet<String>) -> _), (runs, in_runs)] {
+        for file in files { forget(Path::new(file), &mut unnamed).map_err(|why| format!("{file}: {why}"))?; }
     }
-    if !records.iter().any(|known| known == record) {
-        let path = record.to_str().ok_or("the record's path is not UTF-8")?;
-        write(&texts.join(format!("{OUTSIDE}{}", name(&crate::digest::of_string(path)))), path.as_bytes())?;
-    }
-    records.extend(outside(&texts)?);
-    for record in records {
-        forget_named(&record, &mut unnamed).map_err(|why| format!("{}: {why}", record.display()))?;
-    }
-    for digest in unnamed {
-        let at = texts.join(name(&digest));
-        if std::fs::metadata(&at).is_ok_and(|held| held.len() > 0) { write(&at, &[])?; }
-    }
+    digests.retain(|digest| !unnamed.contains(digest));
+    Ok(digests)
+}
+
+/// Take from `unnamed` each digest the recording at `file` spells.
+fn in_recording(file: &Path, unnamed: &mut HashSet<String>) -> Result<(), String> {
+    let Some(mut record) = FileFrame::open(file)? else { return Ok(()) };
+    if !LAYOUT.coverage.readable(record.version) { return Err("not a recording this build reads".to_owned()) }
+    let columns = record.selected(&["strings.blob"])?;
+    // A record of cases alone has no rows, so it names no text.
+    if !columns.is_empty() { forget_spelled(columns.held("strings.blob")?, unnamed); }
     Ok(())
 }
 
-/// The records outside the layer that a landing kept texts in `texts` for.
-fn outside(texts: &Path) -> Result<Vec<PathBuf>, String> {
-    let notes = paths_in(texts)?.into_iter().filter(|path| path.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with(OUTSIDE) && !name.contains('.')));
-    notes.map(|note| std::fs::read_to_string(note).map(PathBuf::from).map_err(|why| why.to_string())).collect()
-}
-
-/// What `parent` holds, nothing where it does not exist.
-fn paths_in(parent: &Path) -> Result<Vec<PathBuf>, String> {
-    match std::fs::read_dir(parent) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Vec::new()),
-        entries => entries.and_then(|entries| entries.map(|entry| entry.map(|entry| entry.path())).collect()).map_err(|why| why.to_string()),
-    }
-}
-
-fn directories_in(parent: &Path) -> Result<Vec<PathBuf>, String> {
-    Ok(paths_in(parent)?.into_iter().filter(|path| path.is_dir()).collect())
-}
-
-/// Take from `unnamed` each digest that the record at `file`, or its runs record, spells anywhere.
-fn forget_named(file: &Path, unnamed: &mut HashSet<String>) -> Result<(), String> {
-    if let Some(mut record) = FileFrame::open(file)? {
-        if !LAYOUT.coverage.readable(record.version) { return Err("not a recording this build reads".to_owned()) }
-        let columns = record.selected(&["strings.blob"])?;
-        // A record of cases alone has no rows, so it names no text.
-        if !columns.is_empty() { forget_spelled(columns.held("strings.blob")?, unnamed); }
-    }
-    // `commitRunsFile` in TypeScript: only a `.bin` is replaced.
-    let mut runs = if file.extension().is_some_and(|extension| extension == "bin") { file.with_extension("") } else { file.to_owned() }.into_os_string();
-    runs.push(".runs.json");
-    match std::fs::read(runs) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
-        runs => {
-            let runs = runs.map_err(|why| why.to_string())?;
-            serde_json::from_slice::<serde::de::IgnoredAny>(&runs).map_err(|why| why.to_string())?;
-            forget_spelled(&runs, unnamed);
-        }
-    }
+/// Take from `unnamed` each digest the runs record at `file` spells.
+fn in_runs(file: &Path, unnamed: &mut HashSet<String>) -> Result<(), String> {
+    let runs = match std::fs::read(file) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+        runs => runs.map_err(|why| why.to_string())?,
+    };
+    serde_json::from_slice::<serde::de::IgnoredAny>(&runs).map_err(|why| why.to_string())?;
+    forget_spelled(&runs, unnamed);
     Ok(())
 }
 
 fn forget_spelled(bytes: &[u8], unnamed: &mut HashSet<String>) {
-    const LENGTH: usize = "v1:".len() + 32;
-    for at in memchr::memmem::find_iter(bytes, "v1:") {
-        if let Some(Ok(digest)) = bytes.get(at..at + LENGTH).map(std::str::from_utf8) { unnamed.remove(digest); }
+    for digest in crate::digest::spelled_in(bytes) { unnamed.remove(digest); }
+}
+
+/// Empty the text the layer at `layer` keeps for each of `digests`. Its name stays listed.
+#[napi(catch_unwind)]
+pub fn empty_texts(layer: String, digests: Vec<String>) -> napi::Result<()> {
+    let texts = directory(Path::new(&layer));
+    for at in digests.iter().map(|digest| texts.join(name(digest))) {
+        if std::fs::metadata(&at).is_ok_and(|held| held.len() > 0) { write(&at, &[]).map_err(napi::Error::from_reason)?; }
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -213,8 +182,12 @@ mod tests {
         std::fs::write(top.join("coverage.runs.json"), format!("{{\"a.ts\":\"{named}\"}}")).unwrap();
         let at = directory(&top).join(name(&unnamed));
 
-        drop_unnamed(&top, &top.join("coverage.bin")).unwrap();
-        drop_unnamed(&top, &top.join("coverage.bin")).unwrap();
+        let runs = |name: &str| vec![top.join(name).to_str().unwrap().to_owned()];
+        let listed = kept_digests(vec![layer.clone()]);
+        assert_eq!(super::named(listed.clone(), &runs("coverage.bin"), &runs("coverage.runs.json")).unwrap(), [named.clone()]);
+        std::fs::write(top.join("torn.runs.json"), "{").unwrap();
+        assert!(super::named(listed, &[], &runs("torn.runs.json")).unwrap_err().contains("torn.runs.json"));
+        for _ in 0..2 { empty_texts(layer.clone(), vec![unnamed.clone()]).unwrap(); }
         assert_eq!(std::fs::metadata(&at).unwrap().len(), 0);
         assert_eq!(kept_digests(vec![layer.clone()]).len(), 2);
         assert_eq!(kept_text(vec![layer.clone()], unnamed), None);

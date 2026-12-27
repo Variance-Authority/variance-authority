@@ -11,7 +11,7 @@ import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { expect } from 'vitest';
 import { main } from '../bin.js';
 import { EXIT_CLEAN } from '../exit.js';
-import { git } from './review-fixture.js';
+import { git, keepText } from './review-fixture.js';
 
 const imported = "import { format } from './format';";
 
@@ -165,9 +165,6 @@ export async function record(root: string, { suite, commit = git(root, ['rev-par
 }
 
 /** Keeps the text `file` holds now beside the recording, as a landing over an uncommitted edit does. */
-export function kept(root: string, file: string): void {
-  const text = readFileSync(join(root, file), 'utf8');
-  const at = join(dirname(recordingOf(root)), '.texts', digestString(text).replace(/^[^:]+:/u, ''));
-  mkdirSync(dirname(at), { recursive: true });
-  writeFileSync(at, text);
+export async function kept(root: string, file: string): Promise<void> {
+  await keepText(root, readFileSync(join(root, file), 'utf8'));
 }

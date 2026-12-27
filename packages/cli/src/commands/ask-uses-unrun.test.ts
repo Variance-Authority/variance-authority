@@ -218,7 +218,7 @@ describe('variance ask uses beside a recording', () => {
     const above = (lines: number): string => `${'// One line above every use.\n'.repeat(lines)}${SOURCES['src/page.ts']}`;
     const root = await used({ edited: { 'src/page.ts': above(1) } });
     await record(root);
-    kept(root, 'src/page.ts');
+    await kept(root, 'src/page.ts');
     writeFileSync(join(root, 'src/page.ts'), above(3));
     await reindexed();
 
@@ -244,7 +244,7 @@ describe('variance ask uses beside a recording', () => {
 
     const landed = await used({ more: binary, edited: { 'src/page.ts': above(1) } });
     await record(landed);
-    kept(landed, 'src/page.ts');
+    await kept(landed, 'src/page.ts');
     writeFileSync(join(landed, 'src/page.ts'), above(3));
     await reindexed();
     expect(rowOf((await run(['ask', 'uses', '--name', 'format'])).out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10; no case ran line 10');

@@ -5,12 +5,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { updateSourceIndex } from '@variance-authority/sense/published';
 import { commitRunsFile } from '@variance-authority/sense/commit-runs';
-import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { digestString } from '@variance-authority/core/format';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { textOver } from './coverage-over-text.js';
 import { ask, atRecord, CART, CART_TEST, checkout, FEE_TEST, json, landed, made, PAY, PAY_FILE, PAY_TEST, REFUNDED, TESTS } from './coverage-over-text.fixture.js';
+import { keepText } from './review-fixture.js';
 
 // `ci-info` decides CI once, when it loads, so the module is cut: a test that runs as CI sets `ci.isCI`.
 const ci = vi.hoisted(() => ({ isCI: false }));
@@ -150,9 +151,7 @@ describe('coverage parts what ran by the text it ran over', () => {
     // A run since moved on cut the rows from `REFUNDED` at the record's commit, which holds `PAY`, as the tree does,
     // and kept the text it ran over, as a landing keeps every text its commit does not hold.
     const { at } = await checkout({ ...atRecord, recorded: REFUNDED });
-    const kept = join(repositoryLayers(at).top, '.texts');
-    await mkdir(kept, { recursive: true });
-    await writeFile(join(kept, digestString(REFUNDED).replace(/^[^:]+:/u, '')), REFUNDED);
+    await keepText(at, REFUNDED);
 
     const said = await json('--root', at);
 

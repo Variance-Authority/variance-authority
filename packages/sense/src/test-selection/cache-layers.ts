@@ -206,12 +206,24 @@ export interface CacheLayers {
 
 /** The directories directly in `directory` that are not dot directories, or none when it cannot be read. */
 export async function directoriesIn(directory: string): Promise<readonly string[]> {
+  return await everyDirectoryIn(directory).catch(() => []);
+}
+
+/** {@link directoriesIn} for a caller that must know of every one: none where `directory` does not exist, and a throw where it cannot be read. */
+export async function everyDirectoryIn(directory: string): Promise<readonly string[]> {
   try {
     const found = await readdir(directory, { withFileTypes: true });
     return found.filter((entry) => entry.isDirectory() && !entry.name.startsWith('.')).map((entry) => entry.name);
-  } catch {
-    return [];
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+    throw error;
   }
+}
+
+/** The directories a layer keeps records in: its own, and one for each suite `list` finds. */
+export async function recordPlaces(layer: string, list = directoriesIn): Promise<readonly string[]> {
+  const suites = resolve(layer, 'suites');
+  return [layer, ...(await list(suites)).map((suite) => resolve(suites, suite))];
 }
 
 /**

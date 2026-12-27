@@ -2883,6 +2883,7 @@ dependencies = [
 name = "variance-sense-instrument"
 version = "0.0.0"
 dependencies = [
+ "memchr",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",

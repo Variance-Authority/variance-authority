@@ -14,6 +14,7 @@ import { openSetExecutionIndex } from './execution-set-format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage, type TestCoverageView } from './format-view.js';
 import type { IndexLock } from './index-lock.js';
+import { copyNamedTexts } from './kept-texts-named.js';
 import { lastFetchedMainline, layFetchedMainline, mainlineHanded, type LastFetched } from './mainline-layer.js';
 import { present } from './nearest-record.js';
 import { writeOwnLayer } from './own-layer.js';
@@ -110,6 +111,7 @@ export async function seedTestCoverage(
   if (primary !== undefined) return { from: 'nothing', passed: [...(passed ?? []), primary] };
   if (!seeded) return nothing();
   if (snapshot !== undefined) await seedCommitRuns(file, resolve(layers.base, inside), snapshot);
+  await copyNamedTexts(layers.base, layers.top, file);
   // The primary checkout's record is no milestone: nothing is pinned, and no
   // fetch moves it. Its tests are not this checkout's.
   await writeOwnLayer(file, { ran: [] });

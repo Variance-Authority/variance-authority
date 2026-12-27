@@ -40,7 +40,7 @@ import { lstat, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pruneParseStore } from '../parse-store.js';
 import { processStarted } from '../process-table.js';
-import { checkoutKey, directoriesIn, listWorktrees, readCheckoutMarker, workDirectory } from './cache-layers.js';
+import { checkoutKey, directoriesIn, listWorktrees, readCheckoutMarker, recordPlaces, workDirectory } from './cache-layers.js';
 
 /** How long a dead run's scratch waits, in case its process id was reused. */
 export const RUN_FLOOR_MS = 60 * 60 * 1000;
@@ -305,8 +305,7 @@ async function layer(
   owners: PruneOwners,
   drop: (path: string, reason: PruneReason) => Promise<void>,
 ): Promise<void> {
-  const places = [path, ...(await directoriesIn(join(path, 'suites'))).map((suite) => join(path, 'suites', suite))];
-  for (const place of places) {
+  for (const place of await recordPlaces(path)) {
     for (const name of await namesIn(place)) {
       const entry = join(place, name);
       const pid = scratchPid(name);

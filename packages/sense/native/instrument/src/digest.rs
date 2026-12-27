@@ -41,6 +41,16 @@ pub fn of_hex(name: &str) -> Option<String> {
     hex.then(|| format!("{PREFIX}:{name}"))
 }
 
+/// Every digest `bytes` spell, wherever they spell it.
+pub fn spelled_in(bytes: &[u8]) -> impl Iterator<Item = &str> {
+    let length = PREFIX.len() + 1 + HEX_LENGTH;
+    memchr::memmem::find_iter(bytes, PREFIX).filter_map(move |at| {
+        let spelled = std::str::from_utf8(bytes.get(at..at + length)?).ok()?;
+        let hex = spelled[PREFIX.len()..].strip_prefix(':')?;
+        of_hex(hex).is_some().then_some(spelled)
+    })
+}
+
 const HEX: [&str; 16] = [
     "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f",
 ];
@@ -63,5 +73,12 @@ mod tests {
         assert_eq!(of_hex(&format!("{hex}.tmp-1-2")), None);
         assert_eq!(of_hex(&hex[1..]), None);
         assert_eq!(of_hex(&hex.to_uppercase()), None);
+    }
+
+    #[test]
+    fn finds_each_digest_some_bytes_spell_and_nothing_cut_short() {
+        let [one, two] = ["one", "two"].map(of_string);
+        let bytes = [b"\xff{\"v1\":\"", one.as_bytes(), two.as_bytes(), b"\xff", &two.as_bytes()[..34]].concat();
+        assert_eq!(spelled_in(&bytes).collect::<Vec<_>>(), [&one, &two]);
     }
 }

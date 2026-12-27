@@ -9,7 +9,7 @@
  *
  * Where a text is written does not decide what it means: a worktree reads its
  * own layer, then the primary checkout's, whose record it was seeded from. Each
- * landing drops the texts no record names any more ({@link dropUnnamedTexts}).
+ * landing drops the texts no record names any more (`kept-texts-named.ts`).
  *
  * `.texts` is dotted as `.work` is: a caller-chosen name cannot begin with a dot.
  */
@@ -197,19 +197,6 @@ export async function keepText(top: string, digest: string, text: string): Promi
 }
 
 /**
- * Drop the texts of the layer at `top` that no record names any more, after a
- * run landed in `coverageFile`, which may lie outside the layer. Never throws: a record that cannot be read may name any of them, so nothing is
- * dropped, and the next landing asks again.
- */
-export function dropUnnamedTexts(top: string, coverageFile: string): void {
-  try {
-    native()?.dropUnnamedTexts?.(top, resolve(coverageFile));
-  } catch {
-    // The run is recorded; what is left is disk, not evidence.
-  }
-}
-
-/**
  * The layers a reader looks for a kept text in: this checkout's first, then the
  * primary checkout's. None when the checkout's cannot be found, which finds no text.
  */
@@ -234,7 +221,7 @@ export function keptTexts(root: string, cacheRoot?: string): (digest: string) =>
 }
 
 /**
- * A lister of every digest a landing kept a text for, in the {@link keptLayers}
+ * A lister of every digest a landing kept a text for, dropped since or not, in the {@link keptLayers}
  * of `root`: one directory read per layer, and no text read.
  *
  * A reader asks it to find what the diff from the commit cannot name: a module

@@ -6,7 +6,7 @@
 its rule that a test run removes nothing but its own scratch, for `.texts/` only
 **Relates to:** issue
 [#3181](https://github.com/Variance-Authority/variance-authority/issues/3181),
-[`kept_texts.rs`](../../../packages/sense/native/src/kept_texts.rs)
+[`kept-texts-named.ts`](../../../packages/sense/src/test-selection/kept-texts-named.ts)
 
 ## Context
 
@@ -28,8 +28,9 @@ ADR-0085 had two reasons, and neither holds here:
 - **Whose run removed it was visible.** Dead runs and gone worktrees were judged
   by a daily stamp, so a run saw them or not by the hour. A text is dropped
   because no record names it, whichever run asks.
-- **The prune's reads were credited to a test file.** This one reads in the
-  native addon, which the recorder does not observe.
+- **Which test file was credited with the prune's reads changed with
+  scheduling.** Every landing makes these reads, so none depends on which run
+  finished first.
 
 Everything else ADR-0085 leaves to `variance prune` stays there.
 
@@ -45,11 +46,14 @@ Everything else ADR-0085 leaves to `variance prune` stays there.
 
 Each landing reads the records of its layer, its suites, the worktrees whose
 layers are in the same cache, and those outside the cache that keep texts there.
-One that cannot be read stops the drop until it is rewritten or pruned.
+One that cannot be read stops the drop, and each run warns with its path, until
+a run rewrites it or its directory is removed.
 
 A worktree keeps its layer in its own cache by default, where the primary
-checkout's landing does not look. Its record was seeded from the primary's, so it
-can name a text the primary has since emptied: that file is charged whole, which
-runs more tests and never fewer, until the worktree's own run replaces the row.
+checkout's landing does not look. So the first record a worktree copies from the
+primary brings the texts it names with it. Without them a lockfile the primary has
+since dropped could not be compared, and the tests of a changed package were
+skipped.
 
-The store keeps one empty file for each version a run saw.
+The bytes are bounded by what the records name. The count of files is not: the
+store keeps one empty file for each version a run saw.

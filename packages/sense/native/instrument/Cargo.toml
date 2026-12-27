@@ -24,6 +24,7 @@ oxc_parser = "=0.157.0"
 oxc_semantic = "=0.157.0"
 oxc_span = "=0.157.0"
 oxc_syntax = { version = "=0.157.0", features = ["to_js_string"] }
+memchr = "2"
 sha2 = "0.11"
 
 [build-dependencies]

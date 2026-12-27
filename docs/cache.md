@@ -92,8 +92,8 @@ over it, so a repository that names its cache keeps one answer for everyone.
     checkout.json                the checkout this directory belongs to
     .texts/<hash>                the text a run recorded a module from, or a lockfile or manifest it ran
                                  on, when the commit does not hold it; compressed, and emptied once
-                                 no record in this cache names it
-    .texts/at-<hash>             the path of a record outside the cache whose runs keep texts here
+                                 no record names it
+    .outside/<hash>/path         the path of a record outside the cache whose runs keep texts here
     .run-<pid>-*/                a run in progress, removed when it ends
     .work/<worktree>/            a git worktree's own layer, the same files again
     .work/index-turn             the lock that gives the repository's checkouts one index at a time
@@ -320,9 +320,8 @@ cache: freed 4.1 MiB in <cache>: 12 commits more than 200 behind HEAD
 
 A test run removes its own scratch and the texts no record names any more, and
 nothing else, so what one run leaves for another to clear stays until something
-checks. `variance prune` checks now,
-whenever the last check was, and prints the same lines, or
-`cache: nothing to prune`. It reads no project configuration, so a repository
+checks. `variance prune` checks now, whenever the last check was, and prints the
+same lines, or `cache: nothing to prune`. It reads no project configuration, so a repository
 that only runs its test suites keeps its cache bounded with it: in a CI cleanup
 step, a scheduled job, or by hand.
 

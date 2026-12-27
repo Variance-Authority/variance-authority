@@ -3,7 +3,7 @@ import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } fro
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { promisify } from 'node:util';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
 import { repositoryLayers } from './cache-layers.js';
 import { seedTestCoverage } from './seed-record.js';
@@ -166,10 +166,13 @@ describe('a landing leaves only the texts a record names', () => {
     await checkout(async (at) => {
       await at.run(OTHER, 'suites/other/coverage.bin');
       await writeFile(resolve(at.top, 'suites/other', name), 'not a record', 'utf8');
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {});
       await at.run(FIRST);
       const file = await at.run(SECOND);
 
-      expect(at.kept()).toEqual(digests(FIRST, OTHER, SECOND));
+      expect([FIRST, OTHER, SECOND].map((over) => at.read(digestString(over)))).toEqual([FIRST, OTHER, SECOND]);
+      expect(warned.mock.lastCall?.[0]).toContain(resolve(at.top, 'suites/other', name));
+      warned.mockRestore();
       expect((await readCommitRuns(file))?.landings?.at(-1)?.texts).toEqual({ [FILE]: digestString(SECOND) });
     });
   });

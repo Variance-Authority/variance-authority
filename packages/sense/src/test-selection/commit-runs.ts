@@ -61,7 +61,8 @@ import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
 import type { CoverageTest, TestCoverage } from './coverage.js';
 import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
-import { dropUnnamedTexts, keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
+import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
+import { dropUnnamedTexts } from './kept-texts-named.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
 import { unlessLeftOut, type HeldTests } from './left-out.js';
 import type { Machine } from './machine.js';
@@ -315,12 +316,11 @@ export async function landRun(
   const ran: RanTests = { instrumentation: current.instrumentation, ...(current.commit === undefined ? {} : { commit: current.commit }), tests: current.tests, laid: ranCases, ...(storyRun === undefined ? {} : { storyRun }), ...(current.machine === undefined ? {} : { machines: () => current.machine }) };
   const record = commitRunsAfter(before, held, ran, installed, ranOver);
   await writeCommitRuns(commitRunsFile(coverageFile), { ...record, ...(storySnapshot === undefined ? {} : { storySnapshot }) });
-  // The ledger after them: a landing that died before it leaves this run's tests
-  // read as the milestone's, which a re-run corrects. A record laid with no ledger gains none.
+  // The ledger after them: a landing that died before it leaves this run's tests read as the milestone's,
+  // which a re-run corrects. A record laid with no ledger gains none: its rows are nobody's in particular.
   // The working state names uncommitted texts the run recorded and kept.
   await recordOwnRun(coverageFile, current.commit, current.tests, kept.length === 0 ? undefined : root);
-  // Last, when both records name the texts this run kept and no longer those it replaced.
-  if (landed !== undefined) dropUnnamedTexts(landed.top, coverageFile);
+  if (landed !== undefined) await dropUnnamedTexts(landed.top, coverageFile); // Last: both records name what this run kept.
 }
 
 /**
