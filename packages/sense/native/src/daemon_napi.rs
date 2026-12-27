@@ -37,6 +37,7 @@ pub fn daemon_alive(index: String) -> bool {
 
 /// Every file git reads before it says what the checkout at `root` holds, there or not: HEAD, the index, the
 /// exclude files and the configuration. Empty when git could not say, as before a branch's first commit.
+/// bound: the files git itself reads, a handful in any checkout
 #[napi(ts_return_type = "Promise<Array<string>>")]
 pub fn git_inputs(root: String) -> AsyncTask<OffThread<Vec<String>>> {
     off_thread_on_libuv(move || {

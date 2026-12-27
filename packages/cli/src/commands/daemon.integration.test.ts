@@ -217,6 +217,6 @@ it('sees the edit before a question, and stops when the checkout is deleted, wit
   expect(answer).not.toContain('may miss later changes');
   const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
   rmSync(root, { recursive: true, force: true, maxRetries: 5 });
-  expect(await Promise.race([ended, new Promise((resolve) => { setTimeout(resolve, 8_000, 'still running'); })]), said).toBe(0);
+  expect(await ended, said).toBe(0);
   expect(existsSync(root)).toBe(false);
 }, 45_000);

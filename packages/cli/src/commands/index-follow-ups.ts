@@ -188,23 +188,16 @@ function readsNoIndex(parsed: Parsed): boolean {
 
 /** What {@link settleFollowUps} found. */
 export interface Settled {
+  /** A walk the follow-ups needed could not be made: the reason is told, and the command exits as the operator's. */
   readonly unwalked: boolean;
+  /** `variance daemon` brought the index up to this question. */
   readonly current: boolean;
 }
 
 /**
  * Wait for the follow-ups a detached `index` is making, before any command reads
- * them; the process making them is the one command that does not wait. A process
- * that is gone left them unmade, so they are made here, on stderr, before the
- * command runs — unless the command is `index`, which is about to make them anyway.
- * A command that reads the index alone waits for the fold and no further, and
- * leaves the follow-ups of a gone process to the next command that reads them;
- * one that reads no index does not wait at all.
- *
- * `unwalked` when a walk the follow-ups needed could not be made, by the process
- * waited on or by this one: each reason is told here, and the command exits as
- * the operator's once it has answered. `current` when `variance daemon` brought
- * the index up to this question.
+ * them. A process that is gone left them unmade, so they are made here, on stderr,
+ * unless the command is `index`, which makes them anyway.
  */
 export async function settleFollowUps(parsed: Parsed, streams: { err(text: string): void }): Promise<Settled> {
   if ((parsed.command === 'index' && parsed.followUps === true) || readsNoIndex(parsed)) return { unwalked: false, current: false };
@@ -212,6 +205,7 @@ export async function settleFollowUps(parsed: Parsed, streams: { err(text: strin
   const cwd = process.cwd();
   const index = sourceIndexPath(cwd);
   if (indexAlone(parsed)) {
+    // The fold is all it reads; a gone process's follow-ups are left to the next command that needs them.
     await awaitFollowUps(index, (lock) => streams.err(foldingLine(lock)), 'readied');
     return { unwalked: false, current: false };
   }

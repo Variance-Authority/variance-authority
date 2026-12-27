@@ -3626,6 +3626,7 @@
         "decidesResolution": "function",
         "fetchedSourceIndexPath": "function",
         "gitDigests": "function",
+        "gitInputs": "function",
         "ignoresAll": "function",
         "inIndexTurn": "function",
         "indexTurnPath": "function",
