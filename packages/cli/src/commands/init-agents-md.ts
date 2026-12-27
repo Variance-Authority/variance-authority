@@ -1,0 +1,66 @@
+// compass: variance-authority.report.agent-surface
+import { digestString } from '@variance-authority/core/format';
+
+/**
+ * The block `variance init --agent` keeps in `AGENTS.md`.
+ *
+ * Its first marker carries a digest of what stands between the markers, so a
+ * block that was edited since is known, and is the editor's. `new` says the file
+ * was made for the block, and `eol` that its last line was ended for it: a
+ * removal takes those too, where nothing was written after them.
+ */
+
+/** What a file should hold, `undefined` for no file, or why it is left alone. */
+export type Edited = { readonly text: string | undefined } | { readonly left: string };
+
+/** `docs/agent-workspace-api.md` shows these words, and a test holds the two together. */
+export const AGENT_GUIDE = `## Finding your way in the code
+
+After an edit, run \`npm exec -- variance index --wait\`. Use
+\`npm exec -- variance ask uses --name <name>\` for importers,
+\`npm exec -- variance ask symbol --name <name>\` for declarations, and
+\`npm exec -- variance ask search --query <words>\` to find a name by what it does.
+Use \`npm exec -- variance ask classify --query '<the task text>'\` to find names
+and files on a package map. Use \`rg\` for YAML, JSON, Markdown and shell files too. An empty
+source result says nothing about a file the index did not read. The
+\`variance-authority\` skill lists the file types the index reads.
+`;
+
+const BLOCK = /<!-- variance init (?:(new|eol) )?([0-9a-f]+) -->\r?\n([^]*?)<!-- end variance init -->\r?\n/;
+const MARKER = /<!-- (?:end )?variance init\b/g;
+
+/** The short digest a block or a hook is known by. */
+export function markOf(text: string): string {
+  return digestString(text).split(':')[1]!.slice(0, 12);
+}
+
+export function withGuide(before: string | undefined): Edited {
+  const found = before === undefined ? undefined : blockIn(before);
+  if (found !== undefined) return 'left' in found ? found : { text: before };
+  const [title] = AGENT_GUIDE.split('\n', 1);
+  if (before?.split(/\r?\n/).includes(title!) === true) return { left: `it already has a "${title!}" section this command did not add` };
+  const eol = before?.includes('\r\n') === true ? '\r\n' : '\n';
+  const open = before !== undefined && before !== '' && !before.endsWith('\n');
+  const made = before === undefined ? 'new ' : open ? 'eol ' : '';
+  const block = `<!-- variance init ${made}${markOf(AGENT_GUIDE)} -->\n${AGENT_GUIDE}<!-- end variance init -->\n`;
+  return { text: `${before ?? ''}${open ? eol : ''}${block.replaceAll('\n', eol)}` };
+}
+
+export function withoutGuide(before: string | undefined): Edited {
+  const found = before === undefined ? undefined : blockIn(before);
+  if (before === undefined || found === undefined) return { text: before };
+  if ('left' in found) return found;
+  const [above, below] = [before.slice(0, found.start), before.slice(found.end)];
+  if (found.made === 'new' && above + below === '') return { text: undefined };
+  return { text: found.made === 'eol' && below === '' ? above.replace(/\r?\n$/, '') : above + below };
+}
+
+function blockIn(text: string): { readonly start: number; readonly end: number; readonly made: string | undefined } | { readonly left: string } | undefined {
+  const markers = text.match(MARKER)?.length ?? 0;
+  if (markers === 0) return undefined;
+  const found = BLOCK.exec(text);
+  if (found === null || markers !== 2) return { left: 'the markers of its variance block were edited' };
+  return markOf(found[3]!.replaceAll('\r\n', '\n')) === found[2]
+    ? { start: found.index, end: found.index + found[0].length, made: found[1] }
+    : { left: 'its variance block was edited by hand' };
+}

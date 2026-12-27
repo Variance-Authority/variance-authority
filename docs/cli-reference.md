@@ -200,6 +200,7 @@ variance cargo   [--suite <name>] [-- <cargo test argument>...]
 variance python  [--suite <name>] [-- <pytest argument>...]
 variance janus   --since <ref> --file <path>... -- <command>...
 variance culprit --run <run id or URL> [--records <artifact pattern>] [--setup <shell command>] [--format text|json] -- <command>...
+variance init    --agent [--remove] [--dry-run | --yes]
 variance share   [--config <path>] [--mainline <branch>] [--publish] [<report>...] | [--suite <name>] [--publish [--collected <path>] [--from-queue <artifact pattern>] | --format text|github] [<record>...] | --purge-older-than <days> [--mainline <branch>]
 variance collect [--config <path>] [--subjects <glob>] [--shard <k>/<n>] [--workers <n>] --out <part.json> | merge <part.json>... --out <suite.index>
 variance carry   restore [--transform jest [--shard <k>/<n>]] | save | take [<dir>] [--as-base] | keep [<dir>] | hand <dir> | receive <dir> | merge <commit> [--head <sha>] [--on-conflict stay|fail] [--expect <sha>] [--config <path>] [--format text|github]
@@ -233,6 +234,7 @@ variance comment [--config <path>] [--body-file <path>] [--run-url <url>] [--to-
 | `prune` | removes the cache entries whose checkout, worktree, process or commit is gone, now |
 | `hook` | gives an agent the skeleton of a large source file in place of its text, and a note beside a search for a declared name, when the agent's host calls it after a tool call ([below](#hook-a-map-before-the-text-of-a-large-file)) |
 | `janus` | runs a command with the files it names rolled back to their text at a ref, so the old tests run on the new code, with nothing checked out |
+| `init` | adds what a coding agent needs to `AGENTS.md` and `.claude/settings.json`, on your approval, and takes it out again ([below](#init-set-a-project-up-for-an-agent)) |
 | `culprit` | says why a run on a branch went red: a flake, the order of the tests, the environment, or the one commit that broke them |
 | `job` | runs a command and records, as one suite, the files it and its children read and wrote ([below](#job-record-what-a-build-read)) |
 | `cargo` | runs `cargo test` and records the Rust suite ([below](#cargo-record-a-cargo-suite)) |
@@ -2890,6 +2892,30 @@ test in the run and is named on stderr. The whole reading happens in the native
 addon, so a stitched file with hundreds of millions of crossings is answered in
 milliseconds without expanding it in JavaScript.
 
+### `init`: set a project up for an agent
+
+`variance init --agent` makes two changes in the checkout it runs in:
+
+- it adds the source questions to `AGENTS.md`;
+- it turns [`variance hook`](#hook-a-map-before-the-text-of-a-large-file) on in
+  `.claude/settings.json`.
+
+Install `@variance-authority/cli` in the project first, since the hook runs the
+installed CLI.
+
+```bash
+variance init --agent
+```
+
+It prints every line it would add, then asks. `--dry-run` prints and
+stops, and `--yes` writes without asking, which is what a run without a terminal
+needs. It never writes outside the checkout, and a second run changes nothing. Start a new
+agent session to use what it added.
+
+What it writes is marked, and `variance init --agent --remove` takes out that block
+and nothing else. When you have edited the block, or a file cannot be read, the command names the file, leaves
+it as it is, and goes on with the rest.
+
 ### `hook`: a map before the text of a large file
 
 An agent that reads a file of 1,500 lines to find one function carries all of
@@ -2905,9 +2931,10 @@ and the agent also receives where the name is declared, how many places import
 it, and the `variance ask` commands that say more. That needs the index
 `variance index` publishes.
 
-It is off until you add it to your agent's settings, and no command adds it for
-you. It writes one line per call it can read to a log on this machine, so you can
-see whether the skeletons were enough and which names were noted. [The hook
+It is off until your agent's settings name it, and
+[`variance init --agent`](#init-set-a-project-up-for-an-agent) adds it for you. It
+writes one line per call it can read to a log on this machine, so you can see
+whether the skeletons were enough and which names were noted. [The hook
 reference](../packages/cli/skills/variance-authority/references/hook.md) holds the settings
 and the log's fields.
 

@@ -5235,6 +5235,7 @@ __metadata:
     ci-info: "npm:^4.4.0"
     d3-hierarchy: "npm:3.1.2"
     jest: "npm:^30.5.2"
+    oxc-parser: "npm:^0.157.0"
   dependenciesMeta:
     "@variance-authority/sense-darwin-arm64":
       optional: true

@@ -123,8 +123,11 @@ declaration's file and line.
 
 ### Point an agent at it
 
-If your agent reads `AGENTS.md`, add guidance there to make the source
-questions easy to find. Adapt the command prefix to your package manager.
+`variance init --agent` adds this guidance for you, and turns on
+[`variance hook`](cli-reference.md#hook-a-map-before-the-text-of-a-large-file) for
+Claude Code: it prints each change, then asks. To do it by hand, add this
+guidance to `AGENTS.md`, where most agents read it, with the command prefix of your
+package manager.
 
 ```markdown
 ## Finding your way in the code

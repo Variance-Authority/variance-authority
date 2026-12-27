@@ -21,4 +21,5 @@ export { placeRegions, type PlacedRegions } from '../test-selection/placed-regio
 export { readingLines, withEveryReading } from '../test-selection/reading-lines.js';
 export type { FileReading } from '../test-selection/reading.js';
 export { blobsAt, readBlobsAt, readTextsAt, textAtRecording, textsAt } from '../test-selection/recorded-text.js';
+export { diffTexts } from '../test-selection/text-diff.js';
 export { editsBetween, regionTouched, type Edit, type TextNames } from '../test-selection/region-edit.js';

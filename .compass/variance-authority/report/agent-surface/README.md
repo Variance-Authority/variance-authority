@@ -64,7 +64,8 @@ read what changed has no shape to ask about.
 One answer is not asked for: a host may call the gateway after each of the
 agent's own reads, and the agent is given a map of a large file before its text.
 It refuses nothing, the same read asked again is the text, and nobody but the
-person who runs the agent turns it on.
+person who runs the agent turns it on: the installer that writes the setting
+shows each line and waits for that person's approval.
 
 It owns no format. The artifact it reads is defined elsewhere precisely so that
 a format with several readers does not bend towards this one.
@@ -85,6 +86,7 @@ previous reading standing — stale rather than wrong.
 - `packages/mcp/src/tools/ran.ts`, `packages/mcp/src/tools/cut.ts` — what an application used by hand ran, and the cut its regions are named from
 - `packages/mcp/src/tools/diff.ts` — the one stateful tool, and the single prior invocation it holds
 - `packages/cli/src/commands/hook.ts` — answers an agent's host after a tool call, with the skeleton of a large file in place of its text, or a note beside a search for a declared name, which `packages/cli/src/commands/hook-search.ts` reads off the command, standing where `packages/cli/src/commands/hook-shell.ts` says it ran, and `packages/cli/src/commands/hook-note.ts` answers from the source index; `packages/cli/src/commands/hook-call.ts` alone knows the host's payload, and `packages/package/src/outline.ts` reads the file
+- `packages/cli/src/commands/init.ts` — shows and writes the agent's guidance and the hook's setting on approval, and takes them out; `packages/cli/src/commands/init-plan.ts` works out each file's text, from `packages/cli/src/commands/init-agents-md.ts` and `packages/cli/src/commands/init-settings.ts`
 - `packages/help/src/tools.ts`, `packages/help/src/tools/` — the questions asked of a workspace
 - `packages/help/src/tools/discover-names.ts` — what each file declares and imports by name, asked of the source index's parses in one native pass (`namesFilterOf`); `packages/help/src/tools/discover.ts` crosses whole sets of files on it
 - `packages/help/src/tools/intersection.ts` — crosses whole questions, each through the uncapped file set `Tool.files` answers

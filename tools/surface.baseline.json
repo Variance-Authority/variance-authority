@@ -3252,6 +3252,7 @@
         "changeOfPaths": "function",
         "changeReadOf": "function",
         "changedLines": "function",
+        "diffTexts": "function",
         "editsBetween": "function",
         "hunksByFile": "function",
         "hunksOf": "function",

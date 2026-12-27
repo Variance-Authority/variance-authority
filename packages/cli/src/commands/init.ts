@@ -1,0 +1,85 @@
+// compass: variance-authority.report.agent-surface
+/**
+ * `variance init --agent`: set this checkout up for a coding agent.
+ *
+ * It adds the source questions to `AGENTS.md`, and turns `variance hook` on in
+ * the project's Claude Code settings.
+ * Every change is printed before it is made, is made only on approval, and is
+ * marked, so that `--remove` takes out that and nothing else.
+ */
+import { lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import { repositoryRoot } from '@variance-authority/sense/cache-root';
+import { diffTexts } from '@variance-authority/sense/change';
+import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
+import type { ParsedInit } from '../init-args.js';
+import { heldAt, planInit, type Change, type Left } from './init-plan.js';
+
+export interface Asking {
+  readonly cwd: string;
+  /** Puts the question to a person; absent where there is none. */
+  readonly ask?: ((question: string) => Promise<boolean>) | undefined;
+}
+
+export async function runInit(
+  parsed: ParsedInit,
+  streams: { out(text: string): void; err(text: string): void },
+  { cwd, ask }: Asking = { cwd: process.cwd(), ask: process.stdin.isTTY && process.stdout.isTTY ? atTerminal : undefined },
+): Promise<ExitCode> {
+  const root = repositoryRoot(cwd);
+  const { changes, left } = planInit(root, parsed.remove);
+  for (const change of changes) streams.out(`${shown(change)}\n`);
+  for (const one of left) streams.out(leftLine(one));
+  if (changes.length === 0) {
+    streams.out('Nothing to change.\n');
+    return EXIT_CLEAN;
+  }
+  if (parsed.approval === 'print') return EXIT_CLEAN;
+  if (parsed.approval === 'ask') {
+    if (ask === undefined) {
+      streams.err('Nothing was written: there is no terminal to ask at. Run it again with --yes to make these changes.\n');
+      return EXIT_OPERATOR;
+    }
+    if (!(await ask(`Make these changes in ${root}? [y/N] `))) {
+      streams.out('Nothing was written.\n');
+      return EXIT_CLEAN;
+    }
+  }
+
+  for (const change of changes) {
+    // What was approved is a change to the bytes that were shown.
+    if (heldAt(root, change.path) !== change.before) streams.out(leftLine({ path: change.path, why: 'it changed after it was shown' }));
+    else apply(root, change);
+  }
+  streams.out(parsed.remove ? 'Removed. Start a new agent session to work without it.\n' : 'Done. Start a new agent session to use it.\n');
+  return EXIT_CLEAN;
+}
+
+const leftLine = ({ path, why }: Left): string => `Left ${path}: ${why}.\n`;
+
+function apply(root: string, { path, after }: Change): void {
+  const at = join(root, path);
+  if (after !== undefined) {
+    mkdirSync(dirname(at), { recursive: true });
+    writeFileSync(at, after);
+    return;
+  }
+  rmSync(at);
+  // An install made the folders it needed, and one with nothing in it is of no use to anybody else.
+  for (let folder = dirname(at); folder !== root && lstatSync(folder).isDirectory() && readdirSync(folder).length === 0; folder = dirname(folder)) rmdirSync(folder);
+}
+
+/** A change as the lines it takes out and puts in, under its path. */
+function shown({ path, before, after }: Change): string {
+  return `${path}${before === undefined ? ' (new file)' : after === undefined ? ' (deleted)' : ''}\n${diffTexts(before ?? '', after ?? '')}`;
+}
+
+async function atTerminal(question: string): Promise<boolean> {
+  const reader = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    return /^y(es)?$/i.test((await reader.question(question)).trim());
+  } finally {
+    reader.close();
+  }
+}

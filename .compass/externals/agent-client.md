@@ -32,6 +32,9 @@ A client that runs a command after its own tool calls, as Claude Code does, hand
 `variance hook` the call as JSON on stdin and takes back the output its model is
 to see, or a note to show beside it. A client that does not know that answer ignores it.
 
+`variance init --agent` turns that on in the project's own settings, and writes
+nothing in a user's. Each block it writes carries a mark, so that it can be taken out.
+
 ## Their chart
 
 —

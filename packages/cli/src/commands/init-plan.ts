@@ -1,0 +1,69 @@
+// compass: variance-authority.report.agent-surface
+import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { physical } from '@variance-authority/sense/checkout';
+import { checkoutPath } from '@variance-authority/sense/checkout-path';
+import { OperatorError } from '../exit.js';
+import { withGuide, withoutGuide, type Edited } from './init-agents-md.js';
+import { withHook, withoutHook } from './init-settings.js';
+
+/** One file an install or a removal changes; `undefined` is a file that is not there. */
+export interface Change {
+  /** From the root of the checkout, as every path here. */
+  readonly path: string;
+  readonly before: string | undefined;
+  readonly after: string | undefined;
+}
+
+export interface Left { readonly path: string; readonly why: string }
+
+export interface Plan {
+  readonly changes: readonly Change[];
+  readonly left: readonly Left[];
+}
+
+const FILES: readonly (readonly [string, (before: string | undefined) => Edited, (before: string | undefined) => Edited])[] = [
+  ['AGENTS.md', withGuide, withoutGuide],
+  ['.claude/settings.json', withHook, withoutHook],
+];
+const INSTALLED = 'node_modules/@variance-authority/cli/package.json';
+
+/** What an install, or its removal, would change under `root`. It writes nothing. */
+export function planInit(root: string, remove: boolean): Plan {
+  if (physical(root) === physical(homedir())) throw new OperatorError('`init` sets up one project, and this is your home directory, whose agent settings apply to every project');
+  // The hook it turns on runs the CLI this checkout has, and downloads none.
+  if (!remove && !existsSync(join(root, INSTALLED))) throw new OperatorError('`init` turns on a hook that runs the CLI installed in this checkout, and there is none: install @variance-authority/cli here first');
+  const changes: Change[] = [];
+  const left: Left[] = [];
+  for (const [path, put, take] of FILES) {
+    const before = heldAt(root, path);
+    const edited = (remove ? take : put)(before);
+    if ('left' in edited) left.push({ path, why: edited.left });
+    else if (edited.text !== before) {
+      const why = unwritable(root, path, before);
+      if (why === undefined) changes.push({ path, before, after: edited.text });
+      else left.push({ path, why });
+    }
+  }
+  return { changes, left };
+}
+
+/** The text of the file at `path`, as it stands now. */
+export function heldAt(root: string, path: string): string | undefined {
+  const at = join(root, path);
+  return existsSync(at) ? readFileSync(at, 'utf8') : undefined;
+}
+
+/** Why the file at `path`, which reads as `before`, cannot be written without touching something else. */
+function unwritable(root: string, path: string, before: string | undefined): string | undefined {
+  const at = join(root, path);
+  if (leadsNowhere(root, at) || 'outside' in checkoutPath(physical(root), physical(at))) return 'it leads outside this checkout, or nowhere';
+  return before !== undefined && !readFileSync(at).equals(Buffer.from(before)) ? 'it is not UTF-8' : undefined;
+}
+
+/** Whether a link on the way from `root` to `at` points at nothing, which leaves no place to compare. */
+function leadsNowhere(root: string, at: string): boolean {
+  if (at === root) return false;
+  return (!existsSync(at) && lstatSync(at, { throwIfNoEntry: false }) !== undefined) || leadsNowhere(root, dirname(at));
+}

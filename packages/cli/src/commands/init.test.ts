@@ -1,0 +1,345 @@
+/// <depends path="../../../../docs/agent-workspace-api.md" />
+/// <depends path="../../skills/variance-authority/references/hook.md" />
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ParsedInit } from '../init-args.js';
+import { parseArgs } from '../parse.js';
+import { AGENT_GUIDE } from './init-agents-md.js';
+import { runInit } from './init.js';
+
+let top = '';
+let root = '';
+
+beforeEach(() => {
+  top = realpathSync(mkdtempSync(join(tmpdir(), 'variance-init-')));
+  root = join(top, 'checkout');
+  mkdirSync(join(root, '.git'), { recursive: true });
+  mkdirSync(join(top, 'home'));
+  vi.stubEnv('HOME', join(top, 'home'));
+  put('node_modules/@variance-authority/cli/package.json', '{}');
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(top, { recursive: true, force: true });
+});
+
+function put(path: string, text: string): void {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
+}
+
+const text = (path: string): string => readFileSync(join(root, path), 'utf8');
+
+/** Every file, link and folder under `at`, with what it holds. */
+function held(at: string): Record<string, string> {
+  return Object.fromEntries(readdirSync(at, { recursive: true, withFileTypes: true }).map((entry) => {
+    const path = join(entry.parentPath, entry.name);
+    return [path, entry.isSymbolicLink() ? `-> ${readlinkSync(path)}` : entry.isDirectory() ? 'folder' : readFileSync(path, 'utf8')];
+  }).sort());
+}
+
+async function init(flags = '--yes', ask?: (question: string) => Promise<boolean>): Promise<{ code: number; out: string }> {
+  let out = '';
+  const parsed = parseArgs(['init', '--agent', ...flags.split(' ').filter(Boolean)]);
+  if (parsed.command !== 'init') throw new Error(parsed.command);
+  const code = await runInit(parsed, { out: (said) => void (out += said), err: (said) => void (out += said) }, { cwd: root, ask });
+  return { code, out };
+}
+
+const TEAM = '{\n  "permissions": {\n    "allow": ["Bash(ls)"]\n  },\n  "hooks": {\n    "PostToolUse": [\n      { "matcher": "Edit", "hooks": [{ "type": "command", "command": "yarn lint" }] }\n    ]\n  }\n}\n';
+
+describe('`variance init --agent`', () => {
+  it('prints each file and the lines it adds, and writes nothing on --dry-run', async () => {
+    put('.claude/settings.json', TEAM);
+    const before = held(top);
+
+    const { code, out } = await init('--dry-run');
+
+    expect(code).toBe(0);
+    for (const line of ['AGENTS.md', '+## Finding your way in the code', '.claude/settings.json', 'variance hook']) expect(out).toContain(line);
+    expect(out).not.toContain('yarn lint');
+    expect(held(top)).toEqual(before);
+  });
+
+  it('turns the hook on and adds the guidance, inside the checkout alone', async () => {
+    put('.claude/settings.json', TEAM);
+
+    expect((await init()).code).toBe(0);
+
+    const settings = JSON.parse(text('.claude/settings.json'));
+    expect(settings.permissions).toEqual({ allow: ['Bash(ls)'] });
+    expect(settings.hooks.PostToolUse).toHaveLength(2);
+    expect(settings.hooks.PostToolUse[0]).toMatchObject({ matcher: 'Read|Bash|Grep', hooks: [{ type: 'command', command: expect.stringMatching(/^npx --no-install variance hook # variance init /) }] });
+    expect(text('AGENTS.md')).toContain(AGENT_GUIDE);
+    expect(readdirSync(top).sort()).toEqual(['checkout', 'home']);
+    expect(readdirSync(join(top, 'home'))).toEqual([]);
+  });
+
+  it('changes nothing the second time', async () => {
+    put('.claude/settings.json', TEAM);
+    put('AGENTS.md', '# Ours\n');
+    await init();
+    const before = held(root);
+
+    const { code, out } = await init();
+
+    expect([code, out]).toEqual([0, 'Nothing to change.\n']);
+    expect(held(root)).toEqual(before);
+  });
+
+  it.each([
+    ['no file of its own', undefined, undefined],
+    ['its own settings', TEAM, '# Ours\n'],
+    ['no newline at the end', TEAM.trimEnd(), '# Ours'],
+    ['CRLF and no newline at the end', TEAM.trimEnd().replaceAll('\n', '\r\n'), '# Ours\r\nmore'],
+    ['empty files', '{}', ''],
+    ['an empty list, tabs and CRLF', '{\r\n\t"hooks": {\r\n\t\t"PostToolUse": [ ]\r\n\t}\r\n}\r\n', '# Ours\r\n'],
+    ['one line', '{"model":"x","hooks":{"Stop":[]}}', '\n\n'],
+    ['numbers, words and strings with brackets', `{"a": -1.5e3, "b": null, "c": "]}\\"", "d": 1${'0'.repeat(600)}}`, '# Ours'],
+  ])('is taken out to the byte by --remove from a checkout with %s', async (_, settings, agents) => {
+    if (settings !== undefined) put('.claude/settings.json', settings);
+    if (agents !== undefined) put('AGENTS.md', agents);
+    const before = held(root);
+
+    await init();
+    expect(held(root)).not.toEqual(before);
+    if (settings?.includes('\r\n') === true) expect(text('.claude/settings.json') + text('AGENTS.md')).not.toMatch(/[^\r]\n/);
+    expect((await init('--remove --yes')).code).toBe(0);
+
+    expect(held(root)).toEqual(before);
+  });
+
+  it('is taken out of files that gained lines and entries since', async () => {
+    await init();
+    const settings = JSON.parse(text('.claude/settings.json'));
+    settings.hooks.PostToolUse.unshift({ matcher: 'Edit', hooks: [] });
+    put('.claude/settings.json', JSON.stringify(settings));
+    put('AGENTS.md', `# Ours\n${text('AGENTS.md')}after\n`);
+
+    await init('--remove --yes');
+
+    expect(JSON.parse(text('.claude/settings.json'))).toEqual({ hooks: { PostToolUse: [{ matcher: 'Edit', hooks: [] }] } });
+    expect(text('AGENTS.md')).toBe('# Ours\nafter\n');
+  });
+
+  it.each([
+    ['above', 'AGENTS.md', (now: string) => now.replace('# Ours\n', '# Ours\nmine\n'), '# Ours\nmine\n'],
+    ['below', 'AGENTS.md', (now: string) => `${now}mine\n`, '# Ours\nmine\n'],
+    ['in place of the first line', 'AGENTS.md', (now: string) => now.replace('# Ours\n\n', '# Ours\nmine\n').replace('# Ours\n<', '# Ours\nmine\n<'), '# Ours\nmine\n'],
+  ])('keeps the end of a line a person wrote %s', async (_, path, edit, left) => {
+    put(path, '# Ours\n');
+    await init();
+    put(path, edit(text(path)));
+
+    await init('--remove --yes');
+
+    expect(text(path)).toBe(left);
+  });
+
+  it('leaves lines written around the block on lines of their own', async () => {
+    put('AGENTS.md', '# Ours');
+    await init();
+    put('AGENTS.md', `${text('AGENTS.md')}after\n`);
+
+    await init('--remove --yes');
+
+    expect(text('AGENTS.md')).toBe('# Ours\nafter\n');
+  });
+
+  it('is taken out after the CLI was uninstalled', async () => {
+    await init();
+    rmSync(join(root, 'node_modules'), { recursive: true });
+
+    expect((await init('--remove --yes')).code).toBe(0);
+
+    expect(readdirSync(root)).toEqual(['.git']);
+  });
+
+  it.each(['--yes', '--remove --yes'])('names a block edited by hand and leaves it, on %s', async (flags) => {
+    await init();
+    put('AGENTS.md', text('AGENTS.md').replace('Finding your way', 'Getting lost'));
+    put('.claude/settings.json', text('.claude/settings.json').replace('Read|Bash|Grep', 'Read'));
+    const before = [text('AGENTS.md'), text('.claude/settings.json')];
+
+    const { code, out } = await init(flags);
+
+    expect(code).toBe(0);
+    expect(out).toMatch(/Left AGENTS\.md: .*edited/);
+    expect(out).toMatch(/Left \.claude\/settings\.json: .*edited/);
+    expect([text('AGENTS.md'), text('.claude/settings.json')]).toEqual(before);
+  });
+
+  it.each([
+    ['settings it cannot read', '.claude/settings.json', '{ // note\n}'],
+    ['a hook somebody else turned on', '.claude/settings.json', '{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"yarn variance hook"}]}]}}'],
+    ['settings that are a list', '.claude/settings.json', '[]'],
+    ['hooks in another shape', '.claude/settings.json', '{"hooks":[]}'],
+    ['hooks that are null', '.claude/settings.json', '{"hooks":null}'],
+    ['a list of hooks in another shape', '.claude/settings.json', '{"hooks":{"PostToolUse":{}}}'],
+    ['a marker without its end', 'AGENTS.md', '<!-- variance init 0 -->\n'],
+    ['guidance pasted by hand', 'AGENTS.md', `# Ours\n\n${AGENT_GUIDE}`],
+  ])('names and leaves %s, and does the rest', async (_, path, content) => {
+    put(path, content);
+
+    const { code, out } = await init();
+
+    expect(code).toBe(0);
+    expect(out).toContain(`Left ${path}: `);
+    expect(text(path)).toBe(content);
+    expect(text('.claude/settings.json') + text('AGENTS.md')).toContain(path === 'AGENTS.md' ? '# variance init 3 ' : AGENT_GUIDE);
+  });
+
+  it.each([
+    ['nothing at all', undefined],
+    ['files of the project alone', TEAM],
+    ['settings nobody can read', '{ // note\n}'],
+    ['a hook somebody else turned on', '{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"yarn variance hook"}]}]}}'],
+  ])('changes nothing on --remove where it added nothing, with %s', async (_, settings) => {
+    if (settings !== undefined) {
+      put('.claude/settings.json', settings);
+      put('AGENTS.md', '# Ours\n');
+    }
+    const before = held(root);
+
+    expect(await init('--remove --yes')).toEqual({ code: 0, out: 'Nothing to change.\n' });
+
+    expect(held(root)).toEqual(before);
+  });
+
+  it.each([['y', true], ['Yes', true], ['', false], ['no', false]])('asks at a terminal, where %j is taken as %s', async (answer, written) => {
+    const [stdin, stdout] = [0, 1].map(() => Object.assign(new PassThrough(), { isTTY: true }));
+    vi.spyOn(process, 'cwd').mockReturnValue(root);
+    vi.spyOn(process, 'stdin', 'get').mockReturnValue(stdin as never);
+    vi.spyOn(process, 'stdout', 'get').mockReturnValue(stdout as never);
+    stdin!.write(`${answer}\n`);
+    const parsed = parseArgs(['init', '--agent']);
+
+    expect(await runInit(parsed as ParsedInit, { out: () => {}, err: () => {} })).toBe(0);
+
+    vi.restoreAllMocks();
+    expect(String(stdout!.read())).toContain(`Make these changes in ${root}? [y/N]`);
+    expect(existsSync(join(root, 'AGENTS.md'))).toBe(written);
+  });
+
+  it('names settings that hold its entry and cannot be read, on --remove', async () => {
+    await init();
+    put('.claude/settings.json', `// note\n${text('.claude/settings.json')}`);
+
+    const { out } = await init('--remove --yes');
+
+    expect(out).toMatch(/Left \.claude\/settings\.json: .*not JSON/);
+    expect(text('.claude/settings.json')).toContain('variance hook');
+  });
+
+  it.each(['shared.md', 'missing.md'])('writes through no link that leaves the checkout, to %s', async (target) => {
+    mkdirSync(join(top, 'home/.claude'));
+    symlinkSync(join(top, 'home/.claude'), join(root, '.claude'));
+    writeFileSync(join(top, 'shared.md'), 'shared\n');
+    symlinkSync(join(top, target), join(root, 'AGENTS.md'));
+
+    const { out } = await init();
+
+    expect(out).toMatch(/Left AGENTS\.md: .*outside/);
+    expect(out).toMatch(/Left \.claude\/settings\.json: .*outside/);
+    expect(readFileSync(join(top, 'shared.md'), 'utf8')).toBe('shared\n');
+    expect(existsSync(join(top, 'missing.md'))).toBe(false);
+    expect(readdirSync(join(top, 'home/.claude'))).toEqual([]);
+  });
+
+  it('leaves a file that is not UTF-8 with its bytes', async () => {
+    const bytes = Buffer.from('# caf\u00e9\n', 'latin1');
+    writeFileSync(join(root, 'AGENTS.md'), bytes);
+
+    const { out } = await init();
+
+    expect(out).toMatch(/Left AGENTS\.md: .*UTF-8/);
+    expect(readFileSync(join(root, 'AGENTS.md'))).toEqual(bytes);
+  });
+
+  it('is written and taken out through a folder that is a link inside the checkout', async () => {
+    mkdirSync(join(root, 'agent'));
+    symlinkSync('agent', join(root, '.claude'));
+
+    await init();
+    expect(existsSync(join(root, 'agent/settings.json'))).toBe(true);
+    await init('--remove --yes');
+
+    expect(readdirSync(root).sort()).toEqual(['.claude', '.git', 'agent', 'node_modules']);
+  });
+});
+
+describe('the approval `variance init --agent` waits for', () => {
+  it('comes after the diff, and a no writes nothing', async () => {
+    const before = held(root);
+    const asked: string[] = [];
+
+    const { code, out } = await init('', async (question) => (asked.push(question), false));
+
+    expect(asked).toHaveLength(1);
+    expect(out).toContain('+## Finding your way in the code');
+    expect([code, held(root)]).toEqual([0, before]);
+  });
+
+  it('writes on a yes', async () => {
+    await init('', async () => true);
+    expect(existsSync(join(root, 'AGENTS.md'))).toBe(true);
+  });
+
+  it('is refused where nobody can be asked, with the flag that stands in for it', async () => {
+    const before = held(root);
+    const { code, out } = await init('');
+    expect(code).toBe(2);
+    expect(out).toContain('--yes');
+    expect(held(root)).toEqual(before);
+  });
+
+  it('does not cover a file that changed while the question stood', async () => {
+    put('AGENTS.md', '# Ours\n');
+    const { code, out } = await init('', async () => (put('AGENTS.md', '# Theirs\n'), true));
+    expect(code).toBe(0);
+    expect(text('AGENTS.md')).toBe('# Theirs\n');
+    expect(out).toMatch(/Left AGENTS\.md: .*changed/);
+  });
+});
+
+describe('what `variance init --agent` stands on', () => {
+  it('refuses a checkout the CLI is not installed in', async () => {
+    rmSync(join(root, 'node_modules'), { recursive: true });
+    await expect(init()).rejects.toThrow(/install @variance-authority\/cli/i);
+    expect(readdirSync(root)).toEqual(['.git']);
+  });
+
+  it.each(['--yes', '--dry-run', '--remove --yes'])('refuses the home directory, whose settings are the user\'s own, on %s', async (flags) => {
+    put('.claude/settings.json', TEAM);
+    const before = held(top);
+    vi.stubEnv('HOME', root);
+
+    await expect(init(flags)).rejects.toThrow(/home directory/);
+
+    expect(held(top)).toEqual(before);
+  });
+
+  it.each([
+    [['init'], /--agent/],
+    [['init', '--agent', '--dry-run', '--yes'], /--dry-run/],
+    [['init', '--agent', 'here'], /here/],
+  ])('refuses %j', (argv, why) => {
+    expect(() => parseArgs(argv)).toThrow(why);
+  });
+
+  it('writes the guidance the documentation shows', () => {
+    const page = readFileSync(new URL('../../../../docs/agent-workspace-api.md', import.meta.url), 'utf8');
+    expect(page).toContain(`\`\`\`markdown\n${AGENT_GUIDE}\`\`\``);
+  });
+
+  it('adds the hook entry the reference shows', async () => {
+    const page = readFileSync(new URL('../../skills/variance-authority/references/hook.md', import.meta.url), 'utf8');
+    const shown = JSON.parse(/## Turn it on[^]*?```json\n([^]*?)```/.exec(page)![1]!);
+    await init();
+    expect(JSON.parse(text('.claude/settings.json').replace(/ # variance init [^"]*/, ''))).toEqual(shown);
+  });
+});

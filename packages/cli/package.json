@@ -67,7 +67,8 @@
     "@variance-authority/storybook": "workspace:^",
     "@variance-authority/vantage": "workspace:^",
     "ci-info": "^4.4.0",
-    "d3-hierarchy": "3.1.2"
+    "d3-hierarchy": "3.1.2",
+    "oxc-parser": "^0.157.0"
   },
   "optionalDependencies": {
     "@variance-authority/sense-darwin-arm64": "workspace:*",

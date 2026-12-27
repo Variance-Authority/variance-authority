@@ -7,6 +7,7 @@ import {
   type RunReport,
 } from '@variance-authority/report';
 import { EXIT_CLEAN, EXIT_REVIEW, OperatorError, type ExitCode } from '../exit.js';
+import { isRecord } from '../is-record.js';
 
 /**
  * `variance adjudicate` — the run, read back against what the author declared.
@@ -139,10 +140,6 @@ function claimOf(entry: unknown, index: number, path: string): Claim {
   return maxSubjects === undefined
     ? { root, reason }
     : { root, reason, maxSubjects: Math.trunc(maxSubjects) };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 function message(error: unknown): string {
