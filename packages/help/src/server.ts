@@ -4,7 +4,7 @@ import type { Tree } from '@variance-authority/mcp/tools';
 import { readOfferings, type Help } from '@variance-authority/package/help';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { caughtUp, foundNothingAnswer, outlived } from './caught-up.js';
-import { keptCurrent } from './kept-current.js';
+import { CACHE_GONE, keptCurrent, UNREADABLE } from './kept-current.js';
 import { generationSourceIndex } from './names-read.js';
 import { readWorkspaceForAnswer, type AnsweringOptions } from './read.js';
 import { readAgain, workspaceGeneration } from './snapshot.js';
@@ -94,7 +94,7 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     input: input ?? process.stdin,
     output: output ?? process.stdout,
     served: justAnswer ? UNCOMPARED_HELP : HELP,
-    compared: kept.current,
+    unseen: kept.unseen,
     tree: () => tree,
     // The index the reading opened, so a question that names a name reads the generation it answers from.
     sourceIndex: (subject: Help) => generationSourceIndex(subject, root, reading.index),
@@ -125,14 +125,16 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
       // Connecting and listing the tools read no source.
       if (asked !== undefined) await kept.ask();
       try {
-        if (cached === undefined || await readAgain(cached, root, { ...(reading.index === undefined ? {} : { index: reading.index }), justAnswer, refreshAfterMs })) cached = await readNow(refreshAfterMs);
+        const again = await readAgain(cached, root, { ...(reading.index === undefined ? {} : { index: reading.index }), justAnswer, refreshAfterMs });
+        if (cached === undefined || again === true) cached = await readNow(refreshAfterMs);
+        else if (again === undefined) kept.unread(CACHE_GONE);
       } catch (failure) {
         // A workspace mid-edit — a manifest saved half-written, a file being
         // rewritten — must not take the server down. The previous reading is
         // stale, not wrong; the first one failing is a different thing and there
         // is nothing to answer with.
         if (cached === undefined) throw failure;
-        kept.unread();
+        kept.unread(UNREADABLE);
       }
       return cached;
     },

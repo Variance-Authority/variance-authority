@@ -103,9 +103,15 @@ describe('a call whose answer outlived what it stands on', () => {
     expect(handed).toEqual(['stated', { kept: true }, 'reused']);
   });
 
-  it('tells the tool that the host had its subject compared, and nothing where it did not', async () => {
-    expect(await asked({ compared: () => true })).toBe('reused, unseen: false');
-    expect(await asked({ compared: () => false })).toBe('reused');
+  it('tells the tool what the host says of its subject, and nothing where it says nothing', async () => {
+    expect(await asked({ unseen: () => false })).toBe('reused, unseen: false');
+    expect(await asked({ unseen: () => 'the update failed' })).toBe('reused, unseen: the update failed');
+    expect(await asked({ unseen: () => undefined })).toBe('reused');
+  });
+
+  it('does not say of a subject it read again what the host said of the one before', async () => {
+    const said = await asked({ unseen: () => 'the update failed', outlived: async () => true, again: async () => ({ subject: { value: 'fresh' } }) });
+    expect(said).toBe('fresh');
   });
 
   it('stands, with no second reading, when the host finds it did not', async () => {

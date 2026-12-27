@@ -24,10 +24,10 @@ replays('lets a question go when the index holds its edits: $steps', cases, asyn
       if (due !== awaited) throw new Error(`${step}, and nothing of the kind is due`);
       due = undefined;
     }
-    const { answer, then } = take[step]!();
+    const { answer, next } = take[step]!();
     if (answer?.questions.includes('q') === true) said = answer.updated ? 'current' : 'failed';
-    if (then === 'update') updates += 1;
-    if (then !== undefined) due = then === 'update' ? 'update' : 'rest';
+    if (next === 'update') updates += 1;
+    if (next !== undefined) due = next === 'update' ? 'update' : 'rest';
   }
   return { said, updates };
 });

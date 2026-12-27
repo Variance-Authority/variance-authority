@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { machine, moves, questions, type Moves, type Step } from './daemon.js';
-import { indexReads } from './daemon-watch.js';
+import { machine, moves, type Moves, type Step } from './daemon.js';
+import { indexReads, questions } from './daemon-watch.js';
 
 /** An update takes a second here, and ends as `outcomes` says: true when none is left. */
 function kept(outcomes: boolean[] = []): { readonly states: { changed(): void; asked(question: string): void }; readonly log: string[]; readonly git: { busy: boolean } } {
@@ -8,14 +8,14 @@ function kept(outcomes: boolean[] = []): { readonly states: { changed(): void; a
   const git = { busy: false };
   const states = machine();
   let rest: NodeJS.Timeout | undefined;
-  const take = ({ answer, then }: Step): void => {
+  const take = ({ answer, next }: Step): void => {
     for (const question of answer?.questions ?? []) log.push(`${question} ${answer!.updated ? 'answered' : 'failed'}`);
-    if (then === undefined) return;
+    if (next === undefined) return;
     clearTimeout(rest);
-    if (then === 'update') {
+    if (next === 'update') {
       log.push('update');
       setTimeout(() => take(states.ended(outcomes.shift() ?? true, Date.now())), 1_000);
-    } else rest = setTimeout(() => take(states.rested(git.busy, Date.now())), then);
+    } else rest = setTimeout(() => take(states.rested(git.busy, Date.now())), next);
   };
   return { states: { changed: () => take(states.changed(Date.now())), asked: (question) => take(states.asked(question, Date.now())) }, log, git };
 }
@@ -26,6 +26,8 @@ afterEach(() => { vi.useRealTimers(); });
 const IGNORED = Array.from({ length: 1_000 }, (_, at) => `out/${at}`);
 
 it.each([
+  ['what nobody can name', undefined, true, []],
+  ['nothing', [], false, []],
   ['an installed package', ['node_modules/a/index.d.ts'], true, []],
   ['a nested ignore list', ['packages/a/.gitignore'], true, []],
   ['a list of attributes', ['.gitattributes'], true, []],
@@ -37,35 +39,28 @@ it.each([
   ['a source file first in a flood, without asking of the rest', ['src/a.ts', ...IGNORED], true, ['git 1000']],
 ])('takes %s as it should', async (_, moved, updates, asked) => {
   const log: string[] = [];
-  const seen = moves('cache/', false);
-  seen.due(false);
-  seen.heard(moved);
-  const due = seen.due(false);
-  const updated = typeof due === 'boolean' ? due : await indexReads(
-    due,
+  const updated = await indexReads(
+    moved,
+    'cache/',
     async (paths) => { log.push(`git ${paths.length}`); return paths.every((path) => path.startsWith('out/')); },
-    async () => { log.push('lexicon'); return moved.includes('out/linked'); },
+    async () => { log.push('lexicon'); return moved!.includes('out/linked'); },
   );
   expect([updated, log]).toEqual([updates, asked]);
-  expect(seen.due(false)).toBe(false);
 });
 
 it.each([
-  ['the first look', false, false, () => undefined, true],
-  ['a look nothing was heard before', true, false, () => undefined, false],
-  ['a move nobody can name', true, false, (seen: Moves) => seen.heard(undefined), true],
-  ['a question of a whole checkout', true, false, (seen: Moves) => seen.asked(), false],
-  ['a question of one folder of a repository', true, true, (seen: Moves) => seen.asked(), true],
-])('updates for %s as it should, asking nothing of git', (_, looked, partial, hear, updates) => {
-  const seen = moves('cache/', partial);
-  if (looked) seen.due(false);
+  ['the first look', false, false, () => undefined, undefined],
+  ['a look nothing was heard before', true, false, () => undefined, []],
+  ['moves with a name, each once', true, false, (seen: Moves) => { seen.heard(['a', 'b']); seen.heard(['a']); }, ['a', 'b']],
+  ['a move nobody can name', true, false, (seen: Moves) => { seen.heard(['a']); seen.heard(undefined); }, undefined],
+  ['a question of a whole checkout', true, false, (seen: Moves) => seen.asked(), []],
+  ['a question of one folder of a repository', true, true, (seen: Moves) => seen.asked(), undefined],
+])('tells once what moved since %s', (_, looked, partial, hear, told) => {
+  const seen = moves(partial);
+  if (looked) seen.since();
   hear(seen);
-  expect(seen.due(false)).toBe(updates);
-});
-
-it('updates when only what git reads has moved', () => {
-  const seen = moves('cache/', false);
-  expect([seen.due(false), seen.due(true), seen.due(false)]).toEqual([true, true, false]);
+  expect(seen.since()).toEqual(told);
+  expect(seen.since()).toEqual([]);
 });
 
 it('misses a question that was there at two looks and never heard, once for each time it is left', () => {

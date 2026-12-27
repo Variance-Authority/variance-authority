@@ -88,12 +88,13 @@ export interface ServerOptions<Subject = RunReport, Again extends AskedAgain<Sub
   readonly sourceIndex?: (subject: Subject) => ToolInvocation<Subject>['sourceIndex'];
 
   /**
-   * Whether the subject this call answers from holds every change made before
-   * the call, which its tool then reads as an `invocation.unseen` of `false`.
-   * Asked once the subject is supplied: it is a fact of one answer, so the tools
-   * the server lists are the same whatever it says.
+   * What the host knows of the changes made before this call, handed to its tool
+   * as `invocation.unseen`: `false` when the subject holds them all, or why it may
+   * miss some. Asked once the subject is supplied: it is a fact of one answer, so
+   * the tools the server lists are the same whatever it says. A subject the host
+   * reads `again` is said of by that reading alone.
    */
-  readonly compared?: () => boolean;
+  readonly unseen?: () => ToolInvocation<Subject>['unseen'];
 
   /** The checkout this server answers about, handed to every call as `invocation.root`. */
   readonly root?: string;
@@ -172,7 +173,7 @@ export function serve<Subject, Again extends AskedAgain<Subject> = AskedAgain<Su
     queue = queue.then(async () => {
       const started = Date.now();
       const asked = askedTool(request);
-      const answer = async (subject: Subject, unseen?: string) => {
+      const answer = async (subject: Subject, unseen?: ToolInvocation<Subject>['unseen']) => {
         const tree = wantsTree(request, options.served) ? await options.tree?.() : undefined;
         const tool = options.served.tools.find((one) => one.name === asked);
         // A checkout that cannot be read costs this call its answer, and never the queue the next call waits on.
@@ -192,11 +193,11 @@ export function serve<Subject, Again extends AskedAgain<Subject> = AskedAgain<Su
           ...(sourceIndex === undefined ? {} : { sourceIndex }),
           ...(modules === undefined ? {} : { modules }),
           ...(options.root === undefined ? {} : { root: options.root }),
-          ...(unseen !== undefined ? { unseen } : options.compared?.() === true ? { unseen: false } : {}),
+          ...(unseen === undefined ? {} : { unseen }),
         });
       };
       let subject: Subject = await options.subject(asked, askedInput(request));
-      let answered = await answer(subject);
+      let answered = await answer(subject, options.unseen?.());
       let response = answered.response;
       if (wellFormed(request, options.served)) {
         // Only a found answer the host says moved is read again: a refusal answers from the subject it was refused from.

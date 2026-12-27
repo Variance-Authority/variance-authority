@@ -55,11 +55,12 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   };
 
   const own = `${relative(root, dirname(index)).split(sep).join('/')}/`;
-  const seen = moves(own, partial);
+  const seen = moves(partial);
   const look = async (): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
-    const due = seen.due(await git.compared());
-    if (typeof due === 'boolean' ? due : await indexReads(due, (paths) => ignoresAll(root, paths), () => lexiconMoved(root, index))) take(states.changed(Date.now()));
+    const moved = await git.compared();
+    const paths = seen.since();
+    if (moved || await indexReads(paths, own, (some) => ignoresAll(root, some), () => lexiconMoved(root, index))) take(states.changed(Date.now()));
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();

@@ -12,7 +12,7 @@ import {
 } from '@variance-authority/mcp/tools';
 import type { RunReport } from '@variance-authority/report';
 import { readRunReport } from '@variance-authority/report/file';
-import { caughtUp, foundNothingAnswer, generationSourceIndex, keptCurrent, outlived, readAgain, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
+import { CACHE_GONE, caughtUp, foundNothingAnswer, generationSourceIndex, keptCurrent, outlived, readAgain, readWorkspaceForAnswer, workspaceGeneration, UNREADABLE } from '@variance-authority/help';
 import { FROM_MAINLINE, HELP, HELP_TOOLS, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Config } from '../config.js';
@@ -232,7 +232,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
     input: process.stdin,
     output: process.stdout,
     served: options.justAnswer === true ? UNCOMPARED_BENCH : SERVED,
-    compared: kept.current,
+    unseen: kept.unseen,
     tree: () => tree,
     // The index the reading opened, so a question that names a name reads the generation it answers from.
     sourceIndex: (subject: Bench) => subject.help === undefined ? undefined : generationSourceIndex(subject.help, root, index),
@@ -289,14 +289,16 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
       if (asked !== undefined && SOURCE_QUESTIONS.has(asked)) {
         await kept.ask();
         try {
-          if (await readAgain(help, root, { index, justAnswer: options.justAnswer === true, refreshAfterMs: 60 * 60 * 1000 })) await readHelp();
+          const again = await readAgain(help, root, { index, justAnswer: options.justAnswer === true, refreshAfterMs: 60 * 60 * 1000 });
+          if (again === true) await readHelp();
+          else if (again === undefined) kept.unread(CACHE_GONE);
         } catch (failure) {
           // A workspace mid-edit — a manifest saved half-written, a file being
           // rewritten — must not take the server down. The previous reading is
           // stale, not wrong; the first one failing leaves nothing to answer
           // with, and the tool says so rather than this throwing at the
           // transport.
-          kept.unread();
+          kept.unread(UNREADABLE);
           if (help === undefined) process.stderr.write(`variance: ${failure instanceof Error ? failure.message : String(failure)}\n`);
         }
       }

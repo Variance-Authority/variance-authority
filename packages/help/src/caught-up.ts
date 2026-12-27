@@ -129,7 +129,7 @@ export interface CaughtUp<Answer> {
  * was read from (`at`), saying it may miss later changes when `unseen` says the
  * checkout was not compared with it, or `caught` says why it could not be.
  */
-export function foundNothingFooter(caught: CaughtUp<unknown> | undefined, at: string | undefined, unseen: boolean): string | undefined {
+export function foundNothingFooter(caught: CaughtUp<unknown> | undefined, at: string | undefined, unseen: boolean | string): string | undefined {
   return at === undefined ? undefined : snapshotLine(at, caught?.unseen ?? unseen);
 }
 
@@ -148,7 +148,7 @@ export function refusalFooter(at: string | undefined, unseen: boolean): string |
  * each: what was read and found nothing, then {@link foundNothingFooter}'s
  * line. Undefined for any other throw, which stays a refusal.
  */
-export function foundNothingAnswer(thrown: unknown, caught: CaughtUp<unknown> | undefined, at: string | undefined, unseen: boolean): string | undefined {
+export function foundNothingAnswer(thrown: unknown, caught: CaughtUp<unknown> | undefined, at: string | undefined, unseen: boolean | string): string | undefined {
   if (!(thrown instanceof FoundNothing)) return undefined;
   const dated = foundNothingFooter(caught, at, unseen);
   return dated === undefined ? thrown.message : `${thrown.message}\n${dated}`;

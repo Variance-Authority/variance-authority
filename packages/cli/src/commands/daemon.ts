@@ -16,8 +16,8 @@
  * every edit made before the question was seen before it. A socket would not do:
  * an agent's sandbox refuses it, and lets the checkout be written.
  *
- * Everything here takes values and returns values. `daemon-run.ts` asks git, the
- * clock and the update, and does what is returned.
+ * Nothing here reads a file, a clock or git. `daemon-run.ts` hands in what they
+ * say, and does what is returned.
  */
 
 // compass: variance-authority.reach.source-index
@@ -27,31 +27,21 @@ const PAUSE = 300;
 /** An update nobody asked for is followed by this many times its own length of rest: a tenth of the time at most. */
 const REST = 9;
 
-/** Git's own folder, compared by its files instead, and what tools write while they run. */
-const NOT_READ = /(?:^|\/)(?:\.git|node_modules\/\.cache)(?:\/|$)/u;
-/** The folder itself too: an install may rename it into place. Git ignores these, and the index holds their declarations and the configuration a `tsconfig.json` extends. */
-const INSTALLED = /(?:^|\/)node_modules(?:\/|$)/u;
-/** What git reads its rules from. One of these may ignore itself, and git follows it all the same. */
-const RULES = /(?:^|\/)\.git(?:ignore|attributes)$/u;
-
 /** What moved since the last look. */
 export interface Moves {
   /** These paths moved, or something nobody can name. */
   heard(paths: readonly string[] | undefined): void;
   /** Somebody asked. */
   asked(): void;
-  /**
-   * Whether the index is due an update for what was heard since the last call, or the paths that decide it:
-   * it is due one when the index reads any of them. `git` is whether what git reads has moved since then.
-   */
-  due(git: boolean): boolean | readonly string[];
+  /** The paths heard since the last call; undefined when some of them have no name. */
+  since(): readonly string[] | undefined;
 }
 
 /**
- * `own` is the index's folder. An index is `partial` when it is of one folder of a repository: it holds
- * what that folder imports from beside it, where no watch of the folder reaches, so every question is due an update.
+ * An index is `partial` when it is of one folder of a repository: it holds what that folder imports from
+ * beside it, where no watch of the folder reaches, so before every question something may have moved unnamed.
  */
-export function moves(own: string, partial: boolean): Moves {
+export function moves(partial: boolean): Moves {
   let paths = new Set<string>();
   // Nothing is known of the checkout yet.
   let unnamed = true;
@@ -61,36 +51,11 @@ export function moves(own: string, partial: boolean): Moves {
       else for (const path of moved) paths.add(path);
     },
     asked: () => { unnamed ||= partial; },
-    due: (git) => {
-      const [named, all] = [paths, unnamed];
+    since: () => {
+      const told = unnamed ? undefined : [...paths];
       paths = new Set();
       unnamed = false;
-      if (git || all) return true;
-      const read = [...named].filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
-      if (read.some((path) => INSTALLED.test(path) || RULES.test(path))) return true;
-      return read.length > 0 && read;
-    },
-  };
-}
-
-/** Which questions were heard, and which were not though they are there. */
-export interface Questions {
-  /** Whether this is the first time `question` is heard. */
-  first(question: string): boolean;
-  /** Of the questions there `now`, those that were there at the last call too and were never heard: events were lost, and edits with them. */
-  missed(now: readonly string[]): readonly string[];
-}
-
-export function questions(): Questions {
-  let known = new Set<string>();
-  let before = new Set<string>();
-  return {
-    first: (question) => known.size < known.add(question).size,
-    missed: (now) => {
-      const lost = now.filter((question) => before.has(question) && !known.has(question));
-      before = new Set(now);
-      known = new Set(now.filter((question) => known.has(question)));
-      return lost;
+      return told;
     },
   };
 }
