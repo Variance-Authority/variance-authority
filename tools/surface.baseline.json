@@ -3623,7 +3623,6 @@
         "TreeShape": "interface",
         "WatchmanMoved": "interface",
         "carriedSourceIndex": "function",
-        "daemonAlive": "function",
         "daemonCaughtUp": "function",
         "daemonPlaces": "function",
         "decidesResolution": "function",

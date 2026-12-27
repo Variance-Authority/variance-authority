@@ -35,8 +35,8 @@ variance daemon
 It runs until you stop it, one per checkout, and needs no config. While it runs
 you never need `variance index`: it updates the index once when it starts and
 again after files change, and prints a line such as `update 3: done in 240 ms`
-each time. A question from `variance ask` or from an MCP server on the same
-checkout waits until the index covers every change made before the question.
+each time. A question from `variance ask` or from an MCP server in the same
+directory waits until the index covers every change made before the question.
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.

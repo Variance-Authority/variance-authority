@@ -42,7 +42,14 @@ pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
     let started = Instant::now();
     loop {
         match fs::metadata(&asked) {
-            Err(gone) if gone.kind() == ErrorKind::NotFound => return true,
+            // Taken away with the whole folder, it was not answered: somebody deleted the cache.
+            Err(gone) if gone.kind() == ErrorKind::NotFound => {
+                if Path::new(&questions(index)).is_dir() {
+                    return true;
+                }
+                waiting("variance: the cache was deleted while `variance daemon` updated the index; ask again\n");
+                return false;
+            }
             Ok(file) if file.len() > 0 => {
                 let _ = fs::remove_file(&asked);
                 waiting("variance: `variance daemon` could not update the index, and its output says why; this answer is from the last one it finished\n");

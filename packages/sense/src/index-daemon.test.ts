@@ -54,3 +54,11 @@ it('stops waiting for a daemon that died', async () => {
   expect(said).toContain('`variance daemon` stopped');
   expect(existsSync(daemonPlaces(index).questions) && waiting()).toEqual([]);
 });
+
+it('does not count a question as answered when the cache is deleted under it', async () => {
+  const asked = daemonCaughtUp(index, say);
+  await vi.waitFor(() => expect(waiting()).toHaveLength(1));
+  rmSync(daemonPlaces(index).questions, { recursive: true });
+  expect(await asked).toBe(false);
+  expect(said).toContain('the cache was deleted');
+});

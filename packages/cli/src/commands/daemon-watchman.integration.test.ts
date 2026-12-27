@@ -1,7 +1,7 @@
 /// <depends path="../bin.ts" />
 /// <depends path="./daemon-run.ts" />
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -67,14 +67,14 @@ afterEach(async () => {
 });
 
 const env = (): NodeJS.ProcessEnv => ({ ...process.env, WATCHMAN_SOCK: join(sockets, 'w') });
-const started = async (): Promise<void> => {
-  daemon = spawn(process.execPath, [bin, 'daemon'], { cwd: root, env: env() });
+const started = async (cwd = root): Promise<void> => {
+  daemon = spawn(process.execPath, [bin, 'daemon'], { cwd, env: env() });
   for (const stream of [daemon.stdout!, daemon.stderr!]) stream.setEncoding('utf8').on('data', (text: string) => { said += text; });
   await vi.waitFor(() => expect(said).toContain('update 1: done'), { timeout: 30_000 });
 };
 /** The server here runs in this process, so the question must not block it. */
-const symbol = async (name: string): Promise<string> => {
-  const asked = spawn(native, ['ask', 'symbol', '--name', name], { cwd: root, env: env() });
+const symbol = async (name: string, cwd = root): Promise<string> => {
+  const asked = spawn(native, ['ask', 'symbol', '--name', name], { cwd, env: env() });
   let answer = '';
   for (const stream of [asked.stdout, asked.stderr]) stream.setEncoding('utf8').on('data', (text: string) => { answer += text; });
   await new Promise((resolve) => { asked.once('close', resolve); });
@@ -98,6 +98,15 @@ it.skipIf(process.platform === 'win32')('leaves a Watchman told to ignore a fold
   expect(said).not.toContain('Watchman says what moved');
 }, 90_000);
 
+it.skipIf(process.platform === 'win32')('a question sees an edit in a folder Watchman takes for version control and never reports', async () => {
+  config = { ignore_vcs: ['.git', 'build'] };
+  await started();
+  mkdirSync(join(root, 'build'));
+  // Not told to the server here, as Watchman would not name it.
+  writeFileSync(join(root, 'build/price.ts'), 'export const price = 1;\n');
+  expect(await symbol('price')).toContain('build/price.ts');
+}, 90_000);
+
 it.skipIf(process.platform === 'win32')('a question sees an edit made once Watchman is gone', async () => {
   await started();
   server.close();
@@ -105,4 +114,22 @@ it.skipIf(process.platform === 'win32')('a question sees an edit made once Watch
   await vi.waitFor(() => expect(said).toContain('Watchman is gone'), { timeout: 10_000 });
   writeFileSync(join(root, 'price.ts'), 'export const price = 1;\n');
   expect(await symbol('price')).toContain('price.ts');
+}, 90_000);
+
+it.skipIf(process.platform === 'win32')('a question asked in one package of a repository sees an edit in the package beside it', async () => {
+  const app = join(root, 'packages/app');
+  const lib = join(root, 'packages/lib');
+  for (const folder of [app, lib, join(root, 'node_modules')]) mkdirSync(folder, { recursive: true });
+  writeFileSync(join(root, 'package.json'), '{"name":"shop","private":true,"workspaces":["packages/*"]}');
+  writeFileSync(join(lib, 'package.json'), '{"name":"lib","version":"1.0.0","main":"index.ts"}');
+  writeFileSync(join(lib, 'index.ts'), 'export const tax = 1;\n');
+  writeFileSync(join(app, 'package.json'), '{"name":"app","version":"1.0.0","main":"index.ts","dependencies":{"lib":"*"}}');
+  writeFileSync(join(app, 'index.ts'), 'export const total = 1;\n');
+  symlinkSync('../packages/lib', join(root, 'node_modules/lib'));
+  expect(spawnSync('git', ['add', '-A'], { cwd: root }).status).toBe(0);
+  await started(app);
+  expect(await symbol('tax', app)).toContain('packages/lib/index.ts');
+  // Watchman is asked about the package alone, and names nothing beside it.
+  writeFileSync(join(lib, 'index.ts'), 'export const tax = 1;\nexport const levy = 2;\n');
+  expect(await symbol('levy', app)).toContain('packages/lib/index.ts');
 }, 90_000);

@@ -80,20 +80,23 @@ export async function constantAnswer(
   streams: Pick<Streams, 'out' | 'err'>,
 ): Promise<ExitCode | undefined> {
   if (parsed.command !== 'ask') return undefined;
-  const [{ askSource }, { questions }, { questionFor }, { unasked }] = await Promise.all([
+  const [{ askSource }, { questions }, { questionFor }, { unasked }, { GIT_READERS }] = await Promise.all([
     import('./ask.js'),
     import('./ask-questions.js'),
     import('./asking.js'),
     import('./ask-flagged.js'),
+    import('./ask-source.js'),
   ]);
   if (parsed.question === undefined) {
     unasked(parsed);
     streams.out(questions());
     return EXIT_CLEAN;
   }
-  if (questionFor(parsed.question).source !== undefined) {
+  const { source } = questionFor(parsed.question);
+  if (source !== undefined) {
     const { daemonCaughtUp, sourceIndexPath } = await import('@variance-authority/sense/source-index');
-    const current = await daemonCaughtUp(sourceIndexPath(process.cwd()), (text) => streams.err(text));
+    // Git answers these itself, from no index that could be behind.
+    const current = !Object.hasOwn(GIT_READERS, source.name) && await daemonCaughtUp(sourceIndexPath(process.cwd()), (text) => streams.err(text));
     streams.out(await askSource({ ...parsed, question: parsed.question, current, warn: (line) => streams.err(`${line}\n`) }));
     return EXIT_CLEAN;
   }

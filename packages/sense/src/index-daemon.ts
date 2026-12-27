@@ -22,11 +22,6 @@ export interface DaemonPlaces {
   readonly questions: string;
 }
 
-/** Whether a daemon keeps this index now. */
-export function daemonAlive(index: string): boolean {
-  return native()?.daemonAlive(index) ?? false;
-}
-
 /**
  * Wait for the daemon to index every edit made before this call. True when it
  * says it has; false at once without a daemon, and after saying why to `say`

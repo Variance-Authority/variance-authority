@@ -29,12 +29,6 @@ pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
     })
 }
 
-/// Whether a daemon keeps the index at `index` now: it touches its file beside it every second.
-#[napi]
-pub fn daemon_alive(index: String) -> bool {
-    crate::cli::daemon::alive(&index)
-}
-
 /// What `variance daemon` keeps beside an index.
 #[napi(object)]
 pub struct DaemonPlaces {
@@ -84,10 +78,10 @@ pub fn ignores_all(root: String, paths: Vec<String>) -> AsyncTask<OffThread<bool
     off_thread_on_libuv(move || Ok(crate::git::worktree_moved::ignores_all(&root, &paths)))
 }
 
-/// What Watchman says moved below a checkout.
 /// Past this many the daemon updates without asking git about each.
 const NAMED: usize = 1_000;
 
+/// What Watchman says moved below a checkout.
 #[napi(object)]
 pub struct WatchmanMoved {
     /// Ask from here the next time.
@@ -98,7 +92,8 @@ pub struct WatchmanMoved {
 
 /// What moved below `root` since the clock `since`, or the clock to ask from without one. `synced` waits for
 /// Watchman to see every change made before the call. `null` when no server here watches all of the checkout:
-/// none is started, no watch is added, and a watch told to ignore folders would miss an installed package.
+/// none is started, no watch is added, and a watch told to ignore folders would miss an installed package,
+/// as would one that takes a folder here for version control and never reports what is in it.
 /// bound: a thousand files, `NAMED`
 #[napi(ts_return_type = "Promise<WatchmanMoved | null>")]
 pub fn watchman_moved(root: String, index: String, since: Option<String>, synced: bool) -> AsyncTask<OffThread<Option<WatchmanMoved>>> {
@@ -109,7 +104,8 @@ pub fn watchman_moved(root: String, index: String, since: Option<String>, synced
 fn moved(root: &str, index: &str, since: Option<String>, synced: bool) -> Option<WatchmanMoved> {
     use crate::watchman;
     let mut watch = watchman::watch(&watchman::socket(&watchman::kept(index))?, root)?;
-    if !watch.ignored.is_empty() {
+    let unreported = |folder: &String| folder != ".git" && Path::new(&watch.watched).join(folder).is_dir();
+    if !watch.ignored.is_empty() || watch.vcs.iter().any(unreported) {
         return None;
     }
     let now = watch.clock.clone();

@@ -7,7 +7,8 @@ import { existsSync, watch } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { daemonPlaces, filesState, gitInputs, ignoresAll, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { answer, claim, machine } from './daemon.js';
+import { machine } from './daemon.js';
+import { answer, claim } from './daemon-files.js';
 import { watchTree, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
@@ -17,6 +18,10 @@ const SLICE = 1_000;
 /** Git's own folder, compared by its files instead, and what tools keep among the installed packages. */
 const NOT_READ = /(?:^|\/)(?:\.git|node_modules\/\.(?!pnpm\/)[^/]*)(?:\/|$)/u;
 const INSTALLED = /(?:^|\/)node_modules\//u;
+/** What git reads its rules from. One of these may ignore itself, and the files it lets go are in the index until an update. */
+const RULES = /(?:^|\/)\.gitignore$/u;
+/** What `variance index` prints when the answers to questions could not be written, which it does not call a failure. */
+const UNPUBLISHED = /^questions: not published.*$/mu;
 /** Git holds one of these while it rewrites the checkout. */
 const GIT_LOCKS = ['index.lock', 'HEAD.lock', 'packed-refs.lock'];
 
@@ -31,6 +36,8 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     return EXIT_OPERATOR;
   }
   const gitDirectory = (await gitInputs(root))?.directory;
+  // An index of one folder holds what that folder imports from beside it, where no watch of the folder reaches.
+  const partial = gitDirectory !== undefined && !existsSync(join(root, '.git'));
   let child: ChildProcess | undefined;
   let stopping = false;
 
@@ -47,7 +54,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
       child = undefined;
       if (stopping) return false;
       updates += 1;
-      streams.out(`update ${updates}: ${code === 0 ? 'done' : `failed with exit ${code}`} in ${Date.now() - started} ms\n`);
+      streams.out(`update ${updates}: ${code === 0 ? 'done' : 'failed'} in ${Date.now() - started} ms\n`);
       if (code !== 0) streams.err(said);
       return code === 0;
     },
@@ -67,7 +74,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     }
     const paths = [...moved].filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
     // Git ignores the installed packages, and the index holds their declarations.
-    let any = unnamed || paths.some((path) => INSTALLED.test(path));
+    let any = unnamed || paths.some((path) => INSTALLED.test(path) || RULES.test(path));
     moved = new Set();
     unnamed = false;
     for (let at = 0; !any && at < paths.length; at += SLICE) any = !await ignoresAll(root, paths.slice(at, at + SLICE));
@@ -89,7 +96,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   let tree: Watcher;
   try {
-    tree = await watchTree(root, index, { moved: tell, asked: (question) => lookNow(() => states.asked(question)) }, (line) => streams.err(`${line}\n`));
+    tree = await watchTree(root, index, { moved: tell, asked: (question) => { unnamed ||= partial; lookNow(() => states.asked(question)); } }, (line) => streams.err(`${line}\n`));
   } catch (error) {
     claimed.release();
     throw error;
@@ -127,10 +134,15 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 function indexed(root: string, launch: Launch, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
   return new Promise((resolve) => {
     let said = '';
-    const child = launch(['index', '--wait'], { cwd: root, stdio: ['ignore', 'ignore', 'pipe'] });
+    let printed = '';
+    const child = launch(['index', '--wait'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
     started(child);
+    child.stdout?.setEncoding('utf8').on('data', (text: string) => { printed += text; });
     child.stderr?.setEncoding('utf8').on('data', (text: string) => { said += text; });
     child.once('error', (error) => resolve({ code: 1, said: `${error.message}\n` }));
-    child.once('close', (code) => resolve({ code: code ?? 1, said }));
+    child.once('close', (code) => {
+      const unpublished = UNPUBLISHED.exec(printed)?.[0];
+      resolve(unpublished === undefined ? { code: code ?? 1, said } : { code: 1, said: `${said}${unpublished}\n` });
+    });
   });
 }

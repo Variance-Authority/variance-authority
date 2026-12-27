@@ -185,6 +185,24 @@ it('a question sees what an installed package declares now, though git ignores i
   expect(declares('levy')).toContain('node_modules/tax/index.d.ts');
 });
 
+it('a question sees a file leave with a `.gitignore` that ignores itself', () => {
+  write('gen/made.ts', "import { price } from '../src/price.js';\nexport const made = price;\n");
+  expect(settled()).toContain('gen/made.ts');
+  write('gen/.gitignore', '*\n');
+  expect(uses(native)).not.toContain('gen/made.ts');
+});
+
+it('does not call an answer current while a manifest cannot be read', async () => {
+  const manifest = readFileSync(join(root, 'package.json'), 'utf8');
+  settled();
+  write('package.json', '{');
+  // Again, since the second update finds the index as the first one left it.
+  for (const time of ['first', 'second']) expect(variance(native, ['ask', 'uses', '--name', 'price']).stderr, time).toContain('could not update the index');
+  write('package.json', manifest);
+  await vi.waitFor(() => expect(said).toContain('questions: not published'), { timeout: 10_000 });
+  expect(uses(native)).toContain('src/price.ts');
+});
+
 it('makes no update of files git ignores', () => {
   settled();
   const before = updates();

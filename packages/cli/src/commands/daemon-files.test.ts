@@ -1,9 +1,9 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { daemonAlive, daemonPlaces } from '@variance-authority/sense/source-index';
+import { daemonPlaces } from '@variance-authority/sense/source-index';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { answer, claim, questionsAt } from './daemon.js';
+import { answer, claim, questionsAt } from './daemon-files.js';
 
 let cache: string;
 let index: string;
@@ -38,7 +38,7 @@ it('keeps saying it runs', () => {
   const held = claim(index, cache)!;
   utimesSync(heartbeat, LONG_AGO, LONG_AGO);
   expect(held.keep()).toBe('kept');
-  expect(daemonAlive(index)).toBe(true);
+  expect(statSync(heartbeat).mtimeMs).toBeGreaterThan(LONG_AGO.getTime() + 30_000);
   held.release();
 });
 

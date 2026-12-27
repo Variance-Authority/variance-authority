@@ -9,7 +9,7 @@
 import { watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { daemonPlaces, watchmanMoved } from '@variance-authority/sense/source-index';
-import { questionsAt } from './daemon.js';
+import { questionsAt } from './daemon-files.js';
 
 /** Past this many paths in a second, the system may be dropping events. */
 const FLOOD = 1_000;
