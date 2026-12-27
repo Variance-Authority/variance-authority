@@ -58,7 +58,8 @@ After the source index, the daemon has the questions store, `<index>.help.bin`,
 made from it by the call that makes it today, `publishWorkspaceFromIndex`, since a
 name question reads both. It makes none of the other things
 `variance index` makes afterwards: a journey, the code map and the dependency
-lexicon hold no question about a name.
+lexicon are not what finds a name in the workspace. An answer that reads one of
+them says so (§4).
 
 The daemon watches one folder, that of the markers (§4), which is ours. It never
 watches the checkout's files or git's, never writes `core.fsmonitor` or
@@ -129,6 +130,10 @@ changes may be missing when:
   after the marker that followed it: FSEvents promises no order (spec 0107 §3). Such
   an answer keeps the warning on each system until criterion 5 passes there. The
   next update absorbs a write reported late.
+- **The answer read something else**: the code map, a journey or the dependency
+  lexicon, which the daemon does not make (§2). `ask orient` with no file reads the
+  code map, and `docs_stack` the lexicon. The warning then names what was read and
+  that `variance index` brings it up to date.
 
 Where git looked at the files itself, it looked after the marker, and nothing is
 late.
@@ -146,9 +151,10 @@ answer named. With no daemon that check stays.
   the MCP server where there is no hook. The setup page of each says that it
   starts a process. Each runs `variance daemon`, as a person can by hand. It
   is a command of its own: `variance index` ends once it has published, and
-  `variance watch` holds a live run. `variance ask` never starts the daemon. A hook runs outside the sandbox the agent's commands run in, where
-  Watchman can be reached, and where the check that takes about 6 s on Kibana took
-  about 1.0 s ([#1365](https://github.com/Variance-Authority/variance-authority/issues/1365)).
+  `variance watch` holds a live run. `variance ask` never starts the daemon.
+  A hook runs outside the sandbox the agent's commands run in, where Watchman can
+  be reached, and where the check that takes about 6 s on Kibana took about 1.0 s
+  ([#1365](https://github.com/Variance-Authority/variance-authority/issues/1365)).
 - **It starts with one update**, after it has subscribed, so that a write during
   the update is not lost.
 - **Stopped with the last session.** Whoever starts it passes the pid of the
@@ -227,7 +233,9 @@ cache key.
 8. A question answers from the last publish and says later changes may be missing
    when the daemon is killed while it waits, when the update fails, and when 30
    seconds pass. One asked from a `pre-commit` hook under `git commit -a`, or during a
-   branch switch, returns without waiting for git and says the same.
+   branch switch, returns without waiting for git and says the same. After a package
+   is added, an answer that reads the code map or the dependency lexicon keeps the
+   warning, where an answer about a name may drop it.
 9. When Watchman stops during a session, the next question still includes every
    change made before it.
 10. Ending the last session ends the daemon within one second and removes its files.
