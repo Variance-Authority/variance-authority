@@ -12,16 +12,17 @@ import { gitPath } from './diff-files.js';
 import { changedLines, type LineRange } from './diff-lines.js';
 import { hunkColumns, hunksOf, type Hunk } from './patch.js';
 
-/** The `-U0` hunks, headers and bodies, that turn `before` into `after`; empty when they are equal. */
+/** The `-U0` hunks, headers and bodies, that turn `before` into `after`; empty when they are equal, and when git wrote none. */
 export function diffTexts(before: string, after: string): string {
-  return diffTextPairs([[before, after]])[0]!;
+  return diffTextPairs([[before, after]])[0] ?? '';
 }
 
 /**
- * The `-U0` hunks for each pair, as {@link diffTexts} gives them, from one git
+ * The `-U0` hunks for each pair: empty where the two are equal, and `null` where
+ * they differ and git wrote no line of it, as for binary ones. From one git
  * process: a run asks for hundreds, and a process apiece cost more than the diffs.
  */
-export function diffTextPairs(pairs: readonly (readonly [before: string, after: string])[]): string[] {
+export function diffTextPairs(pairs: readonly (readonly [before: string, after: string])[]): (string | null)[] {
   const addon = native();
   if (addon?.diffTextPairs === undefined) throw notCompared();
   return addon.diffTextPairs(pairs.map(([before]) => before), pairs.map(([, after]) => after));
@@ -51,13 +52,16 @@ export interface TextPair {
  */
 export function textChanges(pairs: readonly TextPair[]): readonly (string | undefined)[] {
   const moved = pairs.filter(({ ran, tree }) => ran !== tree);
-  let hunks: readonly string[] = [];
+  let hunks: readonly (string | null)[] = [];
   try {
     if (moved.length > 0) hunks = diffTextPairs(moved.map(({ ran, tree }) => [ran, tree] as const));
   } catch {
     // None was written, so every pair that differs is absent below.
   }
-  const written = new Map(moved.map((pair, at) => [pair, hunks[at] ? patchOf(pair.file, hunks[at]!) : undefined]));
+  const written = new Map(moved.map((pair, at) => {
+    const change = hunks[at] ?? undefined;
+    return [pair, change === undefined ? undefined : patchOf(pair.file, change)];
+  }));
   return pairs.map((pair) => (written.has(pair) ? written.get(pair) : ''));
 }
 

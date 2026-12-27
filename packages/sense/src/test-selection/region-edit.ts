@@ -117,7 +117,7 @@ export function editsBetween(
     let at = 0;
     for (const [key, [file, before, after]] of pending) {
       const reading = readEdit(root, file, before, after);
-      edits.set(key, { hunks: hunksOf(diffs[at++]!), ...(reading === undefined ? {} : { reading }) });
+      edits.set(key, { hunks: hunksOf(diffs[at++] ?? ''), ...(reading === undefined ? {} : { reading }) });
     }
   };
   const edit = (file: string, from: string, to: string): Edit | undefined => {

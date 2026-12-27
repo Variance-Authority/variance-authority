@@ -8,6 +8,7 @@
 
 import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { native, nativeRefusal } from '../addon.js';
 import type { CommitRuns, StandingEntry } from './commit-runs.js';
 import type { KeptTexts } from './kept-texts.js';
 import type { ExecutionTest } from './reverse.js';
@@ -88,10 +89,9 @@ function placesOf(of: TestsAt<string | undefined>): Places<TestPlace> {
   if (runs === undefined || runs.commit !== commit) return { places, assumed: assumedOf(of, places) };
   // Each landing and each stand is one place, so a reader that groups by place
   // groups the tests that ran together.
-  const listed = new Map<string, TestPlace>();
-  const parts = new Map<string, TestPlace[]>();
-  const ids = new Map<TestPlace, number>();
-  const place = (stand: Omit<StandingEntry, 'files' | 'commit'> & Pick<TestPlace, 'commit'>, files: readonly string[]): void => {
+  const ran: TestPlace[] = [];
+  const parts = new Map<string, number[]>();
+  const place = (stand: Omit<StandingEntry, 'files' | 'commit'> & Pick<TestPlace, 'commit'>): void => {
     const where = stand.commit === undefined ? {} : { commit: stand.commit };
     // A stand an earlier record assumed is read from where it assumed it.
     const its: TestPlace = stand.assumed === true
@@ -105,28 +105,37 @@ function placesOf(of: TestsAt<string | undefined>): Places<TestPlace> {
           ...(stand.cases === undefined ? {} : { cases: stand.cases }),
           ...(stand.storyRun === undefined ? {} : { storyRun: stand.storyRun }),
         };
-    ids.set(its, ids.size);
-    for (const file of files) listed.set(file, its);
-    for (const file of stand.partly ?? []) append(parts, file, its);
+    for (const file of stand.partly ?? []) append(parts, file, ran.length);
+    ran.push(its);
   };
-  for (const entry of runs.standing ?? []) place(entry, entry.files);
-  for (const landing of runs.landings) place({ ...landing, ...(commit === undefined ? {} : { commit }) }, landing.files);
+  for (const entry of runs.standing ?? []) place(entry);
+  for (const landing of runs.landings) place({ ...landing, ...(commit === undefined ? {} : { commit }) });
   // A test placed and run in part since is one place per pair, shared alike.
   const shared = new Map<TestPlace, Map<string, TestPlace>>();
-  const withParts = (at: TestPlace, part: readonly TestPlace[] | undefined): TestPlace => {
+  const withParts = (at: TestPlace, part: readonly number[] | undefined): TestPlace => {
     if (part === undefined) return at;
-    const key = part.map((one) => ids.get(one)).join(' ');
+    const key = part.join(' ');
     const those = shared.get(at) ?? new Map<string, TestPlace>();
     shared.set(at, those);
-    const its = those.get(key) ?? { ...at, partly: part };
+    const its = those.get(key) ?? { ...at, partly: part.map((one) => ran[one]!) };
     those.set(key, its);
     return its;
   };
   // A test the record does not list is read from where the runs at the snapshot's commit started.
   const over = runs.over ?? commit;
   const fallback: TestPlace = { ...(over === undefined ? {} : { commit: over }), assumed: true };
-  for (const test of tests) places.set(test, withParts(listed.get(test) ?? fallback, parts.get(test)));
+  const last = lastFinished(runs, tests);
+  tests.forEach((test, at) => places.set(test, withParts(ran[last[at] ?? -1] ?? fallback, parts.get(test))));
   return { places, assumed: assumedOf(of, places) };
+}
+
+/** The last run that finished each of `tests`, by its place among the stands and then the landings, from the addon as its own selector reads it (`last_run.rs`). */
+function lastFinished(runs: CommitRuns, tests: readonly string[]): readonly (number | null)[] {
+  const addon = native();
+  if (addon?.lastFinishedIn === undefined) {
+    throw new Error(`where a test last ran is read by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return addon.lastFinishedIn((runs.standing ?? []).map(({ files }) => files), runs.landings.map(({ files }) => files), tests);
 }
 
 /**

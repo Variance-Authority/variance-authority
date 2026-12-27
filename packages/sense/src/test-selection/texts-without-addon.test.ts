@@ -6,14 +6,17 @@ import { describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
 import { diffLines } from '../git-plain.js';
 import { newFileDiffs } from '../new-file-diff.js';
+import type { CommitRuns } from './commit-runs.js';
 import type { TestCoverageView } from './format-view.js';
 import { arrivedFrame, frameOf } from './frame.js';
 import { testsGovernedBy } from './lookup.js';
 import { keepText, keptDigests, keptTexts } from './kept-texts.js';
+import { ranOverNamed } from './place-text.js';
 import { placeInTexts } from './placed.js';
 import { withRanOver } from './ran-over.js';
 import { reachOf, stateOf } from './range-state.js';
 import { readingLines } from './reading-lines.js';
+import { testPlaces } from './test-places.js';
 import { diffTextPairs, rebasedChange } from './text-diff.js';
 
 vi.mock('../addon.js', () => ({ native: () => undefined, nativeRefusal: () => 'scan.node: not found' }));
@@ -76,6 +79,15 @@ describe('recorded texts with no addon', () => {
       .toThrow('the text a change arrives at is read by the native addon, which scan.node: not found');
     expect(() => withRanOver([], new Set(['new.ts'])))
       .toThrow('the reading of a file a run was taken over is made by the native addon, which scan.node: not found');
+  });
+
+  it('refuses to say where a test last ran, and whether that run held a text, naming why the addon did not load', () => {
+    const runs = { commit: 'recorded', landings: [{ files: ['a.test.ts'] }] } as unknown as CommitRuns;
+
+    expect(() => testPlaces({ commit: 'recorded', runs, tests: ['a.test.ts'] }))
+      .toThrow('where a test last ran is read by the native addon, which scan.node: not found');
+    expect(() => ranOverNamed(null, [], () => undefined, []))
+      .toThrow('whether a run held a text is said by the native addon, which scan.node: not found');
   });
 
   it('refuses to answer how far cases got, naming why the addon did not load', () => {

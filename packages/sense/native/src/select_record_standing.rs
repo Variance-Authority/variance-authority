@@ -8,6 +8,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
+use crate::last_run::last_finished;
 use crate::record_coverage::{Coverage, Text};
 
 /// Each file a run held uncommitted, with the digests of the texts tests last finished over: none
@@ -50,7 +51,8 @@ pub(super) fn standing(
 
 /// The uncommitted files the runs held, with the texts `tests` last finished over, or none when
 /// one of them did not finish at `commit` over its install or may have run over something unnamed.
-/// A test stands at the last run that finished it, as `testPlaces` (`test-places.ts`) places it.
+/// A test stands at the last run that finished it (`last_run.rs`). A run that only started it is
+/// not listed for it, so the test keeps its earlier text and is owed for what moved since.
 fn ran_at(runs: &Value, commit: &str, tests: &[&str]) -> Option<Dirty> {
     if runs.get("commit")?.as_str()? != commit {
         return None;
@@ -58,9 +60,10 @@ fn ran_at(runs: &Value, commit: &str, tests: &[&str]) -> Option<Dirty> {
     if !no_retained(runs, "installed") {
         return None;
     }
-    let (mut last, mut dirty) = (HashMap::new(), Dirty::new());
-    if let Some(standing) = runs.get("standing") {
-        for entry in standing.as_array()? {
+    let (mut runs_read, mut standing, mut landed) = (Vec::new(), Vec::new(), Vec::new());
+    let mut dirty = Dirty::new();
+    if let Some(entries) = runs.get("standing") {
+        for entry in entries.as_array()? {
             if entry.get("commit")?.as_str()? != commit
                 || entry.get("assumed").is_some_and(|value| value != false)
                 || !no_retained(entry, "installed")
@@ -70,29 +73,25 @@ fn ran_at(runs: &Value, commit: &str, tests: &[&str]) -> Option<Dirty> {
             for file in ran_over(entry)?.keys() {
                 dirty.entry(file.clone()).or_default();
             }
-            for file in entry.get("files")?.as_array()? {
-                last.insert(file.as_str()?, entry);
-            }
+            runs_read.push(entry);
+            standing.push(files_of(entry)?);
         }
     }
     if let Some(landings) = runs.get("landings") {
-        let mut landed_files = HashSet::new();
-        for landed in landings.as_array()? {
-            if !no_retained(landed, "installed") {
+        for landing in landings.as_array()? {
+            if !no_retained(landing, "installed") {
                 return None;
             }
-            for file in ran_over(landed)?.keys() {
+            for file in ran_over(landing)?.keys() {
                 dirty.entry(file.clone()).or_default();
             }
-            for file in landed.get("files")?.as_array()? {
-                landed_files.insert(file.as_str()?);
-                last.insert(file.as_str()?, landed);
-            }
+            runs_read.push(landing);
+            landed.push(files_of(landing)?);
         }
         // An older writer can leave the list of landings beside a different
         // flat list. That list then owns the runs and their install.
         if let Some(legacy) = runs.get("files") {
-            if parse_files(legacy)? != landed_files {
+            if parse_files(legacy)? != landed.iter().flatten().copied().collect() {
                 return None;
             }
         }
@@ -102,11 +101,12 @@ fn ran_at(runs: &Value, commit: &str, tests: &[&str]) -> Option<Dirty> {
             return None;
         }
     }
+    let last = last_finished(&standing, &landed);
     let mut read = HashSet::new();
     for test in tests {
-        let entry: &Value = last.get(test)?;
-        if read.insert(std::ptr::from_ref(entry)) {
-            for (file, digest) in ran_over(entry)? {
+        let at = *last.get(test)?;
+        if read.insert(at) {
+            for (file, digest) in ran_over(runs_read[at])? {
                 let digest = if digest.is_null() { None } else { Some(digest.as_str()?.to_owned()) };
                 dirty.entry(file.clone()).or_default().insert(digest);
             }
@@ -125,6 +125,10 @@ fn ran_over(value: &Value) -> Option<&serde_json::Map<String, Value>> {
 /// against something other than their commit's own, so the Node selector reads it instead.
 fn no_retained(value: &Value, field: &str) -> bool {
     value.get(field).is_none_or(|named| named.as_object().is_some_and(|object| object.is_empty()))
+}
+
+fn files_of(run: &Value) -> Option<Vec<&str>> {
+    run.get("files")?.as_array()?.iter().map(Value::as_str).collect()
 }
 
 fn parse_files(value: &Value) -> Option<HashSet<&str>> {

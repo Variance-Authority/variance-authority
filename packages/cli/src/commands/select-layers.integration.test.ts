@@ -33,7 +33,7 @@ function selected(root: string, handed = false): Test[] {
     spawnSync(command, [...args, 'select', '--suite', 'unit', '--format', 'json'], { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8' });
   const [native, node] = [asked(binary, [], { PATH: tools }), asked(process.execPath, [script])];
   expect(native.stderr).toBe(node.stderr);
-  expect(JSON.parse(native.stdout)).toEqual(JSON.parse(node.stdout));
+  expect(native.stdout).toBe(node.stdout);
   const { selected, incomplete } = JSON.parse(native.stdout) as { selected: { test: string }[]; incomplete: string[] };
   return [...new Set([...selected.map(({ test: file }) => file), ...incomplete])].map((file) => file.replace(/^test\/|\.test\.ts$/g, '') as Test).sort();
 }
@@ -146,7 +146,19 @@ describe.skipIf(process.platform === 'win32')('a change is read in layers, each 
     await two('second');
     await did(root, ['edit', 'data', 'broken']);
     await finished(root, ['feeder']);
-    selected(root);
+    expect(selected(root)).toEqual(['both', 'coder', 'feeder', 'spare']);
+  });
+
+  test('two test files a run held, one of them untracked, are read in the order Node reads them', async () => {
+    const root = await checkout();
+    execFileSync('git', ['rm', '-q', '--cached', 'test/both.test.ts'], { cwd: root });
+    execFileSync('git', ['-c', 'user.name=D', '-c', 'user.email=d@example.test', 'commit', '-qm', 'untracked'], { cwd: root });
+    await finished(root, ['coder', 'spare', 'feeder', 'both']);
+    await written(root, { 'test/both.test.ts': "import { price } from '../src/code';\nit('reads', () => price(2));\n", 'test/spare.test.ts': "import { spare } from '../src/code';\nit('reads', () => spare(2));\n" });
+    const first = selected(root);
+    expect(first).toEqual(['both', 'spare']);
+    await finished(root, first);
+    expect(selected(root)).toEqual([]);
   });
 
   test('an edit to a file holding a NUL, which the repository compares as text, is not lost after a run', async () => {

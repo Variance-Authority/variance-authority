@@ -9,6 +9,7 @@ use std::path::Path;
 
 use super::super::patch;
 use super::standing::Dirty;
+use crate::last_run::held;
 use crate::recorded_text::{source_text, Source};
 use crate::text_diff::{rebased, Rebase};
 
@@ -61,7 +62,7 @@ pub(super) fn moved<'d>(checkout: &Checkout<'_>, dirty: &'d Dirty, changed: &Has
             return None;
         }
         let now = checkout.digest(file).ok()?;
-        if digests.iter().any(|digest| digest.is_none() || *digest != now) {
+        if digests.iter().any(|digest| !held(digest.as_deref(), &[now.as_deref()])) {
             moved.insert(file.as_str());
         }
     }

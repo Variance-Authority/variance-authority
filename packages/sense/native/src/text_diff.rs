@@ -37,18 +37,17 @@ pub fn new_file_diffs(root: String, files: Vec<String>) -> Vec<String> {
 }
 
 /// The `-U0` hunks from `before[at]` to `after[at]`, headers and bodies: empty
-/// where the two are equal, and where they differ and git wrote no line of it.
+/// where the two are equal, and absent where they differ and git wrote no line of
+/// it, as for texts it reads as binary: a change a caller cannot see, never none.
 /// bound: the texts the caller already holds
 #[napi(catch_unwind)]
-pub fn diff_text_pairs(before: Vec<String>, after: Vec<String>) -> napi::Result<Vec<String>> {
+pub fn diff_text_pairs(before: Vec<String>, after: Vec<String>) -> napi::Result<Vec<Option<String>>> {
     if before.len() != after.len() { return Err(napi::Error::from_reason("each text is compared with one other")) }
     let pairs: Vec<_> = before.iter().map(String::as_str).zip(after.iter().map(String::as_str)).collect();
-    Ok(diff_pairs(&pairs).map_err(napi::Error::from_reason)?.into_iter().map(Option::unwrap_or_default).collect())
+    diff_pairs(&pairs).map_err(napi::Error::from_reason)
 }
 
-/// [`diff_text_pairs`], absent where the two differ and git wrote no line of
-/// it, as for texts it reads as binary: a change a caller cannot see, never
-/// none. From one git process: a run asks for hundreds, and a
+/// [`diff_text_pairs`] over borrowed texts. From one git process: a run asks for hundreds, and a
 /// process apiece cost more than the diffs.
 pub(crate) fn diff_pairs(pairs: &[(&str, &str)]) -> Result<Vec<Option<String>>, String> {
     let mut hunks: Vec<_> = pairs.iter().map(|(before, after)| (before == after).then(String::new)).collect();

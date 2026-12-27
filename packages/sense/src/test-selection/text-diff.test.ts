@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { wholeEntry } from './diff-files.js';
 import { changedLines } from './diff-lines.js';
 import { hunksOf } from './patch.js';
-import { diffTexts, rebasedChange, textChanges } from './text-diff.js';
+import { diffTextPairs, diffTexts, rebasedChange, textChanges } from './text-diff.js';
 
 const BINARY = 'one\0\ntwo\n';
 const TREE = 'one\nTWO\n';
@@ -43,6 +43,10 @@ describe('the change from a text a run read to the text the tree holds', () => {
     const [change] = textChanges([{ file: 'a.ts', ran: text([]), tree: text(['2', '8']) }]);
 
     expect(change!.split('\n').filter((line) => line.startsWith('@@ '))).toEqual(['@@ -2 +2 @@', '@@ -8 +8 @@']);
+  });
+
+  it('tells two texts git wrote no line for from two that are equal, among the pairs asked at once', () => {
+    expect(diffTextPairs([[TREE, TREE], [BINARY, TREE]])).toEqual(['', null]);
   });
 
   it('is not read as no change at the snapshot\'s own commit either', () => {

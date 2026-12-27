@@ -7,6 +7,7 @@
  * reads only what it is handed.
  */
 
+import { native, nativeRefusal } from '../addon.js';
 import { digestString } from '../digest.js';
 import type { Placement } from './placed.js';
 import type { TestPlace } from './test-places.js';
@@ -129,8 +130,10 @@ export function ranOverNamed(
   kept: (digest: string) => string | undefined,
   committed: readonly (string | undefined)[],
 ): 'held' | { readonly text: string | undefined; readonly name?: string } {
+  const addon = native();
+  if (addon?.runHeld === undefined) throw new Error(`whether a run held a text is said by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  if (addon.runHeld(named, held)) return 'held';
   if (named === null) return { text: undefined };
-  if (held.includes(named)) return 'held';
   const text = kept(named) ?? committed.find((one) => one !== undefined && digestString(one) === named);
   return text === undefined ? { text: undefined } : { text, name: named };
 }
