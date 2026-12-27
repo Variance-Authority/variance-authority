@@ -159,3 +159,11 @@ which then says which question would have seen the test.
    its own beside the command's, with advice every caller needed. The author asks
    it of each fix, after review as before it, and the `alignment` agent of each
    parameter that skips a rule and each branch on a new flag. #3170.
+29. **Does asking whether a lock is held take the lock?** A question learned that
+   `variance daemon` runs by locking, for a moment, the file the daemon locks to
+   keep a checkout to itself. A daemon that started in that moment was refused as
+   a second one, and the fix tried five times, 10 ms apart. One file answered two
+   questions: who keeps the checkout, which only a daemon asks, and whether a
+   daemon runs, which everybody asks. The author asks it of each lock that
+   somebody looks at without wanting it, and the `alignment` agent of each retry
+   around a lock. #3177.

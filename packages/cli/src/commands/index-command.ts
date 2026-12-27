@@ -16,6 +16,7 @@
  */
 
 import {
+  gitState,
   inIndexTurn,
   readySourceIndex,
   sourceIndexPath,
@@ -278,7 +279,8 @@ async function lexicon(root: string, unanswered: (() => void) | undefined): Prom
   try {
     return (await refreshDependencyLexicon(root)).line;
   } catch (error) {
-    unanswered?.();
+    // Outside a git checkout there is none to write, and no question misses it.
+    if (await gitState(root) !== undefined) unanswered?.();
     return `dependency lexicon: not prepared: ${error instanceof Error ? error.message : String(error)}`;
   }
 }

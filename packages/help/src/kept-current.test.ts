@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { daemonPlaces, holdFile } from '@variance-authority/sense/source-index';
+import { daemonPlaces, daemonRuns } from '@variance-authority/sense/source-index';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { keptCurrent } from './kept-current.js';
 
@@ -18,9 +18,9 @@ afterEach(() => { rmSync(folder, { recursive: true, force: true }); });
 
 /** A daemon that has the index current already, and lets one question go. */
 const asked = async (kept: ReturnType<typeof keptCurrent>): Promise<void> => {
-  const { hold, questions } = daemonPlaces(index);
+  const { questions } = daemonPlaces(index);
   mkdirSync(questions, { recursive: true });
-  const daemon = holdFile(hold)!;
+  const daemon = daemonRuns(index);
   const done = kept.ask();
   const waiting = await vi.waitFor(() => { const [name] = readdirSync(questions); expect(name).toBeDefined(); return name!; });
   rmSync(join(questions, waiting));

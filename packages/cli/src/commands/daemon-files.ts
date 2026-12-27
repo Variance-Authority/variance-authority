@@ -4,10 +4,7 @@
 
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { daemonPlaces, holdFile } from '@variance-authority/sense/source-index';
-
-/** How often a held checkout is asked for again before it counts as another daemon's. */
-const TRIES = 5;
+import { daemonPlaces, daemonRuns, holdFile } from '@variance-authority/sense/source-index';
 
 /** This process's hold on a checkout. */
 export interface Claim {
@@ -22,14 +19,17 @@ export interface Claim {
 
 /** Take the checkout at `root` for this process; undefined while another daemon keeps it. */
 export function claim(index: string, root: string): Claim | undefined {
-  const { hold, questions } = daemonPlaces(index);
+  const { hold, runs, questions } = daemonPlaces(index);
   const take = (): ReturnType<typeof holdFile> => {
     mkdirSync(questions, { recursive: true });
-    // A question asks for the same file for a moment, to learn that no daemon has it.
-    for (let left = TRIES; ; left -= 1) {
-      const held = holdFile(hold);
-      if (held !== undefined || left === 0) return held;
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    const checkout = holdFile(hold);
+    if (checkout === undefined) return undefined;
+    try {
+      const found = daemonRuns(index);
+      return { release: () => { found.release(); checkout.release(); } };
+    } catch (error) {
+      checkout.release();
+      throw error;
     }
   };
   let held = take();
@@ -40,11 +40,11 @@ export function claim(index: string, root: string): Claim | undefined {
       try {
         const holder = JSON.parse(readFileSync(`${hold}.holder`, 'utf8')) as { readonly pid: number };
         if (holder.pid !== process.pid) return 'taken';
-        if (existsSync(hold) && existsSync(questions)) return 'kept';
+        if (existsSync(hold) && existsSync(runs) && existsSync(questions)) return 'kept';
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
-      // The held file went with the cache, so what is held is no longer what another daemon would find.
+      // A held file went with the cache, so what is held is no longer what another daemon would find.
       held?.release();
       held = take();
       return held === undefined ? 'taken' : 'again';

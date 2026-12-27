@@ -32,8 +32,10 @@ pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
 /// What `variance daemon` keeps beside an index.
 #[napi(object)]
 pub struct DaemonPlaces {
-    /// The file it holds locked while it runs.
+    /// The file it holds locked while it keeps the checkout, which only another daemon asks for.
     pub hold: String,
+    /// The file it holds locked for questions to find.
+    pub runs: String,
     /// The folder questions leave their files in.
     pub questions: String,
 }
@@ -41,7 +43,15 @@ pub struct DaemonPlaces {
 /// Where the daemon of the index at `index` keeps its files.
 #[napi]
 pub fn daemon_places(index: String) -> DaemonPlaces {
-    DaemonPlaces { hold: crate::cli::daemon::hold(&index), questions: crate::cli::daemon::questions(&index) }
+    DaemonPlaces { hold: crate::cli::daemon::hold(&index), runs: crate::cli::daemon::runs(&index), questions: crate::cli::daemon::questions(&index) }
+}
+
+/// Tell questions that a daemon keeps the index at `index`, until released or this process ends. Only the one that holds
+/// `DaemonPlaces.hold` calls it, so what it waits for is a question's look.
+#[napi]
+pub fn daemon_runs(index: String) -> napi::Result<crate::index_turn::IndexTurn> {
+    let runs = crate::cli::daemon::runs(&index);
+    crate::index_turn::IndexTurn::waited(&runs).map_err(|error| napi::Error::from_reason(format!("{runs}: {error}")))
 }
 
 /// How the files git reads before it says what a checkout holds looked at one moment.

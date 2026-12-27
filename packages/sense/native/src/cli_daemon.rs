@@ -16,9 +16,15 @@ use std::time::{Duration, Instant, SystemTime};
 /// A question is answered from what is published rather than kept longer than this.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// The file beside the index that the daemon holds locked while it runs.
+/// The file beside the index that the daemon holds locked while it keeps the checkout. Only another daemon asks for it.
 pub(crate) fn hold(index: &str) -> String {
     format!("{index}.daemon")
+}
+
+/// The file it holds locked for questions to find. They lock it for a moment to learn that no daemon has it,
+/// so it is not the one that says which daemon keeps the checkout.
+pub(crate) fn runs(index: &str) -> String {
+    format!("{index}.daemon.runs")
 }
 
 /// The folder questions leave their files in.
@@ -75,5 +81,5 @@ pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
 
 /// Whether a daemon keeps the index at `index` now. Asked shared and let go at once, so questions never refuse each other.
 fn alive(index: &str) -> bool {
-    File::open(hold(index)).is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
+    File::open(runs(index)).is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
 }

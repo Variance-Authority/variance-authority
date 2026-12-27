@@ -3625,6 +3625,7 @@
         "carriedSourceIndex": "function",
         "daemonCaughtUp": "function",
         "daemonPlaces": "function",
+        "daemonRuns": "function",
         "decidesResolution": "function",
         "fetchedSourceIndexPath": "function",
         "gitDigests": "function",

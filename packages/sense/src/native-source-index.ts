@@ -21,6 +21,8 @@ export interface NativeSourceIndexes {
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp: boolean; readonly said: string }>;
   /** Where that daemon keeps its files. */
   daemonPlaces(index: string): DaemonPlaces;
+  /** Hold what questions find that daemon by, waiting out a question that looks at it. */
+  daemonRuns(index: string): { release(): void };
   /** How what git reads in the checkout at `root` looks now; `null` outside a repository (`native/src/git_inputs.rs`). */
   gitState(root: string): Promise<GitState | null>;
   /** Whether git ignores every one of `paths`, relative to `root`; false when it could not say. */

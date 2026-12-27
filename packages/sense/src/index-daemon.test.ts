@@ -2,8 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, ut
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { daemonCaughtUp, daemonPlaces } from './index-daemon.js';
-import { holdFile } from './index-turn.js';
+import { daemonCaughtUp, daemonPlaces, daemonRuns } from './index-daemon.js';
 
 let folder: string;
 let index: string;
@@ -17,13 +16,13 @@ beforeEach(() => {
   index = join(folder, 'source-index');
   said = '';
   mkdirSync(daemonPlaces(index).questions);
-  daemon = holdFile(daemonPlaces(index).hold)!;
+  daemon = daemonRuns(index);
 });
 afterEach(() => { daemon.release(); rmSync(folder, { recursive: true, force: true }); });
 
 it('does not wait where no daemon runs', async () => {
   daemon.release();
-  rmSync(daemonPlaces(index).hold);
+  rmSync(daemonPlaces(index).runs);
   expect(await daemonCaughtUp(index, say)).toBe(false);
   expect(said).toBe('');
   expect(waiting()).toEqual([]);
@@ -31,14 +30,14 @@ it('does not wait where no daemon runs', async () => {
 
 it('does not wait for a daemon that was killed, whatever files it left', async () => {
   daemon.release();
-  expect(existsSync(daemonPlaces(index).hold)).toBe(true);
+  expect(existsSync(daemonPlaces(index).runs)).toBe(true);
   expect(await daemonCaughtUp(index, say)).toBe(false);
   expect(said).toBe('');
 });
 
 it('waits for a daemon that runs, however long ago it wrote its files', async () => {
   const long = new Date(Date.now() - 60_000);
-  utimesSync(daemonPlaces(index).hold, long, long);
+  utimesSync(daemonPlaces(index).runs, long, long);
   const asked = daemonCaughtUp(index, say);
   await vi.waitFor(() => expect(waiting()).toHaveLength(1));
   rmSync(join(daemonPlaces(index).questions, waiting()[0]!));

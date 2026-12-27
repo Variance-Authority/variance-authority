@@ -16,10 +16,19 @@ export function daemonPlaces(index: string): DaemonPlaces {
 }
 
 export interface DaemonPlaces {
-  /** The file the daemon holds locked while it runs. */
+  /** The file the daemon holds locked while it keeps the checkout, which only another daemon asks for. */
   readonly hold: string;
+  /** The file it holds locked for questions to find. */
+  readonly runs: string;
   /** The folder questions leave their files in. */
   readonly questions: string;
+}
+
+/** Tell questions that this process keeps the index at `index`, until it lets go or ends. Only for the one that holds `DaemonPlaces.hold`. */
+export function daemonRuns(index: string): { release(): void } {
+  const addon = native();
+  if (addon === undefined) throw new Error(`\`variance daemon\` needs the native addon, which did not load: ${nativeRefusal()}`);
+  return addon.daemonRuns(index);
 }
 
 /**
