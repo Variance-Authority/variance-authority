@@ -20,17 +20,15 @@ export async function knownOf(searched: readonly Searched[] | Left): Promise<Lef
 
   // Loaded here, as only a search needs it, and every call of the agent starts this program.
   const [{ snapshotLine, workspaceGeneration }, { readSource }] = await Promise.all([import('@variance-authority/help'), import('./ask-source.js')]);
-  let help: Help;
   try {
-    ({ help } = await readSource(root, { justAnswer: true }));
+    const { help } = await readSource(root, { justAnswer: true });
+    const names: KnownName[] = [];
+    for (const { name } of searched) names.push(await lookedUp(name, help, root));
+    const at = workspaceGeneration(help);
+    return { root, names, ...(at === undefined ? {} : { snapshot: snapshotLine(at, true) }) };
   } catch (error) {
     return { why: 'no index', error: messageOf(error) };
   }
-
-  const names: KnownName[] = [];
-  for (const { name } of searched) names.push(await lookedUp(name, help, root));
-  const at = workspaceGeneration(help);
-  return { root, names, ...(at === undefined ? {} : { snapshot: snapshotLine(at, true) }) };
 }
 
 /** Where `name` is declared and how many places import it, as `ask symbol` and `ask uses` answer, and how to ask them. */

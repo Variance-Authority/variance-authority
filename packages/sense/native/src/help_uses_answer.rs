@@ -82,7 +82,7 @@ impl Asking<'_> {
 /// The files a `uses` answer lists and rests on, every row and not only those shown.
 #[derive(Default)]
 pub(crate) struct Listed {
-    /// The answer's first line, where it counts the imports, and that count.
+    /// The answer's first line, where it counts the imports, and whether there is any.
     pub headline: Option<crate::help_name_answer::Headline>,
     /// Every site, line of a declaring file, member declaration and use, and kept declaration, at its line.
     pub sites: Vec<(String, u32)>,

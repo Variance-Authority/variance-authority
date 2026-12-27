@@ -195,12 +195,12 @@ describe('a search the note cannot answer', () => {
     expect(await bash('rg addTax gone packages')).toBeDefined();
   });
 
-  it('is left with the reason on stderr, and exit 0, when the index fails under the question', async () => {
+  it('is left with the reason in the log, and exit 0, when the index fails under the question', async () => {
     await published();
     const broken = vi.spyOn(symbol, 'files').mockRejectedValue(new Error('the index is torn'));
     expect(await bash('rg addTax')).toBeUndefined();
     broken.mockRestore();
-    expect(said.join('')).toContain('variance hook: the index is torn');
+    expect(logged()).toMatchObject([{ did: 'left', why: 'no index', error: 'the index is torn' }]);
   });
 });
 

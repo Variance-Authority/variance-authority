@@ -116,7 +116,7 @@ export function noted(found: Left | Known, cwd: string): Left | Noted {
   return { names: told.map(({ name }) => name), note: `${lines.join('\n')}\n${from}${told[0]?.next}` };
 }
 
-/** Why a name gets no line: which declaration is meant is not known, or the lines printed already show every use. */
+/** Why a name gets no line: which declaration is meant is not known, no file can import it, or the lines printed already show every use. */
 function whyUntold({ declared, headline }: KnownName): Why | undefined {
   if (declared.length !== 1) return 'not one declaration';
   if (headline === undefined) return 'not exported';

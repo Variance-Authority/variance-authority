@@ -23,5 +23,6 @@ importing it and whether any does, and `answerUses` of `@variance-authority/sens
 returns both as `headline`.
 
 The hook also outlines a whole-file `cat` with a redirection such as
-`2>/dev/null` after it, or with `cd <folder>;` before it, where only
+`2>/dev/null`, a `;` or a `&` after it, with a `~` or an escaped space in its
+path, or with `cd <folder>;` or several `cd`s before it, where only one
 `cd <folder> &&` was read.

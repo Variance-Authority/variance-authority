@@ -35,7 +35,7 @@ a file in a session is never replaced. A host that answers a repeated read with
 ## Read a note
 
 A search with `rg`, `grep`, `git grep` or the host's `Grep` tool keeps every line
-it printed. When its pattern names something the source index knows, the agent
+it printed. When its pattern names an export that something imports, the agent
 also receives a note:
 
 ```text
@@ -98,7 +98,7 @@ anywhere, and no `variance` command deletes it.
 | `names` | under `note`, the declared names it was about |
 | `tool`, `file` | what was called, and the absolute path of the file it read, whole or in part |
 | `did` | `skeleton`, `note`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `no outline`, `not on disk`, `another text`, `either of two files`, `unchanged`, `nothing to show`, `noted before`, `not one declaration`, `not exported`, `either of two checkouts`, `not imported`, `no index` |
-| `error` | under `no outline`, what stopped it: the file does not parse, or the parser did not load; under `no index`, why the index was not read |
+| `error` | under `no outline`, what stopped it: the file does not parse, or the parser did not load; under `no index`, why the index was not read or did not answer |
 | `before`, `after` | characters of output, as the tool gave it and with the skeleton in its place or the note beside it |
 | `ms` | how long the hook took to decide, without the start of Node |
 
