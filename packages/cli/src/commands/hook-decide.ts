@@ -8,6 +8,7 @@
  */
 
 import type { Outline } from '@variance-authority/package/outline';
+import { quoted } from '../direct-call.js';
 import { said } from '../here.js';
 import { besides, type Call, type FileRead, isPrinted } from './hook-call.js';
 import type { LogLine, Why } from './hook-log.js';
@@ -97,8 +98,14 @@ export function given(found: Left | Outlined, cwd: string): Left | { readonly fi
 
 /** The names to look up, each once and none this agent was told of, or why there is none; and those past the most for one call. `had` holds the ones it was told of. */
 export function asking(searched: readonly Searched[], had: ReadonlySet<string>): { readonly asked: Left | readonly Searched[]; readonly past: readonly string[] } {
-  const fresh = searched.filter(({ name }, at) => !had.has(name) && searched.findIndex((one) => one.name === name) === at);
+  const fresh = [...new Set(searched.map(({ name }) => name))].filter((name) => !had.has(name)).map((name) => ({ name, readings: readingsOf(searched.filter((one) => one.name === name)) }));
   return { asked: fresh.length === 0 ? { why: 'noted before' } : fresh.slice(0, MOST_NAMES), past: fresh.slice(MOST_NAMES).map(({ name }) => name) };
+}
+
+/** Where every search for one name looked, for each directory the line may have run in. A search with one reading stands in it whichever that was. */
+function readingsOf(searches: readonly Searched[]): Searched['readings'] {
+  const most = searches.reduce((one, other) => (other.readings.length > one.readings.length ? other : one));
+  return most.readings.map((_, at) => searches.flatMap(({ readings }) => readings[at] ?? readings[0] ?? []));
 }
 
 /** The note for the names looked up, or why there is none. */
@@ -110,7 +117,7 @@ export function noted(found: Left | Known, past: readonly string[], cwd: string)
   if (found.snapshot !== undefined) lines.push(found.snapshot);
   const from = found.root === cwd ? '' : `Its paths start at ${found.root}. `;
   const rest = past.length === 0 ? '' : `Not looked up: ${past.map((name) => `\`${name}\``).join(', ')}. `;
-  const asked = told.length === 1 ? told[0]?.name : '<name>';
+  const asked = told.length === 1 ? quoted((told[0] as KnownName).name) : '<name>';
   const next = `\`variance ask uses --name ${asked}\` lists the importers, and \`variance ask symbol --name ${asked}\` prints the signature and documentation.`;
   return { names: told.map(({ name }) => name), note: `${lines.join('\n')}\n${from}${rest}${next}` };
 }

@@ -46,7 +46,8 @@ Snapshot 2026-12-27T02:03:21.359Z may miss later changes: run `variance index`.
 
 A name gets a note when exactly one place declares and exports it, another file uses it, and a
 path searched holds one of those files. After a relative `cd` the search may have run
-in either of two folders, and both have to hold one. A filter such as `--glob` or `--include` is
+in either of two folders, and both have to hold one. A line that searches two checkouts
+gets no note. A filter such as `--glob` or `--include` is
 not read, so the files it leaves out count as searched. An alternation is read name
 by name. The first three new names are looked up for one call, and the note lists the
 rest as not looked up. An agent is told of a name once in a session. A search with

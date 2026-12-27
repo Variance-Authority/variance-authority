@@ -80,6 +80,17 @@ describe('a search for a declared name', () => {
     expect(await bash("rg 'addTax|greet'")).toContain('`variance ask uses --name <name>` lists the importers');
   });
 
+  it('prints a command the shell passes on as written, whatever the name holds', async () => {
+    root = checkout({ 'apps/app/src/store.ts': 'export const $store = 1;\n', 'apps/app/src/reads-store.ts': "import { $store } from './store.js';\nvoid $store;\n" });
+    await published();
+    expect(await bash("rg -F '$store'")).toContain("`variance ask uses --name '$store'` lists the importers");
+  });
+
+  it('is given when any search of the line for the name covers it', async () => {
+    await published();
+    expect(await bash('rg addTax packages/kit; rg addTax packages/lib')).toContain('`addTax`');
+  });
+
   it('says what its paths start at when the agent stands elsewhere in the checkout', async () => {
     await published();
     expect(await bash('rg addTax', { cwd: join(root, 'packages/lib') })).toContain(`Its paths start at ${root}.`);
@@ -145,6 +156,17 @@ describe('a search the note has nothing for', () => {
     expect(await bash('cd .. && rg addTax')).toBeUndefined();
     expect(logged().map(({ why }) => why)).toEqual(['either of two folders', 'either of two folders', 'either of two folders']);
     expect(await bash('cd packages/lib && rg addTax')).toContain('`addTax`');
+  });
+
+  it('gets none when the names were searched for in two checkouts, since one index answers', async () => {
+    await published();
+    const other = checkout();
+    try {
+      expect(await bash(`rg addTax packages; rg greet ${other}`)).toBeUndefined();
+      expect(logged()).toMatchObject([{ why: 'either of two folders' }]);
+    } finally {
+      rmSync(other, { recursive: true, force: true });
+    }
   });
 
   it('gets none, and no failure, where no index was published', async () => {

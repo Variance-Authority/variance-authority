@@ -14,7 +14,7 @@ import type { Searched } from './hook-search.js';
 export async function knownOf(searched: readonly Searched[] | Left): Promise<Left | Known> {
   if ('why' in searched) return searched;
   const standing = searched.map(({ name, readings }) => ({ name, readings: readings.filter((places) => places.some(stands)) })).filter(({ readings }) => readings.length > 0);
-  const roots = new Set(standing[0]?.readings.map(rootOf));
+  const roots = new Set(standing.flatMap(({ readings }) => readings.map(rootOf)));
   const [root] = roots;
   if (root === undefined) return { why: 'not on disk' };
   if (roots.size > 1) return { why: 'either of two folders' };
