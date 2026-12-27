@@ -20,6 +20,10 @@
  * a worktree reads its own layer and then the primary checkout's, and a text
  * the primary kept serves the record a worktree was seeded from.
  *
+ * Each landing then drops the texts no record names any more
+ * ({@link dropUnnamedTexts}), so the store holds what a reader can still ask
+ * for and not every version somebody ran.
+ *
  * `.texts` is dotted for the reason `.work` is: a layer's other directories are
  * record-store labels, which are caller-chosen and cannot begin with a dot.
  */
@@ -45,8 +49,6 @@ import { repositoryRoot } from './repository-root.js';
 export const KEPT_TEXTS = '.texts';
 
 /** The addon's `kept_texts.rs`, which keeps a text in a layer, reads one back by its digest and lists them. */
-// TODO: nothing prunes `.texts`; a text no recording's row names any more is
-// dead weight, and removing it needs prune to ask every record in the layer.
 function keptByAddon(): Required<Pick<NativeCommitTexts, 'keptText' | 'keptDigests'>> {
   const addon = native();
   if (addon?.keptText === undefined || addon.keptDigests === undefined) {
@@ -206,6 +208,19 @@ export function keptTextsOf(value: unknown): KeptTexts | undefined {
  */
 export async function keepText(top: string, digest: string, text: string): Promise<boolean> {
   return native()?.keepText?.(top, digest, text) ?? false;
+}
+
+/**
+ * Drop the texts of the layer at `top` that no record names any more, after a
+ * run landed in `coverageFile`, which may lie outside the layer. Never throws: a record that cannot be read may name any of them, so nothing is
+ * dropped, and the next landing asks again.
+ */
+export function dropUnnamedTexts(top: string, coverageFile: string): void {
+  try {
+    native()?.dropUnnamedTexts?.(top, resolve(coverageFile));
+  } catch {
+    // The run is recorded; what is left is disk, not evidence.
+  }
 }
 
 /**

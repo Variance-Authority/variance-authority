@@ -14,6 +14,7 @@ import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/re
 import { withCaseSections } from '@variance-authority/sense/cases';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
+import { keepText as keepLayerText } from '../../../sense/src/test-selection/kept-texts.js';
 
 /** The name `git hash-object` gives `text`, as a landing names the text a record's rows were cut from and the source index names a file. */
 export const hashObject = (text: string): string =>
@@ -132,11 +133,9 @@ export async function changed(options: {
   return { root, first, against };
 }
 
-/** Keep `text` where a landing keeps what its run ran over and no commit holds: by its digest's hex, in the layer's `.texts`. */
+/** Keep `text` where a landing keeps what its run ran over and no commit holds. */
 export async function keepText(root: string, text: string): Promise<void> {
-  const kept = join(repositoryLayers(root).top, '.texts', digestString(text).replace(/^[^:]+:/u, ''));
-  await mkdir(dirname(kept), { recursive: true });
-  await writeFile(kept, text);
+  if (!await keepLayerText(repositoryLayers(root).top, digestString(text), text)) throw new Error('the addon kept no text');
 }
 
 /**

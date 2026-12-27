@@ -91,7 +91,9 @@ over it, so a repository that names its cache keeps one answer for everyone.
     source-index.bin.map         the code map `variance ask orient` reads
     checkout.json                the checkout this directory belongs to
     .texts/<hash>                the text a run recorded a module from, or a lockfile or manifest it ran
-                                 on, when the commit does not hold it
+                                 on, when the commit does not hold it; compressed, emptied once no
+                                 record names it, and removed a day later
+    .texts/at-<hash>             the path of a record outside the cache whose runs keep texts here
     .run-<pid>-*/                a run in progress, removed when it ends
     .work/<worktree>/            a git worktree's own layer, the same files again
     .work/index-turn             the lock that gives the repository's checkouts one index at a time
