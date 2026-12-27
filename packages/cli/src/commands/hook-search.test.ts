@@ -125,14 +125,21 @@ describe('a search the note has nothing for', () => {
     root = checkout({ 'apps/app/src/alone.ts': 'export const lone = 1;\nvoid lone;\n' });
     await published();
     expect(await bash('rg lone')).toBeUndefined();
-    expect(logged()).toMatchObject([{ why: 'used in one file' }]);
+    expect(logged()).toMatchObject([{ why: 'not imported' }]);
   });
 
   it('gets none when a barrel passes the name on and nothing imports it, since a barrel uses nothing', async () => {
     root = checkout({ 'apps/app/src/nobody.ts': 'export const nobody = 1;\n', 'apps/app/src/barrel.ts': "export { nobody } from './nobody.js';\n" });
     await published();
     expect(await bash('rg nobody')).toBeUndefined();
-    expect(logged()).toMatchObject([{ why: 'used in one file' }]);
+    expect(logged()).toMatchObject([{ why: 'not imported' }]);
+  });
+
+  it('gets none when another file only has a local of that name, since that is no import of it', async () => {
+    root = checkout({ 'apps/app/src/lone.ts': 'export const lone = 1;\n', 'apps/app/src/binds.ts': 'const { lone } = JSON.parse("{}");\nconsole.log(lone);\n' });
+    await published();
+    expect(await bash('rg lone')).toBeUndefined();
+    expect(logged()).toMatchObject([{ why: 'not imported' }]);
   });
 
   it('gets none for a name no file exports, a member or one its file keeps, since nothing imports it', async () => {
@@ -217,7 +224,7 @@ describe('the names a command searches for', () => {
   });
 
   it('come from every search of a line, less those that filter output or list what does not match', () => {
-    expect(names('cd a && rg one | rg two; git log | grep three; rg -v four src; rg --files five; grep -rL six src; echo six; rg -L seven')).toEqual(['one', 'seven']);
+    expect(names('cd a && rg one | rg two; git log | grep three; rg -v four src; git grep --not -e four; rg --files five; grep -rL six src; echo six; rg -L seven')).toEqual(['one', 'seven']);
   });
 
   it('are none where a quote is left open or a file holds the patterns', () => {
@@ -235,6 +242,7 @@ describe('the names a command searches for', () => {
     expect(places('rg one src/*.ts')).toEqual(['/w/src']);
     expect(places('rg one *.ts')).toEqual(['/w']);
     expect(places("git grep one -- 'src/*.ts'")).toEqual(['/w/src']);
+    expect(places("git grep one -- ':!dist'")).toEqual(['/w']);
     expect(places("rg one 'app/[slug]' ~/a")).toEqual(['/w/app/[slug]', '/home/a']);
     expect(places(`rg one "~/a" '$D'`)).toEqual(['/w/~/a', '/w/$D']);
     expect(places('cd a && rg one src')).toEqual(['/w/a/src', '/w/src']);

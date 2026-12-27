@@ -7,6 +7,7 @@
  * touches none of them.
  */
 
+import type { Headline } from '@variance-authority/sense/names';
 import type { Outline } from '@variance-authority/package/outline';
 import { said } from '../here.js';
 import { besides, type Call, type FileRead, isPrinted } from './hook-call.js';
@@ -47,9 +48,8 @@ export interface Outlined {
 export interface KnownName {
   readonly name: string;
   readonly declared: readonly { readonly path: string; readonly at: string }[];
-  /** The line that counts the places importing the name: absent when no file exports or imports it. */
-  readonly headline?: string;
-  readonly usedIn: readonly string[];
+  /** The line that counts the places importing the name, and how many do: absent when no file exports or imports it. */
+  readonly headline?: Headline;
   /** How to ask more of it. */
   readonly next: string;
 }
@@ -110,17 +110,17 @@ export function noted(found: Left | Known, cwd: string): Left | Noted {
   if ('why' in found) return found;
   const told = found.names.filter((one) => whyUntold(one) === undefined);
   if (told.length === 0) return { why: whyUntold(found.names[0] as KnownName) as Why };
-  const lines = told.map(({ declared, headline }) => `${declared[0]?.at}: ${headline}`);
+  const lines = told.map(({ declared, headline }) => `${declared[0]?.at}: ${headline?.line}`);
   if (found.snapshot !== undefined) lines.push(found.snapshot);
   const from = found.root === cwd ? '' : `From ${found.root}, where its paths start: `;
   return { names: told.map(({ name }) => name), note: `${lines.join('\n')}\n${from}${told[0]?.next}` };
 }
 
 /** Why a name gets no line: which declaration is meant is not known, or the lines printed already show every use. */
-function whyUntold({ declared, headline, usedIn }: KnownName): Why | undefined {
+function whyUntold({ declared, headline }: KnownName): Why | undefined {
   if (declared.length !== 1) return 'not one declaration';
   if (headline === undefined) return 'not exported';
-  return usedIn.every((file) => file === declared[0]?.path) ? 'used in one file' : undefined;
+  return headline.importers === 0 ? 'not imported' : undefined;
 }
 
 /** What the host is told: nothing when the output stays. */

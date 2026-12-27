@@ -44,12 +44,13 @@ Snapshot 2026-12-27T02:03:21.359Z may miss later changes: run `variance index`.
 `variance ask uses --name Outcome` lists the importers, and `variance ask symbol --name Outcome` prints the signature and documentation.
 ```
 
-A name gets a note when exactly one place declares and exports it and another file
-uses it. An alternation is read name by name. The first three new names are looked up
+A name gets a note when exactly one place declares and exports it and something
+imports it. A Python name gets none once a file imports it with `from … import`, since
+that line declares it there too. An alternation is read name by name. The first three new names are looked up
 for one call; search for another on its own to have it looked up. An agent is told of a
 name once in a session. A line that searches two checkouts gets no note, and neither does
 one whose commands or folder the hook cannot tell, such as `cd "$DIR" && rg Outcome`.
-A search with `-v`, one that filters another command's output, a pattern that is not a
+A search with `-v` or `git grep --not`, one that filters another command's output, a pattern that is not a
 name, and the name of a member, such as a field or a method, get none.
 The note needs the index `variance index` publishes; without one there is no note.
 
@@ -96,7 +97,7 @@ anywhere, and no `variance` command deletes it.
 | `at`, `session`, `agent`, `call` | when, and which call: `call` is the host's id, which finds the command and the text in the host's own transcript |
 | `names` | under `note`, the declared names it was about |
 | `tool`, `file` | what was called, and the absolute path of the file it read, whole or in part |
-| `did` | `skeleton`, `note`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `no outline`, `not on disk`, `another text`, `either of two files`, `unchanged`, `nothing to show`, `noted before`, `not one declaration`, `not exported`, `either of two checkouts`, `used in one file`, `no index` |
+| `did` | `skeleton`, `note`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `no outline`, `not on disk`, `another text`, `either of two files`, `unchanged`, `nothing to show`, `noted before`, `not one declaration`, `not exported`, `either of two checkouts`, `not imported`, `no index` |
 | `error` | under `no outline`, what stopped it: the file does not parse, or the parser did not load; under `no index`, why the index was not read |
 | `before`, `after` | characters of output, as the tool gave it and with the skeleton in its place or the note beside it |
 | `ms` | how long the hook took to decide, without the start of Node |

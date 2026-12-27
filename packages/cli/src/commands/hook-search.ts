@@ -61,7 +61,7 @@ function argumentsOf(words: readonly Word[]): { readonly patterns: readonly stri
   });
   const options = tokens.filter((token) => token.kind === 'option');
   // `rg -L` follows links; `grep -L` lists the files without a match.
-  if (options.some(({ name }) => /^(?:v|invert-match|files|files-without-match|type-list)$/.test(name) || (name === 'L' && program !== 'rg'))) return undefined;
+  if (options.some(({ name }) => /^(?:v|invert-match|not|files|files-without-match|type-list)$/.test(name) || (name === 'L' && program !== 'rg'))) return undefined;
 
   const plain = tokens.flatMap((token) => (token.kind === 'positional' ? [rest[token.index]!] : []));
   const given = options.some(({ name }) => /^(?:e|regexp|f|file)$/.test(name));
@@ -71,8 +71,8 @@ function argumentsOf(words: readonly Word[]): { readonly patterns: readonly stri
   const paths = given ? plain : plain.slice(1);
   return {
     patterns: patterns.flatMap(({ text, variable }) => (variable ? [] : [text])),
-    // Git reads a glob the shell left alone; the others take a path as it is written.
-    paths: git ? paths.map(withGlob) : paths,
+    // Git reads a glob the shell left alone, and a path that opens with `:` as a filter; the others take a path as it is written.
+    paths: git ? paths.filter(({ text }) => !text.startsWith(':')).map(withGlob) : paths,
   };
 }
 

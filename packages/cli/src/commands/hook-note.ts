@@ -33,19 +33,20 @@ export async function knownOf(searched: readonly Searched[] | Left): Promise<Lef
   return { root, names, ...(at === undefined ? {} : { snapshot: snapshotLine(at, true) }) };
 }
 
-/** Where `name` is declared and which files use it, as `ask symbol` and `ask uses` answer, and how to ask them. */
+/** Where `name` is declared and how many places import it, as `ask symbol` and `ask uses` answer, and how to ask them. */
 async function lookedUp(name: string, help: Help, root: string): Promise<KnownName> {
-  const [{ FoundNothing }, { symbol, uses, usesListed }, { spellingOf }, { invocationOf }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/help/tools'), import('@variance-authority/mcp/tools'), import('./asking.js')]);
+  const [{ FoundNothing }, { symbol, uses, usesListed }, { spellingOf }, { invocationOf }, { asOneQuestion }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/help/tools'), import('@variance-authority/mcp/tools'), import('./asking.js'), import('@variance-authority/sense/help-question')]);
   const asker = invocationOf<Help>({ root });
   const { question } = spellingOf(asker);
   const next = `${question(uses, { name })} lists the importers, and ${question(symbol, { name })} prints the signature and documentation.`;
   try {
-    const { files = new Map<string, readonly number[]>() } = (await symbol.files?.(help, { name }, asker)) ?? {};
+    // One question, so both answers are read from one index.
+    const [found, { headline }] = asOneQuestion(() => [symbol.files?.(help, { name }, asker), usesListed(help, { name, limit: 1 }, asker)] as const);
+    const { files = new Map<string, readonly number[]>() } = (await found) ?? {};
     const declared = [...files].flatMap(([path, lines]) => lines.map((line) => ({ path, at: `${path}:${line}` })));
-    const { headline, files: used } = usesListed(help, { name, limit: 1 }, asker);
-    return { name, next, declared, usedIn: [...used.keys()], ...(headline === undefined ? {} : { headline }) };
+    return { name, next, declared, ...(headline === undefined ? {} : { headline }) };
   } catch (error) {
-    if (error instanceof FoundNothing) return { name, next, declared: [], usedIn: [] };
+    if (error instanceof FoundNothing) return { name, next, declared: [] };
     throw error;
   }
 }

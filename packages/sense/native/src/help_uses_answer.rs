@@ -82,8 +82,8 @@ impl Asking<'_> {
 /// The files a `uses` answer lists and rests on, every row and not only those shown.
 #[derive(Default)]
 pub(crate) struct Listed {
-    /// The answer's first line, where it counts the imports.
-    pub headline: Option<String>,
+    /// The answer's first line, where it counts the imports, and that count.
+    pub headline: Option<crate::help_name_answer::Headline>,
     /// Every site, line of a declaring file, member declaration and use, and kept declaration, at its line.
     pub sites: Vec<(String, u32)>,
     /// Each file that passes a published declaration on between its entry and its file.
@@ -337,7 +337,7 @@ fn stray_sites(lines: &mut Vec<String>, asking: &Asking<'_>, mut sites: Vec<Site
 fn path_uses(asking: &Asking<'_>, paths: &[crate::help_symbol_rows::PathSite<'_>]) -> String {
     let sites: Vec<_> = paths.iter().map(|path| path.site).collect();
     let mut lines = vec![format!("`{}` is imported in {}, and no entry publishes it.", asking.name, places(sites.len())), order_line(asking)];
-    asking.listed.borrow_mut().headline = Some(lines[0].clone());
+    asking.listed.borrow_mut().headline = Some(crate::help_name_answer::Headline::of(&lines[0], sites.len()));
     list_kinds(&mut lines, asking, None, sites);
     lines.join("\n")
 }

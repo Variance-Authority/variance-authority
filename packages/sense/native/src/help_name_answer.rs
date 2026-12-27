@@ -58,8 +58,22 @@ pub struct NameAnswer {
     pub absent: Option<String>,
     /// Every file the answer rests on, to look at for a change; absent when it rests on none.
     pub rests_on: Option<Vec<String>>,
-    /// `uses`'s, when files export or import the name: the line of `text` that counts the places importing it.
-    pub headline: Option<String>,
+    /// `uses`'s, when files export or import the name.
+    pub headline: Option<Headline>,
+}
+
+/// The line of a `uses` text that counts the places importing the declaration it answers first, and their number.
+#[napi(object)]
+pub struct Headline {
+    pub line: String,
+    /// Every import that reads the declaration or may read it, one whose path resolved to no file included.
+    pub importers: u32,
+}
+
+impl Headline {
+    pub(crate) fn of(line: &str, importers: usize) -> Self {
+        Self { line: line.to_owned(), importers: importers as u32 }
+    }
 }
 
 /// One file and its lines.
