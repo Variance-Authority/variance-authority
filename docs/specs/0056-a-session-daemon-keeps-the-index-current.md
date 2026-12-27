@@ -87,11 +87,14 @@ three batches: the paths that moved, *nothing moved that I know of*, or
   `index` moved it looks again at every path the generation holds as different
   from its base, so `git restore` of an indexed edit is seen though `HEAD` stayed.
   With nothing to do it publishes nothing.
-- **The daemon publishes nothing while git is writing.** Git holds `index.lock`
+- **The daemon publishes nothing it read while git was writing.** Git holds `index.lock`
   while a checkout, reset or merge writes the tree. The daemon starts no update
   while the lock is there. It also gives the update a check to run right before it
-  appends: when the lock is there or `HEAD` moved since the start, the work is
-  discarded, and the next update starts after git is done. A caller that gives no
+  appends: when the lock
+  is there, or `HEAD` or `index` moved since the start, the work is discarded, and
+  the next update starts after git is done. `index` is in the check because a reset
+  can start and finish during an update and leave `HEAD` where it was. A lock taken
+  after the check does no harm: every file was read before it. A caller that gives no
   check, such as `variance index` or `select` in a `pre-commit` hook, publishes as
   it does today. The daemon never decides that a lock is stale. It names one that
   stays with nothing being written, and git itself refuses to work until somebody
@@ -135,8 +138,9 @@ generations nobody reads.
    when the batch is empty (§3). With Watchman it first asks for a synced clock,
    so Watchman has seen what it saw.
 4. When the source index and the questions store made from it are both published,
-   or there was nothing to publish, the daemon records beside the generation which
-   markers it covers.
+   or there was nothing to publish, the daemon records beside the
+   generation which markers it covers. A marker that arrives while an update runs
+   is not covered by that one: its batch was closed before.
 5. The reader sees its marker covered, removes it, and reads the generation.
 
 The daemon lists the folder of markers when it starts and after lost events, so
@@ -261,9 +265,9 @@ On the seven-Material-UI corpus, measured by
    missed one.
 6. With no question asked, a branch switch over thousands of files, a rebase of
    many commits and a codemod each publish at most twice when they end within the
-   limit of §4, and an install that writes only ignored files publishes none. No
-   generation is published while git holds `index.lock`, a switch that begins
-   during an update included.
+   limit of §4, and an install that writes only ignored files publishes none. No published
+   generation holds a file read while git was writing, whether a switch or a `git
+   reset --hard` begins during an update, or begins and ends during it.
 7. Under writes that never stop, with no question asked, updates do happen, and
    take at most a tenth of the time.
 8. A question answers from the last publish and says later changes may be missing
