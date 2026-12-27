@@ -144,8 +144,9 @@ answer named. With no daemon that check stays.
 
 - **Started by what somebody installed for their agent**: a session-start hook, or
   the MCP server where there is no hook. The setup page of each says that it
-  starts a process. By hand it is `variance index --watch`. `variance ask` never
-  starts it. A hook runs outside the sandbox the agent's commands run in, where
+  starts a process. Each runs `variance daemon`, as a person can by hand. It
+  is a command of its own: `variance index` ends once it has published, and
+  `variance watch` holds a live run. `variance ask` never starts the daemon. A hook runs outside the sandbox the agent's commands run in, where
   Watchman can be reached, and where the check that takes about 6 s on Kibana took
   about 1.0 s ([#1365](https://github.com/Variance-Authority/variance-authority/issues/1365)).
 - **It starts with one update**, after it has subscribed, so that a write during
@@ -171,7 +172,7 @@ The daemon prints who tells it about changes, and then the line `variance index`
 prints for each update that published something:
 
 ```
-variance index: Watchman watches this checkout, pid 41210
+variance daemon: Watchman watches this checkout, pid 41210
 source index updated: 194,544 files, 3 read again
 ```
 
