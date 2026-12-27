@@ -19,8 +19,7 @@ const PATIENCE: Duration = Duration::from_secs(30);
 /// Whether a daemon says the index holds every edit made before this call. Without a daemon, false at once.
 pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
     let Some(index) = index.to_str() else { return false };
-    let daemon = format!("{index}.daemon");
-    if !alive(&daemon) {
+    if !alive(index) {
         return false;
     }
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
@@ -33,7 +32,7 @@ pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
     while Path::new(&asked).exists() {
         let why = if started.elapsed() > PATIENCE {
             "is still at it after 30 s"
-        } else if !alive(&daemon) {
+        } else if !alive(index) {
             "stopped"
         } else {
             thread::sleep(Duration::from_millis(5));
@@ -51,8 +50,9 @@ pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
     true
 }
 
-fn alive(daemon: &str) -> bool {
-    let Ok(touched) = fs::metadata(daemon).and_then(|found| found.modified()) else { return false };
+/// Whether a daemon keeps the index at `index` now.
+pub(crate) fn alive(index: &str) -> bool {
+    let Ok(touched) = fs::metadata(format!("{index}.daemon")).and_then(|found| found.modified()) else { return false };
     // A clock that reads earlier than the file is no sign of a daemon gone.
     touched.elapsed().map_or(true, |age| age < GONE_AFTER)
 }

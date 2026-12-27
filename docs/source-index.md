@@ -40,7 +40,7 @@ checkout waits until the index covers every change made before the question.
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.
-  Files git ignores cause no update. The system's events have to arrive in the
+  Files git ignores cause no update, except those of installed packages. The system's events have to arrive in the
   order the files changed for a question to see every edit before it; after a
   flood of changes, which can lose events, the daemon updates until it has
   checked that it still hears.

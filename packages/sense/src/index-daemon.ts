@@ -6,7 +6,6 @@
 
 // compass: variance-authority.reach.source-index
 
-import { statSync } from 'node:fs';
 import { native } from './addon.js';
 
 /** The daemon's file beside the index: touched every second while it runs. */
@@ -14,13 +13,9 @@ export const daemonPath = (index: string): string => `${index}.daemon`;
 /** Where questions leave their files. */
 export const askedPath = (index: string): string => `${index}.asked`;
 
-/** Older than this, the daemon that touched its file is gone. `cli_daemon.rs` holds the same number. */
-const GONE_AFTER = 5_000;
-
 /** Whether a daemon keeps this index now. */
 export function daemonAlive(index: string): boolean {
-  const kept = statSync(daemonPath(index), { throwIfNoEntry: false });
-  return kept !== undefined && Date.now() - kept.mtimeMs < GONE_AFTER;
+  return native()?.daemonAlive(index) ?? false;
 }
 
 /**
@@ -33,6 +28,11 @@ export async function daemonCaughtUp(index: string, say: (text: string) => void)
   if (ended === undefined) return false;
   if (ended.said !== '') say(ended.said);
   return ended.caughtUp;
+}
+
+/** Every file git reads before it says what the checkout at `root` holds, there or not; none when git could not say. */
+export async function gitInputs(root: string): Promise<readonly string[]> {
+  return await native()?.gitInputs(root) ?? [];
 }
 
 /** Whether git ignores every one of `paths`, relative to `root`. A git that cannot say counts as no. */

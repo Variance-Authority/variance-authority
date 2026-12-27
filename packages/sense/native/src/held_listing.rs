@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::git::{self, Oid, Snapshot};
-use crate::git_inputs::{places, Places};
+use crate::git_inputs::inputs;
 use crate::segment::{self, Column};
 use crate::stored::Stored;
 use crate::watchman::{self, Watch};
@@ -52,24 +52,6 @@ pub(crate) enum Change {
     Listed(Meta),
     /// Listed as `Listed`, from the listing the chain held and what Watchman reports moved since it.
     Followed(Meta),
-}
-
-/// Git's directories, and the files whose change moves what git lists: HEAD
-/// and what it points at, the index, the exclude and attribute files, and
-/// every configuration file git read.
-fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
-    let Places { dir, common, head, configs, named, home, config, .. } = places(root, true)?;
-    let mut inputs = vec![dir.join("HEAD"), dir.join("index"), common.join("packed-refs"), common.join("info/exclude"), common.join("info/attributes")];
-    inputs.extend(head.map(|reference| common.join(reference)));
-    inputs.extend(configs);
-    inputs.extend(named.into_iter().map(|(_, file)| file));
-    inputs.extend(home.map(|home| home.join(".gitconfig")));
-    inputs.extend(config.into_iter().flat_map(|config| [config.join("git/config"), config.join("git/ignore"), config.join("git/attributes")]));
-    inputs.sort();
-    inputs.dedup();
-    let mut git = vec![dir.to_string_lossy().into_owned(), common.to_string_lossy().into_owned()];
-    git.dedup();
-    Some((git, inputs))
 }
 
 fn stamped(inputs: &[PathBuf]) -> Vec<(String, Option<Stamp>)> {

@@ -226,10 +226,13 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
     return read;
   };
 
+  /** Whether `variance daemon` brought the index up to the question being answered. */
+  let current = false;
+
   return serveTools<Bench>({
     input: process.stdin,
     output: process.stdout,
-    served: options.justAnswer === true ? UNCOMPARED_BENCH : SERVED,
+    get served() { return options.justAnswer === true && !current ? UNCOMPARED_BENCH : SERVED; },
     tree: () => tree,
     // The index the reading opened, so a question that names a name reads the generation it answers from.
     sourceIndex: (subject: Bench) => subject.help === undefined ? undefined : generationSourceIndex(subject.help, root, index),
@@ -256,7 +259,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
     // `variance ask` says it, dated by the generation it was refused from.
     answered: (thrown: unknown, bench: Bench, again, started) => {
       const at = bench.help === undefined ? undefined : workspaceGeneration(bench.help);
-      return foundNothingAnswer(thrown, again, at, options.justAnswer === true || (again === undefined && madeBefore(at, started)));
+      return foundNothingAnswer(thrown, again, at, !current && (options.justAnswer === true || (again === undefined && madeBefore(at, started))));
     },
     // Only the report, and the line it came from. `previous` serves the one
     // tool that compares this request with the last one, and it compares
@@ -284,7 +287,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
         }
       }
       if (asked !== undefined && SOURCE_QUESTIONS.has(asked)) {
-        await daemonCaughtUp(index, (text) => process.stderr.write(text));
+        current = await daemonCaughtUp(index, (text) => process.stderr.write(text));
         try {
           if (await readAgain(help, root, { index, justAnswer: options.justAnswer === true, refreshAfterMs: 60 * 60 * 1000 })) await readHelp();
         } catch (failure) {
@@ -293,6 +296,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
           // stale, not wrong; the first one failing leaves nothing to answer
           // with, and the tool says so rather than this throwing at the
           // transport.
+          current = false;
           if (help === undefined) process.stderr.write(`variance: ${failure instanceof Error ? failure.message : String(failure)}\n`);
         }
       }

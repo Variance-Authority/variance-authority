@@ -78,6 +78,7 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
 export async function constantAnswer(
   parsed: Parsed,
   streams: Pick<Streams, 'out' | 'err'>,
+  current = false,
 ): Promise<ExitCode | undefined> {
   if (parsed.command !== 'ask') return undefined;
   const [{ askSource }, { questions }, { questionFor }, { unasked }] = await Promise.all([
@@ -92,7 +93,7 @@ export async function constantAnswer(
     return EXIT_CLEAN;
   }
   if (questionFor(parsed.question).source !== undefined) {
-    streams.out(await askSource({ ...parsed, question: parsed.question, warn: (line) => streams.err(`${line}\n`) }));
+    streams.out(await askSource({ ...parsed, question: parsed.question, current, warn: (line) => streams.err(`${line}\n`) }));
     return EXIT_CLEAN;
   }
   // A question only a watcher answers reads no project either: the watcher

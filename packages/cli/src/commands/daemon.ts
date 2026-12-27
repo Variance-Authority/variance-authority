@@ -18,7 +18,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { askedPath, daemonAlive, daemonPath } from '@variance-authority/sense/source-index';
 
@@ -26,6 +26,8 @@ import { askedPath, daemonAlive, daemonPath } from '@variance-authority/sense/so
 const PAUSE = 300;
 /** An update nobody asked for is followed by this many times its own length of rest: a tenth of the time at most. */
 const REST = 9;
+/** A claim on a dead daemon's file is held for one removal, so one this old was left behind. */
+const CLAIM_STALE = 5_000;
 
 export interface Updates {
   /** Bring the index up to date; false when it could not be. */
@@ -91,8 +93,9 @@ export function machine({ update, gitBusy, answered }: Updates): Machine {
 export function claim(index: string): boolean {
   const path = daemonPath(index);
   mkdirSync(askedPath(index), { recursive: true });
-  if (daemonAlive(index)) return false;
-  rmSync(path, { force: true });
+  // Looked at before it is judged, so what is taken away is the file that was judged.
+  const left = statSync(path, { throwIfNoEntry: false });
+  if (daemonAlive(index) || (left !== undefined && !takeAway(path, left.mtimeMs))) return false;
   try {
     writeFileSync(path, `${process.pid}\n`, { flag: 'wx' });
   } catch (error) {
@@ -103,11 +106,38 @@ export function claim(index: string): boolean {
 }
 
 /**
- * Say this process still keeps the checkout: `false` when another daemon took it,
- * as after a machine slept, and `'again'` when the cache was deleted, and its
- * files with it, so they were written anew.
+ * Take a dead daemon's file away, unless another took its place since it was
+ * `seen`; false when another process is taking it. Two daemons that start at once
+ * both judge the same file dead, and the slower one would remove the file the
+ * faster one had just written. So the removal is claimed first, by a folder named
+ * for the time that was judged.
  */
-export function keep(index: string): boolean | 'again' {
+function takeAway(path: string, seen: number): boolean {
+  const claimed = `${path}.${seen}`;
+  try {
+    mkdirSync(claimed);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    // Whoever made it may have died with it, so the next daemon to start is not refused for it.
+    const made = statSync(claimed, { throwIfNoEntry: false });
+    if (made !== undefined && Date.now() - made.mtimeMs > CLAIM_STALE) rmSync(claimed, { recursive: true, force: true });
+    return false;
+  }
+  try {
+    if (statSync(path, { throwIfNoEntry: false })?.mtimeMs === seen) rmSync(path, { force: true });
+    return true;
+  } finally {
+    rmdirSync(claimed);
+  }
+}
+
+/**
+ * Say this process still keeps the checkout at `root`: `false` when another daemon
+ * took it, as after a machine slept, `'again'` when the cache was deleted, and its
+ * files with it, so they were written anew, and `'gone'` when the checkout was.
+ */
+export function keep(index: string, root: string): boolean | 'again' | 'gone' {
+  if (!existsSync(root)) return 'gone';
   const path = daemonPath(index);
   try {
     if (!keeps(index)) return false;

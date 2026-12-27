@@ -23,8 +23,14 @@ published index, as before.
   more than 1,000 events in a second the checkout counts as changed until the
   daemon hears a file it wrote itself, and a question that was never heard
   within two seconds counts as lost events.
-- **Git is compared, not heard.** `HEAD` and git's index are looked at before
-  every question, because `git add` moves what is indexed and writes no source file.
+- **Git is compared, not heard.** `HEAD`, git's index and the other files git
+  reads before it says what is in the checkout, such as `info/exclude`, are
+  compared before every question, because `git add` moves what is indexed and
+  writes no source file.
+- **Installed packages count, though git ignores them.** The lexicon holds what
+  they declare.
+- **A cache outside the checkout** is not reached by the watch of the checkout.
+  Under `fs.watch` every question then costs an update.
 - **It covers everything `variance index` publishes.** An update is
   `variance index --wait`: the source index, the code map, the journeys, the
   dependency lexicon and the questions, all before the question is let go.
@@ -38,7 +44,10 @@ published index, as before.
 
 One update runs at a time. An event says when to update and never what moved:
 the update asks git or Watchman for that ([spec 0107](0107-the-index-asks-watchman-what-moved.md)),
-so a branch switch and one edit are the same event. An update nobody asked for
+so a branch switch and one edit are the same event. That is why a watcher is
+safe here where [ADR-0040](../context/adr/0040-git-already-named-every-files-content.md)
+rejected one: no answer is built from what a process happened to see, and CI
+runs no daemon. An update nobody asked for
 waits for 300 ms of quiet, for git's locks, and for nine times the length of the
 update before it, which holds background work to a tenth of the time.
 

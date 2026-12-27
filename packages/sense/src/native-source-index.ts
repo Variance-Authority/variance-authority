@@ -19,6 +19,10 @@ export interface GlobImport extends FileEdge {
 export interface NativeSourceIndexes {
   /** Wait off this thread for `variance daemon` to index every edit made before the call; `said` is why it did not, empty without a daemon. */
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp: boolean; readonly said: string }>;
+  /** Whether a daemon keeps the index at `index` now (`native/src/cli_daemon.rs`). */
+  daemonAlive(index: string): boolean;
+  /** Every file git reads before it says what the checkout at `root` holds; empty when git could not say (`native/src/git_inputs.rs`). */
+  gitInputs(root: string): Promise<string[]>;
   /** Whether git ignores every one of `paths`, relative to `root`; false when it could not say. */
   ignoresAll(root: string, paths: string[]): Promise<boolean>;
   /** The Watchman watch over `root`, its socket found once and kept beside `index`. */

@@ -29,6 +29,22 @@ pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
     })
 }
 
+/// Whether a daemon keeps the index at `index` now: it touches its file beside it every second.
+#[napi]
+pub fn daemon_alive(index: String) -> bool {
+    crate::cli::daemon::alive(&index)
+}
+
+/// Every file git reads before it says what the checkout at `root` holds, there or not: HEAD, the index, the
+/// exclude files and the configuration. Empty when git could not say, as before a branch's first commit.
+#[napi(ts_return_type = "Promise<Array<string>>")]
+pub fn git_inputs(root: String) -> AsyncTask<OffThread<Vec<String>>> {
+    off_thread_on_libuv(move || {
+        let (_, files) = crate::git_inputs::inputs(&root).unwrap_or_default();
+        Ok(files.into_iter().map(|file| file.to_string_lossy().into_owned()).collect())
+    })
+}
+
 /// Whether git ignores every one of `paths`, relative to `root`; false when it could not say.
 ///
 /// bound: a thousand paths, the most `variance daemon` asks about at once

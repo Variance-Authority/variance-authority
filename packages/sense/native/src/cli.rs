@@ -144,7 +144,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
         }
     };
     let footer = if current {
-        format!("Snapshot {}, kept current by `variance daemon`.", published.generated_at)
+        format!("Snapshot {}.", published.generated_at)
     } else {
         format!("Snapshot {} may miss later changes: run `variance index`.", published.generated_at)
     };

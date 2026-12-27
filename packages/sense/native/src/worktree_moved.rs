@@ -215,8 +215,18 @@ fn check_ignore(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
     };
     if !found.is_empty() {
         let tracked = super::git(root.to_str()?, &["ls-files", "-z"], None)?;
+        // A folder that holds a tracked file moved with it, so it is no more ignored than the file. Git lists a
+        // folder's files together, so a folder the path before lay in is already taken out.
+        let mut before: &[u8] = b"";
         for path in tracked.split(|byte| *byte == 0) {
             found.remove(path);
+            for (at, _) in path.iter().enumerate().rev().filter(|(_, byte)| **byte == b'/') {
+                if before.starts_with(&path[..=at]) {
+                    break;
+                }
+                found.remove(&path[..at]);
+            }
+            before = path;
         }
     }
     Some(found)
@@ -265,6 +275,22 @@ mod tests {
         std::os::unix::fs::symlink(&outside, root.join("away")).unwrap();
         assert_eq!(ask(&["real/dist/a.js", "away/a.js"]), (vec!["real/dist/a.js".to_owned()], false));
         let _ = std::fs::remove_dir_all(&outside);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_folder_that_holds_a_tracked_file_is_not_ignored() {
+        let root = std::env::temp_dir().join(format!("variance-ignored-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("out/deep")).unwrap();
+        std::fs::write(root.join(".gitignore"), "out\n").unwrap();
+        std::fs::write(root.join("out/deep/kept.ts"), "").unwrap();
+        for args in [&["init", "-q"][..], &["add", "-f", "out/deep/kept.ts"]] {
+            assert!(Command::new("git").args(args).current_dir(&root).status().unwrap().success());
+        }
+        // What an event names when the whole folder is moved away.
+        let ignores = |path: &str| ignores_all(root.to_str().unwrap(), &[path.to_owned()]);
+        assert_eq!(["out", "out/deep", "out/deep/kept.ts", "out/other"].map(ignores), [false, false, false, true]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

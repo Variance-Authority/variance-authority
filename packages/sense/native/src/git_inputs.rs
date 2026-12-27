@@ -1,8 +1,8 @@
 //! The files and settings git reads before it answers: where it keeps its
 //! state, what configures it, and what says which attributes a path has.
 //!
-//! The code map asks on every platform, and the held listing
-//! (`held_listing.rs`) on Unix, where there is one.
+//! The code map and `variance daemon` ask on every platform, and the held
+//! listing (`held_listing.rs`) on Unix, where there is one.
 
 // compass: variance-authority.reach.source-index
 
@@ -11,8 +11,6 @@ use std::path::{Path, PathBuf};
 use crate::git;
 
 /// What git says of where it keeps its state and which files configure it.
-// Off Unix only what decides an attribute is read; the rest is the held listing's.
-#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) struct Places {
     pub(crate) dir: PathBuf,
     pub(crate) common: PathBuf,
@@ -74,6 +72,24 @@ pub(crate) fn places(root: &str, head: bool) -> Option<Places> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|home| home.join(".config")));
     Some(Places { dir, common, head, configs, named, home, config, settings })
+}
+
+/// Git's directories, and the files whose change moves what git lists: HEAD
+/// and what it points at, the index, the exclude and attribute files, and
+/// every configuration file git read.
+pub(crate) fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
+    let Places { dir, common, head, configs, named, home, config, .. } = places(root, true)?;
+    let mut inputs = vec![dir.join("HEAD"), dir.join("index"), common.join("packed-refs"), common.join("info/exclude"), common.join("info/attributes")];
+    inputs.extend(head.map(|reference| common.join(reference)));
+    inputs.extend(configs);
+    inputs.extend(named.into_iter().map(|(_, file)| file));
+    inputs.extend(home.map(|home| home.join(".gitconfig")));
+    inputs.extend(config.into_iter().flat_map(|config| [config.join("git/config"), config.join("git/ignore"), config.join("git/attributes")]));
+    inputs.sort();
+    inputs.dedup();
+    let mut git = vec![dir.to_string_lossy().into_owned(), common.to_string_lossy().into_owned()];
+    git.dedup();
+    Some((git, inputs))
 }
 
 /// The system and the global attributes file git says it reads, as it spells them, empty for one it reads none of;

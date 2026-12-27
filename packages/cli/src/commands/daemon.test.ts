@@ -90,6 +90,16 @@ it('answers a question from the running update when nothing moved since it began
   expect(log).toEqual(['update', 'q answered']);
 });
 
+it('does not hold a question for a change made after it', async () => {
+  const { states, log } = kept();
+  states.changed();
+  states.asked('q');
+  await vi.advanceTimersByTimeAsync(500);
+  states.changed();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(log).toEqual(['update', 'q answered']);
+});
+
 it('tries a failed update again when somebody asks, and not by itself', async () => {
   const { states, log } = kept([false, false, true]);
   states.changed();

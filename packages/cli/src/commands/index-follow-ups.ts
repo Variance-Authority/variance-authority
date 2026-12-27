@@ -186,6 +186,12 @@ function readsNoIndex(parsed: Parsed): boolean {
     || parsed.command === 'daemon';
 }
 
+/** What {@link settleFollowUps} found. */
+export interface Settled {
+  readonly unwalked: boolean;
+  readonly current: boolean;
+}
+
 /**
  * Wait for the follow-ups a detached `index` is making, before any command reads
  * them; the process making them is the one command that does not wait. A process
@@ -195,41 +201,42 @@ function readsNoIndex(parsed: Parsed): boolean {
  * leaves the follow-ups of a gone process to the next command that reads them;
  * one that reads no index does not wait at all.
  *
- * True when a walk the follow-ups needed could not be made, by the process
+ * `unwalked` when a walk the follow-ups needed could not be made, by the process
  * waited on or by this one: each reason is told here, and the command exits as
- * the operator's once it has answered.
+ * the operator's once it has answered. `current` when `variance daemon` brought
+ * the index up to this question.
  */
-export async function settleFollowUps(parsed: Parsed, streams: { err(text: string): void }): Promise<boolean> {
-  if ((parsed.command === 'index' && parsed.followUps === true) || readsNoIndex(parsed)) return false;
+export async function settleFollowUps(parsed: Parsed, streams: { err(text: string): void }): Promise<Settled> {
+  if ((parsed.command === 'index' && parsed.followUps === true) || readsNoIndex(parsed)) return { unwalked: false, current: false };
   const indexing = parsed.command === 'index';
   const cwd = process.cwd();
   const index = sourceIndexPath(cwd);
   if (indexAlone(parsed)) {
     await awaitFollowUps(index, (lock) => streams.err(foldingLine(lock)), 'readied');
-    return false;
+    return { unwalked: false, current: false };
   }
-  if (!indexing) await daemonCaughtUp(index, (text) => streams.err(text));
+  const current = !indexing && await daemonCaughtUp(index, (text) => streams.err(text));
   let quiet: (() => void) | undefined;
   const waited = await awaitFollowUps(index, (lock) => {
     streams.err(waitingLine(lock));
     // A terminal sees the other process's latest step climb; a log has its lines already.
     if (process.stderr.isTTY === true) quiet = logHeartbeat(lock.log, (text) => streams.err(text));
   }).finally(() => quiet?.());
-  if (!waited.held) return false;
+  if (!waited.held) return { unwalked: false, current };
   const { pid, log, failed } = waited.lock;
   if (failed !== undefined) {
     releaseFollowUps(index, pid);
     for (const why of failed) streams.err(`process ${pid} could not walk the journeys \`variance index\` left to it: ${why}; what it wrote is in ${log}\n`);
-    return true;
+    return { unwalked: true, current };
   }
-  if (waited.finished) return false;
+  if (waited.finished) return { unwalked: false, current };
   rmSync(followUpsLockPath(index), { force: true });
-  if (indexing) return false;
+  if (indexing) return { unwalked: false, current };
   streams.err(`process ${pid} ended before it finished what \`variance index\` left to it, so it is made now; what it wrote is in ${log}\n`);
   const { indexOutput } = await import('./index-command.js');
   let remade = false;
   streams.err(await indexOutput({ cwd, waiting: (text) => streams.err(text), failed: () => { remade = true; } }));
-  return remade;
+  return { unwalked: remade, current };
 }
 
 /** What a command says while it waits on the process making the follow-ups. */

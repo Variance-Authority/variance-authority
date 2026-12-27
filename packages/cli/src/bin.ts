@@ -110,7 +110,7 @@ export async function main(
     }
     // A walk the follow-ups could not make is told while they are settled, and the
     // command still answers: it exits as the operator's once it has.
-    const unwalked = await settleFollowUps(parsed, streams);
+    const { unwalked, current } = await settleFollowUps(parsed, streams);
     const answered = (code: ExitCode): ExitCode => (unwalked && code === EXIT_CLEAN ? EXIT_OPERATOR : code);
     // What answers before a config is read, and why each of them may: see
     // `configless.ts`, which holds those reasons beside the `CONFIGLESS` list in
@@ -118,7 +118,7 @@ export async function main(
     // every command left in the union has a `--config` to load, and only then are
     // the modules that read one loaded. A mistyped question is refused here, by
     // `constantAnswer`, before a file is opened.
-    const constant = await constantAnswer(parsed, streams);
+    const constant = await constantAnswer(parsed, streams, current);
     if (constant !== undefined) return answered(constant);
     if (withoutConfig(parsed)) return answered(await answerConfigless(parsed, streams));
     const { dispatch } = await import('./dispatch.js');

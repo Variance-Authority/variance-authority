@@ -2,7 +2,7 @@
 /// <depends path="./daemon-run.ts" />
 /// <depends path="../../../help/src/bin.ts" />
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -16,7 +16,10 @@ const node = [process.execPath, fileURLToPath(new URL('../../dist/bin.js', impor
 const help = fileURLToPath(new URL('../../../help/dist/bin.js', import.meta.url));
 const native = [fileURLToPath(new URL(bin.variance, manifest))];
 /** No Watchman on it: the operating system's own events are what every machine has. */
-const env = { ...process.env, WATCHMAN_SOCK: join(tmpdir(), 'variance-no-watchman') };
+const env: NodeJS.ProcessEnv = { ...process.env, WATCHMAN_SOCK: join(tmpdir(), 'variance-no-watchman') };
+/** The suite's own cache is outside the checkout; most of these keep it inside, as a project does. */
+const elsewhere = env['VARIANCE_AUTHORITY_CACHE'];
+const cacheAt = (path: string | undefined): void => { vi.stubEnv('VARIANCE_AUTHORITY_CACHE', path); env['VARIANCE_AUTHORITY_CACHE'] = path; };
 
 let root: string;
 let daemon: ChildProcess;
@@ -36,18 +39,32 @@ const uses = (program: readonly string[]): string => {
   return stdout;
 };
 
+/** Asked until nothing is left to update, so the next answer owes nothing to an earlier edit. */
+const settled = (): string => {
+  for (;;) {
+    const before = updates();
+    const answer = uses(native);
+    if (updates() === before) return answer;
+  }
+};
+
+const started = async (): Promise<void> => {
+  said = '';
+  daemon = spawn(native[0]!, ['daemon'], { cwd: root, env });
+  for (const stream of [daemon.stdout!, daemon.stderr!]) stream.setEncoding('utf8').on('data', (text: string) => { said += text; });
+  await vi.waitFor(() => expect(said).toContain('update 1: done'), { timeout: 30_000 });
+};
+
 beforeAll(async () => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'variance-daemon-')));
+  cacheAt(join(root, 'node_modules/.cache/variance-authority'));
   write('package.json', JSON.stringify({ name: 'shop', version: '1.0.0', private: true, type: 'module', exports: './src/price.ts' }));
   write('.gitignore', 'node_modules\nout\n');
   write('src/price.ts', 'export const price = 1;\n');
   git('init', '-q', '-b', 'main');
   git('add', '.');
   git('commit', '-qm', 'one');
-  daemon = spawn(native[0]!, ['daemon'], { cwd: root, env });
-  daemon.stdout!.setEncoding('utf8').on('data', (text: string) => { said += text; });
-  daemon.stderr!.setEncoding('utf8').on('data', (text: string) => { said += text; });
-  await vi.waitFor(() => expect(said).toContain('update 1: done'), { timeout: 30_000 });
+  await started();
 }, 40_000);
 
 afterAll(async () => {
@@ -57,13 +74,16 @@ afterAll(async () => {
     await ended;
   }
   rmSync(root, { recursive: true, force: true });
+  vi.unstubAllEnvs();
 });
 
 it.each([['native', native], ['Node', node]] as const)('a question of the %s command sees the edit made just before it', (name, program) => {
   const importer = `src/${name}/basket.ts`;
   // A folder nobody watched yet, so the file in it is the hard one to hear.
   write(importer, "import { price } from '../price.js';\nexport const basket = price;\n");
-  expect(uses(program)).toContain(importer);
+  const answer = uses(program);
+  expect(answer).toContain(importer);
+  expect(answer).not.toContain('may miss later changes');
   rmSync(join(root, importer));
   expect(uses(program)).not.toContain(importer);
 });
@@ -80,7 +100,9 @@ it('a question over MCP sees an importer added while the server was up', async (
     await call(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
     expect(await call(2, 'tools/call', asked)).not.toContain('src/mcp.ts');
     write('src/mcp.ts', "import { price } from './price.js';\nexport const mcp = price;\n");
-    expect(await call(3, 'tools/call', asked)).toContain('src/mcp.ts');
+    const answer = await call(3, 'tools/call', asked);
+    expect(answer).toContain('src/mcp.ts');
+    expect(answer).not.toMatch(/may miss|not compared/u);
     rmSync(join(root, 'src/mcp.ts'));
     expect(await call(4, 'tools/call', asked)).not.toContain('src/mcp.ts');
   } finally {
@@ -111,6 +133,27 @@ it('a question sees a file that only git was told about', async () => {
   expect(uses(native)).not.toContain('out/kept.ts');
 });
 
+it('a question sees a tracked file go with the ignored folder that held it', () => {
+  write('out/deep/held.ts', "import { price } from '../../src/price.js';\nexport const held = price;\n");
+  git('add', '-f', 'out/deep/held.ts');
+  expect(settled()).toContain('out/deep/held.ts');
+  const away = `${root}-away`;
+  renameSync(join(root, 'out'), away);
+  try {
+    expect(uses(native)).not.toContain('out/deep/held.ts');
+  } finally {
+    renameSync(away, join(root, 'out'));
+    git('rm', '-q', '--cached', 'out/deep/held.ts');
+  }
+});
+
+it("a question sees a file leave when only git's own exclude list names it", () => {
+  write('src/excluded.ts', "import { price } from './price.js';\nexport const excluded = price;\n");
+  expect(settled()).toContain('src/excluded.ts');
+  appendFileSync(join(root, '.git/info/exclude'), '\nsrc/excluded.ts\n');
+  expect(uses(native)).not.toContain('src/excluded.ts');
+});
+
 it('a question sees an edit in a folder replaced by another of its name', () => {
   write('src/again/one.ts', 'export const one = 1;\n');
   uses(native);
@@ -130,9 +173,20 @@ it('keeps on, and answers from a new index, after its cache is deleted', async (
   expect(daemon.exitCode).toBe(null);
 });
 
+it('a question sees what an installed package declares now, though git ignores it', () => {
+  write('package.json', JSON.stringify({ name: 'shop', version: '1.0.0', private: true, type: 'module', exports: './src/price.ts', dependencies: { tax: '1.0.0' } }));
+  write('node_modules/tax/package.json', JSON.stringify({ name: 'tax', version: '1.0.0', type: 'module', types: 'index.d.ts' }));
+  write('node_modules/tax/index.d.ts', 'export declare function vat(): number;\n');
+  write('src/taxed.ts', "import { vat } from 'tax';\nexport const taxed = vat;\n");
+  settled();
+  const declares = (name: string): string => variance(native, ['ask', 'symbol', '--name', name]).stdout;
+  expect(declares('vat')).toContain('node_modules/tax/index.d.ts');
+  write('node_modules/tax/index.d.ts', 'export declare function levy(): number;\n');
+  expect(declares('levy')).toContain('node_modules/tax/index.d.ts');
+});
+
 it('makes no update of files git ignores', () => {
-  uses(native);
-  uses(native);
+  settled();
   const before = updates();
   for (let file = 0; file < 50; file += 1) write(`out/${file}.js`, 'export {};\n');
   // A checkout the files had made dirty would be updated for this question.
@@ -153,3 +207,16 @@ it('leaves no file saying it runs once it is stopped, and questions answer witho
   expect(existsSync(daemonPath(sourceIndexPath(root)))).toBe(false);
   expect(uses(native)).toContain('may miss later changes');
 });
+
+it('sees the edit before a question, and stops when the checkout is deleted, with its cache outside it', async () => {
+  cacheAt(elsewhere);
+  await started();
+  write('src/outside.ts', "import { price } from './price.js';\nexport const outside = price;\n");
+  const answer = uses(native);
+  expect(answer).toContain('src/outside.ts');
+  expect(answer).not.toContain('may miss later changes');
+  const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
+  rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  expect(await Promise.race([ended, new Promise((resolve) => { setTimeout(resolve, 8_000, 'still running'); })]), said).toBe(0);
+  expect(existsSync(root)).toBe(false);
+}, 45_000);

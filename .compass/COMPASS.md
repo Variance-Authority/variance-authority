@@ -40,7 +40,7 @@ here is a scope decision of its own, not a step inside a feature.
 |---|---|
 | What a type is, whether code type-checks | TypeScript |
 | Which files exist, what changed, what was there before | git |
-| Which files moved since a clock | Watchman, where the adopter runs it |
+| Which files moved since a clock | Watchman, where the adopter runs it. `variance daemon` hears only that something moved, and says when to update, never what to read |
 | What source text means as syntax | oxc |
 | What an import meant under test, how a case is collected and run | the test runner (Jest, Vitest, Rstest, Playwright) |
 | How a page paints | Chromium |
