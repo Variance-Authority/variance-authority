@@ -7,7 +7,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { FileEdge } from '@variance-authority/core/relate';
-import type { DaemonPlaces, GitInputs, WatchmanMoved } from './index-daemon.js';
+import type { DaemonPlaces, GitState, WatchmanMoved } from './index-daemon.js';
 import type { OtherIndex } from './native-update.js';
 import type { SourceTree } from './source-tree.js';
 
@@ -21,10 +21,8 @@ export interface NativeSourceIndexes {
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp: boolean; readonly said: string }>;
   /** Where that daemon keeps its files. */
   daemonPlaces(index: string): DaemonPlaces;
-  /** What git reads before it says what the checkout at `root` holds; `null` outside a repository (`native/src/git_inputs.rs`). */
-  gitInputs(root: string): Promise<GitInputs | null>;
-  /** One text over `files` that differs once any of them is written, made or removed. */
-  filesState(files: string[]): string;
+  /** How what git reads in the checkout at `root` looks now; `null` outside a repository (`native/src/git_inputs.rs`). */
+  gitState(root: string): Promise<GitState | null>;
   /** Whether git ignores every one of `paths`, relative to `root`; false when it could not say. */
   ignoresAll(root: string, paths: string[]): Promise<boolean>;
   /** What Watchman says moved below `root` since `since`; `null` where none watches all of it. Its socket is found once and kept beside `index`. */

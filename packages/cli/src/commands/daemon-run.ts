@@ -5,7 +5,7 @@
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { daemonPlaces, filesState, gitInputs, ignoresAll, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonPlaces, gitState, ignoresAll, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
@@ -35,7 +35,8 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(index).heartbeat}\n`);
     return EXIT_OPERATOR;
   }
-  const gitDirectory = (await gitInputs(root))?.directory;
+  let git = await gitState(root);
+  const gitDirectory = git?.directory;
   // An index of one folder holds what that folder imports from beside it, where no watch of the folder reaches.
   const partial = gitDirectory !== undefined && !existsSync(join(root, '.git'));
   let child: ChildProcess | undefined;
@@ -62,15 +63,12 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   });
 
   const own = `${relative(root, dirname(index)).split(sep).join('/')}/`;
-  let inputs: readonly string[] = [];
-  let gitState = '';
   const look = async (): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
-    if (gitDirectory !== undefined && (inputs.length === 0 || filesState(inputs) !== gitState)) {
+    if (gitDirectory !== undefined && git?.moved() !== false) {
       unnamed = true;
-      inputs = (await gitInputs(root))?.files ?? [];
       // What moved since the comparison is in the update this look asks for.
-      gitState = filesState(inputs);
+      git = await gitState(root);
     }
     const paths = [...moved].filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
     // Git ignores the installed packages, and the index holds their declarations.
@@ -111,7 +109,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     }
     tree.beat(kept === 'again');
     // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
-    if (filesState(inputs) !== gitState) tell([]);
+    if (git?.moved() === true) tell([]);
   }, 1_000);
 
   streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);

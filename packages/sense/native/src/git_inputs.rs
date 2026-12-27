@@ -8,6 +8,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::file_stamp::{stamp, Stamp};
 use crate::git;
 
 /// What git says of where it keeps its state and which files configure it.
@@ -101,6 +102,19 @@ fn files(Places { dir, common, head, configs, named, home, config, .. }: Places)
     inputs.sort();
     inputs.dedup();
     inputs
+}
+
+/// Files git reads, each with how it looked at one moment; `None` is a file not there.
+pub(crate) type Looks = Vec<(String, Option<Stamp>)>;
+
+pub(crate) fn looks(inputs: &[PathBuf]) -> Looks {
+    inputs.iter().map(|input| (input.to_string_lossy().into_owned(), stamp(input))).collect()
+}
+
+/// Whether every input still looks as it did, but for those `may_move` names. The held listing and
+/// `variance daemon` both ask this, so an input that moved for one moved for the other.
+pub(crate) fn stand(was: &Looks, may_move: impl Fn(&str) -> bool) -> bool {
+    was.iter().all(|(input, was)| may_move(input) || stamp(Path::new(input)) == *was)
 }
 
 /// The system and the global attributes file git says it reads, as it spells them, empty for one it reads none of;

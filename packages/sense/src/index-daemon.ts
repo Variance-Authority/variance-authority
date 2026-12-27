@@ -34,22 +34,17 @@ export async function daemonCaughtUp(index: string, say: (text: string) => void)
   return ended.caughtUp;
 }
 
-/** What git reads before it says what the checkout at `root` holds. */
-export interface GitInputs {
+/** How the files git reads before it says what a checkout holds looked at one moment. */
+export interface GitState {
   /** The checkout's own git directory. */
   readonly directory: string;
-  /** Its files, there or not. */
-  readonly files: readonly string[];
+  /** Whether any of them was written, made or removed since. */
+  moved(): boolean;
 }
 
-/** What git reads before it says what the checkout at `root` holds; undefined outside a repository. */
-export async function gitInputs(root: string): Promise<GitInputs | undefined> {
-  return await native()?.gitInputs(root) ?? undefined;
-}
-
-/** One text over `files` that differs once any of them is written, made or removed. */
-export function filesState(files: readonly string[]): string {
-  return native()?.filesState([...files]) ?? '';
+/** How what git reads in the checkout at `root` looks now; undefined outside a repository. */
+export async function gitState(root: string): Promise<GitState | undefined> {
+  return await native()?.gitState(root) ?? undefined;
 }
 
 /** Whether git ignores every one of `paths`, relative to `root`. A git that cannot say counts as no. */

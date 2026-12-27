@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 use crate::git::{self, Oid, Snapshot};
-use crate::git_inputs::inputs;
+use crate::git_inputs::{inputs, looks, stand, Looks};
 use crate::segment::{self, Column};
 use crate::stored::Stored;
 use crate::watchman::{self, Watch};
@@ -27,8 +27,6 @@ const REGULAR: &str = "listing.regular";
 const UNHASHED: &str = "listing.unhashed";
 const META: &str = "listing.meta";
 
-use crate::file_stamp::{stamp, Stamp};
-
 /// When a held listing still stands, beside it.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Meta {
@@ -36,7 +34,7 @@ pub(crate) struct Meta {
     /// The roots the seeds were taken from.
     pub dirs: Vec<String>,
     /// Each file git reads to answer the index and `status`, and how it looked.
-    pub inputs: Vec<(String, Option<Stamp>)>,
+    pub inputs: Looks,
     /// Git's own directories: what moves in them is git's, and the inputs say whether it matters.
     pub git: Vec<String>,
     /// `UpdateOptions.config` and `Updated.files` of the update that wrote it.
@@ -52,10 +50,6 @@ pub(crate) enum Change {
     Listed(Meta),
     /// Listed as `Listed`, from the listing the chain held and what Watchman reports moved since it.
     Followed(Meta),
-}
-
-fn stamped(inputs: &[PathBuf]) -> Vec<(String, Option<Stamp>)> {
-    inputs.iter().map(|input| (input.to_string_lossy().into_owned(), stamp(input))).collect()
 }
 
 /// The listing the newest segment of the chain at `index` holds, when it stands, and the manifest it was read under.
@@ -80,8 +74,8 @@ fn held(index: &str) -> Option<(Snapshot, Meta, Vec<u8>)> {
 /// Whether a held listing can still be vouched for, before Watchman is asked:
 /// the same checkout, server and roots, a watch that hides none of its paths, and git's inputs as they were.
 /// A watch that ignores directories still vouches: what it ignores is out of the source, whatever git lists there.
-fn stands(meta: &Meta, paths: &[String], root: &str, socket: &str, dirs: &[String], stamp: impl Fn(&str) -> Option<Stamp>) -> bool {
-    stands_but(meta, paths, root, socket, dirs, stamp, |_| false)
+fn stands(meta: &Meta, paths: &[String], root: &str, socket: &str, dirs: &[String]) -> bool {
+    stands_but(meta, paths, root, socket, dirs, |_| false)
 }
 
 /// Whether a held listing can be followed through what moved since it: as
@@ -89,19 +83,19 @@ fn stands(meta: &Meta, paths: &[String], root: &str, socket: &str, dirs: &[Strin
 /// what it staged, which a switch, a commit or a reset moves without a file
 /// event. Every other input still stands: an ignore rule or an attribute that
 /// moved changes what a file no event names lists as.
-fn follows(meta: &Meta, paths: &[String], root: &str, socket: &str, dirs: &[String], stamp: impl Fn(&str) -> Option<Stamp>) -> bool {
+fn follows(meta: &Meta, paths: &[String], root: &str, socket: &str, dirs: &[String]) -> bool {
     let moves = |input: &str| {
         meta.git.iter().any(|dir| {
             input.strip_prefix(dir.as_str()).and_then(|rest| rest.strip_prefix('/')).is_some_and(|rest| matches!(rest, "HEAD" | "index" | "packed-refs") || rest.starts_with("refs/"))
         })
     };
-    stands_but(meta, paths, root, socket, dirs, stamp, moves)
+    stands_but(meta, paths, root, socket, dirs, moves)
 }
 
-fn stands_but(meta: &Meta, paths: &[String], root: &str, socket: &str, dirs: &[String], stamp: impl Fn(&str) -> Option<Stamp>, moves: impl Fn(&str) -> bool) -> bool {
+fn stands_but(meta: &Meta, paths: &[String], root: &str, socket: &str, dirs: &[String], moves: impl Fn(&str) -> bool) -> bool {
     // An index shared across checkouts holds another's listing, watch and stamps: none of them speaks for this one.
     let made = meta.watch.relative.as_ref().map_or_else(|| PathBuf::from(&meta.watch.watched), |relative| Path::new(&meta.watch.watched).join(relative));
-    made == Path::new(root) && meta.watch.socket == socket && meta.dirs == dirs && !hides(&meta.watch, paths) && meta.inputs.iter().all(|(input, was)| moves(input) || stamp(input) == *was)
+    made == Path::new(root) && meta.watch.socket == socket && meta.dirs == dirs && !hides(&meta.watch, paths) && stand(&meta.inputs, moves)
 }
 
 /// Whether the watch's `ignore_vcs` directories, which Watchman never reports into,
@@ -132,7 +126,7 @@ pub(crate) fn change_tree(root: &str, index: &str, dirs: &[String], listing: imp
     if let (Some(asking), Some((snapshot, meta, manifest))) = (socket.clone(), held) {
         let excluded: Vec<String> = index_dir.iter().cloned().chain(meta.git.iter().filter_map(|dir| below(Path::new(dir)))).collect();
         let (vouched, unanswered) = crate::stages::summed(crate::stages::Sum::Held, || {
-            if !stands(&meta, &snapshot.paths, root, &asking, dirs, |input| stamp(Path::new(input))) {
+            if !stands(&meta, &snapshot.paths, root, &asking, dirs) {
                 return (false, false);
             }
             match watchman::since(&meta.watch, &excluded) {
@@ -145,7 +139,7 @@ pub(crate) fn change_tree(root: &str, index: &str, dirs: &[String], listing: imp
         }
         if unanswered {
             socket = None;
-        } else if follows(&meta, &snapshot.paths, root, &asking, dirs, |input| stamp(Path::new(input))) {
+        } else if follows(&meta, &snapshot.paths, root, &asking, dirs) {
             followed = Some((snapshot, meta.watch, excluded));
         }
     }
@@ -158,7 +152,7 @@ pub(crate) fn change_tree(root: &str, index: &str, dirs: &[String], listing: imp
         })
     });
     let (git, inputs) = watch.as_ref().and(inputs).unzip();
-    let before = inputs.as_deref().map(stamped);
+    let before = inputs.as_deref().map(looks);
     // What moved since the held listing is asked after the clock the new one is taken at, so nothing between them is missed.
     // An answer to it says the watch caught up past the new clock; none says it has not.
     let since = followed.as_ref().zip(watch.as_ref()).and_then(|((_, held, excluded), watch)| {
@@ -181,7 +175,7 @@ pub(crate) fn change_tree(root: &str, index: &str, dirs: &[String], listing: imp
             (snapshot?, false, settled)
         }
     };
-    let after = inputs.as_deref().map(stamped);
+    let after = inputs.as_deref().map(looks);
     let change = match (watch.filter(|_| settled).zip(git), before) {
         // `status` refreshing the index while it listed is a listing nothing can vouch for yet.
         (Some((watch, git)), Some(before)) if Some(&before) == after.as_ref() => {

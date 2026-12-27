@@ -44,30 +44,31 @@ pub fn daemon_places(index: String) -> DaemonPlaces {
     DaemonPlaces { heartbeat: crate::cli::daemon::heartbeat(&index), questions: crate::cli::daemon::questions(&index) }
 }
 
-/// What git reads before it says what a checkout holds.
-#[napi(object)]
-pub struct GitInputs {
-    /// The checkout's own git directory.
-    pub directory: String,
-    /// HEAD and the reference it names, the index, the exclude files and the configuration, there or not.
-    pub files: Vec<String>,
-}
-
-/// What git reads before it says what the checkout at `root` holds; `null` outside a repository.
-/// bound: the files git itself reads, a handful in any checkout
-#[napi(ts_return_type = "Promise<GitInputs | null>")]
-pub fn git_inputs(root: String) -> AsyncTask<OffThread<Option<GitInputs>>> {
-    off_thread_on_libuv(move || {
-        let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
-        Ok(crate::git_inputs::watched(&root).map(|(directory, files)| GitInputs { directory: text(directory), files: files.into_iter().map(text).collect() }))
-    })
-}
-
-/// One text over `files` that differs once any of them is written, made or removed.
-/// bound: the files of `gitInputs`
+/// How the files git reads before it says what a checkout holds looked at one moment.
 #[napi]
-pub fn files_state(files: Vec<String>) -> String {
-    files.iter().map(|file| format!("{:?}\n", crate::file_stamp::stamp(Path::new(file)))).collect()
+pub struct GitState {
+    /// The checkout's own git directory.
+    #[napi(readonly)]
+    pub directory: String,
+    was: crate::git_inputs::Looks,
+}
+
+#[napi]
+impl GitState {
+    /// Whether any of them was written, made or removed since: HEAD and the reference it names, the index, the
+    /// exclude and attribute files, and the configuration.
+    #[napi]
+    pub fn moved(&self) -> bool {
+        !crate::git_inputs::stand(&self.was, |_| false)
+    }
+}
+
+/// How what git reads in the checkout at `root` looks now; `null` outside a repository.
+#[napi(ts_return_type = "Promise<GitState | null>")]
+pub fn git_state(root: String) -> AsyncTask<OffThread<Option<GitState>>> {
+    off_thread_on_libuv(move || {
+        Ok(crate::git_inputs::watched(&root).map(|(directory, files)| GitState { directory: directory.to_string_lossy().into_owned(), was: crate::git_inputs::looks(&files) }))
+    })
 }
 
 /// Whether git ignores every one of `paths`, relative to `root`; false when it could not say.
