@@ -46,8 +46,8 @@ published index, as before.
 
     idle --change--> dirty --quiet and rested, or asked--> running --> idle or dirty
 
-One update runs at a time. An event says when to update and never what moved:
-the update asks git or Watchman for that ([spec 0107](0107-the-index-asks-watchman-what-moved.md)),
+One update runs at a time. The path in an event is read only to decide whether
+an update is due, never what the update reads: it asks git or Watchman for that ([spec 0107](0107-the-index-asks-watchman-what-moved.md)),
 so a branch switch and one edit are the same event. That is why a watcher is
 safe here where [ADR-0040](../context/adr/0040-git-already-named-every-files-content.md)
 rejected one: no answer is built from what a process happened to see, and CI
@@ -60,8 +60,14 @@ update before it, which holds background work to a tenth of the time.
 Watchman, where it already watches the checkout; no server is started and no
 watch is added. Otherwise the daemon's own watcher, in Rust over
 the `notify` crate, because most
-checkouts have no Watchman, and git's own monitor is usually off in an agent's
-sandbox. When Watchman goes away the daemon says so and carries on with its own.
+checkouts have no Watchman. Git's own monitor does not stand in for it: it is
+asked and never tells, so every question would still pay for the asking. On a
+Kibana checkout where nothing changed, `git status` alone takes 0.71 s with the
+monitor on and 0.86 s with it off, against 0.17 s for a whole question to the
+daemon. It is also asked over a socket, which an agent's sandbox may close: git
+then reports an error and reads the checkout, in 0.90 s.
+
+When Watchman goes away the daemon says so and carries on with its own.
 Large checkouts are better served by Watchman: on Linux the daemon's watcher
 needs one watch for each folder.
 

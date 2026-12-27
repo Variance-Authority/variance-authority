@@ -6,8 +6,8 @@
  *
  *     idle --change--> dirty --pause and rest over, or somebody asks--> running --> idle or dirty
  *
- * An event says when to update, never what moved: the update asks git, or
- * Watchman, for that. So a thousand events and one cost the same, and an event
+ * The path in an event is read only to decide whether an update is due, never
+ * what the update reads: it asks git, or Watchman, for that. So a thousand events and one cost the same, and an event
  * that names no file is as good as one that does.
  *
  * A question asks with a file. It writes one beside the index and waits until
