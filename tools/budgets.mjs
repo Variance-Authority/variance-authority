@@ -235,8 +235,8 @@ export function leadOf(text) {
   return lines.slice(title + 1, end === -1 ? undefined : end).filter((line) => line.trim() !== '').length;
 }
 
-/** The pages a stranger lands on: the root, `docs/` and every package README. */
-const PAGE = /^(?:README\.md|docs\/(?:blog\/)?(?!AGENTS\.md)[^/]+\.md|packages\/[^/]+\/README\.md)$/;
+/** The pages a stranger lands on: the root, `docs/`, its blog and comparison pages, and every package README. */
+const PAGE = /^(?:README\.md|docs\/(?:blog\/|compare\/)?(?!AGENTS\.md)[^/]+\.md|packages\/[^/]+\/README\.md)$/;
 
 
 // TODO: Rust, shell, YAML and Dockerfile comments are held to no budget here; the addon's tree-sitter reader can read Rust.
