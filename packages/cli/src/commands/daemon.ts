@@ -7,13 +7,17 @@
  *     idle --change--> dirty --pause and rest over, or somebody asks--> running --> idle or dirty
  *
  * The path in an event is read only to decide whether an update is due, never
- * what the update reads: it asks git, or Watchman, for that. So a thousand events and one cost the same, and an event
- * that names no file is as good as one that does.
+ * what the update reads: it asks git, or Watchman, for that. So a thousand
+ * events and one cost the same, and an event that names no file is as good as
+ * one that does.
  *
  * A question asks with a file. It writes one beside the index and waits until
  * the daemon removes it. The file is seen by the watcher that sees the edits, so
  * every edit made before the question was seen before it. A socket would not do:
  * an agent's sandbox refuses it, and lets the checkout be written.
+ *
+ * Everything here takes values and returns values. `daemon-run.ts` asks git, the
+ * clock and the update, and does what is returned.
  */
 
 // compass: variance-authority.reach.source-index
@@ -30,33 +34,24 @@ const INSTALLED = /(?:^|\/)node_modules(?:\/|$)/u;
 /** What git reads its rules from. One of these may ignore itself, and git follows it all the same. */
 const RULES = /(?:^|\/)\.git(?:ignore|attributes)$/u;
 
-/** Git lists every tracked file each time it is asked, so it is asked about this many paths first, and about the rest together only when it ignores all of these. */
-const SLICE = 1_000;
-
-/** What only git and the lexicon can say. */
-export interface Asked {
-  /** Whether what git reads before it lists a checkout has moved since this was last asked. */
-  readonly gitMoved: () => Promise<boolean>;
-  readonly ignoresAll: (paths: readonly string[]) => Promise<boolean>;
-  /** Whether a file the lexicon read has moved. */
-  readonly lexiconMoved: () => Promise<boolean>;
-}
-
 /** What moved since the last look. */
 export interface Moves {
   /** These paths moved, or something nobody can name. */
   heard(paths: readonly string[] | undefined): void;
   /** Somebody asked. */
   asked(): void;
-  /** Whether the index is due an update for what was heard since the last call. */
-  due(): Promise<boolean>;
+  /**
+   * Whether the index is due an update for what was heard since the last call, or the paths that decide it:
+   * it is due one when the index reads any of them. `git` is whether what git reads has moved since then.
+   */
+  due(git: boolean): boolean | readonly string[];
 }
 
 /**
  * `own` is the index's folder. An index is `partial` when it is of one folder of a repository: it holds
  * what that folder imports from beside it, where no watch of the folder reaches, so every question is due an update.
  */
-export function moves(own: string, partial: boolean, { gitMoved, ignoresAll, lexiconMoved }: Asked): Moves {
+export function moves(own: string, partial: boolean): Moves {
   let paths = new Set<string>();
   // Nothing is known of the checkout yet.
   let unnamed = true;
@@ -66,19 +61,14 @@ export function moves(own: string, partial: boolean, { gitMoved, ignoresAll, lex
       else for (const path of moved) paths.add(path);
     },
     asked: () => { unnamed ||= partial; },
-    due: async () => {
-      // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
-      const git = await gitMoved();
+    due: (git) => {
       const [named, all] = [paths, unnamed];
       paths = new Set();
       unnamed = false;
       if (git || all) return true;
       const read = [...named].filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
-      if (read.length === 0) return false;
       if (read.some((path) => INSTALLED.test(path) || RULES.test(path))) return true;
-      for (const some of [read.slice(0, SLICE), read.slice(SLICE)]) if (some.length > 0 && !await ignoresAll(some)) return true;
-      // A package may be linked from a folder git ignores, and the index holds what it declares.
-      return lexiconMoved();
+      return read.length > 0 && read;
     },
   };
 }
@@ -105,69 +95,67 @@ export function questions(): Questions {
   };
 }
 
-export interface Updates {
-  /** Bring the index up to date; false when it could not be. */
-  readonly update: () => Promise<boolean>;
-  /** Git is in the middle of something: a checkout, a rebase step, a commit. */
-  readonly gitBusy: () => boolean;
-  /** Whether a question's update succeeded, once it has ended. */
-  readonly answered: (question: string, updated: boolean) => void;
-  /** The time, in ms. */
-  readonly now: () => number;
-  /** Call `then` once, `ms` from now, unless what this returns is called first. */
-  readonly after: (ms: number, then: () => void) => () => void;
+/** What to do now. */
+export interface Step {
+  /** These questions are let go, told whether the index was brought up to date. */
+  readonly answer?: { readonly questions: readonly string[]; readonly updated: boolean };
+  /** Start an update, and say `ended` when it has; or wait this many ms, and say `rested`. Either one ends the wait before it. */
+  readonly next?: 'update' | number;
 }
 
+/** `at` is the time, in ms. */
 export interface Machine {
-  changed(): void;
-  asked(question: string): void;
-  stop(): void;
+  changed(at: number): Step;
+  asked(question: string, at: number): Step;
+  /** The wait is over. Git is `busy` in the middle of a checkout, a rebase step or a commit. */
+  rested(busy: boolean, at: number): Step;
+  ended(updated: boolean, at: number): Step;
 }
 
-/** The three states, which read no file, git, process or clock. */
-export function machine({ update, gitBusy, answered, now, after }: Updates): Machine {
+/** The three states. */
+export function machine(): Machine {
   let dirty = false;
   let running = false;
-  let stopped = false;
+  let started = 0;
   let restUntil = 0;
-  let cancel = (): void => undefined;
   // Questions the running update answers, and those that wait for the next one.
   let going: string[] = [];
   let waiting: string[] = [];
 
-  const run = async (): Promise<void> => {
-    cancel();
+  const run = (at: number): Step => {
     going = waiting;
     waiting = [];
     dirty = false;
     running = true;
-    const started = now();
-    const updated = await update();
-    running = false;
-    restUntil = now() + REST * (now() - started);
-    for (const question of going) answered(question, updated);
-    // A failed update is tried again when something moves or somebody asks, not over and over.
-    if (dirty) next();
-    else dirty = !updated;
+    started = at;
+    return { next: 'update' };
   };
 
-  const next = (): void => {
-    if (running || stopped) return;
-    if (waiting.length > 0) return void run();
-    cancel();
-    cancel = after(Math.max(PAUSE, restUntil - now()), () => (gitBusy() ? next() : void run()));
+  const next = (at: number): Step => {
+    if (running) return {};
+    return waiting.length > 0 ? run(at) : { next: Math.max(PAUSE, restUntil - at) };
   };
 
   return {
-    changed: () => { dirty = true; next(); },
-    asked: (question) => {
-      if (stopped) return;
+    changed: (at) => { dirty = true; return next(at); },
+    asked: (question, at) => {
       if (dirty) {
         waiting.push(question);
-        next();
-      } else if (running) going.push(question);
-      else answered(question, true);
+        return next(at);
+      }
+      if (!running) return { answer: { questions: [question], updated: true } };
+      going.push(question);
+      return {};
     },
-    stop: () => { stopped = true; cancel(); },
+    rested: (busy, at) => (busy ? next(at) : run(at)),
+    ended: (updated, at) => {
+      running = false;
+      restUntil = at + REST * (at - started);
+      const answer = { questions: going, updated };
+      // A failed update is tried again when something moves or somebody asks, not over and over.
+      if (dirty) return { answer, ...next(at) };
+      dirty = !updated;
+      return { answer };
+    },
   };
 }

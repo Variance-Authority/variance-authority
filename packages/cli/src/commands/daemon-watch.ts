@@ -110,6 +110,15 @@ export async function hearGit(root: string): Promise<GitHeard> {
   };
 }
 
+/** Git lists every tracked file each time it is asked, so it is asked about this many paths first, and about the rest together only when it ignores all of these. */
+const SLICE = 1_000;
+
+/** Whether the index reads any of `paths`: one git does not ignore, or one the lexicon read, because a package may be linked from a folder git ignores. */
+export async function indexReads(paths: readonly string[], ignored: (paths: readonly string[]) => Promise<boolean>, lexicon: () => Promise<boolean>): Promise<boolean> {
+  for (const some of [paths.slice(0, SLICE), paths.slice(SLICE)]) if (some.length > 0 && !await ignored(some)) return true;
+  return lexicon();
+}
+
 /** A watch that could not be set was said when it failed. */
 function onTree(tree: Promise<TreeWatch>, then: (watch: TreeWatch) => void): void {
   tree.then(then, () => undefined);

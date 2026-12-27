@@ -7,9 +7,9 @@ import { existsSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { daemonPlaces, ignoresAll, lexiconMoved, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { machine, moves } from './daemon.js';
+import { machine, moves, type Step } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
-import { hearGit, hearTree, type Watcher } from './daemon-watch.js';
+import { hearGit, hearTree, indexReads, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
@@ -33,33 +33,34 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   let stopping = false;
   let updates = 0;
 
-  const states = machine({
-    gitBusy: () => gitDirectory !== undefined && GIT_LOCKS.some((lock) => existsSync(join(gitDirectory, lock))),
-    update: async () => {
-      const started = Date.now();
-      const { code, said } = await indexed(root, launch, (spawned) => { child = spawned; });
-      child = undefined;
-      if (stopping) return false;
-      updates += 1;
-      streams.out(`update ${updates}: ${code === 0 ? 'done' : 'failed'} in ${Date.now() - started} ms\n`);
-      if (code !== 0) streams.err(said);
-      return code === 0;
-    },
-    answered: (question, updated) => answer(index, question, updated),
-    now: Date.now,
-    after: (ms, then) => {
-      const timer = setTimeout(then, ms);
-      return () => clearTimeout(timer);
-    },
-  });
+  const gitBusy = (): boolean => gitDirectory !== undefined && GIT_LOCKS.some((lock) => existsSync(join(gitDirectory, lock)));
+  const update = async (): Promise<boolean> => {
+    const started = Date.now();
+    const { code, said } = await indexed(root, launch, (spawned) => { child = spawned; });
+    child = undefined;
+    if (stopping) return false;
+    updates += 1;
+    streams.out(`update ${updates}: ${code === 0 ? 'done' : 'failed'} in ${Date.now() - started} ms\n`);
+    if (code !== 0) streams.err(said);
+    return code === 0;
+  };
+  const states = machine();
+  let rest: NodeJS.Timeout | undefined;
+  const take = ({ answer: done, next }: Step): void => {
+    if (done !== undefined) for (const question of done.questions) answer(index, question, done.updated);
+    if (next === undefined || stopping) return;
+    clearTimeout(rest);
+    if (next === 'update') void update().then((updated) => take(states.ended(updated, Date.now())));
+    else rest = setTimeout(() => take(states.rested(gitBusy(), Date.now())), next);
+  };
 
   const own = `${relative(root, dirname(index)).split(sep).join('/')}/`;
-  const seen = moves(own, partial, {
-    gitMoved: git.compared,
-    ignoresAll: (paths) => ignoresAll(root, paths),
-    lexiconMoved: () => lexiconMoved(root, index),
-  });
-  const look = async (): Promise<void> => { if (await seen.due()) states.changed(); };
+  const seen = moves(own, partial);
+  const look = async (): Promise<void> => {
+    // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
+    const due = seen.due(await git.compared());
+    if (typeof due === 'boolean' ? due : await indexReads(due, (paths) => ignoresAll(root, paths), () => lexiconMoved(root, index))) take(states.changed(Date.now()));
+  };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
   let soon: NodeJS.Timeout | undefined;
@@ -75,7 +76,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   let tree: Watcher;
   try {
-    tree = await hearTree(root, index, { moved: tell, asked: (question) => { seen.asked(); lookNow(() => states.asked(question)); } }, (line) => streams.err(`${line}\n`));
+    tree = await hearTree(root, index, { moved: tell, asked: (question) => { seen.asked(); lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); }); } }, (line) => streams.err(`${line}\n`));
   } catch (error) {
     claimed.release();
     throw error;
@@ -100,7 +101,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   tree.close();
   clearTimeout(soon);
   clearInterval(beat);
-  states.stop();
+  clearTimeout(rest);
   child?.kill();
   claimed.release();
   return EXIT_CLEAN;
