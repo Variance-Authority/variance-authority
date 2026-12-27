@@ -31,7 +31,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   const index = sourceIndexPath(root);
   const claimed = claim(index, root);
   if (claimed === undefined) {
-    streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(index).heartbeat}\n`);
+    streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(index).hold}\n`);
     return EXIT_OPERATOR;
   }
   let git = await gitState(root);

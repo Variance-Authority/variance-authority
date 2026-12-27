@@ -168,6 +168,7 @@ function watchFolders(root: string, moved: Moved, broken: () => void): () => voi
         } catch { broken(); }
       });
       watcher.on('error', broken);
+      // bound: the entries of one folder, dropped once its folders are watched.
       for (const entry of readdirSync(join(root, path), { withFileTypes: true })) if (entry.isDirectory()) replace(entry.name);
       return { watcher, beneath };
     } catch (error) {

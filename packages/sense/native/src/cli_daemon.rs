@@ -2,23 +2,22 @@
 //!
 //! The question is a file beside the index. The daemon removes it once every edit
 //! made before it is indexed, and writes in it when the update failed. A sandboxed agent may write its checkout and
-//! may not open a socket, or see the daemon's process.
+//! may not open a socket, or see the daemon's process. The daemon holds a file locked
+//! while it runs, and the kernel lets go of it however the daemon ends.
 
 // compass: variance-authority.reach.source-index
 
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::io::ErrorKind;
 use std::path::Path;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
-/// The daemon touches its file every second; older than this, it is gone.
-const GONE_AFTER: Duration = Duration::from_secs(5);
 /// A question is answered from what is published rather than kept longer than this.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// The daemon's file beside the index, touched every second while it runs.
-pub(crate) fn heartbeat(index: &str) -> String {
+/// The file beside the index that the daemon holds locked while it runs.
+pub(crate) fn hold(index: &str) -> String {
     format!("{index}.daemon")
 }
 
@@ -74,9 +73,7 @@ pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
     }
 }
 
-/// Whether a daemon keeps the index at `index` now.
-pub(crate) fn alive(index: &str) -> bool {
-    let Ok(touched) = fs::metadata(heartbeat(index)).and_then(|found| found.modified()) else { return false };
-    // A clock that reads earlier than the file is no sign of a daemon gone.
-    touched.elapsed().map_or(true, |age| age < GONE_AFTER)
+/// Whether a daemon keeps the index at `index` now. Asked shared and let go at once, so questions never refuse each other.
+fn alive(index: &str) -> bool {
+    File::open(hold(index)).is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
 }

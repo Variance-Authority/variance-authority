@@ -32,8 +32,8 @@ pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
 /// What `variance daemon` keeps beside an index.
 #[napi(object)]
 pub struct DaemonPlaces {
-    /// Its own file, touched every second while it runs.
-    pub heartbeat: String,
+    /// The file it holds locked while it runs.
+    pub hold: String,
     /// The folder questions leave their files in.
     pub questions: String,
 }
@@ -41,7 +41,7 @@ pub struct DaemonPlaces {
 /// Where the daemon of the index at `index` keeps its files.
 #[napi]
 pub fn daemon_places(index: String) -> DaemonPlaces {
-    DaemonPlaces { heartbeat: crate::cli::daemon::heartbeat(&index), questions: crate::cli::daemon::questions(&index) }
+    DaemonPlaces { hold: crate::cli::daemon::hold(&index), questions: crate::cli::daemon::questions(&index) }
 }
 
 /// How the files git reads before it says what a checkout holds looked at one moment.

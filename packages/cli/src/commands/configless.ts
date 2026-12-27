@@ -96,7 +96,11 @@ export async function constantAnswer(
   if (source !== undefined) {
     const { daemonCaughtUp, sourceIndexPath } = await import('@variance-authority/sense/source-index');
     // Git answers these itself, from no index that could be behind.
-    const current = !Object.hasOwn(GIT_READERS, source.name) && await daemonCaughtUp(sourceIndexPath(process.cwd()), (text) => streams.err(text));
+    // The native command asked the daemon before it handed this question here.
+    const asked = process.env['VARIANCE_DAEMON_CAUGHT_UP'];
+    delete process.env['VARIANCE_DAEMON_CAUGHT_UP'];
+    const current = !Object.hasOwn(GIT_READERS, source.name)
+      && (asked === undefined ? await daemonCaughtUp(sourceIndexPath(process.cwd()), (text) => streams.err(text)) : asked === 'yes');
     streams.out(await askSource({ ...parsed, question: parsed.question, current, warn: (line) => streams.err(`${line}\n`) }));
     return EXIT_CLEAN;
   }

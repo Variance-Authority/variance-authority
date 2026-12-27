@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { daemonPlaces } from '@variance-authority/sense/source-index';
@@ -7,39 +7,25 @@ import { answer, claim, questionsAt } from './daemon-files.js';
 
 let cache: string;
 let index: string;
-let heartbeat: string;
+let hold: string;
+let holder: string;
 let questions: string;
 beforeEach(() => {
   cache = mkdtempSync(join(tmpdir(), 'va-daemon-'));
   index = join(cache, 'source-index.bin');
-  ({ heartbeat, questions } = daemonPlaces(index));
+  ({ hold, questions } = daemonPlaces(index));
+  holder = `${hold}.holder`;
 });
 afterEach(() => { rmSync(cache, { recursive: true, force: true }); });
 
-const LONG_AGO = new Date(Date.now() - 60_000);
-
-it('refuses a checkout another daemon keeps, however long ago that one last said so', () => {
+it('refuses a checkout another daemon keeps, and takes it once that one is gone, whatever files it left', () => {
   const held = claim(index, cache)!;
-  utimesSync(heartbeat, LONG_AGO, LONG_AGO);
   expect(claim(index, cache)).toBeUndefined();
   held.release();
-  expect(existsSync(heartbeat)).toBe(false);
-  claim(index, cache)!.release();
-});
-
-it('takes a checkout whose daemon died, whatever files it left', () => {
-  writeFileSync(heartbeat, '1\n');
-  const held = claim(index, cache)!;
-  expect(held.keep()).toBe('kept');
-  held.release();
-});
-
-it('keeps saying it runs', () => {
-  const held = claim(index, cache)!;
-  utimesSync(heartbeat, LONG_AGO, LONG_AGO);
-  expect(held.keep()).toBe('kept');
-  expect(statSync(heartbeat).mtimeMs).toBeGreaterThan(LONG_AGO.getTime() + 30_000);
-  held.release();
+  expect(existsSync(hold)).toBe(true);
+  const next = claim(index, cache)!;
+  expect(next.keep()).toBe('kept');
+  next.release();
 });
 
 it('writes its files again after the cache is deleted', () => {
@@ -52,14 +38,14 @@ it('writes its files again after the cache is deleted', () => {
   held.release();
 });
 
-it('gives the checkout up to a daemon that took it once the cache was deleted, and leaves its file', () => {
+it('gives the checkout up to a daemon that took it once the cache was deleted', () => {
   const first = claim(index, cache)!;
   for (const name of readdirSync(cache)) rmSync(join(cache, name), { recursive: true });
   const second = claim(index, cache)!;
-  writeFileSync(heartbeat, '1\n');
+  writeFileSync(holder, '{"pid":1}');
   expect(first.keep()).toBe('taken');
   first.release();
-  expect(readFileSync(heartbeat, 'utf8')).toBe('1\n');
+  expect(claim(index, cache)).toBeUndefined();
   second.release();
 });
 
@@ -89,12 +75,10 @@ it('takes an answered question away, and writes in one whose update failed', () 
 
 it('stops on a file it cannot read or write, rather than taking it for one that is gone', () => {
   const held = claim(index, cache)!;
-  rmSync(heartbeat);
-  mkdirSync(heartbeat);
+  rmSync(holder);
+  mkdirSync(holder);
   mkdirSync(join(questions, 'a.ask'));
   expect(() => held.keep()).toThrow();
   expect(() => answer(index, 'a.ask', false)).toThrow();
-  expect(() => held.release()).toThrow();
-  rmSync(heartbeat, { recursive: true });
   held.release();
 });

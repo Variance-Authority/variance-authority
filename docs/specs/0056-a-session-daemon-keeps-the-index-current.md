@@ -64,7 +64,7 @@ sandbox. When Watchman goes away the daemon says so and carries on with `fs.watc
 
 A sandboxed agent may write its checkout, and may not open a socket or see the
 daemon's process. So a question is a file, and the daemon proves it runs by
-touching a file every second.
+holding a file locked, which the kernel lets go however the daemon ends.
 
 ## 6. Out of scope
 

@@ -2,7 +2,7 @@
 /// <depends path="./daemon-run.ts" />
 /// <depends path="../../../help/src/bin.ts" />
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -191,7 +191,7 @@ it('keeps on, and answers from a new index, after its cache is deleted', async (
   const index = sourceIndexPath(root);
   rmSync(dirname(index), { recursive: true, force: true });
   write('src/late.ts', "import { price } from './price.js';\nexport const late = price;\n");
-  await vi.waitFor(() => expect(existsSync(daemonPlaces(index).heartbeat)).toBe(true), { timeout: 5_000 });
+  await vi.waitFor(() => expect(existsSync(`${daemonPlaces(index).hold}.holder`)).toBe(true), { timeout: 5_000 });
   expect(uses(native)).toContain('src/late.ts');
   expect(daemon.exitCode).toBe(null);
 });
@@ -260,17 +260,27 @@ it('a command that reads no source index does not have it updated', async () => 
   rmSync(join(root, '.git/index.lock'));
 });
 
+it('asks the daemon once for a question the native command hands to Node', () => {
+  const { questions } = daemonPlaces(sourceIndexPath(root));
+  chmodSync(questions, 0o555);
+  try {
+    const { stderr } = variance(native, ['ask', 'search', '--query', 'price', '--offset', '1']);
+    expect(stderr.split('could not be asked to catch up')).toHaveLength(2);
+  } finally {
+    chmodSync(questions, 0o755);
+  }
+});
+
 it('refuses a second daemon on the checkout', () => {
   const second = variance(native, ['daemon']);
   expect(second.status).toBe(2);
   expect(second.stderr).toContain('A daemon already keeps the index of this checkout');
 });
 
-it('leaves no file saying it runs once it is stopped, and questions answer without it', async () => {
+it('keeps no question waiting once it is stopped', async () => {
   const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
   daemon.kill('SIGTERM');
   expect(await ended).toBe(0);
-  expect(existsSync(daemonPlaces(sourceIndexPath(root)).heartbeat)).toBe(false);
   expect(uses(native)).toContain('may miss later changes');
 });
 

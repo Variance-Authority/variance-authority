@@ -2,14 +2,17 @@
 
 // compass: variance-authority.reach.source-index
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { daemonPlaces, holdFile } from '@variance-authority/sense/source-index';
+
+/** How often a held checkout is asked for again before it counts as another daemon's. */
+const TRIES = 5;
 
 /** This process's hold on a checkout. */
 export interface Claim {
   /**
-   * Say this process still keeps the checkout. `again`: the cache was deleted with
+   * Whether this process still keeps the checkout. `again`: the cache was deleted with
    * the daemon's files, and they are written anew. `taken`: another daemon has it
    * since. `gone`: the checkout itself was deleted.
    */
@@ -19,13 +22,15 @@ export interface Claim {
 
 /** Take the checkout at `root` for this process; undefined while another daemon keeps it. */
 export function claim(index: string, root: string): Claim | undefined {
-  const { heartbeat, questions } = daemonPlaces(index);
-  const mine = `${process.pid}\n`;
+  const { hold, questions } = daemonPlaces(index);
   const take = (): ReturnType<typeof holdFile> => {
     mkdirSync(questions, { recursive: true });
-    const held = holdFile(`${heartbeat}-turn`);
-    if (held !== undefined) writeFileSync(heartbeat, mine);
-    return held;
+    // A question asks for the same file for a moment, to learn that no daemon has it.
+    for (let left = TRIES; ; left -= 1) {
+      const held = holdFile(hold);
+      if (held !== undefined || left === 0) return held;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
   };
   let held = take();
   if (held === undefined) return undefined;
@@ -33,10 +38,9 @@ export function claim(index: string, root: string): Claim | undefined {
     keep: () => {
       if (!existsSync(root)) return 'gone';
       try {
-        if (readFileSync(heartbeat, 'utf8') !== mine) return 'taken';
-        const now = new Date();
-        utimesSync(heartbeat, now, now);
-        if (existsSync(questions)) return 'kept';
+        const holder = JSON.parse(readFileSync(`${hold}.holder`, 'utf8')) as { readonly pid: number };
+        if (holder.pid !== process.pid) return 'taken';
+        if (existsSync(hold) && existsSync(questions)) return 'kept';
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       }
@@ -45,14 +49,7 @@ export function claim(index: string, root: string): Claim | undefined {
       held = take();
       return held === undefined ? 'taken' : 'again';
     },
-    release: () => {
-      try {
-        if (readFileSync(heartbeat, 'utf8') === mine) rmSync(heartbeat);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      }
-      held?.release();
-    },
+    release: () => held?.release(),
   };
 }
 

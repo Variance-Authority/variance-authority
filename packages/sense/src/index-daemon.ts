@@ -16,8 +16,8 @@ export function daemonPlaces(index: string): DaemonPlaces {
 }
 
 export interface DaemonPlaces {
-  /** The daemon's own file, touched every second while it runs. */
-  readonly heartbeat: string;
+  /** The file the daemon holds locked while it runs. */
+  readonly hold: string;
   /** The folder questions leave their files in. */
   readonly questions: string;
 }

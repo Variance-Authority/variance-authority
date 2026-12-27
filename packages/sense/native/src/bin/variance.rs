@@ -26,9 +26,10 @@ fn main() {
         }
         process::exit(status);
     }
+    let mut caught_up = None;
     if let Some((status, mut text)) = sense_native::cli::answer(&args, |note| {
         let _ = io::stderr().lock().write_all(note.as_bytes());
-    }) {
+    }, &mut caught_up) {
         if status != 0 {
             text.push_str(&skill_line());
         }
@@ -39,7 +40,7 @@ fn main() {
         }
         process::exit(status);
     }
-    if let Err(error) = forward(&args) {
+    if let Err(error) = forward(&args, caught_up) {
         eprintln!("variance: {error}");
         process::exit(127);
     }
@@ -71,10 +72,14 @@ fn skill_line() -> String {
     format!("\nSee the skill at {}\n", shown.display())
 }
 
-fn forward(args: &[OsString]) -> io::Result<()> {
+fn forward(args: &[OsString], caught_up: Option<bool>) -> io::Result<()> {
     let companion = cli_dist()?.join("bin.js");
     let mut node = Command::new("node");
     node.arg(companion).args(args);
+    // `configless.ts` reads it instead of asking the daemon a second time.
+    if let Some(caught_up) = caught_up {
+        node.env("VARIANCE_DAEMON_CAUGHT_UP", if caught_up { "yes" } else { "no" });
+    }
     hand_off(node).map_err(|error| match error.kind() {
         io::ErrorKind::NotFound => io::Error::new(error.kind(), "this command needs `node`, which was not found on PATH (or is not runnable); install Node or add it to PATH"),
         _ => error,
