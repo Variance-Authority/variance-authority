@@ -9,7 +9,7 @@ import { daemonPlaces, gitState, ignoresAll, sourceIndexPath } from '@variance-a
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, sorted } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
-import { watchTree, type Watcher } from './daemon-watch.js';
+import { hearTree, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
@@ -67,7 +67,8 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     let any = unnamed || counts;
     moved = new Set();
     unnamed = false;
-    for (let at = 0; !any && at < askGit.length; at += SLICE) any = !await ignoresAll(root, askGit.slice(at, at + SLICE));
+    // Git lists every tracked file each time it is asked, so the rest are asked together once the first few are all ignored.
+    for (const some of [askGit.slice(0, SLICE), askGit.slice(SLICE)]) any ||= some.length > 0 && !await ignoresAll(root, some);
     if (any) states.changed();
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
@@ -86,7 +87,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   let tree: Watcher;
   try {
-    tree = await watchTree(root, index, { moved: tell, asked: (question) => { unnamed ||= partial; lookNow(() => states.asked(question)); } }, (line) => streams.err(`${line}\n`));
+    tree = await hearTree(root, index, { moved: tell, asked: (question) => { unnamed ||= partial; lookNow(() => states.asked(question)); } }, (line) => streams.err(`${line}\n`));
   } catch (error) {
     claimed.release();
     throw error;

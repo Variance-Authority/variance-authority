@@ -23,7 +23,7 @@ afterEach(() => { daemon.release(); rmSync(folder, { recursive: true, force: tru
 it('does not wait where no daemon runs', async () => {
   daemon.release();
   rmSync(daemonPlaces(index).runs);
-  expect(await daemonCaughtUp(index, say)).toBe(false);
+  expect(await daemonCaughtUp(index, say)).toBeUndefined();
   expect(said).toBe('');
   expect(waiting()).toEqual([]);
 });
@@ -31,7 +31,7 @@ it('does not wait where no daemon runs', async () => {
 it('does not wait for a daemon that was killed, whatever files it left', async () => {
   daemon.release();
   expect(existsSync(daemonPlaces(index).runs)).toBe(true);
-  expect(await daemonCaughtUp(index, say)).toBe(false);
+  expect(await daemonCaughtUp(index, say)).toBeUndefined();
   expect(said).toBe('');
 });
 

@@ -33,12 +33,12 @@ export function daemonRuns(index: string): { release(): void } {
 
 /**
  * Wait for the daemon to index every edit made before this call. True when it
- * says it has; false at once without a daemon, and after saying why to `say`
- * when the answer comes from the last index it finished.
+ * says it has; false after saying why to `say`, when the answer comes from the
+ * last index it finished; undefined at once where no daemon runs.
  */
-export async function daemonCaughtUp(index: string, say: (text: string) => void): Promise<boolean> {
+export async function daemonCaughtUp(index: string, say: (text: string) => void): Promise<boolean | undefined> {
   const ended = await native()?.daemonCaughtUp(index);
-  if (ended === undefined) return false;
+  if (ended === undefined) return undefined;
   if (ended.said !== '') say(ended.said);
   return ended.caughtUp;
 }
@@ -87,4 +87,31 @@ export interface WatchmanMoved {
  */
 export async function watchmanMoved(root: string, index: string, since: string | undefined, synced: boolean): Promise<WatchmanMoved | undefined> {
   return await native()?.watchmanMoved(root, index, since, synced) ?? undefined;
+}
+
+/** What the system told of a checkout since the last time. */
+export interface TreeTold {
+  /** The files that moved, relative to the checkout; absent when nobody can say which. */
+  readonly files?: readonly string[];
+  /** The questions left after they moved. */
+  readonly asked: readonly string[];
+  /** Why the checkout is not watched, the first time. */
+  readonly said?: string;
+}
+
+export interface TreeWatch {
+  /** Watch anew, and tell that everything moved. */
+  again(): void;
+  close(): void;
+}
+
+/**
+ * Tell what moves in the checkout at `root` and which questions are left for the
+ * index at `index`, in the order it happened; without `edits`, the questions
+ * alone. Resolves once every later change is told.
+ */
+export async function watchTree(root: string, index: string, edits: boolean, tell: (told: TreeTold) => void): Promise<TreeWatch> {
+  const addon = native();
+  if (addon === undefined) throw new Error(`the checkout is watched by the native addon, which did not load: ${nativeRefusal()}`);
+  return addon.watchTree(root, index, edits, tell);
 }

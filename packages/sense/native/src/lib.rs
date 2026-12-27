@@ -314,6 +314,7 @@ mod rust_story;
 mod text_diff;
 mod text_digests;
 mod tree;
+mod tree_watch;
 mod unrun_lines;
 #[cfg(unix)]
 mod watchman;

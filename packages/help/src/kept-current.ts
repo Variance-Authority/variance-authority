@@ -19,7 +19,7 @@ export interface KeptCurrent {
 export function keptCurrent(index: string, justAnswer: boolean): KeptCurrent {
   let current = false;
   return {
-    ask: async () => { current = await daemonCaughtUp(index, (text) => process.stderr.write(text)); },
+    ask: async () => { current = await daemonCaughtUp(index, (text) => process.stderr.write(text)) === true; },
     unread: () => { current = false; },
     current: () => current,
     outdated: (again, at, started) => !current && (justAnswer || (again === undefined && madeBefore(at, started))),

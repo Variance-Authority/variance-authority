@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
-import { EXIT_CLEAN } from '../exit.js';
+import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 
 /**
  * `variance ask orient --roles`, through the command a person types: what each
@@ -135,7 +135,7 @@ describe('variance ask orient --roles', () => {
   it('words an `entrypoints` the reader refuses once, on the code map `variance index` could not prepare', async () => {
     repository({ ...KIT, 'variance.config.json': JSON.stringify({ entrypoints: { '../elsewhere': ['*.ts'] } }) });
     const { code, out } = await run(['index']);
-    expect(code).toBe(EXIT_CLEAN);
+    expect(code).toBe(EXIT_OPERATOR);
     expect(out).toMatch(/^code map: not prepared: .*variance\.config\.json: "entrypoints\.\.\.\/elsewhere" is not a directory inside the repository/mu);
   });
 

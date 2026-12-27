@@ -53,7 +53,7 @@ export interface IndexRequest {
    */
   readonly failed?: (why: string) => void;
   /**
-   * Told when the questions or the dependency lexicon could not be written, so
+   * Told when the code map, the questions or the dependency lexicon could not be written, so
    * `variance ask` would not answer from this index. No walk is owed for it, so
    * the lock is not marked and the next command does not make them again.
    */
@@ -227,7 +227,7 @@ async function followUps(request: IndexRequest, update: SourceUpdate, alone: Alo
     // Each reads the index the update wrote and nothing another writes. The code map
     // is the largest, so it and the journeys finish first and the lexicon and the
     // published value then run side by side: their peaks no longer add to the map's.
-    const map = await stepped(progress, 'writing the code map', () => codeMap(cwd, update));
+    const map = await stepped(progress, 'writing the code map', () => codeMap(cwd, update, request.unanswered));
     const walks = await stepped(progress, 'writing the journeys', () => journeys(cwd, update, request.failed));
     const [names, questions] = await Promise.all([
       stepped(progress, 'writing the dependency lexicon', () => lexicon(cwd, request.unanswered)),
@@ -318,10 +318,11 @@ function journeysLine(one: PreparedJourneys): string {
  * the index standing and says why. It carries the update's listing of the
  * checkout rather than asking git again.
  */
-async function codeMap(cwd: string, update: SourceUpdate): Promise<string> {
+async function codeMap(cwd: string, update: SourceUpdate, unanswered: (() => void) | undefined): Promise<string> {
   try {
     return mapped(await prepareCodeMap(cwd, update.path, update));
   } catch (error) {
+    unanswered?.();
     return `code map: not prepared: ${error instanceof Error ? error.message : String(error)}`;
   }
 }

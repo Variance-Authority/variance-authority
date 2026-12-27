@@ -181,7 +181,7 @@ describe('variance index', () => {
 
     const indexed = await run(['index']);
 
-    expect(indexed.code).toBe(EXIT_CLEAN);
+    expect(indexed.code).toBe(EXIT_OPERATOR);
     expect(indexed.out.split('\n')[0]).toBe(`source index built: 2 files, at ${at}`);
     expect(indexed.out.split('\n')[1]).toMatch(new RegExp(`^code map: not prepared: the code map at ${at}\\.map did not read: `, 'u'));
   });

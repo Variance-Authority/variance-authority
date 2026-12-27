@@ -32,11 +32,11 @@ pub(crate) fn questions(index: &str) -> String {
     format!("{index}.asked")
 }
 
-/// Whether a daemon says the index holds every edit made before this call. Without a daemon, false at once.
-pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
-    let Some(index) = index.to_str() else { return false };
+/// Whether the daemon says the index holds every edit made before this call; `None` at once where none runs.
+pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> Option<bool> {
+    let Some(index) = index.to_str() else { return None };
     if !alive(index) {
-        return false;
+        return None;
     }
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
     let asked = format!("{}/{}-{}.ask", questions(index), std::process::id(), now.as_nanos());
@@ -45,7 +45,7 @@ pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
     let first = folder();
     if let Err(why) = fs::write(&asked, "") {
         waiting(&format!("variance: `variance daemon` keeps this index, and it could not be asked to catch up: {why}\n"));
-        return false;
+        return Some(false);
     }
     let started = Instant::now();
     loop {
@@ -53,15 +53,15 @@ pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
             // Taken away with the whole folder, it was not answered: somebody deleted the cache.
             Err(gone) if gone.kind() == ErrorKind::NotFound => {
                 if first.is_some() && folder() == first {
-                    return true;
+                    return Some(true);
                 }
                 waiting("variance: the cache was deleted while `variance daemon` updated the index; ask again\n");
-                return false;
+                return Some(false);
             }
             Ok(file) if file.len() > 0 => {
                 let _ = fs::remove_file(&asked);
                 waiting("variance: `variance daemon` could not update the index, and its output says why; this answer is from the last one it finished\n");
-                return false;
+                return Some(false);
             }
             _ => {}
         }
@@ -75,7 +75,7 @@ pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
         };
         let _ = fs::remove_file(&asked);
         waiting(&format!("variance: `variance daemon` {why}; this answer is from the last index it finished\n"));
-        return false;
+        return Some(false);
     }
 }
 

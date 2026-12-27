@@ -289,6 +289,27 @@ it('asks the daemon once for a question the native command hands to Node', () =>
   }
 });
 
+it.each([['native', native], ['Node', node]])('a question the daemon did not answer does not wait for the follow-ups after it (%s)', (_, program) => {
+  const index = sourceIndexPath(root);
+  const { questions } = daemonPlaces(index);
+  const runs = daemonRuns(index);
+  rmSync(questions, { recursive: true, force: true });
+  writeFileSync(questions, '');
+  // This process lives through the test, so a wait for it would never end.
+  writeFileSync(`${index}.follow-ups`, JSON.stringify({ pid: process.pid, log: 'none' }));
+  try {
+    const { status, stdout, stderr } = variance(program, ['ask', 'uses', '--name', 'price']);
+    expect(status).toBe(0);
+    expect(stdout).toContain('may miss later changes');
+    expect(stderr).toContain('could not be asked to catch up');
+    expect(stderr).not.toContain('waiting for process');
+  } finally {
+    runs.release();
+    rmSync(questions);
+    rmSync(`${index}.follow-ups`);
+  }
+});
+
 it('a question sees the installed packages replaced by a rename', async () => {
   // Outside the folder that is renamed, which would take the questions with it.
   cacheAt(join(root, 'out/cache'));

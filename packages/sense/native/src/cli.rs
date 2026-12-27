@@ -49,7 +49,7 @@ pub fn index_answer(args: &[OsString], waiting: impl FnMut(&str), out: impl FnOn
 /// Answer a published query in the standalone process. Other calls belong to
 /// the Node dispatcher, which also owns recovery when the publication is absent.
 ///
-/// `caught_up` is left as what the daemon said when it was asked, so the Node dispatcher does not ask it again.
+/// `caught_up` is left as what the daemon said, where one runs, so the Node dispatcher does not ask it again.
 pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut Option<bool>) -> Option<(i32, String)> {
     let args = args.iter().map(|arg| arg.to_str()).collect::<Option<Vec<_>>>()?;
     let root = physical(&std::env::current_dir().ok()?);
@@ -82,9 +82,12 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
         Err(why) => return name.then(|| (2, format!("variance: the source index of this checkout cannot be found: {why}.\n"))),
     };
     let index = layers.top.join("source-index.bin");
-    follow_ups::settled(&index, &mut waiting)?;
-    let current = daemon::caught_up(&index, &mut waiting);
-    *caught_up = Some(current);
+    // A daemon's update makes the follow-ups too, so its one deadline is the whole wait.
+    *caught_up = daemon::caught_up(&index, &mut waiting);
+    if caught_up.is_none() {
+        follow_ups::settled(&index, &mut waiting)?;
+    }
+    let current = *caught_up == Some(true);
     let Some(root_text) = root.to_str() else {
         return name.then(|| (2, format!("variance: the checkout path {} is not UTF-8\n", root.display())));
     };

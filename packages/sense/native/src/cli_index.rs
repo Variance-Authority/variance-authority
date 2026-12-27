@@ -259,6 +259,7 @@ fn run(
     } else {
         orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone(), entrypoints)
     });
+    let unmapped = result.is_err();
     let map = match result {
         Ok(prepared) => orient_map::said(prepared.as_ref()),
         Err(error) => format!("code map: not prepared: {}", error.reason),
@@ -268,8 +269,8 @@ fn run(
         || crate::stages::timed("index/lexicon", || lexicon(root, index, tsconfig.clone())),
         || crate::stages::timed("index/questions", || publish(root, index, started, &manifests, tsconfig.clone())),
     );
-    // `ask` answers from these two, so a run that could not write one failed. No walk is owed for it: the lock is not marked.
-    let unanswered = names.is_err() || questions.is_err();
+    // `ask` answers from these two and the map, so a run that could not write one failed. No walk is owed for it: the lock is not marked.
+    let unanswered = unmapped || names.is_err() || questions.is_err();
     let names = names.unwrap_or_else(|why| format!("dependency lexicon: not prepared: {why}"));
     let questions = questions.unwrap_or_else(|why| format!("questions: not published: {why}"));
     let complete = report(describe, alone, [map].into_iter().chain(walks).chain([names, questions]));

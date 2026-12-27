@@ -6,6 +6,7 @@
 use std::path::Path;
 
 use napi::bindgen_prelude::AsyncTask;
+use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_derive::napi;
 
 use crate::off_thread::{off_thread_on_libuv, OffThread};
@@ -13,8 +14,8 @@ use crate::off_thread::{off_thread_on_libuv, OffThread};
 /// How a wait for the daemon ended.
 #[napi(object)]
 pub struct DaemonWait {
-    /// The daemon says the index holds every edit made before the call.
-    pub caught_up: bool,
+    /// Whether the daemon says the index holds every edit made before the call; absent where none runs.
+    pub caught_up: Option<bool>,
     /// Why it does not, for the reader of the answer; empty without a daemon.
     pub said: String,
 }
@@ -93,6 +94,51 @@ pub fn git_state(root: String) -> AsyncTask<OffThread<Option<GitState>>> {
 #[napi(ts_return_type = "Promise<boolean>")]
 pub fn ignores_all(root: String, paths: Vec<String>) -> AsyncTask<OffThread<bool>> {
     off_thread_on_libuv(move || Ok(crate::git::worktree_moved::ignores_all(&root, &paths)))
+}
+
+/// What the system told of a checkout since the last time.
+#[napi(object, object_from_js = false)]
+pub struct TreeTold {
+    /// The files that moved, relative to the checkout; absent when nobody can say which.
+    pub files: Option<Vec<String>>,
+    /// The questions left after they moved.
+    pub asked: Vec<String>,
+    /// Why the checkout is not watched, the first time.
+    pub said: Option<String>,
+}
+
+/// The system's watch of a checkout, until closed.
+#[napi]
+pub struct TreeWatch(Option<crate::tree_watch::TreeWatch>);
+
+#[napi]
+impl TreeWatch {
+    /// Watch anew, and tell that everything moved.
+    #[napi]
+    pub fn again(&self) {
+        if let Some(watch) = &self.0 {
+            watch.again();
+        }
+    }
+
+    #[napi]
+    pub fn close(&mut self) {
+        self.0 = None;
+    }
+}
+
+/// Tell what moves in the checkout at `root` and which questions are left for the index at `index`, in the order it
+/// happened; the questions alone without `edits`. Resolves once every later change is told.
+#[napi(ts_return_type = "Promise<TreeWatch>", ts_args_type = "root: string, index: string, edits: boolean, tell: (told: TreeTold) => void")]
+pub fn watch_tree(root: String, index: String, edits: bool, tell: ThreadsafeFunction<TreeTold, (), TreeTold, napi::Status, false>) -> AsyncTask<OffThread<TreeWatch>> {
+    off_thread_on_libuv(move || {
+        let questions = crate::cli::daemon::questions(&index);
+        crate::tree_watch::TreeWatch::open(Path::new(&root), Path::new(&questions), edits, move |told| {
+            tell.call(TreeTold { files: told.files, asked: told.asked, said: told.said }, ThreadsafeFunctionCallMode::NonBlocking);
+        })
+        .map(|watch| TreeWatch(Some(watch)))
+        .map_err(napi::Error::from_reason)
+    })
 }
 
 /// Past this many the daemon updates without asking git about each.

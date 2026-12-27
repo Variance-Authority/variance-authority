@@ -1,20 +1,13 @@
 /**
  * What tells the daemon that a file moved: the Watchman that already watches the
- * checkout, and otherwise the operating system through `fs.watch`. No server is
- * started and no watch is added.
+ * checkout, and otherwise the operating system. No Watchman is started and none
+ * is given a watch.
  */
 
 // compass: variance-authority.reach.source-index
 
-import { lstatSync, readdirSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
-import { isAbsolute, join, relative, sep } from 'node:path';
-import { daemonPlaces, watchmanMoved } from '@variance-authority/sense/source-index';
+import { watchmanMoved, watchTree, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
-
-/** Past this many paths in a second, the system may be dropping events. */
-const FLOOD = 1_000;
-/** The file the daemon writes to learn whether it still hears. */
-const EAR = 'ear';
 
 /** Paths that moved, from the watched root, or undefined when the watcher cannot say which. */
 export type Moved = (paths: readonly string[] | undefined) => void;
@@ -26,165 +19,85 @@ export interface Heard {
 }
 
 export interface Watcher {
-  readonly by: Source['by'];
+  readonly by: 'watchman' | 'system';
   /** Called every second: finds what was missed. `again` when the folder of questions was made anew. */
   beat(again: boolean): void;
   close(): void;
 }
 
-/** What tells of the moves themselves. */
-interface Source {
-  readonly by: 'watchman' | 'fs.watch';
+interface Watchman {
   /** Resolves once every change made before the call has been told. */
   settled(): Promise<void>;
-  /** Called every second, to ask one that does not tell by itself. */
+  /** Called every second, because it does not tell by itself. */
   beat(): void;
   close(): void;
 }
 
 /** Hear the checkout at `root`, and the questions beside `index`. */
-export async function watchTree(root: string, index: string, heard: Heard, say: (line: string) => void): Promise<Watcher> {
-  const folder = daemonPlaces(index).questions;
-  const beside = `${relative(root, folder).split(sep).join('/')}/`;
-  // VARIANCE_AUTHORITY_CACHE may keep the index elsewhere, where the watch of the checkout does not reach.
-  const outside = beside.startsWith('../') || isAbsolute(beside);
-  let source: Source | undefined;
-  let ready = false;
-  // `fs.watch` on macOS drops events after a flood and never says so: a file
-  // written after 20,000 deletions was not heard for 15 s. So a flood leaves the
-  // checkout dirty until the daemon hears a file it wrote itself.
-  let burst = 0;
-  let deaf = false;
+export async function hearTree(root: string, index: string, heard: Heard, say: (line: string) => void): Promise<Watcher> {
   const known = new Set<string>();
   let unheard = new Set<string>();
+  let closed = false;
+  let teller: Watchman | undefined;
 
   const hear = (question: string): void => {
-    // One that comes before the watcher is ready is found among the questions once it is.
-    if (!ready || known.has(question)) return;
+    if (known.has(question)) return;
     known.add(question);
-    void (source?.settled() ?? Promise.resolve()).then(() => {
-      // Two watches of the system tell nothing of each other's order, so the edits before the question are looked for.
-      if (deaf || source === undefined || (outside && source.by === 'fs.watch')) heard.moved(undefined);
-      heard.asked(question);
-    });
+    if (teller === undefined) heard.asked(question);
+    else void teller.settled().then(() => heard.asked(question));
   };
-  const tell: Moved = (paths) => {
-    burst += paths?.length ?? 1;
-    if (burst > FLOOD && !outside && source?.by === 'fs.watch') deaf = true;
-    if (paths === undefined) return heard.moved(undefined);
-    const moved: string[] = [];
-    for (const path of paths) {
-      if (!path.startsWith(beside)) moved.push(path);
-      else if (path.endsWith('.ask')) hear(path.slice(beside.length));
-      else if (deaf && path === beside + EAR) { deaf = false; heard.moved(undefined); }
-    }
-    if (moved.length > 0) heard.moved(moved);
-  };
-  // The next beat watches again. Until it can, the checkout counts as changed.
-  const broken = (): void => { source?.close(); source = undefined; heard.moved(undefined); };
+  // The system tells the questions in order with the edits. Watchman may be told to ignore their folder, so beside it
+  // the system tells the questions alone and `settled` puts the edits first.
+  const listen = (edits: boolean): Promise<TreeWatch> => watchTree(root, index, edits, (told) => {
+    if (closed) return;
+    if (told.said !== undefined) say(`Every question updates the index: ${told.said}. Watchman, once it watches this checkout, says what moved instead`);
+    if (told.files?.length !== 0) heard.moved(told.files);
+    for (const question of told.asked) hear(question);
+  });
 
-  // Watchman may be told to ignore the cache, so its questions are heard here and `settled` puts the edits first.
-  let asked: FSWatcher | undefined;
-  const hearAsked = (): void => {
-    asked?.close();
-    asked = outside || source?.by === 'watchman' ? watch(folder, (_, name) => { if (name?.endsWith('.ask') === true) hear(name); }) : undefined;
-    // A question this misses is found by the beat.
-    asked?.on('error', () => undefined);
-  };
-  source = await watchman(root, index, tell, () => {
+  teller = await watchman(root, index, heard.moved, () => {
     say('Watchman is gone; the operating system says what moved from here on');
-    broken();
-    hearAsked();
-  }) ?? watchFiles(root, tell, broken);
-  hearAsked();
-  ready = true;
+    teller = undefined;
+    // The question that found it gone is heard next, before the new watch is set.
+    heard.moved(undefined);
+    const questions = tree;
+    tree = listen(true);
+    // What moved until it was set.
+    tree.then(() => heard.moved(undefined), (error: unknown) => say(String(error)));
+    onTree(questions, (watch) => watch.close());
+  });
+  const by = teller === undefined ? 'system' : 'watchman';
+  let tree = listen(teller === undefined);
+  await tree;
   for (const question of questionsAt(index)) hear(question);
 
   return {
-    by: source.by,
+    by,
     beat: (again) => {
-      burst = 0;
-      if (source === undefined) {
-        try { source = watchFiles(root, tell, broken); } catch { /* The next beat tries again. */ }
-        heard.moved(undefined);
-      }
-      source?.beat();
-      if (again) { hearAsked(); heard.moved(undefined); }
+      teller?.beat();
+      if (again) onTree(tree, (watch) => watch.again());
       const now = new Set(questionsAt(index));
       for (const question of known) if (!now.has(question)) known.delete(question);
       // A question that was there a second ago and was never heard: events were lost, and edits with them.
-      for (const question of now) if (unheard.has(question) && !known.has(question)) { heard.moved(undefined); hear(question); }
+      const missed = [...now].filter((question) => unheard.has(question) && !known.has(question));
+      if (missed.length > 0) {
+        onTree(tree, (watch) => watch.again());
+        heard.moved(undefined);
+        for (const question of missed) hear(question);
+      }
       unheard = now;
-      if (deaf) { writeFileSync(join(folder, EAR), ''); heard.moved(undefined); }
     },
-    close: () => { source?.close(); asked?.close(); },
+    close: () => { closed = true; teller?.close(); onTree(tree, (watch) => watch.close()); },
   };
 }
 
-function watchFiles(root: string, moved: Moved, broken: () => void): Source {
-  // A question's file arrives in order with the edits: through the one watch, or the one inotify queue all of Node's share.
-  const source = { by: 'fs.watch', settled: async () => undefined, beat: () => undefined } as const;
-  if (process.platform === 'linux') return { ...source, close: watchFolders(root, moved, broken) };
-  const watcher = watch(root, { recursive: true }, (_, name) => moved(name === null ? undefined : [name.split(sep).join('/')]));
-  watcher.on('error', broken);
-  return { ...source, close: () => watcher.close() };
-}
-
-interface Folder {
-  readonly watcher: FSWatcher;
-  readonly beneath: Map<string, Folder>;
-}
-
-/**
- * One watch for each folder, because Linux has no other. Node's own `recursive` there goes deaf to a folder
- * replaced by another of its name.
- */
-function watchFolders(root: string, moved: Moved, broken: () => void): () => void {
-  const drop = (folder: Folder | undefined): void => {
-    if (folder === undefined) return;
-    folder.watcher.close();
-    for (const below of folder.beneath.values()) drop(below);
-  };
-  /** Undefined when it is no folder by now. Watched before it is listed, so what is made in it meanwhile is heard or listed. */
-  const add = (path: string): Folder | undefined => {
-    const beneath = new Map<string, Folder>();
-    let watcher: FSWatcher | undefined;
-    const replace = (name: string): void => {
-      drop(beneath.get(name));
-      beneath.delete(name);
-      // Git's own folder is compared by its files.
-      const below = name === '.git' ? undefined : add(path + name + '/');
-      if (below !== undefined) beneath.set(name, below);
-    };
-    try {
-      watcher = watch(join(root, path), (event, name) => {
-        if (name === null) return moved(undefined);
-        try {
-          if (event === 'rename') {
-            if (lstatSync(join(root, path, name), { throwIfNoEntry: false })?.isDirectory() === true) replace(name);
-            else { drop(beneath.get(name)); beneath.delete(name); }
-          }
-          moved([path + name]);
-        } catch { broken(); }
-      });
-      watcher.on('error', broken);
-      // bound: the entries of one folder, dropped once its folders are watched.
-      for (const entry of readdirSync(join(root, path), { withFileTypes: true })) if (entry.isDirectory()) replace(entry.name);
-      return { watcher, beneath };
-    } catch (error) {
-      watcher?.close();
-      for (const below of beneath.values()) drop(below);
-      // Gone since it was listed; its parent tells of it. Any other, such as the system's limit of watches, is a checkout not heard.
-      if (path !== '' && ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return undefined;
-      throw error;
-    }
-  };
-  const all = add('');
-  return () => drop(all);
+/** A watch that could not be set was said when it failed. */
+function onTree(tree: Promise<TreeWatch>, then: (watch: TreeWatch) => void): void {
+  tree.then(then, () => undefined);
 }
 
 /** Undefined when no server runs here, or none of its watches holds all of `root`. */
-async function watchman(root: string, index: string, moved: Moved, lost: () => void): Promise<Source | undefined> {
+async function watchman(root: string, index: string, moved: Moved, lost: () => void): Promise<Watchman | undefined> {
   let clock = (await watchmanMoved(root, index, undefined, false))?.clock;
   if (clock === undefined) return undefined;
   let closed = false;
@@ -207,7 +120,6 @@ async function watchman(root: string, index: string, moved: Moved, lost: () => v
     return polls;
   };
   return {
-    by: 'watchman',
     settled: () => poll(true),
     beat: () => { if (pending === 0) void poll(false); },
     close: () => { closed = true; },
