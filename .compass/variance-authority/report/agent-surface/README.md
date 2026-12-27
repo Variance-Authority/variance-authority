@@ -63,9 +63,10 @@ read what changed has no shape to ask about.
 
 One answer is not asked for: a host may call the gateway after each of the
 agent's own reads, and the agent is given a map of a large file before its text.
-It refuses nothing, the same read asked again is the text, and nobody but the
-person who runs the agent turns it on: the installer that writes the setting
-shows each line and waits for that person's approval.
+It refuses nothing, and the same read asked again is the text. It is off until
+the project's own agent settings turn it on, which one person may do for
+everybody who works in the project: the installer that writes the setting shows
+each line first, and takes out again only what it wrote.
 
 It owns no format. The artifact it reads is defined elsewhere precisely so that
 a format with several readers does not bend towards this one.

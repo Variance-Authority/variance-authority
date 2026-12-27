@@ -7,6 +7,7 @@ import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ParsedInit } from '../init-args.js';
 import { parseArgs } from '../parse.js';
+import { main } from '../bin.js';
 import { AGENT_GUIDE } from './init-agents-md.js';
 import { runInit } from './init.js';
 
@@ -178,6 +179,40 @@ describe('`variance init --agent`', () => {
   });
 
   it.each([
+    ['runs on after a failure', ' || true'],
+    ['has a note after its mark', ' (ours)'],
+    ['is spaced after its mark', ' '],
+  ])('names a hook that %s and leaves it, on both', async (_, tail) => {
+    await init();
+    put('.claude/settings.json', text('.claude/settings.json').replace(/(# variance init 3 [0-9a-f]+)/, `$1${tail}`));
+    const before = text('.claude/settings.json');
+
+    for (const flags of ['--yes', '--remove --yes']) {
+      const { out } = await init(flags);
+      expect(out, flags).toMatch(/Left \.claude\/settings\.json: .*edited by hand/);
+      expect(text('.claude/settings.json')).toBe(before);
+    }
+  });
+
+  it('names a hook whose mark lost its digest, on --remove', async () => {
+    await init();
+    put('.claude/settings.json', text('.claude/settings.json').replace(/( # variance init) 3 [0-9a-f]+/, '$1'));
+
+    expect((await init('--remove --yes')).out).toMatch(/Left \.claude\/settings\.json: .*edited by hand/);
+  });
+
+  it('is taken out after a formatter spaced and wrapped the guidance another way', async () => {
+    put('AGENTS.md', '# Ours\n');
+    await init();
+    put('AGENTS.md', text('AGENTS.md').replace(' -->\n## ', ' -->\n\n## ').replace('for importers,\n', 'for\nimporters, ').replace('\n<!-- end', '\n\n<!-- end'));
+    expect((await init()).out).toBe('Nothing to change.\n');
+
+    await init('--remove --yes');
+
+    expect(text('AGENTS.md')).toBe('# Ours\n');
+  });
+
+  it.each([
     ['settings it cannot read', '.claude/settings.json', '{ // note\n}'],
     ['a hook somebody else turned on', '.claude/settings.json', '{"hooks":{"PostToolUse":[{"hooks":[{"type":"command","command":"yarn variance hook"}]}]}}'],
     ['settings that are a list', '.claude/settings.json', '[]'],
@@ -265,7 +300,7 @@ describe('`variance init --agent`', () => {
     const { code, out } = await init();
 
     chmodSync(join(root, 'AGENTS.md'), 0o644);
-    expect(code).toBe(0);
+    expect(code).toBe(mode === 0o444 ? 2 : 0);
     expect(out).toMatch(/Left AGENTS\.md: .*permission denied/);
     expect(text('AGENTS.md')).toBe('# Ours\n');
     expect(existsSync(join(root, '.claude/settings.json'))).toBe(true);
@@ -304,6 +339,15 @@ describe('`variance init --agent`', () => {
 
     expect(out).toMatch(/Left AGENTS\.md: .*UTF-8/);
     expect(readFileSync(join(root, 'AGENTS.md'))).toEqual(bytes);
+  });
+
+  it('leaves a file whose change it cannot show', async () => {
+    put('AGENTS.md', '# Ours\0\n');
+
+    const { out } = await init();
+
+    expect(out).toMatch(/Left AGENTS\.md: .*NUL/);
+    expect(text('AGENTS.md')).toBe('# Ours\0\n');
   });
 
   it('is written and taken out through a folder that is a link inside the checkout', async () => {
@@ -346,18 +390,37 @@ describe('the approval `variance init --agent` waits for', () => {
   it('does not cover a file that changed while the question stood', async () => {
     put('AGENTS.md', '# Ours\n');
     const { code, out } = await init('', async () => (put('AGENTS.md', '# Theirs\n'), true));
-    expect(code).toBe(0);
+    expect(code).toBe(2);
     expect(text('AGENTS.md')).toBe('# Theirs\n');
     expect(out).toMatch(/Left AGENTS\.md: .*changed/);
-    expect(out).toContain('Done.');
+    expect(out).toContain('Done, except for what was left.');
   });
 });
 
 describe('what `variance init --agent` says at the end', () => {
   it('is that nothing was written, where every file changed since', async () => {
-    const { out } = await init('', async () => (put('AGENTS.md', '# Theirs\n'), put('.claude/settings.json', '{}'), true));
+    const { code, out } = await init('', async () => (put('AGENTS.md', '# Theirs\n'), put('.claude/settings.json', '{}'), true));
+    expect(code).toBe(2);
     expect(out).toContain('Nothing was written.');
-    expect(out).not.toContain('Done.');
+    expect(out).not.toContain('Done');
+  });
+
+  it.each([['--yes', 'Done'], ['--remove --yes', 'Removed']])('is that something was left, on %s', async (flags, done) => {
+    if (done === 'Removed') await init();
+    put('AGENTS.md', '<!-- variance init 0 -->\n');
+
+    expect((await init(flags)).out).toContain(`\n${done}, except for what was left. `);
+    expect((await init(flags)).out).toMatch(/^Left AGENTS\.md: .*\nNothing else to change\.\n$/);
+  });
+
+  it('is said by the command itself, in a project with no config', async () => {
+    vi.spyOn(process, 'cwd').mockReturnValue(root);
+    let out = '';
+
+    const code = await main(['init', '--agent', '--yes'], { out: (said) => void (out += said), err: (said) => void (out += said) });
+
+    vi.restoreAllMocks();
+    expect([code, out.split('\n').at(-2)]).toEqual([0, 'Done. Start a new agent session for it to take effect.']);
   });
 });
 

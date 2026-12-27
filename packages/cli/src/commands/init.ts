@@ -33,7 +33,7 @@ export async function runInit(
   for (const change of changes) streams.out(`${shown(change)}\n`);
   for (const one of left) streams.out(leftLine(one));
   if (changes.length === 0) {
-    streams.out('Nothing to change.\n');
+    streams.out(left.length === 0 ? 'Nothing to change.\n' : 'Nothing else to change.\n');
     return EXIT_CLEAN;
   }
   if (parsed.approval === 'print') return EXIT_CLEAN;
@@ -48,19 +48,21 @@ export async function runInit(
     }
   }
 
-  let written = false;
+  let written = 0;
   for (const change of changes) {
     try {
       // What was approved is a change to the bytes that were shown.
       if (heldAt(root, change.path) !== change.before) throw new Error('it changed after it was shown');
       apply(root, change);
-      written = true;
+      written += 1;
     } catch (error) {
       streams.out(leftLine({ path: change.path, why: messageOf(error) }));
     }
   }
-  streams.out(!written ? 'Nothing was written.\n' : parsed.remove ? 'Removed. Start a new agent session to work without it.\n' : 'Done. Start a new agent session to use it.\n');
-  return EXIT_CLEAN;
+  const kept = left.length + changes.length - written === 0 ? '' : ', except for what was left';
+  streams.out(written === 0 ? 'Nothing was written.\n' : `${parsed.remove ? 'Removed' : 'Done'}${kept}. Start a new agent session for it to take effect.\n`);
+  // A file named in the plan was left on purpose; a change that was approved and not made is a failure.
+  return written === changes.length ? EXIT_CLEAN : EXIT_OPERATOR;
 }
 
 const leftLine = ({ path, why }: Left): string => `Left ${path}: ${why}.\n`;

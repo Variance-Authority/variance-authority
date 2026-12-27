@@ -1,6 +1,6 @@
 import { dirname, resolve } from 'node:path';
 import { CARRIERS, type Carrier, type DeclaredSuite } from '@variance-authority/sense/suites';
-import { fail, object, path, quote, resolveFrom, type ParseOptions } from './config-values.js';
+import { fail, isRecord, object, path, quote, resolveFrom, type ParseOptions } from './config-values.js';
 
 /**
  * Where the run's artifacts live, and who carries each one off the machine.
@@ -36,7 +36,7 @@ export interface Placement {
  */
 export function parsePlacement(root: Record<string, unknown>, options: ParseOptions): Placement {
   const value = root['report'];
-  const carried = typeof value === 'object' && value !== null && !Array.isArray(value);
+  const carried = isRecord(value);
   const source = carried ? object(value, 'report', ['path', 'carry'], options) : root;
   const at = path(source, carried ? 'path' : 'report', options);
   if (carried && at === undefined) fail('report.path', 'is required when `report` is an object', options);

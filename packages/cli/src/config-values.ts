@@ -31,16 +31,21 @@ export function resolveFrom(baseDir: string, value: string): string {
   return isAbsolute(value) ? value : resolve(baseDir, value);
 }
 
+/** Whether `value` is an object with fields, which a list is not. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 export function kindOf(
   value: unknown,
   field: string,
   known: readonly string[],
   options: ParseOptions,
 ): string {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     fail(field, `must be an object, not ${quote(value)}`, options);
   }
-  const kind = (value as Record<string, unknown>)['kind'];
+  const kind = value['kind'];
   if (typeof kind !== 'string' || !known.includes(kind)) {
     fail(`${field}.kind`, `must be one of ${known.join(', ')}, not ${quote(kind)}`, options);
   }
@@ -53,11 +58,11 @@ export function object(
   known: readonly string[],
   options: ParseOptions,
 ): Record<string, unknown> {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     fail(field, `must be an object, not ${quote(value)}`, options);
   }
 
-  const record = value as Record<string, unknown>;
+  const record = value;
   for (const key of Object.keys(record)) {
     if (known.includes(key)) continue;
     // The field named is the *unknown* one, because that is the character the
@@ -124,14 +129,14 @@ export function secret(
     return value;
   }
 
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     fail(field, WRONG_SHAPE + quote(value), options);
   }
 
-  const issued = issuedCredential(value as Record<string, unknown>, field, options);
+  const issued = issuedCredential(value, field, options);
   if (issued !== undefined) return issued;
 
-  const variable = (value as Record<string, unknown>)['env'];
+  const variable = value['env'];
   if (typeof variable !== 'string' || variable.trim() === '') {
     fail(`${field}.env`, WRONG_SHAPE + quote(variable), options);
   }
@@ -169,14 +174,14 @@ export function declaredSecret(
     return () => value;
   }
 
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  if (!isRecord(value)) {
     fail(field, WRONG_SHAPE + quote(value), options);
   }
 
-  const issued = issuedCredential(value as Record<string, unknown>, field, options);
+  const issued = issuedCredential(value, field, options);
   if (issued !== undefined) return issued;
 
-  const variable = (value as Record<string, unknown>)['env'];
+  const variable = value['env'];
   if (typeof variable !== 'string' || variable.trim() === '') {
     fail(`${field}.env`, WRONG_SHAPE + quote(variable), options);
   }

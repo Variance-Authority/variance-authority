@@ -4,13 +4,19 @@
  * One tool call of an agent, read from what its host hands a hook and written
  * back in the shape that host takes.
  *
- * The payload is Claude Code's `PostToolUse`, and no other module knows it: a
- * host with another payload is another reader here, answering the same `Call`.
+ * The payload is Claude Code's, and no other module knows it: a host with
+ * another payload is another reader here, answering the same `Call`.
  */
 
 import { resolve } from 'node:path';
+import { isRecord } from '../config-values.js';
 import { namesIn, type Searched, searchedBy } from './hook-search.js';
 import { pathAt, type Ran, ranBy } from './hook-shell.js';
+
+const [READ, SHELL, SEARCH] = ['Read', 'Bash', 'Grep'];
+
+/** The event {@link callOf} reads, and the tools whose calls it answers, as the host's settings name them. */
+export const ANSWERED = { event: 'PostToolUse', tools: [READ, SHELL, SEARCH] } as const;
 
 /** A read of one file, as the agent asked for it. */
 export interface FileRead {
@@ -52,7 +58,7 @@ export interface Call {
 type Fields = Readonly<Record<string, unknown>>;
 
 function fieldsOf(value: unknown): Fields {
-  return typeof value === 'object' && value !== null ? (value as Fields) : {};
+  return isRecord(value) ? value : {};
 }
 
 function textOf(value: unknown): string | undefined {
@@ -78,7 +84,7 @@ export function callOf(payload: unknown, home: string): Call | undefined {
   const content = textOf(file['content']);
   const asked = textOf(input['file_path']);
   const unchanged = response['type'] === 'file_unchanged';
-  if (tool === 'Read' && asked !== undefined && (content !== undefined || unchanged)) {
+  if (tool === READ && asked !== undefined && (content !== undefined || unchanged)) {
     return {
       ...call,
       before: content?.length ?? 0,
@@ -95,7 +101,7 @@ export function callOf(payload: unknown, home: string): Call | undefined {
   const stdout = textOf(response['stdout']);
   const command = textOf(input['command']) ?? '';
   const ran = ranBy(command, cwd, home);
-  const searched = tool === 'Grep' ? grepped(input, cwd) : searchedBy(ran, home);
+  const searched = tool === SEARCH ? grepped(input, cwd) : searchedBy(ran, home);
   const whole = wholeFileOf(ran, home);
   return {
     ...call,
@@ -141,7 +147,7 @@ export function besides(text: string): string {
 }
 
 function shown(answer: Fields): string {
-  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', ...answer } });
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: ANSWERED.event, ...answer } });
 }
 
 /**

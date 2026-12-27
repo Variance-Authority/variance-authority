@@ -6,6 +6,7 @@ import {
   type RunAdjudication,
   type RunReport,
 } from '@variance-authority/report';
+import { isRecord } from '../config-values.js';
 import { EXIT_CLEAN, EXIT_REVIEW, OperatorError, type ExitCode } from '../exit.js';
 
 /**
@@ -139,10 +140,6 @@ function claimOf(entry: unknown, index: number, path: string): Claim {
   return maxSubjects === undefined
     ? { root, reason }
     : { root, reason, maxSubjects: Math.trunc(maxSubjects) };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 function message(error: unknown): string {

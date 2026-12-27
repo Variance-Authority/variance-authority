@@ -1,5 +1,7 @@
 // compass: variance-authority.report.agent-surface
-import { markOf, type Edited } from './init-agents-md.js';
+import { isRecord } from '../config-values.js';
+import { ANSWERED } from './hook-call.js';
+import { eolOf, markOf, type Edited } from './init-agents-md.js';
 import { cut, put, spanOf, under, type Span } from './json-spans.js';
 
 /**
@@ -11,14 +13,15 @@ import { cut, put, spanOf, under, type Span } from './json-spans.js';
  * list, `2` `hooks`, `3` the file) so a removal takes those too, and holds a
  * digest of the entry, so an edited one is known.
  */
-const EVENT = 'PostToolUse';
+const EVENT = ANSWERED.event;
 const COMMAND = 'npx --no-install variance hook';
 const EDITED = 'its `variance hook` entry was edited by hand';
+const OURS = ' # variance init';
 const MARK = / # variance init ([0-3]) ([0-9a-f]+)$/;
 
 interface Group { readonly matcher?: string; readonly hooks: readonly { readonly type: string; readonly command: string }[] }
 
-const groupWith = (command: string): Group => ({ matcher: 'Read|Bash|Grep', hooks: [{ type: 'command', command }] });
+const groupWith = (command: string): Group => ({ matcher: ANSWERED.tools.join('|'), hooks: [{ type: 'command', command }] });
 const markedGroup = (made: number): Group => groupWith(`${COMMAND} # variance init ${made} ${markOf(JSON.stringify(groupWith(COMMAND)))}`);
 
 export function withHook(before: string | undefined): Edited {
@@ -33,7 +36,7 @@ export function withHook(before: string | undefined): Edited {
 export function withoutHook(before: string | undefined): Edited {
   if (before === undefined) return { text: before };
   const read = readSettings(before);
-  if ('left' in read) return before.includes(' # variance init ') ? read : { text: before };
+  if ('left' in read) return before.includes(OURS) ? read : { text: before };
   if (read.edited) return { left: EDITED };
   // A hook somebody else turned on is nothing of ours to take out.
   const [first] = read.ours;
@@ -93,13 +96,13 @@ function readSettings(text: string): Settings | { readonly left: string } {
   for (const [event, groups] of Object.entries(hooks)) {
     for (const [index, group] of (Array.isArray(groups) ? groups : []).entries()) {
       const commands = commandsOf(group);
-      const command = commands.find((one) => MARK.test(one));
+      const command = commands.find((one) => one.includes(OURS));
       if (command === undefined) {
         foreign ||= commands.some((one) => /\bvariance hook\b/.test(one));
         continue;
       }
-      const [mark, made, digest] = MARK.exec(command)!;
-      const bare = JSON.stringify(group).replace(JSON.stringify(command), JSON.stringify(command.slice(0, -mark.length)));
+      const [mark, made, digest] = MARK.exec(command) ?? [''];
+      const bare = JSON.stringify(group).replace(JSON.stringify(command), JSON.stringify(command.slice(0, command.length - mark.length)));
       if (event === EVENT && markOf(bare) === digest) ours.push({ made: Number(made), index });
       else edited = true;
     }
@@ -117,7 +120,4 @@ function printed(text: string, value: unknown, depth: number): string {
   return JSON.stringify(value, null, unitOf(text)).replaceAll('\n', `${eolOf(text)}${unitOf(text).repeat(depth)}`);
 }
 
-const eolOf = (text: string): string => (text.includes('\r\n') ? '\r\n' : '\n');
 const unitOf = (text: string): string => /^\s*\{\r?\n([ \t]+)"/.exec(text)?.[1] ?? '  ';
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
