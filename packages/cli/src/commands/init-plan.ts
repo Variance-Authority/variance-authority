@@ -45,8 +45,8 @@ export const READ_FIRST: readonly string[] = ['CLAUDE.md', '.claude/CLAUDE.md', 
 /** What an install, or its removal, changes in the project. */
 export function planInit({ isHome, hasCli, files, readFirst }: Project, remove: boolean): Plan {
   if (isHome) throw new OperatorError('`init` sets up one project, and this is your home directory, whose agent settings apply to every project');
-  // The hook it turns on runs the CLI this checkout has, and downloads none.
-  if (!remove && !hasCli) throw new OperatorError('`init` turns on a hook that runs the CLI installed in this checkout, and there is none: install @variance-authority/cli here first');
+  // The hook it turns on runs an installed CLI, and downloads none.
+  if (!remove && !hasCli) throw new OperatorError('`init` turns on a hook that runs the installed CLI, and there is none in this checkout or above it: install @variance-authority/cli here first');
   const changes: Planned[] = [];
   const left: Left[] = [];
   for (const file of files) {

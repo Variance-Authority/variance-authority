@@ -7,12 +7,12 @@
  * Every change is printed before it is made, is made only on approval, and is
  * marked, so that `--remove` takes out that and nothing else.
  */
-import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { diffTexts } from '@variance-authority/sense/change';
 import { physical } from '@variance-authority/sense/checkout';
+import { nearest } from '../direct-call.js';
 import type { ExitCode } from '../exit.js';
 import type { ParsedInit } from '../init-args.js';
 import { edited } from './text-edit.js';
@@ -26,8 +26,8 @@ export interface Asking {
   readonly ask?: ((question: string) => Promise<string>) | undefined;
 }
 
-/** What `npx --no-install variance`, the hook's command, runs. */
-const INSTALLED = 'node_modules/.bin/variance';
+/** What `npx --no-install variance`, the hook's command, runs: the first one from the checkout upward. */
+const INSTALLED = join('node_modules', '.bin', 'variance');
 
 export async function runInit(
   { remove, approval }: ParsedInit,
@@ -37,7 +37,7 @@ export async function runInit(
   const root = repositoryRoot(cwd);
   const held = (path: string): Held => heldAt(root, path);
   const plan = planInit({
-    isHome: physical(root) === physical(homedir()), hasCli: existsSync(join(root, INSTALLED)), files: CHANGED.map(held), readFirst: READ_FIRST.map(held),
+    isHome: physical(root) === physical(homedir()), hasCli: nearest(root, INSTALLED) !== undefined, files: CHANGED.map(held), readFirst: READ_FIRST.map(held),
   }, remove);
   const changes = plan.changes.map(({ path, before, edits }) => ({ path, before, after: edited(before, edits) }));
   streams.out([...changes.map(shown), ...plan.left.map(leftLine), plan.note].join(''));

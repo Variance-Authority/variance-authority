@@ -2909,11 +2909,13 @@ variance init --agent
 
 It prints every line it would add, then asks. `--dry-run` prints and
 stops, and `--yes` writes without asking, which is what a run without a terminal
-needs. It never writes outside the checkout, and a second run changes nothing. Start a new
-agent session to use what it added.
+needs. It follows no symbolic link out of the checkout, and a second run changes
+nothing. Start a new agent session to use what it added.
 
-Claude Code reads `AGENTS.md` only in a project with no `CLAUDE.md` or
-`CLAUDE.local.md`. If yours has one, the command prints the line to add to it.
+Claude Code reads `AGENTS.md` from version 2.1.277, and only where neither the
+project nor a folder above it has a `CLAUDE.md` or `CLAUDE.local.md`. If your
+project has one, the command prints the line to add to it. It does not look in
+the folders above.
 
 What it writes is marked, and `variance init --agent --remove` takes out that
 and nothing else; a `.claude/` folder it made stays, empty. A file you edited the added part of, or one the command cannot

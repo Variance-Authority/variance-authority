@@ -21,7 +21,7 @@
 | `grow` | optional; only the root file's `suites` and `cacheRoot` are read | the test-selection recording and the source; `--closes` also reads the mainline record the checkout's record was laid on ([covering](covering.md#before-a-change-what-to-read-and-what-is-unguarded)) |
 | `proves` | optional; refused when it names a `cacheRoot` | the test-selection recording and, after `--`, a command that runs the test file; not on Windows ([the `variance-testing` skill](../../variance-testing/references/proves.md)) |
 | `janus` | none | a ref the checkout holds and a command that runs the tests ([story](story.md)) |
-| `init` | none | the CLI installed in the checkout's own `node_modules`; `--agent` is required ([hook](hook.md#turn-it-on)) |
+| `init` | none | the CLI installed in the checkout or a folder above it; `--agent` is required ([hook](hook.md#turn-it-on)) |
 | `culprit` | none | a red GitHub Actions run of a branch, `gh` signed in, history back to the last green run, and a command that runs the tests ([the `variance-testing` skill](../../variance-testing/SKILL.md#find-why-a-branch-went-red)) |
 | `hook` | none | a host's `PostToolUse` payload on stdin ([hook](hook.md)) |
 | `journeys inspect` | none | the record whose storage directory is read |

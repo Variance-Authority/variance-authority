@@ -57,7 +57,7 @@ export function directCallLine(
 }
 
 /** The first `path` from `cwd` upward, as Node resolves a package and a package manager finds its manifest. */
-function nearest(cwd: string, path: string): string | undefined {
+export function nearest(cwd: string, path: string): string | undefined {
   for (let at = cwd; ; at = dirname(at)) {
     const candidate = join(at, path);
     if (existsSync(candidate)) return candidate;

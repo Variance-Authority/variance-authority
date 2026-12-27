@@ -1,0 +1,50 @@
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { runInit } from './init.js';
+
+let top = '';
+
+beforeEach(() => {
+  top = realpathSync(mkdtempSync(join(tmpdir(), 'variance-init-')));
+  mkdirSync(join(top, 'node_modules/.bin'), { recursive: true });
+  writeFileSync(join(top, 'node_modules/.bin/variance'), '');
+});
+
+afterEach(() => rmSync(top, { recursive: true, force: true }));
+
+async function init(root: string, remove = false): Promise<{ code: number; said: string }> {
+  let said = '';
+  const out = (text: string): void => void (said += text);
+  const code = await runInit({ command: 'init', remove, approval: 'given' }, { out, err: out }, { cwd: root });
+  return { code, said };
+}
+
+describe('where `variance init --agent` finds what it needs', () => {
+  it('takes the CLI from a folder above the checkout, as the hook does', async () => {
+    const nested = join(top, 'nested');
+    mkdirSync(join(nested, '.git'), { recursive: true });
+
+    expect((await init(nested)).code).toBe(0);
+    expect(existsSync(join(nested, 'AGENTS.md'))).toBe(true);
+  });
+
+  it.each([
+    ['AGENTS.md', 'CLAUDE.md'],
+    ['.claude/settings.json', 'shared/settings.json'],
+  ])('leaves %s and says so on --remove, where it is now a link to a file that holds only what init wrote', async (path, moved) => {
+    mkdirSync(join(top, '.git'));
+    await init(top);
+    mkdirSync(dirname(join(top, moved)), { recursive: true });
+    renameSync(join(top, path), join(top, moved));
+    symlinkSync(join(top, moved), join(top, path));
+    const written = readFileSync(join(top, moved), 'utf8');
+
+    const { code, said } = await init(top, true);
+
+    expect(code).toBe(2);
+    expect(said).toMatch(new RegExp(`^Left ${path.replaceAll('.', '\\.')}: it is a link.*delete both`, 'm'));
+    expect(readFileSync(join(top, path), 'utf8')).toBe(written);
+  });
+});

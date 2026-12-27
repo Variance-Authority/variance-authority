@@ -51,6 +51,8 @@ function replaceAt(root: string, { path, before, after }: Change): string | unde
   if (now.fixed !== undefined) return now.fixed;
   try {
     const at = join(root, path);
+    // Deleting the link would leave the text it leads to, and that file was never shown.
+    if (after === undefined && lstatSync(at).isSymbolicLink()) return 'it is a link to a file that holds nothing else, so delete both by hand';
     if (after === undefined) rmSync(at);
     else {
       mkdirSync(dirname(at), { recursive: true });

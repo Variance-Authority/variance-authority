@@ -36,8 +36,8 @@ next, so the design can be read apart from what the diff made of it:
    file write the one role it plays, and the calls in it that read or write the
    disk, the clock or a process: one with such a call that
    also chooses a policy its caller should pass in holds two roles. So does a
-   shell that branches on what was answered, and a decision that calls a parser
-   or any other mechanism, where it should return what to do as a value. A second
+   shell that branches on what was answered, and a decision that calls an engine,
+   such as a source parser, where it should return what to do as a value. A second
    implementation is seldom a copy: it is the same question asked by a helper
    with another name, in another package, or for one more caller.
 3. **Gaps.** Compare the diff with your design, one Code rule at a time, and
