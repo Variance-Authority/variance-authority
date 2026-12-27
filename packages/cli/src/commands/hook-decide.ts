@@ -48,6 +48,8 @@ export interface Outlined {
 export interface KnownName {
   readonly name: string;
   readonly declared: readonly { readonly path: string; readonly at: string }[];
+  /** Whether a file that declares, publishes or imports the name changed after the index was read. */
+  readonly changed: boolean;
   /** The line that counts the places importing the name, and whether any does: absent when no file exports or imports it. */
   readonly headline?: Headline;
   /** How to ask more of it. */
@@ -116,8 +118,9 @@ export function noted(found: Left | Known, cwd: string): Left | Noted {
   return { names: told.map(({ name }) => name), note: `${lines.join('\n')}\n${from}${told[0]?.next}` };
 }
 
-/** Why a name gets no line: which declaration is meant is not known, no file can import it, or the lines printed already show every use. */
-function whyUntold({ declared, headline }: KnownName): Why | undefined {
+/** Why a name gets no line: the index may state what was as what is, which declaration is meant is not known, no file can import it, or the lines printed already show every use. */
+function whyUntold({ changed, declared, headline }: KnownName): Why | undefined {
+  if (changed) return 'changed since the index';
   if (declared.length !== 1) return 'not one declaration';
   if (headline === undefined) return 'not exported';
   return headline.imported ? undefined : 'not imported';

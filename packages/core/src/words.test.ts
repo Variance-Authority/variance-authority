@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import words from './words.cjs';
 
-const { commandsOf, isIdentifier, lineWordsOf, wordsOf } = words;
+const { isIdentifier, lineWordsOf, wordsOf } = words;
 
 /**
  * A question handed to `intersection` is one argument on the command line and
@@ -50,46 +50,6 @@ describe('a question typed as one argument is split as a shell splits it', () =>
   it('keeps an operator in a word of one command, and ends a word at it in a shell line', () => {
     expect(wordsOf(`a;b|'c;d'`)).toEqual(['a;b|c;d']);
     expect(lineWordsOf(`a;b|'c;d'`)).toEqual(['a', 'b', 'c;d']);
-  });
-
-  it('keeps the commands of a shell line apart, and says which reads another through a pipe', () => {
-    const read = (line: string): unknown => commandsOf(line).map(({ words: each, piped }) => [each.map(({ text }) => text), piped]);
-    expect(read(`cd a && rg 'x|y' src 2>/dev/null | head -5 || echo "$(rg z)";\nls >out 2>&1`)).toEqual([
-      [['cd', 'a'], false],
-      [['rg', 'x|y', 'src'], false],
-      [['head', '-5'], true],
-      [['echo', '$(rg z)'], false],
-      [['ls'], false],
-    ]);
-    expect(read('a |\n b')).toEqual([[['a'], false], [['b'], true]]);
-    expect(commandsOf('a & b && c 2>&1 &> out; d |& e &').map(({ background }) => background)).toEqual([true, false, false, false, true]);
-    expect(read('wc <<< text; ls')).toEqual([[['wc'], false], [['ls'], false]]);
-  });
-
-  it.each([
-    ['$a', { variable: true }],
-    ['"x/$a"', { variable: true }],
-    ['"`a`"', { variable: true }],
-    ["'$a'", {}],
-    ['\\$a', {}],
-    ['"\\$a"', {}],
-    ['"a$|b$"', {}],
-    ['src/*.ts', { glob: 4 }],
-    ['a/{b,c}*', { glob: 2 }],
-    ['a/[bc]', { glob: 2 }],
-    ["'a/[bc]'", {}],
-    ["'src/*.ts'", {}],
-    ['src/\\*.ts', {}],
-    ['~/a', { home: true }],
-    ['"~/a"', {}],
-    ['a~', {}],
-  ])('says what the shell puts in place of %s', (word, expands) => {
-    const { text: _text, ...rest } = commandsOf(word)[0]!.words[0]!;
-    expect(rest).toEqual(expands);
-  });
-
-  it.each(['(cd a); b', 'x=$(cd a); b', 'a `b`', 'a <(b)', "a <<E\nit is\nE\nb", "a <<-'E' | b\nE"])('refuses a line whose commands it cannot all tell, as in %s', (line) => {
-    expect(() => commandsOf(line)).toThrow('is not read');
   });
 
   it.each([['one', true], ['$one', true], ['größe', true], ['1one', false], ['a.b', false], ['', false]])('says whether %s is an identifier: %s', (word, is) => {

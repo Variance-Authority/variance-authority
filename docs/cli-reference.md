@@ -2899,11 +2899,11 @@ than 10,000 bytes, the agent receives a skeleton instead: each declaration with
 its line range and signature, the functions and long blocks inside it, and what
 it uses. The agent reads the range it needs, or repeats the call for the text.
 
-When the call searched for a name with `rg`, `grep`, `git grep` or the host's
-`Grep` tool, the lines it printed stay,
-and the agent also receives where the name is declared, how many places import
+When the call is one plain `rg`, `grep` or `git grep`, or the host's `Grep`
+tool, and searched for a name, the lines it printed stay, and the agent also
+receives where the name is declared, how many places import
 it, and the `variance ask` commands that say more. That needs the index
-`variance index` publishes.
+`variance index` publishes, and a file changed since gets no note.
 
 It is off until you add it to your agent's settings, and no command adds it for
 you. It writes one line per call it can read to a log on this machine, so you can

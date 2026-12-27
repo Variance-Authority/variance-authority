@@ -82,7 +82,7 @@ describe('a whole read of a large source file', () => {
     expect(await hook(read('a/index.ts'))).toBeUndefined();
   });
 
-  it.each([['cat big.ts', 500], ['cat -n big.ts', 500], ['cat -n big.ts', 5_003], ['nl -ba "big.ts"', 5_005], ['cd . && cat ./big.ts', 500], ['cat big.ts 2>/dev/null', 500], ['cd "."; cat big.ts', 500]])('is read from `%s` too, past the %i characters the host kept of it', async (command, at) => {
+  it.each([['cat big.ts', 500], ['cat -n big.ts', 500], ['cat -n big.ts', 5_003], ['nl -ba "big.ts"', 5_005], ['cd . && cat ./big.ts', 500]])('is read from `%s` too, past the %i characters the host kept of it', async (command, at) => {
     let line = 0;
     const numbered = /-n|nl/.test(command) ? big.replace(/^/gm, () => `${String(++line).padStart(6)}\t`) : big;
     const output = await hook(bash(command, numbered.slice(0, at), { persistedOutputPath: '/kept', persistedOutputSize: big.length }));
@@ -90,20 +90,9 @@ describe('a whole read of a large source file', () => {
     expect(output?.['updatedToolOutput'].stdout).toContain('this is its skeleton');
     expect(output?.['updatedToolOutput']).not.toHaveProperty('persistedOutputPath');
   });
-
-  it.each(['users.$id.tsx', 'users.{a,b}.tsx', '[slug]*?.tsx'])('is replaced where its name holds what a shell expands, and is quoted: %s', async (name) => {
-    writeFileSync(join(root, name), big);
-    expect((await hook(bash(`cat '${name}'`, big)))?.['updatedToolOutput'].stdout).toContain('this is its skeleton');
-  });
 });
 
 describe('a file read after `cd`', () => {
-  it('is found in a folder whose name a shell takes as it is written', async () => {
-    mkdirSync(join(root, '[slug]'));
-    writeFileSync(join(root, '[slug]', 'page.ts'), big);
-    expect((await hook({ ...bash('cd [slug] && cat page.ts', big), cwd: root }))?.['updatedToolOutput'].stdout).toContain('this is its skeleton');
-  });
-
   const moved = (cwd: string, command = 'cd pkg && cat only.ts'): Record<string, unknown> => ({ ...bash(command, big), cwd });
 
   beforeEach(() => {
@@ -192,10 +181,8 @@ describe('a call it leaves alone', () => {
     ['a file of another kind', () => { writeFileSync(join(root, 'big.md'), big); return read('big.md'); }, 'not parsed here'],
     ['a file that does not parse', () => { writeFileSync(join(root, 'broken.ts'), `function (\n${big}`); return read('broken.ts'); }, 'no outline'],
     ['a command it does not know', () => bash('cat big.ts | sort', big), 'another call'],
-    ...['cat big.ts; cd "$(git rev-parse --show-toplevel)" && npm test', 'cat big.ts; cd $OUT && npm test', 'cat big.ts; cd - && npm test', 'cat big.ts <<X\nX\nnpm test'].map((command) => [`\`${command}\``, () => bash(command, big.slice(0, 5_000), { persistedOutputPath: '/kept' }), 'another call'] as const),
     ['two files at once', () => bash('cat big.ts small.ts', big), 'another call'],
     ['a file it cannot find', () => bash('cat gone.ts', ''), 'not on disk'],
-    ...['cat "$F"', 'cat *.ts'].map((command) => [`\`${command}\``, () => bash(command, big), 'another call'] as const),
   ])('is %s, and the log says why', async (_, payload, why) => {
     expect(await hook(payload())).toBeUndefined();
     expect(logged()).toHaveLength(1);

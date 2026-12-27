@@ -8,9 +8,8 @@
  * host with another payload is another reader here, answering the same `Call`.
  */
 
-import { resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { namesIn, type Searched, searchedBy } from './hook-search.js';
-import { pathAt, type Ran, ranBy } from './hook-shell.js';
 
 /** A read of one file, as the agent asked for it. */
 export interface FileRead {
@@ -93,23 +92,18 @@ export function callOf(payload: unknown, home: string): Call | undefined {
     };
   }
   const stdout = textOf(response['stdout']);
-  const command = textOf(input['command']) ?? '';
-  const ran = ranBy(command, cwd, home);
-  const searched = tool === 'Grep' ? grepped(input, cwd) : searchedBy(ran, home);
-  const whole = wholeFileOf(ran, home);
+  const { command, dirs } = standing(textOf(input['command']) ?? '', cwd, home);
+  const searched = tool === 'Grep' ? grepped(input, cwd) : searchedBy(command, dirs);
+  const paths = wholeFileOf(command, dirs);
+  const printed = (kept: string): Printed => ({
+    kept: /^(?:cat\s+-n|nl\s+-ba)\s/.test(command) ? kept.replace(/^[ \t]*\d+\t/gm, '') : kept,
+    cut: response['persistedOutputPath'] !== undefined,
+  });
   return {
     ...call,
     before: (stdout ?? textOf(response['content']))?.length ?? 0,
     ...(searched.length === 0 ? {} : { searched }),
-    ...(stdout === undefined || whole === undefined ? {} : {
-      read: {
-        paths: whole.paths,
-        whole: true,
-        all: true,
-        unchanged: false,
-        printed: { kept: whole.numbered ? stdout.replace(/^[ \t]*\d+\t/gm, '') : stdout, cut: response['persistedOutputPath'] !== undefined },
-      },
-    }),
+    ...(stdout === undefined || paths === undefined ? {} : { read: { paths, whole: true, all: true, unchanged: false, printed: printed(stdout) } }),
     replacedBy: (text) => {
       // The host keeps a long output in a file and names it: the text that replaces it is not in that file.
       const { persistedOutputPath: _path, persistedOutputSize: _size, ...rest } = response;
@@ -145,16 +139,23 @@ function shown(answer: Fields): string {
 }
 
 /**
- * The one file a shell command prints whole: where it may be, and whether its
- * lines come numbered. Nothing when the command does anything else. The text
- * printed is compared with the file's, so a spelling read wrongly replaces nothing.
+ * A command without the one `cd` it may open with, and where the rest may have
+ * run. The host reports the directory as the command left it, or as it was when
+ * the host puts it back, so a relative `cd` is read both ways.
  */
-function wholeFileOf([only, ...others]: readonly Ran[], home: string): { readonly paths: FileRead['paths']; readonly numbered: boolean } | undefined {
-  if (only === undefined || others.length > 0) return undefined;
-  const numbered = /^(?:cat -n|nl -ba)$/.test(only.words.slice(0, 2).map(({ text }) => text).join(' '));
-  if (!numbered && only.words[0]?.text !== 'cat') return undefined;
-  const [path, ...more] = only.words.slice(numbered ? 2 : 1);
-  if (path === undefined || more.length > 0 || path.text.startsWith('-')) return undefined;
-  const [first, ...second] = only.dirs.flatMap((dir) => pathAt(path, dir, home) ?? []);
-  return first === undefined ? undefined : { paths: [first, ...second], numbered };
+function standing(command: string, cwd: string, home: string): { readonly command: string; readonly dirs: readonly [string, ...string[]] } {
+  const moved = /^\s*cd\s+(~(?=[\s/])|(?=[^~-]))([^\s;&|<>$`'"\\*?~]*)\s*&&\s*/.exec(command);
+  const rest = command.slice(moved?.[0].length ?? 0).trimStart();
+  if (moved === null) return { command: rest, dirs: [cwd] };
+  const to = moved[1] === '~' ? join(home, moved[2] as string) : (moved[2] as string);
+  return { command: rest, dirs: isAbsolute(to) ? [to] : [cwd, resolve(cwd, to)] };
+}
+
+/** Where the one file a shell command prints whole may be, or nothing when it does anything else. */
+function wholeFileOf(command: string, [dir, moved = dir]: readonly [string, ...string[]]): FileRead['paths'] | undefined {
+  const found = /^(?:cat(?:\s+-n)?|nl\s+-ba)\s+(?:"([^"$`\\]+)"|'([^']+)'|([^\s;&|<>$`'"\\*?(){}~-][^\s;&|<>$`'"\\*?(){}]*))\s*$/.exec(command);
+  const path = found?.[1] ?? found?.[2] ?? found?.[3];
+  if (path === undefined) return undefined;
+  const [stayed, left] = [resolve(dir, path), resolve(moved, path)];
+  return stayed === left ? [left] : [stayed, left];
 }

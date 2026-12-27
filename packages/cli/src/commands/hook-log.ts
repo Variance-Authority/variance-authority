@@ -18,7 +18,7 @@ import { primaryCacheRoot, repositoryRoot } from '@variance-authority/sense/cach
 import type { Call } from './hook-call.js';
 
 /** Why an output was left as it was. */
-export type Why = 'another call' | 'a range' | 'not parsed here' | 'not on disk' | 'either of two files' | 'either of two checkouts' | 'another text' | 'unchanged' | 'small' | 'asked again' | 'no outline' | 'nothing to show' | 'noted before' | 'not one declaration' | 'not exported' | 'not imported' | 'no index';
+export type Why = 'another call' | 'a range' | 'not parsed here' | 'not on disk' | 'either of two files' | 'either of two checkouts' | 'another text' | 'unchanged' | 'small' | 'asked again' | 'no outline' | 'nothing to show' | 'noted before' | 'not one declaration' | 'not exported' | 'not imported' | 'no index' | 'changed since the index';
 
 export interface LogLine {
   /** When the hook ran, as an ISO 8601 instant. */

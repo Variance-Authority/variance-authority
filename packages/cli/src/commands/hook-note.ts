@@ -18,12 +18,13 @@ export async function knownOf(searched: readonly Searched[] | Left): Promise<Lef
   if (root === undefined) return { why: 'not on disk' };
   if (roots.size > 1) return { why: 'either of two checkouts' };
 
+  const started = Date.now();
   // Loaded here, as only a search needs it, and every call of the agent starts this program.
   const [{ snapshotLine, workspaceGeneration }, { readSource }] = await Promise.all([import('@variance-authority/help'), import('./ask-source.js')]);
   try {
     const { help } = await readSource(root, { justAnswer: true });
     const names: KnownName[] = [];
-    for (const { name } of searched) names.push(await lookedUp(name, help, root));
+    for (const { name } of searched) names.push(await lookedUp(name, help, root, started));
     const at = workspaceGeneration(help);
     return { root, names, ...(at === undefined ? {} : { snapshot: snapshotLine(at, true) }) };
   } catch (error) {
@@ -31,10 +32,10 @@ export async function knownOf(searched: readonly Searched[] | Left): Promise<Lef
   }
 }
 
-/** Where `name` is declared and how many places import it, as `ask symbol` and `ask uses` answer, and how to ask them. */
-async function lookedUp(name: string, help: Help, root: string): Promise<KnownName> {
-  const [{ FoundNothing }, { symbol, uses, usesListed }, { spellingOf }, { invocationOf }, { asOneQuestion }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/help/tools'), import('@variance-authority/mcp/tools'), import('./asking.js'), import('@variance-authority/sense/help-question')]);
-  const asker = invocationOf<Help>({ root });
+/** Where `name` is declared and how many places import it, as `ask symbol` and `ask uses` answer, whether a file that says so changed since, and how to ask them. */
+async function lookedUp(name: string, help: Help, root: string, started: number): Promise<KnownName> {
+  const [{ FoundNothing, outlived }, { symbol, uses, usesListed }, { spellingOf }, { invocationOf }, { asOneQuestion }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/help/tools'), import('@variance-authority/mcp/tools'), import('./asking.js'), import('@variance-authority/sense/help-question')]);
+  const asker = { ...invocationOf<Help>({ root }), root };
   const { question } = spellingOf(asker);
   const next = `${question(uses, { name })} lists the importers, and ${question(symbol, { name })} prints the signature and documentation.`;
   try {
@@ -42,9 +43,10 @@ async function lookedUp(name: string, help: Help, root: string): Promise<KnownNa
     const [found, { headline }] = asOneQuestion(() => [symbol.files?.(help, { name }, asker), usesListed(help, { name, limit: 1 }, asker)] as const);
     const { files = new Map<string, readonly number[]>() } = (await found) ?? {};
     const declared = [...files].flatMap(([path, lines]) => lines.map((line) => ({ path, at: `${path}:${line}` })));
-    return { name, next, declared, ...(headline === undefined ? {} : { headline }) };
+    const changed = await outlived(uses.name, help, { name }, asker, started);
+    return { name, next, declared, changed, ...(headline === undefined ? {} : { headline }) };
   } catch (error) {
-    if (error instanceof FoundNothing) return { name, next, declared: [] };
+    if (error instanceof FoundNothing) return { name, next, declared: [], changed: false };
     throw error;
   }
 }

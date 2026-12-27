@@ -34,9 +34,9 @@ a file in a session is never replaced. A host that answers a repeated read with
 
 ## Read a note
 
-A search with `rg`, `grep`, `git grep` or the host's `Grep` tool keeps every line
-it printed. When its pattern names an export that something imports, the agent
-also receives a note:
+A search made with the host's `Grep` tool, or with `rg`, `grep` or `git grep` as
+the whole command, keeps every line it printed. When its pattern names an export
+that something imports, the agent also receives a note:
 
 ```text
 src/pay.ts:41: `Outcome` [interface] is imported in 4 places, all inside @acme/pay.
@@ -45,14 +45,21 @@ Snapshot 2026-12-27T02:03:21.359Z may miss later changes: run `variance index`.
 ```
 
 A name gets a note when exactly one place declares and exports it and something
-imports it. A Python name gets none once a file imports it with `from … import`, since
-that line declares it there too. An alternation is read name by name. The first three new names are looked up
-for one call; search for another on its own to have it looked up. An agent is told of a
-name once in a session. A line that searches two checkouts gets no note, and neither does
-one whose commands or folder the hook cannot tell, such as `cd "$DIR" && rg Outcome`.
-A search with `-v` or `git grep --not`, one that filters another command's output, a pattern that is not a
-name, and the name of a member, such as a field or a method, get none.
-The note needs the index `variance index` publishes; without one there is no note.
+imports it. A Python name gets none once a file imports it with `from … import`,
+since that line declares it there too. A pattern such as `One|Two` is read name by
+name, and the first three new names are looked up for one call. An agent is told of
+a name once in a session.
+
+The whole command is a pattern, any paths after it, options that are letters and
+take no value, such as `-rn`, and at most one `cd <folder> &&` before it. A pipe, a
+second command, a redirection, a glob, a variable or an option with a value gets no
+note. Neither does a search of two checkouts, a pattern that is not a name, or the
+name of a member, such as a field or a method.
+
+The note needs the index `variance index` publishes. It is withheld when a file
+that declares, publishes or imports the name was changed or deleted after that. A
+file that began to import the name since is not counted, which is what the
+snapshot line warns of.
 
 ## Turn it on
 
@@ -80,8 +87,7 @@ asking for a whole read of a large file.
 
 `Read` is replaced when it names no range. `Bash` is replaced when the whole
 command is `cat <file>`, `cat -n <file>` or `nl -ba <file>`, with or without a
-`cd <folder>` before it and a redirection such as `2>/dev/null` after it. Any
-other call that is no search, a printed text that is not the file's, a file that
+`cd <folder> &&` before it. Any other call that is no search, a printed text that is not the file's, a file that
 does not parse, and a payload the hook cannot read leave the output as it was,
 and the hook exits `0`.
 When it can neither answer nor log, it says why on stderr.
@@ -97,7 +103,7 @@ anywhere, and no `variance` command deletes it.
 | `at`, `session`, `agent`, `call` | when, and which call: `call` is the host's id, which finds the command and the text in the host's own transcript |
 | `names` | under `note`, the declared names it was about |
 | `tool`, `file` | what was called, and the absolute path of the file it read, whole or in part |
-| `did` | `skeleton`, `note`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `no outline`, `not on disk`, `another text`, `either of two files`, `unchanged`, `nothing to show`, `noted before`, `not one declaration`, `not exported`, `either of two checkouts`, `not imported`, `no index` |
+| `did` | `skeleton`, `note`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `no outline`, `not on disk`, `another text`, `either of two files`, `unchanged`, `nothing to show`, `noted before`, `not one declaration`, `not exported`, `either of two checkouts`, `not imported`, `changed since the index`, `no index` |
 | `error` | under `no outline`, what stopped it: the file does not parse, or the parser did not load; under `no index`, why the index was not read or did not answer |
 | `before`, `after` | characters of output, as the tool gave it and with the skeleton in its place or the note beside it |
 | `ms` | how long the hook took to decide, without the start of Node |

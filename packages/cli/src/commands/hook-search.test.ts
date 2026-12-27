@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +6,6 @@ import { symbol } from '@variance-authority/help/tools';
 import { checkout, run } from './ask-packages.fixture.js';
 import { runHook } from './hook.js';
 import { searchedBy } from './hook-search.js';
-import { ranBy } from './hook-shell.js';
 
 /**
  * What the hook adds to a search: for each declared name the pattern looks for,
@@ -43,6 +42,8 @@ async function hook(tool: string, input: object, over: object = {}): Promise<Rec
 }
 
 const bash = async (command: string, over: object = {}): Promise<string | undefined> => (await hook('Bash', { command }, over))?.['additionalContext'] as string | undefined;
+
+const write = (path: string, text: string): void => writeFileSync(join(root, path), text);
 
 const logged = (): readonly Record<string, unknown>[] => {
   const file = readdirSync(cache, { recursive: true, encoding: 'utf8' }).find((name) => name.endsWith('s1.jsonl'));
@@ -81,11 +82,6 @@ describe('a search for a declared name', () => {
     root = checkout({ 'apps/app/src/store.ts': 'export const $store = 1;\n', 'apps/app/src/reads-store.ts': "import { $store } from './store.js';\nvoid $store;\n" });
     await published();
     expect(await bash("rg -F '$store'")).toContain("`variance ask uses --name '$store'` lists the importers");
-  });
-
-  it('is given once for a name the line searches for twice', async () => {
-    await published();
-    expect(await bash('rg addTax packages/kit; rg addTax packages/lib')).toContain('`addTax`');
   });
 
   it('says where its commands run and its paths start when the agent stands elsewhere in the checkout', async () => {
@@ -163,31 +159,39 @@ describe('a search the note has nothing for', () => {
     expect(logged().at(-1)).toMatchObject({ why: 'not exported' });
   });
 
-  it('gets none when a line searches two checkouts, or may have, since one index answers', async () => {
+  it('gets none when it searches two checkouts, or may have, since one index answers', async () => {
     await published();
     const other = checkout();
     try {
-      for (const line of [`rg addTax packages; rg greet ${other}`, `rg addTax; rg addTax ${other}`, `rg addTax packages ${other}`, `rg addTax ${other} packages`, `cd ${other} && rg addTax . ${root}`]) expect(await bash(line), line).toBeUndefined();
-      expect(await bash('cd ../' + other.split('/').at(-1) + ' && rg addTax')).toBeUndefined();
+      for (const line of [`rg addTax packages ${other}`, `rg addTax ${other} packages`, `cd ../${other.split('/').at(-1)} && rg addTax`]) expect(await bash(line), line).toBeUndefined();
       expect(new Set(logged().map(({ why }) => why))).toEqual(new Set(['either of two checkouts']));
     } finally {
       rmSync(other, { recursive: true, force: true });
     }
   });
 
-  it('gets none for what ran before a `cd`, since the host may report where the line ended, unless its path says where it is', async () => {
+  it.each<[string, () => void]>([
+    ['the declaration moved down its file', () => write('packages/lib/src/internal/math.ts', '\n\nexport function addTax(amount: number): number {\n  return amount;\n}\n')],
+    ['the declaring file is gone', () => rmSync(join(root, 'packages/lib/src/internal/math.ts'))],
+    ['an importing file no longer imports it', () => write('apps/app/src/total.ts', 'export const total = 10;\n')],
+  ])('gets none once %s, since the index would state what was as what is', async (_, change) => {
     await published();
-    for (const after of [`cd ../${root.split('/').at(-1)}`, `cd ${root} && git status`]) {
-      expect(await bash(`rg addTax packages; ${after}`), after).toBeUndefined();
-      expect(logged().at(-1), after).toMatchObject({ why: 'another call' });
-      expect(await bash(`rg addTax ${root}/packages; ${after}`, { agent_id: after }), after).toContain('`addTax`');
-    }
+    change();
+    expect(await bash('rg addTax')).toBeUndefined();
+    expect(logged()).toMatchObject([{ did: 'left', why: 'changed since the index' }]);
   });
 
-  it('gets none when the directory changes where the line does not say, whatever follows', async () => {
+  it('is given again once the index is published over the change', async () => {
     await published();
-    for (const line of ['(cd /o && git status); rg addTax', 'X=$(cd /o && pwd); rg addTax', 'pushd /o; rg addTax', 'cd "$D" && ls; rg addTax']) expect(await bash(line), line).toBeUndefined();
-    expect(new Set(logged().map(({ why }) => why))).toEqual(new Set(['another call']));
+    write('packages/lib/src/internal/math.ts', '\n\nexport function addTax(amount: number): number {\n  return amount;\n}\n');
+    await published();
+    expect(await bash('rg addTax')).toContain('packages/lib/src/internal/math.ts:3: ');
+  });
+
+  it('is given while only a file it does not rest on changed', async () => {
+    await published();
+    write('packages/kit/src/orphan.ts', 'export const orphan = 2;\n');
+    expect(await bash('rg addTax')).toContain('`addTax`');
   });
 
   it('gets none, and no failure, where no index was published', async () => {
@@ -215,55 +219,29 @@ describe('a search the note cannot answer', () => {
 });
 
 describe('the names a command searches for', () => {
-  const names = (command: string): readonly string[] => searchedBy(ranBy(command, '/w', '/home'), '/home').map(({ name }) => name);
+  const names = (command: string): readonly string[] => searchedBy(command, ['/w']).map(({ name }) => name);
+  const places = (command: string, ...dirs: string[]): unknown => searchedBy(command, dirs)[0]?.places;
 
   it('are the alternatives of its pattern that are identifiers', () => {
     expect(names(`rg -n '\\bone\\b|two\\(|three four|^five$' src`)).toEqual(['one', 'two', 'five']);
-    expect(names(`rg '\\b(?:one|two)\\b|x' a; rg '\\b(?:one|two)\\b' a; rg '^(three|four)$' a`)).toEqual(['x', 'one', 'two', 'three', 'four']);
-    expect(names(`rg 'get(One|Two)' a; rg '(one|two)Three' a; rg '[one|two]' a`)).toEqual([]);
+    expect(names(`rg '\\b(?:one|two)\\b|x' a`)).toEqual(['x']);
+    expect(names(`rg '\\b(?:one|two)\\b' a`)).toEqual(['one', 'two']);
+    for (const text of ['get(One|Two)', '(one|two)Three', '[one|two]']) expect(names(`rg '${text}' a`), text).toEqual([]);
     expect(names(`grep -rn "one\\|two" src`)).toEqual(['one', 'two']);
     expect(names('rg größe')).toEqual(['größe']);
   });
 
-  it('are found past options and their values, in either program and in git', () => {
-    expect(names(`rg -g '*.ts' --type ts -A3 -B 2 --max-count=1 one src`)).toEqual(['one']);
-    expect(names(`grep -rnE --include='*.ts' --exclude-dir dist one src`)).toEqual(['one']);
-    expect(names(`rg --hyperlink-format none --type-clear ts one src; git grep --max-depth 2 two`)).toEqual(['one', 'two']);
-    expect(names('git grep --threads 2 one; grep -r --binary-files text two src; grep -rd skip three src')).toEqual(['one', 'two', 'three']);
-    expect(names('LC_ALL=C git grep -n -e one -e two -- src')).toEqual(['one', 'two']);
+  it('are read past options that take no value, in either program and in git', () => {
+    for (const command of ['rg -n -w one', 'grep -rnE one src', 'git grep -n one', `rg '$one' src`]) expect(names(command), command).toHaveLength(1);
   });
 
-  it('come from every search of a line, less those that filter output or list what does not match', () => {
-    expect(names('cd a && rg one | rg two; git log | grep three; rg -v four src; git grep --not -e four; rg --files five; grep -rL six src; echo six; rg -L seven')).toEqual(['one', 'seven']);
+  it('are none when the command is anything but one plain search', () => {
+    const others = ['rg one | head', 'rg one; ls', 'rg one\nls', 'rg one > out', 'rg one 2>/dev/null', 'rg "$one"', 'rg $one', 'rg one $(ls)', 'rg one *.ts', 'rg one ~/a', 'rg one -g x', 'rg -A 3 one', 'rg -t ts one', 'rg -rn one', 'rg -e one', 'rg -v one', 'grep -L one src', 'rg --files one', "rg one # it's", 'echo one'];
+    for (const command of others) expect(names(command), command).toEqual([]);
   });
 
-  it('are none where a quote is left open or a file holds the patterns', () => {
-    expect(names("rg one # it's")).toEqual([]);
-    expect(names('rg -f patterns src')).toEqual([]);
-  });
-
-  it('are none where the shell writes the pattern, and are the pattern where it is quoted from the shell', () => {
-    expect(names('rg "$store" src; rg -e"$store" src; grep -ne "$store" src; rg $store')).toEqual([]);
-    expect(names(`rg '$store' src; rg -e '$other' -e "$store" src`)).toEqual(['$store', '$other']);
-  });
-
-  it('are looked up where the line stands, by the directory the host reports before a `cd` or after it', () => {
-    const places = (command: string): unknown => searchedBy(ranBy(command, '/w', '/home'), '/home')[0]?.places;
-    expect(places('rg one src/*.ts')).toEqual(['/w/src']);
-    expect(places('rg one *.ts')).toEqual(['/w']);
-    expect(places("git grep one -- 'src/*.ts'")).toEqual(['/w/src']);
-    expect(places("git grep one -- ':!dist'")).toEqual(['/w']);
-    expect(places("rg one 'app/[slug]' ~/a")).toEqual(['/w/app/[slug]', '/home/a']);
-    expect(places(`rg one "~/a" '$D'`)).toEqual(['/w/~/a', '/w/$D']);
-    expect(places('cd a && rg one src')).toEqual(['/w/a/src', '/w/src']);
-    expect(places('cd -- a && rg one')).toEqual(['/w/a', '/w']);
-    expect(places('cd ~/a && rg one')).toEqual(['/home/a']);
-    expect(places('cd /b && cd c && rg one')).toEqual(['/b/c']);
-    expect(places('export X=1; cd /b && rg one')).toEqual(['/b']);
-    expect(places('cd /b && rg one src; cd /c')).toEqual(['/b/src']);
-    expect(places('rg one /b ~/a; cd /c')).toEqual(['/b', '/home/a']);
-    for (const after of ['cd /b', 'cd b', 'cd']) expect(places(`rg one src; ${after}`), after).toBeUndefined();
-    for (const unknown of ['cd "$D"', 'cd -', 'cd ~bob/x', 'cd a*', 'cd /[ab]', 'cd a b', 'cd /b | cat;', 'ls | cd /b;', 'cd /b & ls;', 'cd /b && ls & ls;', 'popd', 'cd "$D" && cd /b']) expect(places(`${unknown}${unknown.endsWith(';') ? '' : ' &&'} rg one src`), unknown).toBeUndefined();
-    for (const unknown of ['"$D"', '"$D" src', '~bob/x']) expect(places(`rg one ${unknown}`), unknown).toBeUndefined();
+  it('are looked for in each path, or where the command stands, by each directory it may have run in', () => {
+    expect(places('rg one', '/w', '/w/a')).toEqual(['/w', '/w/a']);
+    expect(places(`rg one src "a b" '/c'`, '/w')).toEqual(['/w/src', '/w/a b', '/c']);
   });
 });
