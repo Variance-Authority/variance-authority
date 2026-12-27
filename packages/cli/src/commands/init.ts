@@ -30,7 +30,11 @@ export async function runInit(
   const root = repositoryRoot(cwd);
   const held = (path: string): Held => heldAt(root, path);
   const plan = planInit({
-    isHome: physical(root) === physical(homedir()), hasCli: nearest(root, INSTALLED) !== undefined, files: CHANGED.map(held), readFirst: READ_FIRST.map(held),
+    isHome: physical(root) === physical(homedir()),
+    hasCli: nearest(root, INSTALLED) !== undefined,
+    files: CHANGED.map(held),
+    ofUser: CHANGED.map((path) => physical(join(homedir(), path))),
+    readFirst: READ_FIRST.map(held),
   }, remove);
   const changes = plan.changes.map(({ path, before, edits }) => ({ path, before, after: edited(before, edits) }));
   streams.out([...changes.map(shown), ...plan.left.map(leftLine), plan.note].join(''));

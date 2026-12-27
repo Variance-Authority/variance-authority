@@ -26,6 +26,8 @@ export interface Project {
   readonly hasCli: boolean;
   /** The files at `CHANGED`, in that order. */
   readonly files: readonly Held[];
+  /** Where the same paths lead from the home directory, whose settings apply to every project. */
+  readonly ofUser: readonly string[];
   /** The files at `READ_FIRST`, in that order. */
   readonly readFirst: readonly Held[];
 }
@@ -40,14 +42,14 @@ export const CHANGED: readonly string[] = Object.keys(EDITS);
 export const READ_FIRST: readonly string[] = ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md'];
 
 /** What an install, or its removal, changes in the project. */
-export function planInit({ isHome, hasCli, files, readFirst }: Project, remove: boolean): Plan {
+export function planInit({ isHome, hasCli, files, ofUser, readFirst }: Project, remove: boolean): Plan {
   if (isHome) throw new OperatorError('`init` sets up one project, and this is your home directory, whose agent settings apply to every project');
   // The hook it turns on runs an installed CLI, and downloads none.
   if (!remove && !hasCli) throw new OperatorError('`init` turns on a hook that runs the installed CLI, and there is none in this checkout or above it: install @variance-authority/cli here first');
   const changes: Planned[] = [];
   const left: Left[] = [];
   for (const file of files) {
-    const planned = planFile(file, remove);
+    const planned = planFile(file, ofUser, remove);
     if (planned === undefined) continue;
     if ('why' in planned) left.push(planned);
     else changes.push(planned);
@@ -55,7 +57,7 @@ export function planInit({ isHome, hasCli, files, readFirst }: Project, remove: 
   return { changes, left, note: remove ? '' : importLine(files.find(({ path }) => path === GUIDE)!, readFirst) };
 }
 
-function planFile(file: Held, remove: boolean): Planned | Left | undefined {
+function planFile(file: Held, ofUser: readonly string[], remove: boolean): Planned | Left | undefined {
   const { path } = file;
   if ('unread' in file) return { path, why: file.unread };
   const edited = EDITS[path]![remove ? 1 : 0](file.text);
@@ -63,6 +65,7 @@ function planFile(file: Held, remove: boolean): Planned | Left | undefined {
   if (edited.edits.length === 0) return undefined;
   const deleted = edited.edits.some((edit) => 'whole' in edit && edit.whole === undefined);
   const why = file.fixed
+    ?? (ofUser.includes(file.real) ? 'your home directory links to it, so it applies to every project' : undefined)
     ?? (deleted && file.linked ? 'it is a link to a file that holds nothing else, so delete both by hand' : undefined)
     ?? (file.text?.includes('\0') === true ? 'it holds a NUL byte, so its change cannot be shown' : undefined);
   return why === undefined ? { path, before: file.text, edits: edited.edits } : { path, why };

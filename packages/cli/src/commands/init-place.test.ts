@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runInit } from './init.js';
 
 let top = '';
@@ -12,7 +12,10 @@ beforeEach(() => {
   writeFileSync(join(top, 'node_modules/.bin/variance'), '');
 });
 
-afterEach(() => rmSync(top, { recursive: true, force: true }));
+afterEach(() => {
+  vi.unstubAllEnvs();
+  rmSync(top, { recursive: true, force: true });
+});
 
 async function init(root: string, remove = false, yes = true): Promise<{ code: number; said: string }> {
   let said = '';
@@ -28,6 +31,23 @@ describe('where `variance init --agent` finds what it needs', () => {
 
     expect((await init(nested)).code).toBe(0);
     expect(existsSync(join(nested, 'AGENTS.md'))).toBe(true);
+  });
+
+  it.each(['{}\n', undefined])("leaves the settings of the user, where the home directory links to the checkout's %j", async (settings) => {
+    const [home, dotfiles] = [join(top, 'home'), join(top, 'dotfiles')];
+    mkdirSync(join(dotfiles, '.git'), { recursive: true });
+    mkdirSync(join(dotfiles, '.claude'));
+    if (settings !== undefined) writeFileSync(join(dotfiles, '.claude/settings.json'), settings);
+    mkdirSync(home);
+    symlinkSync(join(dotfiles, '.claude'), join(home, '.claude'));
+    vi.stubEnv('HOME', home);
+
+    const { code, said } = await init(dotfiles);
+
+    expect(existsSync(join(home, '.claude/settings.json')) ? readFileSync(join(home, '.claude/settings.json'), 'utf8') : undefined).toBe(settings);
+    expect(code).toBe(0);
+    expect(said).toMatch(/^Left \.claude\/settings\.json: .*home directory/m);
+    expect(existsSync(join(dotfiles, 'AGENTS.md'))).toBe(true);
   });
 
   it.each([
