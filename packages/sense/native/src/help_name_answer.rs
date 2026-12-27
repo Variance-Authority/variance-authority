@@ -66,7 +66,7 @@ pub struct NameAnswer {
 #[napi(object)]
 pub struct Headline {
     pub line: String,
-    /// Whether an import is credited to the declaration. One whose path resolved to no file is not.
+    /// Whether the line counts an import by name. One whose path resolved to no file, or a module passed on whole, is none.
     pub imported: bool,
 }
 

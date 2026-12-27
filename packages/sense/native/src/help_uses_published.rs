@@ -82,7 +82,7 @@ pub(super) fn published_uses(asking: &Asking<'_>, keys: &Keys<'_>, paths: &[Path
     let renamed = lead.declared != name || lead.doors.iter().any(|entry| entry.name != name);
     let which = (!others.is_empty() || renamed).then(|| published_at(lead, name));
     let mut lines = vec![headline(asking, &kinds, which.as_deref(), None, owner, &sites, no_importer(None))];
-    asking.listed.borrow_mut().headline = Some(crate::help_name_answer::Headline::of(&lines[0], !sites.is_empty()));
+    asking.listed.borrow_mut().headline = Some(crate::help_name_answer::Headline::of(&lines[0], Counts::of(&sites, "").certain > 0));
     lines.extend(others);
     primary_sites(&mut lines, asking, owner, (&[lead.at], &lead.spellings), sites, Strays::default(), &read.in_file);
     // A file named answers each declaration it holds that no entry publishes after the published one.

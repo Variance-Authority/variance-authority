@@ -41,7 +41,7 @@ export interface Spelled {
   readonly through?: number | null;
 }
 
-/** The line of a `uses` text that counts the places importing the name, and whether any import is credited to it: one whose path resolved to no file is not. */
+/** The line of a `uses` text that counts the places importing the name, and whether it counts any: an import whose path resolved to no file, or a module passed on whole, is none. */
 export interface Headline {
   readonly line: string;
   readonly imported: boolean;

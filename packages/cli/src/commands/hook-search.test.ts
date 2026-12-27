@@ -145,6 +145,14 @@ describe('a search the note has nothing for', () => {
     expect(logged()).toMatchObject([{ why: 'not imported' }]);
   });
 
+  it('gets none when a file only passes its module on whole, since no import is by that name', async () => {
+    root = checkout({ 'apps/app/src/lone.ts': 'export const lone = 1;\n', 'apps/app/src/whole.ts': "import * as all from './lone.js';\nconsole.log(all);\n" });
+    await published();
+    expect((await run(['ask', 'uses', '--name', 'lone'])).out).toContain('`lone` [const] is imported by name nowhere');
+    expect(await bash('rg lone')).toBeUndefined();
+    expect(logged()).toMatchObject([{ why: 'not imported' }]);
+  });
+
   it('gets none for a name no file exports, a member or one its file keeps, since nothing imports it', async () => {
     root = checkout({
       'apps/app/src/shape.ts': 'export interface Shape {\n  readonly corners: number;\n}\nfunction kept(): number {\n  return 1;\n}\nvoid kept();\n',
@@ -251,6 +259,12 @@ describe('the names a command searches for', () => {
   it('are none where its program reads the bar between them as text', () => {
     for (const command of [`rg 'one\\|two' src`, `grep -rn 'one|two' src`, `git grep 'one|two'`, `rg -F 'one|two' src`, `fgrep 'one|two' src`]) expect(names(command), command).toEqual([]);
     expect(names('rg -F one src')).toEqual(['one']);
+  });
+
+  it('are read inside a group only where its program reads the parentheses as one', () => {
+    expect(names(`grep '\\(one\\|two\\)' src`)).toEqual(['one', 'two']);
+    expect(names(`grep -E '(one|two)' src`)).toEqual(['one', 'two']);
+    for (const command of [`grep '(one)' src`, `git grep '(one)'`, `rg '\\(one\\)' src`]) expect(names(command), command).toEqual([]);
   });
 
   it('are read past options that take no value, in either program and in git', () => {

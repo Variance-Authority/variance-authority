@@ -24,8 +24,16 @@ export const PATH = `"([^"$\`\\\\]+)"|'([^']+)'|(${BARE})`;
 /** One search and nothing else, with no option but letters that take no value. */
 const SEARCH = new RegExp(`^(rg(?:[ \\t]+-[niwFHoscSPlNuUI]+)*|(?:git[ \\t]+grep|[ef]?grep)(?:[ \\t]+-[nrRiwEFHhosPlcI]+)*)[ \\t]+(?:${PATTERN})((?:[ \\t]+(?:${PATH}))*)\\s*$`);
 
-/** The bar between alternatives, where a backslash makes it text. */
-export const BAR = /(?<!\\)\|/;
+/** How a program spells a bar between alternatives, and one group around all of them. */
+interface Syntax {
+  readonly bar: RegExp;
+  readonly group: RegExp;
+}
+
+/** As `rg` and `grep -E` read a pattern: a backslash makes a bar or a parenthesis text. */
+export const EXTENDED: Syntax = { bar: /(?<!\\)\|/, group: /^(?:\\b|\\<|\^)*\((?:\?:)?([^()[\]]*)\)(?:\\b|\\>|\$)*$/ };
+/** As plain `grep` reads one: without a backslash either is text. */
+const BASIC: Syntax = { bar: /\\\|/, group: /^(?:\\b|\\<|\^)*\\\(([^()[\]]*)\\\)(?:\\b|\\>|\$)*$/ };
 
 /** The path a match of {@link PATH}, with no group before it, holds. */
 export function pathOf([, double, single, bare]: RegExpExecArray): string {
@@ -37,20 +45,19 @@ export function searchedBy(command: string, dirs: readonly string[]): readonly S
   const [, program = '', double, single, bare, rest = ''] = SEARCH.exec(command) ?? [];
   const paths = [...rest.matchAll(new RegExp(PATH, 'g'))].map(pathOf);
   const places = dirs.flatMap((dir) => (paths.length === 0 ? ['.'] : paths).map((path) => resolve(dir, path)));
-  return namesIn(double ?? single ?? bare ?? '', barOf(program)).map((name) => ({ name, places }));
+  return namesIn(double ?? single ?? bare ?? '', syntaxOf(program)).map((name) => ({ name, places }));
 }
 
-/** What stands between two alternatives for `program`, a search command up to its pattern: nothing when it reads its pattern as text. */
-function barOf(program: string): RegExp | undefined {
+/** How `program`, a search command up to its pattern, reads it: undefined when as text. */
+function syntaxOf(program: string): Syntax | undefined {
   if (/^f|\s-\w*F/.test(program)) return undefined;
-  return /^(?:rg|e)|\s-\w*[EP]/.test(program) ? BAR : /\\\|/;
+  return /^(?:rg|e)|\s-\w*[EP]/.test(program) ? EXTENDED : BASIC;
 }
 
-/** The names `pattern` looks for, its alternatives parted by `bar`: an alternative that is an identifier, however its edges are marked. One group around all of them is an edge, and any other is text. */
-export function namesIn(pattern: string, bar: RegExp | undefined): readonly string[] {
-  if (bar === undefined) return isIdentifier(pattern) ? [pattern] : [];
-  const grouped = /^(?:\\b|\\<|\^)*\\?\((?:\?:)?([^()[\]]*?)\\?\)(?:\\b|\\>|\$)*$/.exec(pattern);
-  return (grouped?.[1] ?? pattern).split(bar).flatMap((one) => {
+/** The names `pattern` looks for, read by `syntax`: an alternative that is an identifier, however its edges are marked. One group around all of them is an edge, and any other is text. */
+export function namesIn(pattern: string, syntax: Syntax | undefined): readonly string[] {
+  if (syntax === undefined) return isIdentifier(pattern) ? [pattern] : [];
+  return (syntax.group.exec(pattern)?.[1] ?? pattern).split(syntax.bar).flatMap((one) => {
     const name = one.replace(/^(?:\\b|\\<|\^)+/, '').replace(/(?:\\b|\\>|\\?\(|\$)+$/, '');
     return isIdentifier(name) ? [name] : [];
   });
