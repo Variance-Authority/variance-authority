@@ -81,6 +81,7 @@ mod git_store;
 mod git_tree;
 mod glob_importers;
 pub use git_tree::{git_tree, git_tree_for, GitTree};
+mod governed_tests;
 mod graph_components;
 mod graph_dominators;
 mod graph_index;

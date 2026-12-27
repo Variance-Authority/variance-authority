@@ -131,6 +131,12 @@ struct Reading {
 #[serde(untagged)]
 enum Read {
     Unread { unread: Unread },
+    /// A run held the file's text as it is now, so nothing moved since.
+    RanOver {
+        verdict: &'static str,
+        names: [&'static str; 0],
+        kept: bool,
+    },
     Compared {
         verdict: String,
         names: Vec<String>,
@@ -158,6 +164,10 @@ enum Unread {
 }
 
 impl Read {
+    fn ran_over() -> Self {
+        Self::RanOver { verdict: "none", names: [], kept: true }
+    }
+
     fn said(&self) -> (String, &str, &'static str) {
         match self {
             Self::Compared { verdict, names, effects, .. } => match verdict.as_str() {
@@ -175,6 +185,11 @@ impl Read {
                     (said, verdict, " — the readers of the changed values and the changed regions are charged")
                 }
             },
+            Self::RanOver { .. } => (
+                "none (the record was taken over this text)".to_owned(),
+                "kept",
+                " — a test recorded over an earlier text of an edited region is not skipped",
+            ),
             Self::Unread { unread } => {
                 let reason = match unread {
                     Unread::Source => "no recorded text to read it against",

@@ -24,6 +24,8 @@ mod imports;
 mod charge;
 #[path = "select_record_erased.rs"]
 mod erased;
+#[path = "select_record_layers.rs"]
+mod layers;
 #[path = "select_record_lines.rs"]
 mod lines;
 #[path = "select_record_mainline.rs"]
@@ -149,8 +151,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         Some(path) => crate::conditions::normalize(&root.join(path)),
         None => held.file.clone(),
     };
-    let layers = &held.layers;
-    follow_ups::source_readied(&layers.top.join("source-index.bin"), waiting)?;
+    let places = &held.layers;
+    follow_ups::source_readied(&places.top.join("source-index.bin"), waiting)?;
     let root_text = root.to_str()?;
     let at = file.to_str()?;
     let Some(mut opened) = FileFrame::open(&file).ok()? else {
@@ -175,7 +177,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         return None;
     }
     let handed = request.diff.is_some();
-    let mut notes = standing::standing(&file, commit, &coverage, &dictionary, handed)?;
+    let (mut notes, dirty) = standing::standing(&file, commit, &coverage, &dictionary, handed)?;
     let (patch, sides) = match request.diff {
         Some(path) => (fs::read_to_string(root.join(path)).ok()?, None),
         None => {
@@ -192,6 +194,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     if paths.iter().copied().chain(ours).any(installs) {
         return None;
     }
+    let checkout = layers::Checkout::new(root);
+    let moved = layers::moved(&checkout, &dirty, &paths)?;
     let tree = &source::refresh(root, request.no_git, held.tsconfig.clone())?;
     let rests = |paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), paths, notes);
     let own = match sides {
@@ -210,7 +214,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let mut rows = HashMap::<&str, Vec<usize>>::new();
     let mut unmeasured = HashSet::new();
     let emitted = Emitted::default();
-    let kept = crate::kept_texts::digests(layers).ok()?;
+    let kept = crate::kept_texts::digests(places).ok()?;
     for (row, &id) in coverage.module_path.iter().enumerate() {
         let name = dictionary.at(id);
         if coverage.module_instrumented[row] != 1 {
@@ -224,8 +228,17 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             return None;
         }
         let digest = dictionary.at(coverage.module_source[row]);
-        if kept.contains(digest) && (!handed || paths.contains(name)) {
-            return None;
+        // A run held a text the commit does not.
+        if kept.contains(digest) {
+            let changed = paths.contains(name);
+            // A handed patch starts at the commit, so it does not say what moved since that run.
+            if handed && changed {
+                return None;
+            }
+            // Nor does a checkout whose file went back to the commit.
+            if !handed && !changed && checkout.digest(name) != Ok(Some(digest.to_owned())) {
+                return None;
+            }
         }
     }
     if paths.iter().any(|file| rows.contains_key(file) && language_of(file) != Some(Language::Module))
@@ -246,17 +259,24 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let proven = |rows: &[usize], text: &str| {
         cut_from(rows.iter().map(|&row| source(row)), Some(&crate::digest::of_string(text))) == Cut::Committed
     };
+    let texts: HashMap<_, _> = recorded.file.into_iter().zip(recorded.text).collect();
+    let named = |file: &str| rows.get(file).into_iter().flatten().map(|&row| source(row)).collect();
+    let over = layers::kept(&crate::kept_texts::layers(places), &kept, &files, &texts, &named)?;
+    let layers = layers::layered(&over)?;
     let tests = coverage.test_path.iter().enumerate().map(|(test, id)| (dictionary.at(*id), test as u32)).collect();
     let known = rowless::Held {
         root: root_text,
         commit,
+        checkout: &checkout,
         handed,
         tree,
         rows,
         sources: &source,
         unmeasured,
         tests,
-        texts: recorded.file.into_iter().zip(recorded.text).collect(),
+        texts,
+        layers,
+        moved,
         files: &files,
         tsconfig: rowless::spelled(&held.tsconfig),
         declines: held.declines,

@@ -8,6 +8,7 @@ import { diffLines } from '../git-plain.js';
 import { newFileDiffs } from '../new-file-diff.js';
 import type { TestCoverageView } from './format-view.js';
 import { frameOf } from './frame.js';
+import { testsGovernedBy } from './lookup.js';
 import { keepText, keptDigests, keptTexts } from './kept-texts.js';
 import { placeInTexts } from './placed.js';
 import { reachOf, stateOf } from './range-state.js';
@@ -50,6 +51,13 @@ describe('recorded texts with no addon', () => {
 
     expect(() => frameOf(cut, ['a.ts'], new Map([['a.ts', [0]]]), () => 'committed', () => 'ran'))
       .toThrow('the text a file was recorded from is chosen by the native addon, which scan.node: not found');
+  });
+
+  it('refuses to find the tests a file governs, naming why the addon did not load', () => {
+    const declared = { strings: 1, string: () => 'a.ts' } as unknown as TestCoverageView;
+
+    expect(() => testsGovernedBy(declared, ['a.ts']))
+      .toThrow('the tests a file governs are found by the native addon, which scan.node: not found');
   });
 
   it('refuses to answer how far cases got, naming why the addon did not load', () => {

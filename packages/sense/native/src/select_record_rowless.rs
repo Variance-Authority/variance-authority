@@ -8,18 +8,19 @@ use std::rc::Rc;
 use crate::module_readers::{module_readers, ModuleReaders};
 use crate::order::code_unit;
 use crate::read_any::{language_of, Language};
-use crate::record_coverage::{Coverage, Text};
 use crate::recorded_text::{cut_from, Cut};
 use crate::side_effects::{declared_effects, resolve_sources};
 use crate::source_query::{Moved, RuntimeTree};
 
 use super::super::{patch, Read, Reading, Unread};
+use super::layers::{Checkout, Layer};
 use super::regions::{Reason, Selection};
 
 /// What the record and the graph hold about the files a change meets.
 pub(super) struct Held<'r> {
     pub(super) root: &'r str,
     pub(super) commit: &'r str,
+    pub(super) checkout: &'r Checkout<'r>,
     /// The change came as a patch, so the checkout is not its text.
     pub(super) handed: bool,
     pub(super) tree: &'r RuntimeTree,
@@ -31,6 +32,10 @@ pub(super) struct Held<'r> {
     pub(super) tests: HashMap<&'r str, u32>,
     /// The committed text of each changed file, none for one the change adds.
     pub(super) texts: HashMap<String, String>,
+    /// The changed files whose rows were recorded from an uncommitted text.
+    pub(super) layers: HashMap<&'r str, Layer<'r>>,
+    /// The files edited again since a run held an uncommitted text of them.
+    pub(super) moved: HashSet<&'r str>,
     pub(super) files: &'r [patch::File<'r>],
     pub(super) tsconfig: Option<napi::Either<String, bool>>,
     /// The suite asks the file graph for nothing.
@@ -67,6 +72,9 @@ impl<'r> Held<'r> {
 
     /// The text of `file` after the change, or before it for one the record measured.
     fn text(&self, file: &str) -> Option<String> {
+        if let Some(layer) = self.layers.get(file) {
+            return Some(layer.text.to_owned());
+        }
         let rows = self.rows(file);
         let before = self.committed(file);
         if !rows.is_empty() {
@@ -81,18 +89,17 @@ impl<'r> Held<'r> {
         }
     }
 
-    /// Whether a test ran over the text a file without rows arrives with, which the Node selector reads.
-    pub(super) fn ran_over(&self, coverage: &Coverage, text: &Text<'_>, file: &patch::File<'_>) -> bool {
-        let name = file.change.file.as_str();
-        let mut digests = (0..coverage.precondition_name.len())
-            .filter(|&at| text.at(coverage.precondition_name[at]) == name)
-            .map(|at| text.at(coverage.precondition_digest[at]))
-            .peekable();
-        if file.change.ranges.is_empty() || digests.peek().is_none() {
-            return false;
+    /// The digest of the text a changed file without rows arrives with: the checkout's own, and only
+    /// where the checkout does not hold it, for a patch given by hand or a deletion, the patch's.
+    fn arrived(&self, file: &str) -> Option<String> {
+        let change = self.files.iter().find(|one| one.change.file == file)?;
+        if change.change.ranges.is_empty() || !self.rows(file).is_empty() {
+            return None;
         }
-        let arrived = self.text(name).as_deref().map(crate::digest::of_string);
-        digests.any(|digest| Some(digest) == arrived.as_deref())
+        if self.handed || change.deleted {
+            return Some(crate::digest::of_string(&self.text(file)?));
+        }
+        self.checkout.digest(file).ok()?
     }
 
     /// Read one changed file without rows. The flag says its readers answered for it.
@@ -329,7 +336,7 @@ impl<'r> Held<'r> {
         rowed: &HashSet<&str>,
         state: &mut Selection<'_, 'r>,
         wholes: &Wholes<'r>,
-        readings: &mut [Reading],
+        readings: &mut Vec<Reading>,
     ) -> Option<Vec<String>> {
         let mut walk = Walk { reached: Vec::new(), governing: HashMap::new(), failed: false };
         for &file in changed.iter().filter(|_| !self.declines) {
@@ -361,12 +368,11 @@ impl<'r> Held<'r> {
         }
 
         let asked: HashSet<_> = changed.iter().copied().chain(walk.governing.keys().map(String::as_str)).collect();
-        let governed = state.governed(&asked);
         let own: HashSet<_> = changed.iter().copied().collect();
-        let mut matched = HashSet::new();
+        let found = state.governed(&asked, &|name| own.contains(name).then(|| self.arrived(name)).flatten());
+        let governed = found.by;
         for (test, names) in &governed {
             for name in names.iter().copied().filter(|name| own.contains(name)) {
-                matched.insert(name);
                 state.pick(*test, Reason::Precondition { name });
             }
         }
@@ -403,12 +409,18 @@ impl<'r> Held<'r> {
                 state.pick(test, why.clone());
             }
         }
+        for &file in changed.iter().filter(|file| found.over.contains(*file)) {
+            match readings.iter_mut().find(|reading| reading.file == file) {
+                Some(reading) => reading.reading = Read::ran_over(),
+                None => readings.push(Reading { file: file.to_owned(), reading: Read::ran_over() }),
+            }
+        }
         for reading in readings {
             if let Read::Compared { unseen: Some(unseen), .. } = &mut reading.reading {
                 unseen.retain(|path| !self.tests.get(path.as_str()).is_some_and(|&test| through.contains(&(reading.file.as_str(), test))));
             }
         }
-        let unheld = changed.iter().filter(|file| (self.declines || !self.tree.holds(file)) && !rowed.contains(*file) && !matched.contains(*file));
+        let unheld = changed.iter().filter(|file| (self.declines || !self.tree.holds(file)) && !rowed.contains(*file) && !found.matched.contains(*file));
         Some(unheld.map(|file| (*file).to_owned()).collect())
     }
 
