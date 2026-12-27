@@ -19,6 +19,8 @@ export interface GlobImport extends FileEdge {
 export interface NativeSourceIndexes {
   /** Wait off this thread for `variance daemon` to index every edit made before the call; `said` is why it did not, empty without a daemon. */
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp: boolean; readonly said: string }>;
+  /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */
+  snapshotLine(at: string, unseen: string | undefined): string;
   /** Where that daemon keeps its files. */
   daemonPlaces(index: string): DaemonPlaces;
   /** Hold what questions find that daemon by, waiting out a question that looks at it. */

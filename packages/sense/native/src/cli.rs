@@ -146,11 +146,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
             })
         }
     };
-    let footer = if current {
-        format!("Snapshot {}.", published.generated_at)
-    } else {
-        format!("Snapshot {} may miss later changes: run `variance index`.", published.generated_at)
-    };
+    let footer = daemon::snapshot_line(&published.generated_at, (!current).then_some(""));
     Some(match text {
         Ok(text) => (0, format!("{text}\n{footer}\n")),
         Err(error) => (2, format!("{error}\n\n{footer}\n")),

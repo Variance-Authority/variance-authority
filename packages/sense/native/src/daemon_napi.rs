@@ -29,6 +29,12 @@ pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
     })
 }
 
+/// The line that dates a source answer read from the generation of `at`; `unseen` as `cli::daemon::snapshot_line` reads it.
+#[napi]
+pub fn snapshot_line(at: String, unseen: Option<String>) -> String {
+    crate::cli::daemon::snapshot_line(&at, unseen.as_deref())
+}
+
 /// What `variance daemon` keeps beside an index.
 #[napi(object)]
 pub struct DaemonPlaces {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { machine, type Machine } from './daemon.js';
+import { machine, sorted, type Machine } from './daemon.js';
 
 /** An update takes a second here, and ends as `outcomes` says: true when none is left. */
 function kept(outcomes: boolean[] = []): { readonly states: Machine; readonly log: string[]; readonly git: { busy: boolean } } {
@@ -18,6 +18,15 @@ function kept(outcomes: boolean[] = []): { readonly states: Machine; readonly lo
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
+
+it.each([
+  ['an installed package', ['node_modules/a/index.d.ts'], true, ['node_modules/a/index.d.ts']],
+  ['a nested ignore list', ['packages/a/.gitignore'], true, ['packages/a/.gitignore']],
+  ['a source file', ['src/a.ts'], false, ['src/a.ts']],
+  ["git's folder, a tool's cache and the index's own files", ['.git/index', 'node_modules/.cache/x', 'cache/source-index.bin'], false, []],
+])('takes %s as it should', (_, moved, counts, askGit) => {
+  expect(sorted(moved, 'cache/')).toEqual({ counts, askGit });
+});
 
 it('answers a question at once when nothing moved', () => {
   const { states, log } = kept();

@@ -4,7 +4,7 @@ import { spellingOf, verbOf } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import { wordsOf } from '@variance-authority/core/words';
 import { asOneQuestion } from '@variance-authority/sense/help-question';
-import { snapshotLine } from './caught-up.js';
+import { snapshotLine } from '@variance-authority/sense/source-index';
 import { workspaceGeneration } from './snapshot.js';
 import type { SearchIndex } from './search-index.js';
 import { unopenedLine, type Unopened } from './search-read.js';

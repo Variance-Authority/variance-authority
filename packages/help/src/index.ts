@@ -44,6 +44,6 @@ export { readHelp } from './walk.js';
 export { writePages } from './write.js';
 export type { PagesOptions, Written } from './write.js';
 export { refreshDependencyLexicon } from './dependency-lexicon.js';
-export { caughtUp, foundNothingAnswer, foundNothingFooter, madeBefore, outlived, refusalFooter, snapshotLine, type CaughtUp } from './caught-up.js';
+export { caughtUp, foundNothingAnswer, foundNothingFooter, madeBefore, outlived, refusalFooter, type CaughtUp } from './caught-up.js';
 export { keptCurrent, type KeptCurrent } from './kept-current.js';
 export { FoundNothing } from './tools/find.js';

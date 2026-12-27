@@ -23,6 +23,19 @@ const PAUSE = 300;
 /** An update nobody asked for is followed by this many times its own length of rest: a tenth of the time at most. */
 const REST = 9;
 
+/** Git's own folder, compared by its files instead, and what tools write while they run. */
+const NOT_READ = /(?:^|\/)(?:\.git|node_modules\/\.cache)(?:\/|$)/u;
+/** The folder itself too: an install may rename it into place. Git ignores these, and the index holds their declarations. */
+const INSTALLED = /(?:^|\/)node_modules(?:\/|$)/u;
+/** What git reads its rules from. One of these may ignore itself, and the files it lets go are in the index until an update. */
+const RULES = /(?:^|\/)\.gitignore$/u;
+
+/** Whether one of the `moved` paths makes the checkout dirty by its name alone, and those only git can say it of. `own` is the index's folder. */
+export function sorted(moved: Iterable<string>, own: string): { readonly counts: boolean; readonly askGit: readonly string[] } {
+  const askGit = [...moved].filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
+  return { counts: askGit.some((path) => INSTALLED.test(path) || RULES.test(path)), askGit };
+}
+
 export interface Updates {
   /** Bring the index up to date; false when it could not be. */
   readonly update: () => Promise<boolean>;
@@ -38,7 +51,7 @@ export interface Machine {
   stop(): void;
 }
 
-/** The three states, and nothing about files, git or processes. */
+/** The three states, which read no file, git or process. */
 export function machine({ update, gitBusy, answered }: Updates): Machine {
   let dirty = false;
   let running = false;

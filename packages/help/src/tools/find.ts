@@ -1,6 +1,7 @@
 import type { Documented, Entry, Help, Opening } from '@variance-authority/package/help';
 import { everyEntry } from '@variance-authority/package/help';
 import { SLOT } from './declaration-key.js';
+import { specifierOf } from './format.js';
 import { exportedNamed, pathsWritten } from './rows.js';
 import type { Spelling } from '@variance-authority/mcp/tools';
 import { search } from './search.js';
@@ -19,11 +20,6 @@ import type { StoreRows } from '../store-rows.js';
 /** What a workspace with no published package is told, wherever it would have been listed. */
 export const NOTHING_PUBLISHED =
   'this workspace publishes no package: no manifest it declares is both named and public';
-
-/** The door a subpath names, written the way somebody would import it. */
-export function specifierOf(published: Pick<Documented, 'name'>, opening: Pick<Opening, 'subpath'>): string {
-  return `${published.name}${opening.subpath === '.' ? '' : opening.subpath.slice(1)}`;
-}
 
 export function packageOf(help: Help, name: string): Documented {
   const found = help.packages.find((published) => published.name === name);

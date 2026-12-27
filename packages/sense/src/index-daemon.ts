@@ -43,6 +43,17 @@ export async function daemonCaughtUp(index: string, say: (text: string) => void)
   return ended.caughtUp;
 }
 
+/**
+ * The line that dates a source answer. A generation read without comparing it
+ * with the checkout may miss what changed since, so its line says that;
+ * `unseen` as a sentence is why a comparison that was asked for was not made.
+ */
+export function snapshotLine(at: string, unseen: boolean | string): string {
+  const addon = native();
+  if (addon === undefined) throw new Error(`an answer is dated by the native addon, which did not load: ${nativeRefusal()}`);
+  return addon.snapshotLine(at, unseen === false ? undefined : unseen === true ? '' : unseen);
+}
+
 /** How the files git reads before it says what a checkout holds looked at one moment. */
 export interface GitState {
   /** The checkout's own git directory. */

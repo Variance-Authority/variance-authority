@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { daemonPlaces, gitState, ignoresAll, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { machine } from './daemon.js';
+import { machine, sorted } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
 import { watchTree, type Watcher } from './daemon-watch.js';
 
@@ -15,12 +15,6 @@ import { watchTree, type Watcher } from './daemon-watch.js';
 const BATCH = 100;
 /** Git is asked about this many paths at once, and no more once one of them counts. */
 const SLICE = 1_000;
-/** Git's own folder, compared by its files instead, and what tools write while they run. */
-const NOT_READ = /(?:^|\/)(?:\.git|node_modules\/\.cache)(?:\/|$)/u;
-/** The folder itself too: an install may rename it into place. */
-const INSTALLED = /(?:^|\/)node_modules(?:\/|$)/u;
-/** What git reads its rules from. One of these may ignore itself, and the files it lets go are in the index until an update. */
-const RULES = /(?:^|\/)\.gitignore$/u;
 /** Git holds one of these while it rewrites the checkout. */
 const GIT_LOCKS = ['index.lock', 'HEAD.lock', 'packed-refs.lock'];
 
@@ -69,12 +63,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
       // What moved since the comparison is in the update this look asks for.
       git = await gitState(root);
     }
-    const paths = [...moved].filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
-    // Git ignores the installed packages, and the index holds their declarations.
-    let any = unnamed || paths.some((path) => INSTALLED.test(path) || RULES.test(path));
+    const { counts, askGit } = sorted(moved, own);
+    let any = unnamed || counts;
     moved = new Set();
     unnamed = false;
-    for (let at = 0; !any && at < paths.length; at += SLICE) any = !await ignoresAll(root, paths.slice(at, at + SLICE));
+    for (let at = 0; !any && at < askGit.length; at += SLICE) any = !await ignoresAll(root, askGit.slice(at, at + SLICE));
     if (any) states.changed();
   };
   // One look at a time and in order, so a question is asked after the edits made before it.

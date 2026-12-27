@@ -3,8 +3,8 @@ import type { Page, Spelling } from '@variance-authority/mcp/tools';
 import { nextPage, pageAt, pageOf, paged, shellWord, spellingOf } from '@variance-authority/mcp/tools';
 import type { Documented, Help } from '@variance-authority/package/help';
 import { REACHING, UNFOLLOWED, counted, countsByPath, unfollowedEntry } from './by-path.js';
-import { NOTHING_PUBLISHED, specifierOf } from './find.js';
-import { mostUsed, narrower, openingRow, plural, section } from './format.js';
+import { NOTHING_PUBLISHED } from './find.js';
+import { mostUsed, narrower, openingRow, plural, section, specifierOf } from './format.js';
 
 /** The heading of the first list, so its paging lines say what they count. */
 const ENTRIES = 'Published entries, one row per import specifier:';
