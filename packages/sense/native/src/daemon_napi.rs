@@ -177,6 +177,7 @@ pub fn watchman_moved(root: String, index: String, since: Option<String>) -> Asy
 }
 
 /// `watchman_moved`, once Watchman has seen every change made before the call.
+/// bound: a thousand files, `tree_watch::NAMED`
 #[napi(ts_return_type = "Promise<WatchmanMoved | null>")]
 pub fn watchman_settled(root: String, index: String, since: String) -> AsyncTask<OffThread<Option<WatchmanMoved>>> {
     off_thread_on_libuv(move || Ok(watched::settled(&root, &index, since)))
