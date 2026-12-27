@@ -1,0 +1,126 @@
+/// <depends path="../bin.ts" />
+/// <depends path="./daemon-run.ts" />
+/// <depends path="../../../help/src/bin.ts" />
+import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { daemonPath, sourceIndexPath } from '@variance-authority/sense/source-index';
+
+const manifest = new URL('../../package.json', import.meta.url);
+const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance: string } };
+const node = [process.execPath, fileURLToPath(new URL('../../dist/bin.js', import.meta.url))];
+const help = fileURLToPath(new URL('../../../help/dist/bin.js', import.meta.url));
+const native = [fileURLToPath(new URL(bin.variance, manifest))];
+/** No Watchman on it: the operating system's own events are what every machine has. */
+const env = { ...process.env, WATCHMAN_SOCK: join(tmpdir(), 'variance-no-watchman') };
+
+let root: string;
+let daemon: ChildProcess;
+let said = '';
+
+const variance = (program: readonly string[], args: readonly string[]): { status: number | null; stdout: string; stderr: string } =>
+  spawnSync(program[0]!, [...program.slice(1), ...args], { cwd: root, encoding: 'utf8', env });
+const git = (...args: string[]): void => { expect(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.invalid', ...args], { cwd: root }).status).toBe(0); };
+const write = (path: string, text: string): void => {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text);
+};
+const updates = (): number => said.split('\n').filter((line) => line.startsWith('update ')).length;
+const uses = (program: readonly string[]): string => {
+  const { stdout, stderr } = variance(program, ['ask', 'uses', '--name', 'price']);
+  expect(stderr).toBe('');
+  return stdout;
+};
+
+beforeAll(async () => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), 'variance-daemon-')));
+  write('package.json', JSON.stringify({ name: 'shop', version: '1.0.0', private: true, type: 'module', exports: './src/price.ts' }));
+  write('.gitignore', 'node_modules\nout\n');
+  write('src/price.ts', 'export const price = 1;\n');
+  git('init', '-q', '-b', 'main');
+  git('add', '.');
+  git('commit', '-qm', 'one');
+  daemon = spawn(native[0]!, ['daemon'], { cwd: root, env });
+  daemon.stdout!.setEncoding('utf8').on('data', (text: string) => { said += text; });
+  daemon.stderr!.setEncoding('utf8').on('data', (text: string) => { said += text; });
+  await vi.waitFor(() => expect(said).toContain('update 1: done'), { timeout: 30_000 });
+}, 40_000);
+
+afterAll(async () => {
+  if (daemon.exitCode === null && daemon.signalCode === null) {
+    const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
+    daemon.kill('SIGKILL');
+    await ended;
+  }
+  rmSync(root, { recursive: true, force: true });
+});
+
+it.each([['native', native], ['Node', node]] as const)('a question of the %s command sees the edit made just before it', (name, program) => {
+  const importer = `src/${name}/basket.ts`;
+  // A folder nobody watched yet, so the file in it is the hard one to hear.
+  write(importer, "import { price } from '../price.js';\nexport const basket = price;\n");
+  expect(uses(program)).toContain(importer);
+  rmSync(join(root, importer));
+  expect(uses(program)).not.toContain(importer);
+});
+
+it('a question over MCP sees an importer added while the server was up', async () => {
+  const server = spawn(process.execPath, [help, '.'], { cwd: root, env });
+  try {
+    const replies = createInterface({ input: server.stdout! })[Symbol.asyncIterator]();
+    const call = async (id: number, method: string, params: object): Promise<string> => {
+      server.stdin!.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
+      return (await replies.next()).value as string;
+    };
+    const asked = { name: 'docs_uses', arguments: { name: 'price' } };
+    await call(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+    expect(await call(2, 'tools/call', asked)).not.toContain('src/mcp.ts');
+    write('src/mcp.ts', "import { price } from './price.js';\nexport const mcp = price;\n");
+    expect(await call(3, 'tools/call', asked)).toContain('src/mcp.ts');
+    rmSync(join(root, 'src/mcp.ts'));
+    expect(await call(4, 'tools/call', asked)).not.toContain('src/mcp.ts');
+  } finally {
+    const ended = new Promise((resolve) => { server.once('exit', resolve); });
+    server.kill();
+    await ended;
+  }
+});
+
+it('a question after a branch switch answers from the branch switched to', () => {
+  git('switch', '-qc', 'other');
+  write('src/other.ts', "import { price } from './price.js';\nexport const other = price;\n");
+  git('add', '.');
+  git('commit', '-qm', 'two');
+  expect(uses(native)).toContain('src/other.ts');
+  git('switch', '-q', 'main');
+  expect(uses(native)).not.toContain('src/other.ts');
+  git('switch', '-q', 'other');
+  expect(uses(native)).toContain('src/other.ts');
+});
+
+it('makes no update of files git ignores', async () => {
+  uses(native);
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  const before = updates();
+  for (let file = 0; file < 50; file += 1) write(`out/${file}.js`, 'export {};\n');
+  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  expect(updates()).toBe(before);
+});
+
+it('refuses a second daemon on the checkout', () => {
+  const second = variance(native, ['daemon']);
+  expect(second.status).toBe(2);
+  expect(second.stderr).toContain('A daemon already keeps the index of this checkout');
+});
+
+it('leaves no file saying it runs once it is stopped, and questions answer without it', async () => {
+  const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
+  daemon.kill('SIGTERM');
+  expect(await ended).toBe(0);
+  expect(existsSync(daemonPath(sourceIndexPath(root)))).toBe(false);
+  expect(uses(native)).toContain('may miss later changes');
+});

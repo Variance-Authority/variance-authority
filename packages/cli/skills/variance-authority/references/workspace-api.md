@@ -51,7 +51,9 @@ the first argument is positional.
   `variance-authority-help` takes `--root <dir>`.
 
 The timestamp is part of the answer. If you edited a file the answer names
-after that time, run `variance index` and ask again.
+after that time, run `variance index` and ask again. While `variance daemon`
+runs in the checkout there is nothing to run: a question, here or over MCP,
+waits until the index covers every change made before it.
 
 The MCP server is different, because it stays up across your edits. It reuses
 a generation for up to one hour, reads one `variance index` published since,

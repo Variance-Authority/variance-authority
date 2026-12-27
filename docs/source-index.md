@@ -23,6 +23,32 @@ itself: how it is produced, cached, invalidated and read.
 Read this page to cache the index in CI, to predict what a change to your tree
 costs, or to read the bytes from another language.
 
+## Keeping it current
+
+`variance daemon` keeps the index current while you, an agent or git change
+files:
+
+```bash
+variance daemon
+```
+
+It runs until you stop it, one per checkout, and needs no config. It updates
+the index once when it starts and again after files change, and prints one line
+for each update. A question from `variance ask` or from an MCP server on the same
+checkout waits until the index covers every change made before the question.
+
+- **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
+  if it already watches the checkout, and otherwise the operating system's own file events.
+  Files git ignores cause no update.
+- **Many changes at once.** One update runs at a time, and it covers everything
+  that changed before it started. After an update the daemon rests for nine times
+  as long as the update took, and it waits while git holds a lock. A question
+  skips both.
+- **When it cannot help.** A question stops waiting when the daemon dies, when
+  the update fails, or after 30 seconds. It then answers from the last published
+  index and says why on stderr. With no daemon, a question answers at once, as
+  it always did.
+
 ## Publishing it
 
 One command writes the index:

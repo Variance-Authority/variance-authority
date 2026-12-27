@@ -2,6 +2,7 @@ import type { Readable, Writable } from 'node:stream';
 import { serve } from '@variance-authority/mcp';
 import type { Tree } from '@variance-authority/mcp/tools';
 import { readOfferings, type Help } from '@variance-authority/package/help';
+import { daemonCaughtUp, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { caughtUp, foundNothingAnswer, madeBefore, outlived } from './caught-up.js';
 import { generationSourceIndex } from './names-read.js';
 import { readWorkspaceForAnswer, type AnsweringOptions } from './read.js';
@@ -117,6 +118,7 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     remember: (help: Help) => help,
     subject: async (asked) => {
       if (asked === containment.name || asked === concurrent.name || asked === landed.name) return NOTHING_READ;
+      await daemonCaughtUp(reading.index ?? sourceIndexPath(root), (text) => process.stderr.write(text));
       try {
         if (cached === undefined || await readAgain(cached, root, { ...(reading.index === undefined ? {} : { index: reading.index }), justAnswer, refreshAfterMs })) cached = await readNow(refreshAfterMs);
       } catch (failure) {

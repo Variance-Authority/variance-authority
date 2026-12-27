@@ -14,7 +14,7 @@ import type { RunReport } from '@variance-authority/report';
 import { readRunReport } from '@variance-authority/report/file';
 import { caughtUp, foundNothingAnswer, generationSourceIndex, madeBefore, outlived, readAgain, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
 import { FROM_MAINLINE, HELP, HELP_TOOLS, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
-import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonCaughtUp, sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Config } from '../config.js';
 import { costsSubject } from './ask-costs.js';
 import { measuredMainline } from './mainline-selected.js';
@@ -284,6 +284,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
         }
       }
       if (asked !== undefined && SOURCE_QUESTIONS.has(asked)) {
+        await daemonCaughtUp(index, (text) => process.stderr.write(text));
         try {
           if (await readAgain(help, root, { index, justAnswer: options.justAnswer === true, refreshAfterMs: 60 * 60 * 1000 })) await readHelp();
         } catch (failure) {

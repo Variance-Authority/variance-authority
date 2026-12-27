@@ -99,13 +99,9 @@ fn held(index: &str) -> Option<(Snapshot, Meta, Vec<u8>)> {
 /// A tool's cache, a build's output: most of what moves in a checkout is these.
 /// A tracked file is never ignored, whatever pattern matches it.
 fn ignores_all(root: &str, paths: &[String]) -> bool {
-    if paths.is_empty() {
-        return true;
-    }
-    let asked: Vec<u8> = paths.iter().flat_map(|path| path.bytes().chain([0])).collect();
-    // Exits 1, and so answers `None`, when it ignores none of them.
-    git::git(root, &["check-ignore", "--stdin", "-z"], Some(asked))
-        .is_some_and(|ignored| ignored.iter().filter(|byte| **byte == 0).count() == paths.len())
+    let paths: Vec<&[u8]> = paths.iter().map(|path| path.as_bytes()).collect();
+    let (found, whole) = git::worktree_moved::ignored(Path::new(root), &paths);
+    whole && paths.iter().all(|path| found.contains(*path))
 }
 
 /// Whether a held listing can still be vouched for, before Watchman is asked:

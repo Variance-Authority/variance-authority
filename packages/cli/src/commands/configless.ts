@@ -29,12 +29,13 @@ import { writePieces } from '../json-pieces.js';
 /** The commands that answer without loading a project configuration. */
 export type Configless = Extract<
   Parsed,
-  { command: 'watch' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'view live' | 'prune' }
+  { command: 'watch' | 'daemon' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'view live' | 'prune' }
 >;
 
 export function withoutConfig(parsed: Parsed): parsed is Configless {
   return (
     parsed.command === 'watch'
+    || parsed.command === 'daemon'
     || parsed.command === 'distill'
     || parsed.command === 'covering'
     || parsed.command === 'grow'
@@ -140,6 +141,13 @@ export async function answerConfigless(
       await watching.until;
       await watching.close();
       return EXIT_CLEAN;
+    }
+
+    // About a checkout, not a project: the index it keeps is read by questions
+    // that need no config either.
+    case 'daemon': {
+      const { runDaemon } = await import('./daemon-run.js');
+      return await runDaemon(process.cwd(), streams);
     }
 
     // Evidence named on the command line, and nothing else consulted: the paths

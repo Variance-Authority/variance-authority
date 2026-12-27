@@ -176,14 +176,17 @@ pub(crate) fn ignored(root: &Path, paths: &[&[u8]]) -> (HashSet<Vec<u8>>, bool) 
     (found, whole)
 }
 
-/// `git check-ignore` over `paths` from `root`; `None` when git did not answer.
+/// Which of `paths` git ignores, from `root`; `None` when git did not answer.
+/// `check-ignore` left to spare the tracked files itself compares every path with every entry of the index:
+/// 20,000 new files beside 107,000 tracked ones took it 25 s. Without the index it takes 0.3 s, and what is
+/// tracked is taken out here.
 fn check_ignore(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
     if paths.is_empty() {
         return Some(HashSet::new());
     }
     let asked: Vec<u8> = paths.iter().flat_map(|path| path.iter().copied().chain([0])).collect();
     let mut child = Command::new("git")
-        .args(["check-ignore", "--stdin", "-z"])
+        .args(["check-ignore", "--no-index", "--stdin", "-z"])
         .current_dir(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -197,10 +200,17 @@ fn check_ignore(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
     });
     let output = child.wait_with_output().ok()?;
     // 1 is git ignoring none of them.
-    match output.status.code() {
-        Some(0 | 1) => Some(output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(<[u8]>::to_vec).collect()),
-        _ => None,
+    let mut found: HashSet<Vec<u8>> = match output.status.code() {
+        Some(0 | 1) => output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(<[u8]>::to_vec).collect(),
+        _ => return None,
+    };
+    if !found.is_empty() {
+        let tracked = super::git(root.to_str()?, &["ls-files", "-z"], None)?;
+        for path in tracked.split(|byte| *byte == 0) {
+            found.remove(path);
+        }
     }
+    Some(found)
 }
 
 #[cfg(test)]

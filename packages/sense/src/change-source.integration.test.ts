@@ -145,14 +145,14 @@ describe.skipIf(process.platform === 'win32')('the update over a watched checkou
     await write('lib/unit.ts', 'export const unit = 1;\n');
   });
 
-  it('asks git only whether it ignores the paths Watchman reports, when it ignores every one', async () => {
+  it('asks git which of the paths Watchman reports it ignores and tracks, and lists no more when it ignores every one', async () => {
     await updateNatively(root, index);
     await gitRan();
 
     // A directory is in no listing: what moved inside it is reported apart.
     await tell({ clock: 'c:3:1', files: ['cache/out.js', 'cache/deep/map.json', { name: 'lib', type: 'd' }] });
     const ignored = await updateNatively(root, index);
-    expect((await gitRan()).map((ran) => ran.split(' ')[0])).toEqual(['check-ignore']);
+    expect((await gitRan()).map((ran) => ran.split(' ')[0])).toEqual(['check-ignore', 'ls-files']);
     expect(ignored).toMatchObject({ reread: 0 });
 
     // Tracked, so not ignored, though the pattern matches it.

@@ -29,7 +29,7 @@
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { processAlive, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonCaughtUp, processAlive, sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Parsed } from '../parse.js';
 import { logHeartbeat } from './step-progress.js';
 
@@ -176,12 +176,14 @@ function indexAlone(parsed: Parsed): boolean {
 }
 
 /**
- * Commands with no indexed subject: a questionless `ask` and `journeys combine`,
- * which combines only the records it is named. Neither waits.
+ * Commands with no indexed subject: a questionless `ask`, `journeys combine`,
+ * which combines only the records it is named, and `daemon`, which has the index
+ * made. None waits.
  */
 function readsNoIndex(parsed: Parsed): boolean {
   return (parsed.command === 'ask' && parsed.question === undefined)
-    || (parsed.command === 'journeys' && parsed.operation === 'combine');
+    || (parsed.command === 'journeys' && parsed.operation === 'combine')
+    || parsed.command === 'daemon';
 }
 
 /**
@@ -206,6 +208,7 @@ export async function settleFollowUps(parsed: Parsed, streams: { err(text: strin
     await awaitFollowUps(index, (lock) => streams.err(foldingLine(lock)), 'readied');
     return false;
   }
+  if (!indexing) await daemonCaughtUp(index, (text) => streams.err(text));
   let quiet: (() => void) | undefined;
   const waited = await awaitFollowUps(index, (lock) => {
     streams.err(waitingLine(lock));

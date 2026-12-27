@@ -27,6 +27,8 @@ mod source;
 pub(crate) mod index;
 #[path = "cli_manifests.rs"]
 mod manifests;
+#[path = "cli_daemon.rs"]
+mod daemon;
 #[path = "cli_follow_ups.rs"]
 mod follow_ups;
 #[path = "help_discover.rs"]
@@ -78,6 +80,7 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
         Err(why) => return name.then(|| (2, format!("variance: the source index of this checkout cannot be found: {why}.\n"))),
     };
     let index = layers.top.join("source-index.bin");
+    let current = daemon::caught_up(&index, &mut waiting);
     follow_ups::settled(&index, waiting)?;
     let Some(root_text) = root.to_str() else {
         return name.then(|| (2, format!("variance: the checkout path {} is not UTF-8\n", root.display())));
@@ -140,7 +143,11 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
             })
         }
     };
-    let footer = format!("Snapshot {} may miss later changes: run `variance index`.", published.generated_at);
+    let footer = if current {
+        format!("Snapshot {}, kept current by `variance daemon`.", published.generated_at)
+    } else {
+        format!("Snapshot {} may miss later changes: run `variance index`.", published.generated_at)
+    };
     Some(match text {
         Ok(text) => (0, format!("{text}\n{footer}\n")),
         Err(error) => (2, format!("{error}\n\n{footer}\n")),

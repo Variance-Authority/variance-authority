@@ -22,6 +22,7 @@
 
 export { memoryParseCache, type ParseCache, type Parsed, type SourceSize } from '../cache.js';
 export { seedPaths } from '../files.js';
+export { askedPath, daemonAlive, daemonCaughtUp, daemonPath } from '../index-daemon.js';
 export { inIndexTurn, indexTurnPath, type IndexTurnHolder } from '../index-turn.js';
 export { processAlive } from '../process-alive.js';
 export { readySourceIndex } from '../ready-index.js';

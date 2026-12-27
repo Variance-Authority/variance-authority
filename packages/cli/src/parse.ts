@@ -169,6 +169,7 @@ export type Parsed =
     }
   | ParsedPush
   | { readonly command: 'watch' }
+  | { readonly command: 'daemon' }
   | { readonly command: 'prune' }
   | { readonly command: 'hook' }
   | { readonly command: 'serve'; readonly config: string; readonly justAnswer?: boolean }
@@ -417,6 +418,7 @@ export function parseArgs(argv: readonly string[]): Parsed {
     // baseline or a report path, and requiring one would put a watcher out of
     // reach in exactly the directories where somebody most wants to start one.
     case 'watch':
+    case 'daemon':
     case 'prune':
     case 'hook':
       noPositionals(flags.positionals, first);
