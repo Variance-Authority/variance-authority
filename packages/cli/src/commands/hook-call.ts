@@ -8,9 +8,8 @@
  * host with another payload is another reader here, answering the same `Call`.
  */
 
-import { resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { namesIn, type Searched, searchedBy } from './hook-search.js';
-import { pathAt, ranBy } from './hook-shell.js';
 
 /** A read of one file, as the agent asked for it. */
 export interface FileRead {
@@ -134,11 +133,18 @@ function shown(answer: Fields): string {
   return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', ...answer } });
 }
 
-/** Where the one file a shell command prints whole may be, or nothing when it does anything else. */
+/**
+ * Where the one file a shell command prints whole may be, or nothing when it
+ * does anything else. The host reports the directory as the command left it, or
+ * as it was when the host puts it back, so a relative `cd` is read both ways.
+ */
 function wholeFileOf(command: string, cwd: string, home: string): FileRead['paths'] | undefined {
-  const [ran, ...more] = ranBy(command, cwd, home);
-  const [, path] = /^(?:cat(?: -n)?|nl -ba) ([^-].*)$/s.exec(ran?.words.join(' ') ?? '') ?? [];
-  if (ran === undefined || more.length > 0 || path === undefined || path !== ran.words.at(-1)) return undefined;
-  const [first, ...others] = ran.dirs.map((dir) => pathAt(path, dir, home));
-  return first === undefined ? undefined : [first, ...others];
+  const moved = /^\s*cd\s+(~(?=[\s/])|(?=[^~-]))([^\s;&|<>$`'"\\*?~]*)\s*&&\s*/.exec(command);
+  const found = /^(?:cat(?:\s+-n)?|nl\s+-ba)\s+(?:"([^"$`\\]+)"|'([^']+)'|([^\s;&|<>$`'"\\*?(){}~-][^\s;&|<>$`'"\\*?(){}]*))\s*$/.exec(command.slice(moved?.[0].length ?? 0).trimStart());
+  const path = found?.[1] ?? found?.[2] ?? found?.[3];
+  if (path === undefined) return undefined;
+  if (moved === null) return [resolve(cwd, path)];
+  const to = moved[1] === '~' ? join(home, moved[2] as string) : (moved[2] as string);
+  const [stayed, left] = [resolve(cwd, path), resolve(cwd, to, path)];
+  return isAbsolute(to) || stayed === left ? [left] : [stayed, left];
 }
