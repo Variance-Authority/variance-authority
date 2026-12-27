@@ -12,7 +12,6 @@ use crate::change_tree::{change_tree_with, disk_tree};
 use crate::help_publish::{self, HelpPublish};
 use crate::source_query::SourceTree;
 use crate::help_store::{graph_digest, read_head};
-use crate::index_outcome::{index_run_failed, Unwritten};
 use crate::index_turn::{take_index_turn, IndexTurn};
 use crate::journey_output::replace;
 use crate::orient_map;
@@ -225,7 +224,7 @@ fn run(
             let pid = child.id();
             let log = reservation.log();
             if detached {
-                let line = format!("follow-ups: nothing has failed; process {pid} is still making the code map, the journeys, the dependency lexicon and the questions. The next variance command that reads them waits for it, and exits 2 with the reason if git could not read a walk. Its lines are written to {log}");
+                let line = format!("follow-ups: nothing has failed; process {pid} is still making the code map, the journeys, the dependency lexicon and the questions. The next variance command that reads them waits for it, and exits 2 with the reason if one of them could not be made. Its lines are written to {log}");
                 return Ok(Some((report(describe, alone, [line]), false)));
             }
             drop(tree);
@@ -260,22 +259,27 @@ fn run(
     } else {
         orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone(), entrypoints)
     });
-    let code_map = result.is_err();
+    // Every line of one that could not be made, for this run's exit and for the next command that reads them.
+    let mut failed = Vec::new();
     let map = match result {
         Ok(prepared) => orient_map::said(prepared.as_ref()),
-        Err(error) => format!("code map: not prepared: {}", error.reason),
+        Err(error) => unmade(&mut failed, format!("code map: not prepared: {}", error.reason)),
     };
-    let (walks, failed) = crate::stages::timed("index/journeys", || journeys::prepare(root, index, tree.as_ref(), recordings, &tsconfig));
+    let walks = crate::stages::timed("index/journeys", || journeys::prepare(root, index, tree.as_ref(), recordings, &tsconfig, &mut failed));
     let (names, questions) = rayon::join(
         || crate::stages::timed("index/lexicon", || lexicon(root, index, tsconfig.clone())),
         || crate::stages::timed("index/questions", || publish(root, index, started, &manifests, tsconfig.clone())),
     );
-    let unwritten = Unwritten { code_map, journeys: !failed.is_empty(), lexicon: names.is_err(), questions: questions.is_err() };
-    let names = names.unwrap_or_else(|why| format!("dependency lexicon: not prepared: {why}"));
-    let questions = questions.unwrap_or_else(|why| format!("questions: not published: {why}"));
+    let names = names.unwrap_or_else(|why| unmade(&mut failed, format!("dependency lexicon: not prepared: {why}")));
+    let questions = questions.unwrap_or_else(|why| unmade(&mut failed, format!("questions: not published: {why}")));
     let complete = report(describe, alone, [map].into_iter().chain(walks).chain([names, questions]));
     reservation.finish(&complete, &failed)?;
-    Ok(Some((complete, index_run_failed(unwritten))))
+    Ok(Some((complete, !failed.is_empty())))
+}
+
+fn unmade(failed: &mut Vec<String>, line: String) -> String {
+    failed.push(line.clone());
+    line
 }
 
 fn report(describe: String, alone: Vec<String>, follow_ups: impl IntoIterator<Item = String>) -> String {

@@ -29,7 +29,7 @@
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { processAlive, sourceIndexPath, type FollowUp } from '@variance-authority/sense/source-index';
+import { processAlive, sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Parsed } from '../parse.js';
 import { logHeartbeat } from './step-progress.js';
 
@@ -41,7 +41,7 @@ export interface FollowUpsLock {
   /** The index is readied, and only the code map, the journeys, the lexicon and the questions are left. */
   readonly readied?: true;
   /**
-   * The process finished, and git could not read what these walks needed. Its
+   * The process finished, and these could not be made, each the line it printed. Its
    * exit reaches nobody but a run that waits on it, so the next command that
    * reads the follow-ups tells each reason and exits as the operator's. A
    * process a run waits on writes them here too: its channel reaches that run
@@ -62,14 +62,12 @@ export type Apart = (argv: readonly string[], log: string) => Running | undefine
 /**
  * What a process `Apart` started hands back to the run waiting on it, over a
  * channel only that run reads: the follow-ups' lines, the index turns it went
- * without, the walks git could not read, and which follow-ups it could not
- * write.
+ * without, and the lines of those it could not make.
  */
 export interface Handed {
   readonly lines: readonly string[];
   readonly alone: readonly string[];
   readonly failed: readonly string[];
-  readonly unwritten: readonly FollowUp[];
 }
 
 /** Hand the follow-ups back to the run waiting on this process. */
@@ -197,7 +195,7 @@ function readsNoIndex(parsed: Parsed): boolean {
  * leaves the follow-ups of a gone process to the next command that reads them;
  * one that reads no index does not wait at all.
  *
- * True when a walk the follow-ups needed could not be made, by the process
+ * True when one of the follow-ups could not be made, by the process
  * waited on or by this one: each reason is told here, and the command exits as
  * the operator's once it has answered.
  */
@@ -220,7 +218,7 @@ export async function settleFollowUps(parsed: Parsed, streams: { err(text: strin
   const { pid, log, failed } = waited.lock;
   if (failed !== undefined) {
     releaseFollowUps(index, pid);
-    for (const why of failed) streams.err(`process ${pid} could not walk the journeys \`variance index\` left to it: ${why}; what it wrote is in ${log}\n`);
+    for (const why of failed) streams.err(`process ${pid} could not make all \`variance index\` left to it: ${why}; what it wrote is in ${log}\n`);
     return true;
   }
   if (waited.finished) return false;

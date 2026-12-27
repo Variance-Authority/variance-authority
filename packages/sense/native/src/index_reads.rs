@@ -25,9 +25,13 @@ pub(crate) fn any(root: &str, index: &str, paths: &[String]) -> bool {
 fn by_name(path: &str, own: Option<&Path>) -> Option<bool> {
     let path = Path::new(path);
     let names: Vec<&str> = path.components().filter_map(|part| if let Component::Normal(name) = part { name.to_str() } else { None }).collect();
-    // Git's folder is compared by its files instead, and tools write their caches while they run.
-    if own.is_some_and(|own| path.starts_with(own)) || names.contains(&".git") || names.windows(2).any(|two| two == ["node_modules", ".cache"]) {
+    // Git's folder is compared by its files instead.
+    if own.is_some_and(|own| path.starts_with(own)) || names.contains(&".git") {
         return Some(false);
+    }
+    // Tools write their caches there while they run, so it is no install; a package may still be linked from it.
+    if names.windows(2).any(|two| two == ["node_modules", ".cache"]) {
+        return None;
     }
     // Git ignores installed packages, and the index holds their declarations and the configuration a `tsconfig.json`
     // extends. An install may rename the folder itself into place. A list of rules may ignore itself, and git
@@ -48,7 +52,7 @@ mod tests {
             (".gitattributes", Some(true)),
             (".git/index", Some(false)),
             ("vendor/a/.git/HEAD", Some(false)),
-            ("node_modules/.cache/x", Some(false)),
+            ("node_modules/.cache/x", None),
             ("cache/source-index.bin", Some(false)),
             ("cached/a.ts", None),
             (".cache/a.ts", None),

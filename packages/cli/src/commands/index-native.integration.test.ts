@@ -84,6 +84,13 @@ it('keeps the index and fails, from either entry, when what `ask` answers from c
       expect(built.stdout).toContain(`, at ${at}\n`);
       expect(built.stdout).toContain('questions: not published: ');
       expect(built.status, built.stderr).toBe(2);
+      // The next command that reads them is told too, and it is the only one told of a detached run.
+      for (const wait of [['--wait'], []]) {
+        command('index', ...wait);
+        const asked = oracle('ask', 'uses', '--name', 'greet');
+        expect(asked.stderr).toContain('could not make all `variance index` left to it: questions: not published: ');
+        expect(asked.status, asked.stderr).toBe(2);
+      }
     }
   } finally {
     process.chdir(previous);
