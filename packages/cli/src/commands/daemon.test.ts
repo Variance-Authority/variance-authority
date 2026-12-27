@@ -34,12 +34,16 @@ it('makes one update of ten thousand changes', async () => {
 
 it('rests nine times as long as the last update took', async () => {
   const { states, log } = kept();
-  const writing = setInterval(() => states.changed(), 500);
-  await vi.advanceTimersByTimeAsync(9_000);
+  const write = async (seconds: number): Promise<void> => {
+    for (let half = 0; half < seconds * 2; half += 1) {
+      states.changed();
+      await vi.advanceTimersByTimeAsync(500);
+    }
+  };
+  await write(9);
   expect(log).toEqual(['update']);
-  await vi.advanceTimersByTimeAsync(3_000);
+  await write(3);
   expect(log).toEqual(['update', 'update']);
-  clearInterval(writing);
   states.stop();
 });
 

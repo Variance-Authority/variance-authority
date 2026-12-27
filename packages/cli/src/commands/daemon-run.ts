@@ -148,7 +148,8 @@ function indexed(root: string, started: (child: ChildProcess) => void): Promise<
 async function someTracked(root: string, paths: readonly string[]): Promise<boolean> {
   const ignored = await listed(root, ['check-ignore', '--no-index', '-z', '--stdin'], paths);
   if (ignored === undefined || ignored.length < paths.length) return true;
-  const tracked = await listed(root, ['ls-files', '-z'], []);
+  // bound: the tracked files a rule of git would ignore, which git picks out itself.
+  const tracked = await listed(root, ['ls-files', '-z', '--cached', '--ignored', '--exclude-standard'], []);
   const asked = new Set(paths);
   return tracked === undefined || tracked.some((path) => asked.has(path));
 }

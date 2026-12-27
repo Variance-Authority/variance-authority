@@ -31,6 +31,16 @@
   },
   {
     "idiom": "timer",
+    "at": "packages/cli/src/commands/daemon-run.ts",
+    "count": 1
+  },
+  {
+    "idiom": "timer",
+    "at": "packages/cli/src/commands/daemon.ts",
+    "count": 2
+  },
+  {
+    "idiom": "timer",
     "at": "packages/cli/src/commands/evidence-fixture.ts",
     "count": 1
   },
@@ -953,6 +963,11 @@
     "idiom": "fresh-page",
     "at": "packages/cli/src/commands/coverage-page.chromium.test.ts",
     "count": 2
+  },
+  {
+    "idiom": "timer",
+    "at": "packages/cli/src/commands/daemon.test.ts",
+    "count": 1
   },
   {
     "idiom": "timer",

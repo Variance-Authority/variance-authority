@@ -29,7 +29,7 @@ it('does not wait where no daemon runs', async () => {
 it('waits until the daemon takes its file away', async () => {
   let done = false;
   const asked = daemonCaughtUp(index, say).then((caughtUp) => { done = true; return caughtUp; });
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await vi.waitFor(() => expect(waiting()).toHaveLength(1));
   expect(done).toBe(false);
   rmSync(join(askedPath(index), waiting()[0]!));
   expect(await asked).toBe(true);

@@ -102,12 +102,13 @@ it('a question after a branch switch answers from the branch switched to', () =>
   expect(uses(native)).toContain('src/other.ts');
 });
 
-it('makes no update of files git ignores', async () => {
+it('makes no update of files git ignores', () => {
   uses(native);
-  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  uses(native);
   const before = updates();
   for (let file = 0; file < 50; file += 1) write(`out/${file}.js`, 'export {};\n');
-  await new Promise((resolve) => setTimeout(resolve, 1_500));
+  // A checkout the files had made dirty would be updated for this question.
+  expect(uses(native)).toContain('src/price.ts');
   expect(updates()).toBe(before);
 });
 
