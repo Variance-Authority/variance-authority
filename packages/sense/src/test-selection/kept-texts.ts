@@ -2,30 +2,16 @@
  * The text a run recorded over, kept when its commit does not hold it.
  *
  * A recording's line ranges are coordinates in the text the suite ran over, and
- * the recorder writes only a digest of that text beside the rows. When the tree
- * was clean the commit on the label holds the text, and the reader finds it
- * there. A suite is recorded by being run, though, and in a developer's loop or
- * an agent's the tree is dirty when it runs: edit, `yarn test`, then commit or
- * revert. The commit does not hold that text, and without it every region of
- * the module was charged, every time, until somebody recorded over a clean tree.
+ * its rows name that text by digest alone. After a run over an uncommitted edit
+ * no commit holds it, and every region of the module would be charged. So the
+ * landing keeps it in the layer's `.texts/`, under that digest, and a reader
+ * checks what it finds against the digest again.
  *
- * The landing had the text in hand. So it keeps it: for each recorded module
- * git says is dirty, the text on disk is written to the layer's `.texts/`,
- * named by its digest — the value `modules.source` already holds. A reader asks
- * by that digest, and a text found is checked against it again, so a store
- * that was tampered with or cut short answers nothing rather than something
- * wrong.
+ * Where a text is written does not decide what it means: a worktree reads its
+ * own layer, then the primary checkout's, whose record it was seeded from. Each
+ * landing drops the texts no record names any more ({@link dropUnnamedTexts}).
  *
- * Content-addressed, so where a text is written does not decide what it means:
- * a worktree reads its own layer and then the primary checkout's, and a text
- * the primary kept serves the record a worktree was seeded from.
- *
- * Each landing then drops the texts no record names any more
- * ({@link dropUnnamedTexts}), so the store holds what a reader can still ask
- * for and not every version somebody ran.
- *
- * `.texts` is dotted for the reason `.work` is: a layer's other directories are
- * record-store labels, which are caller-chosen and cannot begin with a dot.
+ * `.texts` is dotted as `.work` is: a caller-chosen name cannot begin with a dot.
  */
 
 // compass: variance-authority.reach
