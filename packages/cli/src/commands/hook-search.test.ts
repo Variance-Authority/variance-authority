@@ -134,9 +134,17 @@ describe('a search the note has nothing for', () => {
   it('gets none when no file searched declares or imports the name, since the word there is another', async () => {
     await published();
     expect(await bash('rg addTax packages/kit')).toBeUndefined();
-    expect(await bash('cd packages/kit && rg addTax')).toBeUndefined();
-    expect(logged().map(({ why }) => why)).toEqual(['not of a file searched', 'not of a file searched']);
+    expect(logged()).toMatchObject([{ why: 'not of a file searched' }]);
     expect(await bash('rg addTax packages/kit apps/app/src/total.ts')).toContain('`addTax`');
+  });
+
+  it('gets none when the host may have reported the directory before a `cd` or after it, and only one of them holds the name', async () => {
+    await published();
+    expect(await bash('cd packages/kit && rg addTax')).toBeUndefined();
+    expect(await bash('cd .. && rg addTax', { cwd: join(root, 'packages/kit') })).toBeUndefined();
+    expect(await bash('cd .. && rg addTax')).toBeUndefined();
+    expect(logged().map(({ why }) => why)).toEqual(['either of two folders', 'either of two folders', 'either of two folders']);
+    expect(await bash('cd packages/lib && rg addTax')).toContain('`addTax`');
   });
 
   it('gets none, and no failure, where no index was published', async () => {

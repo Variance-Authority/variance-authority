@@ -13,10 +13,11 @@ import type { Searched } from './hook-search.js';
 /** The names looked up, and the checkout they were looked up in, or why none was. `searched` holds each name once. */
 export async function knownOf(searched: readonly Searched[] | Left): Promise<Left | Known> {
   if ('why' in searched) return searched;
-  const standing = searched.map(({ name, readings }) => ({ name, places: readings.find((places) => places.some(stands)) ?? [] }));
-  const place = standing.flatMap(({ places }) => places).find(stands);
-  if (place === undefined) return { why: 'not on disk' };
-  const root = repositoryRoot(statSync(place).isDirectory() ? place : dirname(place));
+  const standing = searched.map(({ name, readings }) => ({ name, readings: readings.filter((places) => places.some(stands)) })).filter(({ readings }) => readings.length > 0);
+  const roots = new Set(standing[0]?.readings.map(rootOf));
+  const [root] = roots;
+  if (root === undefined) return { why: 'not on disk' };
+  if (roots.size > 1) return { why: 'either of two folders' };
 
   // Loaded here, as only a search needs it, and every call of the agent starts this program.
   const [{ readWorkspaceForAnswer, snapshotLine, workspaceGeneration }, { sourceIndexPath }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/sense/source-index')]);
@@ -28,7 +29,7 @@ export async function knownOf(searched: readonly Searched[] | Left): Promise<Lef
   }
 
   const names: KnownName[] = [];
-  for (const { name, places } of standing) names.push({ name, places, ...(await declaredAs(name, help, root)) });
+  for (const { name, readings } of standing) names.push({ name, readings, ...(await declaredAs(name, help, root)) });
   const at = workspaceGeneration(help);
   return { root, names, ...(at === undefined ? {} : { snapshot: snapshotLine(at, true) }) };
 }
@@ -47,6 +48,12 @@ async function declaredAs(name: string, help: Help, root: string): Promise<Pick<
     if (error instanceof FoundNothing) return { declared: [] };
     throw error;
   }
+}
+
+/** The checkout the first of `places` that stands is in. */
+function rootOf(places: readonly string[]): string {
+  const place = places.find(stands) as string;
+  return repositoryRoot(statSync(place).isDirectory() ? place : dirname(place));
 }
 
 function stands(place: string): boolean {

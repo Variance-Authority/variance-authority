@@ -63,6 +63,11 @@ describe('a question typed as one argument is split as a shell splits it', () =>
     ]);
   });
 
+  it.each(['(a) | b', 'a $(a) | b', 'a `a` | b', 'a <(a) |& b'])('reads the pipe after a closing bracket, in %s', (line) => {
+    expect(commandsOf(line).at(-1)).toEqual({ words: ['b'], piped: true });
+    expect(commandsOf(line.replace(/\|&?/, '||')).at(-1)).toEqual({ words: ['b'], piped: false });
+  });
+
   it('keeps a pipe across a line break, and reads no heredoc text as a command', () => {
     expect(commandsOf('a |\n b')).toEqual([{ words: ['a'], piped: false }, { words: ['b'], piped: true }]);
     expect(commandsOf("python3 - <<'E' | wc\nrg it's\nE")).toEqual([{ words: ['python3', '-'], piped: false }, { words: ['wc'], piped: true }]);

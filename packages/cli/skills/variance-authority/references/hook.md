@@ -45,7 +45,8 @@ Snapshot 2026-12-27T02:03:21.359Z may miss later changes: run `variance index`.
 ```
 
 A name gets a note when exactly one place declares and exports it, another file uses it, and a
-path searched holds one of those files. A filter such as `--glob` or `--include` is
+path searched holds one of those files. After a relative `cd` the search may have run
+in either of two folders, and both have to hold one. A filter such as `--glob` or `--include` is
 not read, so the files it leaves out count as searched. An alternation is read name
 by name. The first three new names are looked up for one call, and the note lists the
 rest as not looked up. An agent is told of a name once in a session. A search with
@@ -95,7 +96,7 @@ anywhere, and no `variance` command deletes it.
 | `at`, `session`, `agent`, `call` | when, and which call: `call` is the host's id, which finds the command and the text in the host's own transcript |
 | `names` | under `note`, the declared names it was about |
 | `tool`, `file` | what was called, and the absolute path of the file it read, whole or in part |
-| `did` | `skeleton`, `note`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `no outline`, `not on disk`, `another text`, `either of two files`, `unchanged`, `nothing to show`, `noted before`, `not one declaration`, `used in one file`, `not of a file searched`, `no index` |
+| `did` | `skeleton`, `note`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `no outline`, `not on disk`, `another text`, `either of two files`, `unchanged`, `nothing to show`, `noted before`, `not one declaration`, `not exported`, `either of two folders`, `used in one file`, `not of a file searched`, `no index` |
 | `error` | under `no outline`, what stopped it: the file does not parse, or the parser did not load; under `no index`, why the index was not read |
 | `before`, `after` | characters of output, as the tool gave it and with the skeleton in its place or the note beside it |
 | `ms` | how long the hook took to decide, without the start of Node |

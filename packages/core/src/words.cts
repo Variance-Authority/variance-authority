@@ -88,7 +88,8 @@ function commandsOf(line: string): readonly { readonly words: readonly string[];
       if (words.length > 0) {
         commands.push({ words, piped });
         piped = end === '|';
-      } else if (end === '|') piped = false;
+        // The second `|` of `||` takes the pipe back; one after a closing bracket opens it.
+      } else if (end === '|') piped = !piped;
       words = [];
       redirected = false;
     }

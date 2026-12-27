@@ -43,10 +43,10 @@ export interface Outlined {
   readonly outline: Outline | { readonly error: string };
 }
 
-/** One name looked up: the paths searched for it, where it is declared, and when one place declares it and exports it, who uses it. */
+/** One name looked up: the paths searched for it, once for each directory the search may have run in, where it is declared, and when one place declares it and exports it, who uses it. */
 export interface KnownName {
   readonly name: string;
-  readonly places: readonly string[];
+  readonly readings: readonly (readonly string[])[];
   readonly declared: readonly { readonly path: string; readonly at: string }[];
   readonly used?: { readonly headline: string; readonly files: readonly string[] };
 }
@@ -116,12 +116,14 @@ export function noted(found: Left | Known, past: readonly string[], cwd: string)
 }
 
 /** Why a name gets no line: which declaration is meant is not known, the lines printed already show every use, or the word there is another. */
-function whyUntold({ places, declared, used }: KnownName): Why | undefined {
+function whyUntold({ readings, declared, used }: KnownName): Why | undefined {
   if (declared.length !== 1) return 'not one declaration';
   if (used === undefined) return 'not exported';
   if (used.files.every((file) => file === declared[0]?.path)) return 'used in one file';
-  const isSearched = (file: string): boolean => places.some((place) => `${file}/`.startsWith(place.endsWith('/') ? place : `${place}/`));
-  return used.files.some(isSearched) || declared.some(({ path }) => isSearched(path)) ? undefined : 'not of a file searched';
+  const files = [...used.files, ...declared.map(({ path }) => path)];
+  const holding = readings.filter((places) => files.some((file) => places.some((place) => `${file}/`.startsWith(place.endsWith('/') ? place : `${place}/`))));
+  if (holding.length === readings.length) return undefined;
+  return holding.length === 0 ? 'not of a file searched' : 'either of two folders';
 }
 
 /** What the host is told: nothing when the output stays. */
