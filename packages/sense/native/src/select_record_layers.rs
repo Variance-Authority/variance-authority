@@ -39,14 +39,10 @@ impl<'r> Checkout<'r> {
         Self { root, read: RefCell::default() }
     }
 
-    /// The digest of `file`, none where there is no such file, an error where it does not read.
-    /// Bytes that are not UTF-8 all read as U+FFFD, so a text holding one can equal another it is not, and does not read.
+    /// The digest of `file`, none where there is no such file, an error where it does not read as text.
     pub(super) fn digest(&self, file: &str) -> Result<Option<String>, ErrorKind> {
         let read = || match std::fs::read(self.root.join(file)) {
-            Ok(bytes) => match String::from_utf8_lossy(&bytes) {
-                text if text.contains('\u{FFFD}') => Err(ErrorKind::InvalidData),
-                text => Ok(Some(crate::digest::of_string(&text))),
-            },
+            Ok(bytes) => crate::digest::of_decoded(&String::from_utf8_lossy(&bytes)).map(Some).ok_or(ErrorKind::InvalidData),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.kind()),
         };

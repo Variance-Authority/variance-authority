@@ -77,11 +77,9 @@ export function placeInText(snapshot: string, root: string, file: string, text: 
  * did, absent when the edit removed every line of it. `covering` reads it with
  * the held text as `from` and the text a test file ran over as `to`, so a line
  * or a function an edit elsewhere in the file left alone is the same in both.
- * No range has a place when git wrote no line of a change between the two.
  */
 export function placeAcross(from: string, to: string): Placement['place'] {
-  const change = diffTexts(from, to);
-  return change === undefined ? () => undefined : editLines(hunksOf(change)).place;
+  return editLines(hunksBetween(from, to)).place;
 }
 
 /** One `-U0` hunk: old lines `oldStart..+oldCount` became new `newStart..+newCount`. */
@@ -90,6 +88,10 @@ export interface Hunk {
   readonly oldCount: number;
   readonly newStart: number;
   readonly newCount: number;
+}
+
+function hunksBetween(recorded: string, held: string): readonly Hunk[] {
+  return hunksOf(diffTexts(recorded, held));
 }
 
 /** The hunk headers of a `-U0` diff, in order. */

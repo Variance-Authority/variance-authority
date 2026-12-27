@@ -267,7 +267,6 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let known = rowless::Held {
         root: root_text,
         commit,
-        checkout: &checkout,
         handed,
         tree,
         rows,

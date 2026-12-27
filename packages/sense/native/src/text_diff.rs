@@ -37,18 +37,18 @@ pub fn new_file_diffs(root: String, files: Vec<String>) -> Vec<String> {
 }
 
 /// The `-U0` hunks from `before[at]` to `after[at]`, headers and bodies: empty
-/// where the two are equal, and absent where they differ and git wrote no line
-/// of it, as for texts it reads as binary. A caller takes an absent one for a
-/// change it cannot see, never for none.
+/// where the two are equal, and where they differ and git wrote no line of it.
 /// bound: the texts the caller already holds
 #[napi(catch_unwind)]
-pub fn diff_text_pairs(before: Vec<String>, after: Vec<String>) -> napi::Result<Vec<Option<String>>> {
+pub fn diff_text_pairs(before: Vec<String>, after: Vec<String>) -> napi::Result<Vec<String>> {
     if before.len() != after.len() { return Err(napi::Error::from_reason("each text is compared with one other")) }
     let pairs: Vec<_> = before.iter().map(String::as_str).zip(after.iter().map(String::as_str)).collect();
-    diff_pairs(&pairs).map_err(napi::Error::from_reason)
+    Ok(diff_pairs(&pairs).map_err(napi::Error::from_reason)?.into_iter().map(Option::unwrap_or_default).collect())
 }
 
-/// [`diff_text_pairs`], from one git process: a run asks for hundreds, and a
+/// [`diff_text_pairs`], absent where the two differ and git wrote no line of
+/// it, as for texts it reads as binary: a change a caller cannot see, never
+/// none. From one git process: a run asks for hundreds, and a
 /// process apiece cost more than the diffs.
 pub(crate) fn diff_pairs(pairs: &[(&str, &str)]) -> Result<Vec<Option<String>>, String> {
     let mut hunks: Vec<_> = pairs.iter().map(|(before, after)| (before == after).then(String::new)).collect();
@@ -124,8 +124,16 @@ pub(crate) fn rebased(changes: &[Rebase]) -> Vec<Option<String>> {
 /// bound: one file's texts and its own hunks
 #[napi(catch_unwind)]
 pub fn rebased_hunks(recorded: String, base: String, at: Vec<u32>, count: Vec<u32>, lines: Vec<Vec<String>>) -> Option<String> {
+    let arrived = patched_text(base, at, count, lines);
+    rebased(&[Rebase { recorded: &recorded, arrived }]).pop().flatten()
+}
+
+/// `base` under the diff whose hunk `at[i]` takes `count[i]` old lines and writes `lines[i]`; none when the diff was
+/// written against another text.
+/// bound: one file's text and its hunks
+#[napi(catch_unwind)]
+pub fn patched_text(base: String, at: Vec<u32>, count: Vec<u32>, lines: Vec<Vec<String>>) -> Option<String> {
     let lines: Vec<Vec<&str>> = lines.iter().map(|lines| lines.iter().map(String::as_str).collect()).collect();
     let hunks: Option<Vec<_>> = at.iter().zip(&count).zip(&lines).map(|((&at, &count), lines)| Some((begin(at, count)?, lines.as_slice()))).collect();
-    let arrived = patched(&base, hunks?);
-    rebased(&[Rebase { recorded: &recorded, arrived }]).pop().flatten()
+    patched(&base, hunks?)
 }

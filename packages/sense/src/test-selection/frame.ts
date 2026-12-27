@@ -127,7 +127,7 @@ export function arrivedFrame(
   const held = heldFrame(coverage, names, sourceAt);
   if (hunks === undefined) return held;
   if (held === undefined && hunks.some((hunk) => hunk.added !== true)) return undefined;
-  const after = applied(held?.text ?? '', hunks)?.after;
+  const after = applied(held?.text ?? '', hunks);
   const name = held?.name ?? names[0];
   return after === undefined || name === undefined ? undefined : { name, text: after };
 }

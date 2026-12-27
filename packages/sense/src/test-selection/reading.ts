@@ -148,7 +148,7 @@ export function readChange(
   }
   const patched = applied(frame.text, context.hunks.get(file) ?? []);
   if (patched === undefined) return { reading: { file, unread: 'hunk' }, charged: false };
-  const verdict = scanner.moduleVerdict(frame.name, frame.text, patched.after);
+  const verdict = scanner.moduleVerdict(frame.name, frame.text, patched);
   if (verdict === null) return { reading: { file, unread: 'parse' }, charged: false };
 
   const reading = { file, verdict: verdict.kind, names: verdict.names };
@@ -219,8 +219,8 @@ export function readRowless(
   const frame = commitFrame(coverage, names, subject.name, sourceAt);
   const patched = applied(frame.text, context.hunks.get(file) ?? []);
   if (patched === undefined) return { reading: { file, unread: 'hunk' }, charged: false };
-  const verdict = scanner.moduleVerdict(frame.name, frame.text, patched.after);
-  const now = scanner.moduleReaders(frame.name, patched.after, [], false);
+  const verdict = scanner.moduleVerdict(frame.name, frame.text, patched);
+  const now = scanner.moduleReaders(frame.name, patched, [], false);
   if (verdict === null || now === null) return { reading: { file, unread: 'parse' }, charged: false };
   const reading = { file, verdict: verdict.kind, names: verdict.names };
   if (verdict.kind === 'load') return { reading, charged: false };

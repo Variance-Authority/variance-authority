@@ -13,14 +13,13 @@ use crate::side_effects::{declared_effects, resolve_sources};
 use crate::source_query::{Moved, RuntimeTree};
 
 use super::super::{patch, Read, Reading, Unread};
-use super::layers::{Checkout, Layer};
+use super::layers::Layer;
 use super::regions::{Reason, Selection};
 
 /// What the record and the graph hold about the files a change meets.
 pub(super) struct Held<'r> {
     pub(super) root: &'r str,
     pub(super) commit: &'r str,
-    pub(super) checkout: &'r Checkout<'r>,
     /// The change came as a patch, so the checkout is not its text.
     pub(super) handed: bool,
     pub(super) tree: &'r RuntimeTree,
@@ -89,17 +88,14 @@ impl<'r> Held<'r> {
         }
     }
 
-    /// The digest of the text a changed file without rows arrives with: the checkout's own, and only
-    /// where the checkout does not hold it, for a patch given by hand or a deletion, the patch's.
+    /// The digest of the text the change takes a file without rows to, read from the change as
+    /// `arrivedDigests` (`ran-over.ts`) reads it.
     fn arrived(&self, file: &str) -> Option<String> {
         let change = self.files.iter().find(|one| one.change.file == file)?;
         if change.change.ranges.is_empty() || !self.rows(file).is_empty() {
             return None;
         }
-        if self.handed || change.deleted {
-            return Some(crate::digest::of_string(&self.text(file)?));
-        }
-        self.checkout.digest(file).ok()?
+        Some(crate::digest::of_string(&self.text(file)?))
     }
 
     /// Read one changed file without rows. The flag says its readers answered for it.

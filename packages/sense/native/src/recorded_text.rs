@@ -244,3 +244,10 @@ mod tests {
         assert_eq!(cut_from([].into_iter(), Some("a")), Cut::Unknown);
     }
 }
+
+/// The digest a text read from a file is known by, none where its bytes were not all text.
+/// bound: one file's text
+#[napi(catch_unwind)]
+pub fn decoded_digest(text: String) -> Option<String> {
+    crate::digest::of_decoded(&text)
+}

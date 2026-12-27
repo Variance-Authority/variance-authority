@@ -116,14 +116,8 @@ export function editsBetween(
     const diffs = diffTextPairs([...pending.values()].map(([, before, after]) => [before, after] as const));
     let at = 0;
     for (const [key, [file, before, after]] of pending) {
-      const diff = diffs[at++];
-      // Git wrote no line of the change, so nothing says which lines are the same.
-      if (diff === undefined) {
-        edits.set(key, undefined);
-        continue;
-      }
       const reading = readEdit(root, file, before, after);
-      edits.set(key, { hunks: hunksOf(diff), ...(reading === undefined ? {} : { reading }) });
+      edits.set(key, { hunks: hunksOf(diffs[at++]!), ...(reading === undefined ? {} : { reading }) });
     }
   };
   const edit = (file: string, from: string, to: string): Edit | undefined => {

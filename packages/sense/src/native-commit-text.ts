@@ -45,8 +45,12 @@ export interface NativeCommitTexts {
   keptDigests?(layers: string[]): string[];
   /** Keeps `text` in `layer` under its own `digest` unless it is there already; `false` when it could not be written. */
   keepText?(layer: string, digest: string, text: string): boolean;
-  /** The `-U0` hunks from `before[at]` to `after[at]`, from one git process: empty where they are equal, `null` where they differ and git wrote no line of it, as for binary ones. */
-  diffTextPairs?(before: string[], after: string[]): (string | null)[];
+  /** The `-U0` hunks from `before[at]` to `after[at]`, empty where they are equal, from one git process. */
+  diffTextPairs?(before: string[], after: string[]): string[];
+  /** `base` under the diff whose hunk `at[i]` takes `count[i]` old lines and writes `lines[i]`; `null` when the diff was written against another text. */
+  patchedText?(base: string, at: number[], count: number[], lines: string[][]): string | null;
+  /** The digest a text read from a file is known by; `null` when its bytes were not all text. */
+  decodedDigest?(text: string): string | null;
   /** The `-U0` hunks from `recorded` to what `base` becomes under the diff whose hunk `at[i]` takes `count[i]` old lines and writes `lines[i]`; `null` when the diff does not apply to `base`, or git wrote no change between two that differ. */
   rebasedHunks?(recorded: string, base: string, at: number[], count: number[], lines: string[][]): string | null;
   /** Git's options for the patch every reading of a change takes. */

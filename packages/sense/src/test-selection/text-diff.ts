@@ -10,23 +10,21 @@
 import { native, nativeRefusal } from '../addon.js';
 import { gitPath } from './diff-files.js';
 import { changedLines, type LineRange } from './diff-lines.js';
-import { hunksOf, type Hunk } from './patch.js';
+import { hunkColumns, hunksOf, type Hunk } from './patch.js';
 
-/** The `-U0` hunks, headers and bodies, that turn `before` into `after`; empty when they are equal, absent when they differ and git wrote no line of it. */
-export function diffTexts(before: string, after: string): string | undefined {
-  return diffTextPairs([[before, after]])[0];
+/** The `-U0` hunks, headers and bodies, that turn `before` into `after`; empty when they are equal. */
+export function diffTexts(before: string, after: string): string {
+  return diffTextPairs([[before, after]])[0]!;
 }
 
 /**
  * The `-U0` hunks for each pair, as {@link diffTexts} gives them, from one git
  * process: a run asks for hundreds, and a process apiece cost more than the diffs.
  */
-export function diffTextPairs(pairs: readonly (readonly [before: string, after: string])[]): (string | undefined)[] {
+export function diffTextPairs(pairs: readonly (readonly [before: string, after: string])[]): string[] {
   const addon = native();
   if (addon?.diffTextPairs === undefined) throw notCompared();
-  return addon
-    .diffTextPairs(pairs.map(([before]) => before), pairs.map(([, after]) => after))
-    .map((hunks) => hunks ?? undefined);
+  return addon.diffTextPairs(pairs.map(([before]) => before), pairs.map(([, after]) => after));
 }
 
 function notCompared(): Error {
@@ -53,16 +51,13 @@ export interface TextPair {
  */
 export function textChanges(pairs: readonly TextPair[]): readonly (string | undefined)[] {
   const moved = pairs.filter(({ ran, tree }) => ran !== tree);
-  let hunks: readonly (string | undefined)[] = [];
+  let hunks: readonly string[] = [];
   try {
     if (moved.length > 0) hunks = diffTextPairs(moved.map(({ ran, tree }) => [ran, tree] as const));
   } catch {
     // None was written, so every pair that differs is absent below.
   }
-  const written = new Map(moved.map((pair, at) => {
-    const change = hunks[at];
-    return [pair, change === undefined ? undefined : patchOf(pair.file, change)];
-  }));
+  const written = new Map(moved.map((pair, at) => [pair, hunks[at] ? patchOf(pair.file, hunks[at]!) : undefined]));
   return pairs.map((pair) => (written.has(pair) ? written.get(pair) : ''));
 }
 
@@ -93,13 +88,7 @@ export function rebasedChange(
 ): Rebased | undefined {
   const addon = native();
   if (addon?.rebasedHunks === undefined) throw notCompared();
-  const change = addon.rebasedHunks(
-    recorded,
-    base ?? '',
-    hunks.map(({ at }) => at),
-    hunks.map(({ count }) => count),
-    hunks.map(({ lines }) => [...lines]),
-  );
+  const change = addon.rebasedHunks(recorded, base ?? '', ...hunkColumns(hunks));
   if (change === null) return undefined;
   const patch = patchOf(file, change);
   return { ranges: changedLines(patch).get(file) ?? [], hunks: hunksOf(patch).get(file) ?? [] };

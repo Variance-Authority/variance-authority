@@ -25,14 +25,16 @@ async function checkout(): Promise<string> {
 const edit = (root: string, text: string) => written(root, { 'src/code.ts': text });
 
 /** The tests the native command selects or names incomplete, with no Node to hand over to, held to what the Node selector says. */
-function selected(root: string): Test[] {
+function selected(root: string, readings = true): Test[] {
   const tools = mkdtempSync(join(root, '..', 'tools-'));
   symlinkSync(execFileSync('which', ['git'], { encoding: 'utf8' }).trim(), join(tools, 'git'));
   const asked = (command: string, args: string[], env: Record<string, string> = {}) =>
     spawnSync(command, [...args, 'select', '--suite', 'unit', '--format', 'json'], { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8' });
   const [native, node] = [asked(binary, [], { PATH: tools }), asked(process.execPath, [script])];
-  expect(native.stderr).toBe(node.stderr);
-  expect(JSON.parse(native.stdout)).toEqual(JSON.parse(node.stdout));
+  const said = (stderr: string) => (readings ? stderr : stderr.replace(/^read .*\n/gmu, ''));
+  const told = (stdout: string) => JSON.parse(stdout, (key, value: unknown) => (key === 'readings' && !readings ? undefined : value)) as unknown;
+  expect(said(native.stderr)).toBe(said(node.stderr));
+  expect(told(native.stdout)).toEqual(told(node.stdout));
   const { selected, incomplete } = JSON.parse(native.stdout) as { selected: { test: string }[]; incomplete: string[] };
   return [...new Set([...selected.map(({ test: file }) => file), ...incomplete])].map((file) => file.replace(/^test\/|\.test\.ts$/g, '') as Test).sort();
 }
@@ -134,4 +136,17 @@ describe.skipIf(process.platform === 'win32')('a change is read in layers, each 
     await edit(root, code('a\0', 'n + 1'));
     expect(selected(root)).toContain('spare');
   });
+
+  for (const autocrlf of ['false', 'true']) {
+    test(`a test file with CRLF line ends, run after its edit, is answered as Node answers it with core.autocrlf ${autocrlf}`, async () => {
+      const root = await checkout();
+      execFileSync('git', ['config', 'core.autocrlf', autocrlf], { cwd: root });
+      await written(root, { 'test/spare.test.ts': "import { spare } from '../src/code';\r\nit('reads', () => spare(2));\r\n" });
+      const first = selected(root);
+      expect(first).toEqual(['spare']);
+      await finished(root, first);
+      // Where git converts line ends, the two give different readings of a file the run held.
+      expect(selected(root, autocrlf === 'false')).toEqual(['spare']);
+    });
+  }
 });
