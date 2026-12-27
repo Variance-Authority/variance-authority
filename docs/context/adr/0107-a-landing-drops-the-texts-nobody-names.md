@@ -34,10 +34,17 @@ ADR-0085 had two reasons, and neither holds here:
 
 Everything else ADR-0085 leaves to `variance prune` stays there.
 
+A landing asks git what differs from `HEAD` in order to keep those texts, so the
+drop belongs to the same pass. No other command changes which texts are named.
+
 ## Alternatives
 
 - **Drop them in `variance prune`.** A repository that only runs its tests would
-  keep every text forever, which is the defect.
+  keep every text forever, which is the defect. That command is for what no run
+  can clear, and this store has no need of it.
+- **Drop them in `variance select`, which reads the diff too.** A change in git
+  renames nothing in a record, so a selection would find only what the last
+  landing left, which is nothing, and pay for the look each time.
 - **Remove the empty file later.** It holds no text, and a record that was not
   counted could no longer find its undone edit.
 - **Compress and never drop.** The store grows more slowly and still without end.
