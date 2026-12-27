@@ -78,7 +78,20 @@ pub(crate) fn places(root: &str, head: bool) -> Option<Places> {
 /// and what it points at, the index, the exclude and attribute files, and
 /// every configuration file git read.
 pub(crate) fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
-    let Places { dir, common, head, configs, named, home, config, .. } = places(root, true)?;
+    let places = places(root, true)?;
+    let mut git = vec![places.dir.to_string_lossy().into_owned(), places.common.to_string_lossy().into_owned()];
+    git.dedup();
+    Some((git, files(places)))
+}
+
+/// The checkout's own git directory and the files of [`inputs`], before a branch's first commit too, where the
+/// reference HEAD names has no file yet.
+pub(crate) fn watched(root: &str) -> Option<(PathBuf, Vec<PathBuf>)> {
+    let places = places(root, true).or_else(|| places(root, false))?;
+    Some((places.dir.clone(), files(places)))
+}
+
+fn files(Places { dir, common, head, configs, named, home, config, .. }: Places) -> Vec<PathBuf> {
     let mut inputs = vec![dir.join("HEAD"), dir.join("index"), common.join("packed-refs"), common.join("info/exclude"), common.join("info/attributes")];
     inputs.extend(head.map(|reference| common.join(reference)));
     inputs.extend(configs);
@@ -87,9 +100,7 @@ pub(crate) fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
     inputs.extend(config.into_iter().flat_map(|config| [config.join("git/config"), config.join("git/ignore"), config.join("git/attributes")]));
     inputs.sort();
     inputs.dedup();
-    let mut git = vec![dir.to_string_lossy().into_owned(), common.to_string_lossy().into_owned()];
-    git.dedup();
-    Some((git, inputs))
+    inputs
 }
 
 /// The system and the global attributes file git says it reads, as it spells them, empty for one it reads none of;

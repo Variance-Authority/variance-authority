@@ -2,12 +2,12 @@
 
 // compass: variance-authority.reach.source-index
 
-import { spawnSync, type ChildProcess, type SpawnOptions } from 'node:child_process';
-import { existsSync, statSync, watch } from 'node:fs';
+import type { ChildProcess, SpawnOptions } from 'node:child_process';
+import { existsSync, watch } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { daemonPath, gitInputs, ignoresAll, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonPlaces, filesState, gitInputs, ignoresAll, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { answer, claim, keep, machine, release } from './daemon.js';
+import { answer, claim, machine } from './daemon.js';
 import { watchTree, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
@@ -25,11 +25,12 @@ export type Launch = (argv: readonly string[], options: SpawnOptions) => ChildPr
 
 export async function runDaemon(root: string, launch: Launch, streams: { readonly out: (text: string) => void; readonly err: (text: string) => void }): Promise<ExitCode> {
   const index = sourceIndexPath(root);
-  if (!claim(index)) {
-    streams.err(`A daemon already keeps the index of this checkout: ${daemonPath(index)}\n`);
+  const claimed = claim(index, root);
+  if (claimed === undefined) {
+    streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(index).heartbeat}\n`);
     return EXIT_OPERATOR;
   }
-  const gitDirectory = gitDirectoryOf(root);
+  const gitDirectory = (await gitInputs(root))?.directory;
   let child: ChildProcess | undefined;
   let stopping = false;
 
@@ -58,11 +59,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   let gitState = '';
   const look = async (): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
-    if (gitDirectory !== undefined && (inputs.length === 0 || gitStateOf(inputs) !== gitState)) {
+    if (gitDirectory !== undefined && (inputs.length === 0 || filesState(inputs) !== gitState)) {
       unnamed = true;
-      inputs = [join(gitDirectory, 'HEAD'), join(gitDirectory, 'index'), ...await gitInputs(root)];
+      inputs = (await gitInputs(root))?.files ?? [];
       // What moved since the comparison is in the update this look asks for.
-      gitState = gitStateOf(inputs);
+      gitState = filesState(inputs);
     }
     const paths = [...moved].filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
     // Git ignores the installed packages, and the index holds their declarations.
@@ -90,7 +91,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   try {
     tree = await watchTree(root, index, { moved: tell, asked: (question) => lookNow(() => states.asked(question)) }, (line) => streams.err(`${line}\n`));
   } catch (error) {
-    release(index);
+    claimed.release();
     throw error;
   }
   // `git add` and a switch may write no file, and still move what is in the index.
@@ -100,8 +101,8 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   lookNow();
   let stop = (): void => undefined;
   const beat = setInterval(() => {
-    const kept = keep(index, root);
-    if (kept === false || kept === 'gone') {
+    const kept = claimed.keep();
+    if (kept === 'taken' || kept === 'gone') {
       streams.err(kept === 'gone' ? `The checkout at ${root} is gone; its daemon stops\n` : 'Another daemon keeps this checkout now; this one stops\n');
       return stop();
     }
@@ -118,7 +119,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   clearInterval(beat);
   states.stop();
   child?.kill();
-  release(index);
+  claimed.release();
   return EXIT_CLEAN;
 }
 
@@ -132,17 +133,4 @@ function indexed(root: string, launch: Launch, started: (child: ChildProcess) =>
     child.once('error', (error) => resolve({ code: 1, said: `${error.message}\n` }));
     child.once('close', (code) => resolve({ code: code ?? 1, said }));
   });
-}
-
-/** The files git reads before it says what is in the checkout, as one text that differs once any of them is written. */
-function gitStateOf(files: readonly string[]): string {
-  return files.map((path) => {
-    const file = statSync(path, { bigint: true, throwIfNoEntry: false });
-    return `${file?.ino} ${file?.mtimeNs} ${file?.size}`;
-  }).join('\n');
-}
-
-function gitDirectoryOf(root: string): string | undefined {
-  const git = spawnSync('git', ['rev-parse', '--absolute-git-dir'], { cwd: root, encoding: 'utf8' });
-  return git.status === 0 ? git.stdout.trim() : undefined;
 }

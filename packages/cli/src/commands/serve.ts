@@ -12,9 +12,9 @@ import {
 } from '@variance-authority/mcp/tools';
 import type { RunReport } from '@variance-authority/report';
 import { readRunReport } from '@variance-authority/report/file';
-import { caughtUp, foundNothingAnswer, generationSourceIndex, madeBefore, outlived, readAgain, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
+import { caughtUp, foundNothingAnswer, generationSourceIndex, keptCurrent, outlived, readAgain, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
 import { FROM_MAINLINE, HELP, HELP_TOOLS, UNCOMPARED_HELP, type Help } from '@variance-authority/help/tools';
-import { daemonCaughtUp, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Config } from '../config.js';
 import { costsSubject } from './ask-costs.js';
 import { measuredMainline } from './mainline-selected.js';
@@ -226,13 +226,12 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
     return read;
   };
 
-  /** Whether `variance daemon` brought the index up to the question being answered. */
-  let current = false;
+  const kept = keptCurrent(index, options.justAnswer === true);
 
   return serveTools<Bench>({
     input: process.stdin,
     output: process.stdout,
-    get served() { return options.justAnswer === true && !current ? UNCOMPARED_BENCH : SERVED; },
+    get served() { return kept.uncompared() ? UNCOMPARED_BENCH : SERVED; },
     tree: () => tree,
     // The index the reading opened, so a question that names a name reads the generation it answers from.
     sourceIndex: (subject: Bench) => subject.help === undefined ? undefined : generationSourceIndex(subject.help, root, index),
@@ -259,7 +258,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
     // `variance ask` says it, dated by the generation it was refused from.
     answered: (thrown: unknown, bench: Bench, again, started) => {
       const at = bench.help === undefined ? undefined : workspaceGeneration(bench.help);
-      return foundNothingAnswer(thrown, again, at, !current && (options.justAnswer === true || (again === undefined && madeBefore(at, started))));
+      return foundNothingAnswer(thrown, again, at, kept.outdated(again, at, started));
     },
     // Only the report, and the line it came from. `previous` serves the one
     // tool that compares this request with the last one, and it compares
@@ -287,7 +286,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
         }
       }
       if (asked !== undefined && SOURCE_QUESTIONS.has(asked)) {
-        current = await daemonCaughtUp(index, (text) => process.stderr.write(text));
+        await kept.ask();
         try {
           if (await readAgain(help, root, { index, justAnswer: options.justAnswer === true, refreshAfterMs: 60 * 60 * 1000 })) await readHelp();
         } catch (failure) {
@@ -296,7 +295,7 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
           // stale, not wrong; the first one failing leaves nothing to answer
           // with, and the tool says so rather than this throwing at the
           // transport.
-          current = false;
+          kept.unread();
           if (help === undefined) process.stderr.write(`variance: ${failure instanceof Error ? failure.message : String(failure)}\n`);
         }
       }

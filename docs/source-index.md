@@ -43,7 +43,8 @@ checkout waits until the index covers every change made before the question.
   Files git ignores cause no update, except those of installed packages. The system's events have to arrive in the
   order the files changed for a question to see every edit before it; after a
   flood of changes, which can lose events, the daemon updates until it has
-  checked that it still hears.
+  checked that it still hears. An edit behind a link that leaves the checkout
+  is not heard.
 - **Many changes at once.** One update runs at a time, and it covers everything
   that changed before it started. After an update the daemon rests for nine times
   as long as the update took, and it waits while git holds a lock. A question

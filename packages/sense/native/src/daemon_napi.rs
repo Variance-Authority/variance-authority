@@ -35,15 +35,45 @@ pub fn daemon_alive(index: String) -> bool {
     crate::cli::daemon::alive(&index)
 }
 
-/// Every file git reads before it says what the checkout at `root` holds, there or not: HEAD, the index, the
-/// exclude files and the configuration. Empty when git could not say, as before a branch's first commit.
+/// What `variance daemon` keeps beside an index.
+#[napi(object)]
+pub struct DaemonPlaces {
+    /// Its own file, touched every second while it runs.
+    pub heartbeat: String,
+    /// The folder questions leave their files in.
+    pub questions: String,
+}
+
+/// Where the daemon of the index at `index` keeps its files.
+#[napi]
+pub fn daemon_places(index: String) -> DaemonPlaces {
+    DaemonPlaces { heartbeat: crate::cli::daemon::heartbeat(&index), questions: crate::cli::daemon::questions(&index) }
+}
+
+/// What git reads before it says what a checkout holds.
+#[napi(object)]
+pub struct GitInputs {
+    /// The checkout's own git directory.
+    pub directory: String,
+    /// HEAD and the reference it names, the index, the exclude files and the configuration, there or not.
+    pub files: Vec<String>,
+}
+
+/// What git reads before it says what the checkout at `root` holds; `null` outside a repository.
 /// bound: the files git itself reads, a handful in any checkout
-#[napi(ts_return_type = "Promise<Array<string>>")]
-pub fn git_inputs(root: String) -> AsyncTask<OffThread<Vec<String>>> {
+#[napi(ts_return_type = "Promise<GitInputs | null>")]
+pub fn git_inputs(root: String) -> AsyncTask<OffThread<Option<GitInputs>>> {
     off_thread_on_libuv(move || {
-        let (_, files) = crate::git_inputs::inputs(&root).unwrap_or_default();
-        Ok(files.into_iter().map(|file| file.to_string_lossy().into_owned()).collect())
+        let text = |path: std::path::PathBuf| path.to_string_lossy().into_owned();
+        Ok(crate::git_inputs::watched(&root).map(|(directory, files)| GitInputs { directory: text(directory), files: files.into_iter().map(text).collect() }))
     })
+}
+
+/// One text over `files` that differs once any of them is written, made or removed.
+/// bound: the files of `gitInputs`
+#[napi]
+pub fn files_state(files: Vec<String>) -> String {
+    files.iter().map(|file| format!("{:?}\n", crate::file_stamp::stamp(Path::new(file)))).collect()
 }
 
 /// Whether git ignores every one of `paths`, relative to `root`; false when it could not say.
@@ -54,31 +84,42 @@ pub fn ignores_all(root: String, paths: Vec<String>) -> AsyncTask<OffThread<bool
     off_thread_on_libuv(move || Ok(crate::git::worktree_moved::ignores_all(&root, &paths)))
 }
 
-/// The Watchman watch that covers a checkout.
+/// What Watchman says moved below a checkout.
 #[napi(object)]
-pub struct WatchmanWatch {
-    pub socket: String,
-    pub watched: String,
-    /// The checkout below the watched folder, absent when they are the same.
-    pub relative: Option<String>,
-    /// A moment before the call: what moved after it is still to be told.
+pub struct WatchmanMoved {
+    /// Ask from here the next time.
     pub clock: String,
+    /// The files, relative to the checkout; absent when Watchman cannot say which.
+    pub files: Option<Vec<String>>,
 }
 
-/// The watch over `root` on the server that runs here, `null` when there is none. No server is started and no watch is added.
-#[napi(ts_return_type = "Promise<WatchmanWatch | null>")]
-pub fn watchman_watch(root: String, index: String) -> AsyncTask<OffThread<Option<WatchmanWatch>>> {
-    off_thread_on_libuv(move || Ok(watch(&root, &index)))
+/// What moved below `root` since the clock `since`, or the clock to ask from without one. `synced` waits for
+/// Watchman to see every change made before the call. `null` when no server here watches all of the checkout:
+/// none is started, no watch is added, and a watch told to ignore folders would miss an installed package.
+#[napi(ts_return_type = "Promise<WatchmanMoved | null>")]
+pub fn watchman_moved(root: String, index: String, since: Option<String>, synced: bool) -> AsyncTask<OffThread<Option<WatchmanMoved>>> {
+    off_thread_on_libuv(move || Ok(moved(&root, &index, since, synced)))
 }
 
 #[cfg(unix)]
-fn watch(root: &str, index: &str) -> Option<WatchmanWatch> {
+fn moved(root: &str, index: &str, since: Option<String>, synced: bool) -> Option<WatchmanMoved> {
     use crate::watchman;
-    let found = watchman::watch(&watchman::socket(&watchman::kept(index))?, root)?;
-    Some(WatchmanWatch { socket: found.socket, watched: found.watched, relative: found.relative, clock: found.clock })
+    let mut watch = watchman::watch(&watchman::socket(&watchman::kept(index))?, root)?;
+    if !watch.ignored.is_empty() {
+        return None;
+    }
+    let now = watch.clock.clone();
+    let Some(since) = since else { return Some(WatchmanMoved { clock: now, files: None }) };
+    watch.clock = since;
+    let answer = if synced { watchman::since(&watch, &[]) } else { watchman::seen(&watch) };
+    Some(match answer {
+        // The clock was taken before the question, so what this one could not name is asked for again or counts as moved.
+        None => WatchmanMoved { clock: now, files: None },
+        Some(answer) => WatchmanMoved { clock: answer.clock, files: (!answer.fresh).then_some(answer.files) },
+    })
 }
 
 #[cfg(not(unix))]
-fn watch(_: &str, _: &str) -> Option<WatchmanWatch> {
+fn moved(_: &str, _: &str, _: Option<String>, _: bool) -> Option<WatchmanMoved> {
     None
 }

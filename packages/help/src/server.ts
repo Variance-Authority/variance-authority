@@ -2,8 +2,9 @@ import type { Readable, Writable } from 'node:stream';
 import { serve } from '@variance-authority/mcp';
 import type { Tree } from '@variance-authority/mcp/tools';
 import { readOfferings, type Help } from '@variance-authority/package/help';
-import { daemonCaughtUp, sourceIndexPath } from '@variance-authority/sense/source-index';
-import { caughtUp, foundNothingAnswer, madeBefore, outlived } from './caught-up.js';
+import { sourceIndexPath } from '@variance-authority/sense/source-index';
+import { caughtUp, foundNothingAnswer, outlived } from './caught-up.js';
+import { keptCurrent } from './kept-current.js';
 import { generationSourceIndex } from './names-read.js';
 import { readWorkspaceForAnswer, type AnsweringOptions } from './read.js';
 import { readAgain, workspaceGeneration } from './snapshot.js';
@@ -87,13 +88,12 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     return read;
   };
 
-  /** Whether `variance daemon` brought the index up to the question being answered. */
-  let current = false;
+  const kept = keptCurrent(reading.index ?? sourceIndexPath(root), justAnswer);
 
   return serve({
     input: input ?? process.stdin,
     output: output ?? process.stdout,
-    get served() { return justAnswer && !current ? UNCOMPARED_HELP : HELP; },
+    get served() { return kept.uncompared() ? UNCOMPARED_HELP : HELP; },
     tree: () => tree,
     // The index the reading opened, so a question that names a name reads the generation it answers from.
     sourceIndex: (subject: Help) => generationSourceIndex(subject, root, reading.index),
@@ -114,14 +114,14 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     // A name nothing declares is the answer, said as `variance ask` says it: from
     // the generation it was refused from, whose date line says it may miss later
     // changes when it was made before the call. Keeping it fresh is `variance index`'s job.
-    answered: (thrown: unknown, subject: Help, again, started) => foundNothingAnswer(thrown, again, workspaceGeneration(subject), !current && (justAnswer || (again === undefined && madeBefore(workspaceGeneration(subject), started)))),
+    answered: (thrown: unknown, subject: Help, again, started) => foundNothingAnswer(thrown, again, workspaceGeneration(subject), kept.outdated(again, workspaceGeneration(subject), started)),
     // No question here compares one call with the last, and a copy of the whole
     // reading, held beside the one a changed file asks for, is what ran a large
     // checkout's server out of heap.
     remember: (help: Help) => help,
     subject: async (asked) => {
       if (asked === containment.name || asked === concurrent.name || asked === landed.name) return NOTHING_READ;
-      current = await daemonCaughtUp(reading.index ?? sourceIndexPath(root), (text) => process.stderr.write(text));
+      await kept.ask();
       try {
         if (cached === undefined || await readAgain(cached, root, { ...(reading.index === undefined ? {} : { index: reading.index }), justAnswer, refreshAfterMs })) cached = await readNow(refreshAfterMs);
       } catch (failure) {
@@ -130,7 +130,7 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
         // stale, not wrong; the first one failing is a different thing and there
         // is nothing to answer with.
         if (cached === undefined) throw failure;
-        current = false;
+        kept.unread();
       }
       return cached;
     },

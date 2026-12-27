@@ -6,12 +6,21 @@
 
 // compass: variance-authority.reach.source-index
 
-import { native } from './addon.js';
+import { native, nativeRefusal } from './addon.js';
 
-/** The daemon's file beside the index: touched every second while it runs. */
-export const daemonPath = (index: string): string => `${index}.daemon`;
-/** Where questions leave their files. */
-export const askedPath = (index: string): string => `${index}.asked`;
+/** Where the daemon of the index at `index` keeps its files; native names them, because it asks with them too. */
+export function daemonPlaces(index: string): DaemonPlaces {
+  const addon = native();
+  if (addon === undefined) throw new Error(`\`variance daemon\` needs the native addon, which did not load: ${nativeRefusal()}`);
+  return addon.daemonPlaces(index);
+}
+
+export interface DaemonPlaces {
+  /** The daemon's own file, touched every second while it runs. */
+  readonly heartbeat: string;
+  /** The folder questions leave their files in. */
+  readonly questions: string;
+}
 
 /** Whether a daemon keeps this index now. */
 export function daemonAlive(index: string): boolean {
@@ -30,9 +39,22 @@ export async function daemonCaughtUp(index: string, say: (text: string) => void)
   return ended.caughtUp;
 }
 
-/** Every file git reads before it says what the checkout at `root` holds, there or not; none when git could not say. */
-export async function gitInputs(root: string): Promise<readonly string[]> {
-  return await native()?.gitInputs(root) ?? [];
+/** What git reads before it says what the checkout at `root` holds. */
+export interface GitInputs {
+  /** The checkout's own git directory. */
+  readonly directory: string;
+  /** Its files, there or not. */
+  readonly files: readonly string[];
+}
+
+/** What git reads before it says what the checkout at `root` holds; undefined outside a repository. */
+export async function gitInputs(root: string): Promise<GitInputs | undefined> {
+  return await native()?.gitInputs(root) ?? undefined;
+}
+
+/** One text over `files` that differs once any of them is written, made or removed. */
+export function filesState(files: readonly string[]): string {
+  return native()?.filesState([...files]) ?? '';
 }
 
 /** Whether git ignores every one of `paths`, relative to `root`. A git that cannot say counts as no. */
@@ -40,17 +62,19 @@ export async function ignoresAll(root: string, paths: readonly string[]): Promis
   return await native()?.ignoresAll(root, [...paths]) ?? false;
 }
 
-/** The Watchman watch over `root`; undefined where none covers it. No server is started and no watch is added. */
-export async function watchmanWatch(root: string, index: string): Promise<WatchmanWatch | undefined> {
-  return await native()?.watchmanWatch(root, index) ?? undefined;
+/** What Watchman says moved below a checkout. */
+export interface WatchmanMoved {
+  /** Ask from here the next time. */
+  readonly clock: string;
+  /** The files, relative to the checkout; absent when Watchman cannot say which. */
+  readonly files?: readonly string[];
 }
 
-/** The Watchman watch that covers a checkout. */
-export interface WatchmanWatch {
-  readonly socket: string;
-  readonly watched: string;
-  /** The checkout below the watched folder, absent when they are the same. */
-  readonly relative?: string;
-  /** What moved after this moment is still to be told. */
-  readonly clock: string;
+/**
+ * What moved below `root` since the clock `since`; without one, the clock to ask
+ * from. `synced` waits until Watchman has seen every change made before the call.
+ * Undefined where no Watchman watches all of the checkout: none is started.
+ */
+export async function watchmanMoved(root: string, index: string, since: string | undefined, synced: boolean): Promise<WatchmanMoved | undefined> {
+  return await native()?.watchmanMoved(root, index, since, synced) ?? undefined;
 }

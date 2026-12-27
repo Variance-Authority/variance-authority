@@ -18,16 +18,14 @@
 
 // compass: variance-authority.reach.source-index
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { askedPath, daemonAlive, daemonPath } from '@variance-authority/sense/source-index';
+import { daemonPlaces, holdFile } from '@variance-authority/sense/source-index';
 
 /** How long the checkout is quiet before an update nobody asked for. */
 const PAUSE = 300;
 /** An update nobody asked for is followed by this many times its own length of rest: a tenth of the time at most. */
 const REST = 9;
-/** A claim on a dead daemon's file is held for one removal, so one this old was left behind. */
-const CLAIM_STALE = 5_000;
 
 export interface Updates {
   /** Bring the index up to date; false when it could not be. */
@@ -89,95 +87,69 @@ export function machine({ update, gitBusy, answered }: Updates): Machine {
   };
 }
 
-/** Take the checkout for this process, or false when a daemon already keeps it. */
-export function claim(index: string): boolean {
-  const path = daemonPath(index);
-  mkdirSync(askedPath(index), { recursive: true });
-  // Looked at before it is judged, so what is taken away is the file that was judged.
-  const left = statSync(path, { throwIfNoEntry: false });
-  if (daemonAlive(index) || (left !== undefined && !takeAway(path, left.mtimeMs))) return false;
-  try {
-    writeFileSync(path, `${process.pid}\n`, { flag: 'wx' });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EEXIST') return false;
-    throw error;
-  }
-  return true;
+/** This process's hold on a checkout. */
+export interface Claim {
+  /**
+   * Say this process still keeps the checkout. `again`: the cache was deleted with
+   * the daemon's files, and they are written anew. `taken`: another daemon has it
+   * since. `gone`: the checkout itself was deleted.
+   */
+  keep(): 'kept' | 'again' | 'taken' | 'gone';
+  release(): void;
 }
 
-/**
- * Take a dead daemon's file away, unless another took its place since it was
- * `seen`; false when another process is taking it. Two daemons that start at once
- * both judge the same file dead, and the slower one would remove the file the
- * faster one had just written. So the removal is claimed first, by a folder named
- * for the time that was judged.
- */
-function takeAway(path: string, seen: number): boolean {
-  const claimed = `${path}.${seen}`;
-  try {
-    mkdirSync(claimed);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
-    // Whoever made it may have died with it, so the next daemon to start is not refused for it.
-    const made = statSync(claimed, { throwIfNoEntry: false });
-    if (made !== undefined && Date.now() - made.mtimeMs > CLAIM_STALE) rmSync(claimed, { recursive: true, force: true });
-    return false;
-  }
-  try {
-    if (statSync(path, { throwIfNoEntry: false })?.mtimeMs === seen) rmSync(path, { force: true });
-    return true;
-  } finally {
-    rmdirSync(claimed);
-  }
+/** Take the checkout at `root` for this process; undefined while another daemon keeps it. */
+export function claim(index: string, root: string): Claim | undefined {
+  const { heartbeat, questions } = daemonPlaces(index);
+  const mine = `${process.pid}\n`;
+  const take = (): ReturnType<typeof holdFile> => {
+    mkdirSync(questions, { recursive: true });
+    const held = holdFile(`${heartbeat}-turn`);
+    if (held !== undefined) writeFileSync(heartbeat, mine);
+    return held;
+  };
+  let held = take();
+  if (held === undefined) return undefined;
+  return {
+    keep: () => {
+      if (!existsSync(root)) return 'gone';
+      try {
+        if (readFileSync(heartbeat, 'utf8') !== mine) return 'taken';
+        const now = new Date();
+        utimesSync(heartbeat, now, now);
+        if (existsSync(questions)) return 'kept';
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      // The held file went with the cache, so what is held is no longer what another daemon would find.
+      held?.release();
+      held = take();
+      return held === undefined ? 'taken' : 'again';
+    },
+    release: () => {
+      try {
+        if (readFileSync(heartbeat, 'utf8') === mine) rmSync(heartbeat);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+      }
+      held?.release();
+    },
+  };
 }
-
-/**
- * Say this process still keeps the checkout at `root`: `false` when another daemon
- * took it, as after a machine slept, `'again'` when the cache was deleted, and its
- * files with it, so they were written anew, and `'gone'` when the checkout was.
- */
-export function keep(index: string, root: string): boolean | 'again' | 'gone' {
-  if (!existsSync(root)) return 'gone';
-  const path = daemonPath(index);
-  try {
-    if (!keeps(index)) return false;
-    const now = new Date();
-    utimesSync(path, now, now);
-    // `keep` is asked for the questions next, so their folder has to be there too.
-    questionsAt(index);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    mkdirSync(askedPath(index), { recursive: true });
-    writeFileSync(path, `${process.pid}\n`);
-    return 'again';
-  }
-}
-
-/** Take this process's file away, and leave one that another daemon wrote. */
-export function release(index: string): void {
-  try {
-    if (keeps(index)) rmSync(daemonPath(index), { force: true });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-  }
-}
-
-const keeps = (index: string): boolean => readFileSync(daemonPath(index), 'utf8') === `${process.pid}\n`;
 
 /** The questions left beside the index: every file whose name says it still waits. */
 export function questionsAt(index: string): readonly string[] {
-  return readdirSync(askedPath(index)).filter((name) => name.endsWith('.ask'));
+  return readdirSync(daemonPlaces(index).questions).filter((name) => name.endsWith('.ask'));
 }
 
-/** Let a question go: its file away, or renamed when the update failed. */
+/** Let a question go: its file away, or written in when the update failed. */
 export function answer(index: string, question: string, updated: boolean): void {
-  const path = join(askedPath(index), question);
+  const path = join(daemonPlaces(index).questions, question);
   if (updated) return rmSync(path, { force: true });
   try {
-    renameSync(path, path.replace(/\.ask$/u, '.failed'));
+    // Never made here: the question that wrote it may have given up and taken it away.
+    writeFileSync(path, 'failed\n', { flag: 'r+' });
   } catch (error) {
-    // The question that wrote it gave up and took it away.
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
 }

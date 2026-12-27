@@ -40,6 +40,8 @@ pub(crate) struct Watch {
 pub(crate) struct Since {
     /// The server has no history back to the clock: everything may have moved.
     pub fresh: bool,
+    /// When it was asked: what moved later is after this clock.
+    pub clock: String,
     pub files: Vec<String>,
     /// Beside each of `files`, whether the answer says it is now a regular file
     /// the watch covers; `None` when the query did not ask for its type.
@@ -169,19 +171,24 @@ pub(crate) fn since(watch: &Watch, excluded: &[String]) -> Option<Since> {
     // A directory is in no listing; a file that moved in one is reported on its own.
     let mut expression = vec![json!("allof"), json!(["not", ["type", "d"]])];
     expression.extend(excluded.iter().map(|excluded| json!(["not", ["dirname", excluded]])));
-    moved(watch, json!(["name"]), Some(Value::Array(expression)))
+    moved(watch, json!(["name"]), Some(Value::Array(expression)), SETTLED)
+}
+
+/// What the watch has already seen move since its clock, without waiting for it to see more.
+pub(crate) fn seen(watch: &Watch) -> Option<Since> {
+    moved(watch, json!(["name"]), Some(json!(["not", ["type", "d"]])), 0)
 }
 
 /// What moved below the watch's root since its clock, directories included: a
 /// renamed or replaced ancestor invalidates its subtree.
 pub(crate) fn changed(watch: &Watch) -> Option<Since> {
-    moved(watch, json!(["name", "type", "exists", "new"]), None)
+    moved(watch, json!(["name", "type", "exists", "new"]), None, SETTLED)
 }
 
-/// The names a `since` query of `fields`, narrowed by `expression`, answers.
-fn moved(watch: &Watch, fields: Value, expression: Option<Value>) -> Option<Since> {
+/// The names a `since` query of `fields`, narrowed by `expression`, answers once Watchman has caught up, within `sync` ms; 0 does not wait.
+fn moved(watch: &Watch, fields: Value, expression: Option<Value>, sync: u32) -> Option<Since> {
     // Watchman's default sync and lock waits are a minute each: a watch that cannot answer within `SETTLED` answers nothing.
-    let mut query = json!({ "since": watch.clock, "fields": fields, "empty_on_fresh_instance": true, "sync_timeout": SETTLED, "lock_timeout": SETTLED });
+    let mut query = json!({ "since": watch.clock, "fields": fields, "empty_on_fresh_instance": true, "sync_timeout": sync, "lock_timeout": SETTLED });
     if let Some(relative) = &watch.relative {
         query["relative_root"] = json!(relative);
     }
@@ -190,13 +197,14 @@ fn moved(watch: &Watch, fields: Value, expression: Option<Value>) -> Option<Sinc
     }
     let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
     let fresh = answer.get("is_fresh_instance").and_then(Value::as_bool).unwrap_or(true);
+    let clock = answer.get("clock")?.as_str()?.to_owned();
     let (files, regular) = answer
         .get("files")?
         .as_array()?
         .iter()
         .filter_map(|file| Some((changed_name(file)?.to_owned(), regular(file))))
         .unzip();
-    Some(Since { fresh, files, regular })
+    Some(Since { fresh, clock, files, regular })
 }
 
 /// What a change event says of its file now: a regular file that exists, or not.

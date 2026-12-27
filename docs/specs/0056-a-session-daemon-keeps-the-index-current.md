@@ -17,7 +17,7 @@ published index, as before.
   last update began, it is answered at once. Otherwise it waits for one update.
 - **The question follows the edits.** It is a file beside the index. Under
   `fs.watch` it is seen by the watcher that sees the edits. Under Watchman the
-  subscription is flushed first, so every earlier edit has been told.
+  daemon first asks what moved, and Watchman catches up before it answers.
 - **What it rests on.** `fs.watch` is only as good as the order in which the
   operating system tells of changes. Two losses are known and covered: after
   more than 1,000 events in a second the checkout counts as changed until the
@@ -31,6 +31,8 @@ published index, as before.
   they declare.
 - **A cache outside the checkout** is not reached by the watch of the checkout.
   Under `fs.watch` every question then costs an update.
+- **A link that leaves the checkout** is not followed: an edit behind it is not
+  heard.
 - **It covers everything `variance index` publishes.** An update is
   `variance index --wait`: the source index, the code map, the journeys, the
   dependency lexicon and the questions, all before the question is let go.

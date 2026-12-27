@@ -11,28 +11,42 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const bin = fileURLToPath(new URL('../../dist/bin.js', import.meta.url));
 
+const native = fileURLToPath(new URL('../../dist/variance', import.meta.url));
+
 let root: string;
 let sockets: string;
 let server: Server;
 let daemon: ChildProcess | undefined;
 let said = '';
 const open = new Set<Socket>();
+/** What this Watchman answers: the checkout's own configuration, and every file written since its clock said `at`. */
+let config: object;
+let written: { readonly at: number; readonly file: string }[];
 
 beforeEach(async () => {
   if (process.platform === 'win32') return;
+  said = '';
+  config = {};
+  written = [];
   root = realpathSync(mkdtempSync(join(tmpdir(), 'variance-watched-')));
-  writeFileSync(join(root, 'package.json'), '{"name":"shop","private":true}');
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(root, 'node_modules/.cache/variance-authority'));
+  writeFileSync(join(root, 'package.json'), '{"name":"shop","private":true,"exports":"./price.ts"}');
+  writeFileSync(join(root, '.gitignore'), 'node_modules\n');
   expect(spawnSync('git', ['init', '-q'], { cwd: root }).status).toBe(0);
   // Short, since a socket's path is held to about a hundred characters.
   sockets = mkdtempSync('/tmp/va-');
-  // A Watchman that watches this checkout and has nothing to report.
   server = createServer((socket) => {
     open.add(socket);
     socket.on('error', () => undefined).on('close', () => open.delete(socket));
     createInterface({ input: socket }).on('line', (line) => {
-      const [command] = JSON.parse(line) as [string];
+      const [command, , asked] = JSON.parse(line) as [string, string, { since?: string } | undefined];
+      const clock = `c:1:${written.length}`;
+      const since = Number(asked?.since?.split(':')[2] ?? 0);
       const answers: Record<string, object> = {
-        'watch-list': { roots: [root] }, 'get-config': { config: {} }, clock: { clock: 'c:1:1' }, subscribe: { subscribe: 'variance-daemon' }, 'flush-subscriptions': {},
+        'watch-list': { roots: [root] },
+        'get-config': { config },
+        clock: { clock },
+        query: { clock, is_fresh_instance: false, files: written.filter(({ at }) => at > since).map(({ file }) => file) },
       };
       socket.write(`${JSON.stringify(answers[command] ?? { error: 'not here' })}\n`);
     });
@@ -46,25 +60,49 @@ afterEach(async () => {
     daemon.kill('SIGKILL');
     await ended;
   }
+  vi.unstubAllEnvs();
   for (const socket of open) socket.destroy();
-  server.close();
-  for (const folder of [root, sockets]) rmSync(folder, { recursive: true, force: true });
+  server?.close();
+  for (const folder of [root, sockets]) if (folder !== undefined) rmSync(folder, { recursive: true, force: true });
 });
 
-it.skipIf(process.platform === 'win32')('hears edits from the operating system, and says so, once Watchman is gone', async () => {
-  daemon = spawn(process.execPath, [bin, 'daemon'], { cwd: root, env: { ...process.env, WATCHMAN_SOCK: join(sockets, 'w') } });
+const env = (): NodeJS.ProcessEnv => ({ ...process.env, WATCHMAN_SOCK: join(sockets, 'w') });
+const started = async (): Promise<void> => {
+  daemon = spawn(process.execPath, [bin, 'daemon'], { cwd: root, env: env() });
   for (const stream of [daemon.stdout!, daemon.stderr!]) stream.setEncoding('utf8').on('data', (text: string) => { said += text; });
   await vi.waitFor(() => expect(said).toContain('update 1: done'), { timeout: 30_000 });
-  expect(said).toContain('Watchman says what moved');
+};
+/** The server here runs in this process, so the question must not block it. */
+const symbol = async (name: string): Promise<string> => {
+  const asked = spawn(native, ['ask', 'symbol', '--name', name], { cwd: root, env: env() });
+  let answer = '';
+  for (const stream of [asked.stdout, asked.stderr]) stream.setEncoding('utf8').on('data', (text: string) => { answer += text; });
+  await new Promise((resolve) => { asked.once('close', resolve); });
+  return answer;
+};
+const write = (file: string, text: string): void => {
+  writeFileSync(join(root, file), text);
+  written.push({ at: written.length + 1, file });
+};
 
+it.skipIf(process.platform === 'win32')('a question sees an edit Watchman names', async () => {
+  await started();
+  expect(said).toContain('Watchman says what moved');
+  write('price.ts', 'export const price = 1;\n');
+  expect(await symbol('price')).toContain('price.ts');
+}, 90_000);
+
+it.skipIf(process.platform === 'win32')('leaves a Watchman told to ignore a folder alone, since it would not name an edit there', async () => {
+  config = { ignore_dirs: ['build'] };
+  await started();
+  expect(said).not.toContain('Watchman says what moved');
+}, 90_000);
+
+it.skipIf(process.platform === 'win32')('a question sees an edit made once Watchman is gone', async () => {
+  await started();
   server.close();
   for (const socket of open) socket.destroy();
   await vi.waitFor(() => expect(said).toContain('Watchman is gone'), { timeout: 10_000 });
-
-  const updates = (): number => said.split('\n').filter((line) => line.startsWith('update ')).length;
-  // Whatever the change of watcher itself asked for is made first; the edit is what is left to hear.
-  let last = -1;
-  await vi.waitFor(() => { const now = updates(); const quiet = now === last; last = now; expect(quiet).toBe(true); }, { timeout: 20_000, interval: 3_000 });
   writeFileSync(join(root, 'price.ts'), 'export const price = 1;\n');
-  await vi.waitFor(() => expect(updates()).toBeGreaterThan(last), { timeout: 20_000 });
+  expect(await symbol('price')).toContain('price.ts');
 }, 90_000);

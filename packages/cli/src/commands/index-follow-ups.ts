@@ -29,7 +29,7 @@
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { daemonCaughtUp, processAlive, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { processAlive, sourceIndexPath } from '@variance-authority/sense/source-index';
 import type { Parsed } from '../parse.js';
 import { logHeartbeat } from './step-progress.js';
 
@@ -186,51 +186,49 @@ function readsNoIndex(parsed: Parsed): boolean {
     || parsed.command === 'daemon';
 }
 
-/** What {@link settleFollowUps} found. */
-export interface Settled {
-  /** A walk the follow-ups needed could not be made: the reason is told, and the command exits as the operator's. */
-  readonly unwalked: boolean;
-  /** `variance daemon` brought the index up to this question. */
-  readonly current: boolean;
-}
-
 /**
  * Wait for the follow-ups a detached `index` is making, before any command reads
- * them. A process that is gone left them unmade, so they are made here, on stderr,
- * unless the command is `index`, which makes them anyway.
+ * them; the process making them is the one command that does not wait. A process
+ * that is gone left them unmade, so they are made here, on stderr, before the
+ * command runs — unless the command is `index`, which is about to make them anyway.
+ * A command that reads the index alone waits for the fold and no further, and
+ * leaves the follow-ups of a gone process to the next command that reads them;
+ * one that reads no index does not wait at all.
+ *
+ * True when a walk the follow-ups needed could not be made, by the process
+ * waited on or by this one: each reason is told here, and the command exits as
+ * the operator's once it has answered.
  */
-export async function settleFollowUps(parsed: Parsed, streams: { err(text: string): void }): Promise<Settled> {
-  if ((parsed.command === 'index' && parsed.followUps === true) || readsNoIndex(parsed)) return { unwalked: false, current: false };
+export async function settleFollowUps(parsed: Parsed, streams: { err(text: string): void }): Promise<boolean> {
+  if ((parsed.command === 'index' && parsed.followUps === true) || readsNoIndex(parsed)) return false;
   const indexing = parsed.command === 'index';
   const cwd = process.cwd();
   const index = sourceIndexPath(cwd);
   if (indexAlone(parsed)) {
-    // The fold is all it reads; a gone process's follow-ups are left to the next command that needs them.
     await awaitFollowUps(index, (lock) => streams.err(foldingLine(lock)), 'readied');
-    return { unwalked: false, current: false };
+    return false;
   }
-  const current = !indexing && await daemonCaughtUp(index, (text) => streams.err(text));
   let quiet: (() => void) | undefined;
   const waited = await awaitFollowUps(index, (lock) => {
     streams.err(waitingLine(lock));
     // A terminal sees the other process's latest step climb; a log has its lines already.
     if (process.stderr.isTTY === true) quiet = logHeartbeat(lock.log, (text) => streams.err(text));
   }).finally(() => quiet?.());
-  if (!waited.held) return { unwalked: false, current };
+  if (!waited.held) return false;
   const { pid, log, failed } = waited.lock;
   if (failed !== undefined) {
     releaseFollowUps(index, pid);
     for (const why of failed) streams.err(`process ${pid} could not walk the journeys \`variance index\` left to it: ${why}; what it wrote is in ${log}\n`);
-    return { unwalked: true, current };
+    return true;
   }
-  if (waited.finished) return { unwalked: false, current };
+  if (waited.finished) return false;
   rmSync(followUpsLockPath(index), { force: true });
-  if (indexing) return { unwalked: false, current };
+  if (indexing) return false;
   streams.err(`process ${pid} ended before it finished what \`variance index\` left to it, so it is made now; what it wrote is in ${log}\n`);
   const { indexOutput } = await import('./index-command.js');
   let remade = false;
   streams.err(await indexOutput({ cwd, waiting: (text) => streams.err(text), failed: () => { remade = true; } }));
-  return { unwalked: remade, current };
+  return remade;
 }
 
 /** What a command says while it waits on the process making the follow-ups. */

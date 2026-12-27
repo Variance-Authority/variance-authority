@@ -31,8 +31,8 @@ out of the source, whatever git lists there.
 ## How you talk to it
 
 Its JSON protocol over the server's socket: `watch-list`, `get-config`,
-`clock`, a `since` query, and for `variance daemon` a `subscribe` with
-`flush-subscriptions` before each question. The socket comes from `$WATCHMAN_SOCK` or
+`clock` and a `since` query; `variance daemon` asks the last every second and
+before each question. The socket comes from `$WATCHMAN_SOCK` or
 `watchman --no-spawn get-sockname`. Nothing starts a server or adds a watch.
 
 ## Their chart

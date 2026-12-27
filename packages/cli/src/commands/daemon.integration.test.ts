@@ -8,7 +8,7 @@ import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { daemonPath, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonPlaces, sourceIndexPath } from '@variance-authority/sense/source-index';
 
 const manifest = new URL('../../package.json', import.meta.url);
 const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance: string } };
@@ -168,7 +168,7 @@ it('keeps on, and answers from a new index, after its cache is deleted', async (
   const index = sourceIndexPath(root);
   rmSync(dirname(index), { recursive: true, force: true });
   write('src/late.ts', "import { price } from './price.js';\nexport const late = price;\n");
-  await vi.waitFor(() => expect(existsSync(daemonPath(index))).toBe(true), { timeout: 5_000 });
+  await vi.waitFor(() => expect(existsSync(daemonPlaces(index).heartbeat)).toBe(true), { timeout: 5_000 });
   expect(uses(native)).toContain('src/late.ts');
   expect(daemon.exitCode).toBe(null);
 });
@@ -194,6 +194,15 @@ it('makes no update of files git ignores', () => {
   expect(updates()).toBe(before);
 });
 
+it('a command that reads no source index does not have it updated', () => {
+  settled();
+  const before = updates();
+  write('src/late.ts', "import { price } from './price.js';\nexport const late = price;\n");
+  expect(variance(node, ['prune']).stderr).not.toContain('daemon');
+  expect(updates()).toBe(before);
+  expect(uses(native)).toContain('src/late.ts');
+});
+
 it('refuses a second daemon on the checkout', () => {
   const second = variance(native, ['daemon']);
   expect(second.status).toBe(2);
@@ -204,7 +213,7 @@ it('leaves no file saying it runs once it is stopped, and questions answer witho
   const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
   daemon.kill('SIGTERM');
   expect(await ended).toBe(0);
-  expect(existsSync(daemonPath(sourceIndexPath(root)))).toBe(false);
+  expect(existsSync(daemonPlaces(sourceIndexPath(root)).heartbeat)).toBe(false);
   expect(uses(native)).toContain('may miss later changes');
 });
 

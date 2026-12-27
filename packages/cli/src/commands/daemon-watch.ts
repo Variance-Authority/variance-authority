@@ -7,9 +7,8 @@
 // compass: variance-authority.reach.source-index
 
 import { watch, writeFileSync, type FSWatcher } from 'node:fs';
-import { createConnection, type Socket } from 'node:net';
 import { isAbsolute, join, relative, sep } from 'node:path';
-import { askedPath, watchmanWatch } from '@variance-authority/sense/source-index';
+import { daemonPlaces, watchmanMoved } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon.js';
 
 /** Past this many paths in a second, the system may be dropping events. */
@@ -38,12 +37,14 @@ interface Source {
   readonly by: 'watchman' | 'fs.watch';
   /** Resolves once every change made before the call has been told. */
   settled(): Promise<void>;
+  /** Called every second, to ask one that does not tell by itself. */
+  beat(): void;
   close(): void;
 }
 
 /** Hear the checkout at `root`, and the questions beside `index`. */
 export async function watchTree(root: string, index: string, heard: Heard, say: (line: string) => void): Promise<Watcher> {
-  const folder = askedPath(index);
+  const folder = daemonPlaces(index).questions;
   const beside = `${relative(root, folder).split(sep).join('/')}/`;
   // VARIANCE_AUTHORITY_CACHE may keep the index elsewhere, where the watch of the checkout does not reach.
   const outside = beside.startsWith('../') || isAbsolute(beside);
@@ -94,7 +95,7 @@ export async function watchTree(root: string, index: string, heard: Heard, say: 
     say('Watchman is gone; the operating system says what moved from here on');
     broken();
     hearAsked();
-  }).catch(() => undefined) ?? watchFiles(root, tell, broken);
+  }) ?? watchFiles(root, tell, broken);
   hearAsked();
   ready = true;
   for (const question of questionsAt(index)) hear(question);
@@ -107,6 +108,7 @@ export async function watchTree(root: string, index: string, heard: Heard, say: 
         try { source = watchFiles(root, tell, broken); } catch { /* The next beat tries again. */ }
         heard.moved(undefined);
       }
+      source?.beat();
       if (again) { hearAsked(); heard.moved(undefined); }
       const now = new Set(questionsAt(index));
       for (const question of known) if (!now.has(question)) known.delete(question);
@@ -123,65 +125,36 @@ function watchFiles(root: string, moved: Moved, broken: () => void): Source {
   const watcher = watch(root, { recursive: true }, (_, name) => moved(name === null ? undefined : [name.split(sep).join('/')]));
   watcher.on('error', broken);
   // A question's file arrives through the watcher that carries the edits, in order.
-  return { by: 'fs.watch', settled: async () => undefined, close: () => watcher.close() };
+  return { by: 'fs.watch', settled: async () => undefined, beat: () => undefined, close: () => watcher.close() };
 }
 
-type Message = Readonly<Record<string, unknown>>;
-
-/** Undefined when no server runs here, or none of its watches holds `root`. */
+/** Undefined when no server runs here, or none of its watches holds all of `root`. */
 async function watchman(root: string, index: string, moved: Moved, lost: () => void): Promise<Source | undefined> {
-  const watched = await watchmanWatch(root, index);
-  if (watched === undefined) return undefined;
-  const socket = await connected(watched.socket);
-  const replies: { readonly take: (message: Message) => void; readonly drop: (error: Error) => void }[] = [];
+  let clock = (await watchmanMoved(root, index, undefined, false))?.clock;
+  if (clock === undefined) return undefined;
   let closed = false;
-  let subscribed = false;
-  let held = '';
-  const ended = (): void => {
-    for (const reply of replies.splice(0)) reply.drop(new Error('Watchman closed the connection'));
-    if (!closed && subscribed) lost();
-    closed = true;
-  };
-  socket.setEncoding('utf8');
-  socket.on('error', ended).on('close', ended).on('data', (text: string) => {
-    const lines = (held + text).split('\n');
-    held = lines.pop() ?? '';
-    for (const line of lines) {
-      const message = JSON.parse(line) as Message;
-      if (message['subscription'] === undefined) replies.shift()?.take(message);
-      else if (message['canceled'] === true) socket.destroy();
-      else if (Array.isArray(message['files'])) moved(message['is_fresh_instance'] === true ? undefined : message['files'] as string[]);
-    }
-  });
-  const ask = async (command: readonly unknown[]): Promise<Message> => {
-    const reply = await new Promise<Message>((take, drop) => {
-      if (closed) return drop(new Error('Watchman closed the connection'));
-      replies.push({ take, drop });
-      socket.write(`${JSON.stringify(command)}\n`);
+  let pending = 0;
+  // One at a time, because each asks from the clock the one before it was given.
+  let polls = Promise.resolve();
+  const poll = (synced: boolean): Promise<void> => {
+    pending += 1;
+    polls = polls.then(async () => {
+      const told = closed ? undefined : await watchmanMoved(root, index, clock, synced);
+      pending -= 1;
+      if (closed) return;
+      if (told === undefined) {
+        closed = true;
+        return lost();
+      }
+      clock = told.clock;
+      if (told.files?.length !== 0) moved(told.files);
     });
-    if (reply['error'] !== undefined) throw new Error(String(reply['error']));
-    return reply;
+    return polls;
   };
-  const close = (): void => { closed = true; socket.destroy(); };
-  try {
-    await ask(['subscribe', watched.watched, 'variance-daemon', {
-      since: watched.clock, fields: ['name'], ...(watched.relative === undefined ? {} : { relative_root: watched.relative }),
-    }]);
-    subscribed = true;
-    return {
-      by: 'watchman',
-      settled: async () => { await ask(['flush-subscriptions', watched.watched, { sync_timeout: 10_000, subscriptions: ['variance-daemon'] }]).catch(() => moved(undefined)); },
-      close,
-    };
-  } catch (error) {
-    close();
-    throw error;
-  }
-}
-
-function connected(path: string): Promise<Socket> {
-  return new Promise((resolve, reject) => {
-    const socket = createConnection(path);
-    socket.once('connect', () => resolve(socket)).once('error', reject);
-  });
+  return {
+    by: 'watchman',
+    settled: () => poll(true),
+    beat: () => { if (pending === 0) void poll(false); },
+    close: () => { closed = true; },
+  };
 }

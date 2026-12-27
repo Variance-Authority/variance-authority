@@ -47,6 +47,19 @@ function taken(addon: NativeScanner, path: string, holder: string): { release():
 }
 
 /**
+ * Hold the file at `path` for as long as this process lives or until it lets go;
+ * undefined while another process holds it. The kernel lets go for a process that
+ * died, so nothing is left to judge or take away.
+ */
+export function holdFile(path: string): { release(): void } | undefined {
+  const addon = native();
+  if (addon === undefined) throw new Error(`the native addon did not load: ${nativeRefusal()}`);
+  const held = taken(addon, path, JSON.stringify({ pid: process.pid }));
+  if (typeof held === 'string') throw new Error(`cannot hold ${path}: ${held}`);
+  return held ?? undefined;
+}
+
+/**
  * Run `work` for the checkout at `root` in its repository's index turn, waiting
  * for any other process that holds it. `waiting` is told once, with the
  * holder, before the first pause. `alone` is told when the file system refuses

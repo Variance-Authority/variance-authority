@@ -80,8 +80,9 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
         Err(why) => return name.then(|| (2, format!("variance: the source index of this checkout cannot be found: {why}.\n"))),
     };
     let index = layers.top.join("source-index.bin");
+    follow_ups::settled(&index, &mut waiting)?;
+    // After the last step that hands a question to Node, which asks the daemon itself.
     let current = daemon::caught_up(&index, &mut waiting);
-    follow_ups::settled(&index, waiting)?;
     let Some(root_text) = root.to_str() else {
         return name.then(|| (2, format!("variance: the checkout path {} is not UTF-8\n", root.display())));
     };

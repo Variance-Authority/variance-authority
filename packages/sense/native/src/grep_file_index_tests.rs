@@ -63,7 +63,7 @@ fn with_watch_answering(fresh: bool, events: Vec<serde_json::Value>, run: impl F
                 "watch-list" => json!({"roots": [root_name]}),
                 "get-config" => json!({"config": {"ignore_dirs": ["ignored"], "ignore_vcs": []}}),
                 "clock" => json!({"clock": "c:new"}),
-                "query" if asked[2].get("since").is_some() => json!({"is_fresh_instance": fresh, "files": changed}),
+                "query" if asked[2].get("since").is_some() => json!({"clock": "c:new", "is_fresh_instance": fresh, "files": changed}),
                 "query" => {
                     listed.fetch_add(1, Ordering::Relaxed);
                     let mut files = Vec::new();
