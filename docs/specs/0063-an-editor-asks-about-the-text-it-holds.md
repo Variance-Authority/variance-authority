@@ -140,9 +140,8 @@ once, under `tests`.
 **4. The reader says when anything it read moves.** It watches the snapshot, the
 sidecar and the report. When a run replaces one of them, it writes an unsolicited
 `{"changed": ["cases"], "at": "…"}`, and the editor asks again for the files it
-has open. A reader running under the session daemon
-([0056](0056-a-session-daemon-keeps-the-index-current.md)) gets the signal from
-the daemon instead.
+has open. The session daemon ([0056](0056-a-session-daemon-keeps-the-index-current.md))
+sends no such signal: it keeps the source index current and pushes nothing.
 
 **5. A test carries the line it is declared on.** `ExecutionTest` holds a file
 and a name. The seams already know the line: Vitest reports a task location, and
