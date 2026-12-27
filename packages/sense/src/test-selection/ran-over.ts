@@ -1,10 +1,10 @@
 // compass: variance-authority.reach
 
-import { digestString } from '../digest.js';
+import { native, nativeRefusal } from '../addon.js';
 import type { TestCoverageView } from './format-view.js';
-import { arrivedFrame } from './frame.js';
+import { heldFrame } from './frame.js';
 import { findString } from './lookup.js';
-import { hunksFor, type Hunk } from './patch.js';
+import { arrivedText, hunksFor, type Hunk } from './patch.js';
 import type { FileReading } from './reading.js';
 
 /**
@@ -35,10 +35,9 @@ export function arrivedDigests(
     // Lines with no hunks arrive at no text a test could have run.
     const own = hunksFor(hunks, file);
     if (own === undefined || !declarable(coverage, knownAs(file))) continue;
-    const patched = arrivedFrame(coverage, knownAs(file), own, sourceAt);
-    if (patched === undefined) continue;
-    const digest = digestString(patched.text);
-    for (const name of knownAs(file)) arrived.set(name, digest);
+    const text = arrivedText(heldFrame(coverage, knownAs(file), sourceAt)?.text, own);
+    if (text === undefined) continue;
+    for (const name of knownAs(file)) arrived.set(name, text.digest);
   }
   return arrived;
 }
@@ -57,16 +56,15 @@ export function ranOverAll(names: readonly string[], unread: ReadonlySet<string>
   return held.length > 0 && held.every((name) => ranOver.has(name));
 }
 
-/** The reading of a file whose text the record was taken over. */
-export function ranOverReading(file: string): FileReading {
-  return { file, verdict: 'none', names: [], kept: true };
-}
-
-/** The readings with each ran-over file's in its place, and one for a ran-over file nothing read. */
+/**
+ * The readings with each ran-over file's in its place, and one for a ran-over
+ * file nothing read, by the addon as its own selector makes them
+ * (`reading_lines.rs`).
+ */
 export function withRanOver(readings: readonly FileReading[], ranOver: ReadonlySet<string>): FileReading[] {
-  const read = new Set(readings.map((reading) => reading.file));
-  return [
-    ...readings.map((reading) => (ranOver.has(reading.file) ? ranOverReading(reading.file) : reading)),
-    ...[...ranOver].filter((file) => !read.has(file)).map(ranOverReading),
-  ];
+  const addon = native();
+  if (addon?.readingsRanOver === undefined) {
+    throw new Error(`the reading of a file a run was taken over is made by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return addon.readingsRanOver(readings, [...ranOver]);
 }

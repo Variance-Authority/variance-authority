@@ -56,6 +56,13 @@ impl<'a> File<'a> {
         }
     }
 
+    /// The change `hunks` make to `file`, whose old side no blob names. None where they do not read.
+    pub(super) fn between(file: String, deleted: bool, hunks: &'a str) -> Option<File<'a>> {
+        let (hunks, ranges, added) = read_hunks(&mut hunks.lines().peekable())?;
+        let change = JourneyChange { file, ranges, read: None };
+        Some(File { change, preimage: None, created: false, deleted, hunks, part: None, added })
+    }
+
     /// The same change, read again.
     pub(super) fn again(&self) -> File<'a> {
         File {
@@ -79,28 +86,12 @@ impl<'a> File<'a> {
 
     /// Apply only when the patch's context and removals agree with the named blob.
     pub(super) fn applied(&self, before: &str) -> Option<String> {
-        let old: Vec<_> = before.split('\n').collect();
-        let mut cursor = 0;
-        let mut after = Vec::new();
-        for hunk in &self.hunks {
-            after.extend(old.get(cursor..hunk.begin)?);
-            cursor = hunk.begin;
-            for line in &hunk.lines {
-                let text = &line[1..];
-                let sign = line.as_bytes()[0];
-                if sign != b'+' {
-                    if old.get(cursor).copied()? != text {
-                        return None;
-                    }
-                    cursor += 1;
-                }
-                if sign != b'-' {
-                    after.push(text);
-                }
-            }
-        }
-        after.extend(&old[cursor..]);
-        Some(after.join("\n"))
+        self.arrived(Some(before))
+    }
+
+    /// The text the change takes the file to, from the one the commit holds.
+    pub(super) fn arrived(&self, held: Option<&str>) -> Option<String> {
+        crate::text_diff::arrived(held, self.created, self.hunks.iter().map(|hunk| (hunk.begin, hunk.lines.as_slice())))
     }
 }
 
@@ -142,10 +133,9 @@ pub(super) fn changes(patch: &str) -> Option<Vec<File<'_>>> {
         {
             return None;
         }
-        let (mut ranges, mut hunks, mut added) = (Vec::new(), Vec::new(), HashSet::new());
-        match old {
+        let (hunks, ranges, added) = match old {
             // An empty file is added or deleted by its header alone.
-            None if created || deleted => {}
+            None if created || deleted => Hunks::default(),
             None => return None,
             Some(old) => {
                 let new = lines.next()?;
@@ -154,14 +144,9 @@ pub(super) fn changes(patch: &str) -> Option<Vec<File<'_>>> {
                 if !from || !to {
                     return None;
                 }
-                while lines.peek().is_some_and(|line| line.starts_with("@@ ")) {
-                    hunks.push(read_hunk(&mut lines, &mut ranges, &mut added)?);
-                }
-                if ranges.is_empty() {
-                    return None;
-                }
+                read_hunks(&mut lines)?
             }
-        }
+        };
         changes.push(File {
             change: JourneyChange { file: file.to_owned(), ranges, read: None },
             preimage,
@@ -173,6 +158,18 @@ pub(super) fn changes(patch: &str) -> Option<Vec<File<'_>>> {
         });
     }
     Some(changes)
+}
+
+/// The hunks of one file, the old lines they touch, and the gaps they only insert into.
+type Hunks<'a> = (Vec<Hunk<'a>>, Vec<u32>, HashSet<(u32, u32)>);
+
+/// The hunks `lines` start with. None where one does not read, or there is none.
+fn read_hunks<'a>(lines: &mut std::iter::Peekable<impl Iterator<Item = &'a str>>) -> Option<Hunks<'a>> {
+    let (mut hunks, mut ranges, mut added) = Hunks::default();
+    while lines.peek().is_some_and(|line| line.starts_with("@@ ")) {
+        hunks.push(read_hunk(lines, &mut ranges, &mut added)?);
+    }
+    (!ranges.is_empty()).then_some((hunks, ranges, added))
 }
 
 fn read_hunk<'a>(
@@ -189,8 +186,8 @@ fn read_hunk<'a>(
         new_start: number(3)?.into(),
         new_count: new_left.into(),
     };
-    let mut old = if old_left == 0 { number(1)?.checked_add(1)? } else { number(1)? };
-    let begin = old.checked_sub(1)? as usize;
+    let begin = crate::text_diff::begin(number(1)?, old_left)?;
+    let mut old = u32::try_from(begin).ok()?.checked_add(1)?;
     let (mut removed, mut added) = (0u32, 0u32);
     let before = ranges.len();
     let mut body = Vec::new();

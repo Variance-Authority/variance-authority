@@ -200,9 +200,13 @@ const NOTED = `// scratch\n${RAN}`;
 
 describe('a range of one text placed in another', () => {
   it('is the same where no hunk touched it, and moved where one did', () => {
-    const place = placeAcross(HELD, RAN);
+    const place = placeAcross(HELD, RAN)!;
     expect(place({ startLine: 1, endLine: 3 })).toEqual({ lines: { startLine: 1, endLine: 3 }, moved: false });
     expect(place({ startLine: 4, endLine: 6 })?.moved).toBe(true);
+  });
+
+  it('has no place in a text git writes no line for, rather than the one it had', () => {
+    expect(placeAcross(HELD, `${RAN}\0`)).toBeUndefined();
   });
 });
 
@@ -269,6 +273,13 @@ describe('the text a snapshot recorded each held file from', () => {
       const stale = placed.get('src/two.ts')!;
       expect([stale.place({ startLine: 1, endLine: 2 }), stale.recordedLine(1)]).toEqual([undefined, undefined]);
       expect(placeInText(snapshot, root, 'src/pay.ts', HELD)?.recorded).toBe(RAN);
+    });
+  });
+
+  it('is stale where git writes no line between the recorded text and the held one, rather than every line where it was', async () => {
+    await recorded(async (root, snapshot) => {
+      const placed = placeInText(snapshot, root, 'src/pay.ts', `// top\n${RAN}\0`)!;
+      expect([placed.frame, placed.place({ startLine: 1, endLine: 2 })]).toEqual(['stale', undefined]);
     });
   });
 

@@ -11,7 +11,7 @@
 
 // compass: variance-authority.reach
 
-import { digestString } from '../digest.js';
+import { native, nativeRefusal } from '../addon.js';
 import { cutFiles, wholeEntry } from './diff-files.js';
 import { ranOverNamed } from './place-text.js';
 import { readTextsAt } from './recorded-text.js';
@@ -101,10 +101,11 @@ export function sinceTexts(since: readonly { readonly stand: Stand; readonly dif
   return read.map((one) => one(written));
 }
 
-/**
- * `text` with its digest, unless it holds U+FFFD: bytes that are not UTF-8 are
- * all read as that, so such a text can equal another it is not, and is not known.
- */
+/** `text` with its digest, unless the bytes it was read from were not all text, and it is not known. */
 function digested(text: string | undefined): { readonly text: string; readonly digest: string } | undefined {
-  return text === undefined || text.includes('\uFFFD') ? undefined : { text, digest: digestString(text) };
+  if (text === undefined) return undefined;
+  const addon = native();
+  if (addon?.decodedDigest === undefined) throw new Error(`a text is named by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  const digest = addon.decodedDigest(text);
+  return digest === null ? undefined : { text, digest };
 }

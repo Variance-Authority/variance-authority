@@ -17,14 +17,14 @@ import { chargeAt, chargeLines, chargeLoaded, entering, selector, type Charge } 
 import { frameOf } from './frame.js';
 import type { TestCoverageView } from './format-view.js';
 import { answerByImporters, type ImporterAnswer } from './importers.js';
-import { instrumentedRows, testPathOf } from './lookup.js';
+import { governedByAddon, instrumentedRows, testPathOf } from './lookup.js';
 import type { ExecutionNarrowingOptions, SelectionReason } from './narrowing.js';
 import { readChange, readRowless, type FileReading, type ReadingContext } from './reading.js';
 import { hunksFor } from './patch.js';
 import { routeOf, type Route } from './route.js';
 import { disownedIn, type Disowned } from './shadowed.js';
 import { rebasedChange } from './text-diff.js';
-import { arrivedDigests, ranOverReading } from './ran-over.js';
+import { arrivedDigests, withRanOver } from './ran-over.js';
 
 type ReaderReason = Extract<SelectionReason, { readonly kind: 'reader' }>;
 
@@ -148,7 +148,7 @@ export function chargeMeasured(
       // when it landed. No parser was asked, so the reading says so rather
       // than claim equal runtime text. An undone file read empty is one the
       // diff never named, and no reading is made of it.
-      if (!undone) run.readings.push(ranOverReading(file));
+      if (!undone) run.readings.push(...withRanOver([], new Set([file])));
       return;
     } else {
       ranges = rebased.ranges;
@@ -197,7 +197,8 @@ export function arrivedAt(
   run: Run,
   changed: Iterable<readonly [string, readonly unknown[]]>,
 ): { readonly rowless: readonly string[]; readonly arrived: ReadonlyMap<string, string> } {
-  const rowless = [...changed].filter(([file, lines]) => lines.length > 0 && routed(run, file).rows.size === 0).map(([file]) => file);
+  const alone = governedByAddon('declaredAlone');
+  const rowless = [...changed].filter(([file, lines]) => alone(lines.length, routed(run, file).rows.size)).map(([file]) => file);
   return { rowless, arrived: arrivedDigests(run.coverage, rowless, run.hunks, run.knownAs, run.options.sourceAt) };
 }
 

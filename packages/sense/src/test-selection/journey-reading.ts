@@ -76,7 +76,7 @@ export function readJourneyChange(
       readings.push({ file, unread: 'hunk' });
       continue;
     }
-    const verdict = scanner.moduleVerdict(file, text, patched.after);
+    const verdict = scanner.moduleVerdict(file, text, patched);
     if (verdict === null) {
       readings.push({ file, unread: 'parse' });
       continue;

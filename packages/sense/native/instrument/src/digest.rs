@@ -16,6 +16,12 @@ pub fn of_string(input: &str) -> String {
     of_sha256(Sha256::digest(input.as_bytes()).as_slice())
 }
 
+/// The digest of a text decoded from a file's bytes, none where it holds U+FFFD: bytes that are not
+/// UTF-8 all read as that, so such a text can equal another it is not.
+pub fn of_decoded(text: &str) -> Option<String> {
+    (!text.contains('\u{FFFD}')).then(|| of_string(text))
+}
+
 /// A SHA-256 some other pass already computed, given this project's identity.
 pub fn of_sha256(hashed: &[u8]) -> String {
     let mut out = String::with_capacity(PREFIX.len() + 1 + HEX_LENGTH);

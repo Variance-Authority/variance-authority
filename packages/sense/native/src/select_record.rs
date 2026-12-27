@@ -24,6 +24,8 @@ mod imports;
 mod charge;
 #[path = "select_record_erased.rs"]
 mod erased;
+#[path = "select_record_layers.rs"]
+mod layers;
 #[path = "select_record_lines.rs"]
 mod lines;
 #[path = "select_record_mainline.rs"]
@@ -149,8 +151,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         Some(path) => crate::conditions::normalize(&root.join(path)),
         None => held.file.clone(),
     };
-    let layers = &held.layers;
-    follow_ups::source_readied(&layers.top.join("source-index.bin"), waiting)?;
+    let places = &held.layers;
+    follow_ups::source_readied(&places.top.join("source-index.bin"), waiting)?;
     let root_text = root.to_str()?;
     let at = file.to_str()?;
     let Some(mut opened) = FileFrame::open(&file).ok()? else {
@@ -175,28 +177,27 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         return None;
     }
     let handed = request.diff.is_some();
-    let mut notes = standing::standing(&file, commit, &coverage, &dictionary, handed)?;
-    let (patch, sides) = match request.diff {
-        Some(path) => (fs::read_to_string(root.join(path)).ok()?, None),
-        None => {
-            let now = source::Worktree::take(root)?;
-            let past = mainline::past(root_text, root_config(root)?.as_ref(), commit, &now);
-            (now.diff(commit, None)?, past.map(|past| (now, past)))
-        }
+    let (mut notes, dirty) = standing::standing(&file, commit, &coverage, &dictionary, handed)?;
+    let now = if handed { None } else { Some(source::Worktree::take(root)?) };
+    let (patch, past) = match (request.diff, &now) {
+        (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
+        (path, _) => (fs::read_to_string(root.join(path?)).ok()?, None),
     };
     let files = patch::changes(&patch)?;
     // Git's checkout diff is already in code-unit order for ASCII paths. Do
     // not reorder a handed patch, whose order is part of its reading.
     let paths: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
-    let ours = sides.iter().flat_map(|(_, past)| past.ours.iter().map(String::as_str));
+    let ours = past.iter().flat_map(|past| past.ours.iter().map(String::as_str));
     if paths.iter().copied().chain(ours).any(installs) {
         return None;
     }
+    // A handed patch comes with nothing dirty (`standing.rs`).
+    let moved = now.as_ref().map_or_else(|| Some(HashSet::new()), |now| layers::moved(now, &dirty, &paths))?;
     let tree = &source::refresh(root, request.no_git, held.tsconfig.clone())?;
     let rests = |paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), paths, notes);
-    let own = match sides {
-        Some((now, past)) => mainline::own(root, past, commit, &now, &files, tree, &held.tsconfig)?,
-        None => None,
+    let own = match (past, &now) {
+        (Some(past), Some(now)) => mainline::own(root, past, commit, now, &files, tree, &held.tsconfig)?,
+        _ => None,
     };
     // A branch that moves what its suite rests on runs all of it.
     let own = own.filter(|own| rests(&own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
@@ -209,8 +210,10 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     };
     let mut rows = HashMap::<&str, Vec<usize>>::new();
     let mut unmeasured = HashSet::new();
+    // The texts runs held of files the change does not name.
+    let mut back = Vec::new();
     let emitted = Emitted::default();
-    let kept = crate::kept_texts::digests(layers).ok()?;
+    let kept = crate::kept_texts::digests(places).ok()?;
     for (row, &id) in coverage.module_path.iter().enumerate() {
         let name = dictionary.at(id);
         if coverage.module_instrumented[row] != 1 {
@@ -224,7 +227,22 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             return None;
         }
         let digest = dictionary.at(coverage.module_source[row]);
-        if kept.contains(digest) && (!handed || paths.contains(name)) {
+        // A run held a text the commit does not.
+        if kept.contains(digest) {
+            let changed = paths.contains(name);
+            // A handed patch starts at the commit, so it does not say what moved since that run.
+            if handed && changed {
+                return None;
+            }
+            if !changed {
+                back.push((name, digest));
+            }
+        }
+    }
+    // Nor does the change say what moved in a file that went back to the commit.
+    if let Some(now) = &now {
+        let there = layers::digests(now, back.iter().map(|(name, _)| *name).collect())?;
+        if back.iter().any(|(name, digest)| !crate::last_run::held(Some(digest), &[there[name].as_deref()])) {
             return None;
         }
     }
@@ -246,6 +264,10 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     let proven = |rows: &[usize], text: &str| {
         cut_from(rows.iter().map(|&row| source(row)), Some(&crate::digest::of_string(text))) == Cut::Committed
     };
+    let texts: HashMap<_, _> = recorded.file.into_iter().zip(recorded.text).collect();
+    let named = |file: &str| rows.get(file).into_iter().flatten().map(|&row| source(row)).collect();
+    let over = layers::kept(&crate::kept_texts::layers(places), &files, &texts, &named);
+    let layers = layers::layered(&over)?;
     let tests = coverage.test_path.iter().enumerate().map(|(test, id)| (dictionary.at(*id), test as u32)).collect();
     let known = rowless::Held {
         root: root_text,
@@ -256,7 +278,9 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         sources: &source,
         unmeasured,
         tests,
-        texts: recorded.file.into_iter().zip(recorded.text).collect(),
+        texts,
+        layers,
+        moved,
         files: &files,
         tsconfig: rowless::spelled(&held.tsconfig),
         declines: held.declines,

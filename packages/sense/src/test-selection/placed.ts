@@ -2,7 +2,7 @@ import { native, nativeRefusal } from '../addon.js';
 import { changedLines, diffPath, gapAfter, type LineRange } from './diff-lines.js';
 import { editLines, type EditLines, type PlacedLines } from './edit-lines.js';
 import { keptLayers } from './kept-texts.js';
-import { diffTexts } from './text-diff.js';
+import { diffTextPairs } from './text-diff.js';
 
 /** Lines of the text an editor holds, inclusive. */
 export interface HeldLines {
@@ -18,8 +18,9 @@ export interface HeldLines {
  * - `mapped`: the text differs, and the text the suite ran over was found, at
  *   the recorded commit or as its landing kept it. {@link Placement.place} carries each range through the
  *   lines the edit left alone.
- * - `stale`: the text differs and the recorded text cannot be found, so no
- *   recorded line number is a place in anything held.
+ * - `stale`: the text differs, and the recorded text cannot be found or git
+ *   wrote no line between the two, so no recorded line number is a place in
+ *   anything held.
  */
 export interface Placement {
   readonly frame: 'recorded' | 'mapped' | 'stale';
@@ -77,9 +78,11 @@ export function placeInText(snapshot: string, root: string, file: string, text: 
  * did, absent when the edit removed every line of it. `covering` reads it with
  * the held text as `from` and the text a test file ran over as `to`, so a line
  * or a function an edit elsewhere in the file left alone is the same in both.
+ * No place at all when git wrote no line between two texts that differ.
  */
-export function placeAcross(from: string, to: string): Placement['place'] {
-  return editLines(hunksBetween(from, to)).place;
+export function placeAcross(from: string, to: string): Placement['place'] | undefined {
+  const diff = diffTextPairs([[from, to]])[0];
+  return typeof diff === 'string' ? editLines(hunksOf(diff)).place : undefined;
 }
 
 /** One `-U0` hunk: old lines `oldStart..+oldCount` became new `newStart..+newCount`. */
@@ -88,10 +91,6 @@ export interface Hunk {
   readonly oldCount: number;
   readonly newStart: number;
   readonly newCount: number;
-}
-
-function hunksBetween(recorded: string, held: string): readonly Hunk[] {
-  return hunksOf(diffTexts(recorded, held));
 }
 
 /** The hunk headers of a `-U0` diff, in order. */

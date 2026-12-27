@@ -57,6 +57,16 @@ describe('a covering answer dates each case it names by the run that last ran it
     expect(text).toContain('src/pay.test.ts ran over another text of src/pay.ts, in a run that landed 3 days ago; line 3 is the same in both.\n');
   });
 
+  it('does not say a line is the same in a text git writes no line for', async () => {
+    const now = Date.now();
+    const dirty = `${PAY.replace('return amount;', 'return amount + 0;')}\0`;
+    const { at } = await checkout({ refunds: 'idle', ranOver: dirty, runs: inPart(now, { 'src/pay.ts': digestString(dirty) }) });
+    await writeFile(join(at, 'src/pay.ts'), dirty);
+    const { json } = await ask(at, '--file', 'src/pay.ts', '--line', '3');
+
+    expect(json['ran']).toMatchObject({ stands: [{ text: 'other', region: { unknown: 'git writes no line between src/pay.ts and the text of it that run ran over' } }] });
+  });
+
   it('never says a line a case ran the text of was written since, when a later run in part over another text wrote the record', async () => {
     const now = Date.now();
     const dirty = PAY.replace('return amount;', 'return amount + 0;');

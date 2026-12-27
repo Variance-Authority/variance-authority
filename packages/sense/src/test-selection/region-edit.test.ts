@@ -107,6 +107,13 @@ describe('editsBetween', () => {
       expect(edit?.hunks).toEqual([{ oldStart: 1, oldCount: 0, newStart: 2, newCount: 1 }]);
     });
 
+    it('has no edit between two texts git writes no line for, rather than one that changed nothing', () => {
+      const held = new Map([['git:one', before], ['git:two', `${after}\0`]]);
+      const edits = editsBetween('/nowhere', undefined, [], { inHand: (_, name) => held.get(name) });
+
+      expect(edits('a.ts', 'git:one', 'git:two')).toBeUndefined();
+    });
+
     it('reads each text and each edit once, however often a pair is asked', () => {
       const held = new Map([['git:one', before], ['git:two', after], ['git:three', before]]);
       const looked: string[] = [];

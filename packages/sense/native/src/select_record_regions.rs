@@ -1,10 +1,11 @@
 //! Charge the coverage's crossings for the regions a change reaches.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::Serialize;
 
 use crate::crossing_sets::{decode_set, set_slice};
+use crate::governed_tests::{self, Declared};
 use crate::journey_read::{laid, pairs, Region};
 use crate::line_runs::LineRuns;
 use crate::record_coverage::{Coverage, Text};
@@ -261,24 +262,35 @@ impl<'a, 'record> Selection<'a, 'record> {
         Some(())
     }
 
-    /// The declared inputs among `paths` that govern each test, its own file among them.
-    pub(super) fn governed(&self, paths: &HashSet<&str>) -> Vec<(u32, Vec<&'record str>)> {
+    /// The tests whose preconditions name one of `paths`. A test that ran over the text `arrived`
+    /// answers for a file is not governed by it: what the change brings is what the test already saw.
+    pub(super) fn governed(&self, paths: &HashSet<&str>, arrived: &dyn Fn(&str) -> Option<String>) -> Governed<'record> {
         let coverage = self.coverage;
         let text = self.text;
         let wanted: HashSet<_> = (0..text.len() as u32).filter(|&id| paths.contains(text.at(id))).collect();
         if wanted.is_empty() {
-            return Vec::new();
+            return Governed::default();
         }
-        let governed = coverage.test_preconditions.windows(2).enumerate().map(|(test, offsets)| {
-            let own = coverage.test_path[test];
-            let named = &coverage.precondition_name[offsets[0] as usize..offsets[1] as usize];
-            let mut names: Vec<_> = named.iter().copied().filter(|id| wanted.contains(id)).collect();
-            if wanted.contains(&own) && !names.contains(&own) {
-                names.push(own);
-            }
-            (test as u32, names.into_iter().map(|id| text.at(id)).collect::<Vec<_>>())
+        let declared = Declared {
+            paths: &coverage.test_path,
+            complete: &coverage.test_complete,
+            offsets: &coverage.test_preconditions,
+            names: &coverage.precondition_name,
+            digests: &coverage.precondition_digest,
+        };
+        let mut now = HashMap::<u32, Option<String>>::new();
+        let found = governed_tests::governed(&declared, |name| wanted.contains(&name), |name, digest| {
+            now.entry(name).or_insert_with(|| arrived(text.at(name))).as_deref() == Some(text.at(digest))
         });
-        governed.filter(|(_, names)| !names.is_empty()).collect()
+        let named = |ids: BTreeSet<u32>| ids.into_iter().map(|id| text.at(id)).collect();
+        let mut by = Vec::<(u32, Vec<_>)>::new();
+        for (test, name) in found.by {
+            match by.last_mut() {
+                Some((last, names)) if *last == test => names.push(text.at(name)),
+                _ => by.push((test, vec![text.at(name)])),
+            }
+        }
+        Governed { by, matched: named(found.matched), over: named(found.over) }
     }
 
     pub(super) fn finish(self) -> (Vec<&'record str>, Vec<&'record str>, Vec<Selected<'record>>) {
@@ -303,6 +315,16 @@ impl<'a, 'record> Selection<'a, 'record> {
         entered.sort_by(|left, right| crate::order::code_unit(left.test, right.test));
         (whole, incomplete, entered)
     }
+}
+
+#[derive(Default)]
+pub(super) struct Governed<'a> {
+    /// The files that govern each test.
+    pub(super) by: Vec<(u32, Vec<&'a str>)>,
+    /// The files any test names.
+    pub(super) matched: HashSet<&'a str>,
+    /// Those every test that names them ran over as they are now.
+    pub(super) over: HashSet<&'a str>,
 }
 
 pub(super) struct Selected<'a> {

@@ -40,10 +40,12 @@ pub(super) fn charged<'a, 'r>(
             if file.part.is_some() {
                 continue;
             }
-            if known.ran_over(coverage, dictionary, file) {
-                return None;
-            }
             if held.declines {
+                continue;
+            }
+            // Edited again since a run held it: the diff from the commit is not what that
+            // run lacks, so it is not read, and its importers answer for it.
+            if known.moved.contains(name) {
                 continue;
             }
             if let Some((reading, answered)) = known.read(file, &mut state, &mut wholes)? {
@@ -58,6 +60,18 @@ pub(super) fn charged<'a, 'r>(
         let part = file.part.as_ref();
         if held.file_use || held.by_file || part.is_some_and(Vec::is_empty) {
             state.charge_whole(tree, name, rows)?;
+            continue;
+        }
+        if let Some(layer) = known.layers.get(name) {
+            // A side's lines are the commit's, not the kept text's.
+            if part.is_some() {
+                return None;
+            }
+            let reading = match &layer.moved {
+                Some(moved) => known.measured(moved, layer.text, &mut state, &mut wholes)?,
+                None => Read::ran_over(),
+            };
+            readings.push(Reading { file: name.to_owned(), reading });
             continue;
         }
         let proof = known.committed(name).filter(|before| proven(rows, before));

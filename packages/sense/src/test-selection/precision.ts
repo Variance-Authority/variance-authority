@@ -138,7 +138,7 @@ function movedBy(
     if (its === undefined || its.length === 0 || !MODULE_EXTENSIONS.includes(extname(file))) continue;
     const old = before(file, commit);
     const patched = old === undefined ? undefined : applied(old, its);
-    const exports = patched === undefined ? undefined : verdict(file, old!, patched.after)?.moved;
+    const exports = patched === undefined ? undefined : verdict(file, old!, patched)?.moved;
     if (exports !== undefined) moved.set(file, exports);
   }
   return moved;

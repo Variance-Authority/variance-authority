@@ -13,27 +13,8 @@
  */
 
 import { append } from '@variance-authority/core/append';
+import { native, nativeRefusal } from '../addon.js';
 import { diffPath } from './diff-lines.js';
-
-export interface Patched {
-  readonly after: string;
-  /** Each run of removed and added lines, which is the unit a change is judged in. */
-  readonly runs: readonly Run[];
-}
-
-/**
- * One contiguous run of `-` and `+` lines.
- *
- * `removed` are old line numbers; `added` are new ones. `gap` is the pair of
- * old lines around an insertion that outnumbers its removals — the range
- * `changedLines` charges for the surplus — and is absent when the run added no
- * more lines than it removed.
- */
-export interface Run {
-  readonly removed: readonly number[];
-  readonly added: readonly number[];
-  readonly gap?: readonly [number, number];
-}
 
 /** One `@@` hunk of one file: where it starts on the old side, how many old lines, and its body. */
 export interface Hunk {
@@ -103,48 +84,33 @@ export function hunksFor(hunks: ReadonlyMap<string, readonly Hunk[]>, file: stri
 }
 
 /**
- * The old text with the hunks applied, and the runs they changed. `undefined`
- * when a context or removed line is not the old text's line at that number.
+ * The old text with the hunks applied, by the addon (`text_diff.rs`), as its
+ * own selector applies them. `undefined` when a context or removed line is not
+ * the old text's line at that number.
  */
-export function applied(before: string, hunks: readonly Hunk[]): Patched | undefined {
-  const old = before.split('\n');
-  const after: string[] = [];
-  const runs: Run[] = [];
-  let cursor = 0;
-
-  for (const hunk of hunks) {
-    // `@@ -5,0` inserts after line 5; `@@ -5,2` starts at it.
-    const begin = hunk.count === 0 ? hunk.at : hunk.at - 1;
-    if (begin < cursor || begin > old.length) return undefined;
-    while (cursor < begin) after.push(old[cursor++]!);
-
-    let run: { removed: number[]; added: number[]; gap?: [number, number] } | undefined;
-    const close = (): void => {
-      if (run !== undefined) runs.push(run);
-      run = undefined;
-    };
-    for (const line of hunk.lines) {
-      if (line.startsWith('\\')) continue;
-      if (line.startsWith('-') || line.startsWith('+')) {
-        run ??= { removed: [], added: [] };
-        if (line.startsWith('-')) {
-          if (old[cursor] !== line.slice(1)) return undefined;
-          cursor += 1;
-          run.removed.push(cursor);
-        } else {
-          after.push(line.slice(1));
-          run.added.push(after.length);
-          if (run.added.length > run.removed.length) run.gap = [cursor, cursor + 1];
-        }
-        continue;
-      }
-      close();
-      if (old[cursor] !== line.slice(1)) return undefined;
-      after.push(old[cursor++]!);
-    }
-    close();
+export function applied(before: string, hunks: readonly Hunk[]): string | undefined {
+  const addon = native();
+  if (addon?.patchedText === undefined) {
+    throw new Error(`a patch is applied by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
   }
-  while (cursor < old.length) after.push(old[cursor++]!);
+  return addon.patchedText(before, ...hunkColumns(hunks)) ?? undefined;
+}
 
-  return { after: after.join('\n'), runs };
+/**
+ * What a change leaves of a file, from the text the commit holds, and that
+ * text's digest, by the addon as its own selector reads them (`text_diff.rs`).
+ * `undefined` when the commit holds none and the diff does not add the file,
+ * whose old text nobody read, or the hunks do not apply.
+ */
+export function arrivedText(held: string | undefined, hunks: readonly Hunk[]): { readonly text: string; readonly digest: string } | undefined {
+  const addon = native();
+  if (addon?.arrivedText === undefined) {
+    throw new Error(`the text a change arrives at is read by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return addon.arrivedText(held, hunks.every((hunk) => hunk.added === true), ...hunkColumns(hunks)) ?? undefined;
+}
+
+/** Hunks as the addon takes them: where each starts, how many old lines, and its body. */
+export function hunkColumns(hunks: readonly Hunk[]): [at: number[], count: number[], lines: string[][]] {
+  return [hunks.map(({ at }) => at), hunks.map(({ count }) => count), hunks.map(({ lines }) => [...lines])];
 }

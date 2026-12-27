@@ -13,6 +13,7 @@ use crate::journey_query::JourneyChange;
 use crate::journey_select::{self, JourneySelection};
 use crate::module_verdict::classified;
 use crate::read_any::{language_of, Language};
+use crate::reading_lines::{lines, How, RanOver, ReadOver, Said, Unread};
 
 #[path = "select_patch.rs"]
 mod patch;
@@ -131,6 +132,8 @@ struct Reading {
 #[serde(untagged)]
 enum Read {
     Unread { unread: Unread },
+    /// A run held the file's text as it is now, so nothing moved since.
+    RanOver(RanOver),
     Compared {
         verdict: String,
         names: Vec<String>,
@@ -143,76 +146,30 @@ enum Read {
     },
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "lowercase")]
-enum Unread {
-    Source,
-    Hunk,
-    Parse,
-    Stale,
-    Answered,
-    Language,
-    Exports,
-    Nothing,
-    Declined,
+impl Read {
+    fn ran_over() -> Self {
+        Self::RanOver(RanOver::READING)
+    }
 }
 
-impl Read {
-    fn said(&self) -> (String, &str, &'static str) {
-        match self {
-            Self::Compared { verdict, names, effects, .. } => match verdict.as_str() {
-                "none" => (verdict.clone(), verdict, " — the runtime text is equal"),
-                "bodies" => (verdict.clone(), verdict, " — the changed regions are charged, not the whole module"),
-                "load" if !effects.is_empty() => (
-                    format!("{verdict} (`sideEffects` declares {})", effects.join(", ")),
-                    verdict,
-                    " — every test that loaded it is charged",
-                ),
-                "load" => (verdict.clone(), verdict, " — every test that loaded it is charged"),
-                _ => {
-                    let said =
-                        if names.is_empty() { verdict.clone() } else { format!("{verdict} ({})", names.join(", ")) };
-                    (said, verdict, " — the readers of the changed values and the changed regions are charged")
-                }
-            },
-            Self::Unread { unread } => {
-                let reason = match unread {
-                    Unread::Source => "no recorded text to read it against",
-                    Unread::Hunk => "the diff does not apply to the recorded text",
-                    Unread::Parse => "one side does not parse",
-                    Unread::Language => "not a JavaScript or TypeScript module",
-                    Unread::Exports => return (
-                        "unread (it names no export to follow)".to_owned(),
-                        "importers",
-                        " — every test that loaded its nearest measured importers is charged",
-                    ),
-                    Unread::Nothing => return (
-                        "unread (the record and the file graph hold nothing about it)".to_owned(),
-                        "keepsNone",
-                        " — it keeps no test in the run",
-                    ),
-                    Unread::Declined => return (
-                        "unread (the suite declines relations and its record did not measure it)".to_owned(),
-                        "keepsNone",
-                        " — it keeps no test in the run",
-                    ),
-                    Unread::Answered => return (
-                        "unread (its rows, its preconditions, its importers or the install comparison answer for it)"
-                            .to_owned(),
-                        "answered",
-                        "",
-                    ),
-                    Unread::Stale => {
-                        return (
-                            "unread (recorded from a text nobody kept)".to_owned(),
-                            "stale",
-                            " — every region of it is charged",
-                        )
-                    }
-                };
-                (format!("unread ({reason})"), "unread", " — its changed lines are charged")
-            }
-        }
+impl ReadOver for Reading {
+    fn file(&self) -> &str {
+        &self.file
+    }
+
+    fn over(file: String) -> Self {
+        Self { file, reading: Read::ran_over() }
+    }
+}
+
+impl Reading {
+    fn said(&self) -> Said<'_> {
+        let (how, unseen) = match &self.reading {
+            Read::Unread { unread } => (How::Unread(*unread), None),
+            Read::RanOver(_) => (How::Kept, None),
+            Read::Compared { verdict, names, effects, unseen } => (How::Compared { verdict, names, effects }, unseen.as_deref()),
+        };
+        Said { file: &self.file, how, unseen: unseen.unwrap_or_default() }
     }
 }
 
@@ -265,11 +222,9 @@ fn render(
         "is read like any other file; name them in `before` in variance.config.json to run the whole suite when they change"
     );
     let mut err = format!("{because}.\n{note}.\n");
-    let mut seen = HashSet::new();
-    for reading in &readings {
-        let (said, key, gloss) = reading.reading.said();
-        let gloss = if seen.insert(key) { gloss } else { "" };
-        err.push_str(&format!("read {}: {said}{gloss}\n", reading.file));
+    for line in lines(readings.iter().map(Reading::said)) {
+        err.push_str(&line);
+        err.push('\n');
     }
     let out = match format {
         Some("json") => {

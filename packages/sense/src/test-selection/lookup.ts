@@ -1,4 +1,6 @@
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { native, nativeRefusal } from '../addon.js';
+import type { NativeGovernedTests } from '../native-governed-tests.js';
 import type { WordColumn } from './columns.js';
 import { firstAt } from './first-at.js';
 import type { TestCoverageView } from './format-view.js';
@@ -233,54 +235,39 @@ export function testsGovernedBy(
   }
   if (wanted.size === 0) return { tests: new Map(), unread: [...files].sort(codeUnitOrder), ranOver: new Set() };
 
-  const matched = new Set<string>();
-  const over = new Set<string>();
+  const found = governedByAddon('governedTests')(
+    coverage.testPath.all(),
+    coverage.testComplete.all(),
+    coverage.testPreconditions.all(),
+    coverage.preconditionName.all(),
+    // A second column as long as the names, read only where there is a text to compare.
+    ran.size === 0 ? new Uint32Array() : coverage.preconditionDigest.all(),
+    [...wanted.keys()],
+    [...wanted.keys()].map((id) => ran.get(id)),
+  );
   const tests = new Map<number, string[]>();
-  const preconditions = coverage.testPreconditions;
-  const named = coverage.preconditionName;
-  const digests = coverage.preconditionDigest;
+  found.tests.forEach((test, at) => {
+    const name = wanted.get(found.names[at]!)!;
+    const governing = tests.get(test);
+    if (governing === undefined) tests.set(test, [name]);
+    else governing.push(name);
+  });
+  const matched = new Set([...found.matched].map((id) => wanted.get(id)));
 
-  // The offsets are a CSR: one test's end is the next one's start, so the
-  // column is read once per test rather than twice per row.
-  let end = preconditions.at(0);
-  for (let test = 0; test < coverage.testPath.length; test += 1) {
-    const start = end;
-    end = preconditions.at(test + 1);
-    const own = coverage.testPath.at(test);
-    // A run that did not finish proved none of its own file's text.
-    const whole = coverage.testComplete.at(test) === 1;
-    // Its own file governs a test whether or not it declared it.
-    let ownName = wanted.get(own);
-    let governing: string[] | undefined;
-    for (let input = start; input < end; input += 1) {
-      const id = named.at(input);
-      const name = wanted.get(id);
-      if (name === undefined) continue;
-      matched.add(name);
-      if (id === own) ownName = undefined;
-      if ((whole || id !== own) && ran.has(id) && digests.at(input) === ran.get(id)) {
-        over.add(name);
-        continue;
-      }
-      if (governing === undefined) {
-        governing = [];
-        tests.set(test, governing);
-      }
-      governing.push(name);
-    }
-    if (ownName !== undefined) {
-      matched.add(ownName);
-      if (governing === undefined) tests.set(test, [ownName]);
-      else governing.push(ownName);
-    }
-  }
-
-  const governs = new Set([...tests.values()].flat());
   return {
     tests,
     unread: files.filter((file) => !matched.has(file)).sort(codeUnitOrder),
-    ranOver: new Set([...over].filter((name) => !governs.has(name))),
+    ranOver: new Set([...found.over].map((id) => wanted.get(id)!)),
   };
+}
+
+/** A rule of `governed_tests.rs`, which `variance select` asks without Node. */
+export function governedByAddon<Rule extends keyof NativeGovernedTests>(rule: Rule): NonNullable<NativeGovernedTests[Rule]> {
+  const asked = native()?.[rule];
+  if (asked === undefined || asked === null) {
+    throw new Error(`the tests a file governs are found by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  }
+  return asked as NonNullable<NativeGovernedTests[Rule]>;
 }
 
 /**

@@ -14,6 +14,7 @@ import { narrowByExecution } from './file-readers.js';
 import { testCoverageFile } from './record-location.js';
 import type { TestCoverage } from './coverage.js';
 import { withRanOver } from './ran-over.js';
+import type { FileReading } from './reading.js';
 import { textAtRecording } from './recorded-text.js';
 
 /**
@@ -199,5 +200,19 @@ describe('the readings of a selection with a ran-over file', () => {
     );
 
     expect(readings.map((reading) => [reading.file, reading.verdict])).toEqual([['test/a.test.ts', 'none'], ['test/b.test.ts', 'bodies']]);
+  });
+
+  it('name a ran-over file nothing read after the rest, and leave the rest as their reader wrote them', () => {
+    const read: FileReading[] = [
+      { file: 'src/a.ts', verdict: 'values', names: ['a'], unseen: ['test/a.test.ts'] },
+      { file: 'src/b.ts', verdict: 'load', names: [], effects: ['src/c.ts'] },
+      { file: 'src/d.css', unread: 'language' },
+    ];
+
+    expect(withRanOver(read, new Set(['test/z.test.ts', 'test/b.test.ts']))).toStrictEqual([
+      ...read,
+      { file: 'test/z.test.ts', verdict: 'none', names: [], kept: true },
+      { file: 'test/b.test.ts', verdict: 'none', names: [], kept: true },
+    ]);
   });
 });

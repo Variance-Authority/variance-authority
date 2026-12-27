@@ -24,7 +24,7 @@ export function round(price: number): number {
   const index = { tests, modules: [{ file: FILE, blocks }] };
   const placement: Placement = {
     frame: 'mapped', recorded, edit: { held, hunks: [{ oldStart: 6, oldCount: 2, newStart: 6, newCount: 2 }] },
-    place: placeAcross(recorded, held),
+    place: placeAcross(recorded, held)!,
     recordedLine: (line) => (line === 6 || line === 7 ? undefined : line),
     unplacedLines: () => [6, 7],
   };
@@ -47,7 +47,7 @@ it('gives each of two callbacks recorded on one line its own case when an edit p
   const index = { tests: ['one', 'two'].map((name) => ({ id: name, file: 'test/pair.test.ts', name, stopped: false })), modules: [{ file: FILE, blocks }] };
   const placement: Placement = {
     frame: 'mapped', recorded, edit: { held, hunks: [{ oldStart: 1, oldCount: 1, newStart: 1, newCount: 2 }] },
-    place: placeAcross(recorded, held), recordedLine: () => undefined, unplacedLines: () => [1, 2],
+    place: placeAcross(recorded, held)!, recordedLine: () => undefined, unplacedLines: () => [1, 2],
   };
   const asked: ExecutionBlock[] = [];
   const loadedIn = (block: ExecutionBlock): readonly string[] => (asked.push(block), []);

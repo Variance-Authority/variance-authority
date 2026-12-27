@@ -19,6 +19,7 @@ import type { CommitRuns, RecordedTests, StandingEntry } from './commit-runs.js'
 import { installKey } from './kept-install.js';
 import { partlyIn, partOf } from './landings.js';
 import { machineClass } from './machine.js';
+import { lastFinished } from './test-places.js';
 
 /**
  * Where each test the snapshot held before this run last ran, this run's own
@@ -40,19 +41,20 @@ export function standingAfter(
   if (unobserved.length === 0) return [];
   if (base === undefined || held?.commit !== base) return undefined;
   const stands = new Map<string, StandingEntry>();
-  const listed = new Map<string, string>();
   const partly = new Map<string, Map<string, readonly string[] | undefined>>();
-  const stand = (entry: StandingEntry, files: readonly string[], part: Pick<StandingEntry, 'partly' | 'cases'>): void => {
+  const stand = (entry: StandingEntry, part: Pick<StandingEntry, 'partly' | 'cases'>): string => {
     const at = standKey(entry);
     if (!stands.has(at)) stands.set(at, entry);
-    for (const file of files) listed.set(file, at);
     const its = partly.get(at) ?? new Map<string, readonly string[] | undefined>();
     for (const file of part.partly ?? []) its.set(file, part.cases?.[file]);
     if (its.size > 0) partly.set(at, its);
+    return at;
   };
+  // The stand of each run the record holds, in the order `lastFinished` numbers them.
+  const runs: string[] = [];
   for (const entry of held.standing ?? []) {
-    const { files, partly: part, cases, ...rest } = entry;
-    stand({ ...rest, files: [] }, files, { ...(part === undefined ? {} : { partly: part }), ...(cases === undefined ? {} : { cases }) });
+    const { partly: part, cases, ...rest } = entry;
+    runs.push(stand({ ...rest, files: [] }, { ...(part === undefined ? {} : { partly: part }), ...(cases === undefined ? {} : { cases }) }));
   }
   // Earliest landing first: the record's own order, then the start it names,
   // then its own landings, which landed after every other. That is not oldest
@@ -64,11 +66,12 @@ export function standingAfter(
   // and texts. A seeded record's landings are its base's, as they are.
   for (const landing of held.landings) {
     const { storyRun } = landing;
-    stand({ commit: base, files: [], ...ranOn(landing), ...landedOf(landing), ...(storyRun === undefined ? {} : { storyRun }) }, landing.files, landing);
+    runs.push(stand({ commit: base, files: [], ...ranOn(landing), ...landedOf(landing), ...(storyRun === undefined ? {} : { storyRun }) }, landing));
   }
   const grouped = new Map<string, string[]>();
-  for (const test of unobserved) {
-    const at = listed.get(test) ?? start;
+  const last = lastFinished(held, unobserved);
+  for (const [index, test] of unobserved.entries()) {
+    const at = runs[last[index] ?? -1] ?? start;
     if (at === undefined) return undefined;
     append(grouped, at, test);
   }
