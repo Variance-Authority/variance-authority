@@ -288,6 +288,26 @@ describe('`variance init --agent`', () => {
     expect(existsSync(join(root, '.claude/settings.json'))).toBe(true);
   });
 
+  it.runIf(process.getuid?.() !== 0)('says that nothing was written, where no file could be', async () => {
+    put('AGENTS.md', '# Ours\n');
+    put('.claude/settings.json', '{}\n');
+    for (const path of ['AGENTS.md', '.claude/settings.json']) chmodSync(join(root, path), 0o444);
+
+    const { code, out } = await init();
+
+    expect(code).toBe(2);
+    expect(out).toMatch(/\nLeft AGENTS\.md: .*\nLeft \.claude\/settings\.json: .*\nNothing was written\.\n$/);
+  });
+
+  it('keeps settings that hold a second `hooks` beside its own, on --remove', async () => {
+    await init();
+    put('.claude/settings.json', text('.claude/settings.json').replace('{', '{ "hooks": { "Stop": [] },'));
+
+    await init('--remove --yes');
+
+    expect(text('.claude/settings.json')).toContain('"Stop"');
+  });
+
   it('names settings that hold its entry and cannot be read, on --remove', async () => {
     await init();
     put('.claude/settings.json', `// note\n${text('.claude/settings.json')}`);

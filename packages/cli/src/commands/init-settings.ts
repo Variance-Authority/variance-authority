@@ -41,6 +41,7 @@ export function withoutHook(before: string | undefined): Edited {
   const read = readSettings(before);
   if ('left' in read) return before.includes(OURS) ? read : { edits: [] };
   if (read.edited) return { left: EDITED };
+  if (read.alone) return { edits: [{ whole: undefined }] };
   // A hook somebody else turned on is nothing of ours to take out. A merge can
   // leave the entry in twice, and each one taken moves the next up by one.
   return { edits: read.ours.map(({ index, made }, gone) => ({ take: index - gone, from: LIST, made })) };
@@ -55,6 +56,8 @@ interface Settings {
   readonly ours: readonly Entry[];
   /** Whether an entry with this command's mark reads otherwise than it was written. */
   readonly edited: boolean;
+  /** Whether the file was made for the entries it holds, and holds nothing else. */
+  readonly alone: boolean;
   /** Whether a `variance hook` without the mark is there. */
   readonly foreign: boolean;
 }
@@ -87,7 +90,11 @@ function readSettings(text: string): Settings | { readonly left: string } {
       else edited = true;
     }
   }
-  return { missing: !('hooks' in settings) ? 2 : EVENT in hooks ? 0 : 1, ours, edited, foreign };
+  // The text is compared, and not the value: a key written twice is in the text alone.
+  const bareText = (json: string): string => json.replace(/\s/g, '');
+  const entries = ours.map(({ index }) => (hooks[EVENT] as readonly unknown[])[index]);
+  const alone = ours.at(-1)?.made === 3 && bareText(text) === bareText(JSON.stringify({ hooks: { [EVENT]: entries } }));
+  return { missing: !('hooks' in settings) ? 2 : EVENT in hooks ? 0 : 1, ours, edited, foreign, alone };
 }
 
 function commandsOf(group: unknown): readonly string[] {

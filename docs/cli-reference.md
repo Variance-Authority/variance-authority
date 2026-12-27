@@ -2915,7 +2915,8 @@ variance init --agent --yes
 ```
 
 It follows no symbolic link out of the checkout, and a second run changes
-nothing. Start a new agent session to use what it added.
+nothing. It refuses to run in your home directory, whose settings are not one
+project's. Start a new agent session to use what it added.
 
 Claude Code reads `AGENTS.md` from version 2.1.277, and only where neither the
 project nor a folder above it has a `CLAUDE.md` or `CLAUDE.local.md`. If your
@@ -2923,10 +2924,13 @@ project has one, the command prints the line to add to it. It does not look in
 the folders above.
 
 What it writes is marked, and `variance init --agent --remove --yes` takes out
-that and nothing else; a `.claude/` folder it made stays, empty. A file you edited the added part of, or one the command cannot
-read, is named with the reason and left as it is, and the rest is done. The exit
-code is 2 when `--yes` could not write a change, and 0 otherwise, also when every
-file was left.
+that and nothing else; a `.claude/` folder it made stays, empty. A file you
+edited the added part of, or one the command cannot read, is named with the
+reason and left as it is, and the rest is done.
+
+The exit code is 2 when the command refuses to run, for example where the CLI is
+not installed, and when `--yes` could not write a change. It is 0 otherwise, also
+when every file was left.
 
 ### `hook`: a map before the text of a large file
 

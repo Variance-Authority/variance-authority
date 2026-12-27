@@ -9,7 +9,6 @@
  */
 
 import { resolve } from 'node:path';
-import { isRecord } from '../config-values.js';
 import { namesIn, type Searched, searchedBy } from './hook-search.js';
 import { pathAt, type Ran, ranBy } from './hook-shell.js';
 
@@ -58,7 +57,7 @@ export interface Call {
 type Fields = Readonly<Record<string, unknown>>;
 
 function fieldsOf(value: unknown): Fields {
-  return isRecord(value) ? value : {};
+  return typeof value === 'object' && value !== null ? (value as Fields) : {};
 }
 
 function textOf(value: unknown): string | undefined {

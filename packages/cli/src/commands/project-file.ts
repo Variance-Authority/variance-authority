@@ -21,6 +21,8 @@ export type Held = { readonly path: string } & ({
   readonly real: string;
   /** Why a write to it would touch something else, or lose bytes. */
   readonly fixed: string | undefined;
+  /** Whether the path is itself a link, so that deleting it leaves the text it leads to. */
+  readonly linked: boolean;
 } | { readonly unread: string });
 
 export function heldAt(root: string, path: string): Held {
@@ -30,7 +32,7 @@ export function heldAt(root: string, path: string): Held {
     const text = bytes?.toString('utf8');
     const outside = leadsNowhere(root, at) || 'outside' in checkoutPath(physical(root), physical(at));
     const fixed = outside ? 'it leads outside this checkout, or nowhere' : bytes?.equals(Buffer.from(text!)) === false ? 'it is not UTF-8' : undefined;
-    return { path, text, real: physical(at), fixed };
+    return { path, text, real: physical(at), fixed, linked: lstatSync(at, { throwIfNoEntry: false })?.isSymbolicLink() === true };
   } catch (error) {
     return { path, unread: messageOf(error) };
   }
@@ -47,8 +49,6 @@ export function replaceEach(root: string, changes: readonly Change[]): readonly 
 function replaceAt(root: string, { path, after }: Change): string | undefined {
   try {
     const at = join(root, path);
-    // Deleting the link would leave the text it leads to, and that file was never shown.
-    if (after === undefined && lstatSync(at).isSymbolicLink()) return 'it is a link to a file that holds nothing else, so delete both by hand';
     if (after === undefined) rmSync(at);
     else {
       mkdirSync(dirname(at), { recursive: true });

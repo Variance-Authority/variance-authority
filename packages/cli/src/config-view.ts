@@ -1,5 +1,5 @@
 // compass: variance-authority.reach.crossings
-import { fail, isRecord, object, type ParseOptions } from './config-values.js';
+import { fail, object, type ParseOptions } from './config-values.js';
 
 export interface ViewLens {
   readonly name: string;
@@ -11,7 +11,7 @@ export function parseViewLenses(value: unknown, options: ParseOptions): readonly
   const view = object(value, 'view', ['lenses'], options);
   const lenses = view['lenses'];
   if (lenses === undefined) return [];
-  if (!isRecord(lenses)) {
+  if (typeof lenses !== 'object' || lenses === null || Array.isArray(lenses)) {
     fail('view.lenses', 'must be an object whose names map to starting paths', options);
   }
   return Object.entries(lenses).map(([name, path]) => {

@@ -60,7 +60,10 @@ function planFile(file: Held, remove: boolean): Planned | Left | undefined {
   const edited = EDITS[path]![remove ? 1 : 0](file.text);
   if ('left' in edited) return { path, why: edited.left };
   if (edited.edits.length === 0) return undefined;
-  const why = file.fixed ?? (file.text?.includes('\0') === true ? 'it holds a NUL byte, so its change cannot be shown' : undefined);
+  const deleted = edited.edits.some((edit) => 'whole' in edit && edit.whole === undefined);
+  const why = file.fixed
+    ?? (deleted && file.linked ? 'it is a link to a file that holds nothing else, so delete both by hand' : undefined)
+    ?? (file.text?.includes('\0') === true ? 'it holds a NUL byte, so its change cannot be shown' : undefined);
   return why === undefined ? { path, before: file.text, edits: edited.edits } : { path, why };
 }
 

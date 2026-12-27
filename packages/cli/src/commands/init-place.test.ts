@@ -14,10 +14,10 @@ beforeEach(() => {
 
 afterEach(() => rmSync(top, { recursive: true, force: true }));
 
-async function init(root: string, remove = false): Promise<{ code: number; said: string }> {
+async function init(root: string, remove = false, yes = true): Promise<{ code: number; said: string }> {
   let said = '';
   const out = (text: string): void => void (said += text);
-  const code = await runInit({ command: 'init', remove, yes: true }, { out, err: out }, root);
+  const code = await runInit({ command: 'init', remove, yes }, { out, err: out }, root);
   return { code, said };
 }
 
@@ -41,10 +41,13 @@ describe('where `variance init --agent` finds what it needs', () => {
     symlinkSync(join(top, moved), join(top, path));
     const written = readFileSync(join(top, moved), 'utf8');
 
-    const { code, said } = await init(top, true);
-
-    expect(code).toBe(2);
-    expect(said).toMatch(new RegExp(`^Left ${path.replaceAll('.', '\\.')}: it is a link.*delete both`, 'm'));
+    const named = new RegExp(`^Left ${path.replaceAll('.', '\\.')}: it is a link.*delete both`, 'm');
+    for (const yes of [false, true]) {
+      const { code, said } = await init(top, true, yes);
+      expect(code).toBe(0);
+      expect(said).toMatch(named);
+      expect(said).not.toContain(`${path} (deleted)`);
+    }
     expect(readFileSync(join(top, path), 'utf8')).toBe(written);
   });
 });

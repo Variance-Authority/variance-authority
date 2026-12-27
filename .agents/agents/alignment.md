@@ -76,8 +76,8 @@ next, so the design can be read apart from what the diff made of it:
 
 Report each gap as: the rule it falls under, the hunk quoted with its file and
 line, what your design would do instead, and **blocking** or **not blocking**.
-A break of a rule you own, or a flag, an unasked option or an abstraction with
-one caller, is **blocking** whenever step 4 found no evidence that clears it.
+A break of a rule you own, or a flag, an unasked option, a question at a
+terminal or an abstraction with one caller, is **blocking** whenever step 4 found no evidence that clears it.
 That it is a few lines, that a follow-up will fold it, that the two copies
 answer slightly different questions, that the repetition predates the change
 which adds one more copy, or that the body names it as set aside clears

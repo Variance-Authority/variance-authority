@@ -9,7 +9,7 @@ export type Edit =
   | { readonly put: unknown; readonly into: readonly string[]; readonly eol: string }
   /**
    * Element `take` of the list at `from` goes. So do the innermost `made` of
-   * the list, the objects around it and the file, each only where it is left empty.
+   * the list and the objects around it, each only where it is left empty.
    */
   | { readonly take: number; readonly from: readonly string[]; readonly made: number };
 
@@ -38,7 +38,7 @@ function added(text: string, { put: value, into, eol }: Extract<Edit, { readonly
   return put(text, container, printed(value, into.length + 1), line(into.length + 1));
 }
 
-function taken(text: string, { take, from, made }: Extract<Edit, { readonly take: number }>): string | undefined {
+function taken(text: string, { take, from, made }: Extract<Edit, { readonly take: number }>): string {
   const at = (now: string, path: readonly string[]): Span => path.reduce((span, key) => under(span, key)!, spanOf(now));
   let now = cut(text, at(text, from), take);
   for (let above = from.length - 1; above >= 0; above -= 1) {
@@ -47,7 +47,7 @@ function taken(text: string, { take, from, made }: Extract<Edit, { readonly take
     if (made < from.length - above || holder.items[index]!.value.items.length > 0) return now;
     now = cut(now, holder, index);
   }
-  return made > from.length && spanOf(now).items.length === 0 ? undefined : now;
+  return now;
 }
 
 interface Span {
