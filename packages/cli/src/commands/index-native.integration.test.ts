@@ -55,6 +55,22 @@ it('builds, uses, and refreshes a published index from the package bin without N
   }
 });
 
+it('finishes the index of a folder git does not keep, from either entry, and says the lexicon had no checkout to list', () => {
+  const previous = process.cwd();
+  const root = checkout();
+  try {
+    rmSync(join(root, '.git'), { recursive: true, force: true });
+    const { run, oracle } = commands(root);
+    for (const command of [run, oracle]) {
+      const built = command('index', '--wait');
+      expect(built.stdout).toContain('dependency lexicon: not prepared: git could not list the checkout');
+      expect(built.status, built.stderr).toBe(0);
+    }
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 function commands(root: string, extra: Record<string, string> = {}) {
   const gitPath = join(root, 'node_modules', 'native-git-path');

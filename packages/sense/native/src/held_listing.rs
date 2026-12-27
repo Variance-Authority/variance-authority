@@ -95,21 +95,7 @@ fn follows(meta: &Meta, paths: &[String], root: &str, socket: &str, dirs: &[Stri
 fn stands_but(meta: &Meta, paths: &[String], root: &str, socket: &str, dirs: &[String], moves: impl Fn(&str) -> bool) -> bool {
     // An index shared across checkouts holds another's listing, watch and stamps: none of them speaks for this one.
     let made = meta.watch.relative.as_ref().map_or_else(|| PathBuf::from(&meta.watch.watched), |relative| Path::new(&meta.watch.watched).join(relative));
-    made == Path::new(root) && meta.watch.socket == socket && meta.dirs == dirs && !hides(&meta.watch, paths) && stand(&meta.inputs, moves)
-}
-
-/// Whether the watch's `ignore_vcs` directories, which Watchman never reports into,
-/// hold a path of the listing. Each names a directory at the watched root.
-fn hides(watch: &Watch, paths: &[String]) -> bool {
-    watch.vcs.iter().any(|dir| {
-        let below = match &watch.relative {
-            None => Some(dir.as_str()),
-            Some(relative) => dir.strip_prefix(relative.as_str()).and_then(|rest| rest.strip_prefix('/')),
-        };
-        // A directory above the checkout's root, or beside it, holds nothing of it; one that is the root holds all of it.
-        let covers = watch.relative.as_ref().is_some_and(|relative| relative == dir || relative.starts_with(&format!("{dir}/")));
-        covers || below.is_some_and(|below| paths.iter().any(|path| path.strip_prefix(below).is_some_and(|rest| rest.starts_with('/'))))
-    })
+    made == Path::new(root) && meta.watch.socket == socket && meta.dirs == dirs && !meta.watch.hides(|folder| paths.iter().any(|path| path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/')))) && stand(&meta.inputs, moves)
 }
 
 /// The tree under `root` for an update of the index at `index`: the held one when

@@ -29,10 +29,10 @@ pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
     })
 }
 
-/// The line that dates a source answer read from the generation of `at`; `unseen` as `cli::daemon::snapshot_line` reads it.
+/// The line that dates a source answer read from the generation of `at`, as `cli::snapshot_line` words it.
 #[napi]
-pub fn snapshot_line(at: String, unseen: Option<String>) -> String {
-    crate::cli::daemon::snapshot_line(&at, unseen.as_deref())
+pub fn snapshot_line(at: String, compared: bool, why: Option<String>) -> String {
+    crate::cli::snapshot_line(&at, compared, why.as_deref())
 }
 
 /// What `variance daemon` keeps beside an index.
@@ -121,8 +121,7 @@ pub fn watchman_moved(root: String, index: String, since: Option<String>, synced
 fn moved(root: &str, index: &str, since: Option<String>, synced: bool) -> Option<WatchmanMoved> {
     use crate::watchman;
     let mut watch = watchman::watch(&watchman::socket(&watchman::kept(index))?, root)?;
-    let unreported = |folder: &String| folder != ".git" && Path::new(&watch.watched).join(folder).is_dir();
-    if !watch.ignored.is_empty() || watch.vcs.iter().any(unreported) {
+    if !watch.ignored.is_empty() || watch.hides(|folder| folder != ".git" && Path::new(root).join(folder).is_dir()) {
         return None;
     }
     let now = watch.clock.clone();

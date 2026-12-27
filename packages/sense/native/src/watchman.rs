@@ -36,6 +36,22 @@ pub(crate) struct Watch {
     pub vcs: Vec<String>,
 }
 
+impl Watch {
+    /// Whether an `ignore_vcs` directory, which Watchman never reports into, covers the root or is a folder below it
+    /// that `holds` something the asker reads. Each names a directory at the watched root.
+    pub(crate) fn hides(&self, holds: impl Fn(&str) -> bool) -> bool {
+        self.vcs.iter().any(|dir| {
+            let below = match &self.relative {
+                None => Some(dir.as_str()),
+                Some(relative) => dir.strip_prefix(relative.as_str()).and_then(|rest| rest.strip_prefix('/')),
+            };
+            // A directory above the root, or beside it, holds nothing of it; one that is the root holds all of it.
+            let covers = self.relative.as_ref().is_some_and(|relative| relative == dir || relative.starts_with(&format!("{dir}/")));
+            covers || below.is_some_and(&holds)
+        })
+    }
+}
+
 /// What Watchman says moved since a clock.
 pub(crate) struct Since {
     /// The server has no history back to the clock: everything may have moved.
@@ -266,5 +282,23 @@ mod change_tests {
         let every = files_query(&watch, None);
         assert!(every.get("path").is_none());
         assert_eq!(every["expression"], json!(["type", "f"]));
+    }
+
+    #[test]
+    fn an_unreported_directory_is_looked_for_where_it_sits_below_the_root() {
+        let watch = |relative: Option<&str>, dir: &str| Watch {
+            socket: String::new(), watched: "/repo".to_owned(), relative: relative.map(str::to_owned), clock: String::new(),
+            ignored: Vec::new(), vcs: vec![dir.to_owned()],
+        };
+        let vendor = |folder: &str| folder == "vendor";
+        assert!(watch(None, "vendor").hides(vendor));
+        assert!(!watch(None, "app/vendor").hides(vendor));
+        assert!(watch(Some("app"), "app/vendor").hides(vendor));
+        // The watched root's own, beside the checkout, and a folder whose name only starts as the checkout's does.
+        assert!(!watch(Some("app"), "vendor").hides(vendor));
+        assert!(!watch(Some("app"), "app2/vendor").hides(vendor));
+        // The checkout itself, or a folder it is in.
+        assert!(watch(Some("app"), "app").hides(|_| false));
+        assert!(watch(Some("app/web"), "app").hides(|_| false));
     }
 }

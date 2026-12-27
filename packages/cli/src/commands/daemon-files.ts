@@ -2,9 +2,9 @@
 
 // compass: variance-authority.reach.source-index
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { daemonPlaces, daemonRuns, holdFile } from '@variance-authority/sense/source-index';
+import { daemonPlaces, daemonRuns, holdFile, type HeldFile } from '@variance-authority/sense/source-index';
 
 /** This process's hold on a checkout. */
 export interface Claim {
@@ -20,13 +20,13 @@ export interface Claim {
 /** Take the checkout at `root` for this process; undefined while another daemon keeps it. */
 export function claim(index: string, root: string): Claim | undefined {
   const { hold, runs, questions } = daemonPlaces(index);
-  const take = (): ReturnType<typeof holdFile> => {
+  const take = (): HeldFile | undefined => {
     mkdirSync(questions, { recursive: true });
     const checkout = holdFile(hold);
     if (checkout === undefined) return undefined;
     try {
       const found = daemonRuns(index);
-      return { release: () => { found.release(); checkout.release(); } };
+      return { holder: () => checkout.holder(), release: () => { found.release(); checkout.release(); } };
     } catch (error) {
       checkout.release();
       throw error;
@@ -37,13 +37,9 @@ export function claim(index: string, root: string): Claim | undefined {
   return {
     keep: () => {
       if (!existsSync(root)) return 'gone';
-      try {
-        const holder = JSON.parse(readFileSync(`${hold}.holder`, 'utf8')) as { readonly pid: number };
-        if (holder.pid !== process.pid) return 'taken';
-        if (existsSync(hold) && existsSync(runs) && existsSync(questions)) return 'kept';
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-      }
+      const holder = held?.holder();
+      if (holder === 'another') return 'taken';
+      if (holder === 'this' && existsSync(hold) && existsSync(runs) && existsSync(questions)) return 'kept';
       // A held file went with the cache, so what is held is no longer what another daemon would find.
       held?.release();
       held = take();

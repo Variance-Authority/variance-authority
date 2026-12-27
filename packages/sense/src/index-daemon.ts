@@ -51,7 +51,7 @@ export async function daemonCaughtUp(index: string, say: (text: string) => void)
 export function snapshotLine(at: string, unseen: boolean | string): string {
   const addon = native();
   if (addon === undefined) throw new Error(`an answer is dated by the native addon, which did not load: ${nativeRefusal()}`);
-  return addon.snapshotLine(at, unseen === false ? undefined : unseen === true ? '' : unseen);
+  return addon.snapshotLine(at, unseen === false, typeof unseen === 'string' ? unseen : undefined);
 }
 
 /** How the files git reads before it says what a checkout holds looked at one moment. */

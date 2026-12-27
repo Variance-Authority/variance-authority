@@ -79,16 +79,6 @@ pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
     }
 }
 
-/// The line that dates a source answer, for the native command line and for Node alike. A generation nobody compared
-/// with the checkout may miss what changed since; `unseen` is then why it was not compared, or empty with nothing to add.
-pub fn snapshot_line(at: &str, unseen: Option<&str>) -> String {
-    match unseen {
-        None => format!("Snapshot {at}."),
-        Some("") => format!("Snapshot {at} may miss later changes: run `variance index`."),
-        Some(why) => format!("Snapshot {at} may miss later changes ({why}): run `variance index`."),
-    }
-}
-
 /// Whether a daemon keeps the index at `index` now. Asked shared and let go at once, so questions never refuse each other.
 fn alive(index: &str) -> bool {
     File::open(runs(index)).is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))

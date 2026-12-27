@@ -146,11 +146,21 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut 
             })
         }
     };
-    let footer = daemon::snapshot_line(&published.generated_at, (!current).then_some(""));
+    let footer = snapshot_line(&published.generated_at, current, None);
     Some(match text {
         Ok(text) => (0, format!("{text}\n{footer}\n")),
         Err(error) => (2, format!("{error}\n\n{footer}\n")),
     })
+}
+
+/// The line that dates a source answer, for the native command line and for Node alike. A generation nobody `compared`
+/// with the checkout may miss what changed since, and `why` says what kept it from being compared.
+pub fn snapshot_line(at: &str, compared: bool, why: Option<&str>) -> String {
+    match (compared, why) {
+        (true, _) => format!("Snapshot {at}."),
+        (false, None) => format!("Snapshot {at} may miss later changes: run `variance index`."),
+        (false, Some(why)) => format!("Snapshot {at} may miss later changes ({why}): run `variance index`."),
+    }
 }
 
 enum Question<'a> {

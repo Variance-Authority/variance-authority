@@ -95,17 +95,19 @@ pub struct LexiconRefresh {
     /// The edited manifests whose stamps the catalogue was written again with, every row kept; 0 when none was.
     pub restamped: u32,
     /// What became of the catalogue: `unchanged` when nothing was read, `kept` as it lies, `restamped` with only the
-    /// edited manifests' stamps written again, or `made` again.
-    #[napi(ts_type = "'unchanged' | 'kept' | 'restamped' | 'made'")]
+    /// edited manifests' stamps written again, or `made` again. `no checkout` when git keeps no checkout here to list,
+    /// so there is no lexicon to write and nothing failed.
+    #[napi(ts_type = "'unchanged' | 'kept' | 'restamped' | 'made' | 'no checkout'")]
     pub outcome: String,
     /// The line `variance index` prints for this refresh, saying what became of the catalogue.
     pub line: String,
 }
 
 /// The lexicon's line: every printer of a refresh prints it, so `outcome` is put in words once.
-fn line(one: &LexiconRefresh) -> String {
+fn line(root: &str, one: &LexiconRefresh) -> String {
     let edited = |count: u32| format!("kept, {count} edited {} stamped again: ", if count == 1 { "manifest" } else { "manifests" });
     let outcome = match one.outcome.as_str() {
+        "no checkout" => return format!("dependency lexicon: not prepared: {}", unlisted(root)),
         "unchanged" => return format!("dependency lexicon: unchanged, nothing read: {} workspace-dependency pairs, {} public entrypoints, {} unavailable, at {}", one.packages, one.entrypoints, one.unavailable, one.path),
         "kept" => "kept: ".to_owned(),
         "restamped" => edited(one.restamped),
@@ -118,6 +120,8 @@ fn line(one: &LexiconRefresh) -> String {
     };
     format!("dependency lexicon: {read}{outcome}{} workspace-dependency pairs, {} public entrypoints, {} reused, {} unavailable, at {}", one.packages, one.entrypoints, one.reused, one.unavailable, one.path)
 }
+
+fn unlisted(root: &str) -> String { format!("git could not list the checkout at {root}") }
 
 fn relative(root: &Path, path: &Path) -> String {
     path.strip_prefix(root).unwrap_or(path).to_string_lossy().replace('\\', "/")
@@ -148,7 +152,7 @@ pub(crate) fn refresh(root: String, index: String, path: String, sites_path: Str
     // Read before anything else, and once, so a chain that moves during the refresh is never recorded as the one
     // it read, nor the identity of one manifest beside the chain of another.
     let manifest = fs::read(&index).ok();
-    refresh_over(root, index, manifest.as_deref(), path, sites_path, tsconfig).map(|one| LexiconRefresh { line: line(&one), ..one })
+    refresh_over(root.clone(), index, manifest.as_deref(), path, sites_path, tsconfig).map(|one| LexiconRefresh { line: line(&root, &one), ..one })
 }
 
 /// `refresh` over the manifest bytes it read: the chain it follows and the source it records are theirs, whatever
@@ -180,10 +184,12 @@ fn refresh_over(root: String, index: String, manifest: Option<&[u8]>, path: Stri
     let held_stamps = catalogue.as_ref().map(Catalogue::stamps).unwrap_or_default();
     let moved = if catalogue.is_some() { stamps::moved(root_path, &held_stamps) } else { Vec::new() };
     // Stamps of old files cannot notice a newly tracked package manifest.
-    let listed = wanted::manifests(&root).ok_or_else(|| failed(format!("git could not list the checkout at {root}")))?;
     let refreshed = |summary: [u32; 4], outcome: &str, appended: u32, rebuilt: bool, reused: u32, unresolved: Option<u32>| LexiconRefresh {
         path: path.clone(), sites: sites_path.clone(), packages: summary[0], entrypoints: summary[1], reused,
         unavailable: summary[3], unresolved, appended, rebuilt, restamped: 0, outcome: outcome.to_owned(), line: String::new(),
+    };
+    let Some(listed) = wanted::manifests(&root) else {
+        return if crate::git_inputs::watched(&root).is_none() { Ok(refreshed([0; 4], "no checkout", 0, false, 0, None)) } else { Err(failed(unlisted(&root))) };
     };
     if let (Some(catalogue), Some(state)) = (catalogue.as_ref(), state.as_ref()) {
         let same_source = source.as_deref().is_some_and(|source| state.source == Some(source));
@@ -304,10 +310,10 @@ mod line_tests {
 
     #[test]
     fn the_line_says_what_became_of_the_catalogue() {
-        assert_eq!(line(&refreshed("unchanged", 0, 0)), "dependency lexicon: unchanged, nothing read: 3 workspace-dependency pairs, 2 public entrypoints, 0 unavailable, at lexicon");
-        assert_eq!(line(&refreshed("kept", 1, 0)), "dependency lexicon: 1 changed source file read: kept: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
-        assert_eq!(line(&refreshed("restamped", 0, 2)), "dependency lexicon: kept, 2 edited manifests stamped again: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
-        assert_eq!(line(&refreshed("made", 2, 0)), "dependency lexicon: 2 changed source files read: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
+        assert_eq!(line("root", &refreshed("unchanged", 0, 0)), "dependency lexicon: unchanged, nothing read: 3 workspace-dependency pairs, 2 public entrypoints, 0 unavailable, at lexicon");
+        assert_eq!(line("root", &refreshed("kept", 1, 0)), "dependency lexicon: 1 changed source file read: kept: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
+        assert_eq!(line("root", &refreshed("restamped", 0, 2)), "dependency lexicon: kept, 2 edited manifests stamped again: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
+        assert_eq!(line("root", &refreshed("made", 2, 0)), "dependency lexicon: 2 changed source files read: 3 workspace-dependency pairs, 2 public entrypoints, 1 reused, 0 unavailable, at lexicon");
     }
 }
 
