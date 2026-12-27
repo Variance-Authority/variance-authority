@@ -3636,6 +3636,7 @@
         "ignoresAll": "function",
         "inIndexTurn": "function",
         "indexTurnPath": "function",
+        "lexiconMoved": "function",
         "memoryParseCache": "function",
         "openSourceTree": "function",
         "placeSourceIndex": "function",
