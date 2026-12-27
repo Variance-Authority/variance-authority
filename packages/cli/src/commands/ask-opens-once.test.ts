@@ -51,7 +51,8 @@ async function opensOf(ask: () => unknown): Promise<number> {
   const kept = new Map<string, unknown>();
   let opens = 0;
   for (const [name, call] of Object.entries(scanner)) {
-    if (typeof call !== 'function') continue;
+    // Looks for a daemon by its files beside the index, and opens no index.
+    if (typeof call !== 'function' || name === 'daemonCaughtUp') continue;
     kept.set(name, call);
     scanner[name] = function (this: unknown, ...args: unknown[]) {
       if (args.includes(path)) opens += 1;

@@ -213,21 +213,24 @@ fn check_ignore(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
         Some(0 | 1) => output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(<[u8]>::to_vec).collect(),
         _ => return None,
     };
-    if !found.is_empty() {
-        let tracked = super::git(root.to_str()?, &["ls-files", "-z"], None)?;
-        // A folder that holds a tracked file moved with it, so it is no more ignored than the file. Git lists a
-        // folder's files together, so a folder the path before lay in is already taken out.
-        let mut before: &[u8] = b"";
-        for path in tracked.split(|byte| *byte == 0) {
-            found.remove(path);
-            for (at, _) in path.iter().enumerate().rev().filter(|(_, byte)| **byte == b'/') {
-                if before.starts_with(&path[..=at]) {
-                    break;
-                }
-                found.remove(&path[..at]);
-            }
-            before = path;
+    let tracked = super::git(root.to_str()?, &["ls-files", "-z"], None)?;
+    let above: HashSet<&[u8]> = paths.iter().flat_map(|path| path.iter().enumerate().filter(|(_, byte)| **byte == b'/').map(|(at, _)| &path[..at])).collect();
+    // A folder that holds a tracked file moved with it, so it is no more ignored than the file. Git lists a
+    // folder's files together, so a folder the path before lay in is already taken out.
+    let mut before: &[u8] = b"";
+    for path in tracked.split(|byte| *byte == 0) {
+        // Tracked, with a path below it: a submodule, whose own rules git reads only from inside it.
+        if above.contains(path) {
+            return None;
         }
+        found.remove(path);
+        for (at, _) in path.iter().enumerate().rev().filter(|(_, byte)| **byte == b'/') {
+            if before.starts_with(&path[..=at]) {
+                break;
+            }
+            found.remove(&path[..at]);
+        }
+        before = path;
     }
     Some(found)
 }
