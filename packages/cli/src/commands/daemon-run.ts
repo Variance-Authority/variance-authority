@@ -3,18 +3,14 @@
 // compass: variance-authority.reach.source-index
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { dirname, join, relative, sep } from 'node:path';
-import { daemonPlaces, ignoresAll, lexiconMoved, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonPlaces, indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { machine, moves, readByName, type Step } from './daemon.js';
+import { machine, moves, type Step } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
-import { hearGit, hearTree, indexReads, type Watcher } from './daemon-watch.js';
+import { hearGit, hearTree, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
-/** Git holds one of these while it rewrites the checkout. */
-const GIT_LOCKS = ['index.lock', 'HEAD.lock', 'packed-refs.lock'];
 
 /** Start this program again with `argv`. Only the program can hand this over, because only it knows what to run. */
 export type Launch = (argv: readonly string[], options: SpawnOptions) => ChildProcess;
@@ -28,12 +24,10 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   }
   const seen = moves();
   const git = await hearGit(root, seen.heard);
-  const gitDirectory = git.directory;
   let child: ChildProcess | undefined;
   let stopping = false;
   let updates = 0;
 
-  const gitBusy = (): boolean => gitDirectory !== undefined && GIT_LOCKS.some((lock) => existsSync(join(gitDirectory, lock)));
   const update = async (): Promise<boolean> => {
     const started = Date.now();
     const { code, said } = await indexed(root, launch, (spawned) => { child = spawned; });
@@ -51,14 +45,13 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     if (next === undefined || stopping) return;
     clearTimeout(rest);
     if (next === 'update') void update().then((updated) => take(states.ended(updated, Date.now())));
-    else rest = setTimeout(() => take(states.rested(gitBusy(), Date.now())), next);
+    else rest = setTimeout(() => take(states.rested(git.busy(), Date.now())), next);
   };
 
-  const own = `${relative(root, dirname(index)).split(sep).join('/')}/`;
   const look = async (): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     await git.compared();
-    if (await indexReads(seen.since(), own, readByName, (some) => ignoresAll(root, some), () => lexiconMoved(root, index))) take(states.changed(Date.now()));
+    if (await indexReads(root, index, seen.since())) take(states.changed(Date.now()));
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
@@ -90,7 +83,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     }
     tree.beat(kept === 'again');
     // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
-    if (git.moved()) tell([]);
+    lookNow();
   }, 1_000);
 
   streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);

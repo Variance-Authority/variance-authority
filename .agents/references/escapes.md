@@ -180,7 +180,7 @@ which then says which question would have seen the test.
    joined the two again with three more rules. The function was tested and the
    answer was not. Moving the rules alone left the flags they read in the wiring,
    which finished the answer again, and so did a flag from git beside the paths.
-   Everything that may have moved is now told the same way, and one call says
-   whether the index reads any of it. The author asks it of each exported
+   Everything that may have moved is now told the same way, and one call beside
+   the index says whether it is read from any of it. The author asks it of each exported
    function whose result the shell combines with another condition, and the
    `alignment` agent of each `||=` in a shell. #3177.

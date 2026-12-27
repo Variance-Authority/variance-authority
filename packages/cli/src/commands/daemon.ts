@@ -53,19 +53,6 @@ export function moves(): Moves {
   };
 }
 
-/** Git's own folder, compared by its files instead, and what tools write while they run. */
-const NOT_READ = /(?:^|\/)(?:\.git|node_modules\/\.cache)(?:\/|$)/u;
-/** The folder itself too: an install may rename it into place. Git ignores these, and the index holds their declarations and the configuration a `tsconfig.json` extends. */
-const INSTALLED = /(?:^|\/)node_modules(?:\/|$)/u;
-/** What git reads its rules from. One of these may ignore itself, and git follows it all the same. */
-const RULES = /(?:^|\/)\.git(?:ignore|attributes)$/u;
-
-/** Whether the index reads `path`, as far as its name tells; undefined when git and the lexicon have to be asked. */
-export function readByName(path: string): boolean | undefined {
-  if (NOT_READ.test(path)) return false;
-  return INSTALLED.test(path) || RULES.test(path) ? true : undefined;
-}
-
 /** What to do now. */
 export interface Step {
   /** These questions are let go, told whether the index was brought up to date. */
@@ -127,6 +114,28 @@ export function machine(): Machine {
       if (dirty) return { answer, ...next(at) };
       dirty = !updated;
       return { answer };
+    },
+  };
+}
+
+/** Which questions were heard, and which were not though they are there. */
+export interface Questions {
+  /** Whether this is the first time `question` is heard. */
+  first(question: string): boolean;
+  /** Of the questions there `now`, those that were there at the last call too and were never heard: events were lost, and edits with them. */
+  missed(now: readonly string[]): readonly string[];
+}
+
+export function questions(): Questions {
+  let known = new Set<string>();
+  let before = new Set<string>();
+  return {
+    first: (question) => known.size < known.add(question).size,
+    missed: (now) => {
+      const lost = now.filter((question) => before.has(question) && !known.has(question));
+      before = new Set(now);
+      known = new Set(now.filter((question) => known.has(question)));
+      return lost;
     },
   };
 }

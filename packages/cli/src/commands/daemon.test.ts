@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { machine, moves, readByName, type Moves, type Step } from './daemon.js';
-import { indexReads, questions } from './daemon-watch.js';
+import { machine, moves, questions, type Moves, type Step } from './daemon.js';
 
 /** An update takes a second here, and ends as `outcomes` says: true when none is left. */
 function kept(outcomes: boolean[] = []): { readonly states: { changed(): void; asked(question: string): void }; readonly log: string[]; readonly git: { busy: boolean } } {
@@ -22,32 +21,6 @@ function kept(outcomes: boolean[] = []): { readonly states: { changed(): void; a
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
-
-const IGNORED = Array.from({ length: 1_000 }, (_, at) => `out/${at}`);
-
-it.each([
-  ['what nobody can name', undefined, true, []],
-  ['nothing', [], false, []],
-  ['an installed package', ['node_modules/a/index.d.ts'], true, []],
-  ['a nested ignore list', ['packages/a/.gitignore'], true, []],
-  ['a list of attributes', ['.gitattributes'], true, []],
-  ['a source file', ['src/a.ts'], true, ['git 1']],
-  ["git's folder, a tool's cache and the index's own files", ['.git/index', 'node_modules/.cache/x', 'cache/source-index.bin'], false, []],
-  ['what git ignores, by the lexicon', ['out/a'], false, ['git 1', 'lexicon']],
-  ['a package linked from a folder git ignores', ['out/linked'], true, ['git 1', 'lexicon']],
-  ['a source file after a thousand ignored ones', [...IGNORED, 'src/a.ts', 'src/b.ts'], true, ['git 1000', 'git 2']],
-  ['a source file first in a flood, without asking of the rest', ['src/a.ts', ...IGNORED], true, ['git 1000']],
-])('takes %s as it should', async (_, moved, updates, asked) => {
-  const log: string[] = [];
-  const updated = await indexReads(
-    moved,
-    'cache/',
-    readByName,
-    async (paths) => { log.push(`git ${paths.length}`); return paths.every((path) => path.startsWith('out/')); },
-    async () => { log.push('lexicon'); return moved!.includes('out/linked'); },
-  );
-  expect([updated, log]).toEqual([updates, asked]);
-});
 
 it.each([
   ['the first look', false, () => undefined, undefined],

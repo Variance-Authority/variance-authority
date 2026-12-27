@@ -56,12 +56,12 @@ export function snapshotLine(at: string, unseen: boolean | string): string {
 
 /** How the files git reads before it says what a checkout holds looked at one moment. */
 export interface GitState {
-  /** The checkout's own git directory. */
-  readonly directory: string;
   /** Whether the checkout is one folder of a repository, so git reads files above it too. */
   readonly partial: boolean;
   /** Whether any of them was written, made or removed since. */
   moved(): boolean;
+  /** Whether git is rewriting the checkout now. */
+  busy(): boolean;
 }
 
 /** How what git reads in the checkout at `root` looks now; undefined outside a repository. */
@@ -69,14 +69,13 @@ export async function gitState(root: string): Promise<GitState | undefined> {
   return await native()?.gitState(root) ?? undefined;
 }
 
-/** Whether git ignores every one of `paths`, relative to `root`. A git that cannot say counts as no. */
-export async function ignoresAll(root: string, paths: readonly string[]): Promise<boolean> {
-  return await native()?.ignoresAll(root, [...paths]) ?? false;
-}
-
-/** Whether a file the dependency lexicon beside `index` was read from has moved. A lexicon that cannot say counts as yes. */
-export async function lexiconMoved(root: string, index: string): Promise<boolean> {
-  return await native()?.lexiconMoved(root, index) ?? true;
+/**
+ * Whether the index at `index` is read from any of `paths`, relative to `root`:
+ * the checkout's own files, the installed packages, and what decides which files
+ * git lists. Undefined paths, and what nobody can say, count as read.
+ */
+export async function indexReads(root: string, index: string, paths: readonly string[] | undefined): Promise<boolean> {
+  return await native()?.indexReads(root, index, paths && [...paths]) ?? true;
 }
 
 /** What Watchman says moved below a checkout. */

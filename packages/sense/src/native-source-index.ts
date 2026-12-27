@@ -27,10 +27,8 @@ export interface NativeSourceIndexes {
   daemonRuns(index: string): { release(): void };
   /** How what git reads in the checkout at `root` looks now; `null` outside a repository (`native/src/git_inputs.rs`). */
   gitState(root: string): Promise<GitState | null>;
-  /** Whether git ignores every one of `paths`, relative to `root`; false when it could not say. */
-  ignoresAll(root: string, paths: string[]): Promise<boolean>;
-  /** Whether a file the dependency lexicon beside `index` was read from has moved; true when no lexicon can say. */
-  lexiconMoved(root: string, index: string): Promise<boolean>;
+  /** Whether the index at `index` is read from any of `paths`, relative to `root`; true without them (`native/src/index_reads.rs`). */
+  indexReads(root: string, index: string, paths: string[] | undefined): Promise<boolean>;
   /** What Watchman says moved below `root` since `since`; `null` where none watches all of it. Its socket is found once and kept beside `index`. */
   watchmanMoved(root: string, index: string, since: string | undefined): Promise<WatchmanMoved | null>;
   /** `watchmanMoved`, once Watchman has seen every change made before the call. */

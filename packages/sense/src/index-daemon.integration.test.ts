@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { gitState, ignoresAll } from './index-daemon.js';
+import { gitState } from './index-daemon.js';
 
 let root: string;
 const git = (...args: string[]): void => { execFileSync('git', ['-C', root, '-c', 'user.name=a', '-c', 'user.email=a@a', ...args], { stdio: 'ignore' }); };
@@ -41,12 +41,10 @@ it('has no git state outside a repository', async () => {
   expect(await gitState(root)).toBeUndefined();
 });
 
-it('says all are ignored only when each one is, a tracked file under a rule not', async () => {
+it('is busy while git holds a lock', async () => {
   git('init', '-b', 'main');
-  writeFileSync(join(root, '.gitignore'), '*.log\n');
-  writeFileSync(join(root, 'kept.log'), '');
-  git('add', '-f', 'kept.log');
-  expect(await ignoresAll(root, ['a.log', 'b.log'])).toBe(true);
-  expect(await ignoresAll(root, ['a.log', 'a.ts'])).toBe(false);
-  expect(await ignoresAll(root, ['kept.log'])).toBe(false);
+  const state = (await gitState(root))!;
+  expect(state.busy()).toBe(false);
+  writeFileSync(join(root, '.git/index.lock'), '');
+  expect(state.busy()).toBe(true);
 });

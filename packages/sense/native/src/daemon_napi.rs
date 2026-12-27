@@ -3,7 +3,7 @@
 
 // compass: variance-authority.reach.source-index
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use napi::bindgen_prelude::AsyncTask;
 use napi::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
@@ -67,12 +67,10 @@ pub fn daemon_runs(index: String) -> napi::Result<crate::index_turn::IndexTurn> 
 /// How the files git reads before it says what a checkout holds looked at one moment.
 #[napi]
 pub struct GitState {
-    /// The checkout's own git directory.
-    #[napi(readonly)]
-    pub directory: String,
     /// Whether the checkout is one folder of a repository, so git reads files above it too.
     #[napi(readonly)]
     pub partial: bool,
+    directory: PathBuf,
     was: crate::git_inputs::Looks,
 }
 
@@ -84,29 +82,26 @@ impl GitState {
     pub fn moved(&self) -> bool {
         !crate::git_inputs::stand(&self.was, |_| false)
     }
+
+    /// Whether git is rewriting the checkout: it holds one of these files meanwhile.
+    #[napi]
+    pub fn busy(&self) -> bool {
+        ["index.lock", "HEAD.lock", "packed-refs.lock"].iter().any(|lock| self.directory.join(lock).exists())
+    }
 }
 
 /// How what git reads in the checkout at `root` looks now; `null` outside a repository.
 #[napi(ts_return_type = "Promise<GitState | null>")]
 pub fn git_state(root: String) -> AsyncTask<OffThread<Option<GitState>>> {
     off_thread_on_libuv(move || {
-        Ok(crate::git_inputs::watched(&root).map(|(directory, files)| GitState { directory: directory.to_string_lossy().into_owned(), partial: crate::git_inputs::partial(Path::new(&root)), was: crate::git_inputs::looks(&files) }))
+        Ok(crate::git_inputs::watched(&root).map(|(directory, files)| GitState { directory, partial: crate::git_inputs::partial(Path::new(&root)), was: crate::git_inputs::looks(&files) }))
     })
 }
 
-/// Whether git ignores every one of `paths`, relative to `root`; false when it could not say.
-///
-/// bound: the paths heard between two looks of `variance daemon`, which asks about the first thousand before the rest
+/// Whether the index at `index` is read from any of `paths`, relative to `root`; true when nobody can say which moved.
 #[napi(ts_return_type = "Promise<boolean>")]
-pub fn ignores_all(root: String, paths: Vec<String>) -> AsyncTask<OffThread<bool>> {
-    off_thread_on_libuv(move || Ok(crate::git::worktree_moved::ignores_all(&root, &paths)))
-}
-
-/// Whether a file the dependency lexicon beside the index at `index` was read from has moved, wherever in the
-/// checkout a link led to it; true when no lexicon can say.
-#[napi(ts_return_type = "Promise<boolean>")]
-pub fn lexicon_moved(root: String, index: String) -> AsyncTask<OffThread<bool>> {
-    off_thread_on_libuv(move || Ok(crate::dependency_lexicon::moved(Path::new(&root), Path::new(&index))))
+pub fn index_reads(root: String, index: String, paths: Option<Vec<String>>) -> AsyncTask<OffThread<bool>> {
+    off_thread_on_libuv(move || Ok(paths.is_none_or(|paths| crate::index_reads::any(&root, &index, &paths))))
 }
 
 /// What the system told of a checkout since the last time.

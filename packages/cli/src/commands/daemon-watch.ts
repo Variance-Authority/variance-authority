@@ -8,6 +8,7 @@
 
 import { gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
+import { questions } from './daemon.js';
 
 /** Paths that moved, from the watched root, or undefined when the watcher cannot say which. */
 export type Moved = (paths: readonly string[] | undefined) => void;
@@ -31,28 +32,6 @@ interface Watchman {
   /** Called every second, because it does not tell by itself. */
   beat(): void;
   close(): void;
-}
-
-/** Which questions were heard, and which were not though they are there. */
-export interface Questions {
-  /** Whether this is the first time `question` is heard. */
-  first(question: string): boolean;
-  /** Of the questions there `now`, those that were there at the last call too and were never heard: events were lost, and edits with them. */
-  missed(now: readonly string[]): readonly string[];
-}
-
-export function questions(): Questions {
-  let known = new Set<string>();
-  let before = new Set<string>();
-  return {
-    first: (question) => known.size < known.add(question).size,
-    missed: (now) => {
-      const lost = now.filter((question) => before.has(question) && !known.has(question));
-      before = new Set(now);
-      known = new Set(now.filter((question) => known.has(question)));
-      return lost;
-    },
-  };
 }
 
 /**
@@ -120,50 +99,26 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
 
 /** What git reads before it lists the checkout at `root`. */
 export interface GitHeard {
-  /** The checkout's own git directory; undefined outside a repository. */
-  readonly directory: string | undefined;
   /** Whether the checkout is one folder of a repository. */
   readonly partial: boolean;
-  /** Whether any of it moved since the last comparison. */
-  moved(): boolean;
-  /** Tells that something moved, when it did, and compares with how it looks now from here on. What git could not read counts as moved. */
+  /** Whether git is rewriting the checkout now. */
+  busy(): boolean;
+  /** Tells that something moved, when it did since the last comparison. What git could not read counts as moved. */
   compared(): Promise<void>;
 }
 
 export async function hearGit(root: string, moved: Moved): Promise<GitHeard> {
   let state = await gitState(root);
-  const directory = state?.directory;
+  const repository = state !== undefined;
   return {
-    directory,
     partial: state?.partial === true,
-    moved: () => state?.moved() === true,
+    busy: () => state?.busy() === true,
     compared: async () => {
-      if (directory === undefined || state?.moved() === false) return;
+      if (!repository || state?.moved() === false) return;
       state = await gitState(root);
       moved(undefined);
     },
   };
-}
-
-/** Git lists every tracked file each time it is asked, so it is asked about this many paths first, and about the rest together only when it ignores all of these. */
-const SLICE = 1_000;
-
-/**
- * Whether the index reads any of `paths`, or may because they are not known. It does not read its own folder,
- * `own`. Where `byName` cannot tell, it reads what git does not ignore, and what the lexicon read, because a
- * package may be linked from a folder git ignores.
- */
-export async function indexReads(paths: readonly string[] | undefined, own: string, byName: (path: string) => boolean | undefined, ignored: (paths: readonly string[]) => Promise<boolean>, lexicon: () => Promise<boolean>): Promise<boolean> {
-  if (paths === undefined) return true;
-  const unsure: string[] = [];
-  for (const path of paths) {
-    const read = path.startsWith(own) ? false : byName(path);
-    if (read === true) return true;
-    if (read === undefined) unsure.push(path);
-  }
-  if (unsure.length === 0) return false;
-  for (const some of [unsure.slice(0, SLICE), unsure.slice(SLICE)]) if (some.length > 0 && !await ignored(some)) return true;
-  return lexicon();
 }
 
 /** A watch that could not be set was said when it failed. */
