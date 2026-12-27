@@ -36,8 +36,15 @@ export function heldAt(root: string, path: string): Held {
   }
 }
 
-/** Makes one change where the file still reads as `before`; what stopped it, or `undefined` once it is made. */
-export function replaceAt(root: string, { path, before, after }: Change): string | undefined {
+/** Makes each change whose file still reads as `before`, and names those it could not make. */
+export function replaceEach(root: string, changes: readonly Change[]): readonly { readonly path: string; readonly why: string }[] {
+  return changes.flatMap((change) => {
+    const why = replaceAt(root, change);
+    return why === undefined ? [] : [{ path: change.path, why }];
+  });
+}
+
+function replaceAt(root: string, { path, before, after }: Change): string | undefined {
   const now = heldAt(root, path);
   if ('unread' in now) return now.unread;
   if (now.text !== before) return 'it changed after it was shown';

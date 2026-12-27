@@ -2,7 +2,6 @@
 import { isRecord } from '../config-values.js';
 import { ANSWERED } from './hook-call.js';
 import { eolOf, markOf, OLDER, type Edited } from './init-agents-md.js';
-import { cut, put, spanOf, under, type Span } from './json-spans.js';
 
 /**
  * The entry `variance init --agent` keeps in `.claude/settings.json`.
@@ -14,6 +13,8 @@ import { cut, put, spanOf, under, type Span } from './json-spans.js';
  * digest of the entry, so an edited one is known.
  */
 const EVENT = ANSWERED.event;
+/** Where the entry stands in the settings. */
+const LIST = ['hooks', EVENT];
 const COMMAND = 'npx --no-install variance hook';
 const EDITED = 'its `variance hook` entry was edited by hand';
 const OURS = ' # variance init';
@@ -26,53 +27,31 @@ const hookMark = (): string => markOf(JSON.stringify(groupWith(COMMAND)));
 const markedGroup = (made: number): Group => groupWith(`${COMMAND} # variance init ${made} ${hookMark()}`);
 
 export function withHook(before: string | undefined): Edited {
-  if (before === undefined) return { text: `${JSON.stringify({ hooks: { [EVENT]: [markedGroup(3)] } }, null, 2)}\n` };
+  if (before === undefined) return { edits: [{ whole: `${JSON.stringify({ hooks: { [EVENT]: [markedGroup(3)] } }, null, 2)}\n` }] };
   const read = readSettings(before);
   if ('left' in read) return read;
   if (read.edited) return { left: EDITED };
-  if (read.ours.length > 0) return read.ours.every((one) => one.mark === hookMark()) ? { text: before } : { left: OLDER };
-  return read.foreign ? { left: 'a `variance hook` this command did not add is already in it' } : { text: added(before, read.span) };
+  if (read.ours.length > 0) return read.ours.every((one) => one.mark === hookMark()) ? { edits: [] } : { left: OLDER };
+  if (read.foreign) return { left: 'a `variance hook` this command did not add is already in it' };
+  return { edits: [{ put: markedGroup(read.missing), into: LIST, eol: eolOf(before) }] };
 }
 
 export function withoutHook(before: string | undefined): Edited {
-  if (before === undefined) return { text: before };
+  if (before === undefined) return { edits: [] };
   const read = readSettings(before);
-  if ('left' in read) return before.includes(OURS) ? read : { text: before };
+  if ('left' in read) return before.includes(OURS) ? read : { edits: [] };
   if (read.edited) return { left: EDITED };
-  // A hook somebody else turned on is nothing of ours to take out.
-  const [first] = read.ours;
-  // A merge can leave the entry in twice, and each cut moves the places of the rest.
-  return first === undefined ? { text: before } : withoutHook(withoutEntry(before, read.span, first));
-}
-
-/** `before` without `entry`, and without the containers made for it that hold nothing else now. */
-function withoutEntry(before: string, span: Span, { made, index }: Entry): string | undefined {
-  let text = cut(before, under(under(span, 'hooks')!, EVENT)!, index);
-  for (const [holds, key] of [[1, EVENT], [2, 'hooks']] as const) {
-    const root = spanOf(text);
-    const holder = holds === 1 ? under(root, 'hooks')! : root;
-    const at = holder.items.map((item) => item.key).lastIndexOf(key);
-    if (made < holds || holder.items[at]!.value.items.length > 0) return text;
-    text = cut(text, holder, at);
-  }
-  return made === 3 && spanOf(text).items.length === 0 ? undefined : text;
-}
-
-/** The settings with the entry first in the outermost container already there. */
-function added(before: string, root: Span): string {
-  const hooks = under(root, 'hooks');
-  const event = hooks && under(hooks, EVENT);
-  const line = (depth: number): string => `${eolOf(before)}${unitOf(before).repeat(depth)}`;
-  if (event !== undefined) return put(before, event, printed(before, markedGroup(0), 3), line(3));
-  if (hooks !== undefined) return put(before, hooks, `"${EVENT}": ${printed(before, [markedGroup(1)], 2)}`, line(2));
-  return put(before, root, `"hooks": ${printed(before, { [EVENT]: [markedGroup(2)] }, 1)}`, line(1));
+  // A hook somebody else turned on is nothing of ours to take out. A merge can
+  // leave the entry in twice, and each one taken moves the next up by one.
+  return { edits: read.ours.map(({ index, made }, gone) => ({ take: index - gone, from: LIST, made })) };
 }
 
 /** An entry this command added, as it wrote it. */
 interface Entry { readonly made: number; readonly index: number; readonly mark: string }
 
 interface Settings {
-  readonly span: Span;
+  /** How many of the containers around an entry are not there: `1` the event's list, `2` `hooks` too. */
+  readonly missing: 0 | 1 | 2;
   readonly ours: readonly Entry[];
   /** Whether an entry with this command's mark reads otherwise than it was written. */
   readonly edited: boolean;
@@ -108,17 +87,10 @@ function readSettings(text: string): Settings | { readonly left: string } {
       else edited = true;
     }
   }
-  return { span: spanOf(text), ours, edited, foreign };
+  return { missing: !('hooks' in settings) ? 2 : EVENT in hooks ? 0 : 1, ours, edited, foreign };
 }
 
 function commandsOf(group: unknown): readonly string[] {
   const hooks = isRecord(group) ? group['hooks'] : undefined;
   return (Array.isArray(hooks) ? hooks : []).flatMap((hook) => (isRecord(hook) && typeof hook['command'] === 'string' ? [hook['command']] : []));
 }
-
-/** `value` as the file would print it at `depth`: its own indent and line ends. */
-function printed(text: string, value: unknown, depth: number): string {
-  return JSON.stringify(value, null, unitOf(text)).replaceAll('\n', `${eolOf(text)}${unitOf(text).repeat(depth)}`);
-}
-
-const unitOf = (text: string): string => /^\s*\{\r?\n([ \t]+)"/.exec(text)?.[1] ?? '  ';

@@ -43,7 +43,7 @@ function held(at: string): Record<string, string> {
   }).sort());
 }
 
-async function init(flags = '--yes', ask?: (question: string) => Promise<boolean>): Promise<{ code: number; out: string }> {
+async function init(flags = '--yes', ask?: (question: string) => Promise<string>): Promise<{ code: number; out: string }> {
   let out = '';
   const parsed = parseArgs(['init', '--agent', ...flags.split(' ').filter(Boolean)]);
   if (parsed.command !== 'init') throw new Error(parsed.command);
@@ -386,7 +386,7 @@ describe('the approval `variance init --agent` waits for', () => {
     const before = held(root);
     const asked: string[] = [];
 
-    const { code, out } = await init('', async (question) => (asked.push(question), false));
+    const { code, out } = await init('', async (question) => (asked.push(question), ''));
 
     expect(asked).toHaveLength(1);
     expect(out).toContain('+## Finding your way in the code');
@@ -394,7 +394,7 @@ describe('the approval `variance init --agent` waits for', () => {
   });
 
   it('writes on a yes', async () => {
-    await init('', async () => true);
+    await init('', async () => 'y');
     expect(existsSync(join(root, 'AGENTS.md'))).toBe(true);
   });
 
@@ -408,7 +408,7 @@ describe('the approval `variance init --agent` waits for', () => {
 
   it('does not cover a file that changed while the question stood', async () => {
     put('AGENTS.md', '# Ours\n');
-    const { code, out } = await init('', async () => (put('AGENTS.md', '# Theirs\n'), true));
+    const { code, out } = await init('', async () => (put('AGENTS.md', '# Theirs\n'), 'y'));
     expect(code).toBe(2);
     expect(text('AGENTS.md')).toBe('# Theirs\n');
     expect(out).toMatch(/Left AGENTS\.md: .*changed/);
@@ -417,7 +417,7 @@ describe('the approval `variance init --agent` waits for', () => {
 
   it.each([['a file outside that is not there', undefined], ['a file outside that reads the same', '# Ours\n']])('does not cover a link put in its place since, to %s', async (_, held) => {
     if (held !== undefined) for (const at of [root, top]) writeFileSync(join(at, 'AGENTS.md'), held);
-    const { code, out } = await init('', async () => (rmSync(join(root, 'AGENTS.md'), { force: true }), symlinkSync('../AGENTS.md', join(root, 'AGENTS.md')), true));
+    const { code, out } = await init('', async () => (rmSync(join(root, 'AGENTS.md'), { force: true }), symlinkSync('../AGENTS.md', join(root, 'AGENTS.md')), 'y'));
     expect([code, existsSync(join(top, 'AGENTS.md')) ? readFileSync(join(top, 'AGENTS.md'), 'utf8') : undefined]).toEqual([2, held]);
     expect(out).toMatch(/Left AGENTS\.md: .*outside this checkout/);
   });
@@ -425,7 +425,7 @@ describe('the approval `variance init --agent` waits for', () => {
 
 describe('what `variance init --agent` says at the end', () => {
   it('is that nothing was written, where every file changed since', async () => {
-    const { code, out } = await init('', async () => (put('AGENTS.md', '# Theirs\n'), put('.claude/settings.json', '{}'), true));
+    const { code, out } = await init('', async () => (put('AGENTS.md', '# Theirs\n'), put('.claude/settings.json', '{}'), 'y'));
     expect(code).toBe(2);
     expect(out).toContain('Nothing was written.');
     expect(out).not.toContain('Done');

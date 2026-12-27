@@ -1,5 +1,6 @@
 // compass: variance-authority.report.agent-surface
 import { shortDigest } from '../short-digest.js';
+import type { Edit } from './text-edit.js';
 
 /**
  * The block `variance init --agent` keeps in `AGENTS.md`.
@@ -11,8 +12,8 @@ import { shortDigest } from '../short-digest.js';
  * removal takes those too, where nothing was written after them.
  */
 
-/** What a file should hold, `undefined` for no file, or why it is left alone. */
-export type Edited = { readonly text: string | undefined } | { readonly left: string };
+/** What to change in a file, nothing where `edits` is empty, or why it is left alone. */
+export type Edited = { readonly edits: readonly Edit[] } | { readonly left: string };
 
 /** `docs/agent-workspace-api.md` shows these words, and a test holds the two together. */
 export const AGENT_GUIDE = `## Finding your way in the code
@@ -44,25 +45,25 @@ const guideMark = (guide: string): string => markOf(guide.trim().split(/\s+/).jo
 
 export function withGuide(before: string | undefined): Edited {
   const found = before === undefined ? undefined : blockIn(before);
-  if (found !== undefined) return 'left' in found ? found : found.mark === guideMark(AGENT_GUIDE) ? { text: before } : { left: OLDER };
+  if (found !== undefined) return 'left' in found ? found : found.mark === guideMark(AGENT_GUIDE) ? { edits: [] } : { left: OLDER };
   const [title] = AGENT_GUIDE.split('\n', 1);
   if (before?.split(/\r?\n/).includes(title!) === true) return { left: `it already has a "${title!}" section this command did not add` };
   const eol = eolOf(before ?? '');
   const open = before !== undefined && before !== '' && !before.endsWith('\n');
   const made = before === undefined ? 'new ' : open ? 'eol ' : '';
   const block = `<!-- variance init ${made}${guideMark(AGENT_GUIDE)} -->\n${AGENT_GUIDE}<!-- end variance init -->\n`;
-  return { text: `${before ?? ''}${open ? eol : ''}${block.replaceAll('\n', eol)}` };
+  return { edits: [{ whole: `${before ?? ''}${open ? eol : ''}${block.replaceAll('\n', eol)}` }] };
 }
 
 export function withoutGuide(before: string | undefined): Edited {
   const found = before === undefined ? undefined : blockIn(before);
-  if (before === undefined || found === undefined) return { text: before };
+  if (before === undefined || found === undefined) return { edits: [] };
   if ('left' in found) return found;
   const [above, below] = [before.slice(0, found.start), before.slice(found.end)];
-  if (found.made === 'new' && above + below === '') return { text: undefined };
+  if (found.made === 'new' && above + below === '') return { edits: [{ whole: undefined }] };
   // The line end an install put in is the one its block uses: a lone CR before it was there.
   const eol = eolOf(before.slice(found.start, found.end));
-  return { text: found.made === 'eol' && below === '' && above.endsWith(eol) ? above.slice(0, -eol.length) : above + below };
+  return { edits: [{ whole: found.made === 'eol' && below === '' && above.endsWith(eol) ? above.slice(0, -eol.length) : above + below }] };
 }
 
 function blockIn(text: string): { readonly start: number; readonly end: number; readonly made: string | undefined; readonly mark: string } | { readonly left: string } | undefined {
