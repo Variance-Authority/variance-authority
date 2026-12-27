@@ -98,7 +98,7 @@ condition holds.
 | Where should a coding task start? | [code orientation](references/code-orientation.md) | |
 | Which binary asks a source question? How literally does an answer read? | [workspace API](references/workspace-api.md) | you need why a name exists or what it connects to: [what is written about a name](references/written-about-a-name.md) |
 | What runs here, what can this file import, and which tests are slowest? | [orient](references/orient.md) | |
-| A file I read came back as a skeleton. How do I get its text, how is that turned on, and what does its log say? | [hook](references/hook.md) | |
+| A file I read came back as a skeleton, or a search came with a note. How do I get the text, how is that turned on, and what does its log say? | [hook](references/hook.md) | |
 | The client holds an MCP connection, or you are writing its config | [MCP](references/mcp.md) | then the row for the question itself |
 | A Cloudflare tribunal needs setup, a token or Access values; CI says the ingest token is not set | [deploy a tribunal](references/deploy-a-tribunal.md) | |
 

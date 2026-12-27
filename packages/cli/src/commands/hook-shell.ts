@@ -8,9 +8,12 @@
 import { isAbsolute, join, resolve } from 'node:path';
 import { commandsOf } from '@variance-authority/core/words';
 
+/** One word of a command, and what the shell puts in place of a part of it. */
+export type Word = ReturnType<typeof commandsOf>[number]['words'][number];
+
 /** One command of a line, and the directories it may have run in, the likelier first: `undefined` for one the line does not say. */
 export interface Ran {
-  readonly words: readonly string[];
+  readonly words: readonly Word[];
   /** Whether another command's output is piped into it. */
   readonly piped: boolean;
   readonly dirs: readonly (string | undefined)[];
@@ -29,30 +32,31 @@ export function ranBy(line: string, cwd: string, home: string): readonly Ran[] {
   // Whether a `cd` has named its directory from the root or the home, so what follows it is not read from `cwd`.
   let anchored = false;
   for (const { words, piped } of commandsRead(line)) {
-    if (!words.some((word) => /^(?:cd|pushd|popd)$/.test(word))) {
+    if (!words.some(({ text }) => /^(?:cd|pushd|popd)$/.test(text))) {
       ran.push({ words, piped, dirs });
       continue;
     }
-    const [to = '~', ...more] = words.slice(words[1] === '--' ? 2 : 1);
-    const at = words[0] !== 'cd' || more.length > 0 || to.startsWith('-') || /[$*?{]/.test(to) ? undefined : pathAt(to, dirs[0], home);
+    const [to = { text: '~', home: true }, ...more]: readonly Word[] = words.slice(words[1]?.text === '--' ? 2 : 1);
+    const at = words[0]?.text !== 'cd' || more.length > 0 || to.text.startsWith('-') ? undefined : pathAt(to, dirs[0], home);
     if (at === undefined) return [];
     if (!anchored) ran = ran.map((before) => ({ ...before, dirs: [undefined] }));
-    anchored ||= /^[/~]/.test(to);
+    anchored ||= to.home === true || isAbsolute(to.text);
     dirs = anchored || at === cwd ? [at] : [at, cwd];
   }
   return ran;
 }
 
-/** Where `word`, a path as a command run in `dir` was given it, is, taken as it is written: its quotes are gone, so a `$` or a `*` in it may be the name's own. Nothing for another user's home, or a relative path when `dir` is not known. */
-export function pathAt(word: string, dir: string | undefined, home: string): string | undefined {
-  if (/^~[^/]/.test(word)) return undefined;
-  if (word.startsWith('~')) return join(home, word.slice(1));
-  return dir === undefined && !isAbsolute(word) ? undefined : resolve(dir ?? '/', word);
+/** Where the one file or folder `word` names is, for a command run in `dir`. Nothing when the shell writes a part of it, for another user's home, or for a relative path when `dir` is not known. */
+export function pathAt(word: Word, dir: string | undefined, home: string): string | undefined {
+  if (word.variable || word.glob !== undefined || (word.home && /^~[^/]/.test(word.text))) return undefined;
+  if (word.home) return join(home, word.text.slice(1));
+  return dir === undefined && !isAbsolute(word.text) ? undefined : resolve(dir ?? '/', word.text);
 }
 
 /** The folder everything `word` matches is under: the path itself, or what stands above its first glob. */
-export function folderAt(word: string, dir: string | undefined, home: string): string | undefined {
-  return word.includes('$') ? undefined : pathAt(word.replace(/[^/]*[*?{].*$/s, ''), dir, home);
+export function folderAt(word: Word, dir: string | undefined, home: string): string | undefined {
+  const { glob, ...named } = word;
+  return pathAt(glob === undefined ? word : { ...named, text: word.text.slice(0, glob).replace(/[^/]*$/, '') }, dir, home);
 }
 
 /** The commands of a line, or none when it cannot be split: a comment's apostrophe opens a quote. */

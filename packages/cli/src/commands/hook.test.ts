@@ -195,7 +195,7 @@ describe('a call it leaves alone', () => {
     ...['cat big.ts; cd "$(git rev-parse --show-toplevel)" && npm test', 'cat big.ts; cd $OUT && npm test', 'cat big.ts; cd - && npm test', 'cat big.ts <<X\nX\nnpm test'].map((command) => [`\`${command}\``, () => bash(command, big.slice(0, 5_000), { persistedOutputPath: '/kept' }), 'another call'] as const),
     ['two files at once', () => bash('cat big.ts small.ts', big), 'another call'],
     ['a file it cannot find', () => bash('cat gone.ts', ''), 'not on disk'],
-    ...['cat "$F"', 'cat *.ts'].map((command) => [`\`${command}\``, () => bash(command, big), 'not on disk'] as const),
+    ...['cat "$F"', 'cat *.ts'].map((command) => [`\`${command}\``, () => bash(command, big), 'another call'] as const),
   ])('is %s, and the log says why', async (_, payload, why) => {
     expect(await hook(payload())).toBeUndefined();
     expect(logged()).toHaveLength(1);

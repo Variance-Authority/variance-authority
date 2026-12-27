@@ -10,7 +10,7 @@
 
 import { resolve } from 'node:path';
 import { namesIn, type Searched, searchedBy } from './hook-search.js';
-import { pathAt, ranBy } from './hook-shell.js';
+import { pathAt, type Ran, ranBy } from './hook-shell.js';
 
 /** A read of one file, as the agent asked for it. */
 export interface FileRead {
@@ -94,9 +94,9 @@ export function callOf(payload: unknown, home: string): Call | undefined {
   }
   const stdout = textOf(response['stdout']);
   const command = textOf(input['command']) ?? '';
-  const places = [resolve(cwd, textOf(input['path']) ?? '.')];
-  const searched = tool === 'Grep' ? namesIn(textOf(input['pattern']) ?? '').map((name) => ({ name, places })) : searchedBy(command, cwd, home);
-  const whole = wholeFileOf(command, cwd, home);
+  const ran = ranBy(command, cwd, home);
+  const searched = tool === 'Grep' ? grepped(input, cwd) : searchedBy(ran, home);
+  const whole = wholeFileOf(ran, home);
   return {
     ...call,
     before: (stdout ?? textOf(response['content']))?.length ?? 0,
@@ -116,6 +116,12 @@ export function callOf(payload: unknown, home: string): Call | undefined {
       return shown({ updatedToolOutput: { ...rest, stdout: text } });
     },
   };
+}
+
+/** What the host's own search tool was asked for. */
+function grepped(input: Fields, cwd: string): readonly Searched[] {
+  const places = [resolve(cwd, textOf(input['path']) ?? '.')];
+  return namesIn(textOf(input['pattern']) ?? '').map((name) => ({ name, places }));
 }
 
 /** Whether `text`, a file's, is what a shell printed: all of it, or its beginning when the host kept no more. */
@@ -143,13 +149,12 @@ function shown(answer: Fields): string {
  * lines come numbered. Nothing when the command does anything else. The text
  * printed is compared with the file's, so a spelling read wrongly replaces nothing.
  */
-function wholeFileOf(command: string, cwd: string, home: string): { readonly paths: FileRead['paths']; readonly numbered: boolean } | undefined {
-  const [only, ...others] = ranBy(command, cwd, home);
+function wholeFileOf([only, ...others]: readonly Ran[], home: string): { readonly paths: FileRead['paths']; readonly numbered: boolean } | undefined {
   if (only === undefined || others.length > 0) return undefined;
-  const numbered = /^(?:cat -n|nl -ba)$/.test(only.words.slice(0, 2).join(' '));
-  if (!numbered && only.words[0] !== 'cat') return undefined;
+  const numbered = /^(?:cat -n|nl -ba)$/.test(only.words.slice(0, 2).map(({ text }) => text).join(' '));
+  if (!numbered && only.words[0]?.text !== 'cat') return undefined;
   const [path, ...more] = only.words.slice(numbered ? 2 : 1);
-  if (path === undefined || more.length > 0 || path.startsWith('-')) return undefined;
+  if (path === undefined || more.length > 0 || path.text.startsWith('-')) return undefined;
   const [first, ...second] = only.dirs.flatMap((dir) => pathAt(path, dir, home) ?? []);
   return first === undefined ? undefined : { paths: [first, ...second], numbered };
 }

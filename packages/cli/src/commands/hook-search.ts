@@ -7,8 +7,9 @@
  */
 
 import { basename } from 'node:path';
+import { parseArgs } from 'node:util';
 import { isIdentifier } from '@variance-authority/core/words';
-import { folderAt, ranBy } from './hook-shell.js';
+import { folderAt, type Ran, type Word } from './hook-shell.js';
 
 /** One name searched for, and every place it may have been looked for in. */
 export interface Searched {
@@ -31,50 +32,52 @@ export function namesIn(pattern: string): readonly string[] {
   });
 }
 
-/** The names the searches of a shell command look for, in the order written. A search that filters another command's output looks in no file, and is none, and so is one of a path the command does not spell out. */
-export function searchedBy(command: string, cwd: string, home: string): readonly Searched[] {
-  return ranBy(command, cwd, home).flatMap(({ words, piped, dirs }) => {
+/** The names the searches among `ran` look for, in the order written. A search that filters another command's output looks in no file, and is none, and so is one of a path the command does not spell out. */
+export function searchedBy(ran: readonly Ran[], home: string): readonly Searched[] {
+  return ran.flatMap(({ words, piped, dirs }) => {
     const asked = argumentsOf(words);
     if (asked === undefined || (piped && asked.paths.length === 0)) return [];
-    const places = dirs.flatMap((dir) => (asked.paths.length === 0 ? ['.'] : asked.paths).map((path) => folderAt(path, dir, home)));
+    const places = dirs.flatMap((dir) => (asked.paths.length === 0 ? [{ text: '.' }] : asked.paths).map((path) => folderAt(path, dir, home)));
     if (!places.every((place) => place !== undefined)) return [];
     return asked.patterns.flatMap(namesIn).map((name) => ({ name, places }));
   });
 }
 
-/** The patterns and paths of one `rg`, `grep` or `git grep`, or nothing when the words are another command or list what does not match. */
-function argumentsOf(words: readonly string[]): { readonly patterns: readonly string[]; readonly paths: readonly string[] } | undefined {
-  const start = words.findIndex((word) => !/^\w+=/.test(word));
-  const program = basename(words[start] ?? '');
-  const git = program === 'git' && words[start + 1] === 'grep';
+/** The patterns and paths of one `rg`, `grep` or `git grep`, or nothing when the words are another command or list what does not match. A pattern the shell writes a part of is left out. */
+function argumentsOf(words: readonly Word[]): { readonly patterns: readonly string[]; readonly paths: readonly Word[] } | undefined {
+  const start = words.findIndex(({ text }) => !/^\w+=/.test(text));
+  const program = basename(words[start]?.text ?? '');
+  const git = program === 'git' && words[start + 1]?.text === 'grep';
   if (!git && !/^(?:rg|[ef]?grep)$/.test(program)) return undefined;
 
-  const { short, long }: { readonly short: string; readonly long: readonly string[] } = VALUED[program === 'rg' ? 'rg' : 'grep'];
-  const patterns: string[] = [];
-  const plain: string[] = [];
-  let given = false;
+  const { short, long } = VALUED[program === 'rg' ? 'rg' : 'grep'];
   const rest = words.slice(start + (git ? 2 : 1));
-  for (let at = 0; at < rest.length; at += 1) {
-    const word = rest[at] as string;
-    if (word === '--') {
-      plain.push(...rest.slice(at + 1));
-      break;
-    }
-    if (!/^-./.test(word)) {
-      plain.push(word);
-      continue;
-    }
-    const [, name = '', joined] = /^--([^=]+)(?:=(.*))?$/s.exec(word) ?? [];
-    const letter = name === '' ? word.slice(1).split('').findIndex((one) => short.includes(one)) + 1 : 0;
-    const flags = name === '' ? word.slice(1, letter === 0 ? undefined : letter) : '';
-    // `rg -L` follows links; `grep -L` lists the files without a match.
-    if (flags.includes('v') || (program !== 'rg' && flags.includes('L')) || /^(?:invert-match|files|files-without-match|type-list)$/.test(name)) return undefined;
-    if (letter === 0 && !long.includes(name)) continue;
-    const said = name === '' ? word.slice(letter + 1) : joined;
-    const value = said === undefined || (name === '' && said === '') ? rest[(at += 1)] : said;
-    const option = name === '' ? word[letter] : name;
-    if (option === 'e' || option === 'regexp') patterns.push(value ?? '');
-    given ||= option === 'e' || option === 'regexp' || option === 'f' || option === 'file';
-  }
-  return given ? { patterns, paths: plain } : { patterns: plain.slice(0, 1), paths: plain.slice(1) };
+  const { tokens } = parseArgs({
+    args: rest.map(({ text }) => text),
+    options: Object.fromEntries([...[...short].map((letter) => [letter, { type: 'string', short: letter }] as const), ...long.map((name) => [name, { type: 'string' }] as const)]),
+    strict: false,
+    allowPositionals: true,
+    tokens: true,
+  });
+  const options = tokens.filter((token) => token.kind === 'option');
+  // `rg -L` follows links; `grep -L` lists the files without a match.
+  if (options.some(({ name }) => /^(?:v|invert-match|files|files-without-match|type-list)$/.test(name) || (name === 'L' && program !== 'rg'))) return undefined;
+
+  const plain = tokens.flatMap((token) => (token.kind === 'positional' ? [rest[token.index]!] : []));
+  const given = options.some(({ name }) => /^(?:e|regexp|f|file)$/.test(name));
+  const patterns = given
+    ? options.flatMap(({ name, index, inlineValue, value }) => (/^(?:e|regexp)$/.test(name) && value !== undefined ? [{ ...rest[inlineValue ? index : index + 1]!, text: value }] : []))
+    : plain.slice(0, 1);
+  const paths = given ? plain : plain.slice(1);
+  return {
+    patterns: patterns.flatMap(({ text, variable }) => (variable ? [] : [text])),
+    // Git reads a glob the shell left alone; the others take a path as it is written.
+    paths: git ? paths.map(withGlob) : paths,
+  };
+}
+
+/** `path` with the first glob git finds in it. */
+function withGlob(path: Word): Word {
+  const glob = path.glob ?? path.text.search(/[*?[]/);
+  return glob === -1 ? path : { ...path, glob };
 }

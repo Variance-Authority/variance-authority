@@ -6,6 +6,7 @@ import { symbol } from '@variance-authority/help/tools';
 import { checkout, run } from './ask-packages.fixture.js';
 import { runHook } from './hook.js';
 import { searchedBy } from './hook-search.js';
+import { ranBy } from './hook-shell.js';
 
 /**
  * What the hook adds to a search: for each declared name the pattern looks for,
@@ -197,7 +198,7 @@ describe('a search the note cannot answer', () => {
 });
 
 describe('the names a command searches for', () => {
-  const names = (command: string): readonly string[] => searchedBy(command, '/w', '/home').map(({ name }) => name);
+  const names = (command: string): readonly string[] => searchedBy(ranBy(command, '/w', '/home'), '/home').map(({ name }) => name);
 
   it('are the alternatives of its pattern that are identifiers', () => {
     expect(names(`rg -n '\\bone\\b|two\\(|three four|^five$' src`)).toEqual(['one', 'two', 'five']);
@@ -224,11 +225,18 @@ describe('the names a command searches for', () => {
     expect(names('rg -f patterns src')).toEqual([]);
   });
 
+  it('are none where the shell writes the pattern, and are the pattern where it is quoted from the shell', () => {
+    expect(names('rg "$store" src; rg -e"$store" src; grep -ne "$store" src; rg $store')).toEqual([]);
+    expect(names(`rg '$store' src; rg -e '$other' -e "$store" src`)).toEqual(['$store', '$other']);
+  });
+
   it('are looked up where the line stands, by the directory the host reports before a `cd` or after it', () => {
-    const places = (command: string): unknown => searchedBy(command, '/w', '/home')[0]?.places;
-    expect(places("rg one 'src/*.ts'")).toEqual(['/w/src']);
-    expect(places("rg one '*.ts'")).toEqual(['/w']);
+    const places = (command: string): unknown => searchedBy(ranBy(command, '/w', '/home'), '/home')[0]?.places;
+    expect(places('rg one src/*.ts')).toEqual(['/w/src']);
+    expect(places('rg one *.ts')).toEqual(['/w']);
+    expect(places("git grep one -- 'src/*.ts'")).toEqual(['/w/src']);
     expect(places("rg one 'app/[slug]' ~/a")).toEqual(['/w/app/[slug]', '/home/a']);
+    expect(places(`rg one "~/a" '$D'`)).toEqual(['/w/~/a', '/w/$D']);
     expect(places('cd a && rg one src')).toEqual(['/w/a/src', '/w/src']);
     expect(places('cd -- a && rg one')).toEqual(['/w/a', '/w']);
     expect(places('cd ~/a && rg one')).toEqual(['/home/a']);

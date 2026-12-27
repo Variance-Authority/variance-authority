@@ -46,8 +46,8 @@ Snapshot 2026-12-27T02:03:21.359Z may miss later changes: run `variance index`.
 
 A name gets a note when exactly one place declares and exports it and another file
 uses it. An alternation is read name by name. The first three new names are looked up
-for one call; search for another again to have it looked up. An agent is told of a name
-once in a session. A line that searches two checkouts gets no note, and neither does
+for one call; search for another on its own to have it looked up. An agent is told of a
+name once in a session. A line that searches two checkouts gets no note, and neither does
 one whose commands or folder the hook cannot tell, such as `cd "$DIR" && rg Outcome`.
 A search with `-v`, one that filters another command's output, a pattern that is not a
 name, and the name of a member, such as a field or a method, get none.

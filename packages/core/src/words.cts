@@ -1,41 +1,59 @@
+/** One word as it is typed, its quotes gone, with what the shell would still put in place of a part of it. */
+interface Word {
+  readonly text: string;
+  /** Holds a variable or a command, whose value the text does not say. */
+  readonly variable?: true;
+  /** Where in `text` its first glob or brace starts. */
+  readonly glob?: number;
+  /** Opens with a `~` that names a home. */
+  readonly home?: true;
+}
+
 /**
  * Text typed at a command line, split into words the way a POSIX shell does:
  * whitespace separates words, single quotes keep everything as written, double
  * quotes take a backslash before `"` or `\`, and a backslash outside quotes
  * makes the next character literal, or joins the next line on. Nothing is
- * expanded.
+ * expanded: a word says what would be.
  *
  * CommonJS, because a recorder reads commands inside Jest, which cannot
  * `require` an ES module.
  */
-function* tokens(text: string, ends: RegExp): Generator<{ readonly word: string } | { readonly end: string }> {
-  let word: string | undefined;
+function* tokens(text: string, ends: RegExp): Generator<{ readonly word: Word } | { readonly end: string }> {
+  let word: { -readonly [Key in keyof Word]: Word[Key] } | undefined;
   let quote: "'" | '"' | undefined;
 
   for (let at = 0; at < text.length; at += 1) {
     const char = text[at]!;
-    if (quote === "'") {
-      if (char === "'") quote = undefined;
-      else word += char;
-    } else if (quote === '"') {
-      const next = text[at + 1];
-      if (char === '"') quote = undefined;
-      else if (char === '\\' && (next === '"' || next === '\\')) {
-        word += next;
-        at += 1;
-      } else word += char;
-    } else if (ends.test(char)) {
+    const next = text[at + 1] ?? '';
+    if (quote === undefined && ends.test(char)) {
       if (word !== undefined) yield { word };
       word = undefined;
       yield { end: char };
-    } else if (char === "'" || char === '"') {
-      quote = char;
-      word ??= '';
-    } else if (char === '\\' && at + 1 < text.length) {
-      if (text[at + 1] !== '\n') word = (word ?? '') + text[at + 1];
+      continue;
+    }
+    if (quote === undefined && char === '\\' && next === '\n') {
       at += 1;
+      continue;
+    }
+    const first = word === undefined;
+    word ??= { text: '' };
+    if (quote === "'") {
+      if (char === "'") quote = undefined;
+      else word.text += char;
+    } else if (char === '\\' && next !== '' && (quote === undefined || /["\\$`]/.test(next))) {
+      // In double quotes a `$` or a backtick keeps its backslash, which a pattern reads the same.
+      word.text += quote !== undefined && /[$`]/.test(next) ? char + next : next;
+      at += 1;
+    } else if (char === quote) {
+      quote = undefined;
+    } else if (quote === undefined && (char === "'" || char === '"')) {
+      quote = char;
     } else {
-      word = (word ?? '') + char;
+      if (char === '`' || (char === '$' && (/[\w{(@*#?$!-]/.test(next) || (quote === undefined && /['"]/.test(next))))) word.variable = true;
+      if (quote === undefined && /[*?{]/.test(char)) word.glob ??= word.text.length;
+      if (quote === undefined && char === '~' && first) word.home = true;
+      word.text += char;
     }
   }
 
@@ -44,7 +62,7 @@ function* tokens(text: string, ends: RegExp): Generator<{ readonly word: string 
 }
 
 function split(text: string, ends: RegExp): readonly string[] {
-  return [...tokens(text, ends)].flatMap((token) => ('word' in token ? [token.word] : []));
+  return [...tokens(text, ends)].flatMap((token) => ('word' in token ? [token.word.text] : []));
 }
 
 /** The words of one command. An operator is part of its word: `a|b` is a pattern `variance ask grep` takes unquoted. */
@@ -65,9 +83,9 @@ function lineWordsOf(line: string): readonly string[] {
  * word of its command. Throws on a bracket, a backtick or a heredoc outside
  * quotes: what stands in one is not split here.
  */
-function commandsOf(line: string): readonly { readonly words: readonly string[]; readonly piped: boolean }[] {
-  const commands: { words: string[]; piped: boolean }[] = [];
-  let [words, piped, redirected, heredoc]: [string[], boolean, boolean, boolean] = [[], false, false, false];
+function commandsOf(line: string): readonly { readonly words: readonly Word[]; readonly piped: boolean }[] {
+  const commands: { words: Word[]; piped: boolean }[] = [];
+  let [words, piped, redirected, heredoc]: [Word[], boolean, boolean, boolean] = [[], false, false, false];
   let before = '';
 
   for (const token of tokens(line, LINE_ENDS)) {
@@ -75,7 +93,7 @@ function commandsOf(line: string): readonly { readonly words: readonly string[];
     if (/[`()]/.test(end) || (heredoc && 'word' in token)) throw new Error(`\`${line}\` holds a ${heredoc ? 'heredoc' : `\`${end}\` outside quotes`}, which is not read`);
     if ('word' in token) {
       if (!redirected) words.push(token.word);
-      before = redirected ? '' : token.word;
+      before = redirected ? '' : token.word.text;
       redirected = false;
       continue;
     }

@@ -53,15 +53,36 @@ describe('a question typed as one argument is split as a shell splits it', () =>
   });
 
   it('keeps the commands of a shell line apart, and says which reads another through a pipe', () => {
-    expect(commandsOf(`cd a && rg 'x|y' src 2>/dev/null | head -5 || echo "$(rg z)";\nls >out 2>&1`)).toEqual([
-      { words: ['cd', 'a'], piped: false },
-      { words: ['rg', 'x|y', 'src'], piped: false },
-      { words: ['head', '-5'], piped: true },
-      { words: ['echo', '$(rg z)'], piped: false },
-      { words: ['ls'], piped: false },
+    const read = (line: string): unknown => commandsOf(line).map(({ words: each, piped }) => [each.map(({ text }) => text), piped]);
+    expect(read(`cd a && rg 'x|y' src 2>/dev/null | head -5 || echo "$(rg z)";\nls >out 2>&1`)).toEqual([
+      [['cd', 'a'], false],
+      [['rg', 'x|y', 'src'], false],
+      [['head', '-5'], true],
+      [['echo', '$(rg z)'], false],
+      [['ls'], false],
     ]);
-    expect(commandsOf('a |\n b')).toEqual([{ words: ['a'], piped: false }, { words: ['b'], piped: true }]);
-    expect(commandsOf('wc <<< text; ls')).toEqual([{ words: ['wc'], piped: false }, { words: ['ls'], piped: false }]);
+    expect(read('a |\n b')).toEqual([[['a'], false], [['b'], true]]);
+    expect(read('wc <<< text; ls')).toEqual([[['wc'], false], [['ls'], false]]);
+  });
+
+  it.each([
+    ['$a', { variable: true }],
+    ['"x/$a"', { variable: true }],
+    ['"`a`"', { variable: true }],
+    ["'$a'", {}],
+    ['\\$a', {}],
+    ['"\\$a"', {}],
+    ['"a$|b$"', {}],
+    ['src/*.ts', { glob: 4 }],
+    ['a/{b,c}*', { glob: 2 }],
+    ["'src/*.ts'", {}],
+    ['src/\\*.ts', {}],
+    ['~/a', { home: true }],
+    ['"~/a"', {}],
+    ['a~', {}],
+  ])('says what the shell puts in place of %s', (word, expands) => {
+    const { text: _text, ...rest } = commandsOf(word)[0]!.words[0]!;
+    expect(rest).toEqual(expands);
   });
 
   it.each(['(cd a); b', 'x=$(cd a); b', 'a `b`', 'a <(b)', "a <<E\nit is\nE\nb", "a <<-'E' | b\nE"])('refuses a line whose commands it cannot all tell, as in %s', (line) => {
