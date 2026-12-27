@@ -18,6 +18,8 @@ export interface ParsedCoverage {
   readonly atDistance?: string;
   /** `--fan-in`: count, for every region and every file, the test files that called into it. */
   readonly fanIn?: true;
+  /** `--bridges`: name the files recorded calls fan into and out of. */
+  readonly bridges?: true;
   /** `--session <name>=<path>`, repeatable: V8 coverage a person exported from a run of their own, set beside the record by name. */
   readonly sessions?: readonly { readonly name: string; readonly path: string }[];
   /** `--served <dir>`: the directory a session's `http(s):` scripts were served from. */
@@ -46,6 +48,8 @@ export function parseCoverageArgs(flags: Flags): ParsedCoverage {
   const served = flags.values.get('--served');
   if (served !== undefined && sessions.length === 0) throw new OperatorError('`--served` places a session\'s scripts; pass `--session <name>=<path>` with it.');
   if (format === 'html' && sessions.length > 0) throw new OperatorError('`--format html` draws no session; pass `--session` with `--format text`, `markdown` or `json`.');
+  const bridges = flags.present.has('--bridges');
+  if ((format === 'html' || format === 'badge') && bridges) throw new OperatorError(`\`--format ${format}\` draws no bridges; pass \`--bridges\` with \`--format text\`, \`markdown\` or \`json\`.`);
   return {
     command: 'coverage',
     ...(against === undefined ? {} : { against: resolve(against) }),
@@ -54,6 +58,7 @@ export function parseCoverageArgs(flags: Flags): ParsedCoverage {
     ...(packages ? { packages: true as const } : {}),
     ...(atDistance === undefined ? {} : { atDistance }),
     ...(flags.present.has('--fan-in') ? { fanIn: true as const } : {}),
+    ...(bridges ? { bridges: true as const } : {}),
     ...(sessions.length === 0 ? {} : { sessions }),
     ...(served === undefined ? {} : { served: resolve(served) }),
     root: resolve(flags.values.get('--root') ?? process.cwd()),

@@ -429,6 +429,6 @@ async function reportRefusal(
   }
   if (gap === undefined) throw error;
   const directory = root === process.cwd() ? '' : ` from \`${root}\``;
-  const retry = command === 'coverage' ? `\nRun the fetch commands${directory} and then ask coverage again.` : '';
+  const retry = command === 'coverage' && gap.next.length > 0 ? `\nRun the fetch commands${directory} and then ask coverage again.` : '';
   throw new OperatorError(`${error.message}\n${evidenceGapText(gap)}${retry}`, { ...(kind === undefined ? {} : { kind }), cause: error });
 }

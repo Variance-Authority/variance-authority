@@ -176,7 +176,7 @@ variance trace   [--format otlp] [--suite <name>]
 variance view    [live] [--suite <name>] [--since <days>d|<weeks>w] [--from <path>] [--concurrent]
 variance covering --file <path> [--line <n>|<a>-<b>] [--function <name>] [--at-distance <hops>] [--in-package] [--hops] [--text <path>|-] | --since <ref> [--against <record>] [--cases last|<test file>] [--where <name>[=<value>]]... [--read <name>[=<value>]]... [--execution <path> | --suite <name>] [--root <path>] [--format text|refs|json] [--limit <n>] [--offset <n>]
 variance grow    --file <path|folder>[,...]... [--function <name>]... | --since <ref> [--file <path>[,...]]... | --entered-by <test file>[:<name>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json] [--limit <n>] [--target <grade>] [--closes <id> --test <file>:<name> [--cites <file>:<line>]]
-variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
+variance coverage [--suite <name> [--against <record>]] [--from <dir> | --packages] [--at-distance <hops>] [--fan-in] [--bridges] [--session <name>=<path>]... [--served <dir>] [--root <path>] [--format text|markdown|json|badge|html]
 variance layers  [--against <index>] [--without <importer>:<imported>]... [--move <path>... --to <package>] [--package <name>]... [--root <path>] [--format text|markdown|json]
 variance restrictions [--root <path>] [--format text|json]
 variance review  [--since <ref>] [--against <record>] [--suite <name>] [--coverage] [--fail-on-uncovered] [--fail-on-lost] [--out <dir>] | --from-run <run id or URL> [--artifact <name>] [--root <path>] [--format text|markdown|json|handover]
@@ -1582,8 +1582,8 @@ packages with the most regions not run first, and with `--fan-in` the test
 files that cover each file, by kind. Folded under them is what each kind of
 test runs alone and what several share, and last, every directory no suite
 loads. The page draws what the flags count and counts
-nothing more, and it refuses `--session`, which it does not draw. It fetches
-nothing, so it opens from an artifact as it is. With
+nothing more, and it refuses `--session` and `--bridges`, which it does not
+draw. It fetches nothing, so it opens from an artifact as it is. With
 `coverage-page: 'true'`, the review
 action uploads it as `variance-coverage-<suite>.html` and links it from the
 comment.
@@ -1847,6 +1847,49 @@ median region's by the most: the most a split could save a selection by file,
 since a split file still sends every test file that called into either part.
 None has a threshold. Under `--at-distance` the counts read only the band. `--format json` lists
 every file under `fanIn`. For one file or line, `covering` names the tests.
+
+`--bridges` names the files that calls fan into and out of: two or more files
+call in, and the calls go on into two or more others. A barrel, a file that
+hands on names other files declare, runs nothing when a call goes through it, so
+no recorded call holds it. The command follows each recorded call's import to
+the function it names, and keeps the files that handed the name on. That walk is
+the one `variance index` prepares. A suite whose walk is missing or out of date
+is named with why, and `variance index` prepares it.
+
+```text
+bridges: files whose own code was called and called on, 10 of 209
+  file                             exports  callers  reached  pairs crossed         cases
+  packages/sense/src/published.ts  6        15       11       98 of 165      59.4%  1,178
+  …
+  exports: a file with two or more can be split between them; a file with one holds everything behind it
+bridges: barrels a called name was imported through, 10 of 55
+  file                               callers  reached  pairs crossed        cases
+  packages/core/src/format/index.ts  101      19       139 of 1,919   7.2%  5,758
+  …
+```
+
+The first list is files with code of their own: a caller called a function
+there, and in the same case that code called on into another file. `exports`
+counts the values the file declares and exports, types left out, and `--format
+json` names them. A file with several can be split between them. A file with one
+cannot: if many files call it and it calls into many, it may be doing too much
+behind one name, and the change to look at is a refactor of what is inside.
+`?` means the index names no export of the file. The second list is
+barrels: the caller called a function it imports through the barrel, by name or
+whole. A barrel with code of its own can be in both. `pairs crossed` is how many callers
+were seen reaching how many of the files, of callers times reached. A file on both
+sides is not paired with itself, so such a row stays under 100%. And
+`cases` is how many recorded cases crossed the file. Test files are on neither
+side. Each list is ordered by its narrower side and names ten files; `--format
+json` lists every one under `bridges`. `exports` is no verdict: nothing here says
+a file should be split.
+
+Only observed calls count, and a case keeps one caller for each function it
+called, so a caller may reach more than its row shows. The last line
+counts the files that import two and are imported by two and were not seen
+crossed on both sides, which does not show that no call crosses there.
+`--from` limits which files are named, and `--at-distance` does not change the
+lists. Selection never reads them.
 
 `--session <name>=<path>` sets a run you made yourself beside the record: V8
 coverage exported from a browser or a Node process on your own machine, with

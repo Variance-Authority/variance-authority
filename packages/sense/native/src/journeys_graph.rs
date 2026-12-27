@@ -25,7 +25,7 @@ use crate::git_store::{LeftOutLazily, Unread};
 use crate::journeys_parse::{parse, Callee, Export, Parsed};
 use crate::package_graph::{join_parses, Crossing};
 use crate::resolve::{Resolvers, Tsconfig};
-use crate::resolve_export::{resolve_export, Bound, Exports, Modules, Passes};
+use crate::resolve_export::{resolve_through, Bound, Exports, Modules, Passes};
 
 /// How a resolved call names its target.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -39,7 +39,8 @@ pub(crate) enum How {
 /// A call site's target, or why the relations name none.
 #[derive(Clone, Debug)]
 pub(crate) enum Target {
-    Fn { file: u32, func: u32, how: How },
+    /// A function, and the files that handed its name on to the call.
+    Fn { file: u32, func: u32, how: How, through: Box<[u32]> },
     /// An import the index resolves outside the checkout, or not at all.
     External,
     /// A name no import and no local function declares.
@@ -372,19 +373,21 @@ impl Graph {
     }
 
     /// An exported name followed to the file and local name that declare it,
-    /// as ECMAScript resolves the export (`resolve_export.rs`).
-    pub(crate) fn declaration_of(&self, file: u32, name: &str) -> Option<(u32, String)> {
-        resolve_export(self, &file, name).declaration()
+    /// as ECMAScript resolves the export (`resolve_export.rs`), with the files
+    /// that handed it on.
+    pub(crate) fn declaration_of(&self, file: u32, name: &str) -> Option<((u32, String), Vec<u32>)> {
+        let (reached, through) = resolve_through(self, &file, name);
+        reached.declaration().map(|declaration| (declaration, through))
     }
 
     /// What a call written in function `from` of `file` calls.
     pub(crate) fn target_of(&self, file: u32, from: Option<u32>, callee: &Callee, callback: Option<u32>) -> Target {
         let Some(parsed) = self.parsed(file) else { return Target::Free };
         if let Some(callback) = callback {
-            return Target::Fn { file, func: callback, how: How::Callback };
+            return Target::Fn { file, func: callback, how: How::Callback, through: Box::default() };
         }
-        let declared = |(at, local): (u32, String), how: How| match self.parsed(at).and_then(|q| q.locals.get(&local)) {
-            Some(fns) if !fns.is_empty() => Target::Fn { file: at, func: fns[0], how },
+        let declared = |((at, local), through): ((u32, String), Vec<u32>), how: How| match self.parsed(at).and_then(|q| q.locals.get(&local)) {
+            Some(fns) if !fns.is_empty() => Target::Fn { file: at, func: fns[0], how, through: through.into() },
             _ => Target::NotFunction { file: at, local },
         };
         if let Some(id) = &callee.id {
@@ -405,7 +408,7 @@ impl Graph {
                     }
                 }
                 if let Some(func) = best.or_else(|| candidates.first().copied()) {
-                    return Target::Fn { file, func, how: How::Local };
+                    return Target::Fn { file, func, how: How::Local, through: Box::default() };
                 }
             }
             if let Some(import) = parsed.imports.get(id) {

@@ -9,9 +9,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::journey_columns::{encode, Column};
 use crate::journeys::{Meta, FORMAT, NO_PACKAGE, TEST};
+use crate::journeys_crossed::{Crossed, Passed};
 use crate::journeys_graph::Graph;
 use crate::journeys_record::Record;
 use crate::journeys_walk::{Known, Tag, Walked};
+use crate::path::is_test_path;
 
 /// Every case's walk, folded: each call edge with the cases that placed it and
 /// the best way it is known, and each distinct package flow — the packages in
@@ -25,9 +27,13 @@ pub(crate) struct Folded {
     pub case_flow: Vec<u32>,
     pub starts: BTreeMap<String, u32>,
     pub steps: BTreeMap<String, u64>,
+    /// The files the cases passed through, those with code and the barrels.
+    pub own: Passed,
+    pub barrels: Passed,
 }
 
-pub(crate) fn fold(record: &Record, walked: &[Walked], package: &[u32]) -> Folded {
+pub(crate) fn fold(record: &Record, walked: &[Walked], package: &[u32], graph: &Graph) -> Folded {
+    let mut crossed = Crossed::new(graph.files.iter().map(|file| is_test_path(file)).collect());
     let mut calls: HashMap<(u32, u32), (Vec<u32>, Tag, Known)> = HashMap::new();
     let mut flows: HashMap<Vec<u32>, usize> = HashMap::new();
     let mut listed: Vec<(Vec<u32>, u32, u32)> = Vec::new();
@@ -47,6 +53,8 @@ pub(crate) fn fold(record: &Record, walked: &[Walked], package: &[u32]) -> Folde
             if !seq.contains(&package[step.file as usize]) {
                 seq.push(package[step.file as usize]);
             }
+            let called = matches!((step.tag, step.known), (Tag::Observed, Known::Call(_))).then_some(step.through);
+            crossed.step(case as u32, step.depth, step.region.map(|_| step.file), called);
             let Some(to) = step.region else { continue };
             let how = if step.tag == Tag::Inferred { step.known.name() } else { step.tag.name() };
             *steps.entry(how.to_owned()).or_default() += 1;
@@ -72,7 +80,7 @@ pub(crate) fn fold(record: &Record, walked: &[Walked], package: &[u32]) -> Folde
     }
     let mut calls: Vec<_> = calls.into_iter().collect();
     calls.sort_unstable_by_key(|(key, _)| *key);
-    Folded { calls, flows: listed, case_flow, starts, steps }
+    Folded { calls, flows: listed, case_flow, starts, steps, own: crossed.own, barrels: crossed.barrels }
 }
 
 /// How many cases entered a function of each file and of each package, as the
@@ -109,7 +117,7 @@ pub(crate) struct Packages<'a> {
 }
 
 pub(crate) fn columns<'a>(meta: &Meta, record: &'a Record, graph: &'a Graph, folded: &Folded, packages: &Packages<'a>) -> Result<Vec<u8>, String> {
-    let (files, through) = entered(record, packages.of, packages.names.len());
+    let (files, package_cases) = entered(record, packages.of, packages.names.len());
     let mut strings: Vec<&str> = Vec::new();
     let mut ids: HashMap<&str, u32> = HashMap::new();
     let mut id = |text: &'a str| -> u32 {
@@ -126,6 +134,11 @@ pub(crate) fn columns<'a>(meta: &Meta, record: &'a Record, graph: &'a Graph, fol
     let package_name: Vec<u32> = packages.names.iter().map(|name| id(name)).collect();
     let package_directory: Vec<u32> = packages.directories.iter().map(|directory| id(directory)).collect();
     let file_name: Vec<u32> = files.iter().map(|&(file, _)| id(&graph.files[file as usize])).collect();
+    let mut named = |file: u32| id(&graph.files[file as usize]);
+    let mut through = |passed: &Passed| passed.through.iter().flatten().map(|&file| named(file)).collect::<Vec<_>>();
+    let (own, barrels) = (through(&folded.own), through(&folded.barrels));
+    let mut counted = |passed: &Passed| passed.cases().flat_map(|(file, cases)| [named(file), cases]).collect::<Vec<_>>();
+    let (own_cases, barrel_cases) = (counted(&folded.own), counted(&folded.barrels));
     let mut blob = Vec::new();
     let mut offsets = vec![0u32];
     for text in &strings {
@@ -166,6 +179,10 @@ pub(crate) fn columns<'a>(meta: &Meta, record: &'a Record, graph: &'a Graph, fol
             Column::Words("calls.who.off", who_offsets),
             Column::Bytes("calls.tag", folded.calls.iter().map(|(_, (_, tag, _))| *tag as u8).collect()),
             Column::Bytes("calls.how", folded.calls.iter().map(|(_, (_, _, known))| known.code()).collect()),
+            Column::Words("own.through", own),
+            Column::Words("own.cases", own_cases),
+            Column::Words("barrels.through", barrels),
+            Column::Words("barrels.cases", barrel_cases),
             Column::Words("flows.packages", flow_packages),
             Column::Words("flows.off", flow_offsets),
             Column::Words("flows.cases", folded.flows.iter().map(|flow| flow.1).collect()),
@@ -175,7 +192,7 @@ pub(crate) fn columns<'a>(meta: &Meta, record: &'a Record, graph: &'a Graph, fol
             Column::Words("tests.name", test_name),
             Column::Words("packages.name", package_name),
             Column::Words("packages.directory", package_directory),
-            Column::Words("packages.cases", through),
+            Column::Words("packages.cases", package_cases),
             Column::Words("files.file", file_name),
             Column::Words("files.cases", files.iter().map(|&(_, cases)| cases).collect()),
         ],
