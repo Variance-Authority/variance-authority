@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { daemonPlaces } from '@variance-authority/sense/source-index';
@@ -84,5 +84,17 @@ it('takes an answered question away, and writes in one whose update failed', () 
   answer(index, 'gone.ask', false);
   answer(index, 'gone.ask', true);
   expect(questionsAt(index)).toEqual(['b.ask']);
+  held.release();
+});
+
+it('stops on a file it cannot read or write, rather than taking it for one that is gone', () => {
+  const held = claim(index, cache)!;
+  rmSync(heartbeat);
+  mkdirSync(heartbeat);
+  mkdirSync(join(questions, 'a.ask'));
+  expect(() => held.keep()).toThrow();
+  expect(() => answer(index, 'a.ask', false)).toThrow();
+  expect(() => held.release()).toThrow();
+  rmSync(heartbeat, { recursive: true });
   held.release();
 });
