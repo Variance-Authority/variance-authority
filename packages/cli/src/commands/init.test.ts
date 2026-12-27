@@ -3,9 +3,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ParsedInit } from '../init-args.js';
 import { parseArgs } from '../parse.js';
 import { main } from '../bin.js';
 import { AGENT_GUIDE, markOf } from './init-agents-md.js';
@@ -43,11 +41,11 @@ function held(at: string): Record<string, string> {
   }).sort());
 }
 
-async function init(flags = '--yes', ask?: (question: string) => Promise<string>): Promise<{ code: number; out: string }> {
+async function init(flags = '--yes'): Promise<{ code: number; out: string }> {
   let out = '';
   const parsed = parseArgs(['init', '--agent', ...flags.split(' ').filter(Boolean)]);
   if (parsed.command !== 'init') throw new Error(parsed.command);
-  const code = await runInit(parsed, { out: (said) => void (out += said), err: (said) => void (out += said) }, { cwd: root, ask });
+  const code = await runInit(parsed, { out: (said) => void (out += said), err: (said) => void (out += said) }, root);
   return { code, out };
 }
 
@@ -250,23 +248,6 @@ describe('`variance init --agent`', () => {
     expect(held(root)).toEqual(before);
   });
 
-  it.each([['y', true], ['Yes', true], ['', false], ['no', false], ['\x03', false], ['\x04', false]])('asks at a terminal, where %j is taken as %s', async (answer, written) => {
-    const [stdin, stdout] = [0, 1].map(() => Object.assign(new PassThrough(), { isTTY: true }));
-    vi.spyOn(process, 'cwd').mockReturnValue(root);
-    vi.spyOn(process, 'stdin', 'get').mockReturnValue(stdin as never);
-    vi.spyOn(process, 'stdout', 'get').mockReturnValue(stdout as never);
-    let printed = '';
-    stdout!.on('data', (chunk) => void (printed += String(chunk)));
-    stdin!.write(`${answer}\n`);
-    const parsed = parseArgs(['init', '--agent']);
-
-    expect(await runInit(parsed as ParsedInit, { out: () => {}, err: () => {} })).toBe(0);
-
-    vi.restoreAllMocks();
-    expect(printed).toContain(`Make these changes in ${root}? [y/N]`);
-    expect(existsSync(join(root, 'AGENTS.md'))).toBe(written);
-  });
-
   it.each([
     ['somebody else\'s hook above it', (hooks: Hooks) => ({ PostToolUse: [THEIRS, ...hooks.PostToolUse] }), { hooks: { PostToolUse: [THEIRS] } }],
     ['somebody else\'s hook on an earlier event', (hooks: Hooks) => ({ PreToolUse: [THEIRS], ...hooks }), { hooks: { PreToolUse: [THEIRS] } }],
@@ -381,56 +362,20 @@ describe('`variance init --agent`', () => {
   });
 });
 
-describe('the approval `variance init --agent` waits for', () => {
-  it('comes after the diff, and a no writes nothing', async () => {
+describe('without --yes', () => {
+  it.each(['', '--remove'])('`variance init --agent %s` prints the change, writes nothing and names the flag that writes', async (flags) => {
+    if (flags === '--remove') await init();
     const before = held(root);
-    const asked: string[] = [];
 
-    const { code, out } = await init('', async (question) => (asked.push(question), ''));
+    const { code, out } = await init(flags);
 
-    expect(asked).toHaveLength(1);
-    expect(out).toContain('+## Finding your way in the code');
+    expect(out).toContain(`${flags === '' ? '+' : '-'}## Finding your way in the code`);
+    expect(out).toMatch(/\nNothing was written\. .*--yes.*\n$/);
     expect([code, held(root)]).toEqual([0, before]);
-  });
-
-  it('writes on a yes', async () => {
-    await init('', async () => 'y');
-    expect(existsSync(join(root, 'AGENTS.md'))).toBe(true);
-  });
-
-  it('is refused where nobody can be asked, with the flag that stands in for it', async () => {
-    const before = held(root);
-    const { code, out } = await init('');
-    expect(code).toBe(2);
-    expect(out).toContain('--yes');
-    expect(held(root)).toEqual(before);
-  });
-
-  it('does not cover a file that changed while the question stood', async () => {
-    put('AGENTS.md', '# Ours\n');
-    const { code, out } = await init('', async () => (put('AGENTS.md', '# Theirs\n'), 'y'));
-    expect(code).toBe(2);
-    expect(text('AGENTS.md')).toBe('# Theirs\n');
-    expect(out).toMatch(/Left AGENTS\.md: .*changed/);
-    expect(out).toContain('Done, except for what was left.');
-  });
-
-  it.each([['a file outside that is not there', undefined], ['a file outside that reads the same', '# Ours\n']])('does not cover a link put in its place since, to %s', async (_, held) => {
-    if (held !== undefined) for (const at of [root, top]) writeFileSync(join(at, 'AGENTS.md'), held);
-    const { code, out } = await init('', async () => (rmSync(join(root, 'AGENTS.md'), { force: true }), symlinkSync('../AGENTS.md', join(root, 'AGENTS.md')), 'y'));
-    expect([code, existsSync(join(top, 'AGENTS.md')) ? readFileSync(join(top, 'AGENTS.md'), 'utf8') : undefined]).toEqual([2, held]);
-    expect(out).toMatch(/Left AGENTS\.md: .*outside this checkout/);
   });
 });
 
 describe('what `variance init --agent` says at the end', () => {
-  it('is that nothing was written, where every file changed since', async () => {
-    const { code, out } = await init('', async () => (put('AGENTS.md', '# Theirs\n'), put('.claude/settings.json', '{}'), 'y'));
-    expect(code).toBe(2);
-    expect(out).toContain('Nothing was written.');
-    expect(out).not.toContain('Done');
-  });
-
   it.each([['--yes', 'Done'], ['--remove --yes', 'Removed']])('is that something was left, on %s', async (flags, done) => {
     if (done === 'Removed') await init();
     put('AGENTS.md', '<!-- variance init 0 -->\n');

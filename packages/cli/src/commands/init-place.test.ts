@@ -17,7 +17,7 @@ afterEach(() => rmSync(top, { recursive: true, force: true }));
 async function init(root: string, remove = false): Promise<{ code: number; said: string }> {
   let said = '';
   const out = (text: string): void => void (said += text);
-  const code = await runInit({ command: 'init', remove, approval: 'given' }, { out, err: out }, { cwd: root });
+  const code = await runInit({ command: 'init', remove, yes: true }, { out, err: out }, root);
   return { code, said };
 }
 

@@ -52,7 +52,8 @@ next, so the design can be read apart from what the diff made of it:
    [escape 15](../references/escapes.md) records. Two questions have no
    rule of their own, and you ask them too: does the new code sit in the
    container its `// compass:` header names, and does the change add a flag
-   between two behaviours, an option no task asked for or an abstraction with
+   between two behaviours, an option no task asked for, a question a person
+   has to answer at a terminal where a flag would do, or an abstraction with
    one caller. A mark our own code writes inside a value is such a flag: ask of
    every string, number or list the diff writes whether a reader tests how it is
    spelled to choose between two behaviours, or cuts it back into the parts one

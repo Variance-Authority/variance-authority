@@ -22,7 +22,7 @@ function put(path: string, text: string): void {
 async function install(): Promise<string> {
   let said = '';
   const out = (text: string): void => void (said += text);
-  await runInit({ command: 'init', remove: false, approval: 'given' }, { out, err: out }, { cwd: root });
+  await runInit({ command: 'init', remove: false, yes: true }, { out, err: out }, root);
   return said;
 }
 

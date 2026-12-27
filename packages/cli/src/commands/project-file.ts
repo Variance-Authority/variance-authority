@@ -36,7 +36,7 @@ export function heldAt(root: string, path: string): Held {
   }
 }
 
-/** Makes each change whose file still reads as `before`, and names those it could not make. */
+/** Makes each change, and names those it could not make. */
 export function replaceEach(root: string, changes: readonly Change[]): readonly { readonly path: string; readonly why: string }[] {
   return changes.flatMap((change) => {
     const why = replaceAt(root, change);
@@ -44,11 +44,7 @@ export function replaceEach(root: string, changes: readonly Change[]): readonly 
   });
 }
 
-function replaceAt(root: string, { path, before, after }: Change): string | undefined {
-  const now = heldAt(root, path);
-  if ('unread' in now) return now.unread;
-  if (now.text !== before) return 'it changed after it was shown';
-  if (now.fixed !== undefined) return now.fixed;
+function replaceAt(root: string, { path, after }: Change): string | undefined {
   try {
     const at = join(root, path);
     // Deleting the link would leave the text it leads to, and that file was never shown.

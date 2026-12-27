@@ -125,7 +125,7 @@ declaration's file and line.
 
 `variance init --agent` adds this guidance for you, and turns on
 [`variance hook`](cli-reference.md#hook-a-map-before-the-text-of-a-large-file) for
-Claude Code: it prints each change, then asks. To do it by hand, add this
+Claude Code. It prints each change, and `--yes` writes them. To do it by hand, add this
 guidance to `AGENTS.md`, where most agents read it, with the command prefix of your
 package manager.
 

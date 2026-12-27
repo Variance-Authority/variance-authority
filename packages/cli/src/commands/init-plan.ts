@@ -2,7 +2,6 @@
 /** What `variance init --agent` changes, leaves and says, from the files as they were read. */
 import { posix } from 'node:path';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, type ExitCode } from '../exit.js';
-import type { ParsedInit } from '../init-args.js';
 import type { Edit } from './text-edit.js';
 import type { Change, Held } from './project-file.js';
 import { withGuide, withoutGuide, type Edited } from './init-agents-md.js';
@@ -29,9 +28,6 @@ export interface Project {
   /** The files at `READ_FIRST`, in that order. */
   readonly readFirst: readonly Held[];
 }
-
-/** How the question was settled: `given`, `refused`, only to `print`, or `nobody` to ask. */
-export type Answer = 'given' | 'refused' | 'print' | 'nobody';
 
 const GUIDE = 'AGENTS.md';
 const EDITS: Readonly<Record<string, readonly [put: (before: string | undefined) => Edited, take: (before: string | undefined) => Edited]>> = {
@@ -81,19 +77,6 @@ function importsGuide(path: string, text: string): boolean {
   return [...text.matchAll(/@(\S*?AGENTS\.md)\b/g)].some(([, named]) => posix.join(posix.dirname(path), named!) === 'AGENTS.md');
 }
 
-/** How the question is settled before it is put to anybody, or that it is to be asked. */
-export function settled({ changes }: Plan, approval: ParsedInit['approval'], canAsk: boolean): Answer | 'ask' {
-  if (changes.length === 0) return 'print';
-  if (approval !== 'ask') return approval;
-  return canAsk ? 'ask' : 'nobody';
-}
-
-/** What a person's reply means: a yes, or anything else. */
-export const answerOf = (reply: string): Answer => (/^y(es)?$/i.test(reply.trim()) ? 'given' : 'refused');
-
-/** The changes to write under `answer`. */
-export const approved = (changes: readonly Change[], answer: Answer): readonly Change[] => (answer === 'given' ? changes : []);
-
 /** The line above a change's own lines. */
 export function heading({ path, before, after }: Change): string {
   return `${path}${before === undefined ? ' (new file)' : after === undefined ? ' (deleted)' : ''}\n`;
@@ -101,16 +84,14 @@ export function heading({ path, before, after }: Change): string {
 
 export const leftLine = ({ path, why }: Left): string => `Left ${path}: ${why}.\n`;
 
-/** The last line, the stream it goes to and the exit code, once the question was settled and `failed` were approved and not written. */
-export function ending({ changes, left }: Plan, answer: Answer, failed: readonly Left[], remove: ParsedInit['remove']): { readonly to: 'out' | 'err'; readonly text: string; readonly code: ExitCode } {
-  const to = answer === 'nobody' ? 'err' : 'out';
-  if (changes.length === 0) return { to, text: left.length === 0 ? 'Nothing to change.\n' : 'Nothing else to change.\n', code: EXIT_CLEAN };
-  if (answer === 'print') return { to, text: '', code: EXIT_CLEAN };
-  if (answer === 'nobody') return { to, text: 'Nothing was written: there is no terminal to ask at. Run it again with --yes to make these changes.\n', code: EXIT_OPERATOR };
-  if (answer === 'refused') return { to, text: 'Nothing was written.\n', code: EXIT_CLEAN };
-  // A file named in the plan was left on purpose; a change that was approved and not made is a failure.
+/** What is said last, and the exit code. `failed` holds the changes that could not be written, and is absent where none was to be. */
+export function ending({ changes, left }: Plan, failed: readonly Left[] | undefined, remove: boolean): { readonly text: string; readonly code: ExitCode } {
+  if (changes.length === 0) return { text: left.length === 0 ? 'Nothing to change.\n' : 'Nothing else to change.\n', code: EXIT_CLEAN };
+  if (failed === undefined) return { text: 'Nothing was written. Run it again with --yes to make these changes.\n', code: EXIT_CLEAN };
+  // A file named in the plan was left on purpose; a change that was to be made and was not is a failure.
   const code = failed.length === 0 ? EXIT_CLEAN : EXIT_OPERATOR;
-  if (failed.length === changes.length) return { to, text: 'Nothing was written.\n', code };
+  const lines = failed.map(leftLine).join('');
+  if (failed.length === changes.length) return { text: `${lines}Nothing was written.\n`, code };
   const kept = left.length + failed.length === 0 ? '' : ', except for what was left';
-  return { to, text: `${remove ? 'Removed' : 'Done'}${kept}. Start a new agent session for it to take effect.\n`, code };
+  return { text: `${lines}${remove ? 'Removed' : 'Done'}${kept}. Start a new agent session for it to take effect.\n`, code };
 }

@@ -58,8 +58,8 @@ The note needs the index `variance index` publishes; without one there is no not
 
 `variance init --agent` turns the hook on for everyone in the repository, in
 `.claude/settings.json`. It also adds the source questions to `AGENTS.md`.
-It prints each change and asks first: `--dry-run` only prints, `--yes` stands in
-for the answer, and `--remove` takes all of it out.
+It prints each change and writes none until you add `--yes`. `--remove --yes`
+takes all of it out.
 
 To add the hook by hand, or for yourself alone in `.claude/settings.local.json`,
 name it for the `PostToolUse` payload of Claude Code:
