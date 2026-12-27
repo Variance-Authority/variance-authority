@@ -10,3 +10,5 @@
 An update under a Watchman watch no longer slows down when thousands of files change at once.
 
 `variance index --wait` exits `2` when it could not write the questions or the dependency lexicon, which `variance ask` answers from. It printed the reason and exited `0` before.
+
+`snapshotLine`, which words the line that dates an answer, is now exported by `@variance-authority/sense/source-index` and no longer by `@variance-authority/help`.
