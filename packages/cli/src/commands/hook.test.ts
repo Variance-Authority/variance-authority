@@ -90,6 +90,11 @@ describe('a whole read of a large source file', () => {
     expect(output?.['updatedToolOutput'].stdout).toContain('this is its skeleton');
     expect(output?.['updatedToolOutput']).not.toHaveProperty('persistedOutputPath');
   });
+
+  it.each(['users.$id.tsx', 'users.{a,b}.tsx', '[slug]*?.tsx'])('is replaced where its name holds what a shell expands, and is quoted: %s', async (name) => {
+    writeFileSync(join(root, name), big);
+    expect((await hook(bash(`cat '${name}'`, big)))?.['updatedToolOutput'].stdout).toContain('this is its skeleton');
+  });
 });
 
 describe('a file read after `cd`', () => {
@@ -187,9 +192,10 @@ describe('a call it leaves alone', () => {
     ['a file of another kind', () => { writeFileSync(join(root, 'big.md'), big); return read('big.md'); }, 'not parsed here'],
     ['a file that does not parse', () => { writeFileSync(join(root, 'broken.ts'), `function (\n${big}`); return read('broken.ts'); }, 'no outline'],
     ['a command it does not know', () => bash('cat big.ts | sort', big), 'another call'],
-    ...['cat "$F"', 'cat *.ts', 'cat big.ts; cd "$(git rev-parse --show-toplevel)" && npm test', 'cat big.ts; cd $OUT && npm test', 'cat big.ts; cd - && npm test', 'cat big.ts <<X\nX\nnpm test'].map((command) => [`\`${command}\``, () => bash(command, big.slice(0, 5_000), { persistedOutputPath: '/kept' }), 'another call'] as const),
+    ...['cat big.ts; cd "$(git rev-parse --show-toplevel)" && npm test', 'cat big.ts; cd $OUT && npm test', 'cat big.ts; cd - && npm test', 'cat big.ts <<X\nX\nnpm test'].map((command) => [`\`${command}\``, () => bash(command, big.slice(0, 5_000), { persistedOutputPath: '/kept' }), 'another call'] as const),
     ['two files at once', () => bash('cat big.ts small.ts', big), 'another call'],
     ['a file it cannot find', () => bash('cat gone.ts', ''), 'not on disk'],
+    ...['cat "$F"', 'cat *.ts'].map((command) => [`\`${command}\``, () => bash(command, big), 'not on disk'] as const),
   ])('is %s, and the log says why', async (_, payload, why) => {
     expect(await hook(payload())).toBeUndefined();
     expect(logged()).toHaveLength(1);

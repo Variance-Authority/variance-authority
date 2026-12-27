@@ -57,6 +57,7 @@ describe('a search for a declared name', () => {
     expect(note).toContain('`addTax` [function] is imported in');
     expect(note).toContain('packages/lib/src/internal/math.ts:');
     expect(note).toContain('variance ask uses --name addTax');
+    expect(note).not.toContain('docs_');
     expect(note).toMatch(/\nSnapshot \S+ may miss later changes: run `variance index`\./);
     expect(note.length).toBeLessThan(700);
     expect(logged()).toMatchObject([{ did: 'note', names: ['addTax'] }]);
@@ -126,6 +127,13 @@ describe('a search the note has nothing for', () => {
     expect(logged()).toMatchObject([{ why: 'used in one file' }]);
   });
 
+  it('gets none when a barrel passes the name on and nothing imports it, since a barrel uses nothing', async () => {
+    root = checkout({ 'apps/app/src/nobody.ts': 'export const nobody = 1;\n', 'apps/app/src/barrel.ts': "export { nobody } from './nobody.js';\n" });
+    await published();
+    expect(await bash('rg nobody')).toBeUndefined();
+    expect(logged()).toMatchObject([{ why: 'used in one file' }]);
+  });
+
   it('gets none for a name no file exports, a member or one its file keeps, since nothing imports it', async () => {
     root = checkout({
       'apps/app/src/shape.ts': 'export interface Shape {\n  readonly corners: number;\n}\nfunction kept(): number {\n  return 1;\n}\nvoid kept();\n',
@@ -146,6 +154,15 @@ describe('a search the note has nothing for', () => {
       expect(new Set(logged().map(({ why }) => why))).toEqual(new Set(['either of two checkouts']));
     } finally {
       rmSync(other, { recursive: true, force: true });
+    }
+  });
+
+  it('gets none for what ran before a `cd`, since the host may report where the line ended, unless its path says where it is', async () => {
+    await published();
+    for (const after of [`cd ../${root.split('/').at(-1)}`, `cd ${root} && git status`]) {
+      expect(await bash(`rg addTax packages; ${after}`), after).toBeUndefined();
+      expect(logged().at(-1), after).toMatchObject({ why: 'another call' });
+      expect(await bash(`rg addTax ${root}/packages; ${after}`, { agent_id: after }), after).toContain('`addTax`');
     }
   });
 
@@ -216,6 +233,10 @@ describe('the names a command searches for', () => {
     expect(places('cd -- a && rg one')).toEqual(['/w/a', '/w']);
     expect(places('cd ~/a && rg one')).toEqual(['/home/a']);
     expect(places('cd /b && cd c && rg one')).toEqual(['/b/c']);
+    expect(places('export X=1; cd /b && rg one')).toEqual(['/b']);
+    expect(places('cd /b && rg one src; cd /c')).toEqual(['/b/src']);
+    expect(places('rg one /b ~/a; cd /c')).toEqual(['/b', '/home/a']);
+    for (const after of ['cd /b', 'cd b', 'cd']) expect(places(`rg one src; ${after}`), after).toBeUndefined();
     for (const unknown of ['cd "$D"', 'cd -', 'cd ~bob/x', 'cd a*', 'cd a b', 'popd', 'cd "$D" && cd /b']) expect(places(`${unknown} && rg one src`), unknown).toBeUndefined();
     for (const unknown of ['"$D"', '"$D" src', '~bob/x']) expect(places(`rg one ${unknown}`), unknown).toBeUndefined();
   });

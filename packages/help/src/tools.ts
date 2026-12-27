@@ -166,7 +166,7 @@ export { namesWanted } from './tools/intersection.js';
 export { formatOrientation, type OrientReading } from './tools/orient-format.js';
 export { regionPlace } from './tools/test-composition-format.js';
 export { answerSearch, searchQuestionOf } from './tools/search.js';
-export { usesPrinted } from './tools/uses.js';
+export { usesListed } from './tools/uses.js';
 export { searchIndexOf } from './snapshot.js';
 export type {
   ExportedMatch,
@@ -186,5 +186,4 @@ export { audience, block, firstNames, importing, line, plural, reach, said } fro
 export { notPrepared } from './tools/orient-journeys-format.js';
 export { firstSentence } from '@variance-authority/package/help';
 export { sharedSegments } from './tools/shared-segments.js';
-export { exportedNamed } from './tools/rows.js';
 export { doorOf, entriesNamed, isPackage, openingOf, packageOf, specifierOf, unfound } from './tools/find.js';

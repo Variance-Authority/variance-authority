@@ -3,7 +3,7 @@
 /** What the source index knows of the names a search looks for, as `variance ask symbol` and `ask uses` answer it. */
 
 import { existsSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import type { Help } from '@variance-authority/package/help';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { messageOf } from '../config-values.js';
@@ -28,25 +28,24 @@ export async function knownOf(searched: readonly Searched[] | Left): Promise<Lef
   }
 
   const names: KnownName[] = [];
-  for (const { name } of searched) names.push({ name, ...(await declaredAs(name, help, root)) });
+  for (const { name } of searched) names.push(await lookedUp(name, help, root));
   const at = workspaceGeneration(help);
   return { root, names, ...(at === undefined ? {} : { snapshot: snapshotLine(at, true) }) };
 }
 
-/** Where `name` is declared, and when one place declares it and exports it, the files the answer about its uses rests on and that answer's first line. */
-async function declaredAs(name: string, help: Help, root: string): Promise<Pick<KnownName, 'declared' | 'used'>> {
-  const [{ FoundNothing }, { exportedNamed, symbol, uses, usesPrinted }, { spellingOf }, { invocationOf }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/help/tools'), import('@variance-authority/mcp/tools'), import('./asking.js')]);
+/** Where `name` is declared and which files use it, as `ask symbol` and `ask uses` answer, and how to ask them. */
+async function lookedUp(name: string, help: Help, root: string): Promise<KnownName> {
+  const [{ FoundNothing }, { symbol, uses, usesListed }, { spellingOf }, { invocationOf }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/help/tools'), import('@variance-authority/mcp/tools'), import('./asking.js')]);
+  const asker = invocationOf<Help>({ root });
+  const { question } = spellingOf(asker);
+  const next = `${question(uses, { name })} lists the importers, and ${question(symbol, { name })} prints the signature and documentation.`;
   try {
-    const { files = new Map<string, readonly number[]>() } = (await symbol.files?.(help, { name }, { root })) ?? {};
-    const declared = [...files].flatMap(([path, lines]) => lines.map((line) => ({ path: join(root, path), at: `${path}:${line}` })));
-    if (declared.length !== 1 || exportedNamed(help, name).length === 0) return { declared };
-    const asked = { name, limit: 1 };
-    const [headline = ''] = (await uses.run(help, asked, { root })).split('\n');
-    const { question } = spellingOf(invocationOf());
-    const next = `${question(uses, { name })} lists the importers, and ${question(symbol, { name })} prints the signature and documentation.`;
-    return { declared, used: { next, headline, files: [...usesPrinted(help, asked, { root })].map((path) => join(root, path)) } };
+    const { files = new Map<string, readonly number[]>() } = (await symbol.files?.(help, { name }, asker)) ?? {};
+    const declared = [...files].flatMap(([path, lines]) => lines.map((line) => ({ path, at: `${path}:${line}` })));
+    const { headline, files: used } = usesListed(help, { name, limit: 1 }, asker);
+    return { name, next, declared, usedIn: [...used.keys()], ...(headline === undefined ? {} : { headline }) };
   } catch (error) {
-    if (error instanceof FoundNothing) return { declared: [] };
+    if (error instanceof FoundNothing) return { name, next, declared: [], usedIn: [] };
     throw error;
   }
 }

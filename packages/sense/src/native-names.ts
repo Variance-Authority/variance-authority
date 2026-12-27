@@ -46,6 +46,8 @@ export interface Spelled {
  * rests on: `files` are the declarations `symbol` says and the lines `uses`
  * lists, absent with `absent` saying why when no file of the checkout declares
  * the name; `restsOn` are the files a caught-up look compares with the checkout.
+ * `headline` is the line of a `uses` text that counts the places importing the
+ * name, absent when no file exports or imports it.
  */
 export interface NameAnswer {
   readonly text: string;
@@ -55,6 +57,7 @@ export interface NameAnswer {
   readonly unread: readonly string[];
   readonly absent?: string | null;
   readonly restsOn?: readonly string[] | null;
+  readonly headline?: string | null;
 }
 
 /**

@@ -58,6 +58,8 @@ pub struct NameAnswer {
     pub absent: Option<String>,
     /// Every file the answer rests on, to look at for a change; absent when it rests on none.
     pub rests_on: Option<Vec<String>>,
+    /// `uses`'s, when files export or import the name: the line of `text` that counts the places importing it.
+    pub headline: Option<String>,
 }
 
 /// One file and its lines.
@@ -85,17 +87,17 @@ impl NameAnswer {
         let SymbolAnswer { text, found, declared, rests_on } = answer;
         match declared {
             Ok(Declared { files, spelled, heads, unread }) => Self {
-                text, found, files: Some(file_lines(files)), unread, absent: None, rests_on,
+                text, found, files: Some(file_lines(files)), unread, absent: None, rests_on, headline: None,
                 spelled: Some(spelled.into_iter().zip(heads).map(|((at, names), through)| Spelled { at, names, through }).collect()),
             },
-            Err(absent) => Self { text, found, files: None, spelled: None, unread: Vec::new(), absent: Some(absent), rests_on },
+            Err(absent) => Self { text, found, files: None, spelled: None, unread: Vec::new(), absent: Some(absent), rests_on, headline: None },
         }
     }
 
     fn uses(answer: Result<String, String>, listed: Listed) -> Self {
         let (text, found) = match answer { Ok(text) => (text, true), Err(text) => (text, false) };
         let rests_on = Some(listed.printed());
-        Self { text, found, files: Some(file_lines(listed.files())), spelled: None, unread: listed.unread, absent: None, rests_on }
+        Self { text, found, files: Some(file_lines(listed.files())), spelled: None, unread: listed.unread, absent: None, rests_on, headline: listed.headline }
     }
 }
 

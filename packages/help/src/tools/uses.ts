@@ -132,7 +132,17 @@ export const uses: Tool<Help> = {
  * read leaves the imports within the package unread.
  */
 function usesFiles(help: Help, input: Readonly<Record<string, unknown>>, invocation?: ToolInvocation<Help>): FileSet {
-  return fileSetOf(foundAnswer('uses', help, invocation, input, saidLimit(input, invocation)));
+  return usesListed(help, input, invocation);
+}
+
+/**
+ * The files `uses` lists for a name, with the line of its answer that counts
+ * the places importing it, from one reading. The line is absent when no file
+ * exports or imports the name.
+ */
+export function usesListed(help: Help, input: Readonly<Record<string, unknown>>, invocation?: ToolInvocation<Help>): FileSet & { readonly headline?: string } {
+  const answer = foundAnswer('uses', help, invocation, input, saidLimit(input, invocation));
+  return { ...fileSetOf(answer), ...(typeof answer.headline === 'string' ? { headline: answer.headline } : {}) };
 }
 
 /**

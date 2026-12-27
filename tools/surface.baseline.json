@@ -1179,7 +1179,6 @@
         "doorOf": "function",
         "entriesNamed": "function",
         "entrypoint": "const",
-        "exportedNamed": "function",
         "firstNames": "function",
         "firstSentence": "function",
         "formatConcurrent": "function",
@@ -1225,7 +1224,7 @@
         "unfound": "function",
         "unmergedOf": "function",
         "uses": "const",
-        "usesPrinted": "function"
+        "usesListed": "function"
       }
     }
   },

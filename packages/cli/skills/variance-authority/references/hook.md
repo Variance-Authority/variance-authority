@@ -79,9 +79,10 @@ asking for a whole read of a large file.
 
 `Read` is replaced when it names no range. `Bash` is replaced when the whole
 command is `cat <file>`, `cat -n <file>` or `nl -ba <file>`, with or without a
-`cd <folder> &&` before it. Any other call that is no search, a printed text that is not
-the file's, a file that does not parse, and a payload the hook cannot read
-leave the output as it was, and the hook exits `0`.
+`cd <folder>` before it and a redirection such as `2>/dev/null` after it. Any
+other call that is no search, a printed text that is not the file's, a file that
+does not parse, and a payload the hook cannot read leave the output as it was,
+and the hook exits `0`.
 When it can neither answer nor log, it says why on stderr.
 
 ## Read its log
