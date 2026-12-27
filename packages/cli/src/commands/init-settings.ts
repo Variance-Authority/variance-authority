@@ -1,7 +1,7 @@
 // compass: variance-authority.report.agent-surface
 import { isRecord } from '../config-values.js';
 import { ANSWERED } from './hook-call.js';
-import { eolOf, markOf, type Edited } from './init-agents-md.js';
+import { eolOf, markOf, OLDER, type Edited } from './init-agents-md.js';
 import { cut, put, spanOf, under, type Span } from './json-spans.js';
 
 /**
@@ -22,14 +22,15 @@ const MARK = / # variance init ([0-3]) ([0-9a-f]+)$/;
 interface Group { readonly matcher?: string; readonly hooks: readonly { readonly type: string; readonly command: string }[] }
 
 const groupWith = (command: string): Group => ({ matcher: ANSWERED.tools.join('|'), hooks: [{ type: 'command', command }] });
-const markedGroup = (made: number): Group => groupWith(`${COMMAND} # variance init ${made} ${markOf(JSON.stringify(groupWith(COMMAND)))}`);
+const hookMark = (): string => markOf(JSON.stringify(groupWith(COMMAND)));
+const markedGroup = (made: number): Group => groupWith(`${COMMAND} # variance init ${made} ${hookMark()}`);
 
 export function withHook(before: string | undefined): Edited {
   if (before === undefined) return { text: `${JSON.stringify({ hooks: { [EVENT]: [markedGroup(3)] } }, null, 2)}\n` };
   const read = readSettings(before);
   if ('left' in read) return read;
   if (read.edited) return { left: EDITED };
-  if (read.ours.length > 0) return { text: before };
+  if (read.ours.length > 0) return read.ours.every((one) => one.mark === hookMark()) ? { text: before } : { left: OLDER };
   return read.foreign ? { left: 'a `variance hook` this command did not add is already in it' } : { text: added(before, read.span) };
 }
 
@@ -68,7 +69,7 @@ function added(before: string, root: Span): string {
 }
 
 /** An entry this command added, as it wrote it. */
-interface Entry { readonly made: number; readonly index: number }
+interface Entry { readonly made: number; readonly index: number; readonly mark: string }
 
 interface Settings {
   readonly span: Span;
@@ -103,7 +104,7 @@ function readSettings(text: string): Settings | { readonly left: string } {
       }
       const [mark, made, digest] = MARK.exec(command) ?? [''];
       const bare = JSON.stringify(group).replace(JSON.stringify(command), JSON.stringify(command.slice(0, command.length - mark.length)));
-      if (event === EVENT && markOf(bare) === digest) ours.push({ made: Number(made), index });
+      if (event === EVENT && markOf(bare) === digest) ours.push({ made: Number(made), index, mark: digest });
       else edited = true;
     }
   }

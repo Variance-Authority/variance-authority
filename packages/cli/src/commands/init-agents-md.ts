@@ -27,7 +27,9 @@ source result says nothing about a file the index did not read. The
 \`variance-authority\` skill lists the file types the index reads.
 `;
 
-const BLOCK = /<!-- variance init (?:(new|eol) )?([0-9a-f]+) -->\r?\n([^]*?)<!-- end variance init -->\r?\n/;
+const BLOCK = /<!-- variance init (?:(new|eol) )?([0-9a-f]+) -->\r?\n([^]*?)<!-- end variance init -->(?:\r?\n|$)/;
+/** Why an install leaves what another version of this command wrote. */
+export const OLDER = 'what an older version of this command added is in it; run this with --remove, then without, to renew it';
 const MARKER = /<!-- (?:end )?variance init\b/g;
 
 /** The short digest a block or a hook is known by. */
@@ -42,7 +44,7 @@ const guideMark = (guide: string): string => markOf(guide.trim().split(/\s+/).jo
 
 export function withGuide(before: string | undefined): Edited {
   const found = before === undefined ? undefined : blockIn(before);
-  if (found !== undefined) return 'left' in found ? found : { text: before };
+  if (found !== undefined) return 'left' in found ? found : found.mark === guideMark(AGENT_GUIDE) ? { text: before } : { left: OLDER };
   const [title] = AGENT_GUIDE.split('\n', 1);
   if (before?.split(/\r?\n/).includes(title!) === true) return { left: `it already has a "${title!}" section this command did not add` };
   const eol = eolOf(before ?? '');
@@ -63,12 +65,12 @@ export function withoutGuide(before: string | undefined): Edited {
   return { text: found.made === 'eol' && below === '' && above.endsWith(eol) ? above.slice(0, -eol.length) : above + below };
 }
 
-function blockIn(text: string): { readonly start: number; readonly end: number; readonly made: string | undefined } | { readonly left: string } | undefined {
+function blockIn(text: string): { readonly start: number; readonly end: number; readonly made: string | undefined; readonly mark: string } | { readonly left: string } | undefined {
   const markers = text.match(MARKER)?.length ?? 0;
   if (markers === 0) return undefined;
   const found = BLOCK.exec(text);
   if (found === null || markers !== 2) return { left: 'the markers of its variance block were edited' };
   return guideMark(found[3]!) === found[2]
-    ? { start: found.index, end: found.index + found[0].length, made: found[1] }
+    ? { start: found.index, end: found.index + found[0].length, made: found[1], mark: found[2]! }
     : { left: 'its variance block was edited by hand' };
 }

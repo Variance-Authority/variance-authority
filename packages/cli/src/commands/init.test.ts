@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ParsedInit } from '../init-args.js';
 import { parseArgs } from '../parse.js';
 import { main } from '../bin.js';
-import { AGENT_GUIDE } from './init-agents-md.js';
+import { AGENT_GUIDE, markOf } from './init-agents-md.js';
 import { runInit } from './init.js';
 
 let top = '';
@@ -249,7 +249,7 @@ describe('`variance init --agent`', () => {
     expect(held(root)).toEqual(before);
   });
 
-  it.each([['y', true], ['Yes', true], ['', false], ['no', false]])('asks at a terminal, where %j is taken as %s', async (answer, written) => {
+  it.each([['y', true], ['Yes', true], ['', false], ['no', false], ['\x03', false], ['\x04', false]])('asks at a terminal, where %j is taken as %s', async (answer, written) => {
     const [stdin, stdout] = [0, 1].map(() => Object.assign(new PassThrough(), { isTTY: true }));
     vi.spyOn(process, 'cwd').mockReturnValue(root);
     vi.spyOn(process, 'stdin', 'get').mockReturnValue(stdin as never);
@@ -348,6 +348,40 @@ describe('`variance init --agent`', () => {
 
     expect(out).toMatch(/Left AGENTS\.md: .*NUL/);
     expect(text('AGENTS.md')).toBe('# Ours\0\n');
+  });
+
+  it('is taken out where an editor stripped the last line end', async () => {
+    await init();
+    put('AGENTS.md', text('AGENTS.md').trimEnd());
+    await init('--remove --yes');
+    expect(existsSync(join(root, 'AGENTS.md'))).toBe(false);
+  });
+
+  it('is named as an older one, where another version wrote it', async () => {
+    const group = (mark: string): object => ({ matcher: 'Read', hooks: [{ type: 'command', command: `variance hook${mark}` }] });
+    put('AGENTS.md', `<!-- variance init new ${markOf('old words')} -->\nold words\n<!-- end variance init -->\n`);
+    put('.claude/settings.json', JSON.stringify({ hooks: { PostToolUse: [group(` # variance init 3 ${markOf(JSON.stringify(group('')))}`)] } }));
+
+    expect((await init()).out).toMatch(/^Left AGENTS\.md: .*older.*--remove.*\nLeft \.claude\/settings\.json: .*older.*--remove.*\nNothing else to change\.\n$/);
+    await init('--remove --yes');
+
+    expect(readdirSync(root).sort()).toEqual(['.git', 'node_modules']);
+  });
+
+  it.each([
+    ['CLAUDE.md', '# Ours\n', '@AGENTS.md'],
+    ['.claude/CLAUDE.md', '# Ours\n', '@../AGENTS.md'],
+    ['CLAUDE.md', 'See @AGENTS.md\n', undefined],
+  ])('says what makes the host read it beside %s that holds %j', async (path, held, line) => {
+    put(path, held);
+    const { out } = await init();
+    expect(/add the line `(.*)` to (\S+)$/m.exec(out)?.slice(1)).toEqual(line && [line, path]);
+  });
+
+  it('asks for no line in a CLAUDE.md that is the same file', async () => {
+    put('CLAUDE.md', '# Ours\n');
+    symlinkSync('CLAUDE.md', join(root, 'AGENTS.md'));
+    expect((await init()).out).not.toContain('add the line');
   });
 
   it('is written and taken out through a folder that is a link inside the checkout', async () => {

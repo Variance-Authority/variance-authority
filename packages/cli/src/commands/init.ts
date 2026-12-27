@@ -15,7 +15,7 @@ import { diffTexts } from '@variance-authority/sense/change';
 import { messageOf } from '../config-values.js';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import type { ParsedInit } from '../init-args.js';
-import { heldAt, planInit, type Change, type Left } from './init-plan.js';
+import { heldAt, importNeeded, planInit, type Change, type Left } from './init-plan.js';
 
 export interface Asking {
   readonly cwd: string;
@@ -32,6 +32,8 @@ export async function runInit(
   const { changes, left } = planInit(root, parsed.remove);
   for (const change of changes) streams.out(`${shown(change)}\n`);
   for (const one of left) streams.out(leftLine(one));
+  const needed = parsed.remove ? undefined : importNeeded(root);
+  if (needed !== undefined) streams.out(`Claude Code does not read AGENTS.md beside ${needed.path}: add the line \`${needed.line}\` to ${needed.path}\n`);
   if (changes.length === 0) {
     streams.out(left.length === 0 ? 'Nothing to change.\n' : 'Nothing else to change.\n');
     return EXIT_CLEAN;
@@ -88,6 +90,10 @@ async function atTerminal(question: string): Promise<boolean> {
   const reader = createInterface({ input: process.stdin, output: process.stdout });
   try {
     return /^y(es)?$/i.test((await reader.question(question)).trim());
+  } catch (error) {
+    // Ctrl-C and Ctrl-D end the question without an answer.
+    if (error instanceof Error && error.name === 'AbortError') return false;
+    throw error;
   } finally {
     reader.close();
   }

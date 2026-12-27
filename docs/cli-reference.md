@@ -2913,7 +2913,7 @@ needs. It never writes outside the checkout, and a second run changes nothing. S
 agent session to use what it added.
 
 Claude Code reads `AGENTS.md` only in a project with no `CLAUDE.md`. If yours has
-one, add the line `@AGENTS.md` to it.
+one, the command prints the line to add to it.
 
 What it writes is marked, and `variance init --agent --remove` takes out that
 and nothing else. A file you edited the added part of, or one the command cannot

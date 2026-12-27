@@ -1,7 +1,7 @@
 // compass: variance-authority.report.agent-surface
-import { existsSync, lstatSync, readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { physical } from '@variance-authority/sense/checkout';
 import { checkoutPath } from '@variance-authority/sense/checkout-path';
 import { messageOf } from '../config-values.js';
@@ -49,6 +49,14 @@ export function planInit(root: string, remove: boolean): Plan {
     }
   }
   return { changes, left };
+}
+
+/** The file beside which Claude Code does not read `AGENTS.md`, and the line that makes it; absent where it reads it. */
+export function importNeeded(root: string): { readonly path: string; readonly line: string } | undefined {
+  const guide = physical(join(root, 'AGENTS.md'));
+  const read = ['CLAUDE.md', '.claude/CLAUDE.md', 'CLAUDE.local.md'].filter((path) => statSync(join(root, path), { throwIfNoEntry: false })?.isFile() === true);
+  if (read.some((path) => physical(join(root, path)) === guide || /@\S*AGENTS\.md/.test(heldAt(root, path)!))) return undefined;
+  return read[0] === undefined ? undefined : { path: read[0], line: `@${relative(dirname(read[0]), 'AGENTS.md')}` };
 }
 
 /** The text of the file at `path`, as it stands now. */
