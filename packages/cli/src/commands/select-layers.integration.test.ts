@@ -24,17 +24,16 @@ async function checkout(): Promise<string> {
 }
 const edit = (root: string, text: string) => written(root, { 'src/code.ts': text });
 
-/** The tests the native command selects or names incomplete, with no Node to hand over to, held to what the Node selector says. */
-function selected(root: string, readings = true): Test[] {
+/** The tests the native command selects or names incomplete, with no Node to hand over to unless `handed`, held to what the Node selector says. */
+function selected(root: string, handed = false): Test[] {
   const tools = mkdtempSync(join(root, '..', 'tools-'));
   symlinkSync(execFileSync('which', ['git'], { encoding: 'utf8' }).trim(), join(tools, 'git'));
+  if (handed) symlinkSync(process.execPath, join(tools, 'node'));
   const asked = (command: string, args: string[], env: Record<string, string> = {}) =>
     spawnSync(command, [...args, 'select', '--suite', 'unit', '--format', 'json'], { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8' });
   const [native, node] = [asked(binary, [], { PATH: tools }), asked(process.execPath, [script])];
-  const said = (stderr: string) => (readings ? stderr : stderr.replace(/^read .*\n/gmu, ''));
-  const told = (stdout: string) => JSON.parse(stdout, (key, value: unknown) => (key === 'readings' && !readings ? undefined : value)) as unknown;
-  expect(said(native.stderr)).toBe(said(node.stderr));
-  expect(told(native.stdout)).toEqual(told(node.stdout));
+  expect(native.stderr).toBe(node.stderr);
+  expect(JSON.parse(native.stdout)).toEqual(JSON.parse(node.stdout));
   const { selected, incomplete } = JSON.parse(native.stdout) as { selected: { test: string }[]; incomplete: string[] };
   return [...new Set([...selected.map(({ test: file }) => file), ...incomplete])].map((file) => file.replace(/^test\/|\.test\.ts$/g, '') as Test).sort();
 }
@@ -128,6 +127,28 @@ describe.skipIf(process.platform === 'win32')('a change is read in layers, each 
     expect(selected(root)).toEqual(['both', 'spare']);
   });
 
+  test('a new file only a run cut short held is read as new', async () => {
+    const root = await checkout();
+    await written(root, { 'src/more.ts': 'export const other = 1;\n' });
+    await stopped(root, ['spare']);
+    expect(selected(root)).toEqual(['spare']);
+  });
+
+  test('a file edited beside a run that failed is read against the text its tests finished over', async () => {
+    const root = await checkout();
+    const two = (a: string) => written(root, { 'src/two.ts': `export function a(): string {\n  return '${a}';\n}\nexport function b(): string {\n  return '';\n}\n` });
+    const reads = (name: string) => `import { ${name} } from '../src/two';\nit('reads', () => ${name}());\n`;
+    await two('first');
+    await written(root, { 'test/coder.test.ts': reads('a'), 'test/spare.test.ts': reads('b') });
+    execFileSync('git', ['add', '-A'], { cwd: root });
+    execFileSync('git', ['-c', 'user.name=D', '-c', 'user.email=d@example.test', 'commit', '-qm', 'two'], { cwd: root });
+    await finished(root, ['coder', 'spare', 'feeder', 'both']);
+    await two('second');
+    await did(root, ['edit', 'data', 'broken']);
+    await finished(root, ['feeder']);
+    selected(root);
+  });
+
   test('an edit to a file holding a NUL, which the repository compares as text, is not lost after a run', async () => {
     const root = await checkout();
     await written(root, { '.git/info/attributes': '*.ts diff\n' });
@@ -145,8 +166,8 @@ describe.skipIf(process.platform === 'win32')('a change is read in layers, each 
       const first = selected(root);
       expect(first).toEqual(['spare']);
       await finished(root, first);
-      // Where git converts line ends, the two give different readings of a file the run held.
-      expect(selected(root, autocrlf === 'false')).toEqual(['spare']);
+      // Git may convert the line ends, so a CRLF file a run held is Node's to answer for.
+      expect(selected(root, true)).toEqual(['spare']);
     });
   }
 });

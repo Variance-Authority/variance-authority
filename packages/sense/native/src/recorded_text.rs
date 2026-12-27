@@ -93,6 +93,25 @@ pub(crate) fn cut_from<'d>(mut digests: impl Iterator<Item = &'d str>, committed
     if committed == Some(first) { Cut::Committed } else { Cut::Kept(first) }
 }
 
+/// The text a file's rows were cut from.
+pub(crate) enum Source {
+    /// The recorded commit's own.
+    Committed,
+    /// One a run held and a landing kept.
+    Kept(String),
+}
+
+/// The text rows naming `digests` were cut from, beside the recorded commit's text and the `layers`
+/// landings kept texts in. None where the rows name several, or nobody kept theirs.
+pub(crate) fn source_text<'d>(digests: impl Iterator<Item = &'d str>, committed: Option<&str>, layers: &[String]) -> Option<Source> {
+    let committed = committed.map(crate::digest::of_string);
+    match cut_from(digests, committed.as_deref()) {
+        Cut::Committed => Some(Source::Committed),
+        Cut::Kept(digest) => crate::kept_texts::kept(layers, digest).map(Source::Kept),
+        Cut::Unknown => None,
+    }
+}
+
 /// [`cut_from`] for the selector, which reads the texts itself, under each name a file is held by:
 /// `committed`, `kept` or `unknown`.
 /// bound: the rows of one file
@@ -144,9 +163,8 @@ impl RecordedTexts {
         }).collect();
         let mut diffs = crate::text_diff::diff_pairs(&pairs)?.into_iter();
         Ok(found.into_iter().map(|found| found.map(|found| found.map(|recorded| {
-            if !matches!(recorded, Recorded::Found(_)) { return (recorded, String::new()) }
-            // A move git wrote no line of places nothing, so the text is as good as not found.
-            diffs.next().flatten().map_or((Recorded::Lost, String::new()), |diff| (recorded, diff))
+            let diff = if matches!(recorded, Recorded::Found(_)) { diffs.next().flatten().unwrap_or_default() } else { String::new() };
+            (recorded, diff)
         }))).collect())
     }
 
@@ -156,14 +174,12 @@ impl RecordedTexts {
             Some(true) => return Ok(Some(Recorded::Held)),
             Some(false) => {}
         }
-        let text = self.committed(root, file)?;
-        let digest = text.as_deref().map(crate::digest::of_string);
-        let found = match cut_from(self.texts.digests(file), digest.as_deref()) {
-            Cut::Committed => text,
-            Cut::Kept(digest) => crate::kept_texts::kept(&self.layers, digest),
-            Cut::Unknown => None,
-        };
-        Ok(Some(found.map_or(Recorded::Lost, Recorded::Found)))
+        let committed = self.committed(root, file)?;
+        Ok(Some(match source_text(self.texts.digests(file), committed.as_deref(), &self.layers) {
+            Some(Source::Committed) => committed.map_or(Recorded::Lost, Recorded::Found),
+            Some(Source::Kept(text)) => Recorded::Found(text),
+            None => Recorded::Lost,
+        }))
     }
 
     /// Bring to a partial clone, in one request, the committed texts [`Self::of`] will read.

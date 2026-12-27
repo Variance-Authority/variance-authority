@@ -9,7 +9,7 @@ use std::path::Path;
 
 use super::super::patch;
 use super::standing::Dirty;
-use crate::recorded_text::{cut_from, Cut};
+use crate::recorded_text::{source_text, Source};
 use crate::text_diff::{rebased, Rebase};
 
 /// What moved in one file since the run its rows were recorded from.
@@ -39,9 +39,11 @@ impl<'r> Checkout<'r> {
         Self { root, read: RefCell::default() }
     }
 
-    /// The digest of `file`, none where there is no such file, an error where it does not read as text.
+    /// The digest of `file`, none where there is no such file, an error where it does not read as text
+    /// or holds CRLF line ends: git may convert those, and the change then names another text than the disk.
     pub(super) fn digest(&self, file: &str) -> Result<Option<String>, ErrorKind> {
         let read = || match std::fs::read(self.root.join(file)) {
+            Ok(bytes) if bytes.windows(2).any(|two| two == b"\r\n") => Err(ErrorKind::Unsupported),
             Ok(bytes) => crate::digest::of_decoded(&String::from_utf8_lossy(&bytes)).map(Some).ok_or(ErrorKind::InvalidData),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
             Err(error) => Err(error.kind()),
@@ -71,7 +73,6 @@ pub(super) fn moved<'d>(checkout: &Checkout<'_>, dirty: &'d Dirty, changed: &Has
 /// nothing does and they are charged whole.
 pub(super) fn kept<'d>(
     layers: &[String],
-    digests: &HashSet<String>,
     files: &[patch::File<'_>],
     texts: &HashMap<String, String>,
     named: &dyn Fn(&str) -> Vec<&'d str>,
@@ -84,10 +85,8 @@ pub(super) fn kept<'d>(
             if committed.is_none() && !file.created {
                 return None;
             }
-            let digest = committed.map(|text| crate::digest::of_string(text));
-            let text = match cut_from(named(name).into_iter(), digest.as_deref()) {
-                Cut::Kept(digest) if digests.contains(digest) => crate::kept_texts::kept(layers, digest)?,
-                _ => return None,
+            let Some(Source::Kept(text)) = source_text(named(name).into_iter(), committed.map(String::as_str), layers) else {
+                return None;
             };
             Some((file, text, committed.map_or("", String::as_str)))
         })

@@ -10,8 +10,9 @@ use serde_json::Value;
 
 use crate::record_coverage::{Coverage, Text};
 
-/// The digests of the uncommitted texts runs held, by file: none where the run does not know
-/// which text it held, so the file reads as edited since.
+/// Each file a run held uncommitted, with the digests of the texts tests last finished over: none
+/// where the run does not know its text, so the file reads as edited since. A file with no digest
+/// was held only by runs that were cut short or have been run again since.
 pub(super) type Dirty = HashMap<String, HashSet<Option<String>>>;
 
 /// The notes on how the tests stand, and the uncommitted texts they ran over.
@@ -38,24 +39,26 @@ pub(super) fn standing(
         Ok(bytes) => bytes,
     };
     let runs: Value = serde_json::from_slice(&bytes).ok()?;
-    let (files, dirty) = ran_at(&runs, commit)?;
+    let tests: Vec<_> = coverage.test_path.iter().map(|id| text.at(*id)).collect();
+    let dirty = ran_at(&runs, commit, &tests)?;
     // A handed patch starts at the commit, and says nothing of the checkout a run held.
     if handed && !dirty.is_empty() {
         return None;
     }
-    coverage.test_path.iter().all(|id| files.contains(text.at(*id))).then(|| (Vec::new(), dirty))
+    Some((Vec::new(), dirty))
 }
 
-/// The test files `runs` says ran at `commit` over its install, with the uncommitted
-/// texts they held, or none when any may have run over something it does not name.
-fn ran_at<'a>(runs: &'a Value, commit: &str) -> Option<(HashSet<&'a str>, Dirty)> {
+/// The uncommitted files the runs held, with the texts `tests` last finished over, or none when
+/// one of them did not finish at `commit` over its install or may have run over something unnamed.
+/// A test stands at the last run that finished it, as `testPlaces` (`test-places.ts`) places it.
+fn ran_at(runs: &Value, commit: &str, tests: &[&str]) -> Option<Dirty> {
     if runs.get("commit")?.as_str()? != commit {
         return None;
     }
     if !no_retained(runs, "installed") {
         return None;
     }
-    let (mut files, mut dirty) = (HashSet::new(), Dirty::new());
+    let (mut last, mut dirty) = (HashMap::new(), Dirty::new());
     if let Some(standing) = runs.get("standing") {
         for entry in standing.as_array()? {
             if entry.get("commit")?.as_str()? != commit
@@ -64,9 +67,11 @@ fn ran_at<'a>(runs: &'a Value, commit: &str) -> Option<(HashSet<&'a str>, Dirty)
             {
                 return None;
             }
-            ran_over(entry, &mut dirty)?;
+            for file in ran_over(entry)?.keys() {
+                dirty.entry(file.clone()).or_default();
+            }
             for file in entry.get("files")?.as_array()? {
-                files.insert(file.as_str()?);
+                last.insert(file.as_str()?, entry);
             }
         }
     }
@@ -76,9 +81,12 @@ fn ran_at<'a>(runs: &'a Value, commit: &str) -> Option<(HashSet<&'a str>, Dirty)
             if !no_retained(landed, "installed") {
                 return None;
             }
-            ran_over(landed, &mut dirty)?;
+            for file in ran_over(landed)?.keys() {
+                dirty.entry(file.clone()).or_default();
+            }
             for file in landed.get("files")?.as_array()? {
                 landed_files.insert(file.as_str()?);
+                last.insert(file.as_str()?, landed);
             }
         }
         // An older writer can leave the list of landings beside a different
@@ -88,24 +96,29 @@ fn ran_at<'a>(runs: &'a Value, commit: &str) -> Option<(HashSet<&'a str>, Dirty)
                 return None;
             }
         }
-        files.extend(landed_files);
     } else {
         // A flat list alone was written before a run named its edits.
         if !parse_files(runs.get("files")?)?.is_empty() {
             return None;
         }
     }
-    Some((files, dirty))
+    let mut read = HashSet::new();
+    for test in tests {
+        let entry: &Value = last.get(test)?;
+        if read.insert(std::ptr::from_ref(entry)) {
+            for (file, digest) in ran_over(entry)? {
+                let digest = if digest.is_null() { None } else { Some(digest.as_str()?.to_owned()) };
+                dirty.entry(file.clone()).or_default().insert(digest);
+            }
+        }
+    }
+    Some(dirty)
 }
 
-/// Add the uncommitted texts the runs of `value` held. One that says nothing, as
-/// every record an older build wrote, may have run over an edit since undone.
-fn ran_over(value: &Value, dirty: &mut Dirty) -> Option<()> {
-    for (file, digest) in value.get("dirtyTexts")?.as_object()? {
-        let digest = if digest.is_null() { None } else { Some(digest.as_str()?.to_owned()) };
-        dirty.entry(file.clone()).or_default().insert(digest);
-    }
-    Some(())
+/// The uncommitted texts the runs of `value` held. One that says nothing, as every
+/// record an older build wrote, may have run over an edit since undone.
+fn ran_over(value: &Value) -> Option<&serde_json::Map<String, Value>> {
+    value.get("dirtyTexts")?.as_object()
 }
 
 /// Whether `value` names nothing under `field`: runs that kept an install ran

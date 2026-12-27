@@ -9,10 +9,10 @@
 use std::collections::HashSet;
 
 use napi_derive::napi;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Why a changed file was not read, as `FileReading` in TypeScript names it.
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Unread {
     Source,
@@ -31,20 +31,7 @@ pub(crate) enum Unread {
 impl Unread {
     /// The reason `name` spells, as the `readings` of an answer spell it.
     fn named(name: &str) -> Option<Self> {
-        Some(match name {
-            "source" => Self::Source,
-            "hunk" => Self::Hunk,
-            "parse" => Self::Parse,
-            "addon" => Self::Addon,
-            "language" => Self::Language,
-            "exports" => Self::Exports,
-            "nothing" => Self::Nothing,
-            "stale" => Self::Stale,
-            "declined" => Self::Declined,
-            "ignored" => Self::Ignored,
-            "answered" => Self::Answered,
-            _ => return None,
-        })
+        serde_json::from_value(name.into()).ok()
     }
 
     /// The reason, and what is charged for it.
