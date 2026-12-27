@@ -1196,6 +1196,7 @@
         "landedOf": "function",
         "line": "function",
         "namesWanted": "function",
+        "notPrepared": "function",
         "notRun": "const",
         "openingOf": "function",
         "orient": "const",

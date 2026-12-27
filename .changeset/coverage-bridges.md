@@ -1,5 +1,6 @@
 ---
 "@variance-authority/cli": minor
+"@variance-authority/help": minor
 "@variance-authority/sense": minor
 ---
 
@@ -20,3 +21,6 @@ first recording, with the flag or without.
 
 `@variance-authority/sense/coverage-count` exports `coverageBridges`, which
 gives the same lists to a program.
+
+`@variance-authority/help/tools` exports `notPrepared`, the sentence that says why
+a suite's journeys cannot answer and which command prepares them.

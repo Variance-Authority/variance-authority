@@ -5,10 +5,9 @@
 
 // compass: variance-authority.reach.relations
 
-export { caseBody, linesThen } from '../checkout-lines.js';
 export {
-  casesReached, forksBetween, journeyMap, journeyMaps, journeysAmong, journeysAround, journeysPath,
-  pathsThrough, prepareJourneys, testCompositions, testFileEntered, testGroups, testsRan,
+  caseBody, casesReached, forksBetween, journeyMap, journeyMaps, journeysAmong, journeysAround, journeysPath,
+  linesThen, pathsThrough, prepareJourneys, testCompositions, testFileEntered, testGroups, testsRan,
   type JourneysAround, type PreparedJourneys, type SuiteJourneyMap, type SuiteTestComposition, type SuiteTestRan,
 } from '../journeys.js';
 export type {
