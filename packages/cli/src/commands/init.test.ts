@@ -20,7 +20,7 @@ beforeEach(() => {
   mkdirSync(join(root, '.git'), { recursive: true });
   mkdirSync(join(top, 'home'));
   vi.stubEnv('HOME', join(top, 'home'));
-  put('node_modules/@variance-authority/cli/package.json', '{}');
+  put('node_modules/.bin/variance', '');
 });
 
 afterEach(() => {

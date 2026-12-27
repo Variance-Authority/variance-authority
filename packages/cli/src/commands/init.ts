@@ -16,7 +16,7 @@ import { diffTexts } from '@variance-authority/sense/change';
 import { physical } from '@variance-authority/sense/checkout';
 import type { ExitCode } from '../exit.js';
 import type { ParsedInit } from '../init-args.js';
-import { heldAt, replaceAt, type Change, type Held } from './checkout-file.js';
+import { heldAt, replaceAt, type Change, type Held } from './project-file.js';
 import { CHANGED, READ_FIRST, ending, importLine, leftLine, planInit, type Answer } from './init-plan.js';
 
 export interface Asking {
@@ -25,7 +25,8 @@ export interface Asking {
   readonly ask?: ((question: string) => Promise<boolean>) | undefined;
 }
 
-const INSTALLED = 'node_modules/@variance-authority/cli/package.json';
+/** What `npx --no-install variance`, the hook's command, runs. */
+const INSTALLED = 'node_modules/.bin/variance';
 
 export async function runInit(
   { remove, approval }: ParsedInit,

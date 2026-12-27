@@ -2912,13 +2912,14 @@ stops, and `--yes` writes without asking, which is what a run without a terminal
 needs. It never writes outside the checkout, and a second run changes nothing. Start a new
 agent session to use what it added.
 
-Claude Code reads `AGENTS.md` only in a project with no `CLAUDE.md`. If yours has
-one, the command prints the line to add to it.
+Claude Code reads `AGENTS.md` only in a project with no `CLAUDE.md` or
+`CLAUDE.local.md`. If yours has one, the command prints the line to add to it.
 
 What it writes is marked, and `variance init --agent --remove` takes out that
 and nothing else. A file you edited the added part of, or one the command cannot
 read, is named with the reason and left as it is, and the rest is done. The exit
-code is 2 when a change you approved could not be written.
+code is 2 when a change you approved could not be written, and 0 when you decline
+or when every file was left.
 
 ### `hook`: a map before the text of a large file
 

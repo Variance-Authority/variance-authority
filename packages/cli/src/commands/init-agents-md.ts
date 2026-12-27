@@ -1,5 +1,5 @@
 // compass: variance-authority.report.agent-surface
-import { digestString } from '@variance-authority/core/format';
+import { shortDigest } from '../short-digest.js';
 
 /**
  * The block `variance init --agent` keeps in `AGENTS.md`.
@@ -34,7 +34,7 @@ const MARKER = /<!-- (?:end )?variance init\b/g;
 
 /** The short digest a block or a hook is known by. */
 export function markOf(text: string): string {
-  return digestString(text).split(':')[1]!.slice(0, 12);
+  return shortDigest(text, 12);
 }
 
 /** The line end `text` uses. */

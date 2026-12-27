@@ -9,7 +9,7 @@ let root = '';
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'variance-init-')));
   mkdirSync(join(root, '.git'));
-  put('node_modules/@variance-authority/cli/package.json', '{}');
+  put('node_modules/.bin/variance', '');
 });
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
@@ -30,7 +30,11 @@ describe('`variance init --agent` in a project with a `CLAUDE.md`', () => {
   it.each([
     ['CLAUDE.md', '# Ours\n', '@AGENTS.md'],
     ['.claude/CLAUDE.md', '# Ours\n', '@../AGENTS.md'],
+    ['CLAUDE.local.md', '# Mine\n', '@AGENTS.md'],
     ['CLAUDE.md', 'See @AGENTS.md\n', undefined],
+    ['.claude/CLAUDE.md', 'See @../AGENTS.md.\n', undefined],
+    ['CLAUDE.md', 'See @packages/web/AGENTS.md\n', '@AGENTS.md'],
+    ['.claude/CLAUDE.md', 'See @AGENTS.md\n', '@../AGENTS.md'],
   ])('says what makes the host read the guidance beside %s that holds %j', async (path, held, line) => {
     put(path, held);
     expect(/add the line `(.*)` to (\S+)$/m.exec(await install())?.slice(1)).toEqual(line && [line, path]);

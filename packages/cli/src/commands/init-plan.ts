@@ -3,7 +3,7 @@
 import { posix } from 'node:path';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, type ExitCode } from '../exit.js';
 import type { ParsedInit } from '../init-args.js';
-import type { Change, Held } from './checkout-file.js';
+import type { Change, Held } from './project-file.js';
 import { withGuide, withoutGuide, type Edited } from './init-agents-md.js';
 import { withHook, withoutHook } from './init-settings.js';
 
@@ -62,10 +62,15 @@ function planFile(file: Held, remove: boolean): Change | Left | undefined {
 /** What a person has to add for Claude Code to read `AGENTS.md`, from the files at `READ_FIRST`; empty where that is nothing. */
 export function importLine(guide: Held, readFirst: readonly Held[]): string {
   const read = readFirst.flatMap((file) => 'text' in file && file.text !== undefined ? [{ path: file.path, text: file.text, real: file.real }] : []);
-  if (read.some(({ text, real }) => ('real' in guide && real === guide.real) || /@\S*AGENTS\.md/.test(text))) return '';
+  if (read.some(({ path, text, real }) => ('real' in guide && real === guide.real) || importsGuide(path, text))) return '';
   for (const file of readFirst) if ('unread' in file) return `Could not tell whether Claude Code will read AGENTS.md here: ${file.unread}\n`;
   const [first] = read;
   return first === undefined ? '' : `Claude Code does not read AGENTS.md beside ${first.path}: add the line \`@${posix.relative(posix.dirname(first.path), 'AGENTS.md')}\` to ${first.path}\n`;
+}
+
+/** Whether the file at `path` imports the root's `AGENTS.md`; an import is read from the folder of the file that holds it. */
+function importsGuide(path: string, text: string): boolean {
+  return [...text.matchAll(/@(\S*?AGENTS\.md)\b/g)].some(([, named]) => posix.join(posix.dirname(path), named!) === 'AGENTS.md');
 }
 
 export const leftLine = ({ path, why }: Left): string => `Left ${path}: ${why}.\n`;
