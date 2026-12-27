@@ -17,8 +17,9 @@ generation.
 
 An agent's session will run one daemon per checkout. While it runs:
 
-- It learns that something changed at the moment of the change, and not when a
-  question arrives.
+- Where Watchman watches the checkout, it learns that something changed at the
+  moment of the change, and not when a question arrives. Elsewhere a question
+  makes it ask git (§2).
 - It decides when to update. The existing update, `updateSourceIndex`, decides
   from what, and relates the change to git. The questions store that name
   questions read is then made from its result. The daemon holds no index.
@@ -30,39 +31,32 @@ An agent's session will run one daemon per checkout. While it runs:
   one, however many files it wrote. One that writes for longer than the limit of
   §4 costs more, each followed by a rest.
 
-## 2. It notices through a watcher
+## 2. It notices through Watchman, or asks git
 
 - **Watchman**, where it already watches the checkout, by the test in
   [spec 0107](0107-the-index-asks-watchman-what-moved.md) §4. The daemon
   subscribes to it, and a push only wakes it. The update then asks Watchman what
   moved since the published generation, as it does with no daemon.
-- **Its own watcher** otherwise, from one borrowed library: FSEvents on macOS,
-  inotify on Linux, `ReadDirectoryChangesW` on Windows. It names the paths that
-  moved. inotify needs one watch per directory and the system limits how many, so
-  on Linux the daemon watches only directories git does not ignore and those that
-  hold a tracked file, worked out again when an ignore rule or git's `index`
-  moves. A directory that appears is watched first and listed second, and every
-  file in it joins the batch: what was written before the watch existed raised no
-  event. The same holds for a directory moved in, on every
-  system. When the limit is reached, or the system refuses a watcher, as a
-  sandbox may, the daemon names the reason, stops, and leaves questions as they
-  are with no daemon.
+- **Git** otherwise. Nothing tells the daemon about an edit, so it does not guess
+  and does not poll: a question, or a moved `HEAD` or `index`, starts an update,
+  and that update asks git. The answer is as current as with Watchman, and the
+  question waits for the whole update: 1.45–1.56 s on the corpus above with
+  nothing moved, and about 6 s reported on Kibana in an agent's sandbox. The first
+  line the daemon prints says that Watchman would remove that wait. A
+  `core.fsmonitor` the owner set makes git's answer cheaper, and nothing here
+  needs to know.
 
-In both cases it also watches two places apart from the checkout's own files. One
-is the folder of markers (§5), by name, because the cache it sits in is ignored by
-git or outside the checkout. The other is the files git reads for the
+In both cases the daemon watches two places by name, and never the checkout's own
+files. One is the folder of markers (§5), because the cache it sits in is ignored
+by git or outside the checkout. The other is the files git reads for the
 generation's answer, by the list the update records with it (spec 0107 §3), and
 `index.lock`. They lie outside a linked worktree, and Watchman reports none of
 those under `.git`.
 
-Git's builtin fsmonitor is not a source for the daemon. A round trip to it cost
-12.6 ms, but it does not run on Linux, so a watcher of our own is needed anyway,
-and its protocol is internal to git. One watcher that behaves the same on three
-systems is less to hold than two. Spec 0107 §5 keeps it as a source for an update
-that runs with no daemon. The daemon never writes `core.fsmonitor` or
-`core.untrackedCache`, never starts Watchman and never adds a watch to it.
+The daemon never writes `core.fsmonitor` or `core.untrackedCache`, never starts
+Watchman and never adds a watch to it.
 
-An event is a hint that a path moved, never what it moved to. When a watcher
+An event is a hint that a path moved, never what it moved to. When Watchman
 reports that it lost events, the hints are void and the next batch is *unknown*.
 
 ## 3. It connects the change to git
@@ -70,7 +64,8 @@ reports that it lost events, the hints are void and the next batch is *unknown*.
 A generation is a base commit plus the paths that differ from it (spec 0107 §2),
 and `updateSourceIndex` owns how the two relate. The daemon hands it one of
 three batches: the paths that moved, *nothing moved that I know of*, or
-*unknown*, on which the update asks git or Watchman itself. That input is spec
+*unknown*, on which the update asks git or Watchman itself. Without Watchman
+every batch is *unknown*. That input is spec
 0107's and is not built yet; it comes first.
 
 - **A path git ignores starts no update.** `yarn install` and a build write tens
@@ -87,18 +82,17 @@ three batches: the paths that moved, *nothing moved that I know of*, or
   `index` moved it looks again at every path the generation holds as different
   from its base, so `git restore` of an indexed edit is seen though `HEAD` stayed.
   With nothing to do it publishes nothing.
-- **The daemon publishes nothing it read while git was writing.** Git holds `index.lock`
-  while a checkout, reset or merge writes the tree. The daemon starts no update
-  while the lock is there. It also gives the update a check to run right before it
-  appends: when the lock
-  is there, or `HEAD` or `index` moved since the start, the work is discarded, and
-  the next update starts after git is done. `index` is in the check because a reset
-  can start and finish during an update and leave `HEAD` where it was. A lock taken
-  after the check does no harm: every file was read before it. A caller that gives no
-  check, such as `variance index` or `select` in a `pre-commit` hook, publishes as
-  it does today. The daemon never decides that a lock is stale. It names one that
-  stays with nothing being written, and git itself refuses to work until somebody
-  removes it.
+- **The daemon publishes nothing it read while git was writing.** Git holds
+  `index.lock` while a checkout, reset or merge writes the tree. The daemon starts
+  no update while the lock is there. It also gives the update a check to run right
+  before it appends: when the lock is there, or `HEAD` or `index` moved since the
+  start, the work is discarded, and the next update starts after git is done.
+  `index` is in the check because a reset can start and finish during an update
+  and leave `HEAD` where it was. A lock taken after the check does no harm: every
+  file was read before it. A caller that gives no check, such as `variance index`
+  or `select` in a `pre-commit` hook, publishes as it does today. The daemon never
+  decides that a lock is stale. It names one that stays with nothing being
+  written, and git itself refuses to work until somebody removes it.
 - **A commit in the middle of a rebase is a checkout like any other.** With no
   question waiting, the pause of §4 passes over them.
 
@@ -124,9 +118,9 @@ generations nobody reads.
   repository and a large one, with no setting. An edit after a rest is absorbed
   after the pause.
 - **A question lifts the rest**, and nothing else. It does not start a second
-  update, speed up one already running or interrupt git. Every question waiting is
-  answered by the same next update, so many questions during a flood cost what
-  one does.
+  update, speed up one already running or interrupt git. Every question waiting
+  when an update starts is answered by it, so many questions during a flood cost
+  what one does.
 
 ## 5. A question waits for its marker
 
@@ -138,9 +132,9 @@ generations nobody reads.
    when the batch is empty (§3). With Watchman it first asks for a synced clock,
    so Watchman has seen what it saw.
 4. When the source index and the questions store made from it are both published,
-   or there was nothing to publish, the daemon records beside the
-   generation which markers it covers. A marker that arrives while an update runs
-   is not covered by that one: its batch was closed before.
+   or there was nothing to publish, the daemon records beside the generation which
+   markers it covers. A marker that arrives while an update runs is not covered by
+   that one: its batch was closed before.
 5. The reader sees its marker covered, removes it, and reads the generation.
 
 The daemon lists the folder of markers when it starts and after lost events, so
@@ -170,25 +164,26 @@ a marker whose event was lost is still seen.
 Over MCP the marker replaces the check that runs today, which looks again only at
 the files an answer named. With no daemon that check stays.
 
-**The warning stays on each system until a measurement there removes it.** The
-answer is current only if a write is delivered before a later marker. FSEvents
-does not promise that, and markers are watched apart from the checkout's files, so
-neither do two watches on Windows or a library that batches per watch. What the
-update checks for itself (§3) is safe. For other writes the daemon settles as spec
-0107 §3 does (20 ms), and a write that arrives later still is absorbed by the next
-update. Until criterion 5 passes on a system, for Watchman and for our own watcher
-each, a question that waited there still says later changes may be missing.
+**With Watchman the warning stays on each system until a measurement there removes
+it.** The answer is current only if a write is delivered before a later marker.
+FSEvents does not promise that, and markers are watched apart from the checkout's
+files. What the update checks for itself (§3) is safe. For other writes the daemon
+settles as spec 0107 §3 does (20 ms), and a write that arrives later still is
+absorbed by the next update. Until criterion 5 passes on a system, a question that
+waited there still says later changes may be missing. The same holds where git
+answers from a file-system monitor of its own. Where git looked at the files
+itself, after the marker, no event can be late and the warning goes.
 
 ## 6. Started and stopped with the agent
 
-- **Started by what somebody installed for their agent**: a session-start hook,
-  or the MCP server where there is no hook. The setup page of each says that it
+- **Started by what somebody installed for their agent**: a session-start hook, or
+  the MCP server where there is no hook. The setup page of each says that it
   starts a process. By hand it is `variance index --watch`. `variance ask` never
-  starts it. A hook runs outside the sandbox the agent's commands run in, which a
-  watcher needs.
+  starts it. A hook runs outside the sandbox the agent's commands run in, where
+  Watchman can be reached.
 - **It starts with one full check**, since nothing vouches for what moved while it
-  was not running. The watcher starts first, so that a write during the check is
-  not lost; the same order holds after lost events. A question asked meanwhile
+  was not running. The subscription starts first, so that a write during the check
+  is not lost; the same order holds after lost events. A question asked meanwhile
   waits for that check.
 - **Stopped with the last session.** A second start on the same checkout adds
   its session to the running daemon, prints its pid and exits 0. A session is the
@@ -214,13 +209,13 @@ Every update is one line on the daemon's own output, naming what moved and what
 the update reported:
 
 ```
-variance index: watching this checkout with FSEvents, 194,544 files, pid 41210
+variance index: Watchman watches this checkout, 194,544 files, pid 41210
 src/Button.tsx and 2 more → source index updated: 194,544 files, 3 read again
 HEAD moved, 4,200 files differ → source index updated: 194,610 files, 4,200 read again
 ```
 
 A reader whose marker was covered no longer says later changes may be missing,
-once criterion 5 has passed on its system (§5). With no daemon, `variance ask`
+where §5 lets the warning go. With no daemon, `variance ask`
 prints what it prints today, byte for byte, and an MCP answer gains the line
 `variance ask` already prints, that later changes may be missing. The lock, the
 markers and the pid live next to the published generation, under the same cache
@@ -229,12 +224,9 @@ key.
 ## 8. What earlier decisions said
 
 - [ADR-0040](../context/adr/0040-git-already-named-every-files-content.md)
-  rejected watching the file system for CI, where no process came before and an
-  answer would depend on what one saw. The daemon does not run in CI. Its events
-  name the paths of an ordinary edit, git answers for the rest, and criterion 3
-  holds the result to what `variance index` builds. The change that builds the
-  watcher amends the ADR and the chart's "Not ours" row, which gives what moved to
-  Watchman where the adopter runs it: elsewhere it becomes ours.
+  rejected watching the file system, and the chart's "Not ours" table gives what
+  moved to Watchman where the adopter runs it, and to git. Both stand: the daemon
+  asks those two and grows no third.
 - [ADR-0069](../context/adr/0069-every-answer-has-an-owner.md) calls starting a
   daemon nobody asked for an overreach on an owner's configuration. This one is
   started by a hook or a server the owner installed, ends with their session, and
@@ -245,9 +237,10 @@ key.
 On the seven-Material-UI corpus, measured by
 `packages/sense/scripts/published-index.mjs` with a new row per case:
 
-1. One edited file, after a rest, is published within 250 ms of the write,
-   measured from the write to the new manifest. This holds for a daemon started
-   by the shipped hook or MCP server, not only for one started from a terminal.
+1. With Watchman, one edited file, after a rest, is published within 250 ms of the
+   write, measured from the write to the new manifest. This holds for a daemon
+   started by the shipped hook or MCP server, not only for one started from a
+   terminal.
 2. With nothing moving, the daemon uses under 1% of one core.
 3. A generation the daemon published equals the one `variance index` publishes
    over the same tree. This holds across the edit, add, delete, rename, checkout
@@ -256,31 +249,30 @@ On the seven-Material-UI corpus, measured by
    indexed edit, a commit or switch that carries an uncommitted edit, and a change
    to `core.excludesFile`.
 4. A question asked right after a write includes it, a new declaration and a new
-   importer both, from the CLI and over MCP,
-   with the cache inside the checkout and outside it. It returns while another
+   importer both, from the CLI and over MCP, with the cache inside the checkout
+   and outside it, with Watchman and without. It returns while another
    process keeps writing.
-5. On macOS, Linux and Windows each, on a busy machine, a question asked right
-   after another program wrote 10,000 files includes them all, over enough runs to
-   say how rare a miss is. The warning goes from a system only when no run there
-   missed one.
+5. With Watchman on macOS, Linux and Windows each, on a busy machine, a question
+   asked right after another program wrote 10,000 files includes them all, over
+   enough runs to say how rare a miss is. The warning goes from a system only when
+   no run there missed one.
 6. With no question asked, a branch switch over thousands of files, a rebase of
    many commits and a codemod each publish at most twice when they end within the
-   limit of §4, and an install that writes only ignored files publishes none. No published
-   generation holds a file read while git was writing, whether a switch or a `git
-   reset --hard` begins during an update, or begins and ends during it.
+   limit of §4, and an install that writes only ignored files publishes none. No
+   published generation holds a file read while git was writing, whether a switch
+   or a `git reset --hard` begins during an update, or begins and ends during it.
 7. Under writes that never stop, with no question asked, updates do happen, and
    take at most a tenth of the time.
 8. A question answers from the last publish and says later changes may be missing
    when the daemon is killed while it waits, when the update fails, and when it is
    asked from a `pre-commit` hook under `git commit -a`.
-9. Lost events lead to a full update that says why. A reached inotify limit is
-   named, and no question is answered as current after it.
+9. Lost events lead to a full update that says why.
 10. Ending the last session ends the daemon within one second and removes its
     files. Ending one of two leaves it running.
 11. With no daemon running, `variance ask` prints byte for byte what it printed
     before this spec, and `docs_uses` differs only by the added line.
 12. In an agent's sandbox, a question with nothing changed costs the marker's
-    round trip, measured on Kibana.
+    round trip with Watchman, and one update without it, measured on Kibana.
 
 ## 10. Out of scope
 
@@ -290,3 +282,6 @@ On the seven-Material-UI corpus, measured by
 - Starting the daemon from `variance ask`.
 - `variance select`, `covering` and `reach`. The same marker can serve them, and
   `select` brings the index up to date itself today.
+- A watcher of our own, in any form. It would take the wait of §2 away from a
+  large checkout without Watchman. It answers a question the chart gives to a
+  neighbour, so it is a scope decision of its own.
