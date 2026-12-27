@@ -25,7 +25,7 @@ const REST = 9;
 
 /** Git's own folder, compared by its files instead, and what tools write while they run. */
 const NOT_READ = /(?:^|\/)(?:\.git|node_modules\/\.cache)(?:\/|$)/u;
-/** The folder itself too: an install may rename it into place. Git ignores these, and the index holds their declarations. */
+/** The folder itself too: an install may rename it into place. Git ignores these, and the index holds their declarations and the configuration a `tsconfig.json` extends. */
 const INSTALLED = /(?:^|\/)node_modules(?:\/|$)/u;
 /** What git reads its rules from. One of these may ignore itself, and the files it lets go are in the index until an update. */
 const RULES = /(?:^|\/)\.gitignore$/u;

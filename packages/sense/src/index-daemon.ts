@@ -72,6 +72,11 @@ export async function ignoresAll(root: string, paths: readonly string[]): Promis
   return await native()?.ignoresAll(root, [...paths]) ?? false;
 }
 
+/** Whether a file the dependency lexicon beside `index` was read from has moved. A lexicon that cannot say counts as yes. */
+export async function lexiconMoved(root: string, index: string): Promise<boolean> {
+  return await native()?.lexiconMoved(root, index) ?? true;
+}
+
 /** What Watchman says moved below a checkout. */
 export interface WatchmanMoved {
   /** Ask from here the next time. */

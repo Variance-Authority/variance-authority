@@ -29,6 +29,8 @@ export interface NativeSourceIndexes {
   gitState(root: string): Promise<GitState | null>;
   /** Whether git ignores every one of `paths`, relative to `root`; false when it could not say. */
   ignoresAll(root: string, paths: string[]): Promise<boolean>;
+  /** Whether a file the dependency lexicon beside `index` was read from has moved; true when no lexicon can say. */
+  lexiconMoved(root: string, index: string): Promise<boolean>;
   /** What Watchman says moved below `root` since `since`; `null` where none watches all of it. Its socket is found once and kept beside `index`. */
   watchmanMoved(root: string, index: string, since: string | undefined, synced: boolean): Promise<WatchmanMoved | null>;
   /** Tell what moves below `root` and which questions are left for `index`, in order; the questions alone without `edits`. */

@@ -40,7 +40,8 @@ directory waits until the index covers every change made before the question.
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.
-  Files git ignores cause no update, except those of installed packages. A new
+  Files git ignores cause no update, except those of installed packages, in
+  `node_modules` or in the folder of the checkout a link there leads to. A new
   test recording causes none either, so `variance ask orient` may show the calls
   of the recording before it until a file changes. When the system
   drops events, everything counts as changed. A checkout the system cannot

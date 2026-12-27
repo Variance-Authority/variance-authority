@@ -90,10 +90,17 @@ pub fn git_state(root: String) -> AsyncTask<OffThread<Option<GitState>>> {
 
 /// Whether git ignores every one of `paths`, relative to `root`; false when it could not say.
 ///
-/// bound: a thousand paths, the most `variance daemon` asks about at once
+/// bound: the paths heard between two looks of `variance daemon`, which asks about the first thousand before the rest
 #[napi(ts_return_type = "Promise<boolean>")]
 pub fn ignores_all(root: String, paths: Vec<String>) -> AsyncTask<OffThread<bool>> {
     off_thread_on_libuv(move || Ok(crate::git::worktree_moved::ignores_all(&root, &paths)))
+}
+
+/// Whether a file the dependency lexicon beside the index at `index` was read from has moved, wherever in the
+/// checkout a link led to it; true when no lexicon can say.
+#[napi(ts_return_type = "Promise<boolean>")]
+pub fn lexicon_moved(root: String, index: String) -> AsyncTask<OffThread<bool>> {
+    off_thread_on_libuv(move || Ok(crate::dependency_lexicon::moved(Path::new(&root), Path::new(&index))))
 }
 
 /// What the system told of a checkout since the last time.
@@ -141,9 +148,6 @@ pub fn watch_tree(root: String, index: String, edits: bool, tell: ThreadsafeFunc
     })
 }
 
-/// Past this many the daemon updates without asking git about each.
-const NAMED: usize = 1_000;
-
 /// What Watchman says moved below a checkout.
 #[napi(object)]
 pub struct WatchmanMoved {
@@ -157,7 +161,7 @@ pub struct WatchmanMoved {
 /// Watchman to see every change made before the call. `null` when no server here watches all of the checkout:
 /// none is started, no watch is added, and a watch told to ignore folders would miss an installed package,
 /// as would one that takes a folder here for version control and never reports what is in it.
-/// bound: a thousand files, `NAMED`
+/// bound: a thousand files, `tree_watch::NAMED`
 #[napi(ts_return_type = "Promise<WatchmanMoved | null>")]
 pub fn watchman_moved(root: String, index: String, since: Option<String>, synced: bool) -> AsyncTask<OffThread<Option<WatchmanMoved>>> {
     off_thread_on_libuv(move || Ok(moved(&root, &index, since, synced)))
@@ -177,7 +181,7 @@ fn moved(root: &str, index: &str, since: Option<String>, synced: bool) -> Option
     Some(match answer {
         // The clock was taken before the question, so what this one could not name is asked for again or counts as moved.
         None => WatchmanMoved { clock: now, files: None },
-        Some(answer) => WatchmanMoved { clock: answer.clock, files: (!answer.fresh && answer.files.len() <= NAMED).then_some(answer.files) },
+        Some(answer) => WatchmanMoved { clock: answer.clock, files: (!answer.fresh && answer.files.len() <= crate::tree_watch::NAMED).then_some(answer.files) },
     })
 }
 

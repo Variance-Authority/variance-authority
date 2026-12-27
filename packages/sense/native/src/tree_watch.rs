@@ -13,8 +13,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use notify::event::{EventKind, RemoveKind};
 use notify::{Config, ErrorKind, Event, RecommendedWatcher, RecursiveMode, Watcher};
 
-/// Past this many paths at once nobody asks git about each.
-const NAMED: usize = 1_000;
+/// Past this many paths heard at once the daemon updates without asking git about each.
+pub(crate) const NAMED: usize = 1_000;
 /// Events taken together, so that a flood does not keep a question waiting.
 const TAKEN: usize = 10_000;
 
