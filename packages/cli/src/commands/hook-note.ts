@@ -19,10 +19,10 @@ export async function knownOf(searched: readonly Searched[] | Left): Promise<Lef
   if (roots.size > 1) return { why: 'either of two checkouts' };
 
   // Loaded here, as only a search needs it, and every call of the agent starts this program.
-  const [{ readWorkspaceForAnswer, snapshotLine, workspaceGeneration }, { sourceIndexPath }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/sense/source-index')]);
+  const [{ snapshotLine, workspaceGeneration }, { readSource }] = await Promise.all([import('@variance-authority/help'), import('./ask-source.js')]);
   let help: Help;
   try {
-    help = await readWorkspaceForAnswer(root, { index: sourceIndexPath(root), justAnswer: true });
+    ({ help } = await readSource(root, { justAnswer: true }));
   } catch (error) {
     return { why: 'no index', error: messageOf(error) };
   }

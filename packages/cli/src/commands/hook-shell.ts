@@ -19,8 +19,9 @@ export interface Ran {
 /**
  * The commands of `line`, or none when a `cd` in it does not say where it leads
  * or it cannot be split. The host reports the directory as the line left it, or
- * as it was when the host puts it back, so a relative `cd` is read both ways,
- * and what ran before a line's first `cd` ran in a directory nobody reports.
+ * as it was when the host puts it back, so a relative `cd` is read both ways.
+ * What ran before a `cd` ran in a directory nobody reports, unless an earlier
+ * one named its directory from the root or the home.
  */
 export function ranBy(line: string, cwd: string, home: string): readonly Ran[] {
   let ran: Ran[] = [];

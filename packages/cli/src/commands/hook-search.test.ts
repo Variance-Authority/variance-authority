@@ -87,10 +87,10 @@ describe('a search for a declared name', () => {
     expect(await bash('rg addTax packages/kit; rg addTax packages/lib')).toContain('`addTax`');
   });
 
-  it('says what its paths start at when the agent stands elsewhere in the checkout', async () => {
+  it('says where its commands run and its paths start when the agent stands elsewhere in the checkout', async () => {
     await published();
-    expect(await bash('rg addTax', { cwd: join(root, 'packages/lib') })).toContain(`Its paths start at ${root}.`);
-    expect(await bash('rg greet')).not.toContain('Its paths start at');
+    expect(await bash('rg addTax', { cwd: join(root, 'packages/lib') })).toContain(`\nFrom ${root}, where its paths start: \`variance ask uses --name addTax\``);
+    expect(await bash('rg greet')).not.toContain('where its paths start');
   });
 
   it('is read from the host\'s own search tool too', async () => {

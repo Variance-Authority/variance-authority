@@ -123,22 +123,15 @@ export const uses: Tool<Help> = {
     return foundAnswer('uses', help, invocation, input, saidLimit(input, invocation)).text;
   },
 
-  files: usesFiles,
+  files: usesListed,
 };
 
 /**
  * Every file importing the name, at each line that does, or every file
- * declaring it as a member, read as `run` reads them; an index that did not
- * read leaves the imports within the package unread.
- */
-function usesFiles(help: Help, input: Readonly<Record<string, unknown>>, invocation?: ToolInvocation<Help>): FileSet {
-  return usesListed(help, input, invocation);
-}
-
-/**
- * The files `uses` lists for a name, with the line of its answer that counts
- * the places importing it, from one reading. The line is absent when no file
- * exports or imports the name.
+ * declaring it as a member, read as `run` reads them, with the line of the
+ * answer that counts the places importing it: absent when no file exports or
+ * imports the name. An index that did not read leaves the imports within the
+ * package unread.
  */
 export function usesListed(help: Help, input: Readonly<Record<string, unknown>>, invocation?: ToolInvocation<Help>): FileSet & { readonly headline?: string } {
   const answer = foundAnswer('uses', help, invocation, input, saidLimit(input, invocation));

@@ -148,8 +148,7 @@ function wholeFileOf(command: string, cwd: string, home: string): { readonly pat
   if (only === undefined || others.length > 0) return undefined;
   const numbered = /^(?:cat -n|nl -ba)$/.test(only.words.slice(0, 2).join(' '));
   if (!numbered && only.words[0] !== 'cat') return undefined;
-  const rest = only.words.slice(numbered ? 2 : 1);
-  const [path, ...more] = rest[0] === '--' ? rest.slice(1) : rest;
+  const [path, ...more] = only.words.slice(numbered ? 2 : 1);
   if (path === undefined || more.length > 0 || path.startsWith('-')) return undefined;
   const [first, ...second] = only.dirs.flatMap((dir) => pathAt(path, dir, home) ?? []);
   return first === undefined ? undefined : { paths: [first, ...second], numbered };

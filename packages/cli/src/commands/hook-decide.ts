@@ -112,7 +112,7 @@ export function noted(found: Left | Known, cwd: string): Left | Noted {
   if (told.length === 0) return { why: whyUntold(found.names[0] as KnownName) as Why };
   const lines = told.map(({ declared, headline }) => `${declared[0]?.at}: ${headline}`);
   if (found.snapshot !== undefined) lines.push(found.snapshot);
-  const from = found.root === cwd ? '' : `Its paths start at ${found.root}. `;
+  const from = found.root === cwd ? '' : `From ${found.root}, where its paths start: `;
   return { names: told.map(({ name }) => name), note: `${lines.join('\n')}\n${from}${told[0]?.next}` };
 }
 
