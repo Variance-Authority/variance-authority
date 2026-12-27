@@ -181,6 +181,8 @@ describe('the names a command searches for', () => {
     expect(readings('cd -- a && rg one')).toEqual([['/w/a'], ['/w']]);
     expect(readings('cd ~/a && rg one')).toEqual([['/home/a']]);
     expect(readings('cd "$D" && cd /b && cd c && rg one')).toEqual([['/b/c']]);
+    expect(readings('rg one "$D" src')).toEqual([['/w/src']]);
+    expect(readings('rg one "$D"')).toBeUndefined();
     for (const unknown of ['cd "$D"', 'cd -', 'cd ~bob/x', 'cd a*']) expect(readings(`${unknown} && rg one src`)).toBeUndefined();
   });
 });
