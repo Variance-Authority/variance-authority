@@ -8,8 +8,6 @@
  */
 
 import type { Outline } from '@variance-authority/package/outline';
-import { under } from '@variance-authority/sense/checkout';
-import { quoted } from '../direct-call.js';
 import { said } from '../here.js';
 import { besides, type Call, type FileRead, isPrinted } from './hook-call.js';
 import type { LogLine, Why } from './hook-log.js';
@@ -45,12 +43,11 @@ export interface Outlined {
   readonly outline: Outline | { readonly error: string };
 }
 
-/** One name looked up: the paths searched for it, once for each directory the search may have run in, where it is declared, and when one place declares it and exports it, who uses it. */
+/** One name looked up: where it is declared, and when one place declares it and exports it, who uses it and how to ask more. */
 export interface KnownName {
   readonly name: string;
-  readonly readings: readonly (readonly string[])[];
   readonly declared: readonly { readonly path: string; readonly at: string }[];
-  readonly used?: { readonly headline: string; readonly files: readonly string[] };
+  readonly used?: { readonly headline: string; readonly files: readonly string[]; readonly next: string };
 }
 
 /** The names looked up in the checkout at `root`, and the line dating the index they were looked up in. */
@@ -97,41 +94,29 @@ export function given(found: Left | Outlined, cwd: string): Left | { readonly fi
   return skeleton === undefined ? { why: 'nothing to show', file } : { file, skeleton };
 }
 
-/** The names to look up, each once and none this agent was told of, or why there is none; and those past the most for one call. `had` holds the ones it was told of. */
-export function asking(searched: readonly Searched[], had: ReadonlySet<string>): { readonly asked: Left | readonly Searched[]; readonly past: readonly string[] } {
-  const fresh = [...new Set(searched.map(({ name }) => name))].filter((name) => !had.has(name)).map((name) => ({ name, readings: readingsOf(searched.filter((one) => one.name === name)) }));
-  return { asked: fresh.length === 0 ? { why: 'noted before' } : fresh.slice(0, MOST_NAMES), past: fresh.slice(MOST_NAMES).map(({ name }) => name) };
-}
-
-/** Where every search for one name looked, for each directory the line may have run in. A search with one reading stands in it whichever that was. */
-function readingsOf(searches: readonly Searched[]): Searched['readings'] {
-  const most = searches.reduce((one, other) => (other.readings.length > one.readings.length ? other : one));
-  return most.readings.map((_, at) => searches.flatMap(({ readings }) => readings[at] ?? readings[0] ?? []));
+/** The names to look up, each once with every place searched for it, or why there is none. `had` holds the ones this agent was told of. */
+export function asking(searched: readonly Searched[], had: ReadonlySet<string>): Left | readonly Searched[] {
+  const fresh = [...new Set(searched.map(({ name }) => name))].filter((name) => !had.has(name));
+  if (fresh.length === 0) return { why: 'noted before' };
+  return fresh.slice(0, MOST_NAMES).map((name) => ({ name, places: searched.flatMap((one) => (one.name === name ? one.places : [])) }));
 }
 
 /** The note for the names looked up, or why there is none. */
-export function noted(found: Left | Known, past: readonly string[], cwd: string): Left | Noted {
+export function noted(found: Left | Known, cwd: string): Left | Noted {
   if ('why' in found) return found;
   const told = found.names.filter((one) => whyUntold(one) === undefined);
   if (told.length === 0) return { why: whyUntold(found.names[0] as KnownName) as Why };
   const lines = told.map(({ declared, used }) => `${declared[0]?.at}: ${used?.headline}`);
   if (found.snapshot !== undefined) lines.push(found.snapshot);
   const from = found.root === cwd ? '' : `Its paths start at ${found.root}. `;
-  const rest = past.length === 0 ? '' : `Not looked up: ${past.map((name) => `\`${name}\``).join(', ')}. `;
-  const asked = told.length === 1 ? quoted((told[0] as KnownName).name) : '<name>';
-  const next = `\`variance ask uses --name ${asked}\` lists the importers, and \`variance ask symbol --name ${asked}\` prints the signature and documentation.`;
-  return { names: told.map(({ name }) => name), note: `${lines.join('\n')}\n${from}${rest}${next}` };
+  return { names: told.map(({ name }) => name), note: `${lines.join('\n')}\n${from}${told[0]?.used?.next}` };
 }
 
-/** Why a name gets no line: which declaration is meant is not known, the lines printed already show every use, or the word there is another. */
-function whyUntold({ readings, declared, used }: KnownName): Why | undefined {
+/** Why a name gets no line: which declaration is meant is not known, or the lines printed already show every use. */
+function whyUntold({ declared, used }: KnownName): Why | undefined {
   if (declared.length !== 1) return 'not one declaration';
   if (used === undefined) return 'not exported';
-  if (used.files.every((file) => file === declared[0]?.path)) return 'used in one file';
-  const files = [...used.files, ...declared.map(({ path }) => path)];
-  const holding = readings.filter((places) => files.some((file) => places.some((place) => under(file, place))));
-  if (holding.length === readings.length) return undefined;
-  return holding.length === 0 ? 'not of a file searched' : 'either of two folders';
+  return used.files.every((file) => file === declared[0]?.path) ? 'used in one file' : undefined;
 }
 
 /** What the host is told: nothing when the output stays. */

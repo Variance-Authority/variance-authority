@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import words from './words.cjs';
 
-const { commandsOf, lineWordsOf, wordsOf } = words;
+const { commandsOf, isIdentifier, lineWordsOf, wordsOf } = words;
 
 /**
  * A question handed to `intersection` is one argument on the command line and
@@ -53,23 +53,22 @@ describe('a question typed as one argument is split as a shell splits it', () =>
   });
 
   it('keeps the commands of a shell line apart, and says which reads another through a pipe', () => {
-    expect(commandsOf(`cd a && rg 'x|y' src 2>/dev/null | head -5 || echo $(rg z);\nls >out 2>&1`)).toEqual([
+    expect(commandsOf(`cd a && rg 'x|y' src 2>/dev/null | head -5 || echo "$(rg z)";\nls >out 2>&1`)).toEqual([
       { words: ['cd', 'a'], piped: false },
       { words: ['rg', 'x|y', 'src'], piped: false },
       { words: ['head', '-5'], piped: true },
-      { words: ['echo', '$'], piped: false },
-      { words: ['rg', 'z'], piped: false },
+      { words: ['echo', '$(rg z)'], piped: false },
       { words: ['ls'], piped: false },
     ]);
-  });
-
-  it.each(['(a) | b', 'a $(a) | b', 'a `a` | b', 'a <(a) |& b'])('reads the pipe after a closing bracket, in %s', (line) => {
-    expect(commandsOf(line).at(-1)).toEqual({ words: ['b'], piped: true });
-    expect(commandsOf(line.replace(/\|&?/, '||')).at(-1)).toEqual({ words: ['b'], piped: false });
-  });
-
-  it('keeps a pipe across a line break, and reads no heredoc text as a command', () => {
     expect(commandsOf('a |\n b')).toEqual([{ words: ['a'], piped: false }, { words: ['b'], piped: true }]);
-    expect(commandsOf("python3 - <<'E' | wc\nrg it's\nE")).toEqual([{ words: ['python3', '-'], piped: false }, { words: ['wc'], piped: true }]);
+    expect(commandsOf('wc <<< text; ls')).toEqual([{ words: ['wc'], piped: false }, { words: ['ls'], piped: false }]);
+  });
+
+  it.each(['(cd a); b', 'x=$(cd a); b', 'a `b`', 'a <(b)', "a <<E\nit is\nE\nb", "a <<-'E' | b\nE"])('refuses a line whose commands it cannot all tell, as in %s', (line) => {
+    expect(() => commandsOf(line)).toThrow('is not read');
+  });
+
+  it.each([['one', true], ['$one', true], ['größe', true], ['1one', false], ['a.b', false], ['', false]])('says whether %s is an identifier: %s', (word, is) => {
+    expect(isIdentifier(word)).toBe(is);
   });
 });

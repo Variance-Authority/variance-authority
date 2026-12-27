@@ -2,7 +2,6 @@
 "@variance-authority/cli": minor
 "@variance-authority/core": minor
 "@variance-authority/help": minor
-"@variance-authority/sense": minor
 ---
 
 `variance hook` adds a note to an agent's search. When `rg`, `grep`, `git grep`
@@ -16,8 +15,7 @@ Add `Grep` to the hook's matcher, `Read|Bash|Grep`, for searches made with that
 tool; searches in `Bash` are noted without a change.
 
 `@variance-authority/core/words` also exports `commandsOf`, which splits a shell
-line into its commands, and `@variance-authority/help/tools` exports
+line into its commands, and `isIdentifier`, which tells whether a word is one
+JavaScript identifier. `@variance-authority/help/tools` exports
 `usesPrinted`, the files an answer about a name's uses rests on, and
 `exportedNamed`, every export written under a name.
-`@variance-authority/sense/checkout` exports `under`, which tells whether a path
-is another or sits below it.

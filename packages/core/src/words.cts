@@ -62,7 +62,8 @@ function lineWordsOf(line: string): readonly string[] {
 /**
  * The commands of a whole shell line, in the order written, each with its words
  * and whether another command's output is piped into it. A redirection is no
- * word of its command. Reading stops at a heredoc's text, which is no command.
+ * word of its command. Throws on a bracket, a backtick or a heredoc outside
+ * quotes: what stands in one is not split here.
  */
 function commandsOf(line: string): readonly { readonly words: readonly string[]; readonly piped: boolean }[] {
   const commands: { words: string[]; piped: boolean }[] = [];
@@ -70,26 +71,26 @@ function commandsOf(line: string): readonly { readonly words: readonly string[];
   let before = '';
 
   for (const token of tokens(line, LINE_ENDS)) {
+    const end = 'end' in token ? token.end : '';
+    if (/[`()]/.test(end) || (heredoc && 'word' in token)) throw new Error(`\`${line}\` holds a ${heredoc ? 'heredoc' : `\`${end}\` outside quotes`}, which is not read`);
     if ('word' in token) {
       if (!redirected) words.push(token.word);
       before = redirected ? '' : token.word;
       redirected = false;
       continue;
     }
-    const { end } = token;
     if (end === '<' || end === '>') {
       // `2>` names the stream it redirects.
       if (/^\d+$/.test(before)) words.pop();
+      // A third `<` makes it a word given as input.
       heredoc = end === '<' && before === '<' && !heredoc;
       redirected = true;
-    } else if (end === '\n' && heredoc) {
-      break;
-    } else if (/[\n`;&|()]/.test(end) && !(end === '&' && /^[<>]$/.test(before))) {
+    } else if (/[\n;&|]/.test(end) && !(end === '&' && /^[<>]$/.test(before))) {
       if (words.length > 0) {
         commands.push({ words, piped });
         piped = end === '|';
-        // The second `|` of `||` takes the pipe back; one after a closing bracket opens it.
-      } else if (end === '|') piped = !piped;
+        // The second `|` of `||` takes the pipe back.
+      } else if (end === '|') piped = false;
       words = [];
       redirected = false;
     }
@@ -99,4 +100,9 @@ function commandsOf(line: string): readonly { readonly words: readonly string[];
   return words.length > 0 ? [...commands, { words, piped }] : commands;
 }
 
-export = { commandsOf, lineWordsOf, wordsOf };
+/** Whether `word` is one JavaScript identifier, in any script. */
+function isIdentifier(word: string): boolean {
+  return /^[\p{ID_Start}$_][\p{ID_Continue}$\u200C\u200D]*$/u.test(word);
+}
+
+export = { commandsOf, isIdentifier, lineWordsOf, wordsOf };

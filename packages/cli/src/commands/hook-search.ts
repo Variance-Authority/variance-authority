@@ -7,18 +7,19 @@
  */
 
 import { basename } from 'node:path';
-import { pathAt, ranBy } from './hook-shell.js';
+import { isIdentifier } from '@variance-authority/core/words';
+import { folderAt, ranBy } from './hook-shell.js';
 
-/** One name searched for, and the paths it was looked for in: one list for each directory the search may have run in, the likelier first. */
+/** One name searched for, and every place it may have been looked for in. */
 export interface Searched {
   readonly name: string;
-  readonly readings: readonly (readonly string[])[];
+  readonly places: readonly string[];
 }
 
 /** The short and long options that take the next word as their value, by the program that reads them. */
 const VALUED = {
   rg: { short: 'ABCEMTdefgjmrt', long: ['after-context', 'before-context', 'context', 'encoding', 'max-columns', 'type-not', 'max-depth', 'regexp', 'file', 'glob', 'iglob', 'threads', 'max-count', 'replace', 'type', 'sort', 'sortr', 'color', 'colors', 'engine', 'max-filesize', 'pre', 'pre-glob', 'ignore-file', 'path-separator', 'context-separator', 'field-context-separator', 'field-match-separator', 'type-add', 'type-clear', 'hostname-bin', 'hyperlink-format', 'dfa-size-limit', 'regex-size-limit', 'generate'] },
-  grep: { short: 'ABCDdefm', long: ['after-context', 'before-context', 'context', 'regexp', 'file', 'max-count', 'include', 'exclude', 'exclude-dir', 'exclude-from', 'label', 'max-depth'] },
+  grep: { short: 'ABCDdefm', long: ['after-context', 'before-context', 'context', 'regexp', 'file', 'max-count', 'include', 'exclude', 'exclude-dir', 'exclude-from', 'label', 'max-depth', 'binary-files', 'directories', 'devices', 'group-separator', 'threads'] },
 } as const;
 
 /** The names `pattern` looks for: an alternative that is an identifier, however its edges are marked. One group around all of them is an edge, and any other is text. */
@@ -26,20 +27,18 @@ export function namesIn(pattern: string): readonly string[] {
   const grouped = /^(?:\\b|\\<|\^)*\\?\((?:\?:)?([^()[\]]*?)\\?\)(?:\\b|\\>|\$)*$/.exec(pattern);
   return (grouped?.[1] ?? pattern).split(/\\?\|/).flatMap((one) => {
     const name = one.replace(/^(?:\\b|\\<|\^)+/, '').replace(/(?:\\b|\\>|\\?\(|\$)+$/, '');
-    return /^[A-Za-z_$][\w$]*$/.test(name) ? [name] : [];
+    return isIdentifier(name) ? [name] : [];
   });
 }
 
-/** The names the searches of a shell command look for, in the order written. A search that filters another command's output looks in no file, and is none. */
+/** The names the searches of a shell command look for, in the order written. A search that filters another command's output looks in no file, and is none, and so is one of a path the command does not spell out. */
 export function searchedBy(command: string, cwd: string, home: string): readonly Searched[] {
   return ranBy(command, cwd, home).flatMap(({ words, piped, dirs }) => {
     const asked = argumentsOf(words);
     if (asked === undefined || (piped && asked.paths.length === 0)) return [];
-    // A path is known up to its first glob, and not at all when a variable says where.
-    const paths = (asked.paths.length === 0 ? ['.'] : asked.paths).filter((path) => !path.includes('$')).map((path) => path.replace(/[^/]*[*?[{].*$/, ''));
-    if (paths.length === 0) return [];
-    const readings = dirs.map((dir) => paths.map((path) => pathAt(path, dir, home)));
-    return asked.patterns.flatMap(namesIn).map((name) => ({ name, readings }));
+    const places = dirs.flatMap((dir) => (asked.paths.length === 0 ? ['.'] : asked.paths).map((path) => folderAt(path, dir, home)));
+    if (!places.every((place) => place !== undefined)) return [];
+    return asked.patterns.flatMap(namesIn).map((name) => ({ name, places }));
   });
 }
 

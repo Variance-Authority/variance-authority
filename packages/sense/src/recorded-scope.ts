@@ -18,7 +18,6 @@
 // compass: variance-authority.reach
 
 import { append } from '@variance-authority/core/append';
-import { under } from './path-under.js';
 import { testsReachingFromView } from './test-selection/at-source.js';
 import type { TestCoverageView } from './test-selection/format-view.js';
 import { coveringTestsInFile, type ExecutionIndex } from './test-selection/reverse.js';
@@ -72,6 +71,12 @@ export function countScope(
     ...(scope.to === undefined ? {} : { entered }),
     unrecorded: reading.unrecorded,
   };
+}
+
+/** Whether `path` is `term` or sits under it on a `/` boundary. */
+export function under(path: string, term: string): boolean {
+  const bare = term.endsWith('/') ? term.slice(0, -1) : term;
+  return path === bare || path.startsWith(`${bare}/`);
 }
 
 const always = (): boolean => true;

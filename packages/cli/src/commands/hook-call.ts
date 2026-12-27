@@ -94,8 +94,8 @@ export function callOf(payload: unknown, home: string): Call | undefined {
   }
   const stdout = textOf(response['stdout']);
   const command = textOf(input['command']) ?? '';
-  const readings = [[resolve(cwd, textOf(input['path']) ?? '.')]];
-  const searched = tool === 'Grep' ? namesIn(textOf(input['pattern']) ?? '').map((name) => ({ name, readings })) : searchedBy(command, cwd, home);
+  const places = [resolve(cwd, textOf(input['path']) ?? '.')];
+  const searched = tool === 'Grep' ? namesIn(textOf(input['pattern']) ?? '').map((name) => ({ name, places })) : searchedBy(command, cwd, home);
   const whole = wholeFileOf(command, cwd, home);
   return {
     ...call,
@@ -151,6 +151,6 @@ function wholeFileOf(command: string, cwd: string, home: string): { readonly pat
   const rest = only.words.slice(numbered ? 2 : 1);
   const [path, ...more] = rest[0] === '--' ? rest.slice(1) : rest;
   if (path === undefined || more.length > 0 || path.startsWith('-')) return undefined;
-  const [first, ...second] = only.dirs.map((dir) => pathAt(path, dir, home));
+  const [first, ...second] = only.dirs.flatMap((dir) => pathAt(path, dir, home) ?? []);
   return first === undefined ? undefined : { paths: [first, ...second], numbered };
 }

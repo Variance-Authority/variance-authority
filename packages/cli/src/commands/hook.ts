@@ -43,6 +43,5 @@ export async function runHook(streams: Pick<Streams, 'out' | 'err'>, input?: str
 /** The note for a search and the skeleton for a read. `had` holds what this agent was given before. */
 async function answerTo({ read, searched, cwd }: Call, had: ReadonlySet<string>): Promise<Answer> {
   if (searched === undefined) return given(await outlineAt(wanted(read, standingAt(read), had), cwd), cwd);
-  const { asked, past } = asking(searched, had);
-  return noted(await knownOf(asked), past, cwd);
+  return noted(await knownOf(asking(searched, had)), cwd);
 }

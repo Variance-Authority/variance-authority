@@ -187,6 +187,7 @@ describe('a call it leaves alone', () => {
     ['a file of another kind', () => { writeFileSync(join(root, 'big.md'), big); return read('big.md'); }, 'not parsed here'],
     ['a file that does not parse', () => { writeFileSync(join(root, 'broken.ts'), `function (\n${big}`); return read('broken.ts'); }, 'no outline'],
     ['a command it does not know', () => bash('cat big.ts | sort', big), 'another call'],
+    ...['cat "$F"', 'cat *.ts', 'cat big.ts; cd "$(git rev-parse --show-toplevel)" && npm test', 'cat big.ts; cd $OUT && npm test', 'cat big.ts; cd - && npm test', 'cat big.ts <<X\nX\nnpm test'].map((command) => [`\`${command}\``, () => bash(command, big.slice(0, 5_000), { persistedOutputPath: '/kept' }), 'another call'] as const),
     ['two files at once', () => bash('cat big.ts small.ts', big), 'another call'],
     ['a file it cannot find', () => bash('cat gone.ts', ''), 'not on disk'],
   ])('is %s, and the log says why', async (_, payload, why) => {
