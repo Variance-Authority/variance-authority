@@ -43,7 +43,7 @@ export interface Outlined {
   readonly outline: Outline | { readonly error: string };
 }
 
-/** One name looked up: the paths searched for it, where it is declared, and when one place declares it, who uses it. */
+/** One name looked up: the paths searched for it, where it is declared, and when one place declares it and exports it, who uses it. */
 export interface KnownName {
   readonly name: string;
   readonly places: readonly string[];
@@ -51,9 +51,10 @@ export interface KnownName {
   readonly used?: { readonly headline: string; readonly files: readonly string[] };
 }
 
-/** The names looked up in the checkout at `root`. */
+/** The names looked up in the checkout at `root`, and the line dating the index they were looked up in. */
 export interface Known {
   readonly root: string;
+  readonly snapshot?: string;
   readonly names: readonly KnownName[];
 }
 
@@ -104,18 +105,20 @@ export function asking(searched: readonly Searched[], had: ReadonlySet<string>):
 export function noted(found: Left | Known, past: readonly string[], cwd: string): Left | Noted {
   if ('why' in found) return found;
   const told = found.names.filter((one) => whyUntold(one) === undefined);
-  const [first] = told;
-  if (first === undefined) return { why: whyUntold(found.names[0] as KnownName) as Why };
+  if (told.length === 0) return { why: whyUntold(found.names[0] as KnownName) as Why };
   const lines = told.map(({ declared, used }) => `${declared[0]?.at}: ${used?.headline}`);
-  const from = found.root === cwd ? '' : ` Its paths start at ${found.root}.`;
-  const rest = past.length === 0 ? '' : ` Not looked up: ${past.map((name) => `\`${name}\``).join(', ')}.`;
-  const next = `\`variance ask uses --name ${first.name}\` lists the importers, and \`variance ask symbol --name ${first.name}\` prints the signature and documentation.`;
-  return { names: told.map(({ name }) => name), note: `${lines.join('\n')}\nFrom the source index, which may miss later edits.${from}${rest} ${next}` };
+  if (found.snapshot !== undefined) lines.push(found.snapshot);
+  const from = found.root === cwd ? '' : `Its paths start at ${found.root}. `;
+  const rest = past.length === 0 ? '' : `Not looked up: ${past.map((name) => `\`${name}\``).join(', ')}. `;
+  const asked = told.length === 1 ? told[0]?.name : '<name>';
+  const next = `\`variance ask uses --name ${asked}\` lists the importers, and \`variance ask symbol --name ${asked}\` prints the signature and documentation.`;
+  return { names: told.map(({ name }) => name), note: `${lines.join('\n')}\n${from}${rest}${next}` };
 }
 
 /** Why a name gets no line: which declaration is meant is not known, the lines printed already show every use, or the word there is another. */
 function whyUntold({ places, declared, used }: KnownName): Why | undefined {
-  if (used === undefined) return 'not one declaration';
+  if (declared.length !== 1) return 'not one declaration';
+  if (used === undefined) return 'not exported';
   if (used.files.every((file) => file === declared[0]?.path)) return 'used in one file';
   const isSearched = (file: string): boolean => places.some((place) => `${file}/`.startsWith(place.endsWith('/') ? place : `${place}/`));
   return used.files.some(isSearched) || declared.some(({ path }) => isSearched(path)) ? undefined : 'not of a file searched';

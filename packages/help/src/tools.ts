@@ -185,4 +185,5 @@ export type { Help };
 export { audience, block, firstNames, importing, line, plural, reach, said } from './tools/format.js';
 export { firstSentence } from '@variance-authority/package/help';
 export { sharedSegments } from './tools/shared-segments.js';
+export { exportedNamed } from './tools/rows.js';
 export { doorOf, entriesNamed, isPackage, openingOf, packageOf, specifierOf, unfound } from './tools/find.js';

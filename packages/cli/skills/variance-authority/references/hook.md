@@ -40,16 +40,17 @@ also receives a note:
 
 ```text
 src/pay.ts:41: `Outcome` [interface] is imported in 4 places, all inside @acme/pay.
-From the source index, which may miss later edits. `variance ask uses --name Outcome` lists the importers, and `variance ask symbol --name Outcome` prints the signature and documentation.
+Snapshot 2026-12-27T02:03:21.359Z may miss later changes: run `variance index`.
+`variance ask uses --name Outcome` lists the importers, and `variance ask symbol --name Outcome` prints the signature and documentation.
 ```
 
-A name gets a note when exactly one place declares it, another file uses it, and a
+A name gets a note when exactly one place declares and exports it, another file uses it, and a
 path searched holds one of those files. A filter such as `--glob` or `--include` is
 not read, so the files it leaves out count as searched. An alternation is read name
 by name. The first three new names are looked up for one call, and the note lists the
 rest as not looked up. An agent is told of a name once in a session. A search with
-`-v`, one that filters another command's output, and a pattern that is not a name
-get none.
+`-v`, one that filters another command's output, a pattern that is not a name, and
+the name of a member, such as a field or a method, get none.
 The note needs the index `variance index` publishes; without one there is no note.
 
 ## Turn it on

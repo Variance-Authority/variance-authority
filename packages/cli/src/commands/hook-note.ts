@@ -19,7 +19,7 @@ export async function knownOf(searched: readonly Searched[] | Left): Promise<Lef
   const root = repositoryRoot(statSync(place).isDirectory() ? place : dirname(place));
 
   // Loaded here, as only a search needs it, and every call of the agent starts this program.
-  const [{ readWorkspaceForAnswer }, { sourceIndexPath }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/sense/source-index')]);
+  const [{ readWorkspaceForAnswer, snapshotLine, workspaceGeneration }, { sourceIndexPath }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/sense/source-index')]);
   let help: Help;
   try {
     help = await readWorkspaceForAnswer(root, { index: sourceIndexPath(root), justAnswer: true });
@@ -29,16 +29,17 @@ export async function knownOf(searched: readonly Searched[] | Left): Promise<Lef
 
   const names: KnownName[] = [];
   for (const { name, places } of standing) names.push({ name, places, ...(await declaredAs(name, help, root)) });
-  return { root, names };
+  const at = workspaceGeneration(help);
+  return { root, names, ...(at === undefined ? {} : { snapshot: snapshotLine(at, true) }) };
 }
 
-/** Where `name` is declared, and when one place does, the files the answer about its uses rests on and that answer's first line. */
+/** Where `name` is declared, and when one place declares it and exports it, the files the answer about its uses rests on and that answer's first line. */
 async function declaredAs(name: string, help: Help, root: string): Promise<Pick<KnownName, 'declared' | 'used'>> {
-  const [{ FoundNothing }, { symbol, uses, usesPrinted }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/help/tools')]);
+  const [{ FoundNothing }, { exportedNamed, symbol, uses, usesPrinted }] = await Promise.all([import('@variance-authority/help'), import('@variance-authority/help/tools')]);
   try {
     const { files = new Map<string, readonly number[]>() } = (await symbol.files?.(help, { name }, { root })) ?? {};
     const declared = [...files].flatMap(([path, lines]) => lines.map((line) => ({ path: join(root, path), at: `${path}:${line}` })));
-    if (declared.length !== 1) return { declared };
+    if (declared.length !== 1 || exportedNamed(help, name).length === 0) return { declared };
     const asked = { name, limit: 1 };
     const [headline = ''] = (await uses.run(help, asked, { root })).split('\n');
     return { declared, used: { headline, files: [...usesPrinted(help, asked, { root })].map((path) => join(root, path)) } };

@@ -57,6 +57,7 @@ describe('a search for a declared name', () => {
     expect(note).toContain('`addTax` [function] is imported in');
     expect(note).toContain('packages/lib/src/internal/math.ts:');
     expect(note).toContain('variance ask uses --name addTax');
+    expect(note).toMatch(/\nSnapshot \S+ may miss later changes: run `variance index`\./);
     expect(note.length).toBeLessThan(700);
     expect(logged()).toMatchObject([{ did: 'note', names: ['addTax'] }]);
   });
@@ -72,6 +73,11 @@ describe('a search for a declared name', () => {
     expect(await bash("rg 'addTax|greet|clamp|taxOf|stamp'")).toContain('Not looked up: `taxOf`, `stamp`.');
     expect(await bash("rg 'addTax|greet|clamp|formatPrice'", { agent_id: 'a2' })).toContain('Not looked up: `formatPrice`.');
     expect(await bash('rg slug', { agent_id: 'a3' })).toBeUndefined();
+  });
+
+  it('gives the commands for any of the names when it is about several', async () => {
+    await published();
+    expect(await bash("rg 'addTax|greet'")).toContain('`variance ask uses --name <name>` lists the importers');
   });
 
   it('says what its paths start at when the agent stands elsewhere in the checkout', async () => {
@@ -108,11 +114,21 @@ describe('a search the note has nothing for', () => {
   });
 
   it('gets none when no other file uses the name, since the lines printed already show all of it', async () => {
-    root = checkout({ 'apps/app/src/alone.ts': 'function kept(): number {\n  return 1;\n}\nexport const lone = kept();\n' });
+    root = checkout({ 'apps/app/src/alone.ts': 'export const lone = 1;\nvoid lone;\n' });
     await published();
-    expect(await bash('rg kept')).toBeUndefined();
     expect(await bash('rg lone')).toBeUndefined();
-    expect(logged().map(({ why }) => why)).toEqual(['used in one file', 'used in one file']);
+    expect(logged()).toMatchObject([{ why: 'used in one file' }]);
+  });
+
+  it('gets none for a name no file exports, a member or one its file keeps, since nothing imports it', async () => {
+    root = checkout({
+      'apps/app/src/shape.ts': 'export interface Shape {\n  readonly corners: number;\n}\nfunction kept(): number {\n  return 1;\n}\nvoid kept();\n',
+      'apps/app/src/reads.ts': "import type { Shape } from './shape.js';\nexport const count = (shape: Shape): number => shape.corners;\n",
+    });
+    await published();
+    expect(await bash('rg corners')).toBeUndefined();
+    expect(await bash('rg kept')).toBeUndefined();
+    expect(logged().map(({ why }) => why)).toEqual(['not exported', 'not exported']);
   });
 
   it('gets none when no file searched declares or imports the name, since the word there is another', async () => {

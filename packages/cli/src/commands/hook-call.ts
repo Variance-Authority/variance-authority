@@ -8,8 +8,9 @@
  * host with another payload is another reader here, answering the same `Call`.
  */
 
-import { isAbsolute, join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import { namesIn, type Searched, searchedBy } from './hook-search.js';
+import { ranBy } from './hook-shell.js';
 
 /** A read of one file, as the agent asked for it. */
 export interface FileRead {
@@ -135,16 +136,13 @@ function shown(answer: Fields): string {
 
 /**
  * Where the one file a shell command prints whole may be, or nothing when it
- * does anything else. The host reports the directory as the command left it, or
- * as it was when the host puts it back, so a relative `cd` is read both ways.
+ * does anything else: `cat` or `nl` of one file spelled out, after one `cd` at
+ * most. The directories are the ones a search is read in.
  */
 function wholeFileOf(command: string, cwd: string, home: string): FileRead['paths'] | undefined {
-  const moved = /^\s*cd\s+(~(?=[\s/])|(?=[^~-]))([^\s;&|<>$`'"\\*?~]*)\s*&&\s*/.exec(command);
-  const found = /^(?:cat(?:\s+-n)?|nl\s+-ba)\s+(?:"([^"$`\\]+)"|'([^']+)'|([^\s;&|<>$`'"\\*?(){}~-][^\s;&|<>$`'"\\*?(){}]*))\s*$/.exec(command.slice(moved?.[0].length ?? 0).trimStart());
+  const moved = /^\s*cd\s+(?:~(?=[\s/])|(?=[^~-]))[^\s;&|<>$`'"\\*?~]*\s*&&\s*/.exec(command)?.[0].length ?? 0;
+  const found = /^(?:cat(?:\s+-n)?|nl\s+-ba)\s+(?:"([^"$`\\]+)"|'([^']+)'|([^\s;&|<>$`'"\\*?(){}~-][^\s;&|<>$`'"\\*?(){}]*))\s*$/.exec(command.slice(moved).trimStart());
   const path = found?.[1] ?? found?.[2] ?? found?.[3];
-  if (path === undefined) return undefined;
-  if (moved === null) return [resolve(cwd, path)];
-  const to = moved[1] === '~' ? join(home, moved[2] as string) : (moved[2] as string);
-  const [stayed, left] = [resolve(cwd, path), resolve(cwd, to, path)];
-  return isAbsolute(to) || stayed === left ? [left] : [stayed, left];
+  const [first, ...more] = path === undefined ? [] : (ranBy(command, cwd, home)[0]?.dirs ?? []).map((dir) => resolve(dir, path));
+  return first === undefined ? undefined : [first, ...more];
 }

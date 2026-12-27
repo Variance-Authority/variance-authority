@@ -93,6 +93,12 @@ describe('a whole read of a large source file', () => {
 });
 
 describe('a file read after `cd`', () => {
+  it('is found in a folder whose name a shell takes as it is written', async () => {
+    mkdirSync(join(root, '[slug]'));
+    writeFileSync(join(root, '[slug]', 'page.ts'), big);
+    expect((await hook({ ...bash('cd [slug] && cat page.ts', big), cwd: root }))?.['updatedToolOutput'].stdout).toContain('this is its skeleton');
+  });
+
   const moved = (cwd: string, command = 'cd pkg && cat only.ts'): Record<string, unknown> => ({ ...bash(command, big), cwd });
 
   beforeEach(() => {

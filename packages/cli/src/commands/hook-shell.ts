@@ -31,7 +31,7 @@ export function ranBy(line: string, cwd: string, home: string): readonly Ran[] {
       continue;
     }
     const [to = '~', ...more] = words.slice(words[1] === '--' ? 2 : 1);
-    if (more.length > 0 || /^-|^~[^/]|[$*?[{]/.test(to)) dirs = [];
+    if (more.length > 0 || /^-|^~[^/]|[$*?]/.test(to)) dirs = [];
     else if (/^[/~]/.test(to)) dirs = [pathAt(to, cwd, home)];
     else if (dirs.length > 0) dirs = [...new Set([pathAt(to, dirs[0] as string, home), ...(dirs.length > 1 || dirs[0] === cwd ? [cwd] : [])])];
   }
