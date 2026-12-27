@@ -387,8 +387,8 @@ describe('parseArgs', () => {
     for (const line of USAGE.split('\n')) {
       for (const match of line.matchAll(/(--[\w-]+)(.*)$/g)) {
         const [, flag, after] = match;
-        // Nothing follows, the bracket closes, or an alternative begins: no value.
-        const standalone = /^(\]|\s*\||$)/.test(after!);
+        // Nothing follows, the bracket closes, or an alternative or another flag begins: no value.
+        const standalone = /^(\]|\s*\||\s*\[--|$)/.test(after!);
         if (standalone !== BOOLEAN.has(flag!)) wrong.push(`${flag!} in: ${line}`);
       }
     }
