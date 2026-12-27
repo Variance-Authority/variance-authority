@@ -5,6 +5,8 @@
 **Supersedes, for when only:** [ADR-0078](0078-the-cache-is-pruned-by-its-owners.md)'s
 *When* bullet, and doctor's `--prune`. What is removed, on whose word, and the
 thresholds stand.
+**Superseded in part by:** [ADR-0107](0107-a-landing-drops-the-texts-nobody-names.md),
+for the texts in `.texts/`
 **Relates to:** [ADR-0069](0069-every-answer-has-an-owner.md) (every answer
 has an owner),
 [`packages/sense/src/test-selection/selection-fold.ts`](../../../packages/sense/src/test-selection/selection-fold.ts),

@@ -318,8 +318,9 @@ cache: freed 17.8 MiB in <cache>/test-selection: 218 runs whose processes are go
 cache: freed 4.1 MiB in <cache>: 12 commits more than 200 behind HEAD
 ```
 
-A test run removes its own scratch and nothing else, so what one run leaves for
-another to clear stays until something checks. `variance prune` checks now,
+A test run removes its own scratch and the texts no record names any more, and
+nothing else, so what one run leaves for another to clear stays until something
+checks. `variance prune` checks now,
 whenever the last check was, and prints the same lines, or
 `cache: nothing to prune`. It reads no project configuration, so a repository
 that only runs its test suites keeps its cache bounded with it: in a CI cleanup
