@@ -7,6 +7,7 @@
 // compass: variance-authority.reach.source-index
 
 import { watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
+import { questions } from './daemon.js';
 import { questionsAt } from './daemon-files.js';
 
 /** Paths that moved, from the watched root, or undefined when the watcher cannot say which. */
@@ -35,14 +36,12 @@ interface Watchman {
 
 /** Hear the checkout at `root`, and the questions beside `index`. */
 export async function hearTree(root: string, index: string, heard: Heard, say: (line: string) => void): Promise<Watcher> {
-  const known = new Set<string>();
-  let unheard = new Set<string>();
+  const known = questions();
   let closed = false;
   let teller: Watchman | undefined;
 
   const hear = (question: string): void => {
-    if (known.has(question)) return;
-    known.add(question);
+    if (!known.first(question)) return;
     if (teller === undefined) heard.asked(question);
     else void teller.settled().then(() => heard.asked(question));
   };
@@ -60,11 +59,11 @@ export async function hearTree(root: string, index: string, heard: Heard, say: (
     teller = undefined;
     // The question that found it gone is heard next, before the new watch is set.
     heard.moved(undefined);
-    const questions = tree;
+    const alone = tree;
     tree = watchTree(root, index, tell);
     // What moved until it was set.
     tree.then(() => heard.moved(undefined), (error: unknown) => say(String(error)));
-    onTree(questions, (watch) => watch.close());
+    onTree(alone, (watch) => watch.close());
   });
   const by = teller === undefined ? 'system' : 'watchman';
   let tree = teller === undefined ? watchTree(root, index, tell) : watchQuestions(index, tell);
@@ -76,16 +75,12 @@ export async function hearTree(root: string, index: string, heard: Heard, say: (
     beat: (again) => {
       teller?.beat();
       if (again) onTree(tree, (watch) => watch.again());
-      const now = new Set(questionsAt(index));
-      for (const question of known) if (!now.has(question)) known.delete(question);
-      // A question that was there a second ago and was never heard: events were lost, and edits with them.
-      const missed = [...now].filter((question) => unheard.has(question) && !known.has(question));
+      const missed = known.missed(questionsAt(index));
       if (missed.length > 0) {
         onTree(tree, (watch) => watch.again());
         heard.moved(undefined);
         for (const question of missed) hear(question);
       }
-      unheard = now;
     },
     close: () => { closed = true; teller?.close(); onTree(tree, (watch) => watch.close()); },
   };

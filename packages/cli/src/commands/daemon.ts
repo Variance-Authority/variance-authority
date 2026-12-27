@@ -30,10 +30,46 @@ const INSTALLED = /(?:^|\/)node_modules(?:\/|$)/u;
 /** What git reads its rules from. One of these may ignore itself, and git follows it all the same. */
 const RULES = /(?:^|\/)\.git(?:ignore|attributes)$/u;
 
-/** Whether one of the `moved` paths makes the checkout dirty by its name alone, and those only git can say it of. `own` is the index's folder. */
-export function sorted(moved: Iterable<string>, own: string): { readonly counts: boolean; readonly askGit: readonly string[] } {
-  const askGit = [...moved].filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
-  return { counts: askGit.some((path) => INSTALLED.test(path) || RULES.test(path)), askGit };
+/** Git lists every tracked file each time it is asked, so it is asked about this many paths first, and about the rest together only when it ignores all of these. */
+const SLICE = 1_000;
+
+/** What only git and the lexicon can say of the paths that moved. */
+export interface Asked {
+  readonly ignoresAll: (paths: readonly string[]) => Promise<boolean>;
+  /** Whether a file the lexicon read has moved. */
+  readonly lexiconMoved: () => Promise<boolean>;
+}
+
+/** Whether the index is due an update once the `moved` paths have moved. `own` is the index's folder. */
+export async function due(moved: Iterable<string>, own: string, { ignoresAll, lexiconMoved }: Asked): Promise<boolean> {
+  const read = [...moved].filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
+  if (read.length === 0) return false;
+  if (read.some((path) => INSTALLED.test(path) || RULES.test(path))) return true;
+  for (const some of [read.slice(0, SLICE), read.slice(SLICE)]) if (some.length > 0 && !await ignoresAll(some)) return true;
+  // A package may be linked from a folder git ignores, and the index holds what it declares.
+  return lexiconMoved();
+}
+
+/** Which questions were heard, and which were not though they are there. */
+export interface Questions {
+  /** Whether this is the first time `question` is heard. */
+  first(question: string): boolean;
+  /** Of the questions there `now`, those that were there at the last call too and were never heard: events were lost, and edits with them. */
+  missed(now: readonly string[]): readonly string[];
+}
+
+export function questions(): Questions {
+  let known = new Set<string>();
+  let before = new Set<string>();
+  return {
+    first: (question) => known.size < known.add(question).size,
+    missed: (now) => {
+      const lost = now.filter((question) => before.has(question) && !known.has(question));
+      before = new Set(now);
+      known = new Set(now.filter((question) => known.has(question)));
+      return lost;
+    },
+  };
 }
 
 export interface Updates {

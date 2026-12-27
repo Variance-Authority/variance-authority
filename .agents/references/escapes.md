@@ -174,3 +174,11 @@ which then says which question would have seen the test.
    did. The host now hands it to the one call it is true of. The author asks it
    of each getter that a request reads and another request sets, and the
    `alignment` agent of each branch that picks between two served surfaces. #3177.
+31. **Does a decision function return the decision, or a part the caller has to
+   finish?** `sorted` split the paths that moved into those that count by name
+   and those git must be asked about, and the wiring around `variance daemon`
+   joined the two again with three more rules. The function was tested and the
+   answer was not. It now takes what git and the lexicon say as calls, and
+   returns whether an update is due. The author asks it of each exported
+   function whose result the shell combines with another condition, and the
+   `alignment` agent of each `||=` in a shell. #3177.

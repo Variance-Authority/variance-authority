@@ -7,14 +7,12 @@ import { existsSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { daemonPlaces, gitState, ignoresAll, lexiconMoved, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { machine, sorted } from './daemon.js';
+import { due, machine } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
 import { hearTree, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
 const BATCH = 100;
-/** Git is asked about this many paths first, and about the rest only when it ignores all of them. */
-const SLICE = 1_000;
 /** Git holds one of these while it rewrites the checkout. */
 const GIT_LOCKS = ['index.lock', 'HEAD.lock', 'packed-refs.lock'];
 
@@ -61,6 +59,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   });
 
   const own = `${relative(root, dirname(index)).split(sep).join('/')}/`;
+  const asked = { ignoresAll: (paths: readonly string[]) => ignoresAll(root, paths), lexiconMoved: () => lexiconMoved(root, index) };
   const look = async (): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
     if (gitDirectory !== undefined && git?.moved() !== false) {
@@ -68,15 +67,10 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
       // What moved since the comparison is in the update this look asks for.
       git = await gitState(root);
     }
-    const { counts, askGit } = sorted(moved, own);
-    let any = unnamed || counts;
+    const [paths, all] = [moved, unnamed];
     moved = new Set();
     unnamed = false;
-    // Git lists every tracked file each time it is asked, so the rest are asked together once the first few are all ignored.
-    for (const some of [askGit.slice(0, SLICE), askGit.slice(SLICE)]) any ||= some.length > 0 && !await ignoresAll(root, some);
-    // A package may be linked from a folder git ignores, and the index holds what it declares.
-    any ||= askGit.length > 0 && await lexiconMoved(root, index);
-    if (any) states.changed();
+    if (all || await due(paths, own, asked)) states.changed();
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
