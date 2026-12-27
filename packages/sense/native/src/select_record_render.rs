@@ -27,6 +27,8 @@ struct Answer<'a> {
     notes: Vec<String>,
     journal: Journal<'a>,
     unread: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    declined: Option<Vec<String>>,
     stale: Vec<String>,
     readings: Vec<Reading>,
 }
@@ -68,6 +70,8 @@ pub(super) struct Told<'a> {
     pub(super) stale: Vec<String>,
     /// The changed files neither the record nor the graph holds.
     pub(super) unread: Vec<String>,
+    /// Those the record did not measure, where the suite declines relations.
+    pub(super) declined: Option<Vec<String>>,
     pub(super) own: Option<Mine<'a>>,
 }
 
@@ -98,7 +102,7 @@ pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
 }
 
 pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(String, String)> {
-    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, own } = told;
+    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, declined, own } = told;
     let (whole, mut incomplete, mut entered) = state.finish();
     let mut walked = HashSet::new();
     let parted = own.map(|mine| (mine.own, mine.state.finish().2));
@@ -142,6 +146,10 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
         let it = if unread.len() == 1 { "it keeps" } else { "they keep" };
         notes.push(format!("the journal records nothing about {}, so {it} no test in the run; a file read without importing it is named by a `/// <depends>` in the module that reads it", many(unread.len(), "changed file")));
     }
+    if let Some(declined) = declined.as_ref().filter(|files| !files.is_empty()) {
+        let keep = if declined.len() == 1 { "keeps" } else { "keep" };
+        notes.push(format!("the suite declines relations, so {} its record did not measure {keep} no test in the run; a file the suite rests on is declared in its `before`", many(declined.len(), "changed file")));
+    }
     if !stale.is_empty() {
         let (module, was, it) = if stale.len() == 1 { ("module", "was", "it") } else { ("modules", "were", "them") };
         notes.push(format!("{} changed {module} {was} recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of {it} was charged rather than read; the next run that loads {it} records {it} again", stale.len()));
@@ -150,6 +158,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
         files.iter().map(|file| Reading { file: file.clone(), reading: Read::Unread { unread: why() } }).collect()
     };
     readings.extend(read(&unread, || Unread::Nothing));
+    readings.extend(read(declined.as_deref().unwrap_or_default(), || Unread::Declined));
     readings.extend(read(&stale, || Unread::Stale));
     let had: HashSet<_> = readings.iter().map(|one| one.file.as_str()).collect();
     let mut rest: Vec<_> = changed.iter().filter(|file| !had.contains(*file)).map(|file| (*file).to_owned()).collect();
@@ -206,6 +215,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
             notes,
             journal,
             unread,
+            declined,
             stale,
             readings,
         };
