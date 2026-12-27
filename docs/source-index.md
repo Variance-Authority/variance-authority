@@ -136,8 +136,8 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
 - **The [dependency lexicon](lexicon.md) and questions lines.** What `variance ask` answers from: the third-party dependencies the checkout declares, and the
   value `ask search` and the other source questions read without scanning.
   Either one prints `not prepared` or `not published`, with the reason, when it
-  could not be written, and `variance index` exits `2` once every line is
-  printed. With the index's content, the manifests, the READMEs
+  could not be written, and `variance index --wait` exits `2` once every line is
+  printed; without `--wait` they are written in the background, after the exit. With the index's content, the manifests, the READMEs
   and the other files they were read from unchanged, the questions published
   last are kept, and their line prints `questions: kept at <time>` with the
   reason. Kept over an index that was written again with the same content,

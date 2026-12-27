@@ -1,0 +1,81 @@
+{
+  "model": "tools/tla-test-plans/evidence/DaemonQuestion.tla",
+  "replays": [
+    "packages/cli/src/commands/daemon.tla.test.ts"
+  ],
+  "config": [
+    "INIT Init",
+    "NEXT Next",
+    "CHECK_DEADLOCK FALSE",
+    "INVARIANTS Grounded Accounted Attended Prompt"
+  ],
+  "checks": [
+    {
+      "name": "a question is let go by an update that began after its edits were heard",
+      "config": [
+        "CONSTANT Policy = \"each-by-its-version\"",
+        "INVARIANT Export"
+      ],
+      "cases": {
+        "file": "packages/cli/src/commands/__fixtures__/daemon-question.cases.json",
+        "count": 181
+      }
+    },
+    {
+      "name": "any update will do",
+      "config": [
+        "CONSTANT Policy = \"any-update-will-do\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "clean when done",
+      "config": [
+        "CONSTANT Policy = \"clean-when-done\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "failed is done",
+      "config": [
+        "CONSTANT Policy = \"failed-is-done\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "failed is forgotten",
+      "config": [
+        "CONSTANT Policy = \"failed-is-forgotten\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "loss is nothing",
+      "config": [
+        "CONSTANT Policy = \"loss-is-nothing\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "asks aside",
+      "config": [
+        "CONSTANT Policy = \"asks-aside\""
+      ],
+      "violates": "Grounded"
+    },
+    {
+      "name": "waits for quiet",
+      "config": [
+        "CONSTANT Policy = \"waits-for-quiet\""
+      ],
+      "violates": "Prompt"
+    },
+    {
+      "name": "never again",
+      "config": [
+        "CONSTANT Policy = \"never-again\""
+      ],
+      "violates": "Attended"
+    }
+  ]
+}

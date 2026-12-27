@@ -131,11 +131,13 @@ export function machine({ update, gitBusy, answered, now, after }: Updates): Mac
   let stopped = false;
   let restUntil = 0;
   let cancel = (): void => undefined;
+  // Questions the running update answers, and those that wait for the next one.
+  let going: string[] = [];
   let waiting: string[] = [];
 
   const run = async (): Promise<void> => {
     cancel();
-    const questions = waiting;
+    going = waiting;
     waiting = [];
     dirty = false;
     running = true;
@@ -143,20 +145,14 @@ export function machine({ update, gitBusy, answered, now, after }: Updates): Mac
     const updated = await update();
     running = false;
     restUntil = now() + REST * (now() - started);
-    for (const question of questions) answered(question, updated);
+    for (const question of going) answered(question, updated);
     // A failed update is tried again when something moves or somebody asks, not over and over.
-    const idle = !dirty && waiting.length === 0;
-    dirty ||= !updated;
-    if (updated || !idle) next();
+    if (dirty) next();
+    else dirty = !updated;
   };
 
   const next = (): void => {
     if (running || stopped) return;
-    if (!dirty) {
-      // Nothing moved since the last update began, so a question that arrived during it is answered by it.
-      for (const question of waiting.splice(0)) answered(question, true);
-      return;
-    }
     if (waiting.length > 0) return void run();
     cancel();
     cancel = after(Math.max(PAUSE, restUntil - now()), () => (gitBusy() ? next() : void run()));
@@ -164,7 +160,14 @@ export function machine({ update, gitBusy, answered, now, after }: Updates): Mac
 
   return {
     changed: () => { dirty = true; next(); },
-    asked: (question) => { waiting.push(question); next(); },
+    asked: (question) => {
+      if (stopped) return;
+      if (dirty) {
+        waiting.push(question);
+        next();
+      } else if (running) going.push(question);
+      else answered(question, true);
+    },
     stop: () => { stopped = true; cancel(); },
   };
 }
