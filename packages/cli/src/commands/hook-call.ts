@@ -9,7 +9,7 @@
  */
 
 import { isAbsolute, join, resolve } from 'node:path';
-import { namesIn, type Searched, searchedBy } from './hook-search.js';
+import { namesIn, PATH, pathOf, type Searched, searchedBy } from './hook-search.js';
 
 /** A read of one file, as the agent asked for it. */
 export interface FileRead {
@@ -151,11 +151,14 @@ function standing(command: string, cwd: string, home: string): { readonly comman
   return { command: rest, dirs: isAbsolute(to) ? [to] : [cwd, resolve(cwd, to)] };
 }
 
+/** A command that prints one whole file and does nothing else. */
+const WHOLE = new RegExp(`^(?:cat(?:\\s+-n)?|nl\\s+-ba)\\s+(?:${PATH})\\s*$`);
+
 /** Where the one file a shell command prints whole may be, or nothing when it does anything else. */
 function wholeFileOf(command: string, [dir, moved = dir]: readonly [string, ...string[]]): FileRead['paths'] | undefined {
-  const found = /^(?:cat(?:\s+-n)?|nl\s+-ba)\s+(?:"([^"$`\\]+)"|'([^']+)'|([^\s;&|<>$`'"\\*?(){}~-][^\s;&|<>$`'"\\*?(){}]*))\s*$/.exec(command);
-  const path = found?.[1] ?? found?.[2] ?? found?.[3];
-  if (path === undefined) return undefined;
+  const found = WHOLE.exec(command);
+  if (found === null) return undefined;
+  const path = pathOf(found);
   const [stayed, left] = [resolve(dir, path), resolve(moved, path)];
   return stayed === left ? [left] : [stayed, left];
 }

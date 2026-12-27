@@ -97,10 +97,9 @@ pub(super) fn exported_uses(asking: &Asking<'_>, rows: &Rows, paths: &[PathSite<
     let kinds = kinds.into_iter().collect::<Vec<_>>().join(", ");
     let to_javascript = ToJavaScript::of(layers, primary).map(|export| export.listing(owners.package_of(&primary[0].declared_at)));
     // Imports by path are listed apart below, so an export no site is credited to is still imported.
-    let strayed = !(strays.dead.is_empty() && strays.unresolved.is_empty());
-    let none = if !strayed { no_importer(to_javascript.as_ref()) } else { "no import read here is credited with it" };
+    let none = if strays.dead.is_empty() && strays.unresolved.is_empty() { no_importer(to_javascript.as_ref()) } else { "no import read here is credited with it" };
     let mut lines = vec![headline(asking, &kinds, None, Some((&format!("{}{passed}", exported_at(primary)), member.as_deref())), home, &sites, none)];
-    asking.listed.borrow_mut().headline = Some(crate::help_name_answer::Headline::of(&lines[0], strayed || !sites.is_empty()));
+    asking.listed.borrow_mut().headline = Some(crate::help_name_answer::Headline::of(&lines[0], !sites.is_empty()));
     lines.extend(to_javascript.as_ref().map(|export| export.note(name)));
     // Nothing imports it: a supertype it names may reach it by dispatch.
     if sites.is_empty() { lines.extend(crate::help_supertypes::uses_notes(layers, &primary[0].declared_at, name, asking.surface)) }

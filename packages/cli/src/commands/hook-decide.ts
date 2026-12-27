@@ -47,8 +47,9 @@ export interface Outlined {
 /** One name looked up, each path from the root of the checkout. */
 export interface KnownName {
   readonly name: string;
-  readonly declared: readonly { readonly path: string; readonly at: string }[];
-  /** Whether a file that declares, publishes or imports the name changed after the index was read. */
+  /** Every place that declares it, as `file:line`. */
+  readonly declared: readonly string[];
+  /** Whether a file that declares, publishes or imports the name changed after the index was read, or the line that declared it no longer spells it. */
   readonly changed: boolean;
   /** The line that counts the places importing the name, and whether any does: absent when no file exports or imports it. */
   readonly headline?: Headline;
@@ -112,7 +113,7 @@ export function noted(found: Left | Known, cwd: string): Left | Noted {
   if ('why' in found) return found;
   const told = found.names.filter((one) => whyUntold(one) === undefined);
   if (told.length === 0) return { why: whyUntold(found.names[0] as KnownName) as Why };
-  const lines = told.map(({ declared, headline }) => `${declared[0]?.at}: ${headline?.line}`);
+  const lines = told.map(({ declared, headline }) => `${declared[0]}: ${headline?.line}`);
   if (found.snapshot !== undefined) lines.push(found.snapshot);
   const from = found.root === cwd ? '' : `From ${found.root}, where its paths start: `;
   return { names: told.map(({ name }) => name), note: `${lines.join('\n')}\n${from}${told[0]?.next}` };

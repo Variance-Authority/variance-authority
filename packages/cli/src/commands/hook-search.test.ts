@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,7 +73,7 @@ describe('a search for a declared name', () => {
 
   it('has a line for each of the first three names, and the commands for the first', async () => {
     await published();
-    const note = await bash("rg 'addTax|greet|clamp|formatPrice'");
+    const note = await bash("rg 'addTax|greet|taxOf|formatPrice'");
     expect(note?.match(/^\S+: `\w+`/gm)).toHaveLength(3);
     expect(note).toContain('`variance ask uses --name addTax` lists the importers');
   });
@@ -159,6 +159,13 @@ describe('a search the note has nothing for', () => {
     expect(logged().at(-1)).toMatchObject({ why: 'not exported' });
   });
 
+  it('gets none for an export whose only import is by a path that reaches no file, since none is credited with it', async () => {
+    root = checkout({ 'apps/app/src/keeps.ts': 'export const kept = 1;\n', 'apps/app/src/reads.ts': "import { kept } from '@acme/lib/missing';\nexport const count = kept;\n" });
+    await published();
+    expect(await bash('rg kept')).toBeUndefined();
+    expect(logged()).toMatchObject([{ why: 'not imported' }]);
+  });
+
   it('gets none when it searches two checkouts, or may have, since one index answers', async () => {
     await published();
     const other = checkout();
@@ -172,6 +179,11 @@ describe('a search the note has nothing for', () => {
 
   it.each<[string, () => void]>([
     ['the declaration moved down its file', () => write('packages/lib/src/internal/math.ts', '\n\nexport function addTax(amount: number): number {\n  return amount;\n}\n')],
+    ['a file written before the index took its place', () => {
+      write('packages/lib/src/internal/draft.ts', '\n\nexport function addTax(amount: number): number {\n  return amount;\n}\n');
+      utimesSync(join(root, 'packages/lib/src/internal/draft.ts'), 1, 1);
+      renameSync(join(root, 'packages/lib/src/internal/draft.ts'), join(root, 'packages/lib/src/internal/math.ts'));
+    }],
     ['the declaring file is gone', () => rmSync(join(root, 'packages/lib/src/internal/math.ts'))],
     ['an importing file no longer imports it', () => write('apps/app/src/total.ts', 'export const total = 10;\n')],
   ])('gets none once %s, since the index would state what was as what is', async (_, change) => {

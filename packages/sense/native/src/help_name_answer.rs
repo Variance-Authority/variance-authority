@@ -66,7 +66,7 @@ pub struct NameAnswer {
 #[napi(object)]
 pub struct Headline {
     pub line: String,
-    /// Whether an import reads the declaration or may read it, one whose path resolved to no file included.
+    /// Whether an import is credited to the declaration. One whose path resolved to no file is not.
     pub imported: bool,
 }
 

@@ -19,14 +19,20 @@ export interface Searched {
 const BARE = /[^\s;&|<>$`'"\\*?(){}~-][^\s;&|<>$`'"\\*?(){}]*/.source;
 /** A pattern in double quotes keeps its backslashes, save before what a shell reads there. */
 const PATTERN = `"((?:[^"$\`\\\\]|\\\\[^"$\`\\\\\\n])+)"|'([^']+)'|(${BARE})`;
-const PATH = `"([^"$\`\\\\]+)"|'([^']+)'|(${BARE})`;
+/** One path, as {@link pathOf} takes it from its match. */
+export const PATH = `"([^"$\`\\\\]+)"|'([^']+)'|(${BARE})`;
 /** One search and nothing else, with no option but letters that take no value. */
 const SEARCH = new RegExp(`^(?:rg(?:[ \\t]+-[niwFHoscSPlNuUI]+)*|(?:git[ \\t]+grep|[ef]?grep)(?:[ \\t]+-[nrRiwEFHhosPlcI]+)*)[ \\t]+(?:${PATTERN})((?:[ \\t]+(?:${PATH}))*)\\s*$`);
+
+/** The path a match of {@link PATH}, with no group before it, holds. */
+export function pathOf([, double, single, bare]: RegExpExecArray): string {
+  return (double ?? single ?? bare) as string;
+}
 
 /** The names a command searches for, run in one of `dirs`: none unless it is one plain `rg`, `grep` or `git grep`. */
 export function searchedBy(command: string, dirs: readonly string[]): readonly Searched[] {
   const [, double, single, bare, rest = ''] = SEARCH.exec(command) ?? [];
-  const paths = [...rest.matchAll(new RegExp(PATH, 'g'))].map((path) => (path[1] ?? path[2] ?? path[3]) as string);
+  const paths = [...rest.matchAll(new RegExp(PATH, 'g'))].map(pathOf);
   const places = dirs.flatMap((dir) => (paths.length === 0 ? ['.'] : paths).map((path) => resolve(dir, path)));
   return namesIn(double ?? single ?? bare ?? '').map((name) => ({ name, places }));
 }
