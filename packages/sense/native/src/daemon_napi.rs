@@ -85,17 +85,21 @@ pub fn ignores_all(root: String, paths: Vec<String>) -> AsyncTask<OffThread<bool
 }
 
 /// What Watchman says moved below a checkout.
+/// Past this many the daemon updates without asking git about each.
+const NAMED: usize = 1_000;
+
 #[napi(object)]
 pub struct WatchmanMoved {
     /// Ask from here the next time.
     pub clock: String,
-    /// The files, relative to the checkout; absent when Watchman cannot say which.
+    /// The files, relative to the checkout; absent when Watchman cannot say which, or names over a thousand.
     pub files: Option<Vec<String>>,
 }
 
 /// What moved below `root` since the clock `since`, or the clock to ask from without one. `synced` waits for
 /// Watchman to see every change made before the call. `null` when no server here watches all of the checkout:
 /// none is started, no watch is added, and a watch told to ignore folders would miss an installed package.
+/// bound: a thousand files, `NAMED`
 #[napi(ts_return_type = "Promise<WatchmanMoved | null>")]
 pub fn watchman_moved(root: String, index: String, since: Option<String>, synced: bool) -> AsyncTask<OffThread<Option<WatchmanMoved>>> {
     off_thread_on_libuv(move || Ok(moved(&root, &index, since, synced)))
@@ -115,7 +119,7 @@ fn moved(root: &str, index: &str, since: Option<String>, synced: bool) -> Option
     Some(match answer {
         // The clock was taken before the question, so what this one could not name is asked for again or counts as moved.
         None => WatchmanMoved { clock: now, files: None },
-        Some(answer) => WatchmanMoved { clock: answer.clock, files: (!answer.fresh).then_some(answer.files) },
+        Some(answer) => WatchmanMoved { clock: answer.clock, files: (!answer.fresh && answer.files.len() <= NAMED).then_some(answer.files) },
     })
 }
 

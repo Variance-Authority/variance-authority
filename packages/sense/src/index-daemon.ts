@@ -66,7 +66,7 @@ export async function ignoresAll(root: string, paths: readonly string[]): Promis
 export interface WatchmanMoved {
   /** Ask from here the next time. */
   readonly clock: string;
-  /** The files, relative to the checkout; absent when Watchman cannot say which. */
+  /** The files, relative to the checkout; absent when Watchman cannot say which, or names over a thousand. */
   readonly files?: readonly string[];
 }
 
