@@ -33,6 +33,8 @@ pub(super) struct Held<'r> {
     pub(super) texts: HashMap<String, String>,
     pub(super) files: &'r [patch::File<'r>],
     pub(super) tsconfig: Option<napi::Either<String, bool>>,
+    /// The suite asks the file graph for nothing.
+    pub(super) declines: bool,
 }
 
 /// Readers no row and no test answers for, by the file they were found in.
@@ -320,7 +322,7 @@ impl<'r> Held<'r> {
     }
 
     /// Select what governs a test, then what imports a changed file no row answered for.
-    /// Returns the changed files nothing holds. A test a whole file reached is no longer unseen.
+    /// Returns the changed files nothing holds: with relations declined, those the record does not. A test a whole file reached is no longer unseen.
     pub(super) fn importers(
         &self,
         changed: &[&'r str],
@@ -330,7 +332,7 @@ impl<'r> Held<'r> {
         readings: &mut [Reading],
     ) -> Option<Vec<String>> {
         let mut walk = Walk { reached: Vec::new(), governing: HashMap::new(), failed: false };
-        for &file in changed {
+        for &file in changed.iter().filter(|_| !self.declines) {
             let seed = Some(file.to_owned());
             if self.tree.imported_as_asset(file) {
                 self.tree.importers_until(file, |kind| kind == "asset", |other, trail| {
@@ -345,7 +347,7 @@ impl<'r> Held<'r> {
                 });
             }
         }
-        let mut whole: Vec<_> = wholes.keys().map(String::as_str).collect();
+        let mut whole: Vec<_> = wholes.keys().filter(|_| !self.declines).map(String::as_str).collect();
         whole.sort_unstable_by(|a, b| code_unit(a, b));
         for file in whole {
             let at = |trail: &[&str]| reached(trail, &None, Some(file), Some(file));
@@ -406,7 +408,7 @@ impl<'r> Held<'r> {
                 unseen.retain(|path| !self.tests.get(path.as_str()).is_some_and(|&test| through.contains(&(reading.file.as_str(), test))));
             }
         }
-        let unheld = changed.iter().filter(|file| !self.tree.holds(file) && !rowed.contains(*file) && !matched.contains(*file));
+        let unheld = changed.iter().filter(|file| (self.declines || !self.tree.holds(file)) && !rowed.contains(*file) && !matched.contains(*file));
         Some(unheld.map(|file| (*file).to_owned()).collect())
     }
 

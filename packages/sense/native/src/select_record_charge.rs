@@ -14,6 +14,8 @@ pub(super) struct Charged<'a, 'r> {
     pub(super) readings: Vec<Reading>,
     pub(super) stale: Vec<String>,
     pub(super) unread: Vec<String>,
+    /// Those a suite that declines relations leaves to nothing.
+    pub(super) declined: Vec<String>,
 }
 
 /// Charge `files`: all of the change since the record, or one side's part of
@@ -40,6 +42,9 @@ pub(super) fn charged<'a, 'r>(
             }
             if known.ran_over(coverage, dictionary, file) {
                 return None;
+            }
+            if held.declines {
+                continue;
             }
             if let Some((reading, answered)) = known.read(file, &mut state, &mut wholes)? {
                 readings.push(Reading { file: name.to_owned(), reading });
@@ -69,6 +74,7 @@ pub(super) fn charged<'a, 'r>(
     let mut changed: Vec<_> = files.iter().map(|file| file.change.file.as_str()).collect();
     changed.sort_unstable_by(|left, right| code_unit(left, right));
     let unread = known.importers(&changed, &rowed, &mut state, &wholes, &mut readings)?;
+    let (unread, declined) = if held.declines { (Vec::new(), unread) } else { (unread, Vec::new()) };
     if held.by_file {
         let reach = tree.reach(changed.iter().copied());
         for (test, id) in coverage.test_path.iter().enumerate() {
@@ -79,5 +85,5 @@ pub(super) fn charged<'a, 'r>(
             }
         }
     }
-    Some(Charged { state, readings, stale, unread })
+    Some(Charged { state, readings, stale, unread, declined })
 }
