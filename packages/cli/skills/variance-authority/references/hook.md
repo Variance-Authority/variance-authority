@@ -1,7 +1,8 @@
 # `hook`
 
-`variance hook` gives an agent a map of a large source file before its text. The
-agent's host calls it after a tool call. When the call read a whole JavaScript or
+`variance hook` gives an agent a map of a large source file before its text, and
+a note beside a search for a declared name. The agent's host calls it after a
+tool call. When the call read a whole JavaScript or
 TypeScript file of more than 10,000 bytes, the agent receives the file's
 **skeleton**, at most 5,000 characters, instead of the text:
 
@@ -31,6 +32,23 @@ To get the text, read a range, or repeat the same call: the second whole read of
 a file in a session is never replaced. A host that answers a repeated read with
 "unchanged" and no text still gives a range, so ask for every line as one.
 
+## Read a note
+
+A search with `rg`, `grep`, `git grep` or the host's `Grep` tool keeps every line
+it printed. When its pattern names something the source index knows, the agent
+also receives a note:
+
+```text
+`Outcome` [interface] is imported in 4 places, all inside @acme/pay; it is declared at src/pay.ts:41.
+From the source index, which may miss later edits. `variance ask uses --name Outcome` lists the importers, and `variance ask symbol --name Outcome` prints the signature and documentation.
+```
+
+A name gets a note when exactly one place declares it and a file searched declares
+or imports it. An alternation is read name by name, three names at most for one
+call, and an agent is told of a name once in a session. A search with `-v`, one that
+filters another command's output, and a pattern that is not a name get none.
+The note needs the index `variance index` publishes; without one there is no note.
+
 ## Turn it on
 
 Nothing installs the hook, and no `variance` command writes a host's settings.
@@ -43,7 +61,7 @@ everyone in the repository:
   "hooks": {
     "PostToolUse": [
       {
-        "matcher": "Read|Bash",
+        "matcher": "Read|Bash|Grep",
         "hooks": [{ "type": "command", "command": "npx --no-install variance hook" }]
       }
     ]
@@ -57,7 +75,7 @@ asking for a whole read of a large file.
 
 `Read` is replaced when it names no range. `Bash` is replaced when the whole
 command is `cat <file>`, `cat -n <file>` or `nl -ba <file>`, with or without a
-`cd <folder> &&` before it. Any other call, a printed text that is not
+`cd <folder> &&` before it. Any other call that is no search, a printed text that is not
 the file's, a file that does not parse, and a payload the hook cannot read
 leave the output as it was, and the hook exits `0`.
 When it can neither answer nor log, it says why on stderr.
@@ -71,13 +89,15 @@ anywhere, and no `variance` command deletes it.
 | field | what it holds |
 |---|---|
 | `at`, `session`, `agent`, `call` | when, and which call: `call` is the host's id, which finds the command and the text in the host's own transcript |
+| `names` | under `note`, the declared names it was about |
 | `tool`, `file` | what was called, and the absolute path of the file it read, whole or in part |
-| `did` | `skeleton`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `no outline`, `not on disk`, `another text`, `either of two files`, `unchanged`, `nothing to show` |
-| `error` | under `no outline`, what stopped it: the file does not parse, or the parser did not load |
-| `before`, `after` | characters of output, as the tool gave it and with the skeleton in its place |
+| `did` | `skeleton`, `note`, or `left` with the reason in `why`: `small`, `a range`, `asked again`, `another call`, `not parsed here`, `no outline`, `not on disk`, `another text`, `either of two files`, `unchanged`, `nothing to show`, `noted before`, `not one declaration`, `no index` |
+| `error` | under `no outline`, what stopped it: the file does not parse, or the parser did not load; under `no index`, why the index was not read |
+| `before`, `after` | characters of output, as the tool gave it and with the skeleton in its place or the note beside it |
 | `ms` | how long the hook took to decide, without the start of Node |
 
-No command and no file's text is written to it.
+No command and no file's text is written to it; of a search, only the names a
+note was about are.
 
 The question to ask of it is how often a skeleton was not enough. Run this from
 the cache's `hook/` directory; it counts the skeletons given, and the whole

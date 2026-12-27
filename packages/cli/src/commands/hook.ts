@@ -2,7 +2,8 @@
 
 /**
  * `variance hook`: what an agent's host calls after a tool call, to give the
- * agent the skeleton of a large source file in place of its text.
+ * agent the skeleton of a large source file in place of its text, or a note
+ * beside a search for a declared name.
  *
  * It never refuses a call and never fails one. What it does not know, cannot
  * read or cannot write to its log is left as it was, and the same read asked
@@ -18,6 +19,7 @@ import { callOf } from './hook-call.js';
 import { given, lineOf, saidTo, wanted } from './hook-decide.js';
 import { outlineAt, standingAt } from './hook-files.js';
 import { givenTo, logPath, write } from './hook-log.js';
+import { noteOf } from './hook-note.js';
 
 /** Answer one call. `input` is the host's payload, read from stdin when absent. */
 export async function runHook(streams: Pick<Streams, 'out' | 'err'>, input?: string): Promise<ExitCode> {
@@ -26,11 +28,11 @@ export async function runHook(streams: Pick<Streams, 'out' | 'err'>, input?: str
     const call = callOf(JSON.parse(input ?? (await text(process.stdin))), homedir());
     if (call === undefined) return EXIT_CLEAN;
 
-    const { read, cwd } = call;
+    const { read, searched, cwd } = call;
     const log = logPath(cwd, call.session);
-    const found = wanted(read, standingAt(read), givenTo(call, log));
-    const answer = given(await outlineAt(found, cwd), cwd);
-    // Written first: a skeleton nobody remembers giving would be given again to the agent asking for the text.
+    const had = givenTo(call, log);
+    const answer = searched === undefined ? given(await outlineAt(wanted(read, standingAt(read), had), cwd), cwd) : await noteOf(searched, had, cwd);
+    // Written first: an answer nobody remembers giving would be given again to the agent asking for the text.
     write(log, lineOf(call, answer, new Date(), performance.now() - start));
     streams.out(saidTo(call, answer));
   } catch (error) {

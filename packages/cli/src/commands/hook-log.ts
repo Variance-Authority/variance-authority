@@ -7,7 +7,8 @@
  * was enough, and how often the agent went on to the whole file. It is also what
  * the hook remembers, since a repeated read is answered by finding the first one
  * here. It stays on this machine, in the primary checkout's cache so a removed
- * worktree does not take it, and holds neither a command nor any file's text:
+ * worktree does not take it, and holds neither a command nor any file's text,
+ * only the declared names a note was about:
  * `session` and `call` find both in the agent's own transcript.
  */
 
@@ -17,7 +18,7 @@ import { primaryCacheRoot, repositoryRoot } from '@variance-authority/sense/cach
 import type { Call } from './hook-call.js';
 
 /** Why an output was left as it was. */
-export type Why = 'another call' | 'a range' | 'not parsed here' | 'not on disk' | 'either of two files' | 'another text' | 'unchanged' | 'small' | 'asked again' | 'no outline' | 'nothing to show';
+export type Why = 'another call' | 'a range' | 'not parsed here' | 'not on disk' | 'either of two files' | 'another text' | 'unchanged' | 'small' | 'asked again' | 'no outline' | 'nothing to show' | 'noted before' | 'not one declaration' | 'no index';
 
 export interface LogLine {
   /** When the hook ran, as an ISO 8601 instant. */
@@ -29,9 +30,11 @@ export interface LogLine {
   readonly tool: string;
   /** The absolute path of the file read, when the call read one: the agent's directory moves inside a session. */
   readonly file?: string;
-  readonly did: 'skeleton' | 'left';
+  /** The declared names a note was about. */
+  readonly names?: readonly string[];
+  readonly did: 'skeleton' | 'note' | 'left';
   readonly why?: Why;
-  /** What stopped the outline: the file does not parse, or the parser did not load. */
+  /** What stopped the answer: the file does not parse, the parser did not load, or the index was not read. */
   readonly error?: string;
   /** Characters of output before and after. The same when it was left. */
   readonly before: number;
@@ -45,17 +48,17 @@ export function logPath(cwd: string, session: string): string {
   return join(primaryCacheRoot(repositoryRoot(cwd)), 'hook', `${session}.jsonl`);
 }
 
-/** The files whose skeleton the agent of `call` was already given in this log, which is not opened for a call that read no file. */
-export function givenTo({ agent, read }: Call, path: string): ReadonlySet<string> {
-  if (read === undefined) return new Set();
+/** The files whose skeleton, and the names whose note, the agent of `call` was already given in this log, which is not opened for a call that read no file and searched for no name. */
+export function givenTo({ agent, read, searched }: Call, path: string): ReadonlySet<string> {
+  if (read === undefined && searched === undefined) return new Set();
   let text: string;
   try {
     text = readFileSync(path, 'utf8');
   } catch {
     return new Set();
   }
-  const rows = text.split('\n').filter((row) => row.includes('"did":"skeleton"')).flatMap(rowOf);
-  return new Set(rows.flatMap(({ agent: to, file }) => (to === agent && file !== undefined ? [file] : [])));
+  const rows = text.split('\n').filter((row) => /"did":"(?:skeleton|note)"/.test(row)).flatMap(rowOf);
+  return new Set(rows.flatMap(({ agent: to, file, names = [] }) => (to !== agent ? [] : file === undefined ? names : [file])));
 }
 
 /** The line a row holds, or none when its writer was stopped halfway: the rest of the log still counts. */

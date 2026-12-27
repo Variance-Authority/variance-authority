@@ -1,15 +1,16 @@
 // compass: variance-authority.report.agent-surface
 
 /**
- * What the hook does with one call: give the skeleton of the file it read, or
- * leave the output, and why. It decides from what was already read of the disk
+ * What the hook does with one call: give the skeleton of the file it read,
+ * add a note about the names it searched for, or leave the output, and why. It decides from what was already read of the disk
  * and the log, and touches neither.
  */
 
 import type { Outline } from '@variance-authority/package/outline';
 import { said } from '../here.js';
-import { type Call, type FileRead, isPrinted } from './hook-call.js';
+import { besides, type Call, type FileRead, isPrinted } from './hook-call.js';
 import type { LogLine, Why } from './hook-log.js';
+import type { Noted } from './hook-note.js';
 import { skeletonOf } from './hook-skeleton.js';
 
 /** The most bytes of a file that are given as they are: past it, a skeleton is worth its turn. */
@@ -38,7 +39,7 @@ export interface Outlined {
   readonly outline: Outline | { readonly error: string };
 }
 
-export type Answer = Left | { readonly file: string; readonly skeleton: string };
+export type Answer = Left | Noted | { readonly file: string; readonly skeleton: string };
 
 /** The file whose skeleton is wanted, or why the output stays. `had` holds the files whose skeleton this agent was given. */
 export function wanted(read: FileRead | undefined, there: readonly Standing[], had: ReadonlySet<string>): Left | { readonly file: string } {
@@ -61,7 +62,7 @@ function whyLeft(read: FileRead, stands: Standing | undefined, had: boolean): Wh
 }
 
 /** The skeleton to give for the file wanted, or why the output stays. */
-export function given(found: Left | Outlined, cwd: string): Answer {
+export function given(found: Left | Outlined, cwd: string): Left | { readonly file: string; readonly skeleton: string } {
   if ('why' in found) return found;
   const { file, outline } = found;
   if ('error' in outline) return { why: 'no outline', file, error: outline.error };
@@ -71,7 +72,8 @@ export function given(found: Left | Outlined, cwd: string): Answer {
 
 /** What the host is told: nothing when the output stays. */
 export function saidTo(call: Call, answer: Answer): string {
-  return 'why' in answer ? '' : `${call.replacedBy(answer.skeleton)}\n`;
+  if ('why' in answer) return '';
+  return `${'note' in answer ? besides(answer.note) : call.replacedBy(answer.skeleton)}\n`;
 }
 
 /** The log's line for one call and its answer. */
@@ -83,10 +85,16 @@ export function lineOf(call: Call, answer: Answer, at: Date, ms: number): LogLin
     ...(agent === undefined ? {} : { agent }),
     ...(id === undefined ? {} : { call: id }),
     tool,
-    ...(answer.file === undefined ? {} : { file: answer.file }),
-    ...('why' in answer ? { did: 'left', why: answer.why, ...(answer.error === undefined ? {} : { error: answer.error }) } : { did: 'skeleton' }),
+    ...('note' in answer || answer.file === undefined ? {} : { file: answer.file }),
+    ...didOf(answer),
     before,
-    after: 'why' in answer ? before : answer.skeleton.length,
+    after: 'why' in answer ? before : 'note' in answer ? before + answer.note.length : answer.skeleton.length,
     ms: Math.round(ms),
   };
+}
+
+function didOf(answer: Answer): Pick<LogLine, 'did' | 'why' | 'error' | 'names'> {
+  if ('note' in answer) return { did: 'note', names: answer.names };
+  if ('skeleton' in answer) return { did: 'skeleton' };
+  return { did: 'left', why: answer.why, ...(answer.error === undefined ? {} : { error: answer.error }) };
 }

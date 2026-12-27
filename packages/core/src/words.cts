@@ -8,8 +8,7 @@
  * CommonJS, because a recorder reads commands inside Jest, which cannot
  * `require` an ES module.
  */
-function split(text: string, ends: RegExp): readonly string[] {
-  const words: string[] = [];
+function* tokens(text: string, ends: RegExp): Generator<{ readonly word: string } | { readonly end: string }> {
   let word: string | undefined;
   let quote: "'" | '"' | undefined;
 
@@ -26,8 +25,9 @@ function split(text: string, ends: RegExp): readonly string[] {
         at += 1;
       } else word += char;
     } else if (ends.test(char)) {
-      if (word !== undefined) words.push(word);
+      if (word !== undefined) yield { word };
       word = undefined;
+      yield { end: char };
     } else if (char === "'" || char === '"') {
       quote = char;
       word ??= '';
@@ -40,8 +40,11 @@ function split(text: string, ends: RegExp): readonly string[] {
   }
 
   if (quote !== undefined) throw new Error(`\`${text}\` opens a ${quote} quote and never closes it`);
-  if (word !== undefined) words.push(word);
-  return words;
+  if (word !== undefined) yield { word };
+}
+
+function split(text: string, ends: RegExp): readonly string[] {
+  return [...tokens(text, ends)].flatMap((token) => ('word' in token ? [token.word] : []));
 }
 
 /** The words of one command. An operator is part of its word: `a|b` is a pattern `variance ask grep` takes unquoted. */
@@ -49,9 +52,50 @@ function wordsOf(command: string): readonly string[] {
   return split(command, /\s/);
 }
 
+const LINE_ENDS = /[\s`;&|()<>]/;
+
 /** The words of a whole shell line, which may hold several commands: an operator outside quotes ends a word too. */
 function lineWordsOf(line: string): readonly string[] {
-  return split(line, /[\s`;&|()<>]/);
+  return split(line, LINE_ENDS);
 }
 
-export = { lineWordsOf, wordsOf };
+/**
+ * The commands of a whole shell line, in the order written, each with its words
+ * and whether another command's output is piped into it. A redirection is no
+ * word of its command. Reading stops at a heredoc's text, which is no command.
+ */
+function commandsOf(line: string): readonly { readonly words: readonly string[]; readonly piped: boolean }[] {
+  const commands: { words: string[]; piped: boolean }[] = [];
+  let [words, piped, redirected, heredoc]: [string[], boolean, boolean, boolean] = [[], false, false, false];
+  let before = '';
+
+  for (const token of tokens(line, LINE_ENDS)) {
+    if ('word' in token) {
+      if (!redirected) words.push(token.word);
+      before = redirected ? '' : token.word;
+      redirected = false;
+      continue;
+    }
+    const { end } = token;
+    if (end === '<' || end === '>') {
+      // `2>` names the stream it redirects.
+      if (/^\d+$/.test(before)) words.pop();
+      heredoc = end === '<' && before === '<' && !heredoc;
+      redirected = true;
+    } else if (end === '\n' && heredoc) {
+      break;
+    } else if (/[\n`;&|()]/.test(end) && !(end === '&' && /^[<>]$/.test(before))) {
+      if (words.length > 0) {
+        commands.push({ words, piped });
+        piped = end === '|';
+      } else if (end === '|') piped = false;
+      words = [];
+      redirected = false;
+    }
+    before = end;
+  }
+
+  return words.length > 0 ? [...commands, { words, piped }] : commands;
+}
+
+export = { commandsOf, lineWordsOf, wordsOf };

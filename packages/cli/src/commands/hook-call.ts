@@ -9,6 +9,7 @@
  */
 
 import { isAbsolute, join, resolve } from 'node:path';
+import { namesIn, type Searched, searchedBy } from './hook-search.js';
 
 /** A read of one file, as the agent asked for it. */
 export interface FileRead {
@@ -41,6 +42,8 @@ export interface Call {
   /** How many characters of output the agent is given when nothing replaces them. */
   readonly before: number;
   readonly read?: FileRead;
+  /** The names the call searched for, when it searched for any. */
+  readonly searched?: readonly Searched[];
   /** What the host takes to show `text` in place of the output. */
   readonly replacedBy: (text: string) => string;
 }
@@ -85,11 +88,13 @@ export function callOf(payload: unknown, home: string): Call | undefined {
         all: file['startLine'] === 1 && Number(file['numLines']) >= Number(file['totalLines']) - 1,
         unchanged,
       },
-      replacedBy: (text) => shown({ ...response, file: { ...file, content: text, numLines: text.split('\n').length } }),
+      replacedBy: (text) => shown({ updatedToolOutput: { ...response, file: { ...file, content: text, numLines: text.split('\n').length } } }),
     };
   }
   const stdout = textOf(response['stdout']);
   const command = textOf(input['command']) ?? '';
+  const places = [resolve(cwd, textOf(input['path']) ?? '.')];
+  const searched = tool === 'Grep' ? namesIn(textOf(input['pattern']) ?? '').map((name) => ({ name, places })) : searchedBy(command, cwd, home);
   const paths = wholeFileOf(command, cwd, home);
   const printed = (kept: string): Printed => ({
     kept: /\b(?:cat\s+-n|nl\s+-ba)\s/.test(command) ? kept.replace(/^[ \t]*\d+\t/gm, '') : kept,
@@ -97,12 +102,13 @@ export function callOf(payload: unknown, home: string): Call | undefined {
   });
   return {
     ...call,
-    before: stdout?.length ?? 0,
+    before: (stdout ?? textOf(response['content']))?.length ?? 0,
+    ...(searched.length === 0 ? {} : { searched }),
     ...(stdout === undefined || paths === undefined ? {} : { read: { paths, whole: true, all: true, unchanged: false, printed: printed(stdout) } }),
     replacedBy: (text) => {
       // The host keeps a long output in a file and names it: the text that replaces it is not in that file.
       const { persistedOutputPath: _path, persistedOutputSize: _size, ...rest } = response;
-      return shown({ ...rest, stdout: text });
+      return shown({ updatedToolOutput: { ...rest, stdout: text } });
     },
   };
 }
@@ -118,8 +124,13 @@ function comparable(text: string): string {
   return text.replace(/\r\n/g, '\n').trim();
 }
 
-function shown(output: Fields): string {
-  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', updatedToolOutput: output } });
+/** What the host takes to show `text` beside the output, which stays as it was. */
+export function besides(text: string): string {
+  return shown({ additionalContext: text });
+}
+
+function shown(answer: Fields): string {
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', ...answer } });
 }
 
 /**
