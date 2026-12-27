@@ -261,7 +261,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     };
     let texts: HashMap<_, _> = recorded.file.into_iter().zip(recorded.text).collect();
     let named = |file: &str| rows.get(file).into_iter().flatten().map(|&row| source(row)).collect();
-    let over = layers::kept(&crate::kept_texts::layers(places), &kept, &files, &texts, &named)?;
+    let over = layers::kept(&crate::kept_texts::layers(places), &kept, &files, &texts, &named);
     let layers = layers::layered(&over)?;
     let tests = coverage.test_path.iter().enumerate().map(|(test, id)| (dictionary.at(*id), test as u32)).collect();
     let known = rowless::Held {

@@ -125,4 +125,13 @@ describe.skipIf(process.platform === 'win32')('a change is read in layers, each 
     await edit(root, code('second', 'n + 1'));
     expect(selected(root)).toEqual(['both', 'spare']);
   });
+
+  test('an edit to a file holding a NUL, which the repository compares as text, is not lost after a run', async () => {
+    const root = await checkout();
+    await written(root, { '.git/info/attributes': '*.ts diff\n' });
+    await edit(root, code('a\0', 'n'));
+    await finished(root, selected(root));
+    await edit(root, code('a\0', 'n + 1'));
+    expect(selected(root)).toContain('spare');
+  });
 });

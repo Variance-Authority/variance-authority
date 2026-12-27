@@ -10,6 +10,7 @@ use super::mainline::{Left, Own};
 use super::regions::{Reason, Selected, Selection};
 use crate::import_choice::many;
 use crate::order::code_unit;
+use crate::reading_lines::lines;
 use crate::source_query::RuntimeTree;
 
 #[derive(Serialize)]
@@ -81,23 +82,14 @@ pub(super) struct Mine<'a> {
     pub(super) state: Selection<'a, 'a>,
 }
 
-const UNSEEN: &str = " by an import the file graph does not list; named, not selected";
-
-/// The notes, then how each changed file was read; a kind is explained once.
+/// The notes, then how each changed file was read.
 pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
     for note in notes {
         err.push_str(&format!("{note}.\n"));
     }
-    let mut said = HashSet::new();
-    for reading in readings {
-        let (read, kind, gloss) = reading.reading.said();
-        let gloss = if said.insert(kind) { gloss } else { "" };
-        err.push_str(&format!("read {}: {read}{gloss}\n", reading.file));
-        let Read::Compared { unseen: Some(unseen), .. } = &reading.reading else { continue };
-        for test in unseen {
-            let gloss = if said.insert("unseen") { UNSEEN } else { "" };
-            err.push_str(&format!("unseen {test}: loaded {}{gloss}\n", reading.file));
-        }
+    for line in lines(readings.iter().map(Reading::said)) {
+        err.push_str(&line);
+        err.push('\n');
     }
 }
 

@@ -44,6 +44,7 @@ import type { NativeCasesEntered, NativeDependencyLexicon, NativeExternalOrienta
 import type { NativeCommitChanges } from './native-commit-changes.js';
 import type { NativeCommitTexts } from './native-commit-text.js';
 import type { NativeGovernedTests } from './native-governed-tests.js';
+import type { NativeReadingLines } from './native-reading-lines.js';
 import type { NativeMainlineKept } from './native-mainline-kept.js';
 import type { NativeMemoryCeiling } from './memory-ceiling.js';
 import type { NativePaths } from './package-owner.js';
@@ -162,7 +163,7 @@ export interface NativeScanBatch extends Omit<NativeReadBatch, 'guessed'> {
   readonly records?: string;
 }
 
-export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitChanges, NativeCommitTexts, NativeGovernedTests, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCargo, NativeCaseMotion, NativeProductSources, NativeCaseAttempts, NativeChangeNames, NativeEditLines, NativePlacedRegions, NativeLineRuns, NativeImportChoice, NativeRegionLayout, NativeRangeReach, NativeRecordedFailures {
+export interface NativeScanner extends NativeOrientMaps, NativeDependencyLexicon, NativeJourneys, NativeRecords, NativeDistill, NativeSaid, NativeRunCrossingsFold, NativeCommitChanges, NativeCommitTexts, NativeGovernedTests, NativeReadingLines, NativeMainlineKept, NativeMemoryCeiling, NativeSourceIndexes, NativePaths, NativeCheckouts, NativeRegionEffects, NativeStory, NativeCargo, NativeCaseMotion, NativeProductSources, NativeCaseAttempts, NativeChangeNames, NativeEditLines, NativePlacedRegions, NativeLineRuns, NativeImportChoice, NativeRegionLayout, NativeRangeReach, NativeRecordedFailures {
   /** Same-file const source dependencies of conditions in the given line range. */
   conditionDefinitions?(file: string, source: string, first: number, last: number): ConditionDefinitions;
   /**

@@ -86,28 +86,7 @@ impl<'a> File<'a> {
 
     /// Apply only when the patch's context and removals agree with the named blob.
     pub(super) fn applied(&self, before: &str) -> Option<String> {
-        let old: Vec<_> = before.split('\n').collect();
-        let mut cursor = 0;
-        let mut after = Vec::new();
-        for hunk in &self.hunks {
-            after.extend(old.get(cursor..hunk.begin)?);
-            cursor = hunk.begin;
-            for line in &hunk.lines {
-                let text = &line[1..];
-                let sign = line.as_bytes()[0];
-                if sign != b'+' {
-                    if old.get(cursor).copied()? != text {
-                        return None;
-                    }
-                    cursor += 1;
-                }
-                if sign != b'-' {
-                    after.push(text);
-                }
-            }
-        }
-        after.extend(&old[cursor..]);
-        Some(after.join("\n"))
+        crate::text_diff::patched(before, self.hunks.iter().map(|hunk| (hunk.begin, hunk.lines.as_slice())))
     }
 }
 
@@ -202,8 +181,8 @@ fn read_hunk<'a>(
         new_start: number(3)?.into(),
         new_count: new_left.into(),
     };
-    let mut old = if old_left == 0 { number(1)?.checked_add(1)? } else { number(1)? };
-    let begin = old.checked_sub(1)? as usize;
+    let begin = crate::text_diff::begin(number(1)?, old_left)?;
+    let mut old = u32::try_from(begin).ok()?.checked_add(1)?;
     let (mut removed, mut added) = (0u32, 0u32);
     let before = ranges.len();
     let mut body = Vec::new();

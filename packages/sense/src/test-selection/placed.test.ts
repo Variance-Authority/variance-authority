@@ -204,6 +204,10 @@ describe('a range of one text placed in another', () => {
     expect(place({ startLine: 1, endLine: 3 })).toEqual({ lines: { startLine: 1, endLine: 3 }, moved: false });
     expect(place({ startLine: 4, endLine: 6 })?.moved).toBe(true);
   });
+
+  it('has no place for a range where git writes no line of the change between the two', () => {
+    expect(placeAcross('one\0\ntwo\n', 'one\ntwo\n')({ startLine: 1, endLine: 1 })).toBeUndefined();
+  });
 });
 
 /**

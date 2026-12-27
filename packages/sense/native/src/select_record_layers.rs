@@ -9,7 +9,8 @@ use std::path::Path;
 
 use super::super::patch;
 use super::standing::Dirty;
-use crate::recorded_text::{cut_from, hunks, recorded, Cut, Recorded};
+use crate::recorded_text::{cut_from, Cut};
+use crate::text_diff::{rebased, Rebase};
 
 /// What moved in one file since the run its rows were recorded from.
 pub(super) struct Layer<'t> {
@@ -69,39 +70,40 @@ pub(super) fn moved<'d>(checkout: &Checkout<'_>, dirty: &'d Dirty, changed: &Has
     Some(moved)
 }
 
-/// The kept text of each changed file whose rows all name one, with the hunks from it to the text the change arrives at.
+/// The kept text of each changed file whose rows all name one, with the hunks from it to the text
+/// the change arrives at. A file left out has no layer: the commit answers for its rows, or
+/// nothing does and they are charged whole.
 pub(super) fn kept<'d>(
     layers: &[String],
     digests: &HashSet<String>,
     files: &[patch::File<'_>],
     texts: &HashMap<String, String>,
     named: &dyn Fn(&str) -> Vec<&'d str>,
-) -> Option<Vec<Kept>> {
-    let mut held = Vec::new();
-    for file in files {
-        let name = file.change.file.as_str();
-        let committed = texts.get(name);
-        let rows = || named(name).into_iter();
-        // Rows the commit answers for need no layer, and neither do rows no landing kept a text for.
-        let digest = committed.map(|text| crate::digest::of_string(text));
-        if !matches!(cut_from(rows(), digest.as_deref()), Cut::Kept(digest) if digests.contains(digest)) {
-            continue;
-        }
-        if committed.is_none() && !file.created {
-            continue;
-        }
-        let Some(now) = file.applied(committed.map_or("", String::as_str)) else { continue };
-        match recorded(rows, &now, || Ok(committed.cloned()), layers).ok()? {
-            Recorded::Lost => {}
-            found => held.push((file, found, now)),
-        }
-    }
-    let hunks = hunks(held.iter().map(|(_, found, now)| (Some(found), now.as_str()))).ok()?;
-    let kept = held.into_iter().zip(hunks).map(|((file, found, now), hunks)| {
-        let text = if let Recorded::Found(text) = found { text } else { now };
-        Kept { file: file.change.file.clone(), deleted: file.deleted, text, hunks }
-    });
-    Some(kept.collect())
+) -> Vec<Kept> {
+    let held: Vec<_> = files
+        .iter()
+        .filter_map(|file| {
+            let name = file.change.file.as_str();
+            let committed = texts.get(name);
+            if committed.is_none() && !file.created {
+                return None;
+            }
+            let digest = committed.map(|text| crate::digest::of_string(text));
+            let text = match cut_from(named(name).into_iter(), digest.as_deref()) {
+                Cut::Kept(digest) if digests.contains(digest) => crate::kept_texts::kept(layers, digest)?,
+                _ => return None,
+            };
+            Some((file, text, committed.map_or("", String::as_str)))
+        })
+        .collect();
+    let changes: Vec<_> = held.iter().map(|(file, text, base)| Rebase { recorded: text, arrived: file.applied(base) }).collect();
+    let hunks = rebased(&changes);
+    held.into_iter()
+        .zip(hunks)
+        .filter_map(|((file, text, _), hunks)| {
+            Some(Kept { file: file.change.file.clone(), deleted: file.deleted, text, hunks: hunks? })
+        })
+        .collect()
 }
 
 /// Each kept text as a layer, its hunks read.

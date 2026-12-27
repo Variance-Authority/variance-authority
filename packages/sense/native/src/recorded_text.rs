@@ -115,35 +115,6 @@ pub(crate) enum Recorded {
     Lost,
 }
 
-/// The text rows naming `digests` were cut from, beside `now`: `committed` is the recorded
-/// commit's, read only when it is needed, and `layers` are where a landing kept one.
-pub(crate) fn recorded<'d, D: Iterator<Item = &'d str>>(
-    digests: impl Fn() -> D,
-    now: &str,
-    committed: impl FnOnce() -> Result<Option<String>, String>,
-    layers: &[String],
-) -> Result<Recorded, String> {
-    if cut_from(digests(), Some(&crate::digest::of_string(now))) == Cut::Committed { return Ok(Recorded::Held) }
-    let text = committed()?;
-    let digest = text.as_deref().map(crate::digest::of_string);
-    let found = match cut_from(digests(), digest.as_deref()) {
-        Cut::Committed => text,
-        Cut::Kept(digest) => crate::kept_texts::kept(layers, digest),
-        Cut::Unknown => None,
-    };
-    Ok(found.map_or(Recorded::Lost, Recorded::Found))
-}
-
-/// The hunks from each recorded text to the one beside it, from one git process: none
-/// where the two are one text, or the recorded one is not at hand.
-pub(crate) fn hunks<'t>(found: impl Iterator<Item = (Option<&'t Recorded>, &'t str)>) -> Result<Vec<String>, String> {
-    let pairs: Vec<_> = found.map(|(recorded, now)| match recorded {
-        Some(Recorded::Found(text)) => (text.as_str(), now),
-        _ => (now, now),
-    }).collect();
-    crate::text_diff::diff_pairs(&pairs)
-}
-
 /// How one file was recorded, with the hunks from the recorded text to the one held.
 type Framed = Result<Option<(Recorded, String)>, String>;
 
@@ -167,13 +138,32 @@ impl RecordedTexts {
     pub(crate) fn framed(&self, root: &str, held: &[(&str, &str)]) -> Result<Vec<Framed>, String> {
         self.fetch(root, held);
         let found: Vec<_> = held.iter().map(|(file, text)| self.of(root, file, text)).collect();
-        let hunks = hunks(found.iter().zip(held).map(|(found, (_, now))| (found.as_ref().ok().and_then(Option::as_ref), *now)))?;
-        Ok(found.into_iter().zip(hunks).map(|(found, diff)| Ok(found?.map(|recorded| (recorded, diff)))).collect())
+        let pairs: Vec<_> = found.iter().zip(held).filter_map(|(found, (_, now))| match found {
+            Ok(Some(Recorded::Found(text))) => Some((text.as_str(), *now)),
+            _ => None,
+        }).collect();
+        let mut diffs = crate::text_diff::diff_pairs(&pairs)?.into_iter();
+        Ok(found.into_iter().map(|found| found.map(|found| found.map(|recorded| {
+            if !matches!(recorded, Recorded::Found(_)) { return (recorded, String::new()) }
+            // A move git wrote no line of places nothing, so the text is as good as not found.
+            diffs.next().flatten().map_or((Recorded::Lost, String::new()), |diff| (recorded, diff))
+        }))).collect())
     }
 
     fn of(&self, root: &str, file: &str, held: &str) -> Result<Option<Recorded>, String> {
-        if self.texts.digests(file).next().is_none() { return Ok(None) }
-        recorded(|| self.texts.digests(file), held, || self.committed(root, file), &self.layers).map(Some)
+        match self.texts.holds(file, &crate::digest::of_string(held)) {
+            None => return Ok(None),
+            Some(true) => return Ok(Some(Recorded::Held)),
+            Some(false) => {}
+        }
+        let text = self.committed(root, file)?;
+        let digest = text.as_deref().map(crate::digest::of_string);
+        let found = match cut_from(self.texts.digests(file), digest.as_deref()) {
+            Cut::Committed => text,
+            Cut::Kept(digest) => crate::kept_texts::kept(&self.layers, digest),
+            Cut::Unknown => None,
+        };
+        Ok(Some(found.map_or(Recorded::Lost, Recorded::Found)))
     }
 
     /// Bring to a partial clone, in one request, the committed texts [`Self::of`] will read.

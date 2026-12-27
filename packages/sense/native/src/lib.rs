@@ -216,6 +216,7 @@ mod region_possible;
 mod range_reach;
 mod read_any;
 mod read_napi;
+mod reading_lines;
 mod ready_index;
 mod record;
 mod recorded_text;
