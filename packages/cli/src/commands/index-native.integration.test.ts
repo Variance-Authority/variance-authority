@@ -72,6 +72,25 @@ it('finishes the index of a folder git does not keep, from either entry, and say
   }
 });
 
+it('keeps the index and fails, from either entry, when what `ask` answers from cannot be written', () => {
+  const previous = process.cwd();
+  const root = checkout();
+  try {
+    const at = sourceIndexPath(root);
+    mkdirSync(`${at}.help.bin`, { recursive: true });
+    const { run, oracle } = commands(root);
+    for (const command of [run, oracle]) {
+      const built = command('index', '--wait');
+      expect(built.stdout).toContain(`, at ${at}\n`);
+      expect(built.stdout).toContain('questions: not published: ');
+      expect(built.status, built.stderr).toBe(2);
+    }
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 function commands(root: string, extra: Record<string, string> = {}) {
   const gitPath = join(root, 'node_modules', 'native-git-path');
   mkdirSync(gitPath, { recursive: true });

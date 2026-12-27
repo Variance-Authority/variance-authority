@@ -12,6 +12,7 @@ use crate::change_tree::{change_tree_with, disk_tree};
 use crate::help_publish::{self, HelpPublish};
 use crate::source_query::SourceTree;
 use crate::help_store::{graph_digest, read_head};
+use crate::index_outcome::{index_run_failed, Unwritten};
 use crate::index_turn::{take_index_turn, IndexTurn};
 use crate::journey_output::replace;
 use crate::orient_map;
@@ -259,7 +260,7 @@ fn run(
     } else {
         orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone(), entrypoints)
     });
-    let unmapped = result.is_err();
+    let code_map = result.is_err();
     let map = match result {
         Ok(prepared) => orient_map::said(prepared.as_ref()),
         Err(error) => format!("code map: not prepared: {}", error.reason),
@@ -269,13 +270,12 @@ fn run(
         || crate::stages::timed("index/lexicon", || lexicon(root, index, tsconfig.clone())),
         || crate::stages::timed("index/questions", || publish(root, index, started, &manifests, tsconfig.clone())),
     );
-    // `ask` answers from these two and the map, so a run that could not write one failed. No walk is owed for it: the lock is not marked.
-    let unanswered = unmapped || names.is_err() || questions.is_err();
+    let unwritten = Unwritten { code_map, journeys: !failed.is_empty(), lexicon: names.is_err(), questions: questions.is_err() };
     let names = names.unwrap_or_else(|why| format!("dependency lexicon: not prepared: {why}"));
     let questions = questions.unwrap_or_else(|why| format!("questions: not published: {why}"));
     let complete = report(describe, alone, [map].into_iter().chain(walks).chain([names, questions]));
     reservation.finish(&complete, &failed)?;
-    Ok(Some((complete, unanswered || !failed.is_empty())))
+    Ok(Some((complete, index_run_failed(unwritten))))
 }
 
 fn report(describe: String, alone: Vec<String>, follow_ups: impl IntoIterator<Item = String>) -> String {

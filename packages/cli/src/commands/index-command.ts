@@ -16,9 +16,11 @@
  */
 
 import {
+  indexRunFailed,
   inIndexTurn,
   readySourceIndex,
   sourceIndexPath,
+  type FollowUp,
   type IndexTurnHolder,
 } from '@variance-authority/sense/source-index';
 import { prepareCodeMap, type PreparedCodeMap } from '@variance-authority/sense/code-map';
@@ -53,11 +55,11 @@ export interface IndexRequest {
    */
   readonly failed?: (why: string) => void;
   /**
-   * Told when the code map, the questions or the dependency lexicon could not be written, so
-   * `variance ask` would not answer from this index. No walk is owed for it, so
-   * the lock is not marked and the next command does not make them again.
+   * Told each follow-up that could not be written, a walk included; `indexRunFailed`
+   * says whether the run failed for it. Only a walk also goes to `failed`, which
+   * marks the lock for the next command to tell.
    */
-  readonly unanswered?: () => void;
+  readonly unwritten?: (what: FollowUp) => void;
 }
 
 /**
@@ -114,12 +116,12 @@ async function waitedOn(request: IndexRequest, { pid, ended }: Running, alone: A
   }
   // What it handed back is not how it ended: its last lines come after, and its
   // exit is the one its failures give, or it failed past them.
-  if (signal !== null || code !== (handed.failed.length > 0 || handed.unanswered ? EXIT_OPERATOR : EXIT_CLEAN)) {
+  if (signal !== null || code !== (indexRunFailed(handed.unwritten) ? EXIT_OPERATOR : EXIT_CLEAN)) {
     throw new OperatorError(`process ${pid}, making the follow-ups \`variance index\` waited on, handed them back, then ended with ${how}; what it wrote is in ${followUpsLogPath(index)}`);
   }
   for (const line of handed.alone) alone.add(line);
   for (const why of handed.failed) request.failed?.(why);
-  if (handed.unanswered) request.unanswered?.();
+  for (const what of handed.unwritten) request.unwritten?.(what);
   return handed.lines;
 }
 
@@ -200,18 +202,18 @@ export async function followUpsOutput(request: Omit<IndexRequest, 'detach' | 'ap
   const index = sourceIndexPath(request.cwd);
   const failed: string[] = [];
   const alone: Alone = new Set();
-  let unanswered = false;
+  const unwritten: FollowUp[] = [];
   const told = {
     ...request,
     failed: (why: string) => { failed.push(why); request.failed?.(why); },
-    unanswered: () => { unanswered = true; request.unanswered?.(); },
+    unwritten: (what: FollowUp) => { unwritten.push(what); request.unwritten?.(what); },
   };
   const update = await written(told, alone);
   const lines = await followUps(told, update, alone, () => readiedFollowUps(index, process.pid));
   const held = heldBy(index);
   if (failed.length > 0 && held?.pid === process.pid) holdFollowUps(index, { ...held, failed });
   else releaseFollowUps(index, process.pid);
-  if (request.handBack !== undefined) await request.handBack({ lines, alone: [...alone], failed, unanswered });
+  if (request.handBack !== undefined) await request.handBack({ lines, alone: [...alone], failed, unwritten });
   return report(update, alone, lines);
 }
 
@@ -227,11 +229,11 @@ async function followUps(request: IndexRequest, update: SourceUpdate, alone: Alo
     // Each reads the index the update wrote and nothing another writes. The code map
     // is the largest, so it and the journeys finish first and the lexicon and the
     // published value then run side by side: their peaks no longer add to the map's.
-    const map = await stepped(progress, 'writing the code map', () => codeMap(cwd, update, request.unanswered));
-    const walks = await stepped(progress, 'writing the journeys', () => journeys(cwd, update, request.failed));
+    const map = await stepped(progress, 'writing the code map', () => codeMap(cwd, update, request.unwritten));
+    const walks = await stepped(progress, 'writing the journeys', () => journeys(cwd, update, request));
     const [names, questions] = await Promise.all([
-      stepped(progress, 'writing the dependency lexicon', () => lexicon(cwd, request.unanswered)),
-      stepped(progress, 'writing the questions', () => answerable(cwd, update, noGit, progress, request.unanswered)),
+      stepped(progress, 'writing the dependency lexicon', () => lexicon(cwd, request.unwritten)),
+      stepped(progress, 'writing the questions', () => answerable(cwd, update, noGit, progress, request.unwritten)),
     ]);
     return [map, ...walks, names, questions];
   });
@@ -247,7 +249,7 @@ async function followUps(request: IndexRequest, update: SourceUpdate, alone: Alo
  * cache it could not write is a failed run rather than a later refusal; a
  * value the publisher kept wrote nothing, and is printed as it says.
  */
-async function answerable(root: string, { path: index, readStartedAt, listing }: SourceUpdate, noGit: boolean, progress: Progress | undefined, unanswered: (() => void) | undefined): Promise<string> {
+async function answerable(root: string, { path: index, readStartedAt, listing }: SourceUpdate, noGit: boolean, progress: Progress | undefined, unwritten: IndexRequest['unwritten']): Promise<string> {
   // Loaded here, by the follow-ups alone: the index a command waits on reads no help.
   const { publishedGeneration, publishWorkspaceFromIndex, workspaceSnapshotPath } = await import('@variance-authority/help');
   const at = workspaceSnapshotPath(index);
@@ -263,22 +265,22 @@ async function answerable(root: string, { path: index, readStartedAt, listing }:
     });
     if (published?.kept === true) return `questions: kept at ${published.generation}, because the index and the manifests are the ones it was published from`;
     if (published === undefined || await publishedGeneration(root, index) !== published.generation) {
-      unanswered?.();
+      unwritten?.('questions');
       return `questions: not published: the value read back from ${at} is not the one this run wrote`;
     }
     return `questions: published at ${at}`;
   } catch (error) {
-    unanswered?.();
+    unwritten?.('questions');
     return `questions: not published: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 
-async function lexicon(root: string, unanswered: (() => void) | undefined): Promise<string> {
+async function lexicon(root: string, unwritten: IndexRequest['unwritten']): Promise<string> {
   const { refreshDependencyLexicon } = await import('@variance-authority/help');
   try {
     return (await refreshDependencyLexicon(root)).line;
   } catch (error) {
-    unanswered?.();
+    unwritten?.('lexicon');
     return `dependency lexicon: not prepared: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
@@ -291,16 +293,21 @@ async function lexicon(root: string, unanswered: (() => void) | undefined): Prom
  * checkout rather than asking git again. `variance ask orient` reads them for the
  * calls into and out of a file.
  */
-async function journeys(cwd: string, update: SourceUpdate, failed?: (why: string) => void): Promise<readonly string[]> {
+async function journeys(cwd: string, update: SourceUpdate, { failed, unwritten }: IndexRequest): Promise<readonly string[]> {
   let prepared: readonly PreparedJourneys[];
   try {
     prepared = await prepareJourneys(cwd, update.path, update);
   } catch (error) {
     const why = error instanceof Error ? error.message : String(error);
     failed?.(why);
+    unwritten?.('journeys');
     return [`journeys: not prepared: ${why}`];
   }
-  for (const one of prepared) if ('failed' in one) failed?.(one.failed);
+  for (const one of prepared) {
+    if (!('failed' in one)) continue;
+    failed?.(one.failed);
+    unwritten?.('journeys');
+  }
   return prepared.map(journeysLine);
 }
 
@@ -318,11 +325,11 @@ function journeysLine(one: PreparedJourneys): string {
  * the index standing and says why. It carries the update's listing of the
  * checkout rather than asking git again.
  */
-async function codeMap(cwd: string, update: SourceUpdate, unanswered: (() => void) | undefined): Promise<string> {
+async function codeMap(cwd: string, update: SourceUpdate, unwritten: IndexRequest['unwritten']): Promise<string> {
   try {
     return mapped(await prepareCodeMap(cwd, update.path, update));
   } catch (error) {
-    unanswered?.();
+    unwritten?.('codeMap');
     return `code map: not prepared: ${error instanceof Error ? error.message : String(error)}`;
   }
 }

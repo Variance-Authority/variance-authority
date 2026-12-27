@@ -29,7 +29,7 @@
 
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { processAlive, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { processAlive, sourceIndexPath, type FollowUp } from '@variance-authority/sense/source-index';
 import type { Parsed } from '../parse.js';
 import { logHeartbeat } from './step-progress.js';
 
@@ -62,14 +62,14 @@ export type Apart = (argv: readonly string[], log: string) => Running | undefine
 /**
  * What a process `Apart` started hands back to the run waiting on it, over a
  * channel only that run reads: the follow-ups' lines, the index turns it went
- * without, the walks git could not read, and whether `variance ask` was left
- * without its answers.
+ * without, the walks git could not read, and which follow-ups it could not
+ * write.
  */
 export interface Handed {
   readonly lines: readonly string[];
   readonly alone: readonly string[];
   readonly failed: readonly string[];
-  readonly unanswered: boolean;
+  readonly unwritten: readonly FollowUp[];
 }
 
 /** Hand the follow-ups back to the run waiting on this process. */

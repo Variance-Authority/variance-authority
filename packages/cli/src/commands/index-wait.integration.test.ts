@@ -120,7 +120,7 @@ describe('variance index --wait', () => {
         ended: Promise.resolve().then(() => {
           // A command waiting on the lock took it as finished and let it go.
           rmSync(followUpsLockPath(index), { force: true });
-          return { handed: { lines: ['code map: written'], alone: [], failed: ['commit 0123456789ab is not here'] }, code: EXIT_OPERATOR, signal: null };
+          return { handed: { lines: ['code map: written'], alone: [], failed: ['commit 0123456789ab is not here'], unwritten: ['journeys'] }, code: EXIT_OPERATOR, signal: null };
         }),
       }),
     });
@@ -130,17 +130,18 @@ describe('variance index --wait', () => {
   });
 
   it.each([
-    ['exit code 1', { code: 1, signal: null }, []],
-    ['exit code 2', { code: EXIT_OPERATOR, signal: null }, []],
-    ['signal SIGKILL', { code: null, signal: 'SIGKILL' as const }, ['commit 0123456789ab is not here']],
-  ])('refuses as the operator\'s when that process handed its lines back, then ended with %s its walks do not account for', async (how, ending, failed) => {
+    ['exit code 0', { code: 0, signal: null }, [], ['questions' as const]],
+    ['exit code 1', { code: 1, signal: null }, [], []],
+    ['exit code 2', { code: EXIT_OPERATOR, signal: null }, [], []],
+    ['signal SIGKILL', { code: null, signal: 'SIGKILL' as const }, ['commit 0123456789ab is not here'], ['journeys' as const]],
+  ])('refuses as the operator\'s when that process handed its lines back, then ended with %s that what it could not write does not account for', async (how, ending, failed, unwritten) => {
     const root = await checkout();
     const index = sourceIndexPath(root);
     const pid = gone();
 
     const run = indexOutput({
       cwd: root,
-      apart: () => ({ pid, ended: Promise.resolve({ handed: { lines: ['code map: written'], alone: [], failed }, ...ending }) }),
+      apart: () => ({ pid, ended: Promise.resolve({ handed: { lines: ['code map: written'], alone: [], failed, unwritten }, ...ending }) }),
     });
 
     await expect(run).rejects.toBeInstanceOf(OperatorError);

@@ -101,6 +101,7 @@ mod import_choice;
 mod import_choice_napi;
 mod index;
 mod index_chain;
+mod index_outcome;
 mod index_reader;
 mod breadth_first;
 mod index_reads;

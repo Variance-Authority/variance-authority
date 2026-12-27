@@ -8,6 +8,7 @@
 
 import type { FileEdge } from '@variance-authority/core/relate';
 import type { DaemonPlaces, GitState, TreeTold, TreeWatch, WatchmanMoved } from './index-daemon.js';
+import type { FollowUp } from './index-outcome.js';
 import type { OtherIndex } from './native-update.js';
 import type { SourceTree } from './source-tree.js';
 
@@ -21,6 +22,8 @@ export interface NativeSourceIndexes {
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
   /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */
   snapshotLine(at: string, compared: boolean, why: string | undefined): string;
+  /** Whether an index run that left these unwritten exits 2 (`native/src/index_outcome.rs`). */
+  indexRunFailed(unwritten: Readonly<Record<FollowUp, boolean>>): boolean;
   /** Where that daemon keeps its files. */
   daemonPlaces(index: string): DaemonPlaces;
   /** Hold what questions find that daemon by, waiting out a question that looks at it. */

@@ -22,6 +22,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { EXIT_CLEAN, EXIT_OPERATOR, EXIT_REVIEW, OperatorError, type ExitCode } from '../exit.js';
+import type { FollowUp } from '@variance-authority/sense/source-index';
 import type { Parsed } from '../parse.js';
 import type { SourceRequest } from './ask.js';
 import type { Launch } from './daemon-run.js';
@@ -314,15 +315,16 @@ export async function answerConfigless(
     // same reason: it publishes what they read, and a pipeline that runs them
     // may have configured this tool for nothing else.
     case 'index': {
-      const [{ followUpsOutput, fastIndexOutput, indexOutput }, { stepTicker }] = await Promise.all([
+      const [{ followUpsOutput, fastIndexOutput, indexOutput }, { stepTicker }, { indexRunFailed }] = await Promise.all([
         import('./index-command.js'),
         import('./step-progress.js'),
+        import('@variance-authority/sense/source-index'),
       ]);
       // On stderr, beside the waiting lines: stdout is the answer a pipeline reads.
       const ticker = stepTicker((line) => streams.err(line), process.stderr.isTTY === true);
-      // A walk that failed, or answers not written, are the operator's, told once every line is printed.
-      let failed = false;
-      const request = { cwd: process.cwd(), ...(parsed.noGit ? { noGit: true } : {}), progress: ticker.progress, failed: () => { failed = true; }, unanswered: () => { failed = true; } };
+      // What could not be written is the operator's, told once every line is printed.
+      const unwritten: FollowUp[] = [];
+      const request = { cwd: process.cwd(), ...(parsed.noGit ? { noGit: true } : {}), progress: ticker.progress, unwritten: (what: FollowUp) => { unwritten.push(what); } };
       const waiting = (text: string): void => streams.err(text);
       try {
         if (parsed.followUps) streams.out(await followUpsOutput({ ...request, waiting, ...(streams.handBack === undefined ? {} : { handBack: streams.handBack }) }));
@@ -335,7 +337,7 @@ export async function answerConfigless(
       } finally {
         ticker.done();
       }
-      return failed ? EXIT_OPERATOR : EXIT_CLEAN;
+      return indexRunFailed(unwritten) ? EXIT_OPERATOR : EXIT_CLEAN;
     }
 
     // `watch`'s reason, one step further out. This one is asked *by somebody

@@ -184,3 +184,10 @@ which then says which question would have seen the test.
    the index says whether it is read from any of it. The author asks it of each exported
    function whose result the shell combines with another condition, and the
    `alignment` agent of each `||=` in a shell. #3177.
+32. **Is a rule two commands keep written once, or once in each language?** Both
+   `variance index` commands listed which unwritten files fail the run, each in
+   its own `||`, and the body called that a trade-off because neither command
+   runs the other. They share the addon, and nothing tested the native list. One
+   Rust function now decides for both, and one test runs both. The author asks
+   it of each condition a change adds on both sides of the addon, and the
+   `alignment` agent of each "set aside" that names two languages. #3177.
