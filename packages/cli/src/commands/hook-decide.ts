@@ -1,20 +1,24 @@
 // compass: variance-authority.report.agent-surface
 
 /**
- * What the hook does with one call: give the skeleton of the file it read,
- * add a note about the names it searched for, or leave the output, and why. It decides from what was already read of the disk
- * and the log, and touches neither.
+ * What the hook does with one call: give the skeleton of the file it read, add
+ * a note about the names it searched for, or leave the output, and why. It
+ * decides from what was already read of the disk, the index and the log, and
+ * touches none of them.
  */
 
 import type { Outline } from '@variance-authority/package/outline';
 import { said } from '../here.js';
 import { besides, type Call, type FileRead, isPrinted } from './hook-call.js';
 import type { LogLine, Why } from './hook-log.js';
-import type { Noted } from './hook-note.js';
+import type { Searched } from './hook-search.js';
 import { skeletonOf } from './hook-skeleton.js';
 
 /** The most bytes of a file that are given as they are: past it, a skeleton is worth its turn. */
 const WHOLE_BYTES = 10_000;
+
+/** The most names looked up for one call: the agent waits for each. */
+const MOST_NAMES = 3;
 
 /** A file that stands at one of the paths a call may have read. */
 export interface Standing {
@@ -37,6 +41,26 @@ export interface Left {
 export interface Outlined {
   readonly file: string;
   readonly outline: Outline | { readonly error: string };
+}
+
+/** One name looked up: the paths searched for it, where it is declared, and when one place declares it, who uses it. */
+export interface KnownName {
+  readonly name: string;
+  readonly places: readonly string[];
+  readonly declared: readonly { readonly path: string; readonly at: string }[];
+  readonly used?: { readonly headline: string; readonly files: readonly string[] };
+}
+
+/** The names looked up in the checkout at `root`. */
+export interface Known {
+  readonly root: string;
+  readonly names: readonly KnownName[];
+}
+
+/** What is said beside a search, and the names it is about. */
+export interface Noted {
+  readonly names: readonly string[];
+  readonly note: string;
 }
 
 export type Answer = Left | Noted | { readonly file: string; readonly skeleton: string };
@@ -68,6 +92,33 @@ export function given(found: Left | Outlined, cwd: string): Left | { readonly fi
   if ('error' in outline) return { why: 'no outline', file, error: outline.error };
   const skeleton = skeletonOf(outline, said(file, cwd));
   return skeleton === undefined ? { why: 'nothing to show', file } : { file, skeleton };
+}
+
+/** The names to look up, each once and none this agent was told of, or why there is none; and those past the most for one call. `had` holds the ones it was told of. */
+export function asking(searched: readonly Searched[], had: ReadonlySet<string>): { readonly asked: Left | readonly Searched[]; readonly past: readonly string[] } {
+  const fresh = searched.filter(({ name }, at) => !had.has(name) && searched.findIndex((one) => one.name === name) === at);
+  return { asked: fresh.length === 0 ? { why: 'noted before' } : fresh.slice(0, MOST_NAMES), past: fresh.slice(MOST_NAMES).map(({ name }) => name) };
+}
+
+/** The note for the names looked up, or why there is none. */
+export function noted(found: Left | Known, past: readonly string[], cwd: string): Left | Noted {
+  if ('why' in found) return found;
+  const told = found.names.filter((one) => whyUntold(one) === undefined);
+  const [first] = told;
+  if (first === undefined) return { why: whyUntold(found.names[0] as KnownName) as Why };
+  const lines = told.map(({ declared, used }) => `${declared[0]?.at}: ${used?.headline}`);
+  const from = found.root === cwd ? '' : ` Its paths start at ${found.root}.`;
+  const rest = past.length === 0 ? '' : ` Not looked up: ${past.map((name) => `\`${name}\``).join(', ')}.`;
+  const next = `\`variance ask uses --name ${first.name}\` lists the importers, and \`variance ask symbol --name ${first.name}\` prints the signature and documentation.`;
+  return { names: told.map(({ name }) => name), note: `${lines.join('\n')}\nFrom the source index, which may miss later edits.${from}${rest} ${next}` };
+}
+
+/** Why a name gets no line: which declaration is meant is not known, the lines printed already show every use, or the word there is another. */
+function whyUntold({ places, declared, used }: KnownName): Why | undefined {
+  if (used === undefined) return 'not one declaration';
+  if (used.files.every((file) => file === declared[0]?.path)) return 'used in one file';
+  const isSearched = (file: string): boolean => places.some((place) => `${file}/`.startsWith(place.endsWith('/') ? place : `${place}/`));
+  return used.files.some(isSearched) || declared.some(({ path }) => isSearched(path)) ? undefined : 'not of a file searched';
 }
 
 /** What the host is told: nothing when the output stays. */
