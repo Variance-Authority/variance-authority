@@ -21,9 +21,9 @@ import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, cov
 import type { Relations } from '@variance-authority/core/relate';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
-import { prepareJourneys } from '@variance-authority/sense/journeys';
+import { prepareJourneys, type PreparedJourneys } from '@variance-authority/sense/journeys';
 import { keepsCases } from '@variance-authority/sense/cases';
-import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { testCoverageFile, type RecordLocationOptions } from '@variance-authority/sense/record-location';
 import type { ParsedCoverage } from '../coverage-args.js';
 import { OperatorError } from '../exit.js';
 import { selectedRecordOf } from './mainline-selected.js';
@@ -168,7 +168,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const loaded = new Set<string>();
   /** The records counted, for the sessions set beside them. */
   const records: string[] = [];
-  const recordings: BridgesRecord[] = [];
+  const recordings: SelectedRecord[] = [];
   const fetches: string[] = [];
   for (const one of counted) {
     const named = one === undefined ? {} : { suite: one.name, kind: one.kind };
@@ -176,14 +176,14 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     // nearest that holds it, which in a checkout that has not run is the
     // mainline's as last fetched here, else, in a worktree, the primary
     // checkout's.
-    const { file: from, fetchCommand } = await selectedRecordOf(request.root, one?.name, one);
+    const { file: from, selected, fetchCommand } = await selectedRecordOf(request.root, one?.name, one);
     if (!keepsCases(from)) {
       if (fetchCommand !== undefined) fetches.push(fetchCommand);
       suites.push(named);
       continue;
     }
     records.push(from);
-    recordings.push({ ...(one === undefined ? {} : { suite: one.name }), recording: from });
+    recordings.push({ ...(one === undefined ? {} : { suite: one.name }), recording: from, selected });
     // Only the modules in scope are read: what the suite loads outside it is named, never counted.
     const { index, files } = await readWithin(from, scope);
     for (const file of files) loaded.add(file);
@@ -218,7 +218,6 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
 
   if (now.length === 0) {
     const refused = nothingRecorded(request.root, declared === undefined ? undefined : counted.map((one) => one!.name));
-    if (fetches.length === 0 && request.bridges !== true) throw refused;
     const [{ GapRefusal }, { unrecordedGap }] = await Promise.all([
       import('./evidence-gap.js'),
       import('./refusal-gap.js'),
@@ -276,15 +275,19 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   };
 }
 
+/** One suite's record the count reads, and the mainline it was selected by, so its journeys are prepared from the same one. */
+type SelectedRecord = BridgesRecord & Pick<RecordLocationOptions, 'selected'>;
+
 /**
  * The bridges in `records`. The graph is read first, since reading it may
  * publish the index the journeys are prepared from; prepared ones that still
  * hold are kept. A recording that could not be prepared says why itself: the
  * reader would only see that nothing is there.
  */
-async function bridgesOf(root: string, records: readonly BridgesRecord[], graph: Relations | undefined, scope: ReadonlySet<string> | undefined): Promise<Bridges> {
+async function bridgesOf(root: string, records: readonly SelectedRecord[], graph: Relations | undefined, scope: ReadonlySet<string> | undefined): Promise<Bridges> {
   const relations = graph ?? await relationsFor(root, ['.'], [], []);
-  const prepared = await prepareJourneys(root, undefined, undefined, records);
+  const prepared: PreparedJourneys[] = [];
+  for (const { suite, selected } of records) prepared.push(...await prepareJourneys(root, undefined, undefined, { suite, selected }));
   const reasons = new Map(prepared.flatMap((one) => ('prepared' in one ? [] : [[one.suite, 'failed' in one ? one.failed : one.unprepared] as const])));
   const bridges = coverageBridges(root, records, relations, scope);
   return { ...bridges, missed: bridges.missed.map((one) => ({ ...one, reason: reasons.get(one.suite) ?? one.reason })) };

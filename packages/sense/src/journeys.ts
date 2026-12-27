@@ -28,6 +28,7 @@ import { keepsCases } from './test-selection/case-record.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { RecordWithoutCoverage } from './test-selection/format-validation.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
+import type { RecordLocationOptions } from './test-selection/record-location.js';
 import { declaredSuites } from './test-selection/suites.js';
 
 export function entry<Name extends 'prepareJourneys' | 'journeysKept' | 'journeysFor' | 'journeysAmong' | 'journeysBridges' | 'pathsThrough' | 'forksBetween' | 'journeyMap' | 'testComposition' | 'testGroups' | 'testFileEntered' | 'casesReached' | 'testsRan' | 'linesThen' | 'caseBody'>(name: Name) {
@@ -47,10 +48,10 @@ export function journeysPath(index: string, suite?: string): string {
 }
 
 /** One suite's recording, found the way every reader of one finds it: the nearest snapshot, when it carries its cases. */
-function recordings(root: string, cacheRoot?: string): readonly { readonly suite?: string; readonly recording?: string; readonly looked: string }[] {
-  const suites = declaredSuites(root)?.map((suite) => suite.name) ?? [undefined];
+function recordings(root: string, options: RecordLocationOptions = {}): readonly { readonly suite?: string; readonly recording?: string; readonly looked: string }[] {
+  const suites = options.suite === undefined ? declaredSuites(root)?.map((suite) => suite.name) ?? [undefined] : [options.suite];
   return suites.map((suite) => {
-    const looked = nearestTestCoverage(root, { suite, cacheRoot });
+    const looked = nearestTestCoverage(root, { ...options, suite });
     return { ...(suite === undefined ? {} : { suite }), ...(keepsCases(looked) ? { recording: looked } : {}), looked };
   });
 }
@@ -123,22 +124,21 @@ export type PreparedJourneys =
  * the journeys beside it, unless the kept ones were made from this recording,
  * this index and this walk. `scanned` is the update that
  * published the index: its listing of the checkout is carried, and git is not
- * asked again; a scan that ran without one lists nothing, and says so. A
- * caller that already picked its recordings hands them in as `picked`, and
- * those alone are walked: the nearest may be another mainline's.
+ * asked again; a scan that ran without one lists nothing, and says so. `read`
+ * narrows it to one suite, and says which mainline's fetched recording answers.
  */
 export async function prepareJourneys(
   root: string,
   index: string = sourceIndexPath(root),
   scanned?: Pick<SourceUpdate, 'listing'>,
-  picked?: readonly { readonly suite?: string; readonly recording: string }[],
+  read?: Pick<RecordLocationOptions, 'suite' | 'selected'>,
 ): Promise<readonly PreparedJourneys[]> {
   const listing = scanned?.listing;
   const walk = listing?.prepareJourneys?.bind(listing) ?? entry('prepareJourneys');
   // A call lands where the scan that built the index put it.
   const tsconfig = declaredTsconfig(root);
   const prepared: PreparedJourneys[] = [];
-  for (const { suite, recording, looked } of picked?.map((one) => ({ ...one, looked: one.recording })) ?? recordings(root)) {
+  for (const { suite, recording, looked } of recordings(root, read)) {
     const named = suite === undefined ? {} : { suite };
     const out = journeysPath(index, suite);
     if (recording === undefined) {
@@ -452,7 +452,7 @@ function* ofTest<T>(
   cacheRoot?: string,
 ): IterableIterator<{ readonly suite?: string; readonly answer: T }> {
   const asked = checkoutPath(root, file);
-  for (const { suite, recording } of recordings(root, cacheRoot)) {
+  for (const { suite, recording } of recordings(root, { cacheRoot })) {
     if (recording === undefined) continue;
     const named = suite === undefined ? {} : { suite };
     yield { ...named, answer: 'outside' in asked ? refuse(asked.outside, recording) : read(recording, asked.path) };

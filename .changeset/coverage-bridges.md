@@ -14,5 +14,8 @@ several can be split between them, and one with a single export holds everything
 behind it. A file in neither list was not seen crossed, which does not prove
 that nothing crosses it.
 
+Where nothing is recorded, `variance coverage` now also says how to make the
+first recording, with the flag or without.
+
 `@variance-authority/sense/coverage-count` exports `coverageBridges`, which
 gives the same lists to a program.

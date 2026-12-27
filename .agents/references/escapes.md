@@ -150,3 +150,12 @@ which then says which question would have seen the test.
    ordinary changes together. The `alignment` agent asks it of a change that
    reads more than one source, and the author asks it of the model: does the
    contract say what each source answers alone? #3165.
+28. **When a new caller needs a different answer from an existing rule, does the
+   rule take the fact it lacks, or does the caller go around it?** `coverage
+   --bridges` prepared journeys from the nearest record, where the count read the
+   one of the selected mainline. The fix handed preparation a list of records, a
+   second way to choose them, though the rule that finds the nearest record
+   already takes the selected mainline. The same change gave its flag a refusal of
+   its own beside the command's, with advice every caller needed. The author asks
+   it of each fix, after review as before it, and the `alignment` agent of each
+   parameter that skips a rule and each branch on a new flag. #3170.

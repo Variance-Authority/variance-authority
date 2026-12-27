@@ -10,6 +10,7 @@ import { cacheRootFor } from '@variance-authority/sense/cache-root';
 import { landCases } from '@variance-authority/sense/landing';
 import { mainlineReadRoot, writeFetchedMainline } from '@variance-authority/sense/mainline';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { updateSourceIndex } from '@variance-authority/sense/published';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
@@ -111,6 +112,7 @@ let unrecorded: string;
 let unplaced: string;
 let previous: string | undefined;
 
+// The index is published first: in CI a command reads one, and never makes it.
 beforeAll(async () => {
   cache = await mkdtemp(join(tmpdir(), 'variance-bridges-cache-'));
   previous = process.env['VARIANCE_AUTHORITY_CACHE'];
@@ -118,9 +120,11 @@ beforeAll(async () => {
   unrecorded = (await checkout()).root;
   unplaced = (await checkout()).root;
   await record(unplaced);
+  await updateSourceIndex(unplaced);
   const made = await checkout();
   recorded = made.root;
   await record(made.root, made.commit);
+  await updateSourceIndex(recorded);
 });
 
 afterAll(async () => {
@@ -155,20 +159,13 @@ describe('coverage --bridges', () => {
     expect(JSON.parse(answer.out)).not.toHaveProperty('bridges');
   });
 
-  it('says there is no recording and how to make one, and names no file', async () => {
-    const answer = await ask(['coverage', '--root', unrecorded, '--bridges']);
+  it.each([[['--bridges']], [[]]])('says there is no recording and how to make one, and names no file, asked %j', async (asked) => {
+    const answer = await ask(['coverage', '--root', unrecorded, ...asked]);
 
     expect([answer.code, answer.out]).toEqual([2, '']);
     expect(answer.err).toContain('record one run of it: that first run is the record.');
     expect(answer.err).not.toContain('Run the fetch commands');
     expect(answer.err).not.toContain('src/');
-  });
-
-  it('leaves the refusal of a count that did not ask for bridges as it was', async () => {
-    const answer = await ask(['coverage', '--root', unrecorded]);
-
-    expect([answer.code, answer.out]).toEqual([2, '']);
-    expect(answer.err).not.toContain('record one run of it: that first run is the record.');
   });
 
   it('says why a recording could not be read, not only that nothing was prepared from it', async () => {
@@ -188,6 +185,7 @@ describe('coverage --bridges', () => {
       gitIn(made.root, 'commit', '--quiet', '--allow-empty', '-m', 'release');
       await fetched(made.root, 'main', made.commit);
       await fetched(made.root, 'release', gitIn(made.root, 'rev-parse', 'HEAD'));
+      await updateSourceIndex(made.root);
 
       const answer = await ask(['coverage', '--root', made.root, '--bridges', '--format', 'json']);
 
