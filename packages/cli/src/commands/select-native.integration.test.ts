@@ -166,14 +166,18 @@ it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed'
 const fallbacks = [
   'no-record', 'nothing-changed', 'no-coverage', 'nothing-whole', 'before', 'since', 'no-index', 'unindexed-text',
   'job', 'job-no-coverage', 'job-nothing-whole', 'job-partial', 'job-before',
-  'precision-file', 'partial', 'changed-test', 'added-test', 'added-file', 'added-export', 'added-effect', 'added-text',
+  'precision-file', 'partial', 'changed-test', 'recorded-test', 'added-test', 'added-file', 'added-export', 'added-effect', 'added-text',
   'values-read', 'values-exported', 'values-gone', 'values-whole', 'deleted-file', 'unheld', 'unheld-values', 'unheld-load', 'unheld-comment', 'text',
+  // The same, by a suite that declines relations.
+  ...(['no-record', 'job-partial', 'partial', 'changed-test', 'recorded-test', 'added-test', 'added-export', 'values-exported', 'deleted-file', 'unheld', 'text'] as const).map((edit) => `declined-${edit}` as const),
 ] as const;
 
 it.each(fallbacks.flatMap((edit) => (['plain', 'json'] as const).map((format) => ({ edit, format }))))(
   'falls back to imports for $edit in $format with Node absent from PATH',
-  async ({ edit, format }) => {
+  async ({ edit: name, format }) => {
     const previous = process.cwd();
+    const declines = name.startsWith('declined-');
+    const edit = declines ? name.slice('declined-'.length) : name;
     const values = edit.startsWith('values');
     const widget = `${values ? 'const step = 1;\n' : ''}export function first() {\n  return ${values ? 'step' : '1'};\n}\nexport const size = 2;\n`;
     const plain = 'export const plain = 1;\nexport function named() {\n  return plain;\n}\n';
@@ -193,6 +197,7 @@ it.each(fallbacks.flatMap((edit) => (['plain', 'json'] as const).map((format) =>
           kind: job ? 'job' : 'unit',
           ...(edit.endsWith('before') ? { before: ['src/widget.ts'] } : {}),
           ...(edit === 'precision-file' ? { precision: 'file' } : {}),
+          ...(declines ? { relations: false } : {}),
         } },
       }),
       'notes.txt': 'one\n',
@@ -233,6 +238,7 @@ it.each(fallbacks.flatMap((edit) => (['plain', 'json'] as const).map((format) =>
       const { native, oracle } = commands(root, edit === 'no-index' ? 'true' : 'false');
       const write = (file: string, text: string) => writeFileSync(join(root, file), text);
       if (edit === 'changed-test') write('test/near.test.ts', "import { first } from '../src/widget.js';\nfirst(1);\n");
+      else if (edit === 'recorded-test') write('test/first.test.ts', "import { first } from '../src/widget.js';\nfirst(1);\n");
       else if (edit === 'added-test') write('test/added.test.ts', "import { gone } from '../src/gone.js';\nvoid gone;\n");
       else if (edit === 'added-text') write('added.txt', 'one\n');
       else if (edit === 'added-file') write('src/added.ts', 'const added = 1;\nvoid added;\n');
@@ -255,7 +261,10 @@ it.each(fallbacks.flatMap((edit) => (['plain', 'json'] as const).map((format) =>
       const actual = native(args);
       const expected = oracle(args);
       expect(expected.status, expected.stderr).toBe(0);
-      if (edit === 'values-exported' || edit === 'values-whole') expect(expected.stderr.includes('unseen test/gone.test.ts')).toBe(edit === 'values-exported');
+      if (name === 'declined-unheld' && format === 'json') {
+        expect(JSON.parse(expected.stdout)).toMatchObject({ skip: ['far', 'first', 'gone', 'near', 'plain'].map((test) => `test/${test}.test.ts`), unread: [], declined: ['src/plain.ts'] });
+      }
+      if (name === 'values-exported' || name === 'values-whole') expect(expected.stderr.includes('unseen test/gone.test.ts')).toBe(edit === 'values-exported');
       expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
     } finally {
       process.chdir(previous);
@@ -300,6 +309,9 @@ const splits: Readonly<Record<string, Split>> = {
     main: { 'src/new.ts': two, 'src/theirs.ts': `import './new.js';\n${two}` }, topic: { 'src/new.ts': first }, skip: [both, mine, 'test/second.test.ts'],
   },
   'the mainline deleted the file the branch restored': { main: { 'src/both.ts': null, ...theirsMoved }, topic: { 'src/both.ts': two }, skip: [both, mine, 'test/second.test.ts', theirs] },
+  'the suite declines relations, and the branch edited a file the mainline created': {
+    main: { 'src/new.ts': two, ...theirsMoved }, topic: { 'src/new.ts': first, ...mineMoved }, skip: [both, 'test/second.test.ts', theirs], suite: { relations: false },
+  },
   'the branch wrote a comment where the mainline changed the file': { main: { 'src/both.ts': second }, topic: { 'src/both.ts': second.replace('return 1;', 'return 1; // same') }, skip: [mine, 'test/second.test.ts', theirs] },
   'the branch inserted a type where the mainline changed the file': { main: { 'src/both.ts': second }, topic: { 'src/both.ts': second.replace('export function second', 'export type Size = number;\nexport function second'), ...mineMoved }, skip: [theirs, both, 'test/second.test.ts'].sort() },
   'the branch inserted a statement where the mainline changed the file': { main: { 'src/both.ts': second }, topic: { 'src/both.ts': second.replace('  return 1;', '  void 0;\n  return 1;') }, skip: [mine, theirs] },

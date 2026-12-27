@@ -57,6 +57,8 @@ struct Snapshot {
     by_file: bool,
     /// A command, which no import reaches.
     job: bool,
+    /// The record alone answers: no import and no asset is followed.
+    declines: bool,
 }
 
 fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
@@ -68,7 +70,7 @@ fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
         return None;
     }
     let mut before = listed(config.and_then(|config| config.get("before")))?;
-    let (mut file_use, mut by_file, mut job) = (false, false, false);
+    let (mut file_use, mut by_file, mut job, mut declines) = (false, false, false, false);
     let (suite, inside) = match config.and_then(|value| value.get("suites")) {
         None if requested.is_none() => (None, PathBuf::from("coverage.bin")),
         None => return None,
@@ -92,6 +94,7 @@ fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
                 _ => return None,
             }
             job = suite.get("kind").and_then(Value::as_str) == Some("job");
+            declines = suite.get("relations") == Some(&Value::Bool(false));
             before.extend(listed(suite.get("before"))?);
             (Some(name.to_owned()), Path::new("suites").join(name).join("coverage.bin"))
         }
@@ -102,7 +105,7 @@ fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
     if before.iter().any(|file| Path::new(file).is_absolute()) {
         return None;
     }
-    Some(Snapshot { layers, file, suite, tsconfig, before, file_use, by_file, job })
+    Some(Snapshot { layers, file, suite, tsconfig, before, file_use, by_file, job, declines })
 }
 
 fn listed(value: Option<&Value>) -> Option<Vec<String>> {
@@ -256,6 +259,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         texts: recorded.file.into_iter().zip(recorded.text).collect(),
         files: &files,
         tsconfig: rowless::spelled(&held.tsconfig),
+        declines: held.declines,
     };
 
     let mut all = charge::charged(&held, &coverage, &dictionary, &known, &proven, &files)?;
@@ -273,7 +277,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         },
         None => None,
     };
-    let charge::Charged { state, readings, stale, unread } = all;
+    let charge::Charged { state, readings, stale, unread, declined } = all;
     let told = render::Told {
         at,
         commit,
@@ -285,6 +289,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         readings,
         stale,
         unread,
+        declined: held.declines.then_some(declined),
         own,
     };
     render::answer(told, state)

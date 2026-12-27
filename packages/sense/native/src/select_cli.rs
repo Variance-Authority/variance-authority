@@ -154,6 +154,7 @@ enum Unread {
     Language,
     Exports,
     Nothing,
+    Declined,
 }
 
 impl Read {
@@ -187,6 +188,11 @@ impl Read {
                     ),
                     Unread::Nothing => return (
                         "unread (the record and the file graph hold nothing about it)".to_owned(),
+                        "keepsNone",
+                        " — it keeps no test in the run",
+                    ),
+                    Unread::Declined => return (
+                        "unread (the suite declines relations and its record did not measure it)".to_owned(),
                         "keepsNone",
                         " — it keeps no test in the run",
                     ),
