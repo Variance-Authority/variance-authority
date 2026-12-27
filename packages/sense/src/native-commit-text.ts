@@ -45,7 +45,7 @@ export interface NativeCommitTexts {
   keptDigests?(layers: string[]): string[];
   /** Keeps `text` compressed in `layer` under its own `digest` unless it reads back from there already; `false` when it could not be written. */
   keepText?(layer: string, digest: string, text: string): boolean;
-  /** Empties every text of `layer` that no record there or in its worktrees' layers names, and removes one emptied a day ago. `record` is the one that landed, counted from then on wherever it lies. Throws, with none dropped, where a record cannot be read. */
+  /** Empties every text of `layer` that no record there or in a worktree's layer in the same cache names. `record` is the one that landed, counted from then on wherever it lies. Throws, with none dropped, where a record cannot be read. */
   dropUnnamedTexts?(layer: string, record: string): void;
   /** The `-U0` hunks from `before[at]` to `after[at]`, empty where they are equal and `null` where they differ and git wrote no line of it, from one git process. */
   diffTextPairs?(before: string[], after: string[]): (string | null)[];

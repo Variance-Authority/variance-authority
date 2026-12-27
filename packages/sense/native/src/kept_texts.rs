@@ -2,15 +2,14 @@
 //! layer, each compressed and named by its digest. Kept, read, listed and dropped here alone, so no
 //! caller holds a path into it.
 //!
-//! An empty file is a text that was dropped. Its name stays a day, because the list of names is
-//! evidence of its own: a row cut from a listed text whose file is back at its commit is an edit undone.
+//! An empty file is a text that was dropped. Its name stays, because the list of names is evidence
+//! of its own: a row cut from a listed text whose file is back at its commit is an edit undone.
 
 // compass: variance-authority.reach
 
 use std::collections::{BTreeSet, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
 
 use napi_derive::napi;
 
@@ -18,10 +17,6 @@ use crate::checkout_layers::Layers;
 use crate::journey_columns::{compress, decompress, FileFrame};
 use crate::journey_output::replace;
 use crate::record_layout::LAYOUT;
-
-/// How long a dropped text's name stays. It outlives every landing and worktree seeding in
-/// flight, which may be about to write a record that names it.
-const NAME_STAYS: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// What starts the name of a note in `.texts` that holds the path of a record outside the layer.
 const OUTSIDE: &str = "at-";
@@ -110,10 +105,10 @@ fn write(at: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Drop every text of the layer at `layer` that no record names, after a landing in `record`.
-/// The records are the layer's own, its suites', in a primary checkout's layer those of each
-/// worktree, whose record was seeded from this one, and each that landed here from outside the
-/// layer. A dropped text is emptied at once, and its name goes [`NAME_STAYS`] later. A record
-/// that cannot be read may name any of them, so it drops none and answers why.
+/// The records are the layer's own, its suites', those of each worktree whose layer is in this
+/// cache, and each that landed here from outside the layer. A dropped text is emptied and stays
+/// listed, so a record not counted has its file charged whole. A record that cannot be read may
+/// name any of them, so it drops none and answers why.
 #[napi(catch_unwind)]
 pub fn drop_unnamed_texts(layer: String, record: String) -> napi::Result<()> {
     drop_unnamed(Path::new(&layer), Path::new(&record)).map_err(napi::Error::from_reason)
@@ -138,12 +133,7 @@ fn drop_unnamed(layer: &Path, record: &Path) -> Result<(), String> {
     }
     for digest in unnamed {
         let at = texts.join(name(&digest));
-        let Ok(held) = std::fs::metadata(&at) else { continue };
-        if held.len() > 0 {
-            write(&at, &[])?;
-        } else if held.modified().is_ok_and(|then| SystemTime::now().duration_since(then).is_ok_and(|age| age > NAME_STAYS)) {
-            std::fs::remove_file(&at).map_err(|why| why.to_string())?;
-        }
+        if std::fs::metadata(&at).is_ok_and(|held| held.len() > 0) { write(&at, &[])?; }
     }
     Ok(())
 }
@@ -215,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn a_text_no_record_names_is_emptied_at_once_and_its_name_goes_a_day_later() {
+    fn a_text_no_record_names_is_emptied_and_stays_listed() {
         let top = std::env::temp_dir().join(format!("variance-dropped-texts-{}", std::process::id()));
         let layer = top.to_str().unwrap().to_owned();
         let [named, unnamed] = ["named", "unnamed"].map(crate::digest::of_string);
@@ -227,12 +217,7 @@ mod tests {
         drop_unnamed(&top, &top.join("coverage.bin")).unwrap();
         assert_eq!(std::fs::metadata(&at).unwrap().len(), 0);
         assert_eq!(kept_digests(vec![layer.clone()]).len(), 2);
-        assert_eq!(kept_text(vec![layer.clone()], unnamed.clone()), None);
-
-        let dated = |age| std::fs::File::options().write(true).open(&at).unwrap().set_modified(SystemTime::now() - age).unwrap();
-        dated(NAME_STAYS + Duration::from_secs(60));
-        drop_unnamed(&top, &top.join("coverage.bin")).unwrap();
-        assert_eq!(kept_digests(vec![layer.clone()]), [named.clone()]);
+        assert_eq!(kept_text(vec![layer.clone()], unnamed), None);
         assert_eq!(kept_text(vec![layer], named), Some("named".to_owned()));
         std::fs::remove_dir_all(top).unwrap();
     }

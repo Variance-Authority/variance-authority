@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { promisify } from 'node:util';
@@ -17,7 +17,7 @@ import { KEPT_TEXTS, keepText, keptDigests, keptTexts } from './kept-texts.js';
 /**
  * A layer keeps the texts some record names and no other, so a day of edits
  * between two commits leaves the last text of each record, not every one. The
- * name of a dropped text stays listed for a day: an undone edit is found by it.
+ * name of a dropped text stays listed: an undone edit is found by it.
  */
 
 const FILE = 'src/two.ts';
@@ -101,18 +101,6 @@ describe('a landing leaves only the texts a record names', () => {
       expect((await stat(storedAt(at.top, digestString(FIRST)))).size).toBe(0);
       expect(at.kept()).toEqual(digests(FIRST, SECOND));
       expect(at.read(digestString(SECOND))).toBe(SECOND);
-    });
-  });
-
-  it('removes the name of a text dropped more than a day ago', async () => {
-    await checkout(async (at) => {
-      await at.run(FIRST);
-      await at.run(SECOND);
-      const yesterday = new Date(Date.now() - 25 * 60 * 60 * 1000);
-      await utimes(storedAt(at.top, digestString(FIRST)), yesterday, yesterday);
-      await at.run(OTHER);
-
-      expect(at.kept()).toEqual(digests(SECOND, OTHER));
     });
   });
 
