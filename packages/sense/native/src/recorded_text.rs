@@ -132,6 +132,8 @@ pub(crate) enum Recorded {
     Found(String),
     /// Neither holds it.
     Lost,
+    /// It was found, and git wrote no line between it and the one held, as for binary texts.
+    Unmapped,
 }
 
 /// How one file was recorded, with the hunks from the recorded text to the one held.
@@ -163,8 +165,8 @@ impl RecordedTexts {
         }).collect();
         let mut diffs = crate::text_diff::diff_pairs(&pairs)?.into_iter();
         Ok(found.into_iter().map(|found| found.map(|found| found.map(|recorded| {
-            let diff = if matches!(recorded, Recorded::Found(_)) { diffs.next().flatten().unwrap_or_default() } else { String::new() };
-            (recorded, diff)
+            if !matches!(recorded, Recorded::Found(_)) { return (recorded, String::new()) }
+            diffs.next().flatten().map_or((Recorded::Unmapped, String::new()), |diff| (recorded, diff))
         }))).collect())
     }
 
@@ -237,7 +239,7 @@ fn read(root: &str, snapshot: &str, layers: Vec<String>, files: &[String], held:
         let (frame, text) = match recorded {
             Recorded::Held => ("recorded", String::new()),
             Recorded::Found(text) => ("mapped", text),
-            Recorded::Lost => ("stale", String::new()),
+            Recorded::Lost | Recorded::Unmapped => ("stale", String::new()),
         };
         found.file.push(at as u32);
         found.frame.push(frame.to_owned());

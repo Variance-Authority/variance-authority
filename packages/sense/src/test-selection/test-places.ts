@@ -130,7 +130,7 @@ function placesOf(of: TestsAt<string | undefined>): Places<TestPlace> {
 }
 
 /** The last run that finished each of `tests`, by its place among the stands and then the landings, from the addon as its own selector reads it (`last_run.rs`). */
-function lastFinished(runs: CommitRuns, tests: readonly string[]): readonly (number | null)[] {
+export function lastFinished(runs: CommitRuns, tests: readonly string[]): readonly (number | null)[] {
   const addon = native();
   if (addon?.lastFinishedIn === undefined) {
     throw new Error(`where a test last ran is read by the native addon, which ${nativeRefusal() || 'is older than this package'}`);

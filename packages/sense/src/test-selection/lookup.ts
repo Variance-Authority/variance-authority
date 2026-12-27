@@ -235,7 +235,7 @@ export function testsGovernedBy(
   }
   if (wanted.size === 0) return { tests: new Map(), unread: [...files].sort(codeUnitOrder), ranOver: new Set() };
 
-  const found = governedByAddon()(
+  const found = governedByAddon('governedTests')(
     coverage.testPath.all(),
     coverage.testComplete.all(),
     coverage.testPreconditions.all(),
@@ -261,13 +261,13 @@ export function testsGovernedBy(
   };
 }
 
-/** The rule itself, `governed_tests.rs`, which `variance select` asks without Node. */
-function governedByAddon(): NonNullable<NativeGovernedTests['governedTests']> {
-  const addon = native();
-  if (addon?.governedTests === undefined) {
+/** A rule of `governed_tests.rs`, which `variance select` asks without Node. */
+export function governedByAddon<Rule extends keyof NativeGovernedTests>(rule: Rule): NonNullable<NativeGovernedTests[Rule]> {
+  const asked = native()?.[rule];
+  if (asked === undefined || asked === null) {
     throw new Error(`the tests a file governs are found by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
   }
-  return addon.governedTests;
+  return asked as NonNullable<NativeGovernedTests[Rule]>;
 }
 
 /**

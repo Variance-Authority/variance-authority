@@ -184,6 +184,7 @@ impl Suite {
             let diff = framed.and_then(|framed| match framed {
                 None => Err(format!("the recording at commit {commit} names no text for {file}")),
                 Some((Recorded::Lost, _)) => Err(format!("the text of {file} that was recorded is not on disk, in commit {commit} or among the texts kept beside the recording")),
+                Some((Recorded::Unmapped, _)) => Err(format!("git writes no line between {file} and the text of it that was recorded")),
                 Some((Recorded::Held | Recorded::Found(_), diff)) => Ok(diff),
             });
             (file, diff.and_then(|diff| self.through(file, text, &LineMap::from(diff.as_str()), &lines[file])))

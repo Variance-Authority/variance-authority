@@ -6,12 +6,12 @@ import { placeAcross, type Hunk, type Placement } from '@variance-authority/sens
  * two real texts, so the regions are placed by the rule the command places by.
  */
 export function editedTo(held: string, recorded: string): Placement {
-  const back = placeAcross(held, recorded);
+  const back = placeAcross(held, recorded)!;
   return {
     frame: held === recorded ? 'recorded' : 'mapped',
     recorded,
     edit: { held, hunks: oneHunk(recorded.split('\n'), held.split('\n')) },
-    place: placeAcross(recorded, held),
+    place: placeAcross(recorded, held)!,
     recordedLine: (line) => {
       const was = back({ startLine: line, endLine: line });
       return was === undefined || was.moved ? undefined : was.lines.startLine;

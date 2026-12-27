@@ -329,13 +329,12 @@ pub(crate) fn git(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Option<V
 /// ended when it wrote nothing. For a caller whose answer is wrong without
 /// git's, which then fails with git's own reason rather than a softer answer.
 pub(crate) fn answer(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
-    run(root, args, stdin).map_err(|refused| reason(args, refused))
+    answer_with(root, args, stdin, &[])
 }
 
 /// [`answer`] with `env` set beside what git inherits.
 pub(crate) fn answer_with(root: &str, args: &[&str], stdin: Option<Vec<u8>>, env: &[(&str, &std::ffi::OsStr)]) -> Result<Vec<u8>, String> {
-    let ended = finished(Command::new("git").args(args).current_dir(root).envs(env.iter().copied()), stdin);
-    ended.and_then(printed).map_err(|refused| reason(args, refused))
+    run(root, args, stdin, env).map_err(|refused| reason(args, refused))
 }
 
 /// Why git did not answer `args`, as [`answer`] words it.
@@ -366,7 +365,7 @@ pub(crate) fn plainly(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Resu
 /// or how it ended when git wrote nothing, or that it did not start.
 pub(crate) fn answer_or_refusal(root: &str, args: &[&str]) -> Result<Vec<u8>, String> {
     let ran = format!("`git {}`", args.join(" "));
-    run(root, args, None).map_err(|refused| match refused {
+    run(root, args, None, &[]).map_err(|refused| match refused {
         Refused::Start(error) => format!("{ran} did not start: {error}"),
         Refused::Input => format!("{ran} took no input"),
         Refused::Finish(error) => format!("{ran} did not finish: {error}"),
@@ -440,12 +439,8 @@ fn unconfigured(command: &mut Command) -> &mut Command {
         .env("GIT_DIR", "/dev/null")
 }
 
-fn run(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Vec<u8>, Refused> {
-    output(root, args, stdin).and_then(printed)
-}
-
-fn output(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Result<Output, Refused> {
-    finished(Command::new("git").args(args).current_dir(root), stdin)
+fn run(root: &str, args: &[&str], stdin: Option<Vec<u8>>, env: &[(&str, &std::ffi::OsStr)]) -> Result<Vec<u8>, Refused> {
+    finished(Command::new("git").args(args).current_dir(root).envs(env.iter().copied()), stdin).and_then(printed)
 }
 
 /// What `command` printed and how it ended, given `stdin`.

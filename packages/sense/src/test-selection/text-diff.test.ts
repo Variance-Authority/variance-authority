@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { wholeEntry } from './diff-files.js';
 import { changedLines } from './diff-lines.js';
 import { hunksOf } from './patch.js';
-import { diffTextPairs, diffTexts, rebasedChange, textChanges } from './text-diff.js';
+import { diffTextPairs, rebasedChange, textChanges } from './text-diff.js';
 
 const BINARY = 'one\0\ntwo\n';
 const TREE = 'one\nTWO\n';
@@ -57,7 +57,7 @@ describe('the change from a text a run read to the text the tree holds', () => {
   it('is absent, never no change, when the texts could not be compared at all', () => {
     vi.stubEnv('TMPDIR', resolve(import.meta.dirname, 'no-such-directory'));
 
-    expect(() => diffTexts('one\n', TREE)).toThrow('no scratch directory');
+    expect(() => diffTextPairs([['one\n', TREE]])).toThrow('no scratch directory');
     expect(textChanges([
       { file: 'a.ts', ran: 'one\n', tree: TREE },
       { file: 'b.ts', ran: TREE, tree: TREE },

@@ -20,6 +20,11 @@ pub(crate) struct Declared<'a> {
     pub(crate) digests: &'a [u32],
 }
 
+/// Whether a changed file's own text says nothing beyond who declared it: the change shows lines, and the
+/// record has no row for them. A test that declared it answers then, and not if it ran over the text already.
+#[napi]
+pub fn declared_alone(lines: u32, rows: u32) -> bool { lines > 0 && rows == 0 }
+
 #[derive(Default)]
 pub(crate) struct Governed {
     /// Each test and a name that governs it, by test and then in the order the test declared them.
@@ -90,4 +95,16 @@ pub fn governed_tests(
     let (tests, names): (Vec<_>, Vec<_>) = found.by.into_iter().unzip();
     let column = |ids: BTreeSet<u32>| ids.into_iter().collect::<Vec<_>>().into();
     NativeGovernedTests { tests: tests.into(), names: names.into(), matched: column(found.matched), over: column(found.over) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::declared_alone;
+
+    #[test]
+    fn a_changed_file_is_answered_by_who_declared_it_only_where_the_record_has_no_row_of_it() {
+        assert!(declared_alone(1, 0));
+        assert!(!declared_alone(1, 2));
+        assert!(!declared_alone(0, 0));
+    }
 }

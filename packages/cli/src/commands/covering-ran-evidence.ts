@@ -67,10 +67,11 @@ export interface Evidence extends RanOverEvidence {
   /**
    * Where lines of a held text stand in a text a run ran over, placed once per
    * pair of names: whether that text holds a line written since the record.
+   * `undefined` where git writes no line between the two.
    */
-  readonly across: (held: NamedText, ran: NamedText) => Placement['place'];
-  /** The edit `file` went through from one text to another, read once per pair of names. */
-  readonly edit: (file: string, from: NamedText, to: NamedText) => Edit;
+  readonly across: (held: NamedText, ran: NamedText) => Placement['place'] | undefined;
+  /** The edit `file` went through from one text to another, read once per pair of names; `undefined` where git writes no line between the two. */
+  readonly edit: (file: string, from: NamedText, to: NamedText) => Edit | undefined;
 }
 
 /** A text in hand and the name a reader already holds for it: a digest, or a git blob name. */
@@ -165,20 +166,19 @@ export async function evidenceOf(runs: readonly TestPlace[], held: ReadonlyMap<s
       ? new Map([[files[0]!, question.placement]])
       : placeInTexts(question.snapshot, root, question.texts ?? new Map());
   // Runs that ran over the same text compare the same pair, so each pair is read once.
-  const pairs = new Map<string, Placement['place']>();
-  const across = (from: NamedText, to: NamedText): Placement['place'] => {
+  const pairs = new Map<string, Placement['place'] | undefined>();
+  const across = (from: NamedText, to: NamedText): Placement['place'] | undefined => {
     const key = `${from.name} ${to.name}`;
-    const place = pairs.get(key) ?? placeAcross(from.text, to.text);
-    pairs.set(key, place);
-    return place;
+    if (!pairs.has(key)) pairs.set(key, placeAcross(from.text, to.text));
+    return pairs.get(key);
   };
   // The texts are in hand: the reader of edits is handed each by its name, and reads each pair once.
   const inHand = new Map<string, string>();
   const edits = editsBetween(root, undefined, [], { inHand: (file, name) => inHand.get(`${file}\0${name}`) });
-  const edit = (file: string, from: NamedText, to: NamedText): Edit => {
+  const edit = (file: string, from: NamedText, to: NamedText): Edit | undefined => {
     inHand.set(`${file}\0${from.name}`, from.text);
     inHand.set(`${file}\0${to.name}`, to.text);
-    return edits(file, from.name, to.name)!;
+    return edits(file, from.name, to.name);
   };
   return { repository: repository !== undefined, committed, blobs: names, absent, refused, kept, last, placements, ranOther: question.ranOther, rows: question.rows, across, edit };
 }
@@ -205,5 +205,6 @@ export function regionVerdict(
   const { text, name } = over;
   if (text === undefined || name === undefined) return { unknown: `the text of ${file} that run ran over is neither kept nor committed` };
   const edit = evidence.edit(file, held, { name, text });
+  if (edit === undefined) return { unknown: `git writes no line between ${file} and the text of it that run ran over` };
   return region.held.some((range) => regionTouched(range, [edit])) ? 'changed' : 'same';
 }

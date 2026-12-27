@@ -259,29 +259,21 @@ pub(crate) fn absent(root: &str, commit: &str) -> Option<String> {
 /// Each of `oids` from one `cat-file --batch`, in order. An object git answers
 /// `missing` is that object's error; output that does not parse fails the read.
 pub(crate) fn objects(root: &str, oids: &[&str]) -> Result<Vec<Result<Vec<u8>, String>>, String> {
-    let asked: String = oids.iter().map(|oid| format!("{oid}\n")).collect();
-    let out = answer(root, &["cat-file", "--batch"], Some(asked.into_bytes()))?;
-    let mut rest = out.as_slice();
-    let mut read = Vec::with_capacity(oids.len());
-    for _ in oids {
-        read.push(match reply(&mut rest)? {
-            Reply::Object { body, kind, .. } if kind == "blob" => Ok(body),
-            Reply::Object { oid, kind, .. } => Err(format!("git answered `{oid}` as {kind}, expected a blob")),
-            Reply::Missing(name) => Err(format!("git answered `{name} missing`")),
-        });
-    }
-    Ok(read)
+    let read = named(root, oids, &[])?.into_iter().zip(oids);
+    Ok(read.map(|(body, oid)| body?.ok_or_else(|| format!("git answered `{oid} missing`"))).collect())
 }
 
-/// The blobs a `cat-file --batch` answered `count` names with, in order, none
-/// for a name git holds nothing under.
-pub(crate) fn named(mut out: &[u8], count: usize) -> Result<Vec<Option<Vec<u8>>>, String> {
-    let one = |_| match reply(&mut out)? {
+/// The blob under each of `names`, asked with `env`: none where git holds nothing.
+pub(crate) fn named(root: &str, names: &[&str], env: &[(&str, &std::ffi::OsStr)]) -> Result<Vec<Result<Option<Vec<u8>>, String>>, String> {
+    let asked: String = names.iter().map(|name| format!("{name}\n")).collect();
+    let out = crate::git::answer_with(root, &["cat-file", "--batch"], Some(asked.into_bytes()), env)?;
+    let mut rest = out.as_slice();
+    let one = |_| Ok(match reply(&mut rest)? {
         Reply::Object { body, kind, .. } if kind == "blob" => Ok(Some(body)),
         Reply::Object { oid, kind, .. } => Err(format!("git answered `{oid}` as {kind}, expected a blob")),
         Reply::Missing(_) => Ok(None),
-    };
-    (0..count).map(one).collect()
+    });
+    names.iter().map(one).collect()
 }
 
 /// What git said to one name.

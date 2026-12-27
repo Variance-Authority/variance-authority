@@ -13,6 +13,8 @@ export interface NativeGovernedNames {
 }
 
 export interface NativeGovernedTests {
+  /** Whether only the tests that declared a changed file answer for it: it has `lines` changed ranges and `rows` rows. */
+  declaredAlone?(lines: number, rows: number): boolean;
   /** The tests the `wanted` names govern, read from the recording's columns; `now[at]` is the digest of the text `wanted[at]` holds, absent where nobody says. */
   governedTests?(
     paths: Uint32Array,

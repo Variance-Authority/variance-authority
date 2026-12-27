@@ -131,10 +131,10 @@ impl Worktree {
         if files.iter().any(|file| file.contains('\n')) {
             return None;
         }
-        let asked: String = files.iter().map(|file| format!("{}:{file}\n", self.tree)).collect();
+        let names: Vec<String> = files.iter().map(|file| format!("{}:{file}", self.tree)).collect();
+        let names: Vec<&str> = names.iter().map(String::as_str).collect();
         let alternates = [("GIT_ALTERNATE_OBJECT_DIRECTORIES", self.borrowing.as_os_str())];
-        let out = crate::git::answer_with(self.root.to_str()?, &["cat-file", "--batch"], Some(asked.into_bytes()), &alternates).ok()?;
-        crate::commit_text::named(&out, files.len()).ok()
+        crate::commit_text::named(self.root.to_str()?, &names, &alternates).ok()?.into_iter().collect::<Result<_, _>>().ok()
     }
 
     /// The files that differ, or only those `to` adds.

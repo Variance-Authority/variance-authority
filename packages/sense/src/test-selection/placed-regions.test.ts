@@ -3,7 +3,7 @@ import { sourceCut } from './coverage-rows.js';
 import { placeRegions } from './placed-regions.js';
 import { hunksOf } from './placed.js';
 import type { ExecutionBlock } from './reverse.js';
-import { diffTexts } from './text-diff.js';
+import { diffTextPairs } from './text-diff.js';
 
 const FILE = 'src/subject.tsx';
 
@@ -11,7 +11,7 @@ const FILE = 'src/subject.tsx';
 function placedIn(recorded: string, held: string, file = FILE) {
   const blocks: ExecutionBlock[] = sourceCut(recorded, file, 'presence')!.rows.flatMap(({ kind, name, path, source, startLine, endLine }) =>
     startLine === undefined || endLine === undefined ? [] : [{ kind, name, path, source, startLine, endLine, crossings: [] }]);
-  const hunks = hunksOf(diffTexts(recorded, held)!);
+  const hunks = hunksOf(diffTextPairs([[recorded, held]])[0]!);
   const { regions: placed } = placeRegions({ file, blocks }, { edit: { held, hunks } });
   return (name: string, path = 'entry') => {
     const region = blocks.find((block) => block.name === name && block.path === path);
@@ -143,7 +143,7 @@ describe('where a region an edit touched stands', () => {
   it('has no place in a language whose functions the cut does not read, where one written under it would be counted as its own', () => {
     const recorded = 'class A {\n  int a() {\n    return 1;\n  }\n  int b() {\n    return 2;\n  }\n}\n';
     const held = recorded.replace('return 2;\n  }\n', 'return 3; }\n  int c() {\n    return 4;\n  }\n');
-    const hunks = hunksOf(diffTexts(recorded, held)!);
+    const hunks = hunksOf(diffTextPairs([[recorded, held]])[0]!);
     const region = (kind: 'module' | 'function', name: string, startLine: number, endLine: number): ExecutionBlock =>
       ({ kind, name, path: 'entry', source: true, startLine, endLine, crossings: [] });
     const whole = region('module', '', 1, 8);

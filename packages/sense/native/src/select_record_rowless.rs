@@ -91,7 +91,7 @@ impl<'r> Held<'r> {
     /// The digest of the text the change takes a file without rows to.
     fn arrived(&self, file: &str) -> Option<String> {
         let change = self.files.iter().find(|one| one.change.file == file)?;
-        if change.change.ranges.is_empty() || !self.rows(file).is_empty() {
+        if !crate::governed_tests::declared_alone(change.change.ranges.len() as u32, self.rows(file).len() as u32) {
             return None;
         }
         Some(crate::digest::of_string(&self.text(file)?))

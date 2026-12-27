@@ -12,13 +12,8 @@ import { gitPath } from './diff-files.js';
 import { changedLines, type LineRange } from './diff-lines.js';
 import { hunkColumns, hunksOf, type Hunk } from './patch.js';
 
-/** The `-U0` hunks, headers and bodies, that turn `before` into `after`; empty when they are equal, and when git wrote none. */
-export function diffTexts(before: string, after: string): string {
-  return diffTextPairs([[before, after]])[0] ?? '';
-}
-
 /**
- * The `-U0` hunks for each pair: empty where the two are equal, and `null` where
+ * The `-U0` hunks, headers and bodies, for each pair: empty where the two are equal, and `null` where
  * they differ and git wrote no line of it, as for binary ones. From one git
  * process: a run asks for hundreds, and a process apiece cost more than the diffs.
  */

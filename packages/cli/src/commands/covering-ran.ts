@@ -346,7 +346,11 @@ function textsHolding(writers: readonly Unit[], file: string, text: string, name
     else if (over.text !== undefined && over.name !== undefined) others.set(over.name, over.text);
     else if (!readsTheSnapshot(run, evidence.last)) why.add(`a case that crossed ${file} ran over a text of it the record does not keep`);
   }
-  const places = [...others].map(([name, other]) => evidence.across({ name: names.blob, text }, { name, text: other }));
+  const places = [...others].flatMap(([name, other]) => {
+    const place = evidence.across({ name: names.blob, text }, { name, text: other });
+    if (place === undefined) why.add(`git writes no line between ${file} and a text of it that a case ran over`);
+    return place === undefined ? [] : [place];
+  });
   const unknown = why.size === 0 ? false : { unknown: [...why].join('; ') };
   return (line) => places.some((place) => place({ startLine: line, endLine: line })?.moved === false) || unknown;
 }

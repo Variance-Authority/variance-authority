@@ -36,7 +36,7 @@ export interface Edit {
 /** The edit between a text and itself: no region is touched and every one stands where it was. */
 export const NO_EDIT: Edit = { hunks: [] };
 
-/** The edit a module went through, or `undefined` when a text of it cannot be found. */
+/** The edit a module went through, or `undefined` when a text of it cannot be found or git wrote no line between two that differ. */
 export type EditOf = (file: string) => Edit | undefined;
 
 /** The edit one module went through from the text `from` names to the text `to` names. */
@@ -58,7 +58,8 @@ export interface TextNames {
  * A reader of the edit one module went from the text `from` names to the text
  * `to` names, each a digest (`v1:`) or a git blob name (`git:`). Two names that
  * agree are no edit and read no text. `undefined` when either text cannot be
- * had, a file that does not read among them. Each text and edit is read once.
+ * had, a file that does not read among them, and when git wrote no line between
+ * two that differ, as for binary ones. Each text and edit is read once.
  */
 export function editsBetween(
   root: string,
@@ -116,8 +117,13 @@ export function editsBetween(
     const diffs = diffTextPairs([...pending.values()].map(([, before, after]) => [before, after] as const));
     let at = 0;
     for (const [key, [file, before, after]] of pending) {
+      const diff = diffs[at++];
+      if (typeof diff !== 'string') {
+        edits.set(key, undefined);
+        continue;
+      }
       const reading = readEdit(root, file, before, after);
-      edits.set(key, { hunks: hunksOf(diffs[at++] ?? ''), ...(reading === undefined ? {} : { reading }) });
+      edits.set(key, { hunks: hunksOf(diff), ...(reading === undefined ? {} : { reading }) });
     }
   };
   const edit = (file: string, from: string, to: string): Edit | undefined => {
