@@ -29,9 +29,9 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
-const heard = async (): Promise<string[]> => {
+const heard = async (partial = false): Promise<string[]> => {
   const told: string[] = [];
-  await hearTree(folder, join(folder, 'index'), {
+  await hearTree(folder, join(folder, 'index'), { partial }, {
     moved: (files) => { told.push(files === undefined ? 'all moved' : files.join()); },
     asked: (question) => { told.push(question); },
   }, () => undefined);
@@ -48,6 +48,14 @@ it('answers from the index while Watchman says nothing moved', async () => {
   await ask(told, 'first');
   await ask(told, 'second');
   expect(told).toEqual(['first', 'second']);
+});
+
+it('takes everything as moved before each question of one folder of a repository, where no watch reaches all it reads', async () => {
+  settled = { clock: 'c:1', files: [] };
+  const told = await heard(true);
+  await ask(told, 'first');
+  await ask(told, 'second');
+  expect(told).toEqual(['all moved', 'first', 'all moved', 'second']);
 });
 
 it('takes everything as moved before each question from the loss of Watchman until its own watch is set', async () => {

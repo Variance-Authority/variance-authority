@@ -75,7 +75,7 @@ describe('a call whose answer outlived what it stands on', () => {
     }],
   };
 
-  type Hooks = Pick<Parameters<typeof serve<State>>[0], 'again' | 'outlived' | 'compared'>;
+  type Hooks = Pick<Parameters<typeof serve<State>>[0], 'again' | 'outlived' | 'unseen'>;
 
   async function asked(hooks: Hooks) {
     const input = new PassThrough();

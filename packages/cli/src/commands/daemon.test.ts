@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { machine, moves, type Moves, type Step } from './daemon.js';
+import { machine, moves, readByName, type Moves, type Step } from './daemon.js';
 import { indexReads, questions } from './daemon-watch.js';
 
 /** An update takes a second here, and ends as `outcomes` says: true when none is left. */
@@ -42,6 +42,7 @@ it.each([
   const updated = await indexReads(
     moved,
     'cache/',
+    readByName,
     async (paths) => { log.push(`git ${paths.length}`); return paths.every((path) => path.startsWith('out/')); },
     async () => { log.push('lexicon'); return moved!.includes('out/linked'); },
   );
@@ -49,14 +50,12 @@ it.each([
 });
 
 it.each([
-  ['the first look', false, false, () => undefined, undefined],
-  ['a look nothing was heard before', true, false, () => undefined, []],
-  ['moves with a name, each once', true, false, (seen: Moves) => { seen.heard(['a', 'b']); seen.heard(['a']); }, ['a', 'b']],
-  ['a move nobody can name', true, false, (seen: Moves) => { seen.heard(['a']); seen.heard(undefined); }, undefined],
-  ['a question of a whole checkout', true, false, (seen: Moves) => seen.asked(), []],
-  ['a question of one folder of a repository', true, true, (seen: Moves) => seen.asked(), undefined],
-])('tells once what moved since %s', (_, looked, partial, hear, told) => {
-  const seen = moves(partial);
+  ['the first look', false, () => undefined, undefined],
+  ['a look nothing was heard before', true, () => undefined, []],
+  ['moves with a name, each once', true, (seen: Moves) => { seen.heard(['a', 'b']); seen.heard(['a']); }, ['a', 'b']],
+  ['a move nobody can name', true, (seen: Moves) => { seen.heard(['a']); seen.heard(undefined); }, undefined],
+])('tells once what moved since %s', (_, looked, hear, told) => {
+  const seen = moves();
   if (looked) seen.since();
   hear(seen);
   expect(seen.since()).toEqual(told);

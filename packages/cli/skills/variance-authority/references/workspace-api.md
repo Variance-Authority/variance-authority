@@ -54,8 +54,8 @@ The timestamp is part of the answer. If you edited a file the answer names
 after that time, run `variance index` and ask again. While `variance daemon`
 runs in the same directory there is nothing to run: `variance ask` or a question over
 MCP waits until the index covers every change made before it. When the daemon cannot
-update the index, or takes over 30 seconds, the answer comes from the last index and
-its `Snapshot` line says so.
+update the index, or takes over 30 seconds, the answer comes from the last index. Over MCP its
+`Snapshot` line says why, and `variance ask` says it on stderr.
 
 The MCP server is different, because it stays up across your edits. It reuses
 a generation for up to one hour, reads one `variance index` published since,

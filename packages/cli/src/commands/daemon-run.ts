@@ -7,7 +7,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { daemonPlaces, ignoresAll, lexiconMoved, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
-import { machine, moves, type Step } from './daemon.js';
+import { machine, moves, readByName, type Step } from './daemon.js';
 import { answer, claim } from './daemon-files.js';
 import { hearGit, hearTree, indexReads, type Watcher } from './daemon-watch.js';
 
@@ -26,7 +26,8 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     streams.err(`A daemon already keeps the index of this checkout: ${daemonPlaces(index).hold}\n`);
     return EXIT_OPERATOR;
   }
-  const git = await hearGit(root);
+  const seen = moves();
+  const git = await hearGit(root, seen.heard);
   const gitDirectory = git.directory;
   let child: ChildProcess | undefined;
   let stopping = false;
@@ -54,12 +55,10 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   };
 
   const own = `${relative(root, dirname(index)).split(sep).join('/')}/`;
-  const seen = moves(git.partial);
   const look = async (): Promise<void> => {
     // Compared at every look, so a question asked right after `git add` or a switch finds it whatever was heard.
-    const moved = await git.compared();
-    const paths = seen.since();
-    if (moved || await indexReads(paths, own, (some) => ignoresAll(root, some), () => lexiconMoved(root, index))) take(states.changed(Date.now()));
+    await git.compared();
+    if (await indexReads(seen.since(), own, readByName, (some) => ignoresAll(root, some), () => lexiconMoved(root, index))) take(states.changed(Date.now()));
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
@@ -76,7 +75,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   let tree: Watcher;
   try {
-    tree = await hearTree(root, index, { moved: tell, asked: (question) => { seen.asked(); lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); }); } }, (line) => streams.err(`${line}\n`));
+    tree = await hearTree(root, index, git, { moved: tell, asked: (question) => lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); }) }, (line) => streams.err(`${line}\n`));
   } catch (error) {
     claimed.release();
     throw error;

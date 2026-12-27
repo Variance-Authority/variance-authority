@@ -31,17 +31,11 @@ const REST = 9;
 export interface Moves {
   /** These paths moved, or something nobody can name. */
   heard(paths: readonly string[] | undefined): void;
-  /** Somebody asked. */
-  asked(): void;
   /** The paths heard since the last call; undefined when some of them have no name. */
   since(): readonly string[] | undefined;
 }
 
-/**
- * An index is `partial` when it is of one folder of a repository: it holds what that folder imports from
- * beside it, where no watch of the folder reaches, so before every question something may have moved unnamed.
- */
-export function moves(partial: boolean): Moves {
+export function moves(): Moves {
   let paths = new Set<string>();
   // Nothing is known of the checkout yet.
   let unnamed = true;
@@ -50,7 +44,6 @@ export function moves(partial: boolean): Moves {
       if (moved === undefined) unnamed = true;
       else for (const path of moved) paths.add(path);
     },
-    asked: () => { unnamed ||= partial; },
     since: () => {
       const told = unnamed ? undefined : [...paths];
       paths = new Set();
@@ -58,6 +51,19 @@ export function moves(partial: boolean): Moves {
       return told;
     },
   };
+}
+
+/** Git's own folder, compared by its files instead, and what tools write while they run. */
+const NOT_READ = /(?:^|\/)(?:\.git|node_modules\/\.cache)(?:\/|$)/u;
+/** The folder itself too: an install may rename it into place. Git ignores these, and the index holds their declarations and the configuration a `tsconfig.json` extends. */
+const INSTALLED = /(?:^|\/)node_modules(?:\/|$)/u;
+/** What git reads its rules from. One of these may ignore itself, and git follows it all the same. */
+const RULES = /(?:^|\/)\.git(?:ignore|attributes)$/u;
+
+/** Whether the index reads `path`, as far as its name tells; undefined when git and the lexicon have to be asked. */
+export function readByName(path: string): boolean | undefined {
+  if (NOT_READ.test(path)) return false;
+  return INSTALLED.test(path) || RULES.test(path) ? true : undefined;
 }
 
 /** What to do now. */

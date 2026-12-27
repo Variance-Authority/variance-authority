@@ -179,7 +179,8 @@ which then says which question would have seen the test.
    and those git must be asked about, and the wiring around `variance daemon`
    joined the two again with three more rules. The function was tested and the
    answer was not. Moving the rules alone left the flags they read in the wiring,
-   which finished the answer again. What was heard is now kept beside the rule,
-   which returns whether an update is due. The author asks it of each exported
+   which finished the answer again, and so did a flag from git beside the paths.
+   Everything that may have moved is now told the same way, and one call says
+   whether the index reads any of it. The author asks it of each exported
    function whose result the shell combines with another condition, and the
    `alignment` agent of each `||=` in a shell. #3177.

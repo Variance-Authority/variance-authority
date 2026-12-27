@@ -55,8 +55,11 @@ export function questions(): Questions {
   };
 }
 
-/** Hear the checkout at `root`, and the questions beside `index`. */
-export async function hearTree(root: string, index: string, heard: Heard, say: (line: string) => void): Promise<Watcher> {
+/**
+ * Hear the checkout at `root`, and the questions beside `index`. An index of one folder of a repository, `partial`,
+ * holds what that folder imports from beside it, where no watch of the folder reaches.
+ */
+export async function hearTree(root: string, index: string, { partial }: Pick<GitHeard, 'partial'>, heard: Heard, say: (line: string) => void): Promise<Watcher> {
   const known = questions();
   let closed = false;
   let teller: Watchman | undefined;
@@ -64,7 +67,7 @@ export async function hearTree(root: string, index: string, heard: Heard, say: (
   let unwatched = false;
 
   const ask = (question: string): void => {
-    if (unwatched) heard.moved(undefined);
+    if (unwatched || partial) heard.moved(undefined);
     heard.asked(question);
   };
   const hear = (question: string): void => {
@@ -123,11 +126,11 @@ export interface GitHeard {
   readonly partial: boolean;
   /** Whether any of it moved since the last comparison. */
   moved(): boolean;
-  /** The same, and compares with how it looks now from here on. What git could not read counts as moved. */
-  compared(): Promise<boolean>;
+  /** Tells that something moved, when it did, and compares with how it looks now from here on. What git could not read counts as moved. */
+  compared(): Promise<void>;
 }
 
-export async function hearGit(root: string): Promise<GitHeard> {
+export async function hearGit(root: string, moved: Moved): Promise<GitHeard> {
   let state = await gitState(root);
   const directory = state?.directory;
   return {
@@ -135,9 +138,9 @@ export async function hearGit(root: string): Promise<GitHeard> {
     partial: state?.partial === true,
     moved: () => state?.moved() === true,
     compared: async () => {
-      if (directory === undefined || state?.moved() === false) return false;
+      if (directory === undefined || state?.moved() === false) return;
       state = await gitState(root);
-      return true;
+      moved(undefined);
     },
   };
 }
@@ -145,24 +148,21 @@ export async function hearGit(root: string): Promise<GitHeard> {
 /** Git lists every tracked file each time it is asked, so it is asked about this many paths first, and about the rest together only when it ignores all of these. */
 const SLICE = 1_000;
 
-/** Git's own folder, compared by its files instead, and what tools write while they run. */
-const NOT_READ = /(?:^|\/)(?:\.git|node_modules\/\.cache)(?:\/|$)/u;
-/** The folder itself too: an install may rename it into place. Git ignores these, and the index holds their declarations and the configuration a `tsconfig.json` extends. */
-const INSTALLED = /(?:^|\/)node_modules(?:\/|$)/u;
-/** What git reads its rules from. One of these may ignore itself, and git follows it all the same. */
-const RULES = /(?:^|\/)\.git(?:ignore|attributes)$/u;
-
 /**
  * Whether the index reads any of `paths`, or may because they are not known. It does not read its own folder,
- * `own`, and reads what git does not ignore, and what the lexicon read, because a package may be linked from a
- * folder git ignores.
+ * `own`. Where `byName` cannot tell, it reads what git does not ignore, and what the lexicon read, because a
+ * package may be linked from a folder git ignores.
  */
-export async function indexReads(paths: readonly string[] | undefined, own: string, ignored: (paths: readonly string[]) => Promise<boolean>, lexicon: () => Promise<boolean>): Promise<boolean> {
+export async function indexReads(paths: readonly string[] | undefined, own: string, byName: (path: string) => boolean | undefined, ignored: (paths: readonly string[]) => Promise<boolean>, lexicon: () => Promise<boolean>): Promise<boolean> {
   if (paths === undefined) return true;
-  const read = paths.filter((path) => !path.startsWith(own) && !NOT_READ.test(path));
-  if (read.length === 0) return false;
-  if (read.some((path) => INSTALLED.test(path) || RULES.test(path))) return true;
-  for (const some of [read.slice(0, SLICE), read.slice(SLICE)]) if (some.length > 0 && !await ignored(some)) return true;
+  const unsure: string[] = [];
+  for (const path of paths) {
+    const read = path.startsWith(own) ? false : byName(path);
+    if (read === true) return true;
+    if (read === undefined) unsure.push(path);
+  }
+  if (unsure.length === 0) return false;
+  for (const some of [unsure.slice(0, SLICE), unsure.slice(SLICE)]) if (some.length > 0 && !await ignored(some)) return true;
   return lexicon();
 }
 
