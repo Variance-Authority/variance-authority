@@ -2,12 +2,10 @@
 
 // compass: variance-authority.reach
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
-use std::io::ErrorKind;
-use std::path::Path;
 
 use super::super::patch;
+use super::source::Worktree;
 use super::standing::Dirty;
 use crate::last_run::held;
 use crate::recorded_text::{source_text, Source};
@@ -29,44 +27,33 @@ pub(super) struct Kept {
     hunks: String,
 }
 
-/// The digests of the files as they are on disk, each file read once.
-pub(super) struct Checkout<'r> {
-    root: &'r Path,
-    read: RefCell<HashMap<String, Result<Option<String>, ErrorKind>>>,
-}
-
-impl<'r> Checkout<'r> {
-    pub(super) fn new(root: &'r Path) -> Self {
-        Self { root, read: RefCell::default() }
-    }
-
-    /// The digest of `file`, none where there is no such file, an error where it does not read as text
-    /// or holds CRLF line ends: git may convert those, and the change then names another text than the disk.
-    pub(super) fn digest(&self, file: &str) -> Result<Option<String>, ErrorKind> {
-        let read = || match std::fs::read(self.root.join(file)) {
-            Ok(bytes) if bytes.windows(2).any(|two| two == b"\r\n") => Err(ErrorKind::Unsupported),
-            Ok(bytes) => crate::digest::of_decoded(&String::from_utf8_lossy(&bytes)).map(Some).ok_or(ErrorKind::InvalidData),
-            Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
-            Err(error) => Err(error.kind()),
-        };
-        self.read.borrow_mut().entry(file.to_owned()).or_insert_with(read).clone()
-    }
+/// The digest of each of `files` as `now`, the tree the change arrives at, holds it: none where it
+/// holds no such file. No answer at all where one does not read as text.
+pub(super) fn digests<'f>(now: &Worktree, files: Vec<&'f str>) -> Option<HashMap<&'f str, Option<String>>> {
+    let texts = now.texts(&files)?;
+    files
+        .into_iter()
+        .zip(texts)
+        .map(|(file, bytes)| {
+            let digest = match bytes {
+                Some(bytes) => Some(crate::digest::of_decoded(&String::from_utf8_lossy(&bytes))?),
+                None => None,
+            };
+            Some((file, digest))
+        })
+        .collect()
 }
 
 /// The files edited again since a run held them, or none where an edit a run held is gone from
 /// the change: the change then says nothing of a file whose recorded text the checkout lacks.
-pub(super) fn moved<'d>(checkout: &Checkout<'_>, dirty: &'d Dirty, changed: &HashSet<&str>) -> Option<HashSet<&'d str>> {
-    let mut moved = HashSet::new();
-    for (file, digests) in dirty {
-        if !changed.contains(file.as_str()) {
-            return None;
-        }
-        let now = checkout.digest(file).ok()?;
-        if digests.iter().any(|digest| !held(digest.as_deref(), &[now.as_deref()])) {
-            moved.insert(file.as_str());
-        }
+pub(super) fn moved<'d>(now: &Worktree, dirty: &'d Dirty, changed: &HashSet<&str>) -> Option<HashSet<&'d str>> {
+    if dirty.keys().any(|file| !changed.contains(file.as_str())) {
+        return None;
     }
-    Some(moved)
+    let now = digests(now, dirty.keys().map(String::as_str).collect())?;
+    let still = |file: &str| [now[file].as_deref()];
+    let moved = dirty.iter().filter(|(file, ran)| ran.iter().any(|ran| !held(ran.as_deref(), &still(file))));
+    Some(moved.map(|(file, _)| file.as_str()).collect())
 }
 
 /// The kept text of each changed file whose rows all name one, with the hunks from it to the text

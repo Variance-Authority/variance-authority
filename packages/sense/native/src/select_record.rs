@@ -178,29 +178,26 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     let handed = request.diff.is_some();
     let (mut notes, dirty) = standing::standing(&file, commit, &coverage, &dictionary, handed)?;
-    let (patch, sides) = match request.diff {
-        Some(path) => (fs::read_to_string(root.join(path)).ok()?, None),
-        None => {
-            let now = source::Worktree::take(root)?;
-            let past = mainline::past(root_text, root_config(root)?.as_ref(), commit, &now);
-            (now.diff(commit, None)?, past.map(|past| (now, past)))
-        }
+    let now = if handed { None } else { Some(source::Worktree::take(root)?) };
+    let (patch, past) = match (request.diff, &now) {
+        (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
+        (path, _) => (fs::read_to_string(root.join(path?)).ok()?, None),
     };
     let files = patch::changes(&patch)?;
     // Git's checkout diff is already in code-unit order for ASCII paths. Do
     // not reorder a handed patch, whose order is part of its reading.
     let paths: HashSet<_> = files.iter().map(|file| file.change.file.as_str()).collect();
-    let ours = sides.iter().flat_map(|(_, past)| past.ours.iter().map(String::as_str));
+    let ours = past.iter().flat_map(|past| past.ours.iter().map(String::as_str));
     if paths.iter().copied().chain(ours).any(installs) {
         return None;
     }
-    let checkout = layers::Checkout::new(root);
-    let moved = layers::moved(&checkout, &dirty, &paths)?;
+    // A handed patch comes with nothing dirty (`standing.rs`).
+    let moved = now.as_ref().map_or_else(|| Some(HashSet::new()), |now| layers::moved(now, &dirty, &paths))?;
     let tree = &source::refresh(root, request.no_git, held.tsconfig.clone())?;
     let rests = |paths: &HashSet<&str>, notes: &mut Vec<String>| resting(root, tree, &held.before, held.suite.as_deref(), paths, notes);
-    let own = match sides {
-        Some((now, past)) => mainline::own(root, past, commit, &now, &files, tree, &held.tsconfig)?,
-        None => None,
+    let own = match (past, &now) {
+        (Some(past), Some(now)) => mainline::own(root, past, commit, now, &files, tree, &held.tsconfig)?,
+        _ => None,
     };
     // A branch that moves what its suite rests on runs all of it.
     let own = own.filter(|own| rests(&own.files.iter().map(|file| file.change.file.as_str()).collect(), &mut Vec::new()).is_none());
@@ -213,6 +210,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     };
     let mut rows = HashMap::<&str, Vec<usize>>::new();
     let mut unmeasured = HashSet::new();
+    // The texts runs held of files the change does not name.
+    let mut back = Vec::new();
     let emitted = Emitted::default();
     let kept = crate::kept_texts::digests(places).ok()?;
     for (row, &id) in coverage.module_path.iter().enumerate() {
@@ -235,10 +234,16 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
             if handed && changed {
                 return None;
             }
-            // Nor does a checkout whose file went back to the commit.
-            if !handed && !changed && checkout.digest(name) != Ok(Some(digest.to_owned())) {
-                return None;
+            if !changed {
+                back.push((name, digest));
             }
+        }
+    }
+    // Nor does the change say what moved in a file that went back to the commit.
+    if let Some(now) = &now {
+        let there = layers::digests(now, back.iter().map(|(name, _)| *name).collect())?;
+        if back.iter().any(|(name, digest)| !crate::last_run::held(Some(digest), &[there[name].as_deref()])) {
+            return None;
         }
     }
     if paths.iter().any(|file| rows.contains_key(file) && language_of(file) != Some(Language::Module))

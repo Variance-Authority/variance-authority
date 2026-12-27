@@ -71,6 +71,20 @@ pub(crate) fn diff_pairs(pairs: &[(&str, &str)]) -> Result<Vec<Option<String>>, 
     Ok(hunks)
 }
 
+/// [`diff_pairs`] for a caller that charges what it cannot see: where git could not compare the
+/// texts, each two that differ are absent, as where it wrote no line of them.
+fn changes_of(pairs: &[(&str, &str)]) -> Vec<Option<String>> {
+    diff_pairs(pairs).unwrap_or_else(|_| pairs.iter().map(|(before, after)| (before == after).then(String::new)).collect())
+}
+
+/// [`changes_of`] each `before[at]` to `after[at]`.
+/// bound: the texts the caller already holds
+#[napi(catch_unwind)]
+pub fn text_pair_changes(before: Vec<String>, after: Vec<String>) -> Vec<Option<String>> {
+    let pairs: Vec<_> = before.iter().map(String::as_str).zip(after.iter().map(String::as_str)).collect();
+    changes_of(&pairs)
+}
+
 /// Where a hunk's old lines begin, as an offset: `-5,0` inserts after line 5, `-5,2` starts at it.
 pub(crate) fn begin(at: u32, count: u32) -> Option<usize> {
     if count == 0 { Some(at as usize) } else { at.checked_sub(1).map(|at| at as usize) }
@@ -121,7 +135,7 @@ pub(crate) struct Rebase<'t> {
 /// that differ; the caller charges the file whole either way.
 pub(crate) fn rebased(changes: &[Rebase]) -> Vec<Option<String>> {
     let pairs: Vec<_> = changes.iter().map(|one| (one.recorded, one.arrived.as_deref().unwrap_or(one.recorded))).collect();
-    let hunks = diff_pairs(&pairs).unwrap_or_else(|_| pairs.iter().map(|(before, after)| (before == after).then(String::new)).collect());
+    let hunks = changes_of(&pairs);
     changes.iter().zip(hunks).map(|(one, hunks)| one.arrived.as_ref().and(hunks)).collect()
 }
 

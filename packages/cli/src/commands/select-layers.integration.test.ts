@@ -24,11 +24,10 @@ async function checkout(): Promise<string> {
 }
 const edit = (root: string, text: string) => written(root, { 'src/code.ts': text });
 
-/** The tests the native command selects or names incomplete, with no Node to hand over to unless `handed`, held to what the Node selector says. */
-function selected(root: string, handed = false): Test[] {
+/** The tests the native command selects or names incomplete, with no Node to hand over to, held to what the Node selector says. */
+function selected(root: string): Test[] {
   const tools = mkdtempSync(join(root, '..', 'tools-'));
   symlinkSync(execFileSync('which', ['git'], { encoding: 'utf8' }).trim(), join(tools, 'git'));
-  if (handed) symlinkSync(process.execPath, join(tools, 'node'));
   const asked = (command: string, args: string[], env: Record<string, string> = {}) =>
     spawnSync(command, [...args, 'select', '--suite', 'unit', '--format', 'json'], { cwd: root, env: { ...process.env, ...env }, encoding: 'utf8' });
   const [native, node] = [asked(binary, [], { PATH: tools }), asked(process.execPath, [script])];
@@ -52,6 +51,18 @@ describe.skipIf(process.platform === 'win32')('a change is read in layers, each 
     expect(second).toEqual(['spare']);
     await finished(root, second);
     expect(selected(root)).toEqual([]);
+  });
+
+  test('a test file git stores in another form than the disk holds is named by what git stores', async () => {
+    const root = await checkout();
+    await written(root, {
+      '.git/info/attributes': '*.ts ident\n',
+      'test/spare.test.ts': "// $Id: abc $\nimport { spare } from '../src/code';\nit('reads', () => spare(2));\n",
+    });
+    const first = selected(root);
+    expect(first).toEqual(['spare']);
+    await finished(root, first);
+    expect(selected(root)).toEqual(['spare']);
   });
 
   test('lines added above a function a run already held charge nothing of it', async () => {
@@ -178,8 +189,17 @@ describe.skipIf(process.platform === 'win32')('a change is read in layers, each 
       const first = selected(root);
       expect(first).toEqual(['spare']);
       await finished(root, first);
-      // Git may convert the line ends, so a CRLF file a run held is Node's to answer for.
-      expect(selected(root, true)).toEqual(['spare']);
+      expect(selected(root)).toEqual(['spare']);
+    });
+
+    test(`a second edit to a source file with CRLF line ends is answered as Node answers it with core.autocrlf ${autocrlf}`, async () => {
+      const root = await checkout();
+      execFileSync('git', ['config', 'core.autocrlf', autocrlf], { cwd: root });
+      const windows = (text: string) => text.replaceAll('\n', '\r\n');
+      await edit(root, windows(code('second', 'n')));
+      await finished(root, selected(root));
+      await edit(root, windows(code('second', 'n + 1')));
+      expect(selected(root)).toContain('spare');
     });
   }
 });

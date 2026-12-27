@@ -51,18 +51,13 @@ export interface TextPair {
  * them. A caller charges an absent one whole, never as no change.
  */
 export function textChanges(pairs: readonly TextPair[]): readonly (string | undefined)[] {
-  const moved = pairs.filter(({ ran, tree }) => ran !== tree);
-  let hunks: readonly (string | null)[] = [];
-  try {
-    if (moved.length > 0) hunks = diffTextPairs(moved.map(({ ran, tree }) => [ran, tree] as const));
-  } catch {
-    // None was written, so every pair that differs is absent below.
-  }
-  const written = new Map(moved.map((pair, at) => {
+  const addon = native();
+  if (addon?.textPairChanges === undefined) throw notCompared();
+  const hunks = addon.textPairChanges(pairs.map(({ ran }) => ran), pairs.map(({ tree }) => tree));
+  return pairs.map(({ file }, at) => {
     const change = hunks[at] ?? undefined;
-    return [pair, change === undefined ? undefined : patchOf(pair.file, change)];
-  }));
-  return pairs.map((pair) => (written.has(pair) ? written.get(pair) : ''));
+    return change ? patchOf(file, change) : change;
+  });
 }
 
 /** One file's change, as `changedLines` and `hunksOf` read it. */

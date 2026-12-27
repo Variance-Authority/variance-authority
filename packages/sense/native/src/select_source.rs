@@ -122,6 +122,21 @@ impl Worktree {
         self.compared(&crate::text_diff::DIFF_LINES, from, to)
     }
 
+    /// The bytes the tree holds at each of `files`, in order, none where it holds no such file.
+    pub(super) fn texts(&self, files: &[&str]) -> Option<Vec<Option<Vec<u8>>>> {
+        if files.is_empty() {
+            return Some(Vec::new());
+        }
+        // A name is a line of the request.
+        if files.iter().any(|file| file.contains('\n')) {
+            return None;
+        }
+        let asked: String = files.iter().map(|file| format!("{}:{file}\n", self.tree)).collect();
+        let alternates = [("GIT_ALTERNATE_OBJECT_DIRECTORIES", self.borrowing.as_os_str())];
+        let out = crate::git::answer_with(self.root.to_str()?, &["cat-file", "--batch"], Some(asked.into_bytes()), &alternates).ok()?;
+        crate::commit_text::named(&out, files.len()).ok()
+    }
+
     /// The files that differ, or only those `to` adds.
     pub(super) fn names(&self, from: &str, to: Option<&str>, added: bool) -> Option<Vec<String>> {
         let mut options = vec!["--name-only", "-z", "--no-renames"];

@@ -273,6 +273,17 @@ pub(crate) fn objects(root: &str, oids: &[&str]) -> Result<Vec<Result<Vec<u8>, S
     Ok(read)
 }
 
+/// The blobs a `cat-file --batch` answered `count` names with, in order, none
+/// for a name git holds nothing under.
+pub(crate) fn named(mut out: &[u8], count: usize) -> Result<Vec<Option<Vec<u8>>>, String> {
+    let one = |_| match reply(&mut out)? {
+        Reply::Object { body, kind, .. } if kind == "blob" => Ok(Some(body)),
+        Reply::Object { oid, kind, .. } => Err(format!("git answered `{oid}` as {kind}, expected a blob")),
+        Reply::Missing(_) => Ok(None),
+    };
+    (0..count).map(one).collect()
+}
+
 /// What git said to one name.
 enum Reply {
     /// A submodule's commit comes as a `submodule` with no body, from a git

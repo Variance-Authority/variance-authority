@@ -332,6 +332,12 @@ pub(crate) fn answer(root: &str, args: &[&str], stdin: Option<Vec<u8>>) -> Resul
     run(root, args, stdin).map_err(|refused| reason(args, refused))
 }
 
+/// [`answer`] with `env` set beside what git inherits.
+pub(crate) fn answer_with(root: &str, args: &[&str], stdin: Option<Vec<u8>>, env: &[(&str, &std::ffi::OsStr)]) -> Result<Vec<u8>, String> {
+    let ended = finished(Command::new("git").args(args).current_dir(root).envs(env.iter().copied()), stdin);
+    ended.and_then(printed).map_err(|refused| reason(args, refused))
+}
+
 /// Why git did not answer `args`, as [`answer`] words it.
 fn reason(args: &[&str], refused: Refused) -> String {
     match refused {
