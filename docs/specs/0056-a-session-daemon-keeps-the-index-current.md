@@ -1,139 +1,103 @@
 # Spec 0056 — A session daemon keeps the index current
 
-**Missing:** something that notices a change while an agent works, and tells the
-owning step to absorb it. Today the published source index is only as current as
-the last `variance index`, and a reader answers from the last publish. An update
-has to find out for itself what moved. It lists the tree, asks `git status`, and
-walks all 194,544 held records. On seven copies of Material UI (288,197 paths)
-that costs 1.45–1.56 s when nothing moved. An agent edits and asks in a tight
-loop, so it either pays that on every question or reads a stale generation.
+**Built:** `variance daemon`, in `packages/cli/src/commands/daemon*.ts`, and the
+wait of a question, in `packages/sense/native/src/cli_daemon.rs`.
+**Missing:** anything that starts the daemon with an agent's session.
 
 ## 1. The promise
 
-An agent's session will run one daemon per checkout. While it runs:
+An agent edits and asks in a tight loop. While a daemon keeps the checkout, an
+answer holds every edit made before its question, and nobody tells the daemon
+what changed. Without a daemon a question answers at once from the last
+published index, as before.
 
-- It learns what changed from the file-system monitor the repository already
-  has, at the moment of the change, and not when a question arrives.
-- It carries the changed paths to the step that owns each published state and
-  tells that step to update. It does not update anything itself.
-- A reader keeps reading the published generation, as it does now. That
-  generation is current because the daemon had it updated when the file changed.
+## 2. Freshness is a contract, not a guess
 
-## 2. It notices through fsmonitor
+- **A question asks to be sure, not to update.** When nothing moved since the
+  last update began, it is answered at once. Otherwise it waits for one update.
+- **The question follows the edits.** It is a file beside the index. Without
+  Watchman it is seen by the watcher that sees the edits. Under Watchman the
+  daemon first asks what moved, and Watchman catches up before it answers.
+- **Lost events are told, not guessed.** When the operating system says it
+  dropped events, the watch is set anew and everything counts as moved. A
+  checkout that cannot be watched at all, such as one past Linux's limit on
+  watches, is said once on stderr, and every question then costs an update.
+- **Git is compared, not heard.** `HEAD`, git's index and the other files git
+  reads before it says what is in the checkout, such as `info/exclude`, are
+  compared before every question, because `git add` moves what is indexed and
+  writes no source file.
+- **Installed packages count, though git ignores them.** The lexicon holds what
+  they declare. Everything in `node_modules` counts by its path, but
+  `node_modules/.cache`, which tools write while they run. For any other
+  ignored file the lexicon is asked whether something it read has moved, so a
+  package linked from an ignored folder of the checkout counts too.
+- **A cache outside the checkout** is watched by the same stream on macOS and
+  Linux, so a question there still comes after the edits before it. On Windows,
+  or on another disk, every question costs an update.
+- **A link that leaves the checkout** is not followed: an edit behind it is not
+  heard.
+- **It covers everything `variance index` publishes.** An update is
+  `variance index --wait`: the source index, the code map, the journeys, the
+  dependency lexicon and the questions, all before the question is let go.
+- **When it cannot be kept, the answer says so.** The daemon died, the update
+  failed, or 30 seconds passed: the answer comes from the last published index
+  and the reason goes to stderr.
 
-Git and Watchman already watch the file system. The daemon adds no watcher of its
-own. It is a client of the one that runs:
+## 3. The states
 
-- **git's builtin fsmonitor.** The daemon holds a token. It asks
-  `fsmonitor--daemon.ipc` (from `git rev-parse --git-path`) for the paths changed
-  since that token. The answer is a new token and the paths, including a new
-  directory and everything under it.
-  - A token git does not recognise gets `/` back, which means "assume everything
-    moved".
-  - On a 41,171-path and a 288,197-path checkout alike, a round trip from a held
-    Node process cost 12.6 ms median and 17 ms at worst. Most of that is git
-    waiting until it has seen every event up to the moment of the question.
-    This is the size of the tick.
-- **Watchman.** Where the repository runs Watchman, by the test in
-  [spec 0107](0107-the-index-asks-watchman-what-moved.md) §4, the daemon
-  subscribes to it directly. Watchman pushes, so there is no tick. Without the
-  daemon, a reader asks the same watch `since` its generation's clock. A push
-  only continues the published generation: when the subscription drops, the
-  server restarts or a push says `is_fresh_instance`, the daemon reconnects,
-  asks `since` the published generation's clock, and takes 0107's git source
-  when Watchman cannot vouch for that clock, before it publishes again. It
-  never resumes from the last batch it was pushed.
-- **Neither.** On a host with neither, for example Linux without Watchman, where
-  git ships no builtin monitor, the daemon falls back to `git status` on each
-  tick. Its first line says so and states what one status costs. It never
-  presents a status walk as a monitor.
+    idle --change--> dirty --quiet and rested, or asked--> running --> idle or dirty
 
-It never writes `core.fsmonitor` or `core.untrackedCache`. When the repository
-has git's builtin monitor available but not running, the daemon starts
-`git fsmonitor--daemon` for its own lifetime and stops it on exit. Its first
-line says it did:
+One update runs at a time. The path in an event is read only to decide whether
+an update is due, never what the update reads: it asks git or Watchman for that ([spec 0107](0107-the-index-asks-watchman-what-moved.md)),
+so a branch switch and one edit are the same event. That is why a watcher is
+safe here where [ADR-0040](../context/adr/0040-git-already-named-every-files-content.md)
+rejected one: no answer is built from what a process happened to see, and CI
+runs no daemon. An update nobody asked for
+waits for 300 ms of quiet, for git's locks, and for nine times the length of the
+update before it, which holds background work to a tenth of the time.
 
-```
-variance watch: 194,544 files for this checkout, pid 41210
-  changes from git fsmonitor, started for this session and stopped with it
-```
+## 4. Where changes come from
 
-## 3. It delegates the update
+Watchman, where it already watches the checkout; no server is started and no
+watch is added. Otherwise the daemon's own watcher, in Rust over
+the `notify` crate, because most
+checkouts have no Watchman. Git's own monitor does not stand in for it: it is
+asked and never tells, so every question would still pay for the asking. On a
+Kibana checkout where nothing changed, `git status` alone takes 0.71 s with the
+monitor on and 0.86 s with it off, against 0.17 s for a whole question to the
+daemon. It is also asked over a socket, which an agent's sandbox may close: git
+then reports an error and reads the checkout, in 0.90 s.
 
-The daemon holds no copy of any index. For each batch of changed paths it
-commands the owning step with those paths carried in:
+When Watchman goes away the daemon says so and carries on with its own.
+Large checkouts are better served by Watchman: on Linux the daemon's watcher
+needs one watch for each folder.
 
-- **The source index.** `updateSourceIndex` takes the changed paths as the
-  delta since its generation (spec 0107 §2), instead of asking `git status` to
-  find them again. It hashes only
-  those paths with `git hash-object --stdin-paths`, and reads again only the
-  records whose digest or shape moved. A `/` answer takes the git source
-  (spec 0107 §2).
-- **Friends.** Any other step that publishes state derived from the checkout
-  registers the same way: a name, the paths it owns, and the call that updates
-  it. The daemon routes a path to every step that owns it, and runs the steps in
-  the order they are registered.
+## 5. Why files and not a socket
 
-Changes that arrive while an update runs are held, and are passed to the next
-update as one batch. An update is never cancelled halfway: the log appends a
-whole segment or none.
+A sandboxed agent may write its checkout, and may not open a socket or see the
+daemon's process. So a question is a file, and the daemon proves it runs by
+holding a file locked, which the kernel lets go however the daemon ends.
 
-## 4. Started and stopped with the agent
+## 6. What discharges this
 
-- **Started explicitly.** It starts with `variance watch`, run by the agent host
-  at session start (a skill or a hook) or by hand. A reader never starts it.
-- **Stopped with the session.** It exits when the process that started it exits,
-  and on `variance watch --stop`. It does not guess from idle time.
-- **One per checkout.** A second start prints the first one's pid and exits 0. A
-  worktree is a checkout of its own.
-- **Not in CI.** CI runs `variance index` once. It has no session to watch.
-- **At the session's priority.** Whatever starts it, whether a skill, a hook or
-  a launcher we ship, starts it at the priority of the process that asked. It
-  never uses `nice`, a background QoS, or a launchd `ProcessType` of
-  `Background`. Under `taskpolicy -c background` the addon reads 10–30× slower,
-  and the process can neither raise itself out of that clamp nor reliably detect
-  it (journal 0073). So the launcher is the only place this can be decided.
+Measured on macOS, without Watchman, on a checkout of 125,911 files unless said
+otherwise. Linux runs the same tests in CI. Windows was never run.
 
-## 5. What the user sees
+| Asked | Found |
+| --- | --- |
+| A question after an edit holds it | 60 random adds, deletes and moves in a small repository, each followed at once by a question: none stale, 0.30 s at the median, 0.35 s at most |
+| An idle daemon costs under 1% of a core | 0.15% over a minute |
+| Nothing moved | 0.13 to 0.16 s for a question |
+| An importer added or removed | 2.1 to 2.2 s, and the answer names it or no longer does |
+| 20,000 files added, then removed | 4.2 s and 5.3 s |
+| An edit, a delete, a branch switch and a lost cache end in the right answer | `daemon.integration.test.ts` |
+| Without a daemon nothing changes | a question answers at once from the last index |
 
-Every update the daemon commands is one line on its own output, naming what moved
-and what the step reported:
-
-```
-src/Button.tsx and 2 more → source index updated: 194,544 files, 3 read again
-```
-
-A reader whose generation was published by the daemon says so in one line on
-stderr, with the daemon's pid and how long ago the last change was absorbed. A
-reader with no daemon running prints no such line, and its output stays
-byte-identical to today's. The pid file lives next to the published generation,
-under the same cache key.
-
-## 6. What will discharge this spec
-
-On the seven-Material-UI corpus, measured by
-`packages/sense/scripts/published-index.mjs` with a new row per case:
-
-1. One edited file is published within 250 ms of the write, measured from the
-   write to the new manifest. This holds for a daemon started by the shipped
-   skill or hook, not only for one started by hand from a terminal.
-2. With nothing moving, the daemon uses under 1% of one core.
-3. A generation the daemon published equals the one `variance index` publishes
-   over the same tree. This holds across the edit, add, delete, rename, checkout
-   and collapsed-directory cases in `packages/sense/src/native.test.ts`.
-4. When git answers `/`, the daemon runs the full update and says why.
-5. Killing the process that started the daemon ends it within one second. The
-   pid file is removed, and so is any fsmonitor daemon it started.
-6. With no daemon running, every reader's output is byte-identical to its output
-   before this spec.
+One thing is left open on purpose: a daemon outlives the process that started
+it. An agent's shell that starts it in the background exits at once.
 
 ## 7. Out of scope
 
-- A watcher of our own, in any form.
-- The agent's own after-edit hooks as a source of changed paths. Every agent
-  host names and shapes its hooks differently, and each would need its own
-  adapter. fsmonitor answers every writer at once: the agent, an editor, a
-  checkout and a code generator.
-- Holding an index in the daemon's memory. Reading a generation in place, instead
-  of decoding every segment, is the reader's work and lands on its own.
-- Starting the daemon from a reader.
+- A second way to update an index: the daemon only schedules `variance index`.
+- Holding an index in the daemon's memory.
+- Starting the daemon from a question.

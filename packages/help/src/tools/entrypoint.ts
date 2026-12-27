@@ -16,8 +16,8 @@ import {
   unfollowedEntry,
   unfollowedOf,
 } from './by-path.js';
-import { doorOf, specifierOf } from './find.js';
-import { line, mostUsed, narrower, openingRow, plural } from './format.js';
+import { doorOf } from './find.js';
+import { line, mostUsed, narrower, openingRow, plural, specifierOf } from './format.js';
 
 /**
  * `docs_entrypoint` — what one import specifier opens, most-used first.

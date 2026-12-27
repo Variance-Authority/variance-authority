@@ -35,6 +35,7 @@ export const COMMANDS = [
   'distill',
   'story',
   'watch',
+  'daemon',
   'adjudicate',
   'accept',
   'changelog',
@@ -159,6 +160,7 @@ export const PER_COMMAND: Record<(typeof COMMANDS)[number], readonly string[]> =
   distill: ['--test', '--file', '--from', '--execution', '--suite', '--root', '--format'],
   story: ['--file', '--name', '--project', '--label', '--in', '--package', '--around', '--whole', '--page', '--repeats', '--growth', '--amplifiers', '--compare', '--root', '--format'],
   watch: [],
+  daemon: [],
   adjudicate: ['--claims', '--exit-zero-on-changes'],
   accept: ['--all', '--shape', '--by', '--message-file', '--message'],
   changelog: ['--component', '--subject', '--limit', '--since'],
@@ -204,6 +206,7 @@ export const USAGE = [
   'variance distill [--test <name>] [--file <path> | --from <dir>] [--execution <path> | --suite <name>] [--root <path>] [--format text|json|jsonl]',
   'variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --repeats | --growth | --amplifiers | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]',
   'variance watch',
+  'variance daemon',
   'variance adjudicate [--config <path>] --claims <path> [--exit-zero-on-changes] [<report>...]',
   'variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]',
   'variance changelog [--config <path>] [--component <text>] [--subject <id>] [--limit <n>] [--since <rev|instant>]',
@@ -236,7 +239,7 @@ export const USAGE = [
  * the repository root, as `prune`, `hook`, `job`, `cargo` and `carry` do. `carry` still names
  * `--config`, and reads a project only when one is named.
  */
-const CONFIGLESS: readonly string[] = ['watch', 'distill', 'covering', 'grow', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'prune', 'hook', 'job', 'cargo', 'python', 'janus', 'proves', 'culprit', 'carry'];
+const CONFIGLESS: readonly string[] = ['watch', 'daemon', 'distill', 'covering', 'grow', 'coverage', 'layers', 'restrictions', 'review', 'story', 'index', 'select', 'shards', 'reach', 'trace', 'view', 'prune', 'hook', 'job', 'cargo', 'python', 'janus', 'proves', 'culprit', 'carry'];
 
 export function flagsFor(command: (typeof COMMANDS)[number]): readonly string[] {
   return CONFIGLESS.includes(command)

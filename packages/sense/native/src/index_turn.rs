@@ -23,6 +23,15 @@ pub struct IndexTurn {
     lock: Option<File>,
 }
 
+impl IndexTurn {
+    /// The file at `path`, waited for. Only for a file nobody holds longer than a look at it takes.
+    pub(crate) fn waited(path: &str) -> std::io::Result<Self> {
+        let lock = File::options().create(true).truncate(false).write(true).open(path)?;
+        lock.lock()?;
+        Ok(Self { lock: Some(lock) })
+    }
+}
+
 #[napi]
 impl IndexTurn {
     #[napi]
@@ -64,4 +73,30 @@ pub fn take_index_turn(path: String, holder: String) -> napi::Result<Option<Inde
         return Err(unnamed(error));
     }
     Ok(Some(IndexTurn { lock: Some(lock) }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::mpsc::channel;
+    use std::time::Duration;
+
+    #[test]
+    fn a_look_at_the_file_delays_the_one_that_waits_for_it_and_never_refuses_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("runs").to_str().unwrap().to_owned();
+        let look = File::create(&path).unwrap();
+        look.lock_shared().unwrap();
+        let (says, taken) = channel();
+        let waits = std::thread::spawn({
+            let path = path.clone();
+            move || says.send(IndexTurn::waited(&path).unwrap()).unwrap()
+        });
+        assert!(taken.recv_timeout(Duration::from_millis(100)).is_err());
+        drop(look);
+        let held = taken.recv_timeout(Duration::from_secs(10)).unwrap();
+        waits.join().unwrap();
+        assert!(matches!(File::open(&path).unwrap().try_lock_shared(), Err(TryLockError::WouldBlock)));
+        drop(held);
+    }
 }

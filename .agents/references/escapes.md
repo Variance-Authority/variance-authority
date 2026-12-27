@@ -159,3 +159,36 @@ which then says which question would have seen the test.
    its own beside the command's, with advice every caller needed. The author asks
    it of each fix, after review as before it, and the `alignment` agent of each
    parameter that skips a rule and each branch on a new flag. #3170.
+29. **Does asking whether a lock is held take the lock?** A question learned that
+   `variance daemon` runs by locking, for a moment, the file the daemon locks to
+   keep a checkout to itself. A daemon that started in that moment was refused as
+   a second one, and the fix tried five times, 10 ms apart. One file answered two
+   questions: who keeps the checkout, which only a daemon asks, and whether a
+   daemon runs, which everybody asks. The author asks it of each lock that
+   somebody looks at without wanting it, and the `alignment` agent of each retry
+   around a lock. #3177.
+30. **Is a fact of one answer kept in something that outlives the answer?**
+   Whether the index held every edit made before a question chose which set of
+   tools the server listed, so one wait for the daemon changed the list for every
+   client after it. The answer's own date line needed the fact and nothing else
+   did. The host now hands it to the one call it is true of. The author asks it
+   of each getter that a request reads and another request sets, and the
+   `alignment` agent of each branch that picks between two served surfaces. #3177.
+31. **Does a decision function return the decision, or a part the caller has to
+   finish?** `sorted` split the paths that moved into those that count by name
+   and those git must be asked about, and the wiring around `variance daemon`
+   joined the two again with three more rules. The function was tested and the
+   answer was not. Moving the rules alone left the flags they read in the wiring,
+   which finished the answer again, and so did a flag from git beside the paths.
+   Everything that may have moved is now told the same way, and one call beside
+   the index says whether it is read from any of it. The author asks it of each exported
+   function whose result the shell combines with another condition, and the
+   `alignment` agent of each `||=` in a shell. #3177.
+32. **Is one fact told on two channels?** A run told failed walks on one channel
+   and every unwritten file on another. The exit code read the second, the lock
+   the next command reads was marked from the first, and a detached run that
+   could not write its questions told nobody. The first repair shared the rule
+   between the two commands and left both channels. One list now carries every
+   failure with its reason, and every reader asks whether it is empty. The
+   author asks it when a change adds a callback, a field or a flag beside one
+   that already reports the same event. #3177.

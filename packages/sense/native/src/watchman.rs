@@ -36,10 +36,28 @@ pub(crate) struct Watch {
     pub vcs: Vec<String>,
 }
 
+impl Watch {
+    /// Whether an `ignore_vcs` directory, which Watchman never reports into, covers the root or is a folder below it
+    /// that `holds` something the asker reads. Each names a directory at the watched root.
+    pub(crate) fn hides(&self, holds: impl Fn(&str) -> bool) -> bool {
+        self.vcs.iter().any(|dir| {
+            let below = match &self.relative {
+                None => Some(dir.as_str()),
+                Some(relative) => dir.strip_prefix(relative.as_str()).and_then(|rest| rest.strip_prefix('/')),
+            };
+            // A directory above the root, or beside it, holds nothing of it; one that is the root holds all of it.
+            let covers = self.relative.as_ref().is_some_and(|relative| relative == dir || relative.starts_with(&format!("{dir}/")));
+            covers || below.is_some_and(&holds)
+        })
+    }
+}
+
 /// What Watchman says moved since a clock.
 pub(crate) struct Since {
     /// The server has no history back to the clock: everything may have moved.
     pub fresh: bool,
+    /// When it was asked: what moved later is after this clock.
+    pub clock: String,
     pub files: Vec<String>,
     /// Beside each of `files`, whether the answer says it is now a regular file
     /// the watch covers; `None` when the query did not ask for its type.
@@ -71,6 +89,11 @@ fn command() -> Option<Found> {
         let var = |name| std::env::var_os(name).map(|value| value.to_string_lossy().into_owned());
         Some(Found { path: path.to_string_lossy().into_owned(), modified: metadata.mtime(), nanos: metadata.mtime_nsec(), home: var("HOME"), state: var("XDG_STATE_HOME") })
     })
+}
+
+/// Where `socket` keeps the command's answer: beside the index at `index`.
+pub(crate) fn kept(index: &str) -> std::path::PathBuf {
+    format!("{index}.watchman.json").into()
 }
 
 /// The socket a server listens on: `$WATCHMAN_SOCK`, else where the `watchman`
@@ -164,19 +187,24 @@ pub(crate) fn since(watch: &Watch, excluded: &[String]) -> Option<Since> {
     // A directory is in no listing; a file that moved in one is reported on its own.
     let mut expression = vec![json!("allof"), json!(["not", ["type", "d"]])];
     expression.extend(excluded.iter().map(|excluded| json!(["not", ["dirname", excluded]])));
-    moved(watch, json!(["name"]), Some(Value::Array(expression)))
+    moved(watch, json!(["name"]), Some(Value::Array(expression)), SETTLED)
+}
+
+/// What the watch has already seen move since its clock, without waiting for it to see more.
+pub(crate) fn seen(watch: &Watch) -> Option<Since> {
+    moved(watch, json!(["name"]), Some(json!(["not", ["type", "d"]])), 0)
 }
 
 /// What moved below the watch's root since its clock, directories included: a
 /// renamed or replaced ancestor invalidates its subtree.
 pub(crate) fn changed(watch: &Watch) -> Option<Since> {
-    moved(watch, json!(["name", "type", "exists", "new"]), None)
+    moved(watch, json!(["name", "type", "exists", "new"]), None, SETTLED)
 }
 
-/// The names a `since` query of `fields`, narrowed by `expression`, answers.
-fn moved(watch: &Watch, fields: Value, expression: Option<Value>) -> Option<Since> {
+/// The names a `since` query of `fields`, narrowed by `expression`, answers once Watchman has caught up, within `sync` ms; 0 does not wait.
+fn moved(watch: &Watch, fields: Value, expression: Option<Value>, sync: u32) -> Option<Since> {
     // Watchman's default sync and lock waits are a minute each: a watch that cannot answer within `SETTLED` answers nothing.
-    let mut query = json!({ "since": watch.clock, "fields": fields, "empty_on_fresh_instance": true, "sync_timeout": SETTLED, "lock_timeout": SETTLED });
+    let mut query = json!({ "since": watch.clock, "fields": fields, "empty_on_fresh_instance": true, "sync_timeout": sync, "lock_timeout": SETTLED });
     if let Some(relative) = &watch.relative {
         query["relative_root"] = json!(relative);
     }
@@ -185,13 +213,14 @@ fn moved(watch: &Watch, fields: Value, expression: Option<Value>) -> Option<Sinc
     }
     let answer = ask(&watch.socket, &json!(["query", watch.watched, query]))?;
     let fresh = answer.get("is_fresh_instance").and_then(Value::as_bool).unwrap_or(true);
+    let clock = answer.get("clock")?.as_str()?.to_owned();
     let (files, regular) = answer
         .get("files")?
         .as_array()?
         .iter()
         .filter_map(|file| Some((changed_name(file)?.to_owned(), regular(file))))
         .unzip();
-    Some(Since { fresh, files, regular })
+    Some(Since { fresh, clock, files, regular })
 }
 
 /// What a change event says of its file now: a regular file that exists, or not.
@@ -253,5 +282,23 @@ mod change_tests {
         let every = files_query(&watch, None);
         assert!(every.get("path").is_none());
         assert_eq!(every["expression"], json!(["type", "f"]));
+    }
+
+    #[test]
+    fn an_unreported_directory_is_looked_for_where_it_sits_below_the_root() {
+        let watch = |relative: Option<&str>, dir: &str| Watch {
+            socket: String::new(), watched: "/repo".to_owned(), relative: relative.map(str::to_owned), clock: String::new(),
+            ignored: Vec::new(), vcs: vec![dir.to_owned()],
+        };
+        let vendor = |folder: &str| folder == "vendor";
+        assert!(watch(None, "vendor").hides(vendor));
+        assert!(!watch(None, "app/vendor").hides(vendor));
+        assert!(watch(Some("app"), "app/vendor").hides(vendor));
+        // The watched root's own, beside the checkout, and a folder whose name only starts as the checkout's does.
+        assert!(!watch(Some("app"), "vendor").hides(vendor));
+        assert!(!watch(Some("app"), "app2/vendor").hides(vendor));
+        // The checkout itself, or a folder it is in.
+        assert!(watch(Some("app"), "app").hides(|_| false));
+        assert!(watch(Some("app/web"), "app").hides(|_| false));
     }
 }

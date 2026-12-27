@@ -155,7 +155,7 @@ fn entry(
     no_git: bool,
     waiting: &mut impl FnMut(&str),
 ) -> Option<Result<(String, bool), String>> {
-    if !root.join(".git").exists() && root.ancestors().skip(1).any(|dir| dir.join(".git").exists()) {
+    if crate::git_inputs::partial(root) {
         return None;
     }
     let layers = Layers::at(root)?;
@@ -224,7 +224,7 @@ fn run(
             let pid = child.id();
             let log = reservation.log();
             if detached {
-                let line = format!("follow-ups: nothing has failed; process {pid} is still making the code map, the journeys, the dependency lexicon and the questions. The next variance command that reads them waits for it, and exits 2 with the reason if git could not read a walk. Its lines are written to {log}");
+                let line = format!("follow-ups: nothing has failed; process {pid} is still making the code map, the journeys, the dependency lexicon and the questions. The next variance command that reads them waits for it, and exits 2 with the reason if one of them could not be made. Its lines are written to {log}");
                 return Ok(Some((report(describe, alone, [line]), false)));
             }
             drop(tree);
@@ -259,21 +259,27 @@ fn run(
     } else {
         orient_map::uncarried(root, index, Some(true), manifests.workspaces, tsconfig.clone(), entrypoints)
     });
+    // Every line of one that could not be made, for this run's exit and for the next command that reads them.
+    let mut failed = Vec::new();
     let map = match result {
         Ok(prepared) => orient_map::said(prepared.as_ref()),
-        Err(error) => format!("code map: not prepared: {}", error.reason),
+        Err(error) => unmade(&mut failed, format!("code map: not prepared: {}", error.reason)),
     };
-    let (walks, failed) = crate::stages::timed("index/journeys", || journeys::prepare(root, index, tree.as_ref(), recordings, &tsconfig));
+    let walks = crate::stages::timed("index/journeys", || journeys::prepare(root, index, tree.as_ref(), recordings, &tsconfig, &mut failed));
     let (names, questions) = rayon::join(
         || crate::stages::timed("index/lexicon", || lexicon(root, index, tsconfig.clone())),
-        || crate::stages::timed("index/questions", || match publish(root, index, started, &manifests, tsconfig.clone()) {
-            Ok(line) => line,
-            Err(why) => format!("questions: not published: {why}"),
-        }),
+        || crate::stages::timed("index/questions", || publish(root, index, started, &manifests, tsconfig.clone())),
     );
+    let names = names.unwrap_or_else(|why| unmade(&mut failed, format!("dependency lexicon: not prepared: {why}")));
+    let questions = questions.unwrap_or_else(|why| unmade(&mut failed, format!("questions: not published: {why}")));
     let complete = report(describe, alone, [map].into_iter().chain(walks).chain([names, questions]));
     reservation.finish(&complete, &failed)?;
     Ok(Some((complete, !failed.is_empty())))
+}
+
+fn unmade(failed: &mut Vec<String>, line: String) -> String {
+    failed.push(line.clone());
+    line
 }
 
 fn report(describe: String, alone: Vec<String>, follow_ups: impl IntoIterator<Item = String>) -> String {
@@ -393,14 +399,11 @@ fn source_line(update: &Updated, existed: bool, index: &str) -> String {
     }
 }
 
-fn lexicon(root: &str, index: &str, tsconfig: Tsconfig) -> String {
+fn lexicon(root: &str, index: &str, tsconfig: Tsconfig) -> Result<String, String> {
     let layer = Path::new(index).parent().expect("source index has a layer");
     let (catalogue, sites) = crate::dependency_lexicon::query::files(layer);
     let (catalogue, sites) = (catalogue.to_string_lossy().into_owned(), sites.to_string_lossy().into_owned());
-    match crate::dependency_lexicon::refresh(root.to_owned(), index.to_owned(), catalogue, sites, tsconfig) {
-        Ok(one) => one.line,
-        Err(error) => format!("dependency lexicon: not prepared: {}", error.reason),
-    }
+    crate::dependency_lexicon::refresh(root.to_owned(), index.to_owned(), catalogue, sites, tsconfig).map(|one| one.line).map_err(|error| error.reason.to_string())
 }
 
 fn publish(

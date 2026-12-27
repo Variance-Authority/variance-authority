@@ -1,5 +1,6 @@
 import { QUESTIONS, invocationOf } from '@variance-authority/cli';
-import { foundNothingAnswer, generationSourceIndex, readWorkspaceForAnswer, snapshotLine, workspaceGeneration } from '@variance-authority/help';
+import { foundNothingAnswer, generationSourceIndex, readWorkspaceForAnswer, workspaceGeneration } from '@variance-authority/help';
+import { snapshotLine } from '@variance-authority/sense/source-index';
 import { RECORDED, containment } from '@variance-authority/help/tools';
 import { verbOf } from '@variance-authority/mcp/tools';
 import { asOneQuestion } from '@variance-authority/sense/help-question';

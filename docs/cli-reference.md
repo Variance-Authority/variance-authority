@@ -186,6 +186,7 @@ variance distill [--test <name>] [--file <path> | --from <dir>] [--execution <pa
 variance story   [--file <path>] [--name <name>]... [--project <name>] [--label <label>] [--in <file> | --package <name> | --around <step> | --whole | --page <text> | --repeats | --growth | --amplifiers | --compare last|outcome|<a>,<b>,…] [--root <path>] [--format text|json]
 variance proves  --file <path> [--name <name>] [--source <path>] [--function <name>] -- <command>...
 variance watch
+variance daemon
 variance adjudicate [--config <path>] --claims <path> [--exit-zero-on-changes] [<report>...]
 variance accept  [--config <path>] <subject>... | --all | --shape <fingerprint>[,...] [--by <name>] [--message-file <path> [--message <text>]]
 variance changelog [--config <path>] [--component <text>] [--subject <id>] [--limit <n>] [--since <rev|instant>]
@@ -270,6 +271,11 @@ json` carries `compared: false` instead. With no generation published, the
 question refuses in one line that names `variance index`. Of a file written
 after the generation's read, an answer gives what the generation recorded: its
 names, and none of its text.
+
+While `variance daemon` runs in the checkout, a question first waits until the
+index covers every change made before it, and then answers. You run nothing
+after an edit. [Keeping it current](source-index.md#keeping-it-current) says
+how, and what a question does when the daemon stops.
 
 `--changed-file` and `--taint-file` are the exception: they ask for a new
 generation by name, and are the one way a question has the index updated.
@@ -2514,7 +2520,7 @@ recording made at a commit git cannot read here prints `not prepared:` with
 git's reason, and the step that makes the journeys exits `2` once every line is
 printed. The
 dependency [lexicon](lexicon.md) and questions lines are what `variance ask` answers from, and each prints why when it
-could not be written. The code map, the dependencies and the questions are each
+could not be written, and the step that writes them then exits `2`. The code map, the dependencies and the questions are each
 kept while the index's content and every file they were read
 from outside it stand, after a compaction or a file touched without a change
 too, and the questions line then prints `questions: kept at <time>` with the

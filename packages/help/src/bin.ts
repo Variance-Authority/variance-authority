@@ -2,8 +2,9 @@
 import { relative } from 'node:path';
 import type { Tree } from '@variance-authority/mcp/tools';
 import { guardMemory } from '@variance-authority/sense/memory-ceiling';
+import { snapshotLine } from '@variance-authority/sense/source-index';
 import { ask, askSearch, askSearchJson, inputFrom, invocationOf, toolNamed, verbs } from './ask.js';
-import { foundNothingAnswer, refusalFooter, snapshotLine } from './caught-up.js';
+import { foundNothingAnswer, refusalFooter } from './caught-up.js';
 import { readWorkspaceForAnswer } from './read.js';
 import { workspaceGeneration } from './snapshot.js';
 import { generationSourceIndex, readNamedTree } from './names-read.js';

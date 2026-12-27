@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { ToolInvocation } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import { asOneQuestion } from '@variance-authority/sense/help-question';
+import { snapshotLine } from '@variance-authority/sense/source-index';
 import { workspaceGeneration, workspaceReadStarted } from './snapshot.js';
 import { FoundNothing } from './tools/find.js';
 import { grep, grepPrinted } from './tools/grep.js';
@@ -128,7 +129,7 @@ export interface CaughtUp<Answer> {
  * was read from (`at`), saying it may miss later changes when `unseen` says the
  * checkout was not compared with it, or `caught` says why it could not be.
  */
-export function foundNothingFooter(caught: CaughtUp<unknown> | undefined, at: string | undefined, unseen: boolean): string | undefined {
+export function foundNothingFooter(caught: CaughtUp<unknown> | undefined, at: string | undefined, unseen: boolean | string): string | undefined {
   return at === undefined ? undefined : snapshotLine(at, caught?.unseen ?? unseen);
 }
 
@@ -147,7 +148,7 @@ export function refusalFooter(at: string | undefined, unseen: boolean): string |
  * each: what was read and found nothing, then {@link foundNothingFooter}'s
  * line. Undefined for any other throw, which stays a refusal.
  */
-export function foundNothingAnswer(thrown: unknown, caught: CaughtUp<unknown> | undefined, at: string | undefined, unseen: boolean): string | undefined {
+export function foundNothingAnswer(thrown: unknown, caught: CaughtUp<unknown> | undefined, at: string | undefined, unseen: boolean | string): string | undefined {
   if (!(thrown instanceof FoundNothing)) return undefined;
   const dated = foundNothingFooter(caught, at, unseen);
   return dated === undefined ? thrown.message : `${thrown.message}\n${dated}`;
@@ -155,15 +156,4 @@ export function foundNothingAnswer(thrown: unknown, caught: CaughtUp<unknown> | 
 
 function messageOf(failure: unknown): string {
   return failure instanceof Error ? failure.message : String(failure);
-}
-
-/**
- * The line that dates a source answer. A generation read without comparing it
- * with the checkout may miss what changed since, so its line says that;
- * `unseen` as a sentence is why a comparison that was asked for was not made.
- */
-export function snapshotLine(at: string, unseen: boolean | string): string {
-  if (unseen === false) return `Snapshot ${at}.`;
-  const why = unseen === true ? '' : ` (${unseen})`;
-  return `Snapshot ${at} may miss later changes${why}: run \`variance index\`.`;
 }

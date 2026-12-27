@@ -1,0 +1,137 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { machine, moves, questions, type Moves, type Step } from './daemon.js';
+
+/** An update takes a second here, and ends as `outcomes` says: true when none is left. */
+function kept(outcomes: boolean[] = []): { readonly states: { changed(): void; asked(question: string): void }; readonly log: string[]; readonly git: { busy: boolean } } {
+  const log: string[] = [];
+  const git = { busy: false };
+  const states = machine();
+  let rest: NodeJS.Timeout | undefined;
+  const take = ({ answer, next }: Step): void => {
+    for (const question of answer?.questions ?? []) log.push(`${question} ${answer!.updated ? 'answered' : 'failed'}`);
+    if (next === undefined) return;
+    clearTimeout(rest);
+    if (next === 'update') {
+      log.push('update');
+      setTimeout(() => take(states.ended(outcomes.shift() ?? true, Date.now())), 1_000);
+    } else rest = setTimeout(() => take(states.rested(git.busy, Date.now())), next);
+  };
+  return { states: { changed: () => take(states.changed(Date.now())), asked: (question) => take(states.asked(question, Date.now())) }, log, git };
+}
+
+beforeEach(() => { vi.useFakeTimers(); });
+afterEach(() => { vi.useRealTimers(); });
+
+it.each([
+  ['the first look', false, () => undefined, undefined],
+  ['a look nothing was heard before', true, () => undefined, []],
+  ['moves with a name, each once', true, (seen: Moves) => { seen.heard(['a', 'b']); seen.heard(['a']); }, ['a', 'b']],
+  ['a move nobody can name', true, (seen: Moves) => { seen.heard(['a']); seen.heard(undefined); }, undefined],
+])('tells once what moved since %s', (_, looked, hear, told) => {
+  const seen = moves();
+  if (looked) seen.since();
+  hear(seen);
+  expect(seen.since()).toEqual(told);
+  expect(seen.since()).toEqual([]);
+});
+
+it('misses a question that was there at two looks and never heard, once for each time it is left', () => {
+  const known = questions();
+  expect(known.missed(['a', 'b'])).toEqual([]);
+  expect([known.first('a'), known.first('a')]).toEqual([true, false]);
+  expect(known.missed(['a', 'b'])).toEqual(['b']);
+  expect(known.missed([])).toEqual([]);
+  expect(known.first('a')).toBe(true);
+});
+
+it('answers a question at once when nothing moved', () => {
+  const { states, log } = kept();
+  states.asked('q');
+  expect(log).toEqual(['q answered']);
+});
+
+it('makes one update of ten thousand changes', async () => {
+  const { states, log } = kept();
+  for (let change = 0; change < 10_000; change += 1) states.changed();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(log).toEqual(['update']);
+});
+
+it('rests nine times as long as the last update took', async () => {
+  const { states, log } = kept();
+  const write = async (seconds: number): Promise<void> => {
+    for (let half = 0; half < seconds * 2; half += 1) {
+      states.changed();
+      await vi.advanceTimersByTimeAsync(500);
+    }
+  };
+  await write(9);
+  expect(log).toEqual(['update']);
+  await write(3);
+  expect(log).toEqual(['update', 'update']);
+});
+
+it('updates for a question without waiting out the rest or git', async () => {
+  const { states, log, git } = kept();
+  states.changed();
+  await vi.advanceTimersByTimeAsync(2_000);
+  git.busy = true;
+  states.changed();
+  states.asked('q');
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(log).toEqual(['update', 'update', 'q answered']);
+});
+
+it('holds an update nobody asked for until git is done', async () => {
+  const { states, log, git } = kept();
+  git.busy = true;
+  states.changed();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(log).toEqual([]);
+  git.busy = false;
+  await vi.advanceTimersByTimeAsync(300);
+  expect(log).toEqual(['update']);
+});
+
+it('updates again for a question asked after a change the running update may have missed', async () => {
+  const { states, log } = kept();
+  states.changed();
+  await vi.advanceTimersByTimeAsync(500);
+  states.changed();
+  states.asked('q');
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(log).toEqual(['update', 'update']);
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(log).toEqual(['update', 'update', 'q answered']);
+});
+
+it('answers a question from the running update when nothing moved since it began', async () => {
+  const { states, log } = kept();
+  states.changed();
+  await vi.advanceTimersByTimeAsync(500);
+  states.asked('q');
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(log).toEqual(['update', 'q answered']);
+});
+
+it('does not hold a question for a change made after it', async () => {
+  const { states, log } = kept();
+  states.changed();
+  states.asked('q');
+  await vi.advanceTimersByTimeAsync(500);
+  states.changed();
+  await vi.advanceTimersByTimeAsync(500);
+  expect(log).toEqual(['update', 'q answered']);
+});
+
+it('tries a failed update again when somebody asks, and not by itself', async () => {
+  const { states, log } = kept([false, false, true]);
+  states.changed();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(log).toEqual(['update']);
+  states.asked('first');
+  await vi.advanceTimersByTimeAsync(1_000);
+  states.asked('second');
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(log).toEqual(['update', 'update', 'first failed', 'update', 'second answered']);
+});

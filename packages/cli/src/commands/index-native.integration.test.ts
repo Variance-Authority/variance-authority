@@ -55,6 +55,48 @@ it('builds, uses, and refreshes a published index from the package bin without N
   }
 });
 
+it('finishes the index of a folder git does not keep, from either entry, and says the lexicon had no checkout to list', () => {
+  const previous = process.cwd();
+  const root = checkout();
+  try {
+    rmSync(join(root, '.git'), { recursive: true, force: true });
+    const { run, oracle } = commands(root);
+    for (const command of [run, oracle]) {
+      const built = command('index', '--wait');
+      expect(built.stdout).toContain('dependency lexicon: not prepared: git could not list the checkout');
+      expect(built.status, built.stderr).toBe(0);
+    }
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+it('keeps the index and fails, from either entry, when what `ask` answers from cannot be written', () => {
+  const previous = process.cwd();
+  const root = checkout();
+  try {
+    const at = sourceIndexPath(root);
+    mkdirSync(`${at}.help.bin`, { recursive: true });
+    const { run, oracle } = commands(root);
+    for (const command of [run, oracle]) {
+      const built = command('index', '--wait');
+      expect(built.stdout).toContain(`, at ${at}\n`);
+      expect(built.stdout).toContain('questions: not published: ');
+      expect(built.status, built.stderr).toBe(2);
+      // The next command that reads them is told too, and it is the only one told of a detached run.
+      for (const wait of [['--wait'], []]) {
+        command('index', ...wait);
+        const asked = oracle('ask', 'uses', '--name', 'greet');
+        expect(asked.stderr).toContain('could not make all `variance index` left to it: questions: not published: ');
+        expect(asked.status, asked.stderr).toBe(2);
+      }
+    }
+  } finally {
+    process.chdir(previous);
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 function commands(root: string, extra: Record<string, string> = {}) {
   const gitPath = join(root, 'node_modules', 'native-git-path');

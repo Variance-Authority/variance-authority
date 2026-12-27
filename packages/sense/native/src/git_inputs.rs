@@ -1,18 +1,22 @@
 //! The files and settings git reads before it answers: where it keeps its
 //! state, what configures it, and what says which attributes a path has.
 //!
-//! The code map asks on every platform, and the held listing
-//! (`held_listing.rs`) on Unix, where there is one.
+//! The code map and `variance daemon` ask on every platform, and the held
+//! listing (`held_listing.rs`) on Unix, where there is one.
 
 // compass: variance-authority.reach.source-index
 
 use std::path::{Path, PathBuf};
 
+use crate::file_stamp::{stamp, Stamp};
 use crate::git;
 
+/// Whether `root` is one folder of a repository rather than the whole of it.
+pub(crate) fn partial(root: &Path) -> bool {
+    !root.join(".git").exists() && root.ancestors().skip(1).any(|dir| dir.join(".git").exists())
+}
+
 /// What git says of where it keeps its state and which files configure it.
-// Off Unix only what decides an attribute is read; the rest is the held listing's.
-#[cfg_attr(not(unix), allow(dead_code))]
 pub(crate) struct Places {
     pub(crate) dir: PathBuf,
     pub(crate) common: PathBuf,
@@ -74,6 +78,48 @@ pub(crate) fn places(root: &str, head: bool) -> Option<Places> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|home| home.join(".config")));
     Some(Places { dir, common, head, configs, named, home, config, settings })
+}
+
+/// Git's directories, and the files whose change moves what git lists: HEAD
+/// and what it points at, the index, the exclude and attribute files, and
+/// every configuration file git read.
+pub(crate) fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
+    let places = places(root, true)?;
+    let mut git = vec![places.dir.to_string_lossy().into_owned(), places.common.to_string_lossy().into_owned()];
+    git.dedup();
+    Some((git, files(places)))
+}
+
+/// The checkout's own git directory and the files of [`inputs`], before a branch's first commit too, where the
+/// reference HEAD names has no file yet.
+pub(crate) fn watched(root: &str) -> Option<(PathBuf, Vec<PathBuf>)> {
+    let places = places(root, true).or_else(|| places(root, false))?;
+    Some((places.dir.clone(), files(places)))
+}
+
+fn files(Places { dir, common, head, configs, named, home, config, .. }: Places) -> Vec<PathBuf> {
+    let mut inputs = vec![dir.join("HEAD"), dir.join("index"), common.join("packed-refs"), common.join("info/exclude"), common.join("info/attributes")];
+    inputs.extend(head.map(|reference| common.join(reference)));
+    inputs.extend(configs);
+    inputs.extend(named.into_iter().map(|(_, file)| file));
+    inputs.extend(home.map(|home| home.join(".gitconfig")));
+    inputs.extend(config.into_iter().flat_map(|config| [config.join("git/config"), config.join("git/ignore"), config.join("git/attributes")]));
+    inputs.sort();
+    inputs.dedup();
+    inputs
+}
+
+/// Files git reads, each with how it looked at one moment; `None` is a file not there.
+pub(crate) type Looks = Vec<(String, Option<Stamp>)>;
+
+pub(crate) fn looks(inputs: &[PathBuf]) -> Looks {
+    inputs.iter().map(|input| (input.to_string_lossy().into_owned(), stamp(input))).collect()
+}
+
+/// Whether every input still looks as it did, but for those `may_move` names. The held listing and
+/// `variance daemon` both ask this, so an input that moved for one moved for the other.
+pub(crate) fn stand(was: &Looks, may_move: impl Fn(&str) -> bool) -> bool {
+    was.iter().all(|(input, was)| may_move(input) || stamp(Path::new(input)) == *was)
 }
 
 /// The system and the global attributes file git says it reads, as it spells them, empty for one it reads none of;

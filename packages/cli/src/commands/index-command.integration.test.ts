@@ -181,7 +181,7 @@ describe('variance index', () => {
 
     const indexed = await run(['index']);
 
-    expect(indexed.code).toBe(EXIT_CLEAN);
+    expect(indexed.code).toBe(EXIT_OPERATOR);
     expect(indexed.out.split('\n')[0]).toBe(`source index built: 2 files, at ${at}`);
     expect(indexed.out.split('\n')[1]).toMatch(new RegExp(`^code map: not prepared: the code map at ${at}\\.map did not read: `, 'u'));
   });
@@ -215,7 +215,7 @@ describe('variance index', () => {
     const searched = await run(['ask', 'search', '--query', 'widget']);
 
     expect(searched.out).toContain('widget');
-    expect(searched.err).toContain(`process ${process.pid} could not walk the journeys \`variance index\` left to it: commit 0123456789ab is not in this checkout's object store`);
+    expect(searched.err).toContain(`process ${process.pid} could not make all \`variance index\` left to it: journeys: not prepared: commit 0123456789ab is not in this checkout's object store`);
     expect(searched.err).not.toContain('so it is made now');
     expect(searched.code).toBe(EXIT_OPERATOR);
     expect(existsSync(followUpsLockPath(index))).toBe(false);

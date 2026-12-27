@@ -390,8 +390,8 @@ export interface NativeDependencyLexicon {
     readonly rebuilt: boolean;
     /** The edited manifests whose stamps the catalogue was written again with, every row kept; 0 when none was. */
     readonly restamped: number;
-    /** What became of the catalogue: left alone, kept as it was, kept under new stamps, or made again. */
-    readonly outcome: 'unchanged' | 'kept' | 'restamped' | 'made';
+    /** What became of the catalogue: left alone, kept as it was, kept under new stamps, made again, or `no checkout` where git keeps none to list. */
+    readonly outcome: 'unchanged' | 'kept' | 'restamped' | 'made' | 'no checkout';
     /** The line `variance index` prints for this refresh, saying what became of the catalogue. */
     readonly line: string;
   }>;

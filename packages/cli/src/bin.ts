@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
-import { closeSync, openSync, realpathSync, writeSync } from 'node:fs';
+import { closeSync, existsSync, openSync, realpathSync, writeSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isCI } from 'ci-info';
 import { messageOf } from './config-values.js';
@@ -97,7 +97,7 @@ export async function main(
     }
     // Loaded here and not above: the version and the help answer without a
     // command, and every module a command needs is a module they would wait on.
-    const [{ settleFollowUps }, { answerConfigless, constantAnswer, withoutConfig }] = await Promise.all([
+    const [{ settleFollowUps }, { answerConfigless, constantAnswer, daemonAnswer, withoutConfig }] = await Promise.all([
       import('./commands/index-follow-ups.js'),
       import('./commands/configless.js'),
     ]);
@@ -110,7 +110,9 @@ export async function main(
     }
     // A walk the follow-ups could not make is told while they are settled, and the
     // command still answers: it exits as the operator's once it has.
-    const unwalked = await settleFollowUps(parsed, streams);
+    // A daemon's update makes the follow-ups too, so where one was asked its deadline is the whole wait.
+    const current = await daemonAnswer(parsed, streams);
+    const unwalked = current === undefined && await settleFollowUps(parsed, streams);
     const answered = (code: ExitCode): ExitCode => (unwalked && code === EXIT_CLEAN ? EXIT_OPERATOR : code);
     // What answers before a config is read, and why each of them may: see
     // `configless.ts`, which holds those reasons beside the `CONFIGLESS` list in
@@ -118,7 +120,7 @@ export async function main(
     // every command left in the union has a `--config` to load, and only then are
     // the modules that read one loaded. A mistyped question is refused here, by
     // `constantAnswer`, before a file is opened.
-    const constant = await constantAnswer(parsed, streams);
+    const constant = await constantAnswer(parsed, streams, current === true ? { unseen: false } : {});
     if (constant !== undefined) return answered(constant);
     if (withoutConfig(parsed)) return answered(await answerConfigless(parsed, streams));
     const { dispatch } = await import('./dispatch.js');
@@ -182,6 +184,7 @@ if (entry !== undefined && isProgram(entry)) {
     // waits on the process apart, as `--wait` does.
     ...(isCI ? {} : { detach: relaunch }),
     apart: rejoin,
+    launch,
     // Only a run that waits on this process opened a channel to it.
     ...(process.send === undefined ? {} : { handBack }),
   });
@@ -197,6 +200,12 @@ function again(argv: readonly string[], options: SpawnOptions): ChildProcess {
   const env = { ...process.env };
   delete env['npm_config_user_agent'];
   return spawn(process.execPath, [...process.execArgv, fileURLToPath(import.meta.url), ...argv], { ...options, env });
+}
+
+/** The native program beside this file with `argv`, which answers an index update without starting Node; this one where there is none. */
+function launch(argv: readonly string[], options: SpawnOptions): ChildProcess {
+  const program = fileURLToPath(new URL(process.platform === 'win32' ? 'variance.exe' : 'variance', import.meta.url));
+  return existsSync(program) ? spawn(program, [...argv], options) : again(argv, options);
 }
 
 /**

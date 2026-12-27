@@ -7,6 +7,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { FileEdge } from '@variance-authority/core/relate';
+import type { DaemonPlaces, GitState, TreeTold, TreeWatch, WatchmanMoved } from './index-daemon.js';
 import type { OtherIndex } from './native-update.js';
 import type { SourceTree } from './source-tree.js';
 
@@ -16,6 +17,26 @@ export interface GlobImport extends FileEdge {
 }
 
 export interface NativeSourceIndexes {
+  /** Wait off this thread for `variance daemon` to index every edit made before the call; `said` is why it did not, empty without a daemon. */
+  daemonCaughtUp(index: string): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
+  /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */
+  snapshotLine(at: string, compared: boolean, why: string | undefined): string;
+  /** Where that daemon keeps its files. */
+  daemonPlaces(index: string): DaemonPlaces;
+  /** Hold what questions find that daemon by, waiting out a question that looks at it. */
+  daemonRuns(index: string): { release(): void };
+  /** How what git reads in the checkout at `root` looks now; `null` outside a repository (`native/src/git_inputs.rs`). */
+  gitState(root: string): Promise<GitState | null>;
+  /** Whether the index at `index` is read from any of `paths`, relative to `root`; true without them (`native/src/index_reads.rs`). */
+  indexReads(root: string, index: string, paths: string[] | undefined): Promise<boolean>;
+  /** What Watchman says moved below `root` since `since`; `null` where none watches all of it. Its socket is found once and kept beside `index`. */
+  watchmanMoved(root: string, index: string, since: string | undefined): Promise<WatchmanMoved | null>;
+  /** `watchmanMoved`, once Watchman has seen every change made before the call. */
+  watchmanSettled(root: string, index: string, since: string): Promise<WatchmanMoved | null>;
+  /** Tell what moves below `root` and which questions are left for `index`, in order. */
+  watchTree(root: string, index: string, tell: (told: TreeTold) => void): Promise<TreeWatch>;
+  /** Tell which questions are left for `index`. */
+  watchQuestions(index: string, tell: (told: TreeTold) => void): Promise<TreeWatch>;
   /**
    * A source-index generation as bytes, from the JSON documents
    * `sourceIndexDocuments` writes of it. The only encoder of the format.

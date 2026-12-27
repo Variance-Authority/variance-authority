@@ -1,0 +1,175 @@
+//! What moved below a checkout, and which questions were left beside its index, in the order the system told them.
+//! `variance daemon` listens here where no Watchman watches the checkout.
+//!
+//! The system may lose events, and says so. Then the watch is set anew and everything counts as moved. Where the
+//! checkout cannot be watched at all, only the questions are, and everything counts as moved at each of them.
+
+// compass: variance-authority.reach.source-index
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{channel, Receiver, Sender};
+
+use notify::event::{EventKind, RemoveKind};
+use notify::{Config, ErrorKind, Event, RecommendedWatcher, RecursiveMode, Watcher};
+
+/// Past this many paths heard at once the daemon updates without asking git about each.
+pub(crate) const NAMED: usize = 1_000;
+/// Events taken together, so that a flood does not keep a question waiting.
+const TAKEN: usize = 10_000;
+
+/// What was heard since the last time.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Told {
+    /// The files that moved, relative to the checkout; `None` when nobody can say which.
+    pub(crate) files: Option<Vec<String>>,
+    /// The questions left after every one of `files` moved.
+    pub(crate) asked: Vec<String>,
+    /// Why the checkout is not watched, the first time.
+    pub(crate) said: Option<String>,
+}
+
+enum Wake {
+    Event(notify::Result<Event>),
+    Again,
+    Close,
+}
+
+/// A watch that tells until it is dropped.
+pub(crate) struct TreeWatch(Sender<Wake>);
+
+impl TreeWatch {
+    /// Watch the checkout at `root` and the folder `questions`; without a `root`, the folder alone. Every change made
+    /// after this returns is told.
+    pub(crate) fn open(root: Option<&Path>, questions: &Path, tell: impl Fn(Told) + Send + 'static) -> Result<TreeWatch, String> {
+        // The system tells real paths, whatever the caller spells.
+        let real = |path: &Path| std::fs::canonicalize(path).map_err(|error| format!("{}: {error}", path.display()));
+        let (sender, wakes) = channel();
+        let mut heard = Heard { root: root.map(real).transpose()?, questions: real(questions)?, sender: sender.clone(), watcher: None, blind: None };
+        let said = heard.watch()?;
+        if said.is_some() {
+            tell(Told { said, ..Told::default() });
+        }
+        std::thread::spawn(move || heard.listen(&wakes, tell));
+        Ok(TreeWatch(sender))
+    }
+
+    /// Watch anew, because the folder of questions was made again or a question went unheard.
+    pub(crate) fn again(&self) {
+        let _ = self.0.send(Wake::Again);
+    }
+}
+
+impl Drop for TreeWatch {
+    fn drop(&mut self) {
+        let _ = self.0.send(Wake::Close);
+    }
+}
+
+struct Heard {
+    /// The checkout, where its edits are told too.
+    root: Option<PathBuf>,
+    questions: PathBuf,
+    sender: Sender<Wake>,
+    watcher: Option<RecommendedWatcher>,
+    /// Why the checkout is not watched.
+    blind: Option<String>,
+}
+
+impl Heard {
+    /// Set the watches; `Err` when not even the questions can be heard, else why the checkout is not, if that is news.
+    fn watch(&mut self) -> Result<Option<String>, String> {
+        let was = self.blind.take();
+        if let Some(root) = self.root.clone() {
+            match self.set(Some(&root)) {
+                Ok(()) => return Ok(None),
+                Err(error) => self.blind = Some(reason(&error)),
+            }
+        }
+        self.set(None).map_err(|error| format!("{}: {error}", self.questions.display()))?;
+        Ok(self.blind.clone().filter(|blind| was.as_ref() != Some(blind)))
+    }
+
+    fn set(&mut self, root: Option<&Path>) -> notify::Result<()> {
+        // Closed first: the system counts the watches of both.
+        self.watcher = None;
+        let sender = self.sender.clone();
+        let mut watcher = RecommendedWatcher::new(move |event| { let _ = sender.send(Wake::Event(event)); }, Config::default().with_follow_symlinks(false))?;
+        if let Some(root) = root {
+            watcher.watch(root, RecursiveMode::Recursive)?;
+        }
+        if root.is_none_or(|root| !self.questions.starts_with(root)) {
+            watcher.watch(&self.questions, RecursiveMode::NonRecursive)?;
+        }
+        self.watcher = Some(watcher);
+        Ok(())
+    }
+
+    /// Whether the system tells an edit before the question left after it. Inotify queues both watches as one, and so
+    /// does the one stream of FSEvents for one disk; Windows tells each watch by itself.
+    fn in_order(&self, root: &Path) -> bool {
+        #[cfg(unix)]
+        let one = {
+            use std::os::unix::fs::MetadataExt;
+            let disk = |path: &Path| std::fs::metadata(path).ok().map(|at| at.dev());
+            disk(root).is_some_and(|root| disk(&self.questions) == Some(root))
+        };
+        #[cfg(not(unix))]
+        let one = false;
+        one || self.questions.starts_with(root)
+    }
+
+    fn listen(&mut self, wakes: &Receiver<Wake>, tell: impl Fn(Told)) {
+        while let Ok(first) = wakes.recv() {
+            let mut lost = false;
+            let mut files = BTreeSet::new();
+            let mut asked = Vec::new();
+            for wake in std::iter::once(first).chain(wakes.try_iter().take(TAKEN)) {
+                match wake {
+                    Wake::Close => return,
+                    Wake::Again | Wake::Event(Err(_)) => lost = true,
+                    Wake::Event(Ok(event)) if event.need_rescan() => lost = true,
+                    Wake::Event(Ok(event)) if matches!(event.kind, EventKind::Access(_)) => {}
+                    Wake::Event(Ok(event)) => {
+                        for path in &event.paths {
+                            self.sort(path, event.kind, &mut files, &mut asked);
+                        }
+                    }
+                }
+            }
+            // Watched again before anything is told, so what moves meanwhile is in the update or heard.
+            let said = if lost { self.watch().unwrap_or_else(Some) } else { None };
+            let unsure = !asked.is_empty() && self.root.as_deref().is_some_and(|root| self.blind.is_some() || !self.in_order(root));
+            let files = (!lost && !unsure && files.len() <= NAMED).then(|| files.into_iter().collect::<Vec<_>>());
+            if files.as_ref().is_none_or(|files| !files.is_empty()) || !asked.is_empty() || said.is_some() {
+                tell(Told { files, asked, said });
+            }
+        }
+    }
+
+    fn sort(&self, path: &Path, kind: EventKind, files: &mut BTreeSet<String>, asked: &mut Vec<String>) {
+        if let Ok(question) = path.strip_prefix(&self.questions) {
+            if !question.as_os_str().is_empty() && !matches!(kind, EventKind::Remove(RemoveKind::File | RemoveKind::Any)) {
+                let question = question.to_string_lossy().into_owned();
+                if !asked.contains(&question) {
+                    asked.push(question);
+                }
+            }
+        } else if let Some(file) = self.root.as_deref().and_then(|root| path.strip_prefix(root).ok()) {
+            if !file.as_os_str().is_empty() {
+                files.insert(file.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/"));
+            }
+        }
+    }
+}
+
+fn reason(error: &notify::Error) -> String {
+    match error.kind {
+        ErrorKind::MaxFilesWatch => "the checkout has more folders than the system lets one user watch (fs.inotify.max_user_watches)".to_owned(),
+        _ => error.to_string(),
+    }
+}
+
+#[cfg(test)]
+#[path = "tree_watch_tests.rs"]
+mod tests;

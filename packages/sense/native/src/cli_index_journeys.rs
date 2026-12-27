@@ -19,9 +19,9 @@ pub(super) fn prepare(
     tree: Option<&GitTree>,
     recordings: Vec<Record>,
     tsconfig: &Tsconfig,
-) -> (Vec<String>, Vec<String>) {
+    failed: &mut Vec<String>,
+) -> Vec<String> {
     let mut lines = Vec::new();
-    let mut failed = Vec::new();
     for record in recordings {
         let label =
             record.suite.as_ref().map_or_else(|| "journeys".to_owned(), |suite| format!("journeys, suite {suite}"));
@@ -36,14 +36,10 @@ pub(super) fn prepare(
             Ok(Some(made)) => format!("{label}: {}", made.line),
             Ok(None) => format!("{label}: not prepared: {absent}"),
             Err(Why::Unprepared(why)) => format!("{label}: not prepared: {why}"),
-            Err(Why::Failed(why)) => {
-                let line = format!("{label}: not prepared: {why}");
-                failed.push(why);
-                line
-            }
+            Err(Why::Failed(why)) => super::unmade(failed, format!("{label}: not prepared: {why}")),
         });
     }
-    (lines, failed)
+    lines
 }
 
 enum Why {

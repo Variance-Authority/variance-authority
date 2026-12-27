@@ -43,6 +43,10 @@ grammars = ["dep:tree-sitter", "variance-sense-read/grammars"]
 [dependencies]
 jiff = "0.2.45"
 tempfile = "3"
+# What the system says moved below a checkout (`tree_watch.rs`): FSEvents,
+# inotify and ReadDirectoryChangesW behind one interface that says when events
+# were lost, which Node's `fs.watch` never does.
+notify = "=9.0.1"
 yaml_serde = "0.10.7"
 # rustc's coverage map and a `.profraw`'s counters, read in-process for a Rust
 # suite's recording (`rust_coverage.rs`) instead of through `llvm-cov`.

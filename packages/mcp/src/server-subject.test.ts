@@ -75,7 +75,7 @@ describe('a call whose answer outlived what it stands on', () => {
     }],
   };
 
-  type Hooks = Pick<Parameters<typeof serve<State>>[0], 'again' | 'outlived'>;
+  type Hooks = Pick<Parameters<typeof serve<State>>[0], 'again' | 'outlived' | 'unseen'>;
 
   async function asked(hooks: Hooks) {
     const input = new PassThrough();
@@ -101,6 +101,17 @@ describe('a call whose answer outlived what it stands on', () => {
     });
     expect(said).toBe('fresh');
     expect(handed).toEqual(['stated', { kept: true }, 'reused']);
+  });
+
+  it('tells the tool what the host says of its subject, and nothing where it says nothing', async () => {
+    expect(await asked({ unseen: () => false })).toBe('reused, unseen: false');
+    expect(await asked({ unseen: () => 'the update failed' })).toBe('reused, unseen: the update failed');
+    expect(await asked({ unseen: () => undefined })).toBe('reused');
+  });
+
+  it('does not say of a subject it read again what the host said of the one before', async () => {
+    const said = await asked({ unseen: () => 'the update failed', outlived: async () => true, again: async () => ({ subject: { value: 'fresh' } }) });
+    expect(said).toBe('fresh');
   });
 
   it('stands, with no second reading, when the host finds it did not', async () => {

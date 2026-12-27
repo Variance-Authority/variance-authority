@@ -10,7 +10,7 @@
 import type { Deep, Help, Taken, Use } from '@variance-authority/package/help';
 import { encodeHelpStore, type StoreUse } from '@variance-authority/sense/names';
 import { heldStore } from '../snapshot.js';
-import { specifierOf } from '../tools/find.js';
+import { specifierOf } from '../tools/format.js';
 
 /** An import of `specifier` by `by`, at `at`, taking `names`. */
 export function importOf(specifier: string, by: string, at: string, names: readonly string[]): Deep {

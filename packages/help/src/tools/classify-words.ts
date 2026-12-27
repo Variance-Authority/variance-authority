@@ -12,10 +12,9 @@
 import { shellWord } from '@variance-authority/mcp/tools';
 import { everyEntry, kindOf, type Help } from '@variance-authority/package/help';
 import { STALE_MAP, unscoped } from './code-map-format.js';
-import { specifierOf } from './find.js';
 import type { FileDeclarations } from '@variance-authority/sense/orient';
 import type { RankedArea } from '@variance-authority/sense/names';
-import { narrower, plural } from './format.js';
+import { narrower, plural, specifierOf } from './format.js';
 
 /**
  * What one word names: a package, one of its entrypoints, a name it exports, a

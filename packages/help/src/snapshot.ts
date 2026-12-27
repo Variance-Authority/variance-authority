@@ -201,13 +201,15 @@ export async function publishedGeneration(root: string, index: string): Promise<
  * `variance index`, or another reader — as {@link publishedGeneration} reads it
  * off the value's head, or, unless `justAnswer`, when `held` is older than
  * `refreshAfterMs`. A call where nothing was published costs that head's read.
+ * Undefined when no generation is there to compare `held` with, as after the
+ * cache was deleted: `held` is then all there is, and nothing says it is the latest.
  */
-export async function readAgain(held: Help | undefined, root: string, options: { readonly index?: string; readonly justAnswer?: boolean; readonly refreshAfterMs: number }): Promise<boolean> {
+export async function readAgain(held: Help | undefined, root: string, options: { readonly index?: string; readonly justAnswer?: boolean; readonly refreshAfterMs: number }): Promise<boolean | undefined> {
   const at = held === undefined ? undefined : workspaceGeneration(held);
   if (at === undefined) return true;
   if (options.justAnswer !== true && Date.now() - Date.parse(at) > options.refreshAfterMs) return true;
   const published = await publishedGeneration(root, options.index ?? sourceIndexPath(realpathSync(resolve(root))));
-  return published !== undefined && Date.parse(published) > Date.parse(at);
+  return published === undefined ? undefined : Date.parse(published) > Date.parse(at);
 }
 
 /**

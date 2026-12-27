@@ -27,6 +27,8 @@ mod source;
 pub(crate) mod index;
 #[path = "cli_manifests.rs"]
 mod manifests;
+#[path = "cli_daemon.rs"]
+pub(crate) mod daemon;
 #[path = "cli_follow_ups.rs"]
 mod follow_ups;
 #[path = "help_discover.rs"]
@@ -46,7 +48,9 @@ pub fn index_answer(args: &[OsString], waiting: impl FnMut(&str), out: impl FnOn
 
 /// Answer a published query in the standalone process. Other calls belong to
 /// the Node dispatcher, which also owns recovery when the publication is absent.
-pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, String)> {
+///
+/// `caught_up` is left as what the daemon said, where one runs, so the Node dispatcher does not ask it again.
+pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str), caught_up: &mut Option<bool>) -> Option<(i32, String)> {
     let args = args.iter().map(|arg| arg.to_str()).collect::<Option<Vec<_>>>()?;
     let root = physical(&std::env::current_dir().ok()?);
     if let ["covering", rest @ ..] = args.as_slice() {
@@ -78,7 +82,16 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
         Err(why) => return name.then(|| (2, format!("variance: the source index of this checkout cannot be found: {why}.\n"))),
     };
     let index = layers.top.join("source-index.bin");
-    follow_ups::settled(&index, waiting)?;
+    // A daemon's update makes the follow-ups too, so its one deadline is the whole wait.
+    let kept = daemon::caught_up(&index);
+    if let Some(Err(why)) = &kept {
+        waiting(&daemon::said(why));
+    }
+    *caught_up = kept.map(|kept| kept.is_ok());
+    if caught_up.is_none() {
+        follow_ups::settled(&index, &mut waiting)?;
+    }
+    let current = *caught_up == Some(true);
     let Some(root_text) = root.to_str() else {
         return name.then(|| (2, format!("variance: the checkout path {} is not UTF-8\n", root.display())));
     };
@@ -140,11 +153,21 @@ pub fn answer(args: &[OsString], mut waiting: impl FnMut(&str)) -> Option<(i32, 
             })
         }
     };
-    let footer = format!("Snapshot {} may miss later changes: run `variance index`.", published.generated_at);
+    let footer = snapshot_line(&published.generated_at, current, None);
     Some(match text {
         Ok(text) => (0, format!("{text}\n{footer}\n")),
         Err(error) => (2, format!("{error}\n\n{footer}\n")),
     })
+}
+
+/// The line that dates a source answer, for the native command line and for Node alike. A generation nobody `compared`
+/// with the checkout may miss what changed since, and `why` says what kept it from being compared.
+pub fn snapshot_line(at: &str, compared: bool, why: Option<&str>) -> String {
+    match (compared, why) {
+        (true, _) => format!("Snapshot {at}."),
+        (false, None) => format!("Snapshot {at} may miss later changes: run `variance index`."),
+        (false, Some(why)) => format!("Snapshot {at} may miss later changes ({why}): run `variance index`."),
+    }
 }
 
 enum Question<'a> {

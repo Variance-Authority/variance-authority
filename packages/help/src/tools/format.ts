@@ -3,7 +3,6 @@ import type { Link } from '@variance-authority/mcp/tools';
 import type { Documented, Entry, Opening, Use } from '@variance-authority/package/help';
 import { mayBeRead, opening } from '@variance-authority/package/help';
 import { SLOT } from './declaration-key.js';
-import { specifierOf } from './find.js';
 
 /**
  * The two shapes every answer here is made of.
@@ -14,6 +13,11 @@ import { specifierOf } from './find.js';
  * asker did not want, and a model that runs out of room mid-list cannot tell
  * that it did.
  */
+
+/** The door a subpath names, written the way somebody would import it. */
+export function specifierOf(published: Pick<Documented, 'name'>, opening: Pick<Opening, 'subpath'>): string {
+  return `${published.name}${opening.subpath === '.' ? '' : opening.subpath.slice(1)}`;
+}
 
 /**
  * Who imports this, counted first and named second.

@@ -23,18 +23,21 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { EXIT_CLEAN, EXIT_OPERATOR, EXIT_REVIEW, OperatorError, type ExitCode } from '../exit.js';
 import type { Parsed } from '../parse.js';
+import type { SourceRequest } from './ask.js';
+import type { Launch } from './daemon-run.js';
 import type { Apart, Detach, HandBack } from './index-follow-ups.js';
 import { writePieces } from '../json-pieces.js';
 
 /** The commands that answer without loading a project configuration. */
 export type Configless = Extract<
   Parsed,
-  { command: 'watch' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'view live' | 'prune' }
+  { command: 'watch' | 'daemon' | 'distill' | 'covering' | 'grow' | 'coverage' | 'layers' | 'restrictions' | 'review' | 'story' | 'index' | 'select' | 'shards' | 'reach' | 'trace' | 'view' | 'view live' | 'prune' }
 >;
 
 export function withoutConfig(parsed: Parsed): parsed is Configless {
   return (
     parsed.command === 'watch'
+    || parsed.command === 'daemon'
     || parsed.command === 'distill'
     || parsed.command === 'covering'
     || parsed.command === 'grow'
@@ -52,6 +55,24 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
     || parsed.command === 'view live'
     || parsed.command === 'prune'
   );
+}
+
+/**
+ * Whether a daemon says the index holds every edit made before this question;
+ * undefined where none runs, and for a command or a question that asks none.
+ */
+export async function daemonAnswer(parsed: Parsed, streams: Pick<Streams, 'err'>): Promise<boolean | undefined> {
+  // The native command asked the daemon before it handed this question here.
+  const asked = process.env['VARIANCE_DAEMON_CAUGHT_UP'];
+  delete process.env['VARIANCE_DAEMON_CAUGHT_UP'];
+  if (parsed.command !== 'ask' || parsed.question === undefined) return undefined;
+  const [{ questionFor }, { GIT_READERS }] = await Promise.all([import('./asking.js'), import('./ask-source.js')]);
+  const { source } = questionFor(parsed.question);
+  // Git answers its own itself, from no index that could be behind.
+  if (source === undefined || Object.hasOwn(GIT_READERS, source.name)) return undefined;
+  if (asked !== undefined) return asked === 'yes';
+  const { daemonCaughtUp, sourceIndexPath } = await import('@variance-authority/sense/source-index');
+  return daemonCaughtUp(sourceIndexPath(process.cwd()), (line) => streams.err(line));
 }
 
 /**
@@ -76,6 +97,7 @@ export function withoutConfig(parsed: Parsed): parsed is Configless {
 export async function constantAnswer(
   parsed: Parsed,
   streams: Pick<Streams, 'out' | 'err'>,
+  compared: Pick<SourceRequest, 'unseen'> = {},
 ): Promise<ExitCode | undefined> {
   if (parsed.command !== 'ask') return undefined;
   const [{ askSource }, { questions }, { questionFor }, { unasked }] = await Promise.all([
@@ -89,8 +111,9 @@ export async function constantAnswer(
     streams.out(questions());
     return EXIT_CLEAN;
   }
-  if (questionFor(parsed.question).source !== undefined) {
-    streams.out(await askSource({ ...parsed, question: parsed.question, warn: (line) => streams.err(`${line}\n`) }));
+  const { source } = questionFor(parsed.question);
+  if (source !== undefined) {
+    streams.out(await askSource({ ...parsed, question: parsed.question, ...compared, warn: (line) => streams.err(`${line}\n`) }));
     return EXIT_CLEAN;
   }
   // A question only a watcher answers reads no project either: the watcher
@@ -119,6 +142,8 @@ export interface Streams {
   drained?(): Promise<boolean>;
   detach?: Detach;
   apart?: Apart;
+  /** Set by the program: this command line again, for what `variance daemon` runs. */
+  launch?: Launch;
   /** Set in a process a run waits on: where its follow-ups go back to that run. */
   handBack?: HandBack;
 }
@@ -140,6 +165,14 @@ export async function answerConfigless(
       await watching.until;
       await watching.close();
       return EXIT_CLEAN;
+    }
+
+    // About a checkout, not a project: the index it keeps is read by questions
+    // that need no config either.
+    case 'daemon': {
+      const { runDaemon } = await import('./daemon-run.js');
+      if (streams.launch === undefined) throw new OperatorError('`variance daemon` runs from the command line only');
+      return await runDaemon(process.cwd(), streams.launch, streams);
     }
 
     // Evidence named on the command line, and nothing else consulted: the paths
@@ -286,8 +319,8 @@ export async function answerConfigless(
         import('./step-progress.js'),
       ]);
       // On stderr, beside the waiting lines: stdout is the answer a pipeline reads.
-      const ticker = stepTicker((text) => streams.err(text), process.stderr.isTTY === true);
-      // A walk that failed is the operator's, told once every line is printed.
+      const ticker = stepTicker((line) => streams.err(line), process.stderr.isTTY === true);
+      // What could not be made is the operator's, told once every line is printed.
       let failed = false;
       const request = { cwd: process.cwd(), ...(parsed.noGit ? { noGit: true } : {}), progress: ticker.progress, failed: () => { failed = true; } };
       const waiting = (text: string): void => streams.err(text);

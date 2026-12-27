@@ -251,7 +251,7 @@ describe('variance ask orient', () => {
     );
   });
 
-  it.each<[string, Record<string, string>]>([
+  it.each<[string, Record<string, string>, number?]>([
     ['in `workspaces`', { 'package.json': JSON.stringify({ name: 'shop', main: './scripts/release.ts', workspaces: ['packages/*'] }) }],
     ['in yarn\'s `workspaces`', { 'package.json': JSON.stringify({ name: 'shop', main: './scripts/release.ts', workspaces: { packages: ['packages/*'] } }) }],
     ['in `workspaces`, offering nothing', { 'package.json': JSON.stringify({ name: 'shop', workspaces: ['packages/*'] }) }],
@@ -263,11 +263,12 @@ describe('variance ask orient', () => {
     ['in `pnpm-workspace.yaml`, offering nothing', { 'package.json': JSON.stringify({ name: 'shop' }), 'pnpm-workspace.yaml': 'packages:\n  - packages/*\n' }],
     // `members` refuses this one, and the map is no place to say so.
     ['in a `pnpm-workspace.yaml` written as one flow mapping', { 'package.json': JSON.stringify({ name: 'shop' }), 'pnpm-workspace.yaml': '{packages: [packages/*]}\n' }],
-    ['in a `pnpm-workspace.yaml` pnpm refuses', { 'package.json': JSON.stringify({ name: 'shop' }), 'pnpm-workspace.yaml': 'packages: packages/*\n' }],
-  ])('keeps the map of a root declaring its members %s', async (_, declared) => {
+    ['in a `pnpm-workspace.yaml` pnpm refuses', { 'package.json': JSON.stringify({ name: 'shop' }), 'pnpm-workspace.yaml': 'packages: packages/*\n' }, EXIT_OPERATOR],
+  ])('keeps the map of a root declaring its members %s', async (_, declared, code = EXIT_CLEAN) => {
     const root = repository({ ...declared, ...MEMBERS });
 
-    expect((await run(['index'])).code).toBe(EXIT_CLEAN);
+    // Without the members `uses` and `symbol` have no answer to publish, which fails the index and not the map.
+    expect((await run(['index'])).code).toBe(code);
 
     expect((await run(['ask', 'orient'])).out).toBe(
       `# ${basename(root)}: 2 packages in 1 dependency layers (1 takes nothing), 2 source files, 0 areas\n  packages: cart, price\n`,

@@ -10,7 +10,7 @@ import {
   type StoreUse,
 } from '@variance-authority/sense/names';
 import { heldStore } from './snapshot.js';
-import { specifierOf } from './tools/find.js';
+import { specifierOf } from './tools/format.js';
 
 // compass: variance-authority.report.agent-surface
 

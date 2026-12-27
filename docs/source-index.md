@@ -23,6 +23,41 @@ itself: how it is produced, cached, invalidated and read.
 Read this page to cache the index in CI, to predict what a change to your tree
 costs, or to read the bytes from another language.
 
+## Keeping it current
+
+`variance daemon` keeps the index current while you, an agent or git change
+files:
+
+```bash
+variance daemon
+```
+
+It runs until you stop it, one per checkout, and needs no config. While it runs
+you never need `variance index`: it updates the index once when it starts and
+again after files change, and prints a line such as `update 3: done in 240 ms`
+each time. A question from `variance ask` or from an MCP server in the same
+directory waits until the index covers every change made before the question.
+
+- **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
+  if it already watches the checkout, and otherwise the operating system's own file events.
+  Files git ignores cause no update, except those of installed packages, in
+  `node_modules` or in the folder of the checkout a link there leads to. A new
+  test recording causes none either, so `variance ask orient` may show the calls
+  of the recording before it until a file changes. When the system
+  drops events, everything counts as changed. A checkout the system cannot
+  watch, such as one with more folders than Linux allows watches, costs an update
+  at every question, and the daemon says so; let Watchman watch a checkout that
+  large. An edit behind a link that leaves the checkout
+  is not heard.
+- **Many changes at once.** One update runs at a time, and it covers everything
+  that changed before it started. After an update the daemon rests for nine times
+  as long as the update took, and it waits while git holds a lock. A question
+  skips both.
+- **When it cannot help.** A question stops waiting when the daemon dies, when
+  the update fails, or after 30 seconds. It then answers from the last published
+  index and says why on stderr. With no daemon, a question answers at once, as
+  it always did.
+
 ## Publishing it
 
 One command writes the index:
@@ -101,7 +136,8 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
 - **The [dependency lexicon](lexicon.md) and questions lines.** What `variance ask` answers from: the third-party dependencies the checkout declares, and the
   value `ask search` and the other source questions read without scanning.
   Either one prints `not prepared` or `not published`, with the reason, when it
-  could not be written. With the index's content, the manifests, the READMEs
+  could not be written, and `variance index --wait` exits `2` once every line is
+  printed; without `--wait` they are written in the background, after the exit. With the index's content, the manifests, the READMEs
   and the other files they were read from unchanged, the questions published
   last are kept, and their line prints `questions: kept at <time>` with the
   reason. Kept over an index that was written again with the same content,
@@ -146,7 +182,7 @@ and the index line is followed by one naming that process and the file its lines
 go to:
 
 ```text
-follow-ups: nothing has failed; process 48213 is still making the code map, the journeys, the dependency lexicon and the questions. The next variance command that reads them waits for it, and exits 2 with the reason if git could not read a walk. Its lines are written to <cache>/test-selection/<digest>/source-index.bin.follow-ups.log
+follow-ups: nothing has failed; process 48213 is still making the code map, the journeys, the dependency lexicon and the questions. The next variance command that reads them waits for it, and exits 2 with the reason if one of them could not be made. Its lines are written to <cache>/test-selection/<digest>/source-index.bin.follow-ups.log
 ```
 
 The next `variance` command you run that reads any of them waits for that

@@ -46,6 +46,43 @@ function taken(addon: NativeScanner, path: string, holder: string): { release():
   }
 }
 
+/** A file this process holds. */
+export interface HeldFile {
+  /** Who the file names now: this process, another that took it since, or nobody, because it was deleted. */
+  holder(): 'this' | 'another' | 'nobody';
+  release(): void;
+}
+
+/**
+ * Hold the file at `path` for as long as this process lives or until it lets go;
+ * undefined while another process holds it. The kernel lets go for a process that
+ * died, so nothing is left to judge or take away.
+ */
+export function holdFile(path: string): HeldFile | undefined {
+  const addon = native();
+  if (addon === undefined) throw new Error(`the native addon did not load: ${nativeRefusal()}`);
+  const held = taken(addon, path, JSON.stringify({ pid: process.pid }));
+  if (typeof held === 'string') throw new Error(`cannot hold ${path}: ${held}`);
+  if (held === null) return undefined;
+  return {
+    holder: () => {
+      const named = namedAt(path);
+      return named === undefined ? 'nobody' : named.pid === process.pid ? 'this' : 'another';
+    },
+    release: () => held.release(),
+  };
+}
+
+/** What the holder of the file at `path` wrote of itself; undefined when that is gone with the file. */
+function namedAt(path: string): Partial<IndexTurnHolder> | undefined {
+  try {
+    return JSON.parse(readFileSync(`${path}.holder`, 'utf8')) as Partial<IndexTurnHolder>;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
+    throw error;
+  }
+}
+
 /**
  * Run `work` for the checkout at `root` in its repository's index turn, waiting
  * for any other process that holds it. `waiting` is told once, with the
@@ -90,8 +127,8 @@ export async function inIndexTurn<T>(
 
 function heldBy(path: string): IndexTurnHolder | undefined {
   try {
-    const held = JSON.parse(readFileSync(`${path}.holder`, 'utf8')) as Partial<IndexTurnHolder>;
-    return typeof held.pid === 'number' && typeof held.root === 'string' ? { pid: held.pid, root: held.root } : undefined;
+    const held = namedAt(path);
+    return typeof held?.pid === 'number' && typeof held.root === 'string' ? { pid: held.pid, root: held.root } : undefined;
   } catch {
     return undefined;
   }

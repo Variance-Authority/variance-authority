@@ -39,7 +39,7 @@ export interface IndexRequest {
   readonly detach?: Detach;
   /**
    * Without `detach`: make the follow-ups in a process of their own and return
-   * once it has ended, with its lines and its failed walks; `--wait`, and CI.
+   * once it has ended, with its lines and what it could not make; `--wait`, and CI.
    * Absent too, they are made in this process: a library caller.
    */
   readonly apart?: Apart;
@@ -48,8 +48,9 @@ export interface IndexRequest {
   /** Told each step as it starts and ends: the update's own, then each follow-up's, which run at once. */
   readonly progress?: Progress;
   /**
-   * Told why, once per suite, when a walk could not be made: a fault, never the
-   * absence of a recording. Detached follow-ups tell their own process's caller.
+   * Told the line of each follow-up that could not be made, a suite's walk being
+   * one: a fault, never the absence of a recording. Any fails the run. Detached
+   * follow-ups tell their own process's caller.
    */
   readonly failed?: (why: string) => void;
 }
@@ -61,7 +62,7 @@ export interface IndexRequest {
  * they go to the same process and this waits for it to end, so what they hold is
  * never added to what the walk still holds. A library caller, which has no
  * program to relaunch, and a run whose process could not be started have them
- * made in this process. A walk git could not make is told to `failed`.
+ * made in this process. One that could not be made is told to `failed`.
  */
 export async function indexOutput(request: IndexRequest): Promise<string> {
   const index = sourceIndexPath(request.cwd);
@@ -94,9 +95,9 @@ export async function indexOutput(request: IndexRequest): Promise<string> {
  * over its own channel: a turn it went without is told once, with this run's,
  * and a walk it could not make is told to `failed`, because this run's exit
  * carries it. A process that ended before it handed them back, or ended other
- * than its failed walks say after it did, is a refusal. The lock is left as that
+ * than what it handed back says after it did, is a refusal. The lock is left as that
  * process left it, for every other reader: let go when the follow-ups are
- * whole, marked with why when a walk failed, and a gone process's otherwise, so
+ * whole, marked with why when one failed, and a gone process's otherwise, so
  * the next reader makes them.
  */
 async function waitedOn(request: IndexRequest, { pid, ended }: Running, alone: Alone): Promise<readonly string[]> {
@@ -107,7 +108,7 @@ async function waitedOn(request: IndexRequest, { pid, ended }: Running, alone: A
     throw new OperatorError(`process ${pid}, making the follow-ups \`variance index\` waited on, ended with ${how} before it finished; what it wrote is in ${followUpsLogPath(index)}`);
   }
   // What it handed back is not how it ended: its last lines come after, and its
-  // exit is the one its failed walks give, or it failed past them.
+  // exit is the one its failures give, or it failed past them.
   if (signal !== null || code !== (handed.failed.length > 0 ? EXIT_OPERATOR : EXIT_CLEAN)) {
     throw new OperatorError(`process ${pid}, making the follow-ups \`variance index\` waited on, handed them back, then ended with ${how}; what it wrote is in ${followUpsLogPath(index)}`);
   }
@@ -182,10 +183,10 @@ function turnLine({ pid, root }: IndexTurnHolder): string {
  * What the process `index` hands its follow-ups to runs: the update again,
  * which finds the index it was handed and writes nothing, for the listing of
  * the checkout it carries; then the follow-ups, the lock marked once the index
- * is readied; then the lock is let go, or, when a walk git could not read,
+ * is readied; then the lock is let go, or, when one could not be made,
  * marked with why, for the next command that reads the follow-ups to tell:
  * only a whole set of follow-ups is a release. Waited on, it then hands its
- * lines and those walks back to the run waiting on it too, which is the one
+ * lines and those failures back to the run waiting on it too, which is the one
  * reader the lock is not for. A process that threw keeps the lock unmarked,
  * so the next command finds its holder gone and makes them itself.
  */
@@ -193,7 +194,10 @@ export async function followUpsOutput(request: Omit<IndexRequest, 'detach' | 'ap
   const index = sourceIndexPath(request.cwd);
   const failed: string[] = [];
   const alone: Alone = new Set();
-  const told = { ...request, failed: (why: string) => { failed.push(why); request.failed?.(why); } };
+  const told = {
+    ...request,
+    failed: (why: string) => { failed.push(why); request.failed?.(why); },
+  };
   const update = await written(told, alone);
   const lines = await followUps(told, update, alone, () => readiedFollowUps(index, process.pid));
   const held = heldBy(index);
@@ -215,11 +219,11 @@ async function followUps(request: IndexRequest, update: SourceUpdate, alone: Alo
     // Each reads the index the update wrote and nothing another writes. The code map
     // is the largest, so it and the journeys finish first and the lexicon and the
     // published value then run side by side: their peaks no longer add to the map's.
-    const map = await stepped(progress, 'writing the code map', () => codeMap(cwd, update));
-    const walks = await stepped(progress, 'writing the journeys', () => journeys(cwd, update, request.failed));
+    const map = await stepped(progress, 'writing the code map', () => codeMap(cwd, update, request));
+    const walks = await stepped(progress, 'writing the journeys', () => journeys(cwd, update, request));
     const [names, questions] = await Promise.all([
-      stepped(progress, 'writing the dependency lexicon', () => lexicon(cwd)),
-      stepped(progress, 'writing the questions', () => answerable(cwd, update, noGit, progress)),
+      stepped(progress, 'writing the dependency lexicon', () => lexicon(cwd, request)),
+      stepped(progress, 'writing the questions', () => answerable(cwd, update, noGit, request)),
     ]);
     return [map, ...walks, names, questions];
   });
@@ -232,10 +236,10 @@ async function followUps(request: IndexRequest, update: SourceUpdate, alone: Alo
  *
  * Publishing swallows a failed write, because a question it answered is still
  * answered. The step that exists to publish reads back a value it wrote, so a
- * cache it could not write is a line in the log rather than a later refusal; a
+ * cache it could not write is a failed run rather than a later refusal; a
  * value the publisher kept wrote nothing, and is printed as it says.
  */
-async function answerable(root: string, { path: index, readStartedAt, listing }: SourceUpdate, noGit: boolean, progress: Progress | undefined): Promise<string> {
+async function answerable(root: string, { path: index, readStartedAt, listing }: SourceUpdate, noGit: boolean, { progress, failed }: IndexRequest): Promise<string> {
   // Loaded here, by the follow-ups alone: the index a command waits on reads no help.
   const { publishedGeneration, publishWorkspaceFromIndex, workspaceSnapshotPath } = await import('@variance-authority/help');
   const at = workspaceSnapshotPath(index);
@@ -251,20 +255,25 @@ async function answerable(root: string, { path: index, readStartedAt, listing }:
     });
     if (published?.kept === true) return `questions: kept at ${published.generation}, because the index and the manifests are the ones it was published from`;
     if (published === undefined || await publishedGeneration(root, index) !== published.generation) {
-      return `questions: not published: the value read back from ${at} is not the one this run wrote`;
+      return unmade(failed, `questions: not published: the value read back from ${at} is not the one this run wrote`);
     }
     return `questions: published at ${at}`;
   } catch (error) {
-    return `questions: not published: ${error instanceof Error ? error.message : String(error)}`;
+    return unmade(failed, `questions: not published: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
-async function lexicon(root: string): Promise<string> {
+function unmade(failed: IndexRequest['failed'], line: string): string {
+  failed?.(line);
+  return line;
+}
+
+async function lexicon(root: string, { failed }: IndexRequest): Promise<string> {
   const { refreshDependencyLexicon } = await import('@variance-authority/help');
   try {
     return (await refreshDependencyLexicon(root)).line;
   } catch (error) {
-    return `dependency lexicon: not prepared: ${error instanceof Error ? error.message : String(error)}`;
+    return unmade(failed, `dependency lexicon: not prepared: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 
@@ -276,17 +285,14 @@ async function lexicon(root: string): Promise<string> {
  * checkout rather than asking git again. `variance ask orient` reads them for the
  * calls into and out of a file.
  */
-async function journeys(cwd: string, update: SourceUpdate, failed?: (why: string) => void): Promise<readonly string[]> {
+async function journeys(cwd: string, update: SourceUpdate, { failed }: IndexRequest): Promise<readonly string[]> {
   let prepared: readonly PreparedJourneys[];
   try {
     prepared = await prepareJourneys(cwd, update.path, update);
   } catch (error) {
-    const why = error instanceof Error ? error.message : String(error);
-    failed?.(why);
-    return [`journeys: not prepared: ${why}`];
+    return [unmade(failed, `journeys: not prepared: ${error instanceof Error ? error.message : String(error)}`)];
   }
-  for (const one of prepared) if ('failed' in one) failed?.(one.failed);
-  return prepared.map(journeysLine);
+  return prepared.map((one) => 'failed' in one ? unmade(failed, journeysLine(one)) : journeysLine(one));
 }
 
 /** The line `variance index` prints for one suite's journeys, and why they were not prepared when they were not. */
@@ -303,11 +309,11 @@ function journeysLine(one: PreparedJourneys): string {
  * the index standing and says why. It carries the update's listing of the
  * checkout rather than asking git again.
  */
-async function codeMap(cwd: string, update: SourceUpdate): Promise<string> {
+async function codeMap(cwd: string, update: SourceUpdate, { failed }: IndexRequest): Promise<string> {
   try {
     return mapped(await prepareCodeMap(cwd, update.path, update));
   } catch (error) {
-    return `code map: not prepared: ${error instanceof Error ? error.message : String(error)}`;
+    return unmade(failed, `code map: not prepared: ${error instanceof Error ? error.message : String(error)}`);
   }
 }
 

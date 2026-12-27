@@ -176,14 +176,26 @@ pub(crate) fn ignored(root: &Path, paths: &[&[u8]]) -> (HashSet<Vec<u8>>, bool) 
     (found, whole)
 }
 
-/// `git check-ignore` over `paths` from `root`; `None` when git did not answer.
+/// Git ignores every one of `paths` under `root`, so none of them is in a listing.
+/// A tool's cache, a build's output: most of what moves in a checkout is these.
+/// A tracked file is never ignored, whatever pattern matches it.
+pub(crate) fn ignores_all(root: &str, paths: &[String]) -> bool {
+    let paths: Vec<&[u8]> = paths.iter().map(|path| path.as_bytes()).collect();
+    let (found, whole) = ignored(Path::new(root), &paths);
+    whole && paths.iter().all(|path| found.contains(*path))
+}
+
+/// Which of `paths` git ignores, from `root`; `None` when git did not answer.
+/// `check-ignore` left to spare the tracked files itself compares every path with every entry of the index:
+/// 20,000 new files beside 107,000 tracked ones took it 25 s. Without the index it takes 0.3 s, and what is
+/// tracked is taken out here.
 fn check_ignore(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
     if paths.is_empty() {
         return Some(HashSet::new());
     }
     let asked: Vec<u8> = paths.iter().flat_map(|path| path.iter().copied().chain([0])).collect();
     let mut child = Command::new("git")
-        .args(["check-ignore", "--stdin", "-z"])
+        .args(["check-ignore", "--no-index", "--stdin", "-z"])
         .current_dir(root)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -197,10 +209,30 @@ fn check_ignore(root: &Path, paths: &[&[u8]]) -> Option<HashSet<Vec<u8>>> {
     });
     let output = child.wait_with_output().ok()?;
     // 1 is git ignoring none of them.
-    match output.status.code() {
-        Some(0 | 1) => Some(output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(<[u8]>::to_vec).collect()),
-        _ => None,
+    let mut found: HashSet<Vec<u8>> = match output.status.code() {
+        Some(0 | 1) => output.stdout.split(|byte| *byte == 0).filter(|path| !path.is_empty()).map(<[u8]>::to_vec).collect(),
+        _ => return None,
+    };
+    let tracked = super::git(root.to_str()?, &["ls-files", "-z"], None)?;
+    let above: HashSet<&[u8]> = paths.iter().flat_map(|path| path.iter().enumerate().filter(|(_, byte)| **byte == b'/').map(|(at, _)| &path[..at])).collect();
+    // A folder that holds a tracked file moved with it, so it is no more ignored than the file. Git lists a
+    // folder's files together, so a folder the path before lay in is already taken out.
+    let mut before: &[u8] = b"";
+    for path in tracked.split(|byte| *byte == 0) {
+        // Tracked, with a path below it: a submodule, whose own rules git reads only from inside it.
+        if above.contains(path) {
+            return None;
+        }
+        found.remove(path);
+        for (at, _) in path.iter().enumerate().rev().filter(|(_, byte)| **byte == b'/') {
+            if before.starts_with(&path[..=at]) {
+                break;
+            }
+            found.remove(&path[..at]);
+        }
+        before = path;
     }
+    Some(found)
 }
 
 #[cfg(test)]
@@ -246,6 +278,22 @@ mod tests {
         std::os::unix::fs::symlink(&outside, root.join("away")).unwrap();
         assert_eq!(ask(&["real/dist/a.js", "away/a.js"]), (vec!["real/dist/a.js".to_owned()], false));
         let _ = std::fs::remove_dir_all(&outside);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_folder_that_holds_a_tracked_file_is_not_ignored() {
+        let root = std::env::temp_dir().join(format!("variance-ignored-folder-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("out/deep")).unwrap();
+        std::fs::write(root.join(".gitignore"), "out\n").unwrap();
+        std::fs::write(root.join("out/deep/kept.ts"), "").unwrap();
+        for args in [&["init", "-q"][..], &["add", "-f", "out/deep/kept.ts"]] {
+            assert!(Command::new("git").args(args).current_dir(&root).status().unwrap().success());
+        }
+        // What an event names when the whole folder is moved away.
+        let ignores = |path: &str| ignores_all(root.to_str().unwrap(), &[path.to_owned()]);
+        assert_eq!(["out", "out/deep", "out/deep/kept.ts", "out/other"].map(ignores), [false, false, false, true]);
         let _ = std::fs::remove_dir_all(&root);
     }
 }

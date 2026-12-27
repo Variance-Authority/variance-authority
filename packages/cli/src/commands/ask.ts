@@ -6,9 +6,10 @@ import type { Unknown } from '../args.js';
 import type { Crossing } from '../ask-args.js';
 import { OperatorError } from '../exit.js';
 import { argumentsOf, ignored, inputFor, invocationOf, questionFor, wordless, type Question } from './asking.js';
-import { foundNothingAnswer, readWorkspaceForAnswer, refusalFooter, snapshotLine, unopenedLine } from '@variance-authority/help';
+import { foundNothingAnswer, readWorkspaceForAnswer, refusalFooter, unopenedLine } from '@variance-authority/help';
 import { containment, discover, intersection, RECORDED, search, type Help } from '@variance-authority/help/tools';
 import { asOneQuestion } from '@variance-authority/sense/help-question';
+import { snapshotLine } from '@variance-authority/sense/source-index';
 import type { Taint } from '@variance-authority/sense/taint';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { cutFor, verbOf, type CostsSubject, type Reviewed, type ReviewTool, type Tool, type Tree } from '@variance-authority/mcp/tools';
@@ -179,6 +180,8 @@ export interface AskRequest extends Crossing {
 export type SourceRequest = Flagged &
   Pick<AskRequest, 'source' | 'changedFile' | 'taintFile' | 'format' | 'reports' | 'unknown' | 'warn'> & {
   readonly question: string;
+  /** `false` when `variance daemon` had the index compared for this question, as `ToolInvocation.unseen` says it of a call. */
+  readonly unseen?: false;
 };
 
 export interface SourceReadOptions {
@@ -283,7 +286,7 @@ export async function askSource(request: SourceRequest): Promise<string> {
     ...(tool.wants?.(input) === true ? { tree: true } : {}),
   };
   const answering = await sourceAnswering(request, tool, input, reading);
-  const unseen = !named || answering.unseen === true;
+  const unseen = (request.unseen ?? !named) || answering.unseen === true;
   // A refusal is the answer here, not a crash. Every one of them names what is
   // there instead — the packages, the doors, the name one letter away — and it
   // is thrown because that is the contract the tool shares with the wire, where

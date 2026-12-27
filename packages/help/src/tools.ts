@@ -1,7 +1,7 @@
 import type { Served, Tool } from '@variance-authority/mcp/tools';
 import type { Help } from '@variance-authority/package/help';
 import { asOneQuestion } from '@variance-authority/sense/help-question';
-import { snapshotLine } from './caught-up.js';
+import { snapshotLine } from '@variance-authority/sense/source-index';
 import { operatorError } from './operator.js';
 import { workspaceGeneration } from './snapshot.js';
 import { classify } from './tools/classify.js';
@@ -31,7 +31,8 @@ import { uses } from './tools/uses.js';
  * `tool`, its answer dated by the workspace generation it was read from. With
  * `unseen`, that generation was never compared with the checkout: the date says
  * it may miss later changes, under an answer and under a refusal alike. An
- * invocation's `unseen` is the reason a host has for this one call.
+ * invocation's `unseen` is what the host knows of this one call: why it could
+ * not compare, or `false` where it did.
  * Each answer is one question to the source index, which it opens once however
  * many readers ask it.
  */
@@ -181,8 +182,8 @@ export { declarationLookupsOf } from './tools/declaration-key.js';
 export type { DeclarationLookups } from './tools/exported-matches.js';
 export type { ImportedIn } from './tools/uses-count.js';
 export type { Help };
-export { audience, block, firstNames, importing, line, plural, reach, said } from './tools/format.js';
+export { audience, block, firstNames, importing, line, plural, reach, said, specifierOf } from './tools/format.js';
 export { notPrepared } from './tools/orient-journeys-format.js';
 export { firstSentence } from '@variance-authority/package/help';
 export { sharedSegments } from './tools/shared-segments.js';
-export { doorOf, entriesNamed, isPackage, openingOf, packageOf, specifierOf, unfound } from './tools/find.js';
+export { doorOf, entriesNamed, isPackage, openingOf, packageOf, unfound } from './tools/find.js';

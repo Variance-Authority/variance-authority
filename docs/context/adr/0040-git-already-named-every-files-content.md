@@ -114,6 +114,9 @@ moved reported as still. `ls-tree` plus a porcelain overlay says what is on disk
 **Watch the filesystem instead.** Rejected. A watcher is a daemon, a state file
 and a class of bug where the answer depends on what the process saw while it was
 running. CI has no previous process, and CI is where this has to be fast.
+`variance daemon` ([spec 0056](../../specs/0056-a-session-daemon-keeps-the-index-current.md))
+does not reopen this: its watcher says when to update, the update still asks git
+what moved, and CI runs none.
 
 **One cache keyed by digest for everything, records included.** Rejected, and it
 was the first draft: it is wrong. Two runs where the same file has the same bytes
