@@ -95,38 +95,51 @@ impl<D> Reached<D> {
 
 /// The declaration the export `name` of `file` resolves to.
 pub(crate) fn resolve_export<M: Modules>(modules: &M, file: &M::File, name: &str) -> Reached<M::Declaration> {
-    step(modules, file.clone(), name.to_owned(), &mut HashSet::new())
+    resolve_through(modules, file, name).0
+}
+
+/// [`resolve_export`], with the files that handed the name on: every file
+/// passed on the way to the declaration that does not hold it. They mean
+/// something only beside a declaration.
+pub(crate) fn resolve_through<M: Modules>(modules: &M, file: &M::File, name: &str) -> (Reached<M::Declaration>, Vec<M::File>) {
+    let mut route = Vec::new();
+    let reached = step(modules, file.clone(), name.to_owned(), &mut HashSet::new(), &mut route);
+    (reached, route)
 }
 
 /// Where an import a file exports again leads: undecided when its request
 /// resolved to no file of the checkout.
-fn follow<M: Modules>(modules: &M, to: Option<M::File>, name: String, passed: &mut HashSet<(M::File, String)>) -> Reached<M::Declaration> {
+fn follow<M: Modules>(modules: &M, to: Option<M::File>, name: String, passed: &mut HashSet<(M::File, String)>, route: &mut Vec<M::File>) -> Reached<M::Declaration> {
     match to {
-        Some(to) => step(modules, to, name, passed),
+        Some(to) => step(modules, to, name, passed, route),
         None => Reached::Undecided,
     }
 }
 
 /// What `file` exports under `name`; nothing when the walk already passed
 /// through `file` under that name.
-fn step<M: Modules>(modules: &M, file: M::File, name: String, passed: &mut HashSet<(M::File, String)>) -> Reached<M::Declaration> {
+fn step<M: Modules>(modules: &M, file: M::File, name: String, passed: &mut HashSet<(M::File, String)>, route: &mut Vec<M::File>) -> Reached<M::Declaration> {
     if !passed.insert((file.clone(), name.clone())) {
         return Reached::Nothing;
     }
-    match modules.exports(&file, &name) {
-        Exports::Own(Bound::Declared(found)) => Reached::Declaration(found),
-        Exports::Own(Bound::Imported(to, imported)) => follow(modules, to, imported, passed),
-        Exports::Own(Bound::Unbound) | Exports::Unread => Reached::Undecided,
-        Exports::Passes(passes) => walk(modules, passes, &name, passed),
+    let reached = match modules.exports(&file, &name) {
+        Exports::Own(Bound::Declared(found)) => return Reached::Declaration(found),
+        Exports::Own(Bound::Imported(to, imported)) => follow(modules, to, imported, passed, route),
+        Exports::Own(Bound::Unbound) | Exports::Unread => return Reached::Undecided,
+        Exports::Passes(passes) => walk(modules, passes, &name, passed, route),
+    };
+    if matches!(reached, Reached::Declaration(_)) && !route.contains(&file) {
+        route.push(file);
     }
+    reached
 }
 
 /// What a file passes `name` on from: its named `export … from` of the name
 /// decides whatever it reaches, and its stars are read only when there is none.
-fn walk<M: Modules>(modules: &M, passes: Passes<M::File>, name: &str, passed: &mut HashSet<(M::File, String)>) -> Reached<M::Declaration> {
+fn walk<M: Modules>(modules: &M, passes: Passes<M::File>, name: &str, passed: &mut HashSet<(M::File, String)>, route: &mut Vec<M::File>) -> Reached<M::Declaration> {
     if let Some(hop) = passes.named {
         return match hop {
-            Some((to, imported)) => step(modules, to, imported, passed),
+            Some((to, imported)) => step(modules, to, imported, passed, route),
             None => Reached::Undecided,
         };
     }
@@ -143,7 +156,7 @@ fn walk<M: Modules>(modules: &M, passes: Passes<M::File>, name: &str, passed: &m
             undecided = true;
             continue;
         };
-        match step(modules, to, name.to_owned(), passed) {
+        match step(modules, to, name.to_owned(), passed, route) {
             Reached::Nothing => {}
             Reached::Undecided => undecided = true,
             Reached::Ambiguous => return Reached::Ambiguous,

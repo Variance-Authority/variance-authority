@@ -2954,7 +2954,7 @@ same under every host:
 | `@variance-authority/sense/landing` | landing the shards of one run into one record, and naming the commits it holds | the shards' records |
 | `@variance-authority/sense/record-upkeep` | the writers' lock, pruning, what has landed since a record was made, and the machine a run was timed on | a checkout |
 | `@variance-authority/sense/coverage` | the snapshot: its model, opening, reading and writing its file, and where two readings diverge | a record |
-| `@variance-authority/sense/coverage-count` | coverage counted by kind, distance, owner and fan-in, from an open record | a record |
+| `@variance-authority/sense/coverage-count` | coverage counted by kind, distance, owner and fan-in, from an open record; `coverageBridges` names the files recorded calls fan into and out of | a record |
 | `@variance-authority/sense/covering` | the tests that stand on a change or a place in the source, and the text that says so; `keptTexts` and `keptDigests` read the texts a run kept | a record |
 | `@variance-authority/sense/execution` | the execution index: which test entered which region, `coveringTests`, and a region's state | an execution index |
 | `@variance-authority/sense/cases` | the case index of a record: rows, times, attempts, eyes and motion, and its sections unpacked for a reader without zstd | a record that kept its cases |

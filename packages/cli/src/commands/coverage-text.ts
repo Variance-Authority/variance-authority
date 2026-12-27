@@ -11,6 +11,7 @@
 
 import type { MovedRegion, TestFileMotion } from '@variance-authority/sense/cases';
 import type { RunOver } from '@variance-authority/sense/coverage-count';
+import { bridgesLines, bridgesMarkdown } from './coverage-bridges-text.js';
 import { fanInLines, fanInMarkdown } from './coverage-fan-in-text.js';
 import { coverageHtml } from './coverage-html.js';
 import { sessionsLines, sessionsMarkdown } from './coverage-sessions-text.js';
@@ -84,7 +85,7 @@ function text(answer: Coverage): string {
   lines.push(...table(tail));
   if (count.unjoined > 0) lines.push(`not joined across suites: ${grouped(count.unjoined)} region${count.unjoined === 1 ? '' : 's'}`);
   lines.push(...notKnownLines(answer));
-  lines.push(...sourceLines(answer), ...ownershipLines(answer.entries ?? [], answer.ownership ?? [], answer.atDistance !== undefined), ...earnedLines(answer.earned), ...fanInLines(answer.fanIn), ...sessionsLines(answer.sessions));
+  lines.push(...sourceLines(answer), ...ownershipLines(answer.entries ?? [], answer.ownership ?? [], answer.atDistance !== undefined), ...earnedLines(answer.earned), ...fanInLines(answer.fanIn), ...bridgesLines(answer.bridges), ...sessionsLines(answer.sessions));
 
   if (base !== undefined) {
     for (const suite of answer.suites) {
@@ -163,7 +164,7 @@ function markdown(answer: Coverage): string {
   if (answer.source !== undefined || answer.sourceMissed !== undefined) {
     lines.push('', `<details><summary>${escape(breakdownLabel(answer))}: source beyond the recordings</summary>`, ...sourceMarkdown(answer), '', '</details>');
   }
-  lines.push(...ownershipMarkdown(answer.entries ?? [], answer.ownership ?? [], answer.atDistance !== undefined), ...earnedMarkdown(answer.earned), ...fanInMarkdown(answer.fanIn), ...sessionsMarkdown(answer.sessions));
+  lines.push(...ownershipMarkdown(answer.entries ?? [], answer.ownership ?? [], answer.atDistance !== undefined), ...earnedMarkdown(answer.earned), ...fanInMarkdown(answer.fanIn), ...bridgesMarkdown(answer.bridges), ...sessionsMarkdown(answer.sessions));
   return `${lines.join('\n')}\n`;
 }
 

@@ -17,7 +17,8 @@
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { coverageAtDistance, countCoverage, coverageChange, coverageFanIn, earnedCoverage, testHops, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
+import { coverageAtDistance, countCoverage, coverageBridges, coverageChange, coverageFanIn, earnedCoverage, testHops, type Bridges, type BridgesRecord, type CountedSuite, type CoverageCount, type EarnedCoverage, type FanIn, type OwnedFile, type SuiteChange, type TestHops } from '@variance-authority/sense/coverage-count';
+import type { Relations } from '@variance-authority/core/relate';
 import { recordedCommit } from '@variance-authority/sense/coverage';
 import { declaredSuites, type DeclaredSuite, type SuiteKind } from '@variance-authority/sense/suites';
 import { keepsCases } from '@variance-authority/sense/cases';
@@ -86,6 +87,12 @@ export interface Coverage {
    * above.
    */
   readonly fanIn?: FanIn;
+  /**
+   * With `--bridges`, the files recorded calls fan into and out of, over every
+   * call the records hold: a band narrows tests, not calls. Only files
+   * in scope are named.
+   */
+  readonly bridges?: Bridges;
   /** `--session`: the runs a person exported, set beside the records function by function. */
   readonly sessions?: CoverageSessions;
   /**
@@ -160,6 +167,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
   const loaded = new Set<string>();
   /** The records counted, for the sessions set beside them. */
   const records: string[] = [];
+  const recordings: BridgesRecord[] = [];
   const fetches: string[] = [];
   for (const one of counted) {
     const named = one === undefined ? {} : { suite: one.name, kind: one.kind };
@@ -174,6 +182,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
       continue;
     }
     records.push(from);
+    recordings.push({ ...(one === undefined ? {} : { suite: one.name }), recording: from });
     // Only the modules in scope are read: what the suite loads outside it is named, never counted.
     const { index, files } = await readWithin(from, scope);
     for (const file of files) loaded.add(file);
@@ -208,7 +217,6 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
 
   if (now.length === 0) {
     const refused = nothingRecorded(request.root, declared === undefined ? undefined : counted.map((one) => one!.name));
-    if (fetches.length === 0) throw refused;
     const [{ GapRefusal }, { unrecordedGap }] = await Promise.all([
       import('./evidence-gap.js'),
       import('./refusal-gap.js'),
@@ -240,6 +248,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
     ...(bases.length === now.length ? { base: countCoverage(bases) } : {}),
     ...(unloadedChange === undefined ? {} : { unloadedChange }),
     ...(request.fanIn === true ? { fanIn: coverageFanIn(now) } : {}),
+    ...(request.bridges === true ? { bridges: await bridgesOf(request.root, recordings, relations, scope) } : {}),
     ...(request.sessions === undefined ? {} : { sessions: await coverageSessions(request.root, request.sessions, request.served, records) }),
     ...(band === undefined ? {} : {
       atDistance: {
@@ -263,6 +272,15 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
           }),
         }),
   };
+}
+
+/**
+ * The bridges in `records`, of the journeys `variance index` prepared: a
+ * recording with none is named with why. The graph the answer gathered is
+ * used, else the whole checkout's is read.
+ */
+async function bridgesOf(root: string, records: readonly BridgesRecord[], graph: Relations | undefined, scope: ReadonlySet<string> | undefined): Promise<Bridges> {
+  return coverageBridges(root, records, graph ?? await relationsFor(root, ['.'], [], []), scope);
 }
 
 /** The base a suite is compared with: `--against`, or its mainline's published record. */

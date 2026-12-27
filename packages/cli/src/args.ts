@@ -97,6 +97,7 @@ export const BOOLEAN = new Set([
   '--coverage',
   '--fail-on-uncovered',
   '--fail-on-lost',
+  '--bridges',
   '--fan-in',
   '--concurrent',
   '--as-base',

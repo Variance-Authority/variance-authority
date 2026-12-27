@@ -183,6 +183,7 @@ export type { DeclarationLookups } from './tools/exported-matches.js';
 export type { ImportedIn } from './tools/uses-count.js';
 export type { Help };
 export { audience, block, firstNames, importing, line, plural, reach, said } from './tools/format.js';
+export { notPrepared } from './tools/orient-journeys-format.js';
 export { firstSentence } from '@variance-authority/package/help';
 export { sharedSegments } from './tools/shared-segments.js';
 export { exportedNamed } from './tools/rows.js';

@@ -210,6 +210,22 @@ the most a split saves, since each part still sends every test file that called
 into it). Under `--at-distance` the counts read only the band. `--format json` lists every file under
 `fanIn`; no field is a verdict.
 
+`variance coverage --bridges` lists the files recorded calls fan into and out
+of, two or more files on each side: files whose own code was called and called
+on, then barrels a called name was imported through. Read it before splitting a
+hub or changing what a public entry point exports. For a file with code, read
+`exports` first, the values it declares and exports: with two or more it can be
+split between them; with one there is
+nothing to split by, and a file that wide may be doing too much behind one name,
+so read what is inside it. `?` is a file whose exports the index does not name.
+A suite `not read` needs `variance index`, which prepares what the lists read.
+What the lists do not say: a caller
+may reach more than was seen, since a case keeps one caller for each function
+called; a file in neither list is not proved uncrossed, only not seen crossed; a
+low share of pairs is not a reason to split. `ask uses` names every importer of
+a name, called or not. `--format json` lists every file under
+`bridges`.
+
 `variance coverage --session <name>=<path>` sets a run made by hand beside the
 record: V8 coverage a person exported from Playwright, CDP or
 `NODE_V8_COVERAGE`, read through its source maps into the record's functions;
@@ -230,8 +246,8 @@ first (the ratio before and after, the regions each suite started and stopped
 running, the test files and source files that moved), then suites, every
 package with its files and the test files that cover each, kinds, and every
 directory no suite loads. The format
-counts nothing the flags do not ask for, and refuses `--session`, which it does
-not draw. Point a person at it; read
+counts nothing the flags do not ask for, and refuses `--session` and
+`--bridges`, which it does not draw. Point a person at it; read
 `--format json` yourself.
 
 ## Read the state of every range

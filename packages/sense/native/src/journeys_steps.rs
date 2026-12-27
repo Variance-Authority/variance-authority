@@ -78,17 +78,19 @@ impl Tag {
     }
 }
 
-pub(crate) struct Step {
+pub(crate) struct Step<'g> {
     pub depth: u32,
     pub region: Option<u32>,
     pub file: u32,
     pub tag: Tag,
     pub known: Known,
+    /// The files that handed the called name on from its declaration.
+    pub through: &'g [u32],
 }
 
-pub(crate) struct Walked {
+pub(crate) struct Walked<'g> {
     pub start: Option<Start>,
-    pub steps: Vec<Step>,
+    pub steps: Vec<Step<'g>>,
     /// Functions outside the test file this case entered.
     pub entered: u32,
     /// Of those, the ones a step places.

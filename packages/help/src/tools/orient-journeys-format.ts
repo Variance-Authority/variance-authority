@@ -146,6 +146,11 @@ function fileRows(file: JourneysFile, cases: number, said: Set<string>): readonl
   ];
 }
 
+/** Why a suite's journeys cannot answer, and the command that prepares them. */
+export function notPrepared(reason: string): string {
+  return `not prepared: ${reason}. \`variance index\` prepares them from the latest recording.`;
+}
+
 /** The journeys part, one section per suite; a suite whose journeys cannot answer says why in one line. */
 export function formatJourneys(journeys: readonly JourneysAround[]): readonly string[] {
   const out: string[] = [];
@@ -153,7 +158,7 @@ export function formatJourneys(journeys: readonly JourneysAround[]): readonly st
   for (const { suite, answer } of journeys) {
     const named = suite === undefined ? 'Journeys' : `Journeys, suite ${suite}`;
     if (answer.notPrepared != null) {
-      out.push('', `${named}: not prepared: ${answer.notPrepared}. \`variance index\` prepares them from the latest recording.`);
+      out.push('', `${named}: ${notPrepared(answer.notPrepared)}`);
       continue;
     }
     const commit = answer.commit == null ? '' : ` at commit ${answer.commit.slice(0, 12)}`;

@@ -48,12 +48,14 @@ struct Node {
     explored: bool,
 }
 
-struct Edge {
+struct Edge<'w> {
     from: u32,
     to: u32,
     guard: u32,
     tag: Tag,
     known: Known,
+    /// The files that handed the called name on, for a call the case made.
+    through: &'w [u32],
 }
 
 #[derive(PartialEq)]
@@ -78,7 +80,7 @@ struct Walk<'w, 'j> {
     entered: Vec<bool>,
     nodes: Vec<Node>,
     keys: HashMap<u64, u32>,
-    edges: Vec<Edge>,
+    edges: Vec<Edge<'w>>,
     passes: u32,
 }
 
@@ -99,7 +101,7 @@ impl<'w, 'j> Walk<'w, 'j> {
     }
 
     fn link(&mut self, from: u32, to: u32, guard: u32, tag: Tag, known: Known) {
-        self.edges.push(Edge { from, to, guard, tag, known });
+        self.edges.push(Edge { from, to, guard, tag, known, through: &[] });
     }
 
     /// An entered region reached by inference: linked, then explored.
@@ -242,7 +244,7 @@ impl<'w, 'j> Walk<'w, 'j> {
             }
             let guard = if site == Site::Ran { 0 } else { call.guard };
             match &graph.targets[file as usize][at as usize] {
-                Target::Fn { file: to_file, func: to_func, how } => {
+                Target::Fn { file: to_file, func: to_func, how, through } => {
                     let known = if call.by_ref { Known::Reference } else { Known::Call(*how) };
                     let (to_file, to_func) = (*to_file, *to_func);
                     if to_file == self.test_file {
@@ -262,7 +264,8 @@ impl<'w, 'j> Walk<'w, 'j> {
                         self.explore(to, false);
                     } else if let Some(j) = self.record.region_for(to_file, to_func).filter(|&j| self.entered(j)) {
                         let to = self.node(Kind::Region, to_file, to_func, Some(j));
-                        self.link(node, to, guard, if site == Site::Ran { Tag::Observed } else { Tag::Static }, known);
+                        let tag = if site == Site::Ran { Tag::Observed } else { Tag::Static };
+                        self.edges.push(Edge { from: node, to, guard, tag, known, through });
                         self.explore(to, false);
                     }
                 }
@@ -350,7 +353,7 @@ impl<'w, 'j> Walk<'w, 'j> {
     }
 }
 
-pub(crate) fn walk(graph: &Graph, record: &Record, helpers: &Helpers, case: usize) -> Walked {
+pub(crate) fn walk<'g>(graph: &'g Graph, record: &'g Record, helpers: &Helpers, case: usize) -> Walked<'g> {
     let (test_file, name) = record.tests[case];
     let mut entered = vec![false; record.regions.len()];
     let mut functions = 0;
