@@ -123,22 +123,22 @@ export type PreparedJourneys =
  * the journeys beside it, unless the kept ones were made from this recording,
  * this index and this walk. `scanned` is the update that
  * published the index: its listing of the checkout is carried, and git is not
- * asked again; a scan that ran without one lists nothing, and says so. With
- * `suites`, only those are walked, `undefined` being the one with no name.
+ * asked again; a scan that ran without one lists nothing, and says so. A
+ * caller that already picked its recordings hands them in as `picked`, and
+ * those alone are walked: the nearest may be another mainline's.
  */
 export async function prepareJourneys(
   root: string,
   index: string = sourceIndexPath(root),
   scanned?: Pick<SourceUpdate, 'listing'>,
-  suites?: ReadonlySet<string | undefined>,
+  picked?: readonly { readonly suite?: string; readonly recording: string }[],
 ): Promise<readonly PreparedJourneys[]> {
   const listing = scanned?.listing;
   const walk = listing?.prepareJourneys?.bind(listing) ?? entry('prepareJourneys');
   // A call lands where the scan that built the index put it.
   const tsconfig = declaredTsconfig(root);
   const prepared: PreparedJourneys[] = [];
-  for (const { suite, recording, looked } of recordings(root)) {
-    if (suites?.has(suite) === false) continue;
+  for (const { suite, recording, looked } of picked?.map((one) => ({ ...one, looked: one.recording })) ?? recordings(root)) {
     const named = suite === undefined ? {} : { suite };
     const out = journeysPath(index, suite);
     if (recording === undefined) {

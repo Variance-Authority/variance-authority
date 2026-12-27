@@ -284,7 +284,7 @@ export async function coverage(request: ParsedCoverage, over: typeof textOver | 
  */
 async function bridgesOf(root: string, records: readonly BridgesRecord[], graph: Relations | undefined, scope: ReadonlySet<string> | undefined): Promise<Bridges> {
   const relations = graph ?? await relationsFor(root, ['.'], [], []);
-  const prepared = await prepareJourneys(root, undefined, undefined, new Set(records.map(({ suite }) => suite)));
+  const prepared = await prepareJourneys(root, undefined, undefined, records);
   const reasons = new Map(prepared.flatMap((one) => ('prepared' in one ? [] : [[one.suite, 'failed' in one ? one.failed : one.unprepared] as const])));
   const bridges = coverageBridges(root, records, relations, scope);
   return { ...bridges, missed: bridges.missed.map((one) => ({ ...one, reason: reasons.get(one.suite) ?? one.reason })) };

@@ -1,12 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { withCaseSections } from '@variance-authority/sense/cases';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import type { Bridge, Bridges } from '@variance-authority/sense/coverage-count';
 import { encodeExecutionIndex } from '@variance-authority/sense/execution';
+import { cacheRootFor } from '@variance-authority/sense/cache-root';
 import { landCases } from '@variance-authority/sense/landing';
+import { mainlineReadRoot, writeFetchedMainline } from '@variance-authority/sense/mainline';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import '../bin.fixture.js';
@@ -48,10 +50,14 @@ async function ask(argv: readonly string[]) {
   return { code, out, err };
 }
 
-/** The checkout, committed, with `unit` declared and nothing recorded. */
-async function checkout(): Promise<{ root: string; commit: string }> {
+/** Git in `root`, as nobody in particular. */
+const gitIn = (root: string, ...args: string[]) =>
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root, encoding: 'utf8', stdio: 'pipe' }).trim();
+
+/** The checkout, committed, with `unit` declared, or the `config` given, and nothing recorded. */
+async function checkout(config: object = { suites: { unit: { kind: 'unit' } } }): Promise<{ root: string; commit: string }> {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'variance-bridges-')));
-  await writeFile(join(root, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit' } } }));
+  await writeFile(join(root, 'variance.config.json'), JSON.stringify(config));
   await mkdir(join(root, 'src'));
   for (const [file, { head, functions }] of Object.entries(SOURCES)) {
     const bodies = Object.entries(functions).flatMap(([name, [body]]) => [`export function ${name}() {`, `  return ${body};`, '}']);
@@ -59,11 +65,10 @@ async function checkout(): Promise<{ root: string; commit: string }> {
   }
   await mkdir(join(root, 'test'));
   await writeFile(join(root, 'test/all.test.ts'), TESTS);
-  const git = (...args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: 'pipe' });
-  git('init', '--quiet');
-  git('add', '.');
-  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-m', 'fixture');
-  return { root, commit: git('rev-parse', 'HEAD').trim() };
+  gitIn(root, 'init', '--quiet');
+  gitIn(root, 'add', '.');
+  gitIn(root, 'commit', '--quiet', '-m', 'fixture');
+  return { root, commit: gitIn(root, 'rev-parse', 'HEAD') };
 }
 
 /** Two cases of `unit`, landed the way a run's own shard lands, made at `commit` or at none it names. */
@@ -88,6 +93,16 @@ async function record(root: string, commit?: string): Promise<void> {
   const { sections } = await landCases(at, {}, root, { path: shard, coverage: { tests, ...known } });
   await writeFile(at, withCaseSections(await readFile(at), sections));
   await rm(shard);
+}
+
+/** `record`, kept as a fetch of `mainline` keeps it, and not as the checkout's own. */
+async function fetched(root: string, mainline: string, commit: string): Promise<void> {
+  await record(root, commit);
+  const store = cacheRootFor(root);
+  const kept = join(mainlineReadRoot(store, 'unit'), commit, 'coverage.bin');
+  await mkdir(dirname(kept), { recursive: true });
+  await rename(testCoverageFile(root, { suite: 'unit' }), kept);
+  await writeFetchedMainline(store, 'unit', { mainline, commit, fetched: new Date().toISOString() });
 }
 
 let cache: string;
@@ -161,6 +176,28 @@ describe('coverage --bridges', () => {
 
     expect([answer.code, answer.out.split('\n').filter((line) => line.startsWith('bridges: suite unit was not read'))])
       .toEqual([0, ['bridges: suite unit was not read: the recording names no commit']]);
+  });
+
+  it('reads the recording the count reads, of the mainline selected here, where another one fetched is nearer', async () => {
+    const made = await checkout({
+      suites: { unit: { kind: 'unit', carry: 'share' } },
+      share: { kind: 'directory', root: join(cache, 'share'), mainlines: ['main'] },
+    });
+    try {
+      gitIn(made.root, 'update-ref', 'refs/remotes/origin/main', made.commit);
+      gitIn(made.root, 'commit', '--quiet', '--allow-empty', '-m', 'release');
+      await fetched(made.root, 'main', made.commit);
+      await fetched(made.root, 'release', gitIn(made.root, 'rev-parse', 'HEAD'));
+
+      const answer = await ask(['coverage', '--root', made.root, '--bridges', '--format', 'json']);
+
+      expect([answer.code, answer.err]).toEqual([0, '']);
+      const { bridges, suites } = JSON.parse(answer.out) as { bridges: Bridges; suites: readonly { recorded?: string }[] };
+      expect(suites.map((suite) => suite.recorded)).toEqual([made.commit]);
+      expect([bridges.missed, bridges.own.map(({ file }) => file)]).toEqual([[], ['src/middle.ts']]);
+    } finally {
+      await rm(made.root, { recursive: true, force: true });
+    }
   });
 
   it.each(['html', 'badge'])('refuses %s, which draws none, and names the formats that do', async (format) => {
