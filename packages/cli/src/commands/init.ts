@@ -7,15 +7,17 @@
  * Every change is printed before it is made, is made only on approval, and is
  * marked, so that `--remove` takes out that and nothing else.
  */
-import { lstatSync, mkdirSync, readdirSync, rmSync, rmdirSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { diffTexts } from '@variance-authority/sense/change';
-import { messageOf } from '../config-values.js';
-import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
+import { physical } from '@variance-authority/sense/checkout';
+import type { ExitCode } from '../exit.js';
 import type { ParsedInit } from '../init-args.js';
-import { heldAt, importNeeded, planInit, unwritable, type Change, type Left } from './init-plan.js';
+import { heldAt, replaceAt, type Change, type Held } from './checkout-file.js';
+import { CHANGED, READ_FIRST, ending, importLine, leftLine, planInit, type Answer } from './init-plan.js';
 
 export interface Asking {
   readonly cwd: string;
@@ -23,78 +25,39 @@ export interface Asking {
   readonly ask?: ((question: string) => Promise<boolean>) | undefined;
 }
 
+const INSTALLED = 'node_modules/@variance-authority/cli/package.json';
+
 export async function runInit(
-  parsed: ParsedInit,
+  { remove, approval }: ParsedInit,
   streams: { out(text: string): void; err(text: string): void },
   { cwd, ask }: Asking = { cwd: process.cwd(), ask: process.stdin.isTTY && process.stdout.isTTY ? atTerminal : undefined },
 ): Promise<ExitCode> {
   const root = repositoryRoot(cwd);
-  const { changes, left } = planInit(root, parsed.remove);
-  for (const change of changes) streams.out(`${shown(change)}\n`);
-  for (const one of left) streams.out(leftLine(one));
-  if (!parsed.remove) streams.out(importLine(root));
-  if (changes.length === 0) {
-    streams.out(left.length === 0 ? 'Nothing to change.\n' : 'Nothing else to change.\n');
-    return EXIT_CLEAN;
-  }
-  if (parsed.approval === 'print') return EXIT_CLEAN;
-  if (parsed.approval === 'ask') {
-    if (ask === undefined) {
-      streams.err('Nothing was written: there is no terminal to ask at. Run it again with --yes to make these changes.\n');
-      return EXIT_OPERATOR;
-    }
-    if (!(await ask(`Make these changes in ${root}? [y/N] `))) {
-      streams.out('Nothing was written.\n');
-      return EXIT_CLEAN;
-    }
-  }
+  const held = (path: string): Held => heldAt(root, path);
+  const plan = planInit({ isHome: physical(root) === physical(homedir()), hasCli: existsSync(join(root, INSTALLED)), files: CHANGED.map(held) }, remove);
+  streams.out([...plan.changes.map(shown), ...plan.left.map(leftLine), remove ? '' : importLine(held('AGENTS.md'), READ_FIRST.map(held))].join(''));
 
-  let written = 0;
-  for (const change of changes) {
-    try {
-      // What was approved is a change to the bytes that were shown.
-      if (heldAt(root, change.path) !== change.before) throw new Error('it changed after it was shown');
-      const why = unwritable(root, change.path, change.before);
-      if (why !== undefined) throw new Error(why);
-      apply(root, change);
-      written += 1;
-    } catch (error) {
-      streams.out(leftLine({ path: change.path, why: messageOf(error) }));
-    }
-  }
-  const kept = left.length + changes.length - written === 0 ? '' : ', except for what was left';
-  streams.out(written === 0 ? 'Nothing was written.\n' : `${parsed.remove ? 'Removed' : 'Done'}${kept}. Start a new agent session for it to take effect.\n`);
-  // A file named in the plan was left on purpose; a change that was approved and not made is a failure.
-  return written === changes.length ? EXIT_CLEAN : EXIT_OPERATOR;
+  const answer = plan.changes.length === 0 ? 'print' : await answered(approval, ask, `Make these changes in ${root}? [y/N] `);
+  const failed = (answer === 'given' ? plan.changes : []).flatMap((change) => {
+    const why = replaceAt(root, change);
+    return why === undefined ? [] : [{ path: change.path, why }];
+  });
+  streams.out(failed.map(leftLine).join(''));
+
+  const { text, code } = ending(plan, answer, failed, remove);
+  (answer === 'nobody' ? streams.err : streams.out)(text);
+  return code;
 }
 
-const leftLine = ({ path, why }: Left): string => `Left ${path}: ${why}.\n`;
-
-/** What a person has to add for Claude Code to read `AGENTS.md`; empty where that is nothing. */
-function importLine(root: string): string {
-  try {
-    const needed = importNeeded(root);
-    return needed === undefined ? '' : `Claude Code does not read AGENTS.md beside ${needed.path}: add the line \`${needed.line}\` to ${needed.path}\n`;
-  } catch (error) {
-    return `Could not tell whether Claude Code will read AGENTS.md here: ${messageOf(error)}\n`;
-  }
-}
-
-function apply(root: string, { path, after }: Change): void {
-  const at = join(root, path);
-  if (after !== undefined) {
-    mkdirSync(dirname(at), { recursive: true });
-    writeFileSync(at, after);
-    return;
-  }
-  rmSync(at);
-  // An install made the folders it needed, and one with nothing in it is of no use to anybody else.
-  for (let folder = dirname(at); folder !== root && lstatSync(folder).isDirectory() && readdirSync(folder).length === 0; folder = dirname(folder)) rmdirSync(folder);
+async function answered(approval: ParsedInit['approval'], ask: Asking['ask'], question: string): Promise<Answer> {
+  if (approval !== 'ask') return approval;
+  if (ask === undefined) return 'nobody';
+  return (await ask(question)) ? 'given' : 'refused';
 }
 
 /** A change as the lines it takes out and puts in, under its path. */
 function shown({ path, before, after }: Change): string {
-  return `${path}${before === undefined ? ' (new file)' : after === undefined ? ' (deleted)' : ''}\n${diffTexts(before ?? '', after ?? '')}`;
+  return `${path}${before === undefined ? ' (new file)' : after === undefined ? ' (deleted)' : ''}\n${diffTexts(before ?? '', after ?? '')}\n`;
 }
 
 async function atTerminal(question: string): Promise<boolean> {

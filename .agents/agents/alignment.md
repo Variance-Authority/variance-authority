@@ -32,7 +32,10 @@ next, so the design can be read apart from what the diff made of it:
    the nearest thing that already answers the same question: ask
    `yarn variance ask search --query <what it does>` in the words of the
    question it answers, not of its name, and open what comes back. Write the
-   list into the report, with `nothing` where nothing does. A second
+   list into the report, with `nothing` where nothing does. Beside each new
+   file write the one role it plays, and the calls in it that read or write the
+   disk, the clock or a process: a file with such a call that also chooses
+   what to do holds two roles. A second
    implementation is seldom a copy: it is the same question asked by a helper
    with another name, in another package, or for one more caller.
 3. **Gaps.** Compare the diff with your design, one Code rule at a time, and
