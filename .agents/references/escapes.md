@@ -167,3 +167,10 @@ which then says which question would have seen the test.
    daemon runs, which everybody asks. The author asks it of each lock that
    somebody looks at without wanting it, and the `alignment` agent of each retry
    around a lock. #3177.
+30. **Is a fact of one answer kept in something that outlives the answer?**
+   Whether the index held every edit made before a question chose which set of
+   tools the server listed, so one wait for the daemon changed the list for every
+   client after it. The answer's own date line needed the fact and nothing else
+   did. The host now hands it to the one call it is true of. The author asks it
+   of each getter that a request reads and another request sets, and the
+   `alignment` agent of each branch that picks between two served surfaces. #3177.

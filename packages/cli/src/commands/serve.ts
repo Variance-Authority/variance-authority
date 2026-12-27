@@ -231,7 +231,8 @@ export async function serve(config: Config, options: ServeOptions = {}): Promise
   return serveTools<Bench>({
     input: process.stdin,
     output: process.stdout,
-    get served() { return kept.uncompared() ? UNCOMPARED_BENCH : SERVED; },
+    served: options.justAnswer === true ? UNCOMPARED_BENCH : SERVED,
+    compared: kept.current,
     tree: () => tree,
     // The index the reading opened, so a question that names a name reads the generation it answers from.
     sourceIndex: (subject: Bench) => subject.help === undefined ? undefined : generationSourceIndex(subject.help, root, index),

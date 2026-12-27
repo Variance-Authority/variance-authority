@@ -1,6 +1,7 @@
 ---
 "@variance-authority/cli": minor
 "@variance-authority/help": minor
+"@variance-authority/mcp": minor
 "@variance-authority/sense": minor
 ---
 

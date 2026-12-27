@@ -144,9 +144,10 @@ export interface ToolInvocation<Subject> {
   readonly modules?: CutModules;
   /**
    * Why the host could not compare this answer with what it is about, for the
-   * line that dates it. Absent means nothing stood in the way.
+   * line that dates it; `false` when something had it compared for this call.
+   * Absent means the host says nothing of this call.
    */
-  readonly unseen?: string;
+  readonly unseen?: string | false;
   /**
    * The checkout the host answers about, as the host was told it.
    *

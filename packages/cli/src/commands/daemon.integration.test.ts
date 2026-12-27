@@ -2,13 +2,13 @@
 /// <depends path="./daemon-run.ts" />
 /// <depends path="../../../help/src/bin.ts" />
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { daemonPlaces, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonPlaces, daemonRuns, sourceIndexPath } from '@variance-authority/sense/source-index';
 
 const manifest = new URL('../../package.json', import.meta.url);
 const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance: string } };
@@ -260,17 +260,6 @@ it('a command that reads no source index does not have it updated', async () => 
   rmSync(join(root, '.git/index.lock'));
 });
 
-it('asks the daemon once for a question the native command hands to Node', () => {
-  const { questions } = daemonPlaces(sourceIndexPath(root));
-  chmodSync(questions, 0o555);
-  try {
-    const { stderr } = variance(native, ['ask', 'search', '--query', 'price', '--offset', '1']);
-    expect(stderr.split('could not be asked to catch up')).toHaveLength(2);
-  } finally {
-    chmodSync(questions, 0o755);
-  }
-});
-
 it('refuses a second daemon on the checkout', () => {
   const second = variance(native, ['daemon']);
   expect(second.status).toBe(2);
@@ -282,6 +271,22 @@ it('keeps no question waiting once it is stopped', async () => {
   daemon.kill('SIGTERM');
   expect(await ended).toBe(0);
   expect(uses(native)).toContain('may miss later changes');
+});
+
+it('asks the daemon once for a question the native command hands to Node', () => {
+  const index = sourceIndexPath(root);
+  const { questions } = daemonPlaces(index);
+  // A daemon that says it runs, and a file where questions are left, which no user can write one into.
+  const runs = daemonRuns(index);
+  rmSync(questions, { recursive: true, force: true });
+  writeFileSync(questions, '');
+  try {
+    const { stderr } = variance(native, ['ask', 'search', '--query', 'price', '--offset', '1']);
+    expect(stderr.split('could not be asked to catch up')).toHaveLength(2);
+  } finally {
+    runs.release();
+    rmSync(questions);
+  }
 });
 
 it('a question sees the installed packages replaced by a rename', async () => {

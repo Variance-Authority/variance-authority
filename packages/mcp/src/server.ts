@@ -87,6 +87,14 @@ export interface ServerOptions<Subject = RunReport, Again extends AskedAgain<Sub
    */
   readonly sourceIndex?: (subject: Subject) => ToolInvocation<Subject>['sourceIndex'];
 
+  /**
+   * Whether the subject this call answers from holds every change made before
+   * the call, which its tool then reads as an `invocation.unseen` of `false`.
+   * Asked once the subject is supplied: it is a fact of one answer, so the tools
+   * the server lists are the same whatever it says.
+   */
+  readonly compared?: () => boolean;
+
   /** The checkout this server answers about, handed to every call as `invocation.root`. */
   readonly root?: string;
 
@@ -184,7 +192,7 @@ export function serve<Subject, Again extends AskedAgain<Subject> = AskedAgain<Su
           ...(sourceIndex === undefined ? {} : { sourceIndex }),
           ...(modules === undefined ? {} : { modules }),
           ...(options.root === undefined ? {} : { root: options.root }),
-          ...(unseen === undefined ? {} : { unseen }),
+          ...(unseen !== undefined ? { unseen } : options.compared?.() === true ? { unseen: false } : {}),
         });
       };
       let subject: Subject = await options.subject(asked, askedInput(request));

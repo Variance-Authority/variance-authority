@@ -93,7 +93,8 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
   return serve({
     input: input ?? process.stdin,
     output: output ?? process.stdout,
-    get served() { return kept.uncompared() ? UNCOMPARED_HELP : HELP; },
+    served: justAnswer ? UNCOMPARED_HELP : HELP,
+    compared: kept.current,
     tree: () => tree,
     // The index the reading opened, so a question that names a name reads the generation it answers from.
     sourceIndex: (subject: Help) => generationSourceIndex(subject, root, reading.index),

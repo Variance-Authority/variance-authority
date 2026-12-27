@@ -9,8 +9,8 @@ export interface KeptCurrent {
   ask(): Promise<void>;
   /** The index could not be read again, so the answer comes from an older reading. */
   unread(): void;
-  /** Whether an answer comes from an index nothing compared with the checkout. */
-  uncompared(): boolean;
+  /** Whether the daemon had the index hold every change made before this question. */
+  current(): boolean;
   /** Whether a refusal, read from the generation dated `at`, may miss a change made before the question that began at `started`. */
   outdated(again: CaughtUp<unknown> | undefined, at: string | undefined, started: number): boolean;
 }
@@ -21,7 +21,7 @@ export function keptCurrent(index: string, justAnswer: boolean): KeptCurrent {
   return {
     ask: async () => { current = await daemonCaughtUp(index, (text) => process.stderr.write(text)); },
     unread: () => { current = false; },
-    uncompared: () => justAnswer && !current,
+    current: () => current,
     outdated: (again, at, started) => !current && (justAnswer || (again === undefined && madeBefore(at, started))),
   };
 }
