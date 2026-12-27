@@ -121,7 +121,8 @@ export function serveWorkspace(root: string, options: WorkspaceOptions = {}): ()
     remember: (help: Help) => help,
     subject: async (asked) => {
       if (asked === containment.name || asked === concurrent.name || asked === landed.name) return NOTHING_READ;
-      await kept.ask();
+      // Connecting and listing the tools read no source.
+      if (asked !== undefined) await kept.ask();
       try {
         if (cached === undefined || await readAgain(cached, root, { ...(reading.index === undefined ? {} : { index: reading.index }), justAnswer, refreshAfterMs })) cached = await readNow(refreshAfterMs);
       } catch (failure) {

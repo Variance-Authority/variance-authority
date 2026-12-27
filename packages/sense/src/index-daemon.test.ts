@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -61,4 +61,15 @@ it('does not count a question as answered when the cache is deleted under it', a
   rmSync(daemonPlaces(index).questions, { recursive: true });
   expect(await asked).toBe(false);
   expect(said).toContain('the cache was deleted');
+});
+
+it('does not count a question as answered when the cache was made anew under it', async () => {
+  const { questions } = daemonPlaces(index);
+  const asked = daemonCaughtUp(index, say);
+  await vi.waitFor(() => expect(waiting()).toHaveLength(1));
+  const anew = join(folder, 'anew');
+  mkdirSync(anew);
+  renameSync(questions, join(folder, 'before'));
+  renameSync(anew, questions);
+  expect(await asked).toBe(false);
 });

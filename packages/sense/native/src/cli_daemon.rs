@@ -35,6 +35,9 @@ pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
     }
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default();
     let asked = format!("{}/{}-{}.ask", questions(index), std::process::id(), now.as_nanos());
+    // A folder of the same name made anew holds none of the questions of the one before.
+    let folder = || fs::metadata(questions(index)).ok().map(|found| found.created().ok());
+    let first = folder();
     if let Err(why) = fs::write(&asked, "") {
         waiting(&format!("variance: `variance daemon` keeps this index, and it could not be asked to catch up: {why}\n"));
         return false;
@@ -44,7 +47,7 @@ pub(crate) fn caught_up(index: &Path, mut waiting: impl FnMut(&str)) -> bool {
         match fs::metadata(&asked) {
             // Taken away with the whole folder, it was not answered: somebody deleted the cache.
             Err(gone) if gone.kind() == ErrorKind::NotFound => {
-                if Path::new(&questions(index)).is_dir() {
+                if first.is_some() && folder() == first {
                     return true;
                 }
                 waiting("variance: the cache was deleted while `variance daemon` updated the index; ask again\n");

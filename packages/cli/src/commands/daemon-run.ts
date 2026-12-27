@@ -3,7 +3,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import { existsSync, watch } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { daemonPlaces, filesState, gitInputs, ignoresAll, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
@@ -101,10 +101,6 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     claimed.release();
     throw error;
   }
-  // `git add` and a switch may write no file, and still move what is in the index.
-  const git = gitDirectory === undefined ? undefined : watch(gitDirectory, (_, name) => { if (name === 'HEAD' || name === 'index') tell([]); });
-  // The state is compared at every look, so a watch that broke costs an update nobody asked for, and no answer.
-  git?.on('error', () => undefined);
   lookNow();
   let stop = (): void => undefined;
   const beat = setInterval(() => {
@@ -114,6 +110,8 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
       return stop();
     }
     tree.beat(kept === 'again');
+    // `git add`, a switch or an exclude list may move what is in the index and write no file of the checkout.
+    if (filesState(inputs) !== gitState) tell([]);
   }, 1_000);
 
   streams.out(`Keeping the index of ${root} current; ${tree.by === 'watchman' ? 'Watchman' : 'the operating system'} says what moved. Ctrl-C stops it.\n`);
@@ -121,7 +119,6 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   await new Promise<void>((resolve) => { stop = resolve; for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => resolve()); });
   stopping = true;
   tree.close();
-  git?.close();
   clearTimeout(soon);
   clearInterval(beat);
   states.stop();

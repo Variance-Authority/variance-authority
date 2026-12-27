@@ -39,11 +39,15 @@ const uses = (program: readonly string[]): string => {
   return stdout;
 };
 
+/** A command run here holds back what the daemon printed meanwhile. */
+const heard = (): Promise<void> => new Promise((resolve) => { setTimeout(resolve, 500); });
+
 /** Asked until nothing is left to update, so the next answer owes nothing to an earlier edit. */
-const settled = (): string => {
+const settled = async (): Promise<string> => {
   for (;;) {
     const before = updates();
     const answer = uses(native);
+    await heard();
     if (updates() === before) return answer;
   }
 };
@@ -97,7 +101,16 @@ it('a question over MCP sees an importer added while the server was up', async (
       return (await replies.next()).value as string;
     };
     const asked = { name: 'docs_uses', arguments: { name: 'price' } };
+    await settled();
+    const before = updates();
+    // Git's lock holds off every update nobody asked for, and connecting asks for none.
+    write('.git/index.lock', '');
+    write('src/idle.ts', 'export const idle = 1;\n');
     await call(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
+    await call(5, 'tools/list', {});
+    await heard();
+    expect(updates()).toBe(before);
+    rmSync(join(root, '.git/index.lock'));
     expect(await call(2, 'tools/call', asked)).not.toContain('src/mcp.ts');
     write('src/mcp.ts', "import { price } from './price.js';\nexport const mcp = price;\n");
     const answer = await call(3, 'tools/call', asked);
@@ -133,10 +146,10 @@ it('a question sees a file that only git was told about', async () => {
   expect(uses(native)).not.toContain('out/kept.ts');
 });
 
-it('a question sees a tracked file go with the ignored folder that held it', () => {
+it('a question sees a tracked file go with the ignored folder that held it', async () => {
   write('out/deep/held.ts', "import { price } from '../../src/price.js';\nexport const held = price;\n");
   git('add', '-f', 'out/deep/held.ts');
-  expect(settled()).toContain('out/deep/held.ts');
+  expect(await settled()).toContain('out/deep/held.ts');
   const away = `${root}-away`;
   renameSync(join(root, 'out'), away);
   try {
@@ -147,11 +160,16 @@ it('a question sees a tracked file go with the ignored folder that held it', () 
   }
 });
 
-it("a question sees a file leave when only git's own exclude list names it", () => {
+it("a question sees a file leave when only git's own exclude list names it", async () => {
   write('src/excluded.ts', "import { price } from './price.js';\nexport const excluded = price;\n");
-  expect(settled()).toContain('src/excluded.ts');
+  expect(await settled()).toContain('src/excluded.ts');
+  const before = updates();
   appendFileSync(join(root, '.git/info/exclude'), '\nsrc/excluded.ts\n');
   expect(uses(native)).not.toContain('src/excluded.ts');
+  await heard();
+  expect(updates()).toBe(before + 1);
+  appendFileSync(join(root, '.git/info/exclude'), '\nsrc/unasked.ts\n');
+  await vi.waitFor(() => expect(updates()).toBe(before + 2), { timeout: 20_000 });
 });
 
 it('a question sees an edit in a folder replaced by another of its name', () => {
@@ -173,28 +191,28 @@ it('keeps on, and answers from a new index, after its cache is deleted', async (
   expect(daemon.exitCode).toBe(null);
 });
 
-it('a question sees what an installed package declares now, though git ignores it', () => {
+it('a question sees what an installed package declares now, though git ignores it', async () => {
   write('package.json', JSON.stringify({ name: 'shop', version: '1.0.0', private: true, type: 'module', exports: './src/price.ts', dependencies: { tax: '1.0.0' } }));
   write('node_modules/tax/package.json', JSON.stringify({ name: 'tax', version: '1.0.0', type: 'module', types: 'index.d.ts' }));
   write('node_modules/tax/index.d.ts', 'export declare function vat(): number;\n');
   write('src/taxed.ts', "import { vat } from 'tax';\nexport const taxed = vat;\n");
-  settled();
+  await settled();
   const declares = (name: string): string => variance(native, ['ask', 'symbol', '--name', name]).stdout;
   expect(declares('vat')).toContain('node_modules/tax/index.d.ts');
   write('node_modules/tax/index.d.ts', 'export declare function levy(): number;\n');
   expect(declares('levy')).toContain('node_modules/tax/index.d.ts');
 });
 
-it('a question sees a file leave with a `.gitignore` that ignores itself', () => {
+it('a question sees a file leave with a `.gitignore` that ignores itself', async () => {
   write('gen/made.ts', "import { price } from '../src/price.js';\nexport const made = price;\n");
-  expect(settled()).toContain('gen/made.ts');
+  expect(await settled()).toContain('gen/made.ts');
   write('gen/.gitignore', '*\n');
   expect(uses(native)).not.toContain('gen/made.ts');
 });
 
 it('does not call an answer current while a manifest cannot be read', async () => {
   const manifest = readFileSync(join(root, 'package.json'), 'utf8');
-  settled();
+  await settled();
   write('package.json', '{');
   // Again, since the second update finds the index as the first one left it.
   for (const time of ['first', 'second']) expect(variance(native, ['ask', 'uses', '--name', 'price']).stderr, time).toContain('could not update the index');
@@ -203,21 +221,26 @@ it('does not call an answer current while a manifest cannot be read', async () =
   expect(uses(native)).toContain('src/price.ts');
 });
 
-it('makes no update of files git ignores', () => {
-  settled();
+it('makes no update of files git ignores', async () => {
+  await settled();
   const before = updates();
   for (let file = 0; file < 50; file += 1) write(`out/${file}.js`, 'export {};\n');
   // A checkout the files had made dirty would be updated for this question.
   expect(uses(native)).toContain('src/price.ts');
+  await heard();
   expect(updates()).toBe(before);
 });
 
-it('a command that reads no source index does not have it updated', () => {
-  settled();
+it('a command that reads no source index does not have it updated', async () => {
+  await settled();
   const before = updates();
+  // Git's lock holds off every update nobody asked for.
+  write('.git/index.lock', '');
   write('src/late.ts', "import { price } from './price.js';\nexport const late = price;\n");
   expect(variance(node, ['prune']).stderr).not.toContain('daemon');
+  await heard();
   expect(updates()).toBe(before);
+  rmSync(join(root, '.git/index.lock'));
   expect(uses(native)).toContain('src/late.ts');
 });
 
