@@ -266,14 +266,15 @@ fn run(
     let (walks, failed) = crate::stages::timed("index/journeys", || journeys::prepare(root, index, tree.as_ref(), recordings, &tsconfig));
     let (names, questions) = rayon::join(
         || crate::stages::timed("index/lexicon", || lexicon(root, index, tsconfig.clone())),
-        || crate::stages::timed("index/questions", || match publish(root, index, started, &manifests, tsconfig.clone()) {
-            Ok(line) => line,
-            Err(why) => format!("questions: not published: {why}"),
-        }),
+        || crate::stages::timed("index/questions", || publish(root, index, started, &manifests, tsconfig.clone())),
     );
+    // `ask` answers from these two, so a run that could not write one failed. No walk is owed for it: the lock is not marked.
+    let unanswered = names.is_err() || questions.is_err();
+    let names = names.unwrap_or_else(|why| format!("dependency lexicon: not prepared: {why}"));
+    let questions = questions.unwrap_or_else(|why| format!("questions: not published: {why}"));
     let complete = report(describe, alone, [map].into_iter().chain(walks).chain([names, questions]));
     reservation.finish(&complete, &failed)?;
-    Ok(Some((complete, !failed.is_empty())))
+    Ok(Some((complete, unanswered || !failed.is_empty())))
 }
 
 fn report(describe: String, alone: Vec<String>, follow_ups: impl IntoIterator<Item = String>) -> String {
@@ -393,14 +394,11 @@ fn source_line(update: &Updated, existed: bool, index: &str) -> String {
     }
 }
 
-fn lexicon(root: &str, index: &str, tsconfig: Tsconfig) -> String {
+fn lexicon(root: &str, index: &str, tsconfig: Tsconfig) -> Result<String, String> {
     let layer = Path::new(index).parent().expect("source index has a layer");
     let (catalogue, sites) = crate::dependency_lexicon::query::files(layer);
     let (catalogue, sites) = (catalogue.to_string_lossy().into_owned(), sites.to_string_lossy().into_owned());
-    match crate::dependency_lexicon::refresh(root.to_owned(), index.to_owned(), catalogue, sites, tsconfig) {
-        Ok(one) => one.line,
-        Err(error) => format!("dependency lexicon: not prepared: {}", error.reason),
-    }
+    crate::dependency_lexicon::refresh(root.to_owned(), index.to_owned(), catalogue, sites, tsconfig).map(|one| one.line).map_err(|error| error.reason.to_string())
 }
 
 fn publish(

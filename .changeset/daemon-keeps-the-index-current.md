@@ -7,3 +7,5 @@
 `variance daemon` keeps the source index current while files change. While it runs, a question from `variance ask` or an MCP server waits until the index covers every change made before it, so an answer right after an edit or a branch switch is right without running `variance index`. It listens to Watchman where Watchman already watches the checkout, and to the operating system's file events otherwise. With no daemon running, questions answer as before.
 
 An update under a Watchman watch no longer slows down when thousands of files change at once.
+
+`variance index --wait` exits `2` when it could not write the questions or the dependency lexicon, which `variance ask` answers from. It printed the reason and exited `0` before.

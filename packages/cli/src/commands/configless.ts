@@ -304,9 +304,9 @@ export async function answerConfigless(
       ]);
       // On stderr, beside the waiting lines: stdout is the answer a pipeline reads.
       const ticker = stepTicker((text) => streams.err(text), process.stderr.isTTY === true);
-      // A walk that failed is the operator's, told once every line is printed.
+      // A walk that failed, or answers not written, are the operator's, told once every line is printed.
       let failed = false;
-      const request = { cwd: process.cwd(), ...(parsed.noGit ? { noGit: true } : {}), progress: ticker.progress, failed: () => { failed = true; } };
+      const request = { cwd: process.cwd(), ...(parsed.noGit ? { noGit: true } : {}), progress: ticker.progress, failed: () => { failed = true; }, unanswered: () => { failed = true; } };
       const waiting = (text: string): void => streams.err(text);
       try {
         if (parsed.followUps) streams.out(await followUpsOutput({ ...request, waiting, ...(streams.handBack === undefined ? {} : { handBack: streams.handBack }) }));

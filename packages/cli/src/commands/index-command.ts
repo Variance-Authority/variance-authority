@@ -52,6 +52,12 @@ export interface IndexRequest {
    * absence of a recording. Detached follow-ups tell their own process's caller.
    */
   readonly failed?: (why: string) => void;
+  /**
+   * Told when the questions or the dependency lexicon could not be written, so
+   * `variance ask` would not answer from this index. No walk is owed for it, so
+   * the lock is not marked and the next command does not make them again.
+   */
+  readonly unanswered?: () => void;
 }
 
 /**
@@ -94,7 +100,7 @@ export async function indexOutput(request: IndexRequest): Promise<string> {
  * over its own channel: a turn it went without is told once, with this run's,
  * and a walk it could not make is told to `failed`, because this run's exit
  * carries it. A process that ended before it handed them back, or ended other
- * than its failed walks say after it did, is a refusal. The lock is left as that
+ * than what it handed back says after it did, is a refusal. The lock is left as that
  * process left it, for every other reader: let go when the follow-ups are
  * whole, marked with why when a walk failed, and a gone process's otherwise, so
  * the next reader makes them.
@@ -107,12 +113,13 @@ async function waitedOn(request: IndexRequest, { pid, ended }: Running, alone: A
     throw new OperatorError(`process ${pid}, making the follow-ups \`variance index\` waited on, ended with ${how} before it finished; what it wrote is in ${followUpsLogPath(index)}`);
   }
   // What it handed back is not how it ended: its last lines come after, and its
-  // exit is the one its failed walks give, or it failed past them.
-  if (signal !== null || code !== (handed.failed.length > 0 ? EXIT_OPERATOR : EXIT_CLEAN)) {
+  // exit is the one its failures give, or it failed past them.
+  if (signal !== null || code !== (handed.failed.length > 0 || handed.unanswered ? EXIT_OPERATOR : EXIT_CLEAN)) {
     throw new OperatorError(`process ${pid}, making the follow-ups \`variance index\` waited on, handed them back, then ended with ${how}; what it wrote is in ${followUpsLogPath(index)}`);
   }
   for (const line of handed.alone) alone.add(line);
   for (const why of handed.failed) request.failed?.(why);
+  if (handed.unanswered) request.unanswered?.();
   return handed.lines;
 }
 
@@ -193,13 +200,18 @@ export async function followUpsOutput(request: Omit<IndexRequest, 'detach' | 'ap
   const index = sourceIndexPath(request.cwd);
   const failed: string[] = [];
   const alone: Alone = new Set();
-  const told = { ...request, failed: (why: string) => { failed.push(why); request.failed?.(why); } };
+  let unanswered = false;
+  const told = {
+    ...request,
+    failed: (why: string) => { failed.push(why); request.failed?.(why); },
+    unanswered: () => { unanswered = true; request.unanswered?.(); },
+  };
   const update = await written(told, alone);
   const lines = await followUps(told, update, alone, () => readiedFollowUps(index, process.pid));
   const held = heldBy(index);
   if (failed.length > 0 && held?.pid === process.pid) holdFollowUps(index, { ...held, failed });
   else releaseFollowUps(index, process.pid);
-  if (request.handBack !== undefined) await request.handBack({ lines, alone: [...alone], failed });
+  if (request.handBack !== undefined) await request.handBack({ lines, alone: [...alone], failed, unanswered });
   return report(update, alone, lines);
 }
 
@@ -218,8 +230,8 @@ async function followUps(request: IndexRequest, update: SourceUpdate, alone: Alo
     const map = await stepped(progress, 'writing the code map', () => codeMap(cwd, update));
     const walks = await stepped(progress, 'writing the journeys', () => journeys(cwd, update, request.failed));
     const [names, questions] = await Promise.all([
-      stepped(progress, 'writing the dependency lexicon', () => lexicon(cwd)),
-      stepped(progress, 'writing the questions', () => answerable(cwd, update, noGit, progress)),
+      stepped(progress, 'writing the dependency lexicon', () => lexicon(cwd, request.unanswered)),
+      stepped(progress, 'writing the questions', () => answerable(cwd, update, noGit, progress, request.unanswered)),
     ]);
     return [map, ...walks, names, questions];
   });
@@ -232,10 +244,10 @@ async function followUps(request: IndexRequest, update: SourceUpdate, alone: Alo
  *
  * Publishing swallows a failed write, because a question it answered is still
  * answered. The step that exists to publish reads back a value it wrote, so a
- * cache it could not write is a line in the log rather than a later refusal; a
+ * cache it could not write is a failed run rather than a later refusal; a
  * value the publisher kept wrote nothing, and is printed as it says.
  */
-async function answerable(root: string, { path: index, readStartedAt, listing }: SourceUpdate, noGit: boolean, progress: Progress | undefined): Promise<string> {
+async function answerable(root: string, { path: index, readStartedAt, listing }: SourceUpdate, noGit: boolean, progress: Progress | undefined, unanswered: (() => void) | undefined): Promise<string> {
   // Loaded here, by the follow-ups alone: the index a command waits on reads no help.
   const { publishedGeneration, publishWorkspaceFromIndex, workspaceSnapshotPath } = await import('@variance-authority/help');
   const at = workspaceSnapshotPath(index);
@@ -251,19 +263,22 @@ async function answerable(root: string, { path: index, readStartedAt, listing }:
     });
     if (published?.kept === true) return `questions: kept at ${published.generation}, because the index and the manifests are the ones it was published from`;
     if (published === undefined || await publishedGeneration(root, index) !== published.generation) {
+      unanswered?.();
       return `questions: not published: the value read back from ${at} is not the one this run wrote`;
     }
     return `questions: published at ${at}`;
   } catch (error) {
+    unanswered?.();
     return `questions: not published: ${error instanceof Error ? error.message : String(error)}`;
   }
 }
 
-async function lexicon(root: string): Promise<string> {
+async function lexicon(root: string, unanswered: (() => void) | undefined): Promise<string> {
   const { refreshDependencyLexicon } = await import('@variance-authority/help');
   try {
     return (await refreshDependencyLexicon(root)).line;
   } catch (error) {
+    unanswered?.();
     return `dependency lexicon: not prepared: ${error instanceof Error ? error.message : String(error)}`;
   }
 }

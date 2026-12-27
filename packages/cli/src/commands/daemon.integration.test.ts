@@ -2,7 +2,7 @@
 /// <depends path="./daemon-run.ts" />
 /// <depends path="../../../help/src/bin.ts" />
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -196,16 +196,26 @@ it('keeps on, and answers from a new index, after its cache is deleted', async (
   expect(daemon.exitCode).toBe(null);
 });
 
+const declares = (name: string): string => variance(native, ['ask', 'symbol', '--name', name]).stdout;
+const installs = (at: string, name: string, declared: string): void => {
+  write(`${at}/package.json`, JSON.stringify({ name, version: '1.0.0', type: 'module', types: 'index.d.ts' }));
+  write(`${at}/index.d.ts`, `export declare function ${declared}(): number;\n`);
+};
+
 it('a question sees what an installed package declares now, though git ignores it', async () => {
-  write('package.json', JSON.stringify({ name: 'shop', version: '1.0.0', private: true, type: 'module', exports: './src/price.ts', dependencies: { tax: '1.0.0' } }));
-  write('node_modules/tax/package.json', JSON.stringify({ name: 'tax', version: '1.0.0', type: 'module', types: 'index.d.ts' }));
-  write('node_modules/tax/index.d.ts', 'export declare function vat(): number;\n');
-  write('src/taxed.ts', "import { vat } from 'tax';\nexport const taxed = vat;\n");
+  write('package.json', JSON.stringify({ name: 'shop', version: '1.0.0', private: true, type: 'module', exports: './src/price.ts', dependencies: { tax: '1.0.0', kit: '1.0.0' } }));
+  installs('node_modules/tax', 'tax', 'vat');
+  // Kept in a store of the installed packages and linked, as some package managers do.
+  installs('node_modules/.store/kit/package', 'kit', 'saw');
+  symlinkSync('.store/kit/package', join(root, 'node_modules/kit'));
+  write('src/taxed.ts', "import { vat } from 'tax';\nimport { saw } from 'kit';\nexport const taxed = [vat, saw];\n");
   await settled();
-  const declares = (name: string): string => variance(native, ['ask', 'symbol', '--name', name]).stdout;
   expect(declares('vat')).toContain('node_modules/tax/index.d.ts');
-  write('node_modules/tax/index.d.ts', 'export declare function levy(): number;\n');
+  installs('node_modules/tax', 'tax', 'levy');
   expect(declares('levy')).toContain('node_modules/tax/index.d.ts');
+  expect(declares('saw')).toContain('kit');
+  installs('node_modules/.store/kit/package', 'kit', 'plane');
+  expect(declares('plane')).toContain('kit@1.0.0');
 });
 
 it('a question sees a file leave with a `.gitignore` that ignores itself', async () => {
@@ -263,6 +273,21 @@ it('leaves no file saying it runs once it is stopped, and questions answer witho
   expect(existsSync(daemonPlaces(sourceIndexPath(root)).heartbeat)).toBe(false);
   expect(uses(native)).toContain('may miss later changes');
 });
+
+it('a question sees the installed packages replaced by a rename', async () => {
+  // Outside the folder that is renamed, which would take the questions with it.
+  cacheAt(join(root, 'out/cache'));
+  await started();
+  installs('out/fresh/tax', 'tax', 'duty');
+  await settled();
+  expect(declares('levy')).toContain('node_modules/tax/index.d.ts');
+  renameSync(join(root, 'node_modules'), join(root, 'out/old'));
+  renameSync(join(root, 'out/fresh'), join(root, 'node_modules'));
+  expect(declares('duty')).toContain('node_modules/tax/index.d.ts');
+  const ended = new Promise((resolve) => { daemon.once('exit', resolve); });
+  daemon.kill('SIGTERM');
+  await ended;
+}, 45_000);
 
 it('sees the edit before a question, and stops when the checkout is deleted, with its cache outside it', async () => {
   cacheAt(elsewhere);

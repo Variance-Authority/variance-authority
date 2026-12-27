@@ -15,13 +15,12 @@ import { watchTree, type Watcher } from './daemon-watch.js';
 const BATCH = 100;
 /** Git is asked about this many paths at once, and no more once one of them counts. */
 const SLICE = 1_000;
-/** Git's own folder, compared by its files instead, and what tools keep among the installed packages. */
-const NOT_READ = /(?:^|\/)(?:\.git|node_modules\/\.(?!pnpm\/)[^/]*)(?:\/|$)/u;
-const INSTALLED = /(?:^|\/)node_modules\//u;
+/** Git's own folder, compared by its files instead, and what tools write while they run. */
+const NOT_READ = /(?:^|\/)(?:\.git|node_modules\/\.cache)(?:\/|$)/u;
+/** The folder itself too: an install may rename it into place. */
+const INSTALLED = /(?:^|\/)node_modules(?:\/|$)/u;
 /** What git reads its rules from. One of these may ignore itself, and the files it lets go are in the index until an update. */
 const RULES = /(?:^|\/)\.gitignore$/u;
-/** What `variance index` prints when the answers to questions could not be written, which it does not call a failure. */
-const UNPUBLISHED = /^questions: not published.*$/mu;
 /** Git holds one of these while it rewrites the checkout. */
 const GIT_LOCKS = ['index.lock', 'HEAD.lock', 'packed-refs.lock'];
 
@@ -129,15 +128,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 function indexed(root: string, launch: Launch, started: (child: ChildProcess) => void): Promise<{ readonly code: number; readonly said: string }> {
   return new Promise((resolve) => {
     let said = '';
-    let printed = '';
     const child = launch(['index', '--wait'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
     started(child);
-    child.stdout?.setEncoding('utf8').on('data', (text: string) => { printed += text; });
-    child.stderr?.setEncoding('utf8').on('data', (text: string) => { said += text; });
+    // Which of the two carries the reason depends on what failed.
+    for (const stream of [child.stdout, child.stderr]) stream?.setEncoding('utf8').on('data', (text: string) => { said += text; });
     child.once('error', (error) => resolve({ code: 1, said: `${error.message}\n` }));
-    child.once('close', (code) => {
-      const unpublished = UNPUBLISHED.exec(printed)?.[0];
-      resolve(unpublished === undefined ? { code: code ?? 1, said } : { code: 1, said: `${said}${unpublished}\n` });
-    });
+    child.once('close', (code) => resolve({ code: code ?? 1, said }));
   });
 }

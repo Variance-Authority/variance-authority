@@ -40,7 +40,9 @@ directory waits until the index covers every change made before the question.
 
 - **Where changes come from.** [Watchman](performance.md#a-watchman-that-already-watches-the-checkout),
   if it already watches the checkout, and otherwise the operating system's own file events.
-  Files git ignores cause no update, except those of installed packages. The system's events have to arrive in the
+  Files git ignores cause no update, except those of installed packages. A new
+  test recording causes none either, so `variance ask orient` may show the calls
+  of the recording before it until a file changes. The system's events have to arrive in the
   order the files changed for a question to see every edit before it; after a
   flood of changes, which can lose events, the daemon updates until it has
   checked that it still hears. An edit behind a link that leaves the checkout
@@ -132,7 +134,8 @@ grep index: prepared, 2215 of 2215 files signed; live changes are read directly
 - **The [dependency lexicon](lexicon.md) and questions lines.** What `variance ask` answers from: the third-party dependencies the checkout declares, and the
   value `ask search` and the other source questions read without scanning.
   Either one prints `not prepared` or `not published`, with the reason, when it
-  could not be written. With the index's content, the manifests, the READMEs
+  could not be written, and `variance index` exits `2` once every line is
+  printed. With the index's content, the manifests, the READMEs
   and the other files they were read from unchanged, the questions published
   last are kept, and their line prints `questions: kept at <time>` with the
   reason. Kept over an index that was written again with the same content,

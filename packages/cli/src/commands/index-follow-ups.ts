@@ -62,12 +62,14 @@ export type Apart = (argv: readonly string[], log: string) => Running | undefine
 /**
  * What a process `Apart` started hands back to the run waiting on it, over a
  * channel only that run reads: the follow-ups' lines, the index turns it went
- * without, and the walks git could not read.
+ * without, the walks git could not read, and whether `variance ask` was left
+ * without its answers.
  */
 export interface Handed {
   readonly lines: readonly string[];
   readonly alone: readonly string[];
   readonly failed: readonly string[];
+  readonly unanswered: boolean;
 }
 
 /** Hand the follow-ups back to the run waiting on this process. */

@@ -6,7 +6,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { watch, writeFileSync, type FSWatcher } from 'node:fs';
+import { lstatSync, readdirSync, watch, writeFileSync, type FSWatcher } from 'node:fs';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import { daemonPlaces, watchmanMoved } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
@@ -122,10 +122,64 @@ export async function watchTree(root: string, index: string, heard: Heard, say: 
 }
 
 function watchFiles(root: string, moved: Moved, broken: () => void): Source {
+  // A question's file arrives in order with the edits: through the one watch, or the one inotify queue all of Node's share.
+  const source = { by: 'fs.watch', settled: async () => undefined, beat: () => undefined } as const;
+  if (process.platform === 'linux') return { ...source, close: watchFolders(root, moved, broken) };
   const watcher = watch(root, { recursive: true }, (_, name) => moved(name === null ? undefined : [name.split(sep).join('/')]));
   watcher.on('error', broken);
-  // A question's file arrives through the watcher that carries the edits, in order.
-  return { by: 'fs.watch', settled: async () => undefined, beat: () => undefined, close: () => watcher.close() };
+  return { ...source, close: () => watcher.close() };
+}
+
+interface Folder {
+  readonly watcher: FSWatcher;
+  readonly beneath: Map<string, Folder>;
+}
+
+/**
+ * One watch for each folder, because Linux has no other. Node's own `recursive` there goes deaf to a folder
+ * replaced by another of its name.
+ */
+function watchFolders(root: string, moved: Moved, broken: () => void): () => void {
+  const drop = (folder: Folder | undefined): void => {
+    if (folder === undefined) return;
+    folder.watcher.close();
+    for (const below of folder.beneath.values()) drop(below);
+  };
+  /** Undefined when it is no folder by now. Watched before it is listed, so what is made in it meanwhile is heard or listed. */
+  const add = (path: string): Folder | undefined => {
+    const beneath = new Map<string, Folder>();
+    let watcher: FSWatcher | undefined;
+    const replace = (name: string): void => {
+      drop(beneath.get(name));
+      beneath.delete(name);
+      // Git's own folder is compared by its files.
+      const below = name === '.git' ? undefined : add(path + name + '/');
+      if (below !== undefined) beneath.set(name, below);
+    };
+    try {
+      watcher = watch(join(root, path), (event, name) => {
+        if (name === null) return moved(undefined);
+        try {
+          if (event === 'rename') {
+            if (lstatSync(join(root, path, name), { throwIfNoEntry: false })?.isDirectory() === true) replace(name);
+            else { drop(beneath.get(name)); beneath.delete(name); }
+          }
+          moved([path + name]);
+        } catch { broken(); }
+      });
+      watcher.on('error', broken);
+      for (const entry of readdirSync(join(root, path), { withFileTypes: true })) if (entry.isDirectory()) replace(entry.name);
+      return { watcher, beneath };
+    } catch (error) {
+      watcher?.close();
+      for (const below of beneath.values()) drop(below);
+      // Gone since it was listed; its parent tells of it. Any other, such as the system's limit of watches, is a checkout not heard.
+      if (path !== '' && ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) return undefined;
+      throw error;
+    }
+  };
+  const all = add('');
+  return () => drop(all);
 }
 
 /** Undefined when no server runs here, or none of its watches holds all of `root`. */
