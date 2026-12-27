@@ -130,7 +130,7 @@ export const uses: Tool<Help> = {
 /**
  * Every file importing the name, at each line that does, or every file
  * declaring it as a member, read as `run` reads them, with the line that counts
- * the places importing it and that count: absent when no file exports or
+ * the places importing it and whether any does: absent when no file exports or
  * imports the name. An index that did not read leaves the imports within the
  * package unread.
  */

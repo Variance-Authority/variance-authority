@@ -48,7 +48,7 @@ export interface Outlined {
 export interface KnownName {
   readonly name: string;
   readonly declared: readonly { readonly path: string; readonly at: string }[];
-  /** The line that counts the places importing the name, and how many do: absent when no file exports or imports it. */
+  /** The line that counts the places importing the name, and whether any does: absent when no file exports or imports it. */
   readonly headline?: Headline;
   /** How to ask more of it. */
   readonly next: string;
@@ -120,7 +120,7 @@ export function noted(found: Left | Known, cwd: string): Left | Noted {
 function whyUntold({ declared, headline }: KnownName): Why | undefined {
   if (declared.length !== 1) return 'not one declaration';
   if (headline === undefined) return 'not exported';
-  return headline.importers === 0 ? 'not imported' : undefined;
+  return headline.imported ? undefined : 'not imported';
 }
 
 /** What the host is told: nothing when the output stays. */

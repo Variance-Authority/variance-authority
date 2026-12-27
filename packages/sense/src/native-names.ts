@@ -41,10 +41,10 @@ export interface Spelled {
   readonly through?: number | null;
 }
 
-/** The line of a `uses` text that counts the places importing the name, and how many do or may, by a path that resolved to no file included. */
+/** The line of a `uses` text that counts the places importing the name, and whether any import reads it or may, by a path that resolved to no file included. */
 export interface Headline {
   readonly line: string;
-  readonly importers: number;
+  readonly imported: boolean;
 }
 
 /**

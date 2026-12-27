@@ -62,17 +62,17 @@ pub struct NameAnswer {
     pub headline: Option<Headline>,
 }
 
-/// The line of a `uses` text that counts the places importing the declaration it answers first, and their number.
+/// The line of a `uses` text that counts the places importing the declaration it answers first.
 #[napi(object)]
 pub struct Headline {
     pub line: String,
-    /// Every import that reads the declaration or may read it, one whose path resolved to no file included.
-    pub importers: u32,
+    /// Whether an import reads the declaration or may read it, one whose path resolved to no file included.
+    pub imported: bool,
 }
 
 impl Headline {
-    pub(crate) fn of(line: &str, importers: usize) -> Self {
-        Self { line: line.to_owned(), importers: importers as u32 }
+    pub(crate) fn of(line: &str, imported: bool) -> Self {
+        Self { line: line.to_owned(), imported }
     }
 }
 

@@ -19,7 +19,7 @@ tool; searches in `Bash` are noted without a change.
 line into its commands and says which words the shell would still expand, and `isIdentifier`, which tells whether a word is one
 JavaScript identifier. `@variance-authority/help/tools` exports `usesListed`,
 the files `ask uses` lists for a name with the line that counts the places
-importing it and that count, and `answerUses` of `@variance-authority/sense/names`
+importing it and whether any does, and `answerUses` of `@variance-authority/sense/names`
 returns both as `headline`.
 
 The hook also outlines a whole-file `cat` with a redirection such as
