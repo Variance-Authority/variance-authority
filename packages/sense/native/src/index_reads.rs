@@ -7,8 +7,6 @@ use std::path::{Component, Path};
 /// Whether the index at `index` is read from any of `paths`, relative to `root`. Where a name does not say, it is
 /// read from what git does not ignore, and from what its lexicon was, because a package may be linked from a folder
 /// git ignores. What git or the lexicon cannot say counts as read.
-///
-/// bound: the paths heard between two looks of the daemon, each of whose tellers names a thousand at most
 pub(crate) fn any(root: &str, index: &str, paths: &[String]) -> bool {
     let (at, index) = (Path::new(root), Path::new(index));
     let own = index.parent().and_then(|directory| directory.strip_prefix(at).ok()).filter(|own| !own.as_os_str().is_empty());
