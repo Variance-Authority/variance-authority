@@ -30,6 +30,8 @@ pub fn daemon_caught_up(index: String) -> AsyncTask<OffThread<DaemonWait>> {
 }
 
 /// Whether git ignores every one of `paths`, relative to `root`; false when it could not say.
+///
+/// bound: a thousand paths, the most `variance daemon` asks about at once
 #[napi(ts_return_type = "Promise<boolean>")]
 pub fn ignores_all(root: String, paths: Vec<String>) -> AsyncTask<OffThread<bool>> {
     off_thread_on_libuv(move || Ok(crate::git::worktree_moved::ignores_all(&root, &paths)))

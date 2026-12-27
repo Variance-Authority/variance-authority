@@ -59,10 +59,11 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     if (state !== gitState) unnamed = true;
     gitState = state;
     const paths = [...moved].filter((path) => !path.startsWith(`${own}/`) && !/(?:^|\/)(?:\.git|node_modules)(?:\/|$)/u.test(path));
-    const any = unnamed;
+    let any = unnamed;
     moved = new Set();
     unnamed = false;
-    if (any || (paths.length > 0 && !await ignoresAll(root, paths))) states.changed();
+    for (let at = 0; !any && at < paths.length; at += FLOOD) any = !await ignoresAll(root, paths.slice(at, at + FLOOD));
+    if (any) states.changed();
   };
   // One look at a time and in order, so a question is asked after the edits made before it.
   let looks = Promise.resolve();
