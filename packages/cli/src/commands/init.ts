@@ -17,7 +17,7 @@ import type { ExitCode } from '../exit.js';
 import type { ParsedInit } from '../init-args.js';
 import { edited } from './text-edit.js';
 import { heldAt, replaceEach, type Change, type Held } from './project-file.js';
-import { CHANGED, READ_FIRST, ending, heading, leftLine, planInit } from './init-plan.js';
+import { CHANGED, READ_FIRST, ending, heading, leftLine, planInit, toWrite } from './init-plan.js';
 
 /** What `npx --no-install variance`, the hook's command, runs: the first one from the checkout upward. */
 const INSTALLED = join('node_modules', '.bin', 'variance');
@@ -35,7 +35,7 @@ export async function runInit(
   const changes = plan.changes.map(({ path, before, edits }) => ({ path, before, after: edited(before, edits) }));
   streams.out([...changes.map(shown), ...plan.left.map(leftLine), plan.note].join(''));
 
-  const { text, code } = ending(plan, yes ? replaceEach(root, changes) : undefined, remove);
+  const { text, code } = ending(plan, replaceEach(root, toWrite(changes, yes)), { remove, yes });
   streams.out(text);
   return code;
 }

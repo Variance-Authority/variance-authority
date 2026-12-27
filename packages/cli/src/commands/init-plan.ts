@@ -2,6 +2,7 @@
 /** What `variance init --agent` changes, leaves and says, from the files as they were read. */
 import { posix } from 'node:path';
 import { EXIT_CLEAN, EXIT_OPERATOR, OperatorError, type ExitCode } from '../exit.js';
+import type { ParsedInit } from '../init-args.js';
 import type { Edit } from './text-edit.js';
 import type { Change, Held } from './project-file.js';
 import { withGuide, withoutGuide, type Edited } from './init-agents-md.js';
@@ -87,10 +88,13 @@ export function heading({ path, before, after }: Change): string {
 
 export const leftLine = ({ path, why }: Left): string => `Left ${path}: ${why}.\n`;
 
-/** What is said last, and the exit code. `failed` holds the changes that could not be written, and is absent where none was to be. */
-export function ending({ changes, left }: Plan, failed: readonly Left[] | undefined, remove: boolean): { readonly text: string; readonly code: ExitCode } {
+/** The changes to make now: a run without `--yes` only shows them. */
+export const toWrite = (changes: readonly Change[], yes: boolean): readonly Change[] => (yes ? changes : []);
+
+/** What is said last, and the exit code. `failed` holds the changes that could not be written. */
+export function ending({ changes, left }: Plan, failed: readonly Left[], { remove, yes }: Omit<ParsedInit, 'command'>): { readonly text: string; readonly code: ExitCode } {
   if (changes.length === 0) return { text: left.length === 0 ? 'Nothing to change.\n' : 'Nothing else to change.\n', code: EXIT_CLEAN };
-  if (failed === undefined) return { text: 'Nothing was written. Run it again with --yes to make these changes.\n', code: EXIT_CLEAN };
+  if (!yes) return { text: 'Nothing was written. Run it again with --yes to make these changes.\n', code: EXIT_CLEAN };
   // A file named in the plan was left on purpose; a change that was to be made and was not is a failure.
   const code = failed.length === 0 ? EXIT_CLEAN : EXIT_OPERATOR;
   const lines = failed.map(leftLine).join('');
