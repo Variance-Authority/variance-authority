@@ -10,7 +10,7 @@
 import type { InstrumentMode, WalkMode } from './spliced.js';
 
 /** Changes whenever two instrumented block universes must not share observations. */
-export const INSTRUMENTATION_ID = 'sense:instrument/presence-v6';
+export const INSTRUMENTATION_ID = 'sense:instrument/presence-v7';
 
 /**
  * The recipe each mode emits under. One identity per mode, because the two

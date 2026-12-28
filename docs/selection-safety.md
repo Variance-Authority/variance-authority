@@ -98,8 +98,8 @@ the whole diff. The first line then reads `skipping nothing: <why>.`, or
 `variance-authority: declined: <why>` through a runner's seam.
 
 In short: for each test and each part of a change, where the record cannot
-answer, imports do; where an older record or a
-kept text can still answer, it does, and more tests are charged rather than
+answer, imports do; where an older record can
+still answer, it does, and more tests are charged rather than
 fewer. [What each doubt prints](#what-each-doubt-prints) lists every message
 with what runs for it.
 
@@ -268,10 +268,7 @@ and only the whole run on your main branch finds them.
   none of this, and neither did a run before the record kept it. `variance
   select` names those test files in a note until they run again, so you can run
   them yourself. Five edits get no note:
-  - A file you edited before the run and put back while it ran. Its tests are
-    selected only when it is a source file whose edited text an earlier run kept,
-    and not when they ran at a later commit than the record's and the file
-    changed between the two.
+  - A file you edited before the run and put back while it ran.
   - A new file you removed after the run, when the run did not measure it: a
     JSON file or a test helper a test imported, or a file it read by path. The
     record cannot tell it from a report the run wrote.
@@ -359,10 +356,9 @@ selection, the models cover these decisions:
   run. A test with no recording must run when it imports the change. A doubt must
   not run a test that nothing connects to the change.
 - **Which text a test is compared from.** A test is compared from the files as
-  they were when it last ran, edits you had not committed included. Committing
-  those edits runs nothing again, and taking them back afterwards runs the tests
-  that ran over them, for every file whose text the record keeps. When a pull request gets another push, or the main branch
-  moves, a test whose code changed since it last ran must run.
+  they were at the nearest recorded commit. A pass over edits you had not
+  committed takes the test away while everything that pass rested on is
+  unchanged. When a pull request gets another push, or the main branch moves, a test whose code changed since it last ran must run.
 
 On every pull request to Variance Authority, CI does three things:
 
@@ -495,10 +491,6 @@ against that text before it is compared with your diff.
 | A changed module was recorded from a text nobody kept | every test that ran any region of it | `N changed modules were recorded from a text the journal's own commit does not hold, so every region of them was charged rather than read` |
 | The record names no commit, and `--since` names the base | every test that ran a changed module | `the journal names no commit, so none of its line ranges could be checked against the text they were cut from; every changed module with a row was charged whole` |
 | Some test files last ran at an earlier commit | those files are charged what changed from their commit to the tree | `N test files last ran at <commit>, before the journal's commit <commit>, so they are charged what changed from <commit> to the tree, read in the journal's lines` |
-| Some test files last ran at an earlier commit, over edits that were not committed | those files are charged what changed from the text they ran over to the tree | `N test files last ran at <commit> over uncommitted edits, before the journal's commit <commit>, so they are charged what changed from the text they ran over to the tree, read in the journal's lines` |
-| The run of some test files did not record which edits were not committed | those files are charged what changed from their commit to the tree, and at the journal's commit also what changed from an edited text that was kept | `the runs record does not say which uncommitted edits N test files ran over, so one taken back since may not be seen:` and up to three of those files, with a count of the rest |
-| The text one of those edits held is not in this cache, the run did not measure the file, or folded shards ran over different texts of the file | every test of that run that ran any region of the file, or imports it when the run did not measure it | `N test files last ran at <commit> over N uncommitted texts not known here, so the files are read as changed whole: <files>` |
-| Some test files last ran at the journal's commit, over edits that are gone from the tree | those files are charged what changed from the text they ran over to the tree | `N test files last ran while the tree held texts it no longer holds, so they are charged what changed from those texts: <files>`, and where no text of a file is kept, `; no text is kept of <files>, so they are read as changed whole` |
 | git cannot write the diff from an earlier commit to the tree | those of them that import a file this checkout changed since the mainline's merge base | `git could not write the diff from <commit>, where N test files last ran, to the tree, so imports chose which of them run, by what this checkout changed` |
 
 ## Where to go next

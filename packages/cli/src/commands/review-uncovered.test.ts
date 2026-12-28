@@ -86,7 +86,7 @@ describe('a review that fails on a changed function no case ran', () => {
     expect(code).toBe(EXIT_OPERATOR);
     expect(err).toContain('the record does not hold this change');
     expect(err).not.toContain('no case ran:');
-    expect(await readFile(join(at, 'review.md'), 'utf8')).toContain('the record holds no case for');
+    expect(await readFile(join(at, 'review.md'), 'utf8')).toContain('could not be placed, so whether a case ran it is not known');
   });
 
   const FEE = { 'src/fee.ts': ['export function fee(): number {\n  return 1;\n}\n', 'export function fee(): number {\n  return 2;\n}\n'] } as const;
@@ -313,7 +313,7 @@ describe('a review that fails on a changed function no case ran', () => {
       const { out } = await reviewed(['--since', first, '--against', against, '--root', root, '--suite', 'unit', '--coverage', '--fail-on-uncovered', '--format', 'markdown']);
 
       expect(out).toContain('code no case ran:** `round`');
-      expect(out).not.toContain('the record holds no case for');
+      expect(out).not.toContain('could not be placed, so whether a case ran it is not known');
     });
 
     it('takes a run of this commit by another suite as the run a changed file no suite loaded missed', async () => {

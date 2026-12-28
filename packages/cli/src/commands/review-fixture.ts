@@ -10,7 +10,7 @@ import {
   type ExecutionBlock,
   type ExecutionIndex,
 } from '@variance-authority/sense/execution';
-import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { withCaseSections } from '@variance-authority/sense/cases';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
@@ -63,6 +63,8 @@ export async function changed(options: {
   readonly stopped?: boolean;
   readonly suites?: readonly string[];
   readonly text?: string;
+  /** A second commit holds `text`, and the record names it. */
+  readonly committed?: true;
   readonly tree?: string;
   readonly lines?: TotalLines;
   readonly indexed?: TotalLines;
@@ -97,12 +99,19 @@ export async function changed(options: {
   await writeFile(join(root, 'config.json'), '{ "strict": true }\n');
   for (const [file, [, now]] of Object.entries(options.others ?? {})) await writeFile(join(root, file), now);
   process.chdir(root);
+  let ran = first;
+  if (options.committed === true) {
+    await writeFile(join(root, 'src/total.ts'), options.text ?? tree);
+    git(root, ['commit', '--quiet', '-m', 'ran', 'src/total.ts']);
+    ran = git(root, ['rev-parse', 'HEAD']);
+    await writeFile(join(root, 'src/total.ts'), tree);
+  }
   // A test the run recorded and the tree no longer holds, so the import graph has no node for it.
   const extra = options.gone === true ? ['test/round.test.ts'] : [];
 
   await recordTotal(testCoverageFile(root, { suite: options.suites?.[0] }), {
     ...(options.instrumentation === undefined ? {} : { instrumentation: options.instrumentation }),
-    commit: first,
+    commit: ran,
     text: options.text ?? tree,
     lines,
     tests: [
@@ -115,7 +124,6 @@ export async function changed(options: {
       modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', ...indexed.applyDiscount, options.stopped === true ? [] : [0]), block('round', ...indexed.round, extra.length === 0 ? [] : [2])] }],
     },
   });
-  await keepText(root, options.text ?? tree);
   // What the pipeline's `variance index` step publishes after the run; under CI, review refuses to build it itself.
   await updateSourceIndex(root);
 
@@ -130,13 +138,6 @@ export async function changed(options: {
     last: Buffer.from(JSON.stringify({ commit: first, at: '2026-01-01T00:00:00.000Z', files: [], cases: [] })),
   });
   return { root, first, against };
-}
-
-/** Keep `text` where a landing keeps what its run ran over and no commit holds: by its digest's hex, in the layer's `.texts`. */
-export async function keepText(root: string, text: string): Promise<void> {
-  const kept = join(repositoryLayers(root).top, '.texts', digestString(text).replace(/^[^:]+:/u, ''));
-  await mkdir(dirname(kept), { recursive: true });
-  await writeFile(kept, text);
 }
 
 /**
@@ -174,6 +175,8 @@ export async function recordTotal(coverageFile: string, record: {
   readonly instrumentation?: string;
   readonly commit: string;
   readonly text?: string;
+  /** A second commit holds `text`, and the record names it. */
+  readonly committed?: true;
   readonly lines?: TotalLines;
   readonly tests: readonly { readonly file: string; readonly complete: boolean; readonly preconditions: readonly { readonly name: string; readonly digest: string }[] }[];
   readonly entered: { readonly applyDiscount: readonly string[]; readonly round: readonly string[] };

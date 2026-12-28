@@ -22,7 +22,6 @@ const evidence: RanOverEvidence = {
   absent: new Map([['E', new Set([FILE])]]),
   blobs: new Map([['C', new Map([[FILE, 'git:held']])], ['D', new Map([[FILE, 'git:other']])]]),
   refused: new Map([['G', new Map([[FILE, 'commit G is not in this checkout\'s object store']])]]),
-  kept: new Map([[digestString(OTHER), OTHER]]),
   last: LAST,
   placements: new Map(),
   ranOther: undefined,
@@ -48,19 +47,18 @@ describe('which text of a file a run ran over', () => {
     expect(ranOver({ commit: 'D', texts: { [FILE]: digestString(HELD) } }, TEST, FILE, HELD_NAMES, named, false)).toBe('held');
     expect(ranOver({ commit: 'C', texts: {} }, TEST, FILE, HELD_NAMES, named, false)).toBe('held');
     expect(ranOver({ commit: 'D', texts: {} }, TEST, FILE, HELD_NAMES, named, false)).toEqual({ text: OTHER, name: 'git:other' });
-    expect(ranOver({ commit: 'C', texts: { [FILE]: digestString(OTHER) } }, TEST, FILE, HELD_NAMES, named, false)).toEqual({ text: OTHER, name: digestString(OTHER) });
+    expect(ranOver({ commit: 'C', texts: { [FILE]: digestString(OTHER) } }, TEST, FILE, HELD_NAMES, named, false)).toEqual({ text: undefined });
     expect(ranOver({ commit: 'C', texts: { [FILE]: digestString('kept nowhere') } }, TEST, FILE, HELD_NAMES, named, false)).toEqual({ text: undefined });
     // Rows cut from another text name no digest of the held one, so a run naming one did not run it.
     expect(ranOver({ commit: 'D', texts: { [FILE]: digestString(HELD) } }, TEST, FILE, RECUT, named, false)).toEqual({ text: undefined });
     expect(ranOver({ commit: 'E', texts: {} }, TEST, FILE, HELD_NAMES, named, false)).toBe('absent');
   });
 
-  it('hands back the commit\'s text for a digest a run names that no landing kept, when the commit\'s text is the one it names', () => {
+  it('hands back the commit\'s text for a digest a run names when the commit\'s text is the one it names', () => {
     // The text is read from the commit's history, never from disk: the record keeps nothing of it.
-    const unkept: RanOverEvidence = { ...evidence, kept: new Map() };
-    expect(ranOver({ commit: 'D', texts: { [FILE]: digestString(OTHER) } }, TEST, FILE, HELD_NAMES, unkept, false)).toEqual({ text: OTHER, name: digestString(OTHER) });
+    expect(ranOver({ commit: 'D', texts: { [FILE]: digestString(OTHER) } }, TEST, FILE, HELD_NAMES, evidence, false)).toEqual({ text: OTHER, name: digestString(OTHER) });
     // A digest the commit's text is not stays not found.
-    expect(ranOver({ commit: 'C', texts: { [FILE]: digestString(OTHER) } }, TEST, FILE, HELD_NAMES, unkept, false)).toEqual({ text: undefined });
+    expect(ranOver({ commit: 'C', texts: { [FILE]: digestString(OTHER) } }, TEST, FILE, HELD_NAMES, evidence, false)).toEqual({ text: undefined });
   });
 
   it('says why it is not known for a run the record could not place, one naming no texts, one where git could not read the file, and one at a commit this clone lacks', () => {

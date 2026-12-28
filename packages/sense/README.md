@@ -2941,7 +2941,7 @@ same under every host:
 | `@variance-authority/sense/node-test` | `runNodeTest`, recording and selecting for a `node:test` suite in place of `node --test` | Node 22.15 or newer |
 | `@variance-authority/sense/runner` | recording from a runner with no seam: opening and folding the run, instrumenting what it loads, and bracketing each test file and case | Node 22.15 or newer, and one test file at a time per process |
 | `@variance-authority/sense/record-location` | where a suite keeps its record in this checkout, `testCoverageFile`, and the layers a run writes over it | a checkout |
-| `@variance-authority/sense/selection` | selecting test files for a change from a record: `selectTestFiles`, `narrowByExecution`, and each stage they compose. The options `sourceAt`, `keptDigests` and `keptText` hand it the texts a record was made from | the record a wrapped run wrote, and a diff |
+| `@variance-authority/sense/selection` | selecting test files for a change from a record: `selectTestFiles`, `narrowByExecution`, and each stage they compose. The option `sourceAt` hands it the texts a record was made from | the record a wrapped run wrote, and a diff |
 | `@variance-authority/sense/narrowing` | the reasons a selection narrows by: importers, routes, distance (`atDistance`) and references | a record or an import graph |
 | `@variance-authority/sense/selection-run` | what a selecting run is handed by its environment | a wrapped run |
 | `@variance-authority/sense/sessions` | a V8 session read against the sources it ran | a V8 coverage session |
@@ -2955,7 +2955,7 @@ same under every host:
 | `@variance-authority/sense/record-upkeep` | the writers' lock, pruning, what has landed since a record was made, and the machine a run was timed on | a checkout |
 | `@variance-authority/sense/coverage` | the snapshot: its model, opening, reading and writing its file, and where two readings diverge | a record |
 | `@variance-authority/sense/coverage-count` | coverage counted by kind, distance, owner and fan-in, from an open record; `coverageBridges` names the files recorded calls fan into and out of | a record |
-| `@variance-authority/sense/covering` | the tests that stand on a change or a place in the source, and the text that says so; `keptTexts` and `keptDigests` read the texts a run kept | a record |
+| `@variance-authority/sense/covering` | the tests that stand on a change or a place in the source, and the text that says so | a record |
 | `@variance-authority/sense/execution` | the execution index: which test entered which region, `coveringTests`, and a region's state | an execution index |
 | `@variance-authority/sense/cases` | the case index of a record: rows, times, attempts, eyes and motion, and its sections unpacked for a reader without zstd | a record that kept its cases |
 | `@variance-authority/sense/case-said` | what a case is named, and what it said while it ran | a record that kept its cases |

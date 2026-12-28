@@ -2530,7 +2530,7 @@
     8
   ],
   "packages/sense/src/test-selection/frame.ts docblock": [
-    22
+    17
   ],
   "packages/sense/src/test-selection/governing-config.ts docblock": [
     18
@@ -2637,12 +2637,6 @@
   "packages/sense/src/test-selection/journey.ts overview": [
     55
   ],
-  "packages/sense/src/test-selection/kept-install.ts overview": [
-    17
-  ],
-  "packages/sense/src/test-selection/kept-texts.ts overview": [
-    19
-  ],
   "packages/sense/src/test-selection/lay-carry.test.ts block": [
     11,
     9,
@@ -2679,7 +2673,7 @@
   ],
   "packages/sense/src/test-selection/narrowing.ts docblock": [
     23,
-    21,
+    18,
     14,
     11,
     11
@@ -2787,7 +2781,6 @@
     6
   ],
   "packages/sense/src/test-selection/select.ts block": [
-    9,
     7,
     7
   ],
@@ -2828,7 +2821,7 @@
     11
   ],
   "packages/sense/src/test-selection/stands.ts overview": [
-    33
+    32
   ],
   "packages/sense/src/test-selection/subject-recorder.ts block": [
     11

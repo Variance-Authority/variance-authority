@@ -70,7 +70,7 @@ describe('a file charged whole is cut out of the hunk diff by its header, howeve
 });
 
 describe('a reading held to the merge base with a ref', () => {
-  it('reads a test that ran past the merge base whole from it: what changed since, and what the test ran over', async () => {
+  it('reads a test that ran past the merge base whole from it: what changed since', async () => {
     const git = await repository();
     git('branch', 'main');
     const base = git('rev-parse', 'HEAD').trim();
@@ -79,18 +79,17 @@ describe('a reading held to the merge base with a ref', () => {
     const stood = git('rev-parse', 'HEAD').trim();
     git('commit', '-q', '--allow-empty', '-m', 'T');
     const commit = git('rev-parse', 'HEAD').trim();
-    const texts = { 'src/far.ts': 'digest-of-an-edit' };
 
     const { stands } = readingFrom({
       commit,
       ref: 'main',
-      runs: { commit, latest: '2026-01-01T00:00:00.000Z', runs: 1, landings: [], standing: [{ commit: stood, files: ['a.test.ts'], texts }] },
+      runs: { commit, latest: '2026-01-01T00:00:00.000Z', runs: 1, landings: [], standing: [{ commit: stood, files: ['a.test.ts'] }] },
       tests: ['a.test.ts'],
       git,
     });
 
     expect(stands).toEqual([
-      { commit: base, texts, tests: ['a.test.ts'], changed: ['src/near.ts'], whole: ['src/far.ts', 'src/near.ts'] },
+      { commit: base, tests: ['a.test.ts'], changed: ['src/near.ts'], whole: ['src/near.ts'] },
     ]);
   });
 

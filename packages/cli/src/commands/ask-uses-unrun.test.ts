@@ -224,7 +224,7 @@ describe('variance ask uses beside a recording', () => {
     const answered = await run(['ask', 'uses', '--name', 'format']);
 
     expect(rowOf(answered.out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10');
-    expect(answered.out).toContain('\nNot every use line was looked up: no recording holds src/idle.ts.');
+    expect(answered.out).toMatch(/\nNot every use line was looked up: .*the text of src\/page\.ts/u);
     const covering = await run(['covering', '--file', 'src/page.ts', '--line', '10']);
     expect(covering.out).not.toContain('No named test covered line 10');
   });
