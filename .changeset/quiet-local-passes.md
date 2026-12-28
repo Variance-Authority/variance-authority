@@ -2,4 +2,4 @@
 "@variance-authority/sense": patch
 ---
 
-After an edit, test runners avoid a second checkout scan when no previous local pass can skip a selected test.
+Test runners avoid a second checkout scan when changed regions or setup files rule out every local pass for the selected tests.
