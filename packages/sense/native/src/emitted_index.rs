@@ -21,7 +21,7 @@ use gix_hash::ObjectId;
 use rayon::prelude::*;
 
 use super::{declare, declares_layout, names_listed, spelled_names, Emitted, Entry, Known, Layout, Listing};
-use crate::workspace_members::{members, named, Tracked};
+use crate::workspace_members::{members, members_in, named, Tracked};
 
 const NODE_MODULES: &[u8] = b"node_modules";
 
@@ -98,8 +98,13 @@ impl Links {
     /// none where the list is refused, as `variance index` then publishes no
     /// package either.
     pub(crate) fn of(root: &Path, listing: &Listing) -> Self {
-        let checkout = Tracked::over(root, listing.staged_workspace());
-        let named = members(&checkout).map(|listed| named(checkout.root(), &listed)).unwrap_or_default();
+        let named = match listing.staged_workspace() {
+            Some(staged) => members_in(root, staged).map(|listed| named(root, &listed)),
+            None => {
+                let checkout = Tracked::new(root);
+                members(&checkout).map(|listed| named(checkout.root(), &listed))
+            }
+        }.unwrap_or_default();
         Links::named(listing, &named)
     }
 
@@ -118,7 +123,11 @@ impl Links {
         if staged.is_none() && !listed("pnpm-workspace.yaml") && manifest().and_then(declares) == Some(false) {
             return None;
         }
-        let listed = members(&Tracked::over(&root.join(directory), staged)).ok().filter(|listed| listed.workspaces)?;
+        let workspace = root.join(directory);
+        let listed = match staged {
+            Some(staged) => members_in(&workspace, staged),
+            None => members(&Tracked::new(&workspace)),
+        }.ok().filter(|listed| listed.workspaces)?;
         Some(Links::named(listing, &named(root, &listed)))
     }
 

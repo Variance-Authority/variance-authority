@@ -41,7 +41,7 @@ pub struct Listing {
     unhashed_above: HashSet<String, FxBuildHasher>,
     /// The workspace's members by name, read the first time one is asked for.
     links: OnceLock<Arc<Links>>,
-    workspace: OnceLock<Arc<StagedWorkspace>>,
+    workspace: OnceLock<StagedWorkspace>,
     /// The members of each workspace beneath the root, by its directory
     /// spelled from the root, and none for a directory that declares none:
     /// a cell each, so the first to ask reads them and the rest wait.
@@ -126,14 +126,14 @@ impl Listing {
     }
 
     pub(crate) fn stage_workspace(&self, root: &Path, blobs: Arc<Blobs>) {
-        self.workspace.get_or_init(|| Arc::new(StagedWorkspace::new(
+        self.workspace.get_or_init(|| StagedWorkspace::new(
             root.to_owned(), Arc::clone(&self.files), Arc::clone(&self.oids),
             self.directories.keys(), &self.unhashed, blobs,
-        )));
+        ));
     }
 
-    pub(crate) fn staged_workspace(&self) -> Option<Arc<StagedWorkspace>> {
-        self.workspace.get().cloned()
+    pub(crate) fn staged_workspace(&self) -> Option<&StagedWorkspace> {
+        self.workspace.get()
     }
 
     /// The members of the workspace at `root`, the checkout this lists.

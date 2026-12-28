@@ -136,3 +136,29 @@ fn the_prepared_source_graph_refuses_a_workspace_manifest_git_ignored() {
     let staged = Worktree::snapshot(&root, scratch, Some(&[])).unwrap();
     assert!(prepared_graph::publish(&root, &root.join("missing-index.bin"), &directory, &staged.tree, None).is_none());
 }
+
+#[cfg(unix)]
+#[test]
+fn the_prepared_source_graph_refuses_a_workspace_directory_it_cannot_check() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+
+    let root = repository("prepared-unreadable-workspace", &[
+        ("package.json", br#"{"workspaces":["packages/*"]}"#),
+        ("packages/one/package.json", br#"{"name":"one","main":"index.ts"}"#),
+        ("packages/one/index.ts", b"export {};\n"),
+        ("src.ts", b"import 'one';\n"),
+    ]);
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path().to_owned();
+    let staged = Worktree::snapshot(&root, scratch, Some(&[])).unwrap();
+    let workspace = root.join("packages");
+    let permissions = fs::metadata(&workspace).unwrap().permissions();
+    fs::set_permissions(&workspace, fs::Permissions::from_mode(0o111)).unwrap();
+    let unreadable = fs::read_dir(&workspace).is_err();
+    let published = prepared_graph::publish(&root, &root.join("missing-index.bin"), &directory, &staged.tree, None);
+    fs::set_permissions(workspace, permissions).unwrap();
+    if unreadable {
+        assert!(published.is_none(), "a capture cannot verify omitted workspace names without listing the directory");
+    }
+}

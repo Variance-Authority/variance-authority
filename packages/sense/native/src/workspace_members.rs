@@ -49,7 +49,7 @@ pub(crate) struct Members {
 /// refuses is still a declaration, so this answers yes where it refuses; an
 /// empty list and a `pnpm-workspace.yaml` of settings alone declare nothing.
 pub(crate) fn declares(checkout: &Tracked) -> bool {
-    listed(checkout).map_or(true, |listed| listed.is_some_and(|listed| !listed.entries.is_empty()))
+    listed(&Workspace { root: checkout.root(), view: checkout }).map_or(true, |listed| listed.is_some_and(|listed| !listed.entries.is_empty()))
 }
 
 /// The root manifest, what it holds, the entries the root lists, the manifest
@@ -63,9 +63,9 @@ struct Listed {
     file: PathBuf,
 }
 
-fn listed(checkout: &Tracked) -> Result<Option<Listed>, String> {
+fn listed(checkout: &Workspace<'_>) -> Result<Option<Listed>, String> {
     let path = checkout.root.join("package.json");
-    if !checkout.is_file(&path) {
+    if !checkout.view.is_file(&path) {
         return Ok(None);
     }
     let first = checkout.manifest(&path)?;
@@ -73,7 +73,7 @@ fn listed(checkout: &Tracked) -> Result<Option<Listed>, String> {
         listed if !listed.is_empty() => (listed, NPM, path.clone()),
         _ => {
             let file = checkout.root.join("pnpm-workspace.yaml");
-            (pnpm_members(checkout, &file)?.unwrap_or_default(), PNPM, file)
+            (pnpm_members(checkout.view, &file)?.unwrap_or_default(), PNPM, file)
         }
     };
     Ok(Some(Listed { path, first, entries, names, file }))
@@ -83,8 +83,13 @@ fn listed(checkout: &Tracked) -> Result<Option<Listed>, String> {
 /// the file: a root manifest or a member's that is not readable, a
 /// `pnpm-workspace.yaml` that is not, or a list that is not one of globs.
 pub(crate) fn members(checkout: &Tracked) -> Result<Members, String> {
-    let root = checkout.root.as_path();
-    let Some(Listed { path, first, entries, names, file }) = listed(checkout)? else {
+    members_in(checkout.root(), checkout)
+}
+
+/// The same workspace declarations over the file view chosen by the caller.
+pub(crate) fn members_in(root: &Path, view: &dyn FileView) -> Result<Members, String> {
+    let checkout = Workspace { root, view };
+    let Some(Listed { path, first, entries, names, file }) = listed(&checkout)? else {
         return Ok(Members { workspaces: false, manifests: Vec::new() });
     };
     if entries.is_empty() {
@@ -97,12 +102,12 @@ pub(crate) fn members(checkout: &Tracked) -> Result<Members, String> {
             excluded.extend(checkout.matched(&file, body, names, true)?);
         }
     }
-    let mut seen = HashSet::from([checkout.physical(root)]);
+    let mut seen = HashSet::from([view.physical(root)]);
     let mut manifests = vec![(path, first)];
     for entry in entries.iter().filter(|entry| !entry.starts_with('!')) {
         for manifest in checkout.matched(&file, entry, names, false)? {
             let Some(directory) = manifest.parent() else { continue };
-            if !excluded.contains(&manifest) && seen.insert(checkout.physical(directory)) {
+            if !excluded.contains(&manifest) && seen.insert(view.physical(directory)) {
                 let value = checkout.manifest(&manifest)?;
                 manifests.push((manifest, value));
             }
@@ -140,7 +145,7 @@ fn workspaces_of(file: &Path, workspaces: Option<&Value>) -> Result<Vec<String>,
 
 /// The globs a `pnpm-workspace.yaml` lists under `packages:`, or `None` where
 /// there is no such file or it lists no `packages:`.
-fn pnpm_members(checkout: &Tracked, file: &Path) -> Result<Option<Vec<String>>, String> {
+fn pnpm_members(checkout: &dyn FileView, file: &Path) -> Result<Option<Vec<String>>, String> {
     if !checkout.is_file(file) {
         return Ok(None);
     }
@@ -230,6 +235,11 @@ fn braces(pattern: &str) -> Vec<String> {
         .flat_map(|(start, end)| braces(&format!("{before}{}{after}", &pattern[start..end])))
         .collect()
 }
+
+#[path = "workspace_members_view.rs"]
+mod view;
+pub(crate) use view::FileView;
+use view::Workspace;
 
 #[path = "workspace_members_tracked.rs"]
 mod tracked;

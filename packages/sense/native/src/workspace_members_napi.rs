@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 
 use crate::publication_inputs::Observed;
 use crate::workspace_checkout_view::configs;
-use crate::workspace_members::{declares, members, Members, Tracked};
+use crate::workspace_members::{declares, members, FileView, Members, Tracked};
 use crate::workspace_offerings::{offerings, Offering};
 
 /// One member: its manifest's path and the text it holds.

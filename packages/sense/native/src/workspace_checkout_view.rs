@@ -10,7 +10,7 @@ use std::sync::Arc;
 use oxc_resolver::{FileMetadata, FileSystem, FileSystemOs, ResolveError};
 
 use crate::conditions::Configs;
-use crate::workspace_members::Tracked;
+use crate::workspace_members::{FileView, Tracked};
 
 struct Held(Arc<Tracked>);
 
