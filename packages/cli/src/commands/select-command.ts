@@ -303,22 +303,19 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // Its objects and private graph stay open through the reads that use them.
   const snapshot = handed || commit === undefined ? undefined : selectionSnapshot(here);
   if (snapshot !== undefined && 'unwritten' in snapshot) return said({ ...recorded, ground: { kind: 'no-diff', from: commit!.slice(0, 12), unwritten: snapshot.unwritten } });
+  using _lease = { [Symbol.dispose]: () => snapshot?.close() };
   const changes = await (async (): Promise<{ readonly diff: string; readonly groups: readonly Group[]; readonly past?: PastRecord | undefined; readonly graph?: Relations } | undefined> => {
-    try {
-      const diff = handed
-        ? await handedChange(request)
-        : snapshot === undefined
-          ? await diffSince(request.since ?? base, [], undefined, { cwd: here })
-          : await diffToTree(commit!, snapshot.tree, { cwd: here, env: snapshot.env });
-      if (diff === undefined) return undefined;
-      const placedGroups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, here);
-      const groups = await withFallbackChange(placedGroups, here, request.since);
-      const graph = snapshot?.graph === undefined || request.noGit || request.relations !== undefined ? undefined
-        : await relationsFor(here, ['.'], [], [], false, groups.flatMap((group) => group.changed), snapshot.graph).catch(() => undefined);
-      return { diff, groups, ...(snapshot === undefined ? {} : { past: await pastRecord(here, commit!, snapshot) }), ...(graph === undefined ? {} : { graph }) };
-    } finally {
-      snapshot?.close();
-    }
+    const diff = handed
+      ? await handedChange(request)
+      : snapshot === undefined
+        ? await diffSince(request.since ?? base, [], undefined, { cwd: here })
+        : await diffToTree(commit!, snapshot.tree, { cwd: here, env: snapshot.env });
+    if (diff === undefined) return undefined;
+    const placedGroups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, here);
+    const groups = await withFallbackChange(placedGroups, here, request.since);
+    const graph = snapshot?.graph === undefined || request.noGit || request.relations !== undefined ? undefined
+      : await relationsFor(here, ['.'], [], [], false, groups.flatMap((group) => group.changed), snapshot.graph).catch(() => undefined);
+    return { diff, groups, ...(snapshot === undefined ? {} : { past: await pastRecord(here, commit!, snapshot) }), ...(graph === undefined ? {} : { graph }) };
   })();
   if (changes === undefined) return said({ ...recorded, ground: { kind: 'no-diff', from: base } });
   const { diff, groups } = changes;
@@ -444,8 +441,13 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
 
   // A pass over this change is no reason to run again. A patch handed in is read against its own text, and a job names no reason.
   const asked = charging.kind !== 'read' || handed || job ? [] : obligations(charging);
-  const passed = asked.length === 0 ? [] : localEntries(local, here, asked, [...new Set(groups.map((group) => group.stand?.commit ?? commit ?? base))], request.noGit).held;
-  const ground = charging.kind === 'read' ? withoutHeld(charging, passed) : charging;
+  const passed = () => {
+    if (asked.length === 0) return [];
+    const since = [...new Set(groups.map((group) => group.stand?.commit ?? commit ?? base))];
+    if (snapshot?.localEntries !== undefined) return snapshot.localEntries(local, [...asked], since, request.noGit ?? false)?.held ?? [];
+    return localEntries(local, here, asked, since, request.noGit).held;
+  };
+  const ground = charging.kind === 'read' ? withoutHeld(charging, passed()) : charging;
   const answer = await said(withEdits({ ...rested, ground }, moved, groups[0]!.changed), relations);
   // FIXME: a stand's tests were read against their own diff, and the case cut
   // reads the journal's alone, so a selection with stands runs its files whole.

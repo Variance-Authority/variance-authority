@@ -17,6 +17,8 @@
 
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs';
+import type { Obligation } from '../native-record.js';
+import type { LocalEntries } from './local-entries.js';
 import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
@@ -239,7 +241,7 @@ export function workingTree(repository: string): string | undefined {
  * at all. Git's lines are joined by `; ` so a note holds them on one line.
  */
 export type Snapshot =
-  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly beside?: string; readonly graph?: string }
+  | { readonly tree: string; readonly env: Readonly<Record<string, string>>; readonly close: () => void; readonly beside?: string; readonly graph?: string; readonly localEntries?: (file: string, asked: Obligation[], since: string[], noGit: boolean) => LocalEntries | null }
   | { readonly unwritten: string };
 
 /**
@@ -292,7 +294,8 @@ export function selectionSnapshot(repository: string): Snapshot {
   const kept = native()?.daemonSnapshot?.(repository);
   if (kept == null) return snapshotTree(repository);
   return { tree: kept.tree, env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: kept.alternates }, close: () => kept.close(),
-    ...(typeof kept.graph === 'string' ? { graph: kept.graph } : {}) };
+    ...(typeof kept.graph === 'string' ? { graph: kept.graph } : {}),
+    ...(kept.localEntries === undefined ? {} : { localEntries: kept.localEntries.bind(kept) }) };
 }
 
 /** What git printed as it failed, on one line, or the failure's own message. */

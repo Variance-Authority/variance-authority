@@ -8,6 +8,7 @@
 
 import type { FileEdge } from '@variance-authority/core/relate';
 import type { DaemonPlaces, GitState, TreeTold, TreeWatch, WatchmanMoved, PreparedWorktree } from './index-daemon.js';
+import type { Obligation } from './native-record.js';
 import type { OtherIndex } from './native-update.js';
 import type { SourceTree } from './source-tree.js';
 
@@ -18,7 +19,13 @@ export interface GlobImport extends FileEdge {
 
 export interface NativeSourceIndexes {
   /** Borrow a running daemon's staged tree. Close the lease after reading the tree. */
-  daemonSnapshot?(root: string): { readonly tree: string; readonly alternates: string; readonly graph?: string | null; close(): void } | null;
+  daemonSnapshot?(root: string): {
+    readonly tree: string;
+    readonly alternates: string;
+    readonly graph?: string | null;
+    close(): void;
+    localEntries?(file: string, asked: Obligation[], since: string[], noGit: boolean): { held: string[]; failed: string[] } | null;
+  } | null;
   /** Wait off this thread for `variance daemon` to index every edit made before the call; `said` is why it did not, empty without a daemon. */
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
   /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */

@@ -6,6 +6,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use super::record::local::{self, LocalEntries, Obligation};
 use crate::change_tree::change_tree;
 use crate::index_chain::OpenedChain;
 use crate::resolve::Tsconfig;
@@ -189,6 +190,13 @@ pub struct DaemonSnapshot {
 
 #[napi_derive::napi]
 impl DaemonSnapshot {
+    /// Recheck passes against this selection's captured tree.
+    #[napi]
+    pub fn local_entries(&self, file: String, asked: Vec<Obligation>, since: Vec<String>, no_git: bool) -> Option<LocalEntries> {
+        let captured = self.worktree.as_ref()?;
+        local::local_entries_at(&captured.root, Path::new(&file), &asked, &since, no_git, Some(captured))
+    }
+
     #[napi]
     pub fn close(&mut self) {
         self.worktree = None;

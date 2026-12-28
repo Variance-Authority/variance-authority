@@ -26,7 +26,7 @@ mod charge;
 #[path = "select_record_erased.rs"]
 mod erased;
 #[path = "select_record_local.rs"]
-mod local;
+pub(super) mod local;
 #[path = "select_record_lines.rs"]
 mod lines;
 #[path = "select_record_mainline.rs"]

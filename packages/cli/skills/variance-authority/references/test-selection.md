@@ -305,14 +305,15 @@ configured `cacheRoot` takes precedence and must also be outside the
 source watch roots. Record and select with that same
 cache so the runner finds the suite's record.
 
-The runner requests a fresh Git tree from the daemon before selecting tests.
-The daemon stages it in a temporary Git index and keeps the objects until the
-runner finishes comparing them. The runner uses that tree when both processes
-agree on Git's inputs. When Git's stored bytes match the source, the runner
-also reads the source index derived from that staged tree. A missing or
-mismatched answer uses a local checkout comparison. The daemon uses the native terminal's access
-to Git's file monitor where one is configured. Test workers receive the
-runner's existing selection through the usual runner integration.
+With a recorded commit and region coverage, the runner requests a fresh Git
+tree from the daemon. The daemon stages it in a temporary Git index and keeps
+the objects until the runner finishes comparing them. The runner uses that
+tree when both processes agree on Git's inputs. When Git's stored bytes match
+the source and the captured inputs can supply the graph, the runner also reads
+the source index derived from that staged tree. A missing or mismatched
+answer uses a local checkout comparison. Import-only selection, including
+the first run before a suite has coverage, uses the local checkout. Test
+workers receive the selection through the existing runner integration.
 
 ## Use the repository's own entry point if it has one
 

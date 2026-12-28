@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digestString } from '@variance-authority/core/format';
-import { writeTestCoverage } from '@variance-authority/sense/coverage';
+import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
+import { landRun } from '@variance-authority/sense/landing';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { expect, it, vi } from 'vitest';
@@ -16,7 +17,7 @@ const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance:
 const native = fileURLToPath(new URL(bin.variance, manifest));
 const node = [process.execPath, fileURLToPath(new URL('../../dist/bin.js', import.meta.url))] as const;
 
-it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Node', node, false], ['Node with Git text normalization', node, false], ['native with a different Git view', [native], true], ['native with an edit before staging', [native], false], ['Node as the daemon stops', node, false]] as const)(
+it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Node', node, false], ['Node after a local pass', node, false], ['Node with Git text normalization', node, false], ['native with a different Git view', [native], true], ['native with an edit before staging', [native], false], ['Node as the daemon stops', node, false]] as const)(
   '%s selection uses the tree the daemon stages outside the checkout', async (profile, program, differentGit) => {
     const temp = realpathSync(mkdtempSync(join(tmpdir(), 'variance-select-daemon-')));
     const root = join(temp, 'checkout');
@@ -26,6 +27,7 @@ it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Nod
     const tools = join(temp, 'bin');
     const armed = join(temp, 'late-edit');
     const stopping = profile === 'Node as the daemon stops';
+    const locallyPassed = profile === 'Node after a local pass';
     const env = { ...process.env, CI: 'false', VARIANCE_AUTHORITY_CACHE: cache, WATCHMAN_SOCK: join(temp, 'no-watchman'),
       ...(profile === 'native with an edit before staging' || stopping ? { PATH: `${tools}:${process.env.PATH}` } : {}) };
     const shell = (word: string): string => "'" + word.replaceAll("'", "'\\''") + "'";
@@ -66,7 +68,7 @@ it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Nod
       const commit = git('rev-parse', 'HEAD');
       const journal = testCoverageFile(root, { suite: 'unit' });
       mkdirSync(dirname(journal), { recursive: true });
-      await writeTestCoverage(journal, {
+      const coverage: TestCoverage = {
         version: 3, instrumentation: INSTRUMENTATION_ID, commit,
         tests: tests.map((name) => ({ file: name, complete: true, preconditions: [] })),
         modules: [{
@@ -77,7 +79,8 @@ it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Nod
             { ordinal: 2, kind: 'function', name: 'second', path: 'second', startLine: 4, endLine: 6, source: true, digest: digestString('second'), testFiles: [tests[1]!] },
           ],
         }],
-      });
+      };
+      await writeTestCoverage(journal, coverage);
       const daemonConfig = join(temp, 'daemon-git-config');
       const excludes = join(temp, 'excludes');
       if (differentGit) {
@@ -145,11 +148,23 @@ exec ${shell(realGit)} "$@"
       }
       await start(differentGit ? { ...env, GIT_CONFIG_GLOBAL: daemonConfig } : env, 'update 1: done');
 
-      put(file, source.replace('return 1;', 'return 9;'));
+      const edited = source.replace('return 1;', 'return 9;');
+      put(file, edited);
+      if (locallyPassed) {
+        const [module] = coverage.modules;
+        await landRun(journal, {
+          ...coverage, tests: [coverage.tests[0]!],
+          modules: [{ ...module!, sourceDigest: digestString(edited), blocks: module!.blocks.map((block) => ({
+            ...block,
+            digest: block.path === 'first' ? digestString('first changed') : block.digest,
+            testFiles: block.testFiles.filter((test) => test === tests[0]),
+          })) }],
+        }, root);
+      }
       if (differentGit) put('src/new.ts', 'export const added = 1;\n');
       const accelerated = select(true);
       expect(accelerated.status, accelerated.stderr).toBe(0);
-      expect(JSON.parse(accelerated.stdout)).toMatchObject({ ground: 'read', skip: [tests[1]] });
+      expect(JSON.parse(accelerated.stdout)).toMatchObject({ ground: 'read', skip: locallyPassed ? tests : [tests[1]] });
       const events = readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { event: string; argv?: string[] });
       const adds = events.flatMap(({ event, argv }) => event === 'start' && argv?.includes('add') ? [argv] : []);
       expect(adds).toEqual(differentGit ? [expect.arrayContaining(['add', '-A'])] : []);
