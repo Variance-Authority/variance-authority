@@ -7,6 +7,7 @@ import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
 import { countScope, scopeOfCases, scopeOfSnapshot } from '../recorded-scope.js';
 import { testsReachingFromView } from './at-source.js';
+import { localRecordOf } from './commit-runs-read.js';
 import { askCoverageFile } from './coverage-file.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { decodeTestCoverage } from './format.js';
@@ -101,7 +102,8 @@ async function recorded(): Promise<{ coverageFile: string; reported: Map<string,
       .map((line) => JSON.parse(line) as Reported)
       .map((entry) => [at(relative(fixture, entry.file)), entry]),
   );
-  return { coverageFile, reported };
+  // The configuration is outside the repository, so no commit holds what this run read.
+  return { coverageFile: localRecordOf(coverageFile), reported };
 }
 
 describe('the duration a recording keeps', () => {

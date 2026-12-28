@@ -5,6 +5,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, describe, expect, it } from 'vitest';
+import { localRecordOf } from './commit-runs-read.js';
 import { decodeTestCoverage } from './format.js';
 import { withTestSelection } from './vitest.js';
 
@@ -114,7 +115,8 @@ describe('which of the two complete writers this checkout drives', () => {
     // And the verdict that hook wrote is the refusal, so the reading this run
     // drove is the one the other three assertions in `vitest.test.ts` hold the
     // reported reading to.
-    const coverage = decodeTestCoverage(await readFile(coverageFile));
+    // It is in the local record: the configuration is outside the repository, so no commit holds it.
+    const coverage = decodeTestCoverage(await readFile(localRecordOf(coverageFile)));
     expect(coverage.tests.map((test) => [test.file, test.complete]))
       .toEqual([[at('test/hook.throws.ts'), false]]);
   });

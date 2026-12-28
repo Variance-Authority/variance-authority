@@ -23,18 +23,13 @@ export function commitRunsFile(coverageFile: string): string {
 
 /**
  * The runs recorded into the snapshot at `coverageFile`, or `undefined` when no
- * run has listed itself: when there is no file at all.
+ * run has listed itself.
  *
- * A record that is there and cannot be read throws, naming the file, and so
- * does one {@link commitRunsIn} refuses: it says where each test last ran, and a
- * reader that took it for *no record* would place every test at the journal's
- * commit, which can skip a test that should run. Each caller says what the
- * record was for and what to do. A writer need not refuse: {@link heldCommitRuns}
- * lets it write a record that says less, and says so.
+ * A file that cannot be read throws, naming it: taken for *no record*, it could
+ * skip a test that should run. A writer uses {@link heldCommitRuns}, which goes on.
  *
- * Beside a local record it is the runs of one exact snapshot, `over` where the
- * caller has read one and the file's otherwise. Runs that name another, or
- * none, are of a write that never finished, and are no runs.
+ * Beside a local record, runs that name another snapshot than `over`, the
+ * file's own by default, or none, are of a write that never finished, and are no runs.
  */
 export async function readCommitRuns(coverageFile: string, over?: string): Promise<CommitRuns | undefined> {
   const file = commitRunsFile(coverageFile);
