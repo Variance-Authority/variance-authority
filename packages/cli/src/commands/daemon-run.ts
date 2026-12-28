@@ -4,12 +4,13 @@
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { dirname, isAbsolute, relative, sep } from 'node:path';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { workingTreeChanges } from '@variance-authority/sense/checkout';
-import { daemonPlaces, indexReads, sourceIndexPath, worktreeInputs } from '@variance-authority/sense/source-index';
+import { daemonPlaces, indexReads, isWorktreeQuestion, sourceIndexPath, worktreeInputs } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, moves, type Step } from './daemon.js';
-import { answer, claim, worktreeAnswer, worktreeQuestion } from './daemon-files.js';
+import { answer, claim, worktreeAnswer } from './daemon-files.js';
 import { hearGit, hearTree, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
@@ -47,7 +48,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
         const before = gitView?.stable() === true ? gitView : await worktreeInputs(root);
         gitView = before;
         const signal = AbortSignal.any([worktreeAbort.signal, AbortSignal.timeout(1_500)]);
-        const found = before === undefined ? undefined : await workingTreeChanges(root, '', { signal });
+        const found = before === undefined ? undefined : await stagingPaths(root, index, signal, before.externalClean);
         const answer = found === undefined || !before?.stable()
           ? undefined : { marker: before.marker, paths: [...found.gone, ...found.changed] };
         if (!stopping) for (const question of batch) worktreeAnswer(index, question, answer);
@@ -58,7 +59,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   };
 
   const asked = (question: string): void => {
-    if (!worktreeQuestion(question)) {
+    if (!isWorktreeQuestion(question)) {
       lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); });
       return;
     }
@@ -137,6 +138,20 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   child?.kill();
   claimed.release();
   return EXIT_CLEAN;
+}
+
+/** When clean programs are configured, accept only a status that ran none. */
+async function stagingPaths(root: string, index: string, signal: AbortSignal, externalClean: boolean) {
+  if (!externalClean) return await workingTreeChanges(root, '', { signal });
+  let directory: string | undefined;
+  try {
+    directory = await mkdtemp(join(dirname(index), '.worktree-status-'));
+    return await workingTreeChanges(root, '', { signal, trace: join(directory, 'git.jsonl') });
+  } catch {
+    return undefined;
+  } finally {
+    if (directory !== undefined) await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+  }
 }
 
 /** `variance index --wait` as a process of its own. */

@@ -4,7 +4,7 @@
 
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { daemonPlaces, daemonRuns, holdFile, type HeldFile } from '@variance-authority/sense/source-index';
+import { daemonPlaces, daemonRuns, holdFile, isWorktreeQuestion, type HeldFile } from '@variance-authority/sense/source-index';
 
 /** This process's hold on a checkout. */
 export interface Claim {
@@ -66,14 +66,9 @@ export function answer(index: string, question: string, updated: boolean): void 
   }
 }
 
-/** A worktree question requests one fixed Git comparison without supplying a path or arguments. */
-export function worktreeQuestion(question: string): boolean {
-  return /^worktree-[a-zA-Z0-9]{6}$/u.test(question);
-}
-
 /** Reply in the inode the caller created. A cancellation unlinks it even if the answer is still being written. */
 export function worktreeAnswer(index: string, question: string, found: { readonly marker: string; readonly paths: readonly string[] } | undefined): void {
-  if (!worktreeQuestion(question) || constants.O_NOFOLLOW === undefined) return;
+  if (!isWorktreeQuestion(question) || constants.O_NOFOLLOW === undefined) return;
   const path = join(daemonPlaces(index).questions, question);
   try {
     const fd = openSync(path, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);

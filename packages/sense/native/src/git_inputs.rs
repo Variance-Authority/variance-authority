@@ -29,6 +29,8 @@ pub(crate) struct Places {
     /// Each setting git reads attributes under ([`reads_attributes`]) that configuration sets, with the last value
     /// it read, `None` for a key named with no value.
     settings: Vec<(String, Option<String>)>,
+    config_digest: String,
+    external_clean: bool,
     pub(crate) home: Option<PathBuf>,
     pub(crate) config: Option<PathBuf>,
 }
@@ -51,10 +53,11 @@ pub(crate) fn places(root: &str, head: bool) -> Option<Places> {
     let head = lines.next().filter(|reference| reference.starts_with("refs/")).map(str::to_owned);
     // `-z` prints the origin, then the key and value split by a newline, each ended by NUL.
     // A configuration git could not read is one nothing can vouch for.
-    let config = config?;
-    let mut fields = config.split(|byte| *byte == 0);
+    let config_bytes = config?;
+    let mut fields = config_bytes.split(|byte| *byte == 0);
     let mut configs = Vec::new();
     let mut settings: Vec<(String, Option<String>)> = Vec::new();
+    let mut external_clean = false;
     while let (Some(origin), Some(entry)) = (fields.next(), fields.next()) {
         if let Some(file) = String::from_utf8_lossy(origin).strip_prefix("file:") {
             configs.push(Path::new(root).join(file));
@@ -63,6 +66,9 @@ pub(crate) fn places(root: &str, head: bool) -> Option<Places> {
         // true, prints no newline, where one set to nothing, which it reads as false, prints an empty value.
         let entry = String::from_utf8_lossy(entry);
         let (key, value) = entry.split_once('\n').map_or((&*entry, None), |(key, value)| (key, Some(value)));
+        if key.starts_with("filter.") && (key.ends_with(".clean") || key.ends_with(".process")) {
+            external_clean = true;
+        }
         if reads_attributes(key) {
             settings.retain(|(set, _)| set != key);
             settings.push((key.to_owned(), value.map(str::to_owned)));
@@ -77,7 +83,8 @@ pub(crate) fn places(root: &str, head: bool) -> Option<Places> {
     }).collect();
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).or_else(|| home.as_ref().map(|home| home.join(".config")));
-    Some(Places { dir, common, head, configs, named, home, config, settings })
+    let config_digest = crate::help_store::graph_digest(&config_bytes);
+    Some(Places { dir, common, head, configs, named, home, config, settings, config_digest, external_clean })
 }
 
 /// Git's directories, and the files whose change moves what git lists: HEAD
@@ -88,6 +95,14 @@ pub(crate) fn inputs(root: &str) -> Option<(Vec<String>, Vec<PathBuf>)> {
     let mut git = vec![places.dir.to_string_lossy().into_owned(), places.common.to_string_lossy().into_owned()];
     git.dedup();
     Some((git, files(places)))
+}
+
+/// The inputs and effective configuration a live worktree comparison uses.
+pub(crate) fn worktree_view(root: &str) -> Option<(Vec<PathBuf>, String, bool)> {
+    let places = places(root, true)?;
+    let config = places.config_digest.clone();
+    let external_clean = places.external_clean;
+    Some((files(places), config, external_clean))
 }
 
 /// The checkout's own git directory and the files of [`inputs`], before a branch's first commit too, where the

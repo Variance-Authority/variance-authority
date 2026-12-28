@@ -10,7 +10,7 @@ export {
   type CacheLayers, type RootConfig,
 } from '../test-selection/cache-layers.js';
 export {
-  markCarriedOwnStates, readOwnLayer, recordOwnCases, recordOwnRun, snapshotTree, type OwnLayer, type OwnState,
+  markCarriedOwnStates, readOwnLayer, recordOwnCases, recordOwnRun, selectionSnapshot, snapshotTree, type OwnLayer, type OwnState,
   type Snapshot,
 } from '../test-selection/own-layer.js';
 export { writeCoverageBytes } from '../test-selection/record-bytes.js';

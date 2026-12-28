@@ -6,8 +6,8 @@
 
 // compass: variance-authority.reach.source-index
 
-import { gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
-import { questionsAt, worktreeQuestion } from './daemon-files.js';
+import { gitState, isWorktreeQuestion, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
+import { questionsAt } from './daemon-files.js';
 import { questions } from './daemon.js';
 
 /** Paths that moved, from the watched root, or undefined when the watcher cannot say which. */
@@ -51,7 +51,7 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   };
   const hear = (question: string): void => {
     if (!known.first(question)) return;
-    if (worktreeQuestion(question)) { heard.asked(question); return; }
+    if (isWorktreeQuestion(question)) { heard.asked(question); return; }
     if (teller === undefined) ask(question);
     else void teller.settled().then(() => ask(question));
   };
@@ -88,7 +88,7 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
       teller?.beat();
       if (again) onTree(tree, (watch) => watch.again());
       const missed = known.missed(questionsAt(index));
-      if (missed.some((question) => !worktreeQuestion(question))) {
+      if (missed.some((question) => !isWorktreeQuestion(question))) {
         onTree(tree, (watch) => watch.again());
         heard.moved(undefined);
       }

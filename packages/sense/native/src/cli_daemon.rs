@@ -19,7 +19,7 @@ const WORKTREE_PREFIX: &str = "worktree-";
 
 /// Worktree questions use a live Git comparison rather than the ordering of source events.
 pub(crate) fn is_worktree_question(question: &str) -> bool {
-    question.starts_with(WORKTREE_PREFIX)
+    question.strip_prefix(WORKTREE_PREFIX).is_some_and(|id| id.len() == 6 && id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
 }
 
 /// A question is answered from what is published rather than kept longer than this.
@@ -108,6 +108,8 @@ pub(crate) fn keeps_worktree(root: &Path, index: &Path) -> bool {
 pub struct WorktreeInputs {
     #[napi(readonly)]
     pub marker: String,
+    #[napi(readonly)]
+    pub external_clean: bool,
     inputs: crate::git_inputs::Looks,
 }
 
@@ -116,7 +118,7 @@ impl WorktreeInputs {
         if ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"].into_iter().any(|name| std::env::var_os(name).is_some()) {
             return None;
         }
-        let (_, paths) = crate::git_inputs::inputs(root)?;
+        let (paths, settings, external_clean) = crate::git_inputs::worktree_view(root)?;
         let inputs = crate::git_inputs::looks(&paths);
         let version = crate::git::git(root, &["--version"], None)?;
         // Diagnostics and the command for SSH remotes do not change Git's local view.
@@ -124,8 +126,8 @@ impl WorktreeInputs {
             let name = name.as_encoded_bytes();
             !name.starts_with(b"GIT_TRACE") && name != b"GIT_SSH_COMMAND"
         }));
-        let marker = crate::help_store::graph_digest(&serde_json::to_vec(&(&inputs, version, env)).ok()?);
-        Some(Self { marker, inputs })
+        let marker = crate::help_store::graph_digest(&serde_json::to_vec(&(&inputs, settings, version, env)).ok()?);
+        Some(Self { marker, external_clean, inputs })
     }
 }
 

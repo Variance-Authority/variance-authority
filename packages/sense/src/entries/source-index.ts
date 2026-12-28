@@ -22,7 +22,7 @@
 
 export { memoryParseCache, type ParseCache, type Parsed, type SourceSize } from '../cache.js';
 export { seedPaths } from '../files.js';
-export { daemonCaughtUp, daemonPlaces, daemonRuns, gitState, indexReads, snapshotLine, watchmanMoved, watchmanSettled, watchQuestions, watchTree, worktreeInputs, type DaemonPlaces, type GitState, type TreeTold, type TreeWatch, type WatchmanMoved } from '../index-daemon.js';
+export { daemonCaughtUp, daemonPlaces, daemonRuns, gitState, indexReads, isWorktreeQuestion, snapshotLine, watchmanMoved, watchmanSettled, watchQuestions, watchTree, worktreeInputs, type DaemonPlaces, type GitState, type TreeTold, type TreeWatch, type WatchmanMoved } from '../index-daemon.js';
 export { holdFile, inIndexTurn, indexTurnPath, type HeldFile, type IndexTurnHolder } from '../index-turn.js';
 export { processAlive } from '../process-alive.js';
 export { readySourceIndex } from '../ready-index.js';

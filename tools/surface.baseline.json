@@ -3010,6 +3010,7 @@
         "repositoryLayers": "function",
         "rootConfig": "function",
         "rootConfigOf": "function",
+        "selectionSnapshot": "function",
         "snapshotTree": "function",
         "testCoverageFile": "function",
         "writeCoverageBytes": "function",
@@ -3639,6 +3640,7 @@
         "inIndexTurn": "function",
         "indexReads": "function",
         "indexTurnPath": "function",
+        "isWorktreeQuestion": "function",
         "memoryParseCache": "function",
         "openSourceTree": "function",
         "placeSourceIndex": "function",
@@ -3656,7 +3658,8 @@
         "watchQuestions": "function",
         "watchTree": "function",
         "watchmanMoved": "function",
-        "watchmanSettled": "function"
+        "watchmanSettled": "function",
+        "worktreeInputs": "function"
       },
       "./checkout-path": {
         "CheckoutListing": "type",

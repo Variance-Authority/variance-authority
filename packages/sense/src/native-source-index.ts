@@ -23,6 +23,8 @@ export interface NativeSourceIndexes {
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
   /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */
   snapshotLine(at: string, compared: boolean, why: string | undefined): string;
+  /** Whether a mailbox name requests a fresh Git comparison. */
+  isWorktreeQuestion?(question: string): boolean;
   /** The Git view a daemon worktree reply is based on. */
   worktreeInputs?(root: string): Promise<WorktreeInputs | null>;
   /** Where that daemon keeps its files. */

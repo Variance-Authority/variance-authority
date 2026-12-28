@@ -254,9 +254,7 @@ export type Snapshot =
  * repository's as its own, so a blob a partial clone fetches for it stays.
  * `close` removes the scratch store, and the tree with it.
  */
-export function snapshotTree(repository: string, fromDaemon = false): Snapshot {
-  const kept = fromDaemon ? native()?.daemonSnapshot?.(repository) : undefined;
-  if (kept != null) return { tree: kept.tree, env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: kept.alternates }, close: () => kept.close() };
+export function snapshotTree(repository: string): Snapshot {
   const scratch = mkdtempSync(join(tmpdir(), 'variance-tree-'));
   const close = () => rmSync(scratch, { recursive: true, force: true });
   try {
@@ -287,6 +285,13 @@ export function snapshotTree(repository: string, fromDaemon = false): Snapshot {
     close();
     return { unwritten: gitSaid(error) };
   }
+}
+
+/** A selection's scratch tree, using the running daemon's path evidence when available. */
+export function selectionSnapshot(repository: string): Snapshot {
+  const kept = native()?.daemonSnapshot?.(repository);
+  if (kept == null) return snapshotTree(repository);
+  return { tree: kept.tree, env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: kept.alternates }, close: () => kept.close() };
 }
 
 /** What git printed as it failed, on one line, or the failure's own message. */

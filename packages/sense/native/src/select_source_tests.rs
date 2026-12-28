@@ -40,3 +40,10 @@ fn staging_the_daemons_literal_paths_writes_the_full_worktree_tree() {
     let whole = Worktree::take(&root).unwrap();
     assert_eq!(narrower.tree, whole.tree);
 }
+
+#[test]
+fn a_shared_git_view_reports_configured_external_clean_programs() {
+    let root = repository("worktree-filter", &[("src.ts", b"before\n")]);
+    git(&root, &["config", "filter.fixture.clean", "fixture-clean"]);
+    assert!(crate::git_inputs::worktree_view(root.to_str().unwrap()).unwrap().2);
+}

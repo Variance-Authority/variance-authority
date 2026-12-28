@@ -98,6 +98,12 @@ pub fn git_state(root: String) -> AsyncTask<OffThread<Option<GitState>>> {
     })
 }
 
+/// Whether the daemon name requests a fresh Git comparison.
+#[napi]
+pub fn is_worktree_question(question: String) -> bool {
+    crate::cli::daemon::is_worktree_question(&question)
+}
+
 /// Record Git's inputs before answering a worktree question.
 #[napi(ts_return_type = "Promise<WorktreeInputs | null>")]
 pub fn worktree_inputs(root: String) -> AsyncTask<OffThread<Option<crate::cli::daemon::WorktreeInputs>>> {

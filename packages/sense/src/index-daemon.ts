@@ -69,9 +69,15 @@ export async function gitState(root: string): Promise<GitState | undefined> {
   return await native()?.gitState(root) ?? undefined;
 }
 
+/** Whether a mailbox name requests a fresh Git comparison. */
+export function isWorktreeQuestion(question: string): boolean {
+  return native()?.isWorktreeQuestion?.(question) === true;
+}
+
 /** What Git read to determine the worktree comparison scope. */
 export interface WorktreeInputs {
   readonly marker: string;
+  readonly externalClean: boolean;
   stable(): boolean;
 }
 

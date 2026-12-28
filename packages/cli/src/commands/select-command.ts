@@ -151,7 +151,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const { recordDigestAt } = await import('@variance-authority/sense/coverage');
   const { withoutCoverage } = await import('@variance-authority/sense/cases');
   const { localEntries } = await import('@variance-authority/sense/commit-runs');
-  const { snapshotTree } = await import('@variance-authority/sense/record-location');
+  const { selectionSnapshot } = await import('@variance-authority/sense/record-location');
   const {
     changedLines,
     withWholeFiles,
@@ -300,7 +300,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const ignore = declared?.ignore;
   // One tree for every group's diff, so no file moves between two of them; none written is no diff.
   // Its store lives until every diff is read, and no longer: nothing after them reads the tree.
-  const snapshot = handed || commit === undefined ? undefined : snapshotTree(here, true);
+  const snapshot = handed || commit === undefined ? undefined : selectionSnapshot(here);
   if (snapshot !== undefined && 'unwritten' in snapshot) return said({ ...recorded, ground: { kind: 'no-diff', from: commit!.slice(0, 12), unwritten: snapshot.unwritten } });
   const changes = await (async (): Promise<{ readonly diff: string; readonly groups: readonly Group[]; readonly past?: PastRecord | undefined } | undefined> => {
     try {

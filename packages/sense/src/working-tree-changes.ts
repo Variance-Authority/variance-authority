@@ -10,6 +10,7 @@
 // compass: variance-authority.reach
 
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
@@ -34,14 +35,17 @@ export interface WorkingTreeChanges {
  * caller supplies a deadline and asks for individual paths without renames
  * or optional index writes.
  */
-export async function workingTreeChanges(root: string, prefix: string, staging?: { readonly signal: AbortSignal }): Promise<WorkingTreeChanges | undefined> {
+export async function workingTreeChanges(root: string, prefix: string, staging?: { readonly signal: AbortSignal; readonly trace?: string }): Promise<WorkingTreeChanges | undefined> {
   const args = staging === undefined
     ? ['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))]
     : ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--ignore-submodules=none', '--untracked-files=all'];
   let status: string;
   try {
-    const said = await run('git', args, { cwd: root, maxBuffer: MAX_OUTPUT, signal: staging?.signal });
+    const trace = staging?.trace;
+    const env = trace === undefined ? undefined : { ...process.env, GIT_TRACE2_EVENT: trace };
+    const said = await run('git', args, { cwd: root, maxBuffer: MAX_OUTPUT, signal: staging?.signal, env });
     if (staging !== undefined && said.stderr !== '') return undefined;
+    if (trace !== undefined && !(await comparedWithoutChildren(trace))) return undefined;
     status = said.stdout;
   } catch {
     return undefined;
@@ -109,6 +113,12 @@ export async function workingTreeChanges(root: string, prefix: string, staging?:
   }
 
   return { changed, gone };
+}
+
+/** External clean commands may see different inputs in the two processes. */
+async function comparedWithoutChildren(trace: string): Promise<boolean> {
+  const events = (await readFile(trace, 'utf8')).trim().split('\n').map((line) => (JSON.parse(line) as { event: string }).event);
+  return events.includes('exit') && !events.includes('child_start');
 }
 
 /** What the repository configures about its untracked files, as `git config` reads it. */
