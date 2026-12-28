@@ -59,20 +59,51 @@ impl StagedWorkspace {
         Some((oid, relative))
     }
 
-    pub(crate) fn is_file(&self, path: &Path) -> bool { self.id(path).is_some() }
+    /// The staged inventory omits ignored files. Discovering one that this
+    /// workspace reader needs invalidates the prepared graph.
+    fn absent_from_stage(&self, path: &Path) {
+        match std::fs::symlink_metadata(path) {
+            Ok(meta) if meta.is_dir() => {}
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            _ => self.blobs.missing(),
+        }
+    }
+
+    pub(crate) fn is_file(&self, path: &Path) -> bool {
+        let held = self.id(path).is_some();
+        if !held { self.absent_from_stage(path); }
+        held
+    }
 
     pub(crate) fn is_dir(&self, path: &Path) -> bool {
-        self.relative(path).is_some_and(|relative| self.entries.contains_key(relative))
+        let held = self.relative(path).is_some_and(|relative| self.entries.contains_key(relative));
+        if !held && path.is_dir() { self.blobs.missing(); }
+        held
     }
 
     pub(crate) fn read(&self, path: &Path) -> Option<Vec<u8>> {
-        let (oid, relative) = self.id(path)?;
+        let Some((oid, relative)) = self.id(path) else {
+            self.absent_from_stage(path);
+            return None;
+        };
         self.blobs.bytes(&self.root, relative, oid)
     }
 
     pub(crate) fn entries(&self, at: &Path, matches: impl Fn(&str) -> bool) -> Vec<(String, bool)> {
-        self.relative(at).and_then(|relative| self.entries.get(relative)).into_iter().flatten()
-            .filter(|(child, _)| matches(child))
+        let entries = self.relative(at).and_then(|relative| self.entries.get(relative));
+        // A glob can reach a whole ignored subtree. When the observed directory
+        // has a matching child outside the capture, the live reader must answer.
+        if let Ok(on_disk) = std::fs::read_dir(at) {
+            for child in on_disk {
+                match child {
+                    Ok(child) if child.file_name().to_str().is_some_and(|name|
+                        matches(name) && !entries.is_some_and(|entries| entries.iter().any(|(held, _)| held == name))) => self.blobs.missing(),
+                    Err(_) => self.blobs.missing(),
+                    _ => {}
+                }
+            }
+        }
+        entries.into_iter().flatten().filter(|(child, _)| matches(child))
             .filter_map(|(child, kind)| match kind {
                 Entry::Directory => Some((child.clone(), true)),
                 Entry::File => Some((child.clone(), false)),

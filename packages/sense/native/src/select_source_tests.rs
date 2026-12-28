@@ -120,3 +120,18 @@ fn the_prepared_source_graph_resolves_mock_loads_from_the_capture() {
     std::fs::remove_file(root.join("other.ts")).unwrap();
     assert!(reached(), "a live deletion must not erase a staged mock load");
 }
+
+#[test]
+fn the_prepared_source_graph_refuses_a_workspace_manifest_git_ignored() {
+    let root = repository("prepared-ignored-workspace", &[
+        (".gitignore", b"packages/one/package.json\n"),
+        ("package.json", br#"{"workspaces":["packages/*"]}"#),
+        ("packages/one/index.ts", b"export {};\n"),
+        ("src.ts", b"import 'one';\n"),
+    ]);
+    write(&root, "packages/one/package.json", br#"{"name":"one","main":"index.ts"}"#);
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path().to_owned();
+    let staged = Worktree::snapshot(&root, scratch, Some(&[])).unwrap();
+    assert!(prepared_graph::publish(&root, &root.join("missing-index.bin"), &directory, &staged.tree, None).is_none());
+}

@@ -108,16 +108,17 @@ impl Links {
     pub(crate) fn beneath(root: &Path, directory: &str, listing: &Listing, manifest: impl FnOnce() -> Option<Vec<u8>>) -> Option<Self> {
         // Git lists an edited manifest without vouching it is a regular file, so a listed path is enough.
         let listed = |file: &str| matches!(listing.spelled(&format!("{directory}/{file}")), Some(Entry::File | Entry::Linked));
-        if !listed("package.json") {
+        let staged = listing.staged_workspace();
+        if staged.is_none() && !listed("package.json") {
             return None;
         }
         // Most manifests beneath the root declare no list: the index answers
         // that, where reading the checkout would ask git for its configuration.
         let declares = |bytes: Vec<u8>| serde_json::from_slice::<serde_json::Value>(&bytes).ok().map(|value| value.get("workspaces").is_some());
-        if !listed("pnpm-workspace.yaml") && manifest().and_then(declares) == Some(false) {
+        if staged.is_none() && !listed("pnpm-workspace.yaml") && manifest().and_then(declares) == Some(false) {
             return None;
         }
-        let listed = members(&Tracked::over(&root.join(directory), listing.staged_workspace())).ok().filter(|listed| listed.workspaces)?;
+        let listed = members(&Tracked::over(&root.join(directory), staged)).ok().filter(|listed| listed.workspaces)?;
         Some(Links::named(listing, &named(root, &listed)))
     }
 
