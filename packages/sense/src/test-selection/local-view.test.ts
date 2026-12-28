@@ -1,12 +1,13 @@
 import { writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { TestCoverage } from './coverage.js';
 import { readCommitRuns } from './commit-runs-read.js';
 import { landRun } from './landing.js';
 import { checkout, COMMITTED, FILE, FIRST_EDITED, recording, TESTS, type Checkout } from './landing.fixture.js';
-import { readableRecord } from './local-view.js';
+import { readableRecord, refreshViews } from './local-view.js';
 import { testCoverageFile } from './record-location.js';
+import { recordRead } from './local-view-read.js';
 
 const [FIRST, SECOND] = TESTS as [string, string];
 
@@ -35,6 +36,24 @@ describe('the runs a reader is given where a run over an edit is laid over the c
   it('moves a test file the edit’s run finished to that run', async () => {
     await checkout(async (at) => {
       expect(await runsRead(at, (run) => run)).toEqual([{ files: TESTS, partly: undefined, edited: [FILE] }]);
+    });
+  });
+
+  it('is found without waiting once made, and not after either record it was made of changed', async () => {
+    await checkout(async (at) => {
+      vi.stubEnv('VARIANCE_AUTHORITY_CACHE', at.cacheRoot);
+      try {
+        const record = testCoverageFile(at.root);
+        await runsRead(at, (run) => run);
+        await refreshViews(at.root);
+        const made = await readCommitRuns(recordRead(at.root).file);
+        await landRun(record, recording(FIRST_EDITED, at.commit), at.root, at.cacheRoot);
+
+        expect(made?.standing.map(({ files, texts }) => ({ files, edited: Object.keys(texts ?? {}) }))).toEqual([{ files: TESTS, edited: [FILE] }]);
+        expect(recordRead(at.root).file).toBe(record);
+      } finally {
+        vi.unstubAllEnvs();
+      }
     });
   });
 });

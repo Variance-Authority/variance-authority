@@ -18,7 +18,7 @@ import { askCoverageFile } from './test-selection/coverage-file.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
 import { NO_DURATION, PHASE_NAMES } from './test-selection/format-layout.js';
 import { laneAt, startAt } from './test-selection/format.js';
-import { nearestRecord } from './test-selection/nearest-record.js';
+import { recordRead } from './test-selection/local-view-read.js';
 import { takenAt } from './recorded-durations.js';
 import { costs } from './test-selection/file-cost.js';
 
@@ -63,7 +63,7 @@ export type RecordedTrace =
 
 /** The nearest recording of `suite` under `root`, laid out for a timeline. */
 export function recordedTrace(root: string, suite?: string): RecordedTrace {
-  const { file: recording } = nearestRecord(root, { suite });
+  const { file: recording } = recordRead(root, { suite });
   if (!existsSync(recording)) return { recording, unread: 'nothing is recorded there' };
   try {
     const casesOf = new Map<string, TracedCase[]>();

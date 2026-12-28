@@ -28,7 +28,8 @@ import { newestRegions, ranBothWays, readingsOf } from './test-selection/case-re
 import { compareOutcomes, type OutcomeComparison } from './story/outcomes.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { decodeExecutionTests } from './test-selection/execution-format.js';
-import { nearestRecord, type RecordOrigin } from './test-selection/nearest-record.js';
+import type { RecordOrigin } from './test-selection/nearest-record.js';
+import { recordRead } from './test-selection/local-view-read.js';
 import { declaredSuites } from './test-selection/suites.js';
 import { takenAt } from './recorded-durations.js';
 
@@ -98,7 +99,7 @@ export type RecordedAttempts = { readonly suite?: string; readonly recording: st
 export function recordedAttempts(root: string, limit: number): readonly RecordedAttempts[] {
   const suites = declaredSuites(root)?.map((suite) => suite.name) ?? [undefined];
   return suites.map((suite) => {
-    const { file: recording, origin } = nearestRecord(root, { suite });
+    const { file: recording, origin } = recordRead(root, { suite });
     const read = { ...(suite === undefined ? {} : { suite }), recording, origin };
     if (!existsSync(recording)) return { ...read, unread: 'nothing is recorded there' };
     if (!keepsCases(recording)) return { ...read, unread: 'no run kept its cases there' };

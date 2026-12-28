@@ -3090,7 +3090,9 @@
         "namedCommits": "function",
         "ranOverGoneText": "function",
         "readCommitRuns": "function",
-        "readableRecord": "function"
+        "readableRecord": "function",
+        "recordRead": "function",
+        "refreshViews": "function"
       },
       "./job-record": {
         "JobRun": "interface",

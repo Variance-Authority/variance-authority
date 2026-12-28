@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { evaluate, SOURCE } from './__fixtures__/browser-page.js';
 import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
-import { viewFiles } from './local-view.js';
+import { viewFiles } from './local-view-read.js';
 import { LOCK_POLL_MS, withIndexLock } from './index-lock.js';
 import { readTestCoverage, writeTestCoverage } from './coverage-snapshot.js';
 import { testCoverageFile } from './record-location.js';

@@ -1,10 +1,12 @@
 /// <depends path="../bin.ts" />
 import { execFile } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, renameSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { localRecordOf } from '@variance-authority/sense/commit-runs';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { describe, expect, it } from 'vitest';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
 import { run } from './ask-packages.fixture.js';
@@ -36,6 +38,17 @@ describe('variance proves', () => {
       '',
     ]);
     expect(snapshot(root)).toEqual(before);
+  });
+
+  it('judges a test whose only run was over uncommitted edits, beside a record of commits that holds none of it', async () => {
+    const root = await recorded();
+    const own = testCoverageFile(root);
+    // The run of `adds` lands in the local record, and the commits' record keeps the other tests alone.
+    renameSync(own, localRecordOf(own));
+    const alone = await run(['proves', '--file', 'test/total.check.mjs', '--name', 'adds', '--', ...records('adds', 'test/total.check.mjs')]);
+
+    expect([alone.code, alone.err]).toEqual([EXIT_CLEAN, '']);
+    expect(alone.out).toContain('  src/total.mjs:1-3  function total  returns nothing  1/1 failed\n');
   });
 
   it('reads a test that stops under the break of a whole region failed, never proven, at the assertion it stopped at, in the asked test file or in a helper', async () => {

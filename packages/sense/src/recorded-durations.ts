@@ -22,7 +22,8 @@ import type { TestCoverageView } from './test-selection/format-view.js';
 import { decodeExecutionIndex, decodeExecutionTests } from './test-selection/execution-format.js';
 import { costs } from './test-selection/file-cost.js';
 import { classKey, describeMachine, filesMachines, type Machine } from './test-selection/machine.js';
-import { nearestRecord, nearestTestCoverage, type RecordOrigin } from './test-selection/nearest-record.js';
+import type { RecordOrigin } from './test-selection/nearest-record.js';
+import { recordRead } from './test-selection/local-view-read.js';
 import { declaredSuites } from './test-selection/suites.js';
 import type { SuiteTimes } from './test-selection/suite-selection.js';
 import {
@@ -137,7 +138,7 @@ export function recordedDurations(
   const suites = declaredSuites(root)?.map((suite) => suite.name) ?? [undefined];
   return suites.map((suite) => {
     const named = suite === undefined ? {} : { suite };
-    const { file: recording, origin } = nearestRecord(root, { suite });
+    const { file: recording, origin } = recordRead(root, { suite });
     const cases = caseDurations(recording, limit, scope, over);
     if (!existsSync(recording)) return { ...named, recording, origin, unread: 'nothing is recorded there', cases };
     try {
@@ -356,7 +357,7 @@ function shareOf({ duration, limit }: TimedTestCase): number {
 export function recordedPaths(root: string): readonly string[] {
   const paths = new Set<string>();
   for (const suite of declaredSuites(root)?.map((declared) => declared.name) ?? [undefined]) {
-    const recording = nearestTestCoverage(root, { suite });
+    const recording = recordRead(root, { suite }).file;
     if (!existsSync(recording)) continue;
     try {
       for (const path of askCoverageFile(recording, pathsOfSnapshot)) paths.add(path);

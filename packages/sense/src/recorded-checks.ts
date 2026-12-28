@@ -18,7 +18,8 @@
 import { existsSync } from 'node:fs';
 import { readChecks, type ChecksReading } from './test-selection/checks-record.js';
 import { recordedChecksAt } from './test-selection/case-record.js';
-import { nearestRecord, type RecordOrigin } from './test-selection/nearest-record.js';
+import type { RecordOrigin } from './test-selection/nearest-record.js';
+import { recordRead } from './test-selection/local-view-read.js';
 import { declaredSuites } from './test-selection/suites.js';
 
 /** What one record says of its run's declared checks, or why it does not say. */
@@ -43,7 +44,7 @@ export type RecordedChecks = { readonly suite?: string; readonly recording: stri
 export function recordedChecks(root: string): readonly RecordedChecks[] {
   const suites = declaredSuites(root)?.map((suite) => suite.name) ?? [undefined];
   return suites.map((suite) => {
-    const { file: recording, origin } = nearestRecord(root, { suite });
+    const { file: recording, origin } = recordRead(root, { suite });
     return { ...(suite === undefined ? {} : { suite }), recording, origin, ...checksAt(recording) };
   });
 }

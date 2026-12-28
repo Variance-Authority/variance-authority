@@ -2,6 +2,7 @@
 import { relative } from 'node:path';
 import type { Tree } from '@variance-authority/mcp/tools';
 import { guardMemory } from '@variance-authority/sense/memory-ceiling';
+import { refreshViews } from '@variance-authority/sense/commit-runs';
 import { snapshotLine } from '@variance-authority/sense/source-index';
 import { ask, askSearch, askSearchJson, inputFrom, invocationOf, toolNamed, verbs } from './ask.js';
 import { foundNothingAnswer, refusalFooter } from './caught-up.js';
@@ -183,7 +184,10 @@ if (asking(verb) && verb !== undefined) {
         };
       }
       const recorded = RECORDED.find((one) => one.name === tool.name);
-      if (recorded !== undefined) return { answer: () => recorded.run(undefined, inputFrom(tool, ownArgs), invocationOf({ root })), at: undefined };
+      if (recorded !== undefined) {
+        await refreshViews(root);
+        return { answer: () => recorded.run(undefined, inputFrom(tool, ownArgs), invocationOf({ root })), at: undefined };
+      }
       // The log and the workspace list answer it, so no workspace value is read.
       if (tool === containment) {
         const figures = containmentOf(root, inputFrom(tool, ownArgs));

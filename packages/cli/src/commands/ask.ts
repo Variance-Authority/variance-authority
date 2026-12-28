@@ -323,7 +323,7 @@ async function sourceAnswering(request: SourceRequest, tool: Tool<Help>, input: 
     : tool.name === search.name ? await searchSource(process.cwd(), input, reading)
     : tool.name === discover.name ? await discoverSource(process.cwd(), input, reading)
     : tool.name === intersection.name ? await intersectionSource(process.cwd(), input, reading)
-    : rooted !== undefined ? rootedSource(rooted, process.cwd(), input)
+    : rooted !== undefined ? await rootedSource(rooted, process.cwd(), input)
     : git !== undefined ? await git(process.cwd(), input)
     : await wholeSource(readSource, tool, input, reading);
 }

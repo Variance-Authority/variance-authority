@@ -15,7 +15,7 @@ import { native, nativeRefusal } from '../addon.js';
 import type { FreshCases } from './case-landing.js';
 import { casesRecordedOver, withCaseSections } from './case-record.js';
 import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
-import { viewFiles } from './local-view.js';
+import { viewFiles } from './local-view-read.js';
 import { heldCommitRuns, laidProbes, landChecks, landOn, writeCommitRuns, type CommitRuns } from './commit-runs.js';
 import { foreignProbes, layRecord, recordBytes } from './format-layer.js';
 import { encodeTestCoverage, type RunCoverage } from './format.js';

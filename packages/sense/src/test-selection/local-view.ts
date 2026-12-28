@@ -12,7 +12,7 @@
  * the tests whose text is still on disk, change. Nothing selects from it.
  */
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { textDigests } from '../text-digests.js';
@@ -20,6 +20,8 @@ import { caseSectionsAt, casesRecordedOver, withCaseSections } from './case-reco
 import { landCases, recordedTexts } from './case-landing.js';
 import type { CommitRuns, StandingEntry } from './commit-runs.js';
 import { heldCommitRuns, writeCommitRuns } from './commit-runs.js';
+import { repositoryRoot } from './repository-root.js';
+import { nearestTestCoverage } from './nearest-record.js';
 import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
 import { decodeExecutionTests } from './execution-format.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
@@ -27,12 +29,9 @@ import { layRecord } from './format-layer.js';
 import type { TestCoverage } from './coverage.js';
 import { partlyIn, partOf } from './landings.js';
 import { writeCoverageBytes } from './record-bytes.js';
-
-/** The files of the view beside the local record at `local`. */
-export function viewFiles(local: string): { readonly record: string; readonly runs: string; readonly key: string } {
-  const record = `${local.slice(0, -'.bin'.length)}.view.bin`;
-  return { record, runs: commitRunsFile(record), key: `${record}.key` };
-}
+import { testCoverageFile } from './record-location.js';
+import { viewFiles, viewStamps } from './local-view-read.js';
+import { declaredSuites } from './suites.js';
 
 /**
  * The record a reader of `coverageFile` reads: a view of it with the runs in
@@ -44,17 +43,31 @@ export async function readableRecord(coverageFile: string, root: string, own: st
   if (!existsSync(local)) return coverageFile;
   if (!existsSync(coverageFile)) return local;
   const ran = await localRuns(local);
-  if (ran === undefined) return coverageFile;
+  const view = viewFiles(local);
+  if (ran === undefined) return bare(coverageFile, view.key);
   const gone = overGoneTexts(ran, root);
   const files = ran.tests.map(({ file }) => file).filter((file) => !gone.has(file));
-  if (files.length === 0) return coverageFile;
-  const view = viewFiles(local);
-  const key = JSON.stringify([stamp(coverageFile), stamp(local), files]);
+  if (files.length === 0) return bare(coverageFile, view.key);
+  const key = JSON.stringify([...viewStamps(coverageFile, local), files]);
   if (existsSync(view.record) && (await readFile(view.key, 'utf8').catch(() => undefined)) === key) return view.record;
   await rm(view.key, { force: true });
   await laidOver(coverageFile, local, root, without(ran, gone), view.record);
   await writeFile(view.key, key);
   return view.record;
+}
+
+/** `coverageFile` alone, with the key of an earlier view gone, so no reader takes that view. */
+async function bare(coverageFile: string, key: string): Promise<string> {
+  await rm(key, { force: true });
+  return coverageFile;
+}
+
+/** Bring every suite's view up to date, for the readers that find it through `recordRead`. */
+export async function refreshViews(from: string): Promise<void> {
+  const root = repositoryRoot(from);
+  for (const suite of declaredSuites(root)?.map(({ name }) => name) ?? [undefined]) {
+    await readableRecord(nearestTestCoverage(root, { suite }), root, testCoverageFile(root, { suite }));
+  }
 }
 
 /**
@@ -166,9 +179,4 @@ function bothRuns(stands: CommitRuns | undefined, local: CommitRuns | undefined,
       }),
     ],
   };
-}
-
-function stamp(file: string): string {
-  const { size, mtimeMs, ino } = statSync(file);
-  return `${size}:${mtimeMs}:${ino}`;
 }

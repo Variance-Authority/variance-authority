@@ -16,7 +16,7 @@ import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
 import { descriptor } from './coverage-file.js';
 import { foreignProbes } from './format-layer.js';
 import type { IndexLock } from './index-lock.js';
-import { viewFiles } from './local-view.js';
+import { viewFiles } from './local-view-read.js';
 import { ownLayerFile } from './own-layer.js';
 import { cachedRecord } from './record-location.js';
 import { noteSeeded, seedTestCoverage } from './seed-record.js';

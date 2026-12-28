@@ -36,20 +36,22 @@ export function right() {
 }
 `;
 
+/** Committed in every checkout, as a project has it: a run under a file no commit holds is no commit's evidence. */
+const CONFIG = 'vitest.config.mjs';
+
 replaysTogether('refuses a queue shard missing the record that priced its placement', cases, async (questions) => {
   const dir = await mkdtemp(join(tmpdir(), 'variance-queue-placement-'));
-  const config = join(dir, 'vitest.config.mjs');
   const useCache = (name: string) => vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(dir, name));
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('VARIANCE_AUTHORITY_')));
   const runner = (root: string, args: readonly string[], vars: NodeJS.ProcessEnv = {}) =>
-    run(process.execPath, [vitest, ...args, '--config', config, '--maxWorkers', '1'], {
+    run(process.execPath, [vitest, ...args, '--config', join(root, CONFIG), '--maxWorkers', '1'], {
       cwd: root, env: { ...env, VARIANCE_AUTHORITY_CACHE: process.env['VARIANCE_AUTHORITY_CACHE'], ...vars },
     });
 
   try {
     await symlink(join(repository, 'node_modules'), join(dir, 'node_modules'), 'dir');
-    await cp(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), config);
     const { ci: fork, origin } = await originAndCi(dir);
+    await cp(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), join(fork, CONFIG));
     await mkdir(join(fork, 'src'));
     await mkdir(join(fork, 'test'));
     await writeFile(join(fork, '.gitignore'), 'node_modules/\n');

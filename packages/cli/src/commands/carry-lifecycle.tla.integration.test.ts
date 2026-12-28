@@ -88,9 +88,11 @@ replaysTogether('keeps observations through two top-ups and a rebase that remove
 replaysTogether('lands what a partial shard ran, and only that', queueCarry, (questions) =>
   questions.map(({ scenario }) => answersFor(scenario, history.partialFold)));
 
+/** Committed in every checkout, as a project has it: a run under a file no commit holds is no commit's evidence. */
+const CONFIG = 'vitest.config.mjs';
+
 async function liveThrough() {
   const dir = await mkdtemp(join(tmpdir(), 'variance-carry-lifecycle-'));
-  const config = join(dir, 'vitest.config.mjs');
   const useCache = (name: string) => vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(dir, name));
   const select = { from: 0, to: Number.MAX_SAFE_INTEGER } as const;
   const {
@@ -104,7 +106,7 @@ async function liveThrough() {
   async function record(root: string, cache: string, handed?: Handoff, only?: string, file?: string) {
     useCache(cache);
     const { stderr } = await run(process.execPath, [
-      vitest, 'run', '--config', config, '--maxWorkers', '1',
+      vitest, 'run', '--config', join(root, CONFIG), '--maxWorkers', '1',
       ...(handed === undefined ? [] : ['--shard', '1/1']),
       ...(only === undefined ? [] : ['-t', only]),
       ...(file === undefined ? [] : [file]),
@@ -124,8 +126,8 @@ async function liveThrough() {
 
   try {
     await symlink(join(repository, 'node_modules'), join(dir, 'node_modules'), 'dir');
-    await cp(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), config);
     const { ci: main, origin } = await originAndCi(dir);
+    await cp(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), join(main, CONFIG));
     await mkdir(join(main, 'test'));
     await mkdir(join(main, 'src'));
     await writeFile(join(main, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share' } }, share: GIT_SHARE }));
