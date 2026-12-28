@@ -3088,6 +3088,7 @@
         "localEntries": "function",
         "localRecordOf": "function",
         "namedCommits": "function",
+        "passAnswers": "function",
         "ranOverGoneText": "function",
         "readCommitRuns": "function",
         "readableRecord": "function",

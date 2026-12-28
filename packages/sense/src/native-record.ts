@@ -126,6 +126,8 @@ export interface NativeRecords {
    * `since` is the commits those tests were charged from: one whose glob or declared fixture a change
    * from there reaches is not held.
    */
+  regionDigests?(text: string, regions: number[]): (string | null)[];
+  passAnswers?(kinds: string[]): boolean;
   localEntries?(root: string, file: string, asked: string[], since: string[], noGit: boolean): { held: string[]; failed: string[] } | null;
   /**
    * The passes of the local record at `file` that a run may not carry: each entered a region the disk no

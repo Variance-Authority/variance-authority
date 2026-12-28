@@ -19,3 +19,8 @@ export function localEntries(local: string, root: string, asked: readonly string
   const none = { held: [], failed: [] };
   return existsSync(local) ? (native()?.localEntries?.(root, local, [...asked], [...since], noGit) ?? none) : none;
 }
+
+/** Whether a pass over uncommitted edits answers for a test named for the reasons of `kinds`. With no addon it answers for none. */
+export function passAnswers(kinds: readonly string[]): boolean {
+  return native()?.passAnswers?.([...kinds]) ?? false;
+}
