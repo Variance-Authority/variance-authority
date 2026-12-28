@@ -105,12 +105,12 @@ it.skipIf(process.platform === 'win32')('answers the original worktree question 
   const question = 'Abc123';
   const file = join(worktrees, question);
   const target = join(cache, 'unrelated');
-  const prepared = { marker: 'same-git-view', store: 'prepared-worktree-Xyz456', tree: 'captured-tree', graph: true };
+  const prepared = { marker: 'same-git-view', store: 'prepared-worktree-Xyz456', tree: 'captured-tree' };
   try {
     writeFileSync(file, '');
     worktreeAnswer(index, question, prepared);
     worktreeAnswer(index, question, undefined);
-    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual(prepared);
+    expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ marker: prepared.marker, capture: prepared.store, tree: prepared.tree });
     rmSync(file);
     worktreeAnswer(index, question, prepared);
     expect(existsSync(file)).toBe(false);

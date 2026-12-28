@@ -29,7 +29,7 @@ fn the_operators_diff_settings_do_not_reword_the_change_since_a_record() {
 #[test]
 fn a_shared_git_view_reports_configured_external_clean_programs() {
     let root = repository("worktree-filter", &[("src.ts", b"before\n")]);
-    git(&root, &["config", "filter.fixture.clean", "fixture-clean"]);
+    git(&root, &["config", "filter.fixture.clean", "cat"]);
     let (_, _, drivers) = crate::git_inputs::worktree_view(root.to_str().unwrap()).unwrap();
     assert!(drivers.iter().any(|driver| driver == "fixture"));
     let stage = || Worktree::snapshot(&root, tempfile::tempdir().unwrap(), Some(&drivers));
@@ -38,6 +38,7 @@ fn a_shared_git_view_reports_configured_external_clean_programs() {
 ");
     write(&root, "src.ts", b"edited
 ");
+    assert!(Worktree::snapshot(&root, tempfile::tempdir().unwrap(), None).is_some(), "local staging honors the configured clean driver");
     assert!(stage().is_none(), "a path that needs a disabled driver cannot be published");
 }
 

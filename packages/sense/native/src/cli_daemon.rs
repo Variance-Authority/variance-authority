@@ -166,8 +166,7 @@ impl WorktreeInputs {
 #[derive(Deserialize)]
 struct WorktreeReply {
     marker: String,
-    store: String,
-    graph: bool,
+    capture: String,
     tree: String,
 }
 
@@ -188,10 +187,10 @@ pub(crate) fn worktree_reply(index: &Path, witness: &WorktreeInputs) -> Option<(
         file.rewind().ok()?;
         file.take(1024).read_to_end(&mut bytes).ok()?;
         if let Ok(answer) = serde_json::from_slice::<serde_json::Value>(&bytes) {
-            let WorktreeReply { marker, store, graph, tree } = serde_json::from_value(answer).ok()?;
-            if !graph || marker != witness.marker || !temporary(STORE_PREFIX, &store) || !matches!(tree.len(), 40 | 64)
+            let WorktreeReply { marker, capture, tree } = serde_json::from_value(answer).ok()?;
+            if marker != witness.marker || !temporary(STORE_PREFIX, &capture) || !matches!(tree.len(), 40 | 64)
                 || !tree.bytes().all(|byte| byte.is_ascii_hexdigit()) { return None; }
-            let store = parent.join(store);
+            let store = parent.join(capture);
             if store.symlink_metadata().ok()?.is_dir() && store.join("objects").symlink_metadata().ok()?.is_dir() {
                 return Some((tree, crate::worktree_lease::BorrowedStore::open(store)?, request));
             }
@@ -200,4 +199,23 @@ pub(crate) fn worktree_reply(index: &Path, witness: &WorktreeInputs) -> Option<(
         thread::sleep(Duration::from_millis(5));
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_a_reply_for_the_complete_capture_protocol_can_be_read() {
+        let reply = |fields: serde_json::Value| serde_json::from_value::<super::WorktreeReply>(fields);
+        assert!(reply(serde_json::json!({
+            "marker": "same-git-view",
+            "capture": "prepared-worktree-Xyz456",
+            "tree": "captured-tree"
+        })).is_ok());
+        assert!(reply(serde_json::json!({
+            "marker": "same-git-view",
+            "store": "prepared-worktree-Xyz456",
+            "tree": "captured-tree",
+            "graph": false
+        })).is_err());
+    }
 }

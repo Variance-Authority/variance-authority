@@ -75,7 +75,6 @@ export async function gitState(root: string): Promise<GitState | undefined> {
 export interface PreparedWorktree {
   readonly marker: string;
   readonly store: string;
-  readonly graph: boolean;
   readonly tree: string;
   usedBy(index: string, questions: string[]): boolean;
   close(): void;

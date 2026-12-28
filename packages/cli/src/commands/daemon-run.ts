@@ -51,8 +51,10 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
           capture?.close();
           return;
         }
-        if (capture !== undefined) prepared.set(capture, batch);
-        if (capture?.graph === true) latestGraph = capture;
+        if (capture !== undefined) {
+          prepared.set(capture, batch);
+          latestGraph = capture;
+        }
         for (const question of batch) worktreeAnswer(index, question, capture);
       }
     } finally {

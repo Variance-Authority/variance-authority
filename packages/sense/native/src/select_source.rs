@@ -222,8 +222,6 @@ pub struct PreparedWorktree {
     #[napi(readonly)]
     pub store: String,
     #[napi(readonly)]
-    pub graph: bool,
-    #[napi(readonly)]
     pub tree: String,
     owner: Option<crate::worktree_lease::PreparedStore>,
 }
@@ -258,7 +256,7 @@ impl PreparedWorktree {
         inputs.stable().then_some(())?;
         let StoreHold::Local { _scratch: directory } = worktree._hold else { return None };
         let owner = crate::worktree_lease::PreparedStore::keep(directory)?;
-        Some(Self { marker: inputs.marker, store, graph: true, tree: worktree.tree, owner: Some(owner) })
+        Some(Self { marker: inputs.marker, store, tree: worktree.tree, owner: Some(owner) })
     }
 }
 
