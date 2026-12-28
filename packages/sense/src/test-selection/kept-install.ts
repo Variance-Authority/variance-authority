@@ -29,7 +29,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import { LOCKFILES } from '../lock/read.js';
 import type { CommitRuns } from './commit-runs.js';
-import { keepText, type KeptTexts, type LandedTree } from './kept-texts.js';
+import type { KeptTexts, LandedTree } from './landed-tree.js';
 import { agreed, whatLanded, type Landing } from './landings.js';
 
 /**
@@ -47,18 +47,18 @@ export function readByInstall(path: string): boolean {
 }
 
 /**
- * Keep the text of every lockfile and manifest in `tree` that git says
- * differs from `HEAD`, and say which.
+ * Every lockfile and manifest in `tree` that git says differs from `HEAD`, by
+ * the digest of its text.
  *
  * `undefined` when the install cannot be said: no tree, which is outside a
- * checkout or git not answering, or a text that could not be read or kept. A reader takes
+ * checkout or git not answering, or a text that could not be read. A reader takes
  * that for no record, which compares from the commit as before. Never throws.
  */
-export async function keepRecordedInstall(tree: LandedTree | undefined): Promise<KeptInstall | undefined> {
+export async function recordedInstall(tree: LandedTree | undefined): Promise<KeptInstall | undefined> {
   // FIXME: the install is read when the run lands, after its tests ran, so an
   // install edited during the run is kept as if the tests had run on it.
   if (tree === undefined) return undefined;
-  const { repository, top, changes } = tree;
+  const { repository, changes } = tree;
   const kept: Record<string, string | null> = {};
   for (const path of changes.gone.filter(readByInstall)) kept[path] = null;
   for (const path of changes.changed.filter(readByInstall)) {
@@ -68,9 +68,7 @@ export async function keepRecordedInstall(tree: LandedTree | undefined): Promise
     } catch {
       return undefined;
     }
-    const digest = digestString(text);
-    if (!(await keepText(top, digest, text))) return undefined;
-    kept[path] = digest;
+    kept[path] = digestString(text);
   }
   return Object.fromEntries(Object.entries(kept).sort(([a], [b]) => codeUnitOrder(a, b)));
 }
@@ -83,7 +81,7 @@ export interface ShardRuns {
 
 /**
  * The install a fold of `shards` ran on, read off the runs record each shard's
- * own landing left beside its snapshot, which {@link keepRecordedInstall} kept
+ * own landing left beside its snapshot, which {@link recordedInstall} kept
  * where that shard ran.
  *
  * A shard's install speaks for the fold's tests from that shard only when its

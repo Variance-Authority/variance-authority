@@ -147,6 +147,7 @@ mod last_run;
 mod journeys_roots;
 mod journeys_steps;
 mod journeys_walk;
+mod line_digests;
 mod line_map;
 mod line_map_napi;
 mod line_runs;

@@ -134,14 +134,16 @@ async function recorded({
   await updateSourceIndex(root);
   const rerunNearWithoutStory = async (complete: boolean, keepCases = true) => {
     await writeFile(join(root, NEAR), 'import { total } from "./total";\nvoid total({ fee: 0 });\n');
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '-am', 'near pays no fee'], { cwd: root });
+    const next = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
     const blocks = [block('total', 1, 6, [0]), block('total', 3, 3, [0], 'branch', 'if#0/then')];
     const near = { file: NEAR, complete, preconditions: [] };
     await landRun(coverageFile, {
-      version: 3, instrumentation: 'fixture-instrumentation', commit,
+      version: 3, instrumentation: 'fixture-instrumentation', commit: next,
       tests: [near], modules: [coverageModule(TOTAL, source, blocks)],
     }, root, undefined, keepCases ? {
       fresh: encodeAsSetExecutionIndex({ tests: [tests[0]!], modules: [{ file: TOTAL, blocks }] }),
-      run: { tests: [near], commit },
+      run: { tests: [near], commit: next },
     } : undefined);
   };
   return { root, cases, fees, coverageFile, index, rerunNearWithoutStory };

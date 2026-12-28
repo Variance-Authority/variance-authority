@@ -100,7 +100,7 @@ describe.runIf(nativeAvailable())('reading the edit under a run', () => {
     const { root, commit: head } = checkout(after, files);
     onDisk(root);
     const previous = encodeTestCoverage(recorded(commit ?? head, BEFORE, ['test/alpha.test.ts'], false));
-    const readings = await editReadings(root, previous, recorded(head, after, ['test/beta.test.ts'], true), new Map(), join(root, '.cache'));
+    const readings = await editReadings(root, previous, recorded(head, after, ['test/beta.test.ts'], true), new Map());
     return readings.get(editKey(FILE, digestString(BEFORE), digestString(after)));
   }
 
@@ -121,7 +121,7 @@ describe.runIf(nativeAvailable())('reading the edit under a run', () => {
     const previous = encodeTestCoverage(recorded(commit, BEFORE, ['test/alpha.test.ts'], false));
     const run = { ...recorded(commit, AFTER, ['test/beta.test.ts'], true), modules: [] };
 
-    const readings = await editReadings(root, previous, run, new Map([[FILE, AFTER]]), join(root, '.cache'));
+    const readings = await editReadings(root, previous, run, new Map([[FILE, AFTER]]));
 
     expect(readings.get(editKey(FILE, digestString(BEFORE), digestString(AFTER)))).toBe('bodies');
   });
@@ -142,7 +142,7 @@ describe.runIf(nativeAvailable())('reading the edit under a run', () => {
     expect(await readingOf(AFTER, undefined, effects)).toBe('load');
   });
 
-  it('has no reading when the text the run saw is gone from disk and was not kept', async () => {
+  it('has no reading when the text the run saw is gone from disk', async () => {
     expect(await readingOf(AFTER, undefined, {}, (root) => rmSync(join(root, FILE)))).toBeUndefined();
   });
 

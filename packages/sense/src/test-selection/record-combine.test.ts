@@ -11,7 +11,7 @@ import { decompress } from './column-codec.js';
 import { encodeRecordedEyes } from './eyes-record.js';
 import { decodeExecutionIndex } from './execution-format.js';
 import { encodeAsSetExecutionIndex } from './execution-set-format.js';
-import { landRun } from './commit-runs.js';
+import { landOn } from './commit-runs.js';
 import { INSTRUMENTATION_ID } from '../instrument/index.js';
 import { combineRecords } from './record-combine.js';
 import { readTestCoverage, writeTestCoverage } from './coverage-snapshot.js';
@@ -297,7 +297,7 @@ describe('combineRecords against the TypeScript writers', () => {
       Promise.all(['a.test.ts', 'b.test.ts'].map(async (file, at) => {
         const shard = join(root, `shard-${at}.bin`);
         await writeFile(shard, restored[at]!);
-        await landRun(shard, { version: 3, instrumentation: 'fixture', commit: 'c0ffee', tests: [{ file, complete: true, preconditions: [] }], modules: [moduleOf(file)] }, root);
+        await landOn(shard, { version: 3, instrumentation: 'fixture', commit: 'c0ffee', tests: [{ file, complete: true, preconditions: [] }], modules: [moduleOf(file)] }, root);
         return shard;
       }));
     const named = (bytes: Buffer) => `the record sha256:${createHash('sha256').update(bytes).digest('hex').slice(0, 12)}`;
@@ -323,7 +323,7 @@ describe('combineRecords against the TypeScript writers', () => {
       Promise.all(['a.test.ts', 'b.test.ts'].map(async (file, at) => {
         const shard = join(root, `${fresh}-${at}.bin`);
         await notingRead(shard, timesFrom({ root, recording: read[at]! }))();
-        await landRun(shard, { version: 3, instrumentation: 'fixture', commit: 'c0ffee', tests: [{ file, complete: true, preconditions: [] }], modules: [moduleOf(file)] }, root);
+        await landOn(shard, { version: 3, instrumentation: 'fixture', commit: 'c0ffee', tests: [{ file, complete: true, preconditions: [] }], modules: [moduleOf(file)] }, root);
         return shard;
       }));
     const named = async (path: string) => `the record sha256:${createHash('sha256').update(await readFile(path)).digest('hex').slice(0, 12)}`;

@@ -94,7 +94,9 @@ export async function checkedOut(worktree: string, mainline: string): Promise<vo
 /** This checkout makes a run, seen by `by`, at a commit of its own over `mainline`, and says which. */
 export async function ranHere(own: string, worktree: string, mainline: string, { ran, finished, named }: Omit<Run, 'did' | 'over'>, by: string): Promise<string> {
   await checkedOut(worktree, mainline);
-  // The message keeps two runs over one mainline commit two commits.
+  // A run of the commit reads the commit's text. The message keeps two runs over one mainline commit two commits.
+  await writeFile(join(worktree, 'src/total.ts'), SOURCE);
+  await git(worktree, 'add', 'src/total.ts');
   await git(worktree, 'commit', '--quiet', '--allow-empty', '-m', by);
   const commit = await git(worktree, 'rev-parse', 'HEAD');
   const tests = [{ file: FILE, complete: finished }];

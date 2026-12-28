@@ -41,12 +41,18 @@ let into: string;
 beforeEach(async () => {
   home = await realpath(await mkdtemp(join(tmpdir(), 'variance-land-runs-')));
   into = join(home, 'coverage.bin');
+  // A checkout whose files are the commit's: a run it cannot say that of is kept apart from the commits' record.
+  git('init', '--quiet');
+  await writeFile(join(home, '.git/info/exclude'), '*\n');
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '-m', 'first');
 });
 
 afterEach(async () => {
   interrupted.runs = false;
   await rm(home, { recursive: true, force: true });
 });
+
+const git = (...args: string[]) => execFileSync('git', args, { cwd: home, stdio: 'ignore' });
 
 const ALL = ['far.test.ts', 'near.test.ts', 'other.test.ts'];
 
@@ -120,7 +126,7 @@ describe('a landing records its fold as one run at the shards\' commit', () => {
     await partial();
     const before = await readCommitRuns(into);
     const atP = before!.standing![0]!;
-    expect(atP).toEqual({ commit: 'P', files: ['far.test.ts', 'other.test.ts'], first: expect.any(String), latest: atP.first, runs: 1 });
+    expect(atP).toEqual({ commit: 'P', files: ['far.test.ts', 'other.test.ts'], first: expect.any(String), latest: atP.first, runs: 1, installed: {}, texts: {} });
 
     await land(run('H', ['other.test.ts']));
 
@@ -181,10 +187,11 @@ describe('a landing records its fold as one run at the shards\' commit', () => {
   it('names the commit it was laid over as it stands, from a root that is not a checkout', async () => {
     // `home` is outside any repository, as a landing with `--into` from a CI
     // job's scratch directory is: nobody here could say which commit is older.
-    expect(() => execFileSync('git', ['rev-parse', '--git-dir'], { cwd: home, stdio: 'ignore' })).toThrow();
+    await rm(join(home, '.git'), { recursive: true });
+    expect(() => git('rev-parse', '--git-dir')).toThrow();
     const local = 'a'.repeat(40);
     const fetched = 'b'.repeat(40);
-    await landRun(into, run(local, ALL), home);
+    await land(run(local, ALL));
 
     await land(run(fetched, ['other.test.ts']));
 

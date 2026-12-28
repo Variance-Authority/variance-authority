@@ -6,6 +6,12 @@ import { readFile } from 'node:fs/promises';
 import { commitRunsIn } from './commit-runs-text.js';
 import type { CommitRuns } from './commit-runs.js';
 
+/** Where the last run of each test over uncommitted edits is kept: beside the commits' record at `coverageFile`. */
+export function localRecordOf(coverageFile: string): string {
+  const stem = coverageFile.endsWith('.bin') ? coverageFile.slice(0, -'.bin'.length) : coverageFile;
+  return `${stem}.local.bin`;
+}
+
 /** Where the runs recorded into the snapshot at `coverageFile` are listed. */
 export function commitRunsFile(coverageFile: string): string {
   const stem = coverageFile.endsWith('.bin') ? coverageFile.slice(0, -'.bin'.length) : coverageFile;

@@ -177,19 +177,18 @@ describe('reading this checkout', () => {
     // it widens over that module's observers and no further.
     expect(said.out).toBe('test/gamma.test.ts\n');
     expect(said.err).toContain(
-      "1 changed module was recorded from a text the journal's own commit does not hold and the cache did not keep",
+      "1 changed module was recorded from a text the journal's own commit does not hold",
     );
     expect(said.err).toContain('the next run that loads it records it again');
     expect(said.err).not.toContain('clean tree');
   });
 
-  it('reads a change against the text a run recorded over an edit, once the edit is reverted', async () => {
+  it('reads a change against the commit after a run recorded over an edit, once the edit is reverted', async () => {
     // The ordinary loop: edit, run the suite, revert. The run lands over an
-    // edit that moved every line of `widget.ts` down one, so the commit it names
-    // does not hold the text its line numbers count; the landing keeps that
-    // text. A later edit to `other` is read from it, and only `beta` entered
-    // `other`.
+    // edit that moved every line of `widget.ts` down one, in the local record.
+    // A later edit to `other` is read from the commit, and only `beta` entered `other`.
     const { root, head } = checkout();
+    await landRun(testCoverageFile(root), snapshot(head), root);
     const edited = `// scratch\n${SOURCE}`;
     writeFileSync(join(root, 'src/widget.ts'), edited);
     const recorded = snapshot(head);
@@ -300,9 +299,9 @@ describe('reading this checkout', () => {
 
   it('charges nothing for a comment a run recorded over, once the comment is reverted beside a changed body', async () => {
     // The loop from the case above it, with the module's region where the
-    // recorder puts it: at the first statement, below the comment. Against the
-    // kept text, reverting the comment deletes a line no region holds.
+    // recorder puts it: at the first statement, below the comment.
     const { root, head } = checkout();
+    await landRun(testCoverageFile(root), snapshot(head), root);
     const edited = `// scratch\n${SOURCE}`;
     writeFileSync(join(root, 'src/widget.ts'), edited);
     const recorded = snapshot(head);

@@ -60,8 +60,8 @@ import { preconditionsAt, type RunCoverage } from './format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
 import type { CoverageTest, TestCoverage } from './coverage.js';
-import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
-import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
+import { recordedInstall, type KeptInstall } from './kept-install.js';
+import { ranOverTexts, type KeptTexts, type LandedTree } from './landed-tree.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
 import { unlessLeftOut, type HeldTests } from './left-out.js';
 import type { Machine } from './machine.js';
@@ -237,21 +237,30 @@ export async function heldToLeftOut<Cases extends FreshCases | undefined>(
   };
 }
 
+/** The checkout a run lands in, and what its record leaves behind. */
+export interface LandedOn {
+  readonly tree?: LandedTree;
+  /** Tests that leave the record. */
+  readonly drop?: readonly string[];
+  /** The record is the local one, which no ledger names. */
+  readonly local?: true;
+}
+
 /**
- * Lay `current` over the snapshot, add it to the runs at its commit, and keep
- * the text of every module it recorded over an edit (`kept-texts.ts`). `cases`,
- * the run's own case index, is written with the coverage in the same write. The
- * caller holds the index lock: the read here and the write after it are one, so
- * two processes finishing together each add their files and their cases.
+ * Lay `current` over the record at `coverageFile`, whichever of the two it is
+ * (`landing.ts` decides), and add it to the runs at its commit. `cases`,
+ * the run's own case index, goes in the same write. The caller holds the index
+ * lock: the read here and the write after it are one, so two processes
+ * finishing together each add their files and their cases.
  */
-export async function landRun(
+export async function landOn(
   coverageFile: string,
   current: RunCoverage,
   root: string,
   cacheRoot?: string,
   cases?: FreshCases,
   checks?: Uint8Array,
-  landing?: Promise<LandedTree | undefined>,
+  on: LandedOn = {},
 ): Promise<void> {
   if (laidProbes(current) === undefined) return landUncovered(coverageFile, root, cases, checks);
   if (placedNothing(current)) {
@@ -259,7 +268,7 @@ export async function landRun(
     // says its file must run, which is true without a module: probes fired where nothing could place them.
     const selecting = current.tests.filter((test) => !test.complete);
     if (selecting.length < current.tests.length) {
-      return landRun(coverageFile, { ...current, tests: selecting }, root, cacheRoot, cases, checks, landing);
+      return landOn(coverageFile, { ...current, tests: selecting }, root, cacheRoot, cases, checks, on);
     }
   }
   const before = await recordedSnapshot(coverageFile);
@@ -283,9 +292,7 @@ export async function landRun(
   // unawaited by a throw; its own failure is read where it is awaited.
   laying.catch(() => undefined);
   const over = await recordBytes(coverageFile);
-  // What differs from `HEAD` is asked once, for the rows' names and the texts kept.
-  const landed = current.commit === undefined ? undefined : await (landing ?? landedTree(root, cacheRoot));
-  const coverage = await layeredOver(coverageFile, over, current, root, cacheRoot, landed, cases?.fresh);
+  const coverage = await layeredOver(coverageFile, over, current, root, { tree: on.tree, cases: cases?.fresh, drop: on.drop });
   const laid = await laying;
   // The rows of a module this run did not record may have been re-cut to the
   // text on disk; the cases held for it are laid onto the same cut (`case-cuts.ts`).
@@ -298,14 +305,8 @@ export async function landRun(
   // Even a byte-identical write must invalidate the old link if the sidecar write never follows.
   if (storySnapshot !== undefined && listed?.storySnapshot === storySnapshot) await writeCommitRuns(commitRunsFile(coverageFile), withoutStoryRuns(listed));
   await writeCoverageBytes(coverageFile, bytes);
-  // The snapshot's rows are coordinates in the texts on disk now, and the
-  // commit it names holds none of the edited ones. Kept after the write, so a
-  // text is never kept for a row that did not land.
-  const kept = await keepRecordedTexts(landed, openTestCoverage(bytes));
-  // So is the install it ran on, before the record that names it.
-  const installed = await keepRecordedInstall(landed);
-  // And the texts it ran over, named whether or not a text could be kept.
-  const ranOver = ranOverTexts(landed, current);
+  const installed = await recordedInstall(on.tree);
+  const ranOver = await ranOverTexts(on.tree, current);
   // FIXME: two writes, and nothing makes them one. A failed record write, or a
   // process killed between them, leaves the snapshot at this run's commit
   // beside the record of the one before: the shape `commitRunsAfter` reads as
@@ -319,8 +320,7 @@ export async function landRun(
   // landing that died before it leaves them read as the milestone's, which a
   // re-run here corrects. A record with no ledger was laid before there was
   // one, and gains none here: its rows are nobody's in particular.
-  // The working state names uncommitted texts the run recorded and kept.
-  await recordOwnRun(coverageFile, current.commit, current.tests, kept.length === 0 ? undefined : root);
+  if (on.local !== true) await recordOwnRun(coverageFile, current.commit, current.tests);
 }
 
 /**
@@ -403,13 +403,13 @@ function coveredRecord(coverageFile: string, bytes: Buffer | undefined): Buffer 
  *
  * The test files are `current`'s own, as its runner recorded them. Nothing here
  * works them out again. A snapshot under other probes is no base, so the record
- * then names none; a run refuses to lay over one ({@link landRun}), and only a
+ * then names none; a run refuses to lay over one ({@link landOn}), and only a
  * caller that passes it reaches here with it.
  *
- * {@link landRun} reads both inputs off the disk. A landing of shard snapshots
+ * {@link landOn} reads both inputs off the disk. A landing of shard snapshots
  * has already read the snapshot to merge over it, and passes that.
  *
- * `installed` is the install `current` ran on, which {@link landRun} keeps,
+ * `installed` is the install `current` ran on, which {@link landOn} keeps,
  * and `texts` the texts it ran over (`ranOverTexts`); a landing of shards
  * passes what their own landings say together (`shardsInstall`, `shardsTexts`).
  */

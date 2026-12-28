@@ -18,7 +18,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { RecordedTests, StandingEntry } from './commit-runs.js';
 import type { CoverageTest, TestCoverage } from './coverage.js';
 import { sameInstall, type KeptInstall } from './kept-install.js';
-import type { KeptTexts } from './kept-texts.js';
+import type { KeptTexts } from './landed-tree.js';
 import { classKey, type Machine } from './machine.js';
 
 /** One run at the record's commit, while a test file it finished has not been finished again there. */

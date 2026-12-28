@@ -135,7 +135,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   // Under the milestone's probes, so a subset of nothing lays the milestone as it is.
   const subset = { ...ownSubset(own, kept), instrumentation, commit };
   const ownCases = caseSectionsOf(ownBytes);
-  const bytes = layCoverage(milestone, subset, await carriedSources(root, milestone, subset), undefined, undefined, ownCases.index);
+  const bytes = layCoverage(milestone, subset, await carriedSources(root, milestone, subset), undefined, undefined, { cases: ownCases.index });
 
   const milestoneCases = caseSectionsOf(milestone);
   const view = openTestCoverage(bytes);

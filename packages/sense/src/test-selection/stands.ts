@@ -42,7 +42,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { changeOfDiff, type Change } from './change.js';
 import type { CommitRuns } from './commit-runs.js';
 import { installKey, sameInstall, type KeptInstall } from './kept-install.js';
-import type { KeptTexts } from './kept-texts.js';
+import type { KeptTexts } from './landed-tree.js';
 import { whatLanded } from './landings.js';
 import { testPlaces, type TestPlace } from './test-places.js';
 import { askCoverageFile } from './coverage-file.js';

@@ -3,15 +3,11 @@ import { selectedByCli } from './__fixtures__/carry-contract.js';
 import { lastCasesByCli } from './__fixtures__/carry-last-run.js';
 import { CONTRACT_SEED, generated, seedsOr } from './__fixtures__/carry-histories.js';
 import {
-  bothRanOverAnUnkeptEdit,
   branchDeletedThenRun,
   branchDeletedThenRunElsewhere,
   commentThenRunElsewhere,
   lackedCallbackThenComment,
   lastRunAfterCarry,
-  ranOverAnUnkeptTextThenAnother,
-  ranOverAnotherTestsRegion,
-  ranOverThenKeptForgotten,
   pathsThenRunElsewhere,
   typeWrittenThenRunElsewhere,
 } from './__fixtures__/carry-stories.js';
@@ -19,9 +15,8 @@ import { endpointsThenRunElsewhere, endpointsByCli } from './__fixtures__/carry-
 import { pathsByCli } from './__fixtures__/carry-visits.js';
 import { oneProjectThenRunElsewhere } from './__fixtures__/carry-projects.js';
 import { everyTestSkippedThenRunElsewhere } from './__fixtures__/carry-skipped.js';
-import { ranOverThenCommittedThenRunInPart, ranOverThenCommittedThenTakenBack, treeByCli } from './__fixtures__/carry-stands.js';
+import { ranOverAnEdit, ranOverThenCommittedThenRunInPart, ranOverThenCommittedThenTakenBack, treeByCli } from './__fixtures__/carry-stands.js';
 import { partialRunAfterCarry, timesByCli } from './__fixtures__/carry-times.js';
-import { forgetKept } from './__fixtures__/carry-tree.js';
 
 // The same histories, each last selection asked of `variance select --execution`
 // in a process of its own: the record is opened cold, by the native reader. What
@@ -71,27 +66,15 @@ describe('a record carried through a history, asked by the CLI after a restart',
     await typeWrittenThenRunElsewhere(selectedByCli);
   });
 
-  it('skips a test that ran over a kept edit and owes the one carried from the earlier text, and charges every loader once the text is forgotten', async () => {
-    await ranOverThenKeptForgotten(selectedByCli, forgetKept);
+  it('leaves the commits\' record as it was when a run lands over an uncommitted edit, and skips that run\'s test until a region it entered moves', async () => {
+    await ranOverAnEdit(treeByCli);
   });
 
-  it('charges every loader when both tests ran over an uncommitted edit and no text was kept, since the digest cannot stand in for it', async () => {
-    await bothRanOverAnUnkeptEdit(selectedByCli, forgetKept);
-  });
-
-  it('keeps the case that ran a region in another text on it, run by an edit there and named by no reader, when a run over an edit inside it did not enter it', async () => {
-    await ranOverAnotherTestsRegion(selectedByCli);
-  });
-
-  it('holds every case of a module flagged at each of its regions when a run lands over a text no landing kept, never as measured absence', async () => {
-    await ranOverAnUnkeptTextThenAnother(selectedByCli, forgetKept);
-  });
-
-  it('compares a test with the text it ran over once that text is committed: nothing for the commit, its run for the edit taken back', async () => {
+  it('compares a test with the text it ran over once that text is committed: nothing for the commit, nor for the edit taken back to the text it ran at a commit', async () => {
     await ranOverThenCommittedThenTakenBack(treeByCli);
   });
 
-  it('reads a file run in part from the text its whole run ran over, never from the part', async () => {
+  it('runs a file a commit ran only in part, whose pass over the edit that run took away', async () => {
     await ranOverThenCommittedThenRunInPart(treeByCli);
   });
 });

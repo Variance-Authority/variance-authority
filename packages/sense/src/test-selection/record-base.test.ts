@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { caseSectionsAt, sharedRecord } from './case-record.js';
-import { landRun } from './commit-runs.js';
+import { landOn } from './commit-runs.js';
 import { notingRead } from './record-base.js';
 import { recordDigestAt } from './record-digest.js';
 import { CrossingSets } from './crossing-sets.js';
@@ -57,7 +57,7 @@ afterEach(async () => {
 
 describe('the record a run started from', () => {
   it('is none for a run laid over no record', async () => {
-    await landRun(record, run('head', ['a.test.ts']), root);
+    await landOn(record, run('head', ['a.test.ts']), root);
 
     expect(baseAt(record)).toBe('none');
   });
@@ -66,13 +66,13 @@ describe('the record a run started from', () => {
     await writeTestCoverage(record, run('cached', ['a.test.ts']));
     const restored = digestOf(record);
 
-    await landRun(record, run('head', ['a.test.ts']), root);
+    await landOn(record, run('head', ['a.test.ts']), root);
     expect(baseAt(record)).toBe(`none over ${restored}`);
-    await landRun(record, run('head', ['b.test.ts']), root);
+    await landOn(record, run('head', ['b.test.ts']), root);
     expect(baseAt(record)).toBe(`none over ${restored}`);
 
     const landed = digestOf(record);
-    await landRun(record, run('next', ['a.test.ts']), root);
+    await landOn(record, run('next', ['a.test.ts']), root);
     expect(baseAt(record)).toBe(`none over ${landed}`);
   });
 
@@ -83,22 +83,22 @@ describe('the record a run started from', () => {
     await writeTestCoverage(mainline, run('mainline', ['b.test.ts']));
 
     await notingRead(record, async () => ({ read: digestOf(mainline) }))();
-    await landRun(record, run('head', ['a.test.ts']), root);
+    await landOn(record, run('head', ['a.test.ts']), root);
     expect(baseAt(record)).toBe(`${digestOf(mainline)} over ${restored}`);
     // A later run at that commit reads what the shard itself wrote, and carries the base.
     await notingRead(record, async () => ({ read: digestOf(record) }))();
-    await landRun(record, run('head', ['b.test.ts']), root);
+    await landOn(record, run('head', ['b.test.ts']), root);
     expect(baseAt(record)).toBe(`${digestOf(mainline)} over ${restored}`);
 
     const fresh = join(root, 'fresh.bin');
     await notingRead(fresh, async () => ({ read: digestOf(mainline) }))();
-    await landRun(fresh, run('head', ['a.test.ts']), root);
+    await landOn(fresh, run('head', ['a.test.ts']), root);
     expect(baseAt(fresh)).toBe(`${digestOf(mainline)} over none`);
 
     const own = join(root, 'own.bin');
     await writeTestCoverage(own, run('cached', ['a.test.ts']));
     await notingRead(own, async () => ({ read: digestOf(own) }))();
-    await landRun(own, run('head', ['a.test.ts']), root);
+    await landOn(own, run('head', ['a.test.ts']), root);
     expect(baseAt(own)).toBe(restored);
   });
 
@@ -121,9 +121,9 @@ describe('the record a run started from', () => {
     const restored = digestOf(record);
 
     await notingRead(record, async () => ({ read: restored }))();
-    await landRun(record, run('head', ['a.test.ts']), root);
+    await landOn(record, run('head', ['a.test.ts']), root);
     await notingRead(record, async () => ({ read: digestOf(record) }))();
-    await landRun(record, run('head', ['b.test.ts']), root);
+    await landOn(record, run('head', ['b.test.ts']), root);
 
     expect(baseAt(record)).toBe(restored);
   });
@@ -140,7 +140,7 @@ describe('the record a run started from', () => {
     const restored = digestOf(record);
     await notingRead(record, async () => ({ unread: 'nothing is recorded there' }))();
 
-    await landRun(record, run('head', ['a.test.ts']), root);
+    await landOn(record, run('head', ['a.test.ts']), root);
 
     expect(baseAt(record)).toBe(`none over ${restored}`);
   });
@@ -153,13 +153,13 @@ describe('the record a run started from', () => {
     const fresh = encodeSetExecutionIndex({ tests: [{ id: 'a.test.ts > one', file: 'a.test.ts', name: 'one' }], modules: [], sets: sets.pool() });
     const uninstrumented: TestCoverage = { version: 3, instrumentation: 'fixture', commit: 'head', tests: [{ file: 'a.test.ts', complete: true, preconditions: [] }], modules: [] };
 
-    await landRun(record, uninstrumented, root, undefined, { fresh, run: { tests: [{ file: 'a.test.ts', complete: true }], commit: 'head' } });
+    await landOn(record, uninstrumented, root, undefined, { fresh, run: { tests: [{ file: 'a.test.ts', complete: true }], commit: 'head' } });
 
     expect(baseAt(record)).toBe(`none over ${restored}`);
   });
 
   it('does not cross to another checkout, whose runs start from the record it took', async () => {
-    await landRun(record, run('head', ['a.test.ts']), root);
+    await landOn(record, run('head', ['a.test.ts']), root);
     const taken = join(root, 'taken.bin');
     await writeFile(taken, sharedRecord(readFileSync(record)));
 

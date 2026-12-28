@@ -1,10 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { captureModule } from './captured-modules.js';
-import { landRun } from './commit-runs.js';
+import { localRecordOf } from './commit-runs-read.js';
+import { landRun } from './landing.js';
 import { coverageModule } from './coverage-rows.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { layCoverage } from './format-layer.js';
@@ -62,18 +63,19 @@ async function checkout(text: string, config: readonly [string, string][] = [], 
   await writeFile(join(root, 'src/cart.js'), text);
   git('add', '.');
   git('commit', '--quiet', '-m', 'cart');
+  await appendFile(join(root, '.git/info/exclude'), 'coverage*\n');
   return { root, git, file: join(root, 'src/cart.js'), record: join(root, 'coverage.bin') };
 }
 
-/** Record `text` as the recorder cuts the module it was handed, and land the run at `root`'s commit. */
-async function landed(root: string, file: string, record: string, text: string, commit: string): Promise<string | undefined> {
+/** Record `text` as the recorder cuts the module it was handed, land the run at `root`'s commit, and read the name off `written`, the record it lands in. */
+async function landed(root: string, file: string, record: string, text: string, commit: string, written = record): Promise<string | undefined> {
   const captured = captureModule(root, file, text, () => true, undefined)!;
   await landRun(record, {
     version: 3, instrumentation: 'fixture', commit,
     tests: [{ file: TEST, complete: true, preconditions: [] }],
     modules: [coverageModule(captured.module, () => [TEST])],
   }, root);
-  return decodeTestCoverage(await readFile(record)).modules.find((each) => each.file === 'src/cart.js')?.sourceBlob;
+  return decodeTestCoverage(await readFile(written)).modules.find((each) => each.file === 'src/cart.js')?.sourceBlob;
 }
 
 describe('the git name a landing gives the text a module row was cut from', () => {
@@ -90,7 +92,7 @@ describe('the git name a landing gives the text a module row was cut from', () =
     const edited = CART.replace('items.length;', 'items.length + 1;');
     await writeFile(file, edited);
 
-    expect(await landed(root, file, record, edited, git('rev-parse', 'HEAD'))).toBe(`git:${git('hash-object', 'src/cart.js')}`);
+    expect(await landed(root, file, record, edited, git('rev-parse', 'HEAD'), localRecordOf(record))).toBe(`git:${git('hash-object', 'src/cart.js')}`);
   });
 
   it('is the repository\'s own SHA-256 name, for a clean file and a dirty one, where the repository hashes its objects with SHA-256', async () => {
@@ -99,7 +101,7 @@ describe('the git name a landing gives the text a module row was cut from', () =
     const clean = await landed(root, file, record, CART, commit);
     const edited = CART.replace('items.length;', 'items.length + 1;');
     await writeFile(file, edited);
-    const dirty = await landed(root, file, record, edited, commit);
+    const dirty = await landed(root, file, record, edited, commit, localRecordOf(record));
 
     expect([clean, dirty]).toEqual([`git:${git('rev-parse', 'HEAD:src/cart.js')}`, `git:${git('hash-object', 'src/cart.js')}`]);
     expect(clean).toMatch(/^git:[0-9a-f]{64}$/u);
@@ -117,7 +119,7 @@ describe('the git name a landing gives the text a module row was cut from', () =
       modules: [coverageModule(captured.module, () => [TEST])],
     }, root);
 
-    expect(decodeTestCoverage(await readFile(record)).modules[0]!.sourceBlob).toBeUndefined();
+    expect(decodeTestCoverage(await readFile(localRecordOf(record))).modules[0]!.sourceBlob).toBeUndefined();
   });
 
   it('is none outside a checkout', async () => {
@@ -132,7 +134,7 @@ describe('the git name a landing gives the text a module row was cut from', () =
       modules: [coverageModule(captured.module, () => [TEST])],
     }, root);
 
-    expect(decodeTestCoverage(await readFile(join(root, 'coverage.bin'))).modules[0]!.sourceBlob).toBeUndefined();
+    expect(decodeTestCoverage(await readFile(localRecordOf(join(root, 'coverage.bin')))).modules[0]!.sourceBlob).toBeUndefined();
   });
 });
 

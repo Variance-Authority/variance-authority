@@ -207,7 +207,7 @@ describe('the time a partial run leaves', () => {
   /** Alpha once a run of a part of it is laid over `whole`; either side keeps the cases it is given. */
   const after = (whole: TestCoverage, held: Cases | undefined, part: TestCoverage, cases?: Cases): Reading => {
     const record = withCaseSections(encodeTestCoverage(whole), held === undefined ? {} : { index: indexed(held) });
-    const laid = layCoverage(record, part, undefined, undefined, undefined, cases === undefined ? undefined : indexed(cases));
+    const laid = layCoverage(record, part, undefined, undefined, undefined, { cases: cases === undefined ? undefined : indexed(cases) });
     const { duration, phases, start, lane } = decodeTestCoverage(laid).tests[0]!;
     return { duration, phases, start, lane };
   };

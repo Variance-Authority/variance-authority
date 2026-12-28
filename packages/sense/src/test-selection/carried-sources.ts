@@ -21,11 +21,15 @@ import type { TestCoverage } from './coverage.js';
  * over a whole write — here and in the layer — and the second open decompresses
  * these three again, which is a few milliseconds of an index whose block
  * columns are thirty times larger and are read exactly once.
+ *
+ * `apart` gives the text of a file whose rows stay at the commit's while the
+ * disk holds an edit the run did not rest on (`textsApart`).
  */
 export async function carriedSources(
   root: string,
   previous: Uint8Array,
   current: TestCoverage,
+  apart: (files: readonly string[]) => ReadonlyMap<string, string> = () => new Map(),
 ): Promise<ReadonlyMap<string, string>> {
   let carried: CarriedModule[];
   try {
@@ -48,7 +52,12 @@ export async function carriedSources(
   } catch {
     return new Map();
   }
-  return readSources(root, carried);
+  const committed = apart(carried.map((module) => module.file));
+  const moved = carried.flatMap(({ file, sourceDigest }) => {
+    const text = committed.get(file);
+    return text === undefined || digestString(text) === sourceDigest ? [] : [[file, text] as const];
+  });
+  return new Map([...await readSources(root, carried.filter((module) => !committed.has(module.file))), ...moved]);
 }
 
 /** What a carried module is named by, which is all {@link readSources} reads. */

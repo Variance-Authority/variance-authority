@@ -2,7 +2,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { commitRunsAfter, landRun, type CommitRuns } from './commit-runs.js';
+import { commitRunsAfter, landOn, type CommitRuns } from './commit-runs.js';
 import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
 import { decodeExecutionTests } from './execution-format.js';
 import { caseSectionsAt } from './case-record.js';
@@ -51,7 +51,7 @@ describe('the runs recorded at one commit', () => {
   it('names the commit the snapshot was at before the first run at this one', async () => {
     const { root, coverageFile } = await recorded('base');
 
-    await landRun(coverageFile, run('head', ['a.test.ts']), root);
+    await landOn(coverageFile, run('head', ['a.test.ts']), root);
 
     expect(commitRunsFile(coverageFile)).toBe(join(root, 'coverage.runs.json'));
     expect(await readCommitRuns(coverageFile)).toMatchObject({ commit: 'head', over: 'base', runs: 1 });
@@ -61,9 +61,9 @@ describe('the runs recorded at one commit', () => {
   it('keeps that commit and adds the files when a shard or a retry runs at the same commit', async () => {
     const { root, coverageFile } = await recorded('base');
 
-    await landRun(coverageFile, run('head', ['b.test.ts']), root);
+    await landOn(coverageFile, run('head', ['b.test.ts']), root);
     const first = await readCommitRuns(coverageFile);
-    await landRun(coverageFile, run('head', ['a.test.ts']), root);
+    await landOn(coverageFile, run('head', ['a.test.ts']), root);
 
     expect(await readCommitRuns(coverageFile)).toMatchObject({ commit: 'head', over: 'base', runs: 2, landings: [first!.landings[0], {}] });
     expect(await landedAt(coverageFile)).toEqual(['a.test.ts', 'b.test.ts']);
@@ -73,10 +73,10 @@ describe('the runs recorded at one commit', () => {
     // A run that kept no cases leaves the index as it was: every case of the
     // file it holds is the earlier run's, and the landing says this one laid none.
     const { root, coverageFile } = await recorded('base');
-    await landRun(coverageFile, run('head', ['a.test.ts']), root);
+    await landOn(coverageFile, run('head', ['a.test.ts']), root);
     const partial = run('head', ['a.test.ts', 'b.test.ts']);
 
-    await landRun(coverageFile, { ...partial, tests: partial.tests.map((test) => ({ ...test, complete: test.file !== 'a.test.ts' })) }, root);
+    await landOn(coverageFile, { ...partial, tests: partial.tests.map((test) => ({ ...test, complete: test.file !== 'a.test.ts' })) }, root);
 
     expect((await readCommitRuns(coverageFile))?.landings.at(-1)).toMatchObject({ files: ['b.test.ts'], partly: ['a.test.ts'], cases: { 'a.test.ts': [] } });
   });
@@ -85,11 +85,11 @@ describe('the runs recorded at one commit', () => {
     // `-t` matched b's case alone: a.test.ts's every case skipped and its row laid, so it ran in part.
     const { root, coverageFile } = await recorded('base');
     await writeFile(join(root, 'a.test.ts'), '');
-    await landRun(coverageFile, run('head', ['a.test.ts']), root, undefined, kept('head', run('head', ['a.test.ts']).tests, ['a.test.ts']));
+    await landOn(coverageFile, run('head', ['a.test.ts']), root, undefined, kept('head', run('head', ['a.test.ts']).tests, ['a.test.ts']));
     const partial = run('head', ['a.test.ts', 'b.test.ts']);
     const tests = partial.tests.map((test) => ({ ...test, complete: test.file !== 'a.test.ts' }));
 
-    await landRun(coverageFile, { ...partial, tests }, root, undefined, kept('head', tests, ['b.test.ts']));
+    await landOn(coverageFile, { ...partial, tests }, root, undefined, kept('head', tests, ['b.test.ts']));
 
     expect((await readCommitRuns(coverageFile))?.landings.at(-1)).toMatchObject({ files: ['b.test.ts'], partly: ['a.test.ts'], cases: { 'a.test.ts': [] } });
     expect(decodeExecutionTests(caseSectionsAt(coverageFile).index!).map((test) => test.id)).toEqual(['a.test.ts > one', 'b.test.ts > one']);
@@ -98,8 +98,8 @@ describe('the runs recorded at one commit', () => {
   it('starts again at a new commit, laid over the last one', async () => {
     const { root, coverageFile } = await recorded('base');
 
-    await landRun(coverageFile, run('head', ['a.test.ts']), root);
-    await landRun(coverageFile, run('next', ['b.test.ts']), root);
+    await landOn(coverageFile, run('head', ['a.test.ts']), root);
+    await landOn(coverageFile, run('next', ['b.test.ts']), root);
 
     expect(await readCommitRuns(coverageFile)).toMatchObject({ commit: 'next', over: 'head', runs: 1 });
     expect(await landedAt(coverageFile)).toEqual(['b.test.ts']);
@@ -110,7 +110,7 @@ describe('the runs recorded at one commit', () => {
     // another build's, and the run is refused rather than laid over nothing.
     const { root, coverageFile } = await recorded('base');
 
-    await expect(landRun(coverageFile, run('head', ['a.test.ts'], 'other'), root))
+    await expect(landOn(coverageFile, run('head', ['a.test.ts'], 'other'), root))
       .rejects.toThrow(/probes `fixture` and the run under `other`/);
     expect((await readCommitRuns(coverageFile))?.over).toBeUndefined();
   });
@@ -124,7 +124,7 @@ describe('the runs recorded at one commit', () => {
       JSON.stringify({ commit: 'newer', over: 'elsewhere', first: '', latest: '', runs: 1, files: ['a.test.ts'], standing: [] }),
     );
 
-    await landRun(coverageFile, run('older', ['b.test.ts']), root);
+    await landOn(coverageFile, run('older', ['b.test.ts']), root);
 
     expect(await readCommitRuns(coverageFile)).toMatchObject({
       commit: 'older',
@@ -139,18 +139,18 @@ describe('the runs recorded at one commit', () => {
     const all = ['far.test.ts', 'near.test.ts', 'other.test.ts'];
     await writeTestCoverage(coverageFile, run('O', all));
 
-    await landRun(coverageFile, run('P', all), root);
+    await landOn(coverageFile, run('P', all), root);
     expect(await readCommitRuns(coverageFile)).toMatchObject({ commit: 'P', over: 'O', standing: [] });
     expect(await landedAt(coverageFile)).toEqual(all);
 
-    await landRun(coverageFile, run('H', ['near.test.ts']), root);
+    await landOn(coverageFile, run('H', ['near.test.ts']), root);
     expect(await readCommitRuns(coverageFile)).toMatchObject({
       commit: 'H',
       over: 'P',
       standing: [{ commit: 'P', files: ['far.test.ts', 'other.test.ts'] }],
     });
 
-    await landRun(coverageFile, run('C', ['other.test.ts']), root);
+    await landOn(coverageFile, run('C', ['other.test.ts']), root);
     expect(await readCommitRuns(coverageFile)).toMatchObject({
       commit: 'C',
       over: 'H',
@@ -162,13 +162,13 @@ describe('the runs recorded at one commit', () => {
     expect(await landedAt(coverageFile)).toEqual(['other.test.ts']);
 
     // A retry at C keeps the order: `over` is H, and P is older than it.
-    await landRun(coverageFile, run('C', ['other.test.ts']), root);
+    await landOn(coverageFile, run('C', ['other.test.ts']), root);
     expect((await readCommitRuns(coverageFile))?.standing).toMatchObject([
       { commit: 'P', files: ['far.test.ts'] },
       { commit: 'H', files: ['near.test.ts'] },
     ]);
 
-    await landRun(coverageFile, run('C', ['far.test.ts']), root);
+    await landOn(coverageFile, run('C', ['far.test.ts']), root);
     expect(await readCommitRuns(coverageFile)).toMatchObject({
       commit: 'C',
       over: 'H',
@@ -282,11 +282,11 @@ describe('the runs recorded at one commit', () => {
 
   it('lists a test at the commit it runs at when the test last ran there and this run did not', async () => {
     const { root, coverageFile } = await recorded('O');
-    await landRun(coverageFile, run('P', ['a.test.ts', 'b.test.ts']), root);
-    await landRun(coverageFile, run('Q', ['a.test.ts']), root);
+    await landOn(coverageFile, run('P', ['a.test.ts', 'b.test.ts']), root);
+    await landOn(coverageFile, run('Q', ['a.test.ts']), root);
 
     // Back at P, an older commit: `b` last ran on P's text, which is this one.
-    await landRun(coverageFile, run('P', ['a.test.ts']), root);
+    await landOn(coverageFile, run('P', ['a.test.ts']), root);
 
     expect(await readCommitRuns(coverageFile)).toMatchObject({
       commit: 'P',
@@ -305,7 +305,7 @@ describe('the runs recorded at one commit', () => {
       JSON.stringify({ commit: 'H', over: 'P', first: '', latest: '', runs: 1, files: ['a.test.ts'], standing: [] }),
     );
 
-    await landRun(coverageFile, run(undefined, ['b.test.ts']), root);
+    await landOn(coverageFile, run(undefined, ['b.test.ts']), root);
 
     const runs = await readCommitRuns(coverageFile);
     expect(runs).toMatchObject({ runs: 1 });
@@ -318,7 +318,7 @@ describe('the runs recorded at one commit', () => {
   it('lists no standing outside a checkout, where a run has no commit', async () => {
     const { root, coverageFile } = await recorded('base');
 
-    await landRun(coverageFile, run(undefined, ['b.test.ts']), root);
+    await landOn(coverageFile, run(undefined, ['b.test.ts']), root);
 
     expect((await readCommitRuns(coverageFile))?.standing).toBeUndefined();
   });

@@ -50,6 +50,7 @@ import { isJobSuite, restingOf } from './select-before.js';
 import { withCases } from './select-cases.js';
 import { handedChange, isHanded, journeyReading } from './select-journey.js';
 import type { Leg } from './select-leg.js';
+import { comparedTests, localRecordFor, withFailures, withoutHeld } from './select-local.js';
 import { fallbackAnswer, importedOf, staleNote, unrecordedBy, withFallbackChange, type Held } from './select-fallback.js';
 import { leftToMainline, ownChange, pastRecord, withoutLeft, type PastRecord } from './mainline-owned.js';
 import { handedNotes, standingNotes, standsOf } from './select-stands.js';
@@ -149,6 +150,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const { isTestCoverageFile, recordedCommit } = await import('@variance-authority/sense/coverage');
   const { recordDigestAt } = await import('@variance-authority/sense/coverage');
   const { withoutCoverage } = await import('@variance-authority/sense/cases');
+  const { localEntries } = await import('@variance-authority/sense/commit-runs');
   const { snapshotTree } = await import('@variance-authority/sense/record-location');
   const {
     changedLines,
@@ -183,7 +185,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const reading = suiteOf(input, leg);
     return { ...reading, handed: true, ...(read === undefined ? {} : { read }) };
   }
-  const fall = async (input: SelectInput, held?: Held, record?: string) => {
+  const fall = async (given: SelectInput, held?: Held, record?: string, failed: readonly string[] = []) => {
+    const input = withFailures(given, failed);
     const reading = suiteOf(input, leg);
     if (reading.declined === undefined) return { input, reading };
     // No import reaches a job, so its doubts are not the imports' to answer: it runs.
@@ -195,7 +198,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const answer = await fallbackAnswer(request, reading.declined, held, record);
     const resolved: SelectInput = 'whole' in answer
       ? withEdits({ ...input, ground: { kind: 'before', whole: answer.whole.says, rests: answer.whole.rests } }, answer.changed)
-      : { ...input, fell: answer };
+      : withFailures({ ...input, fell: answer }, failed);
     return { input: resolved, reading: suiteOf(resolved, leg) };
   };
   if (
@@ -213,10 +216,12 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const { at, source } = found;
   // The record the selection reads, which a shard's record names; a skip list alone does not say which.
   const read = found.held ? recordDigestAt(at) : undefined;
+  const local = await localRecordFor(request);
   const said = async (input: SelectInput, relations?: Held['relations']): Promise<SuiteReading> => {
     const sourced = source === undefined ? input : { ...input, source };
     const held = input.edited === undefined ? undefined : { changed: input.edited, ...(relations === undefined ? {} : { relations }) };
-    const resolved = await fall(sourced, held, at);
+    const { failed } = localEntries(local, request.root, [], [], request.noGit);
+    const resolved = await fall(sourced, held, at, failed);
     const ordinary = read === undefined ? resolved.reading : { ...resolved.reading, read };
     const { root, since, ranAt, suite, noGit } = request;
     const decision = ranAt === undefined || since === undefined ? undefined
@@ -458,7 +463,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // tests its wider reading finds run in neither leg.
   const later = request.atDistance !== undefined && stands.length > 0 && commit === (await headOf(here));
   const unrunAtHead = later ? stands.flatMap((stand) => (stand.commit === commit ? [] : stand.tests)).filter((test) => mainline?.tests.includes(test) !== true).sort() : [];
-  const ground: SelectGround =
+  const charging: SelectGround =
     narrowing === undefined
       ? { kind: 'no-journal' }
       : {
@@ -476,6 +481,10 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           }),
         };
 
+  // A pass over this change is no reason to run again. A patch handed in is read against its own text, and a job names no reason.
+  const asked = charging.kind !== 'read' || handed || job ? [] : comparedTests(charging);
+  const passed = asked.length === 0 ? [] : localEntries(local, here, asked, [...new Set(groups.map((group) => group.stand?.commit ?? commit ?? base))], request.noGit).held;
+  const ground = charging.kind === 'read' ? withoutHeld(charging, passed) : charging;
   const undone = undoneNote(groups);
   const says = undone.length === 0 ? rested : { ...rested, standing: [...undone, ...notes] };
   const answer = await said(withEdits({ ...says, ground }, moved, groups[0]!.changed), relations);

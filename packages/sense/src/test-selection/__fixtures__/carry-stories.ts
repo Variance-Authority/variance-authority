@@ -17,7 +17,7 @@ import { expect } from 'vitest';
 import { caseSectionsAt } from '../case-record.js';
 import { writeOwnLayer } from '../own-layer.js';
 import { keepRecord, type Compare } from './carry-comparison.js';
-import { caseOf, commit, flagged, held, noted, owed, runElsewhere, runTests, selected, touching, walking, type Walk } from './carry-contract.js';
+import { caseOf, commit, held, noted, owed, runElsewhere, runTests, selected, touching, walking, type Walk } from './carry-contract.js';
 import { mainlineOf, movedOnto, readFrom } from './carry-moved.js';
 import type { Ran, Stood } from './carry-ran.js';
 import { renamedSubject, type Since } from './carry-since.js';
@@ -274,125 +274,16 @@ export async function lastRunAfterCarry(ask: Ask, scope: (walk: Walk) => Promise
 }
 
 /**
- * A run of one test over an uncommitted edit inside a region both tests
- * entered, and the same change asked before and after the texts landings kept
- * are forgotten.
+ * A run of both tests, a commit of an edit inside the first effect, a run of A
+ * alone and a run of other tests, with each step asked where, when and over
+ * which text the test files a line names last ran.
  *
- * A ran over the edited text. B last ran the earlier text of `outer`, carried
- * onto the edit, so the landing owes it a run. While the edited text is kept,
- * the rows A's run cut are read from it, and the change from HEAD to it is
- * one A already ran: nothing is selected, and B is owed. Once it is
- * forgotten, nothing proves which text the rows were cut from, so the change
- * charges every test that loaded the module, and B is still owed.
+ * B last ran in the first landing and nothing since ran it: the later landings
+ * carry it, and none re-dates it or says it ran over the asked text. A ran over
+ * HEAD's text, the one asked. Whether a region is the same in both texts is
+ * `covering`'s verdict, and is asked of it.
  */
-export async function ranOverThenKeptForgotten(ask: Ask, forget: (walk: Walk) => Promise<void>): Promise<void> {
-  await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
-    await runTests(walk, [A, B]);
-    const edited = touching(walk.text, 'outer');
-    await runTests(walk, [A], { over: edited });
-
-    check(walk, 'owed, its text kept', await owed(walk), [B]);
-    check(walk, 'the edit, its text kept', await ask(walk, edited), []);
-    await forget(walk);
-    check(walk, 'owed, no text kept', await owed(walk), [B]);
-    check(walk, 'the edit, no text kept', await ask(walk, edited), [A, B]);
-  });
-}
-
-/**
- * A run of one test over an uncommitted edit inside the region only the other
- * test entered, asked of the tree as that run left it and of edits to it.
- *
- * The landing lays the record in the edited text, where the edit wrote over
- * the second effect and the function around it: B ran them in another text,
- * so whether B runs these is not known. The record names A alone on the
- * function, which A ran in the edited text, no case on the second effect, and
- * keeps B on both flagged and owed a run, so no reader takes B's absence as
- * evidence: an ambiguous correspondence never becomes measured absence. The
- * module's region holds both, since the edit wrote no line of it. The tree is
- * asked as a pipeline asks it, from the text the record was laid in: that
- * text itself changes nothing, and an edit to the second effect or the
- * function selects B.
- */
-export async function ranOverAnotherTestsRegion(ask: Ask): Promise<void> {
-  await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
-    await runTests(walk, [A, B]);
-    const over = touching(walk.text, 'second');
-    await runTests(walk, [A], { over });
-
-    check(walk, 'the cases that ran each region', (await held(walk)).cases, { top: [A, B], outer: [A], first: [A], second: [] });
-    check(walk, 'the cases not known to have run it', await flagged(walk), { outer: [B], second: [B] });
-    check(walk, 'owed', await owed(walk), [B]);
-    check(walk, 'the text A ran over', await ask(walk, over), []);
-    check(walk, 'an edit in the second effect', await ask(walk, touching(over, 'second')), [B]);
-    check(walk, 'an edit in the first effect', await ask(walk, touching(over, 'first')), [A]);
-    check(walk, 'an edit in the function', await ask(walk, touching(over, 'outer')), [A, B]);
-  });
-}
-
-/**
- * A run of both tests over an uncommitted edit inside a region both entered,
- * and the texts landings kept forgotten.
- *
- * Both ran the edit, so neither is owed a run. The rows carry the edited
- * text's digest, but with no text kept the digest alone does not say the
- * landing that cut them demoted what it carried, so it cannot stand in for the
- * text: the change to the edit charges every test that loaded the module.
- */
-export async function bothRanOverAnUnkeptEdit(ask: Ask, forget: (walk: Walk) => Promise<void>): Promise<void> {
-  await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
-    const edited = touching(walk.text, 'outer');
-    await runTests(walk, [A, B], { over: edited });
-    await forget(walk);
-
-    check(walk, 'owed', await owed(walk), []);
-    check(walk, 'the edit, no text kept', await ask(walk, edited), [A, B]);
-  });
-}
-
-/**
- * A run of both tests over an uncommitted edit inside `outer`, the texts
- * landings kept forgotten, and a run of A over another edit inside the second
- * effect, asked of the tree as that run left it and of edits to it.
- *
- * The landing cannot find the text B ran over, so where B's regions stand in
- * the text A ran is not known: B is held flagged at every region of the module,
- * never dropped, and owed a run, so every edit runs it. An edit to a region B
- * entered in its own text selects it there; one to the first effect, which B
- * never entered, selects A and runs B as owed. A text that cannot be found
- * never becomes measured absence.
- */
-export async function ranOverAnUnkeptTextThenAnother(ask: Ask, forget: (walk: Walk) => Promise<void>): Promise<void> {
-  await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
-    await runTests(walk, [A, B], { over: touching(walk.text, 'outer') });
-    await forget(walk);
-    const over = touching(walk.text, 'second');
-    await runTests(walk, [A], { over });
-
-    check(walk, 'the cases that ran each region', (await held(walk)).cases, { top: [A], outer: [A], first: [A], second: [] });
-    check(walk, 'the cases not known to have run it', await flagged(walk), { top: [B], outer: [B], first: [B], second: [B] });
-    check(walk, 'owed', await owed(walk), [B]);
-    check(walk, 'the text A ran over', await ask(walk, over), []);
-    check(walk, 'an edit in the second effect', await ask(walk, touching(over, 'second')), [B]);
-    check(walk, 'an edit in the first effect', await ask(walk, touching(over, 'first')), [A]);
-    check(walk, 'an edit in the function', await ask(walk, touching(over, 'outer')), [A, B]);
-  });
-}
-
-/**
- * A run of both tests over an uncommitted edit inside `outer`, a commit of
- * another edit inside the first effect, a run of A alone, a run of other
- * tests, and the texts landings kept forgotten, with each step asked where,
- * when and over which text the test files a line names last ran.
- *
- * B last ran in the first landing, over the uncommitted text, and nothing
- * since ran it: the later landings carry it, and none re-dates it or says it
- * ran over the asked text. A ran over HEAD's text, the one asked. The record
- * holds the text B ran over while it is kept, and once it is forgotten still
- * says B ran over another text, holding none. Whether a region is the same in
- * both texts is `covering`'s verdict, and is asked of it.
- */
-export async function ranOverThenCommittedElsewhere(ask: Ran, forget: (walk: Walk) => Promise<void>): Promise<void> {
+export async function ranThenCommittedElsewhere(ask: Ran): Promise<void> {
   await walking(effects(), { [A]: ['top', 'outer', 'first'], [B]: ['top', 'outer', 'second'] }, async (walk) => {
     const landings: [string, number, number][] = [];
     const landing = async (name: string, body: () => Promise<void>): Promise<void> => {
@@ -402,7 +293,6 @@ export async function ranOverThenCommittedElsewhere(ask: Ran, forget: (walk: Wal
     };
     const commits: Record<string, string> = {};
     const named = (when: string): string => landings.find(([, from, to]) => from <= Date.parse(when) && Date.parse(when) <= to)?.[0] ?? when;
-    const edit = touching(walk.text, 'outer');
     // Each stand by the commit and the landings the walk named, so a landing
     // that re-dated it or said it ran over the asked text shows as the wrong name.
     const read = (stood: Readonly<Record<string, Stood>>): Record<string, unknown> => Object.fromEntries(Object.entries(stood).map(([test, { commit, landed, text, held }]) => [test, {
@@ -416,12 +306,12 @@ export async function ranOverThenCommittedElsewhere(ask: Ran, forget: (walk: Wal
     const component = { lines: { startLine: lines.findIndex((line) => line.startsWith('export function component')) + 1, endLine: lines.lastIndexOf('}') + 1 } };
 
     commits[walk.head] = 'the first commit';
-    await landing('both over an edit', () => runTests(walk, [A, B], { over: edit }));
+    await landing('both', () => runTests(walk, [A, B]));
     await commit(walk, touching(walk.text, 'first'), 'an edit inside the first effect');
     commits[walk.head] = 'the second commit';
     await landing('A alone', () => runTests(walk, [A]));
 
-    const b = { commit: 'the first commit', landed: 'both over an edit to both over an edit, runs 1', ran: 'another text', held: 'a text' };
+    const b = { commit: 'the first commit', landed: 'both to both, runs 1', ran: 'another text', held: 'a text' };
     check(walk, 'the second effect', read(await ask(walk, second)), { [B]: b });
     check(walk, 'the component', read(await ask(walk, component)), {
       [A]: { commit: 'the second commit', landed: 'A alone to A alone, runs 1', ran: 'the asked text' },
@@ -430,9 +320,6 @@ export async function ranOverThenCommittedElsewhere(ask: Ran, forget: (walk: Wal
 
     await landing('elsewhere', () => runElsewhere(walk));
     check(walk, 'the second effect after a run of other tests', read(await ask(walk, second)), { [B]: b });
-
-    await forget(walk);
-    check(walk, 'the second effect, no text kept', read(await ask(walk, second)), { [B]: { ...b, held: 'no text' } });
   });
 }
 

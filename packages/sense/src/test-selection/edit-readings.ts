@@ -1,20 +1,14 @@
 // compass: variance-authority.reach
 
 /**
- * What the edit a run was recorded over did to each module it re-recorded, read
- * by the selector's verdict before a landing moves the record past it.
+ * What the commits since the last landing did to each module, read by the
+ * selector's verdict before a landing at a commit moves the record past them.
  *
- * A landing moves a re-recorded module's rows to the text the run saw, and a
- * carried module's rows to the text on disk, and keeps that text, so the next
- * selection frames the module by it and reads no diff.
- * Every test the record carries from before the edit is then answered by
- * whether the landing demoted it, and nothing else. Demoting each carried test
- * on a region whose digest moved made that answer every loader of the module:
- * any edit moves the digest of the module's own region, so a body edit reran
- * every test that imported the file, where the same edit read against the
- * record before the landing reran the tests that entered the body. The verdict
- * is what the selector would have read off the diff, so the landing asks it of
- * the two texts and demotes by the same answer.
+ * Such a landing moves every row to its commit's text, so the next selection
+ * reads no diff there, and a test carried from before is answered by whether
+ * the landing demoted it. A digest alone demotes on a comment. The verdict is
+ * what the selector would have read off the diff, so the landing asks it of
+ * the two texts, both of which git holds, and demotes by the same answer.
  */
 
 import { readFile } from 'node:fs/promises';
@@ -24,7 +18,6 @@ import { digestString } from '../digest.js';
 import { declaredEffects } from './effects.js';
 import { openTestCoverage } from './format-view.js';
 import type { TestCoverage } from './coverage.js';
-import { keptTexts } from './kept-texts.js';
 import { textAtRecording } from './recorded-text.js';
 
 /**
@@ -48,16 +41,15 @@ export function editKey(file: string, from: string, to: string): string {
  * one `previous` holds its rows in, and of every carried module whose text
  * `onDisk` holds (`carriedSources`), which the landing cuts again in it.
  *
- * The text the rows were cut from is a kept text, or the file at the record's
- * commit; the text the run saw is the file on disk, or a kept text. Each is
- * taken only when it hashes to the digest the row names.
+ * The text the rows were cut from is the file at the record's commit; the text
+ * the run saw is the file on disk. Each is taken only when it hashes to the
+ * digest the row names.
  */
 export async function editReadings(
   root: string,
   previous: Uint8Array,
   current: TestCoverage,
   onDisk: ReadonlyMap<string, string>,
-  cacheRoot?: string,
 ): Promise<EditReadings> {
   if (native()?.moduleVerdict === undefined) return new Map();
   const edits: { file: string; from: string; to: string; now?: string }[] = [];
@@ -89,13 +81,12 @@ export async function editReadings(
   }
   if (edits.length === 0) return new Map();
 
-  const kept = keptTexts(root, cacheRoot);
   const atRecording = textAtRecording(root, edits.map((edit) => edit.file));
   const readings = new Map<string, EditReading>();
   for (const { file, from, to, now } of edits) {
-    const before = kept(from) ?? hashingTo(atRecording(file, commit), from);
+    const before = hashingTo(atRecording(file, commit), from);
     if (before === undefined) continue;
-    const after = now ?? hashingTo(await fromDisk(root, file), to) ?? kept(to);
+    const after = now ?? hashingTo(await fromDisk(root, file), to);
     if (after === undefined) continue;
     const reading = readEdit(root, file, before, after);
     if (reading !== undefined) readings.set(editKey(file, from, to), reading);

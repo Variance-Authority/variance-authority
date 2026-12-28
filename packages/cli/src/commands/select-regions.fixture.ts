@@ -1,29 +1,7 @@
-import { readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { digestString } from '@variance-authority/core/format';
 import { recordOfRun } from './select-evidence.fixture.js';
-
-/** The runs record as it was written before a landing named the texts it ran over. */
-export function forgetTexts(file: string): void {
-  rewriteTexts(file, () => ({}));
-}
-
-/** The runs record as an earlier build wrote it, with the texts of its code under `texts`. */
-export function renameTexts(file: string): void {
-  rewriteTexts(file, (texts) => ({ texts: Object.fromEntries(Object.entries(texts).filter(([named]) => named.endsWith('.ts'))) }));
-}
-
-function rewriteTexts(file: string, as: (texts: Record<string, unknown>) => object): void {
-  const runs = join(dirname(file), 'coverage.runs.json');
-  const held = readFileSync(runs, 'utf8');
-  expect(held).toContain('"dirtyTexts"');
-  writeFileSync(runs, JSON.stringify(JSON.parse(held, (_, value: unknown) => {
-    if (typeof value !== 'object' || value === null || !('dirtyTexts' in value)) return value;
-    const { dirtyTexts, ...rest } = value;
-    return { ...rest, ...as(dirtyTexts as Record<string, unknown>) };
-  })));
-}
 
 export const TESTS = {
   'test/far.test.ts': "import '../src/shared.js';\n",

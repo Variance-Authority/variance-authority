@@ -81,7 +81,7 @@ describe('a change to a source the record holds under its built name', () => {
     expect([...skip]).toEqual([OTHER, OWN]);
   });
 
-  it('selects it when an edit a run recorded over is undone', async () => {
+  it('skips it when an edit a run recorded over is undone, since it passed at the commit too', async () => {
     const { root, head } = checkout();
     await writeTestCoverage(testCoverageFile(root), snapshot(head, true));
     writeFileSync(join(root, 'packages/lib/src/kinds.ts'), LOADED);
@@ -96,7 +96,7 @@ describe('a change to a source the record holds under its built name', () => {
 
     const { skip } = await selectSuite({ root });
 
-    expect([...skip]).toEqual([OTHER]);
+    expect([...skip]).toEqual([OTHER, VIA_BUILD, OWN]);
   });
 });
 

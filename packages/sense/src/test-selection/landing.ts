@@ -1,0 +1,140 @@
+/**
+ * Which of the checkout's two records a run is written to.
+ *
+ * The commits' record holds what ran at commits, and only that: its rows are
+ * coordinates in text git holds. A run that loaded or rests on an uncommitted
+ * file is written to the local record beside it, which keeps the last run of
+ * each test file and nothing older. A run at a commit takes the tests it ran
+ * out of the local record. Losing the local record costs runs, never a skip.
+ */
+
+// compass: variance-authority.reach
+
+import { rm } from 'node:fs/promises';
+import { native, nativeRefusal } from '../addon.js';
+import type { FreshCases } from './case-landing.js';
+import { casesRecordedOver, withCaseSections } from './case-record.js';
+import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
+import { heldCommitRuns, laidProbes, landChecks, landOn, writeCommitRuns, type CommitRuns } from './commit-runs.js';
+import { foreignProbes, layRecord, recordBytes } from './format-layer.js';
+import { encodeTestCoverage, type RunCoverage } from './format.js';
+import { openTestCoverage } from './format-view.js';
+import { readByInstall } from './kept-install.js';
+import { atCommitAlone, landedTree, type LandedTree } from './landed-tree.js';
+import { writeCoverageBytes } from './record-bytes.js';
+
+/**
+ * Lay `current` over the record its texts belong to: the commits' record at
+ * `coverageFile`, or the local one beside it. `cases`, the run's own case index,
+ * is written with the coverage. The caller holds the index lock of
+ * `coverageFile`, which guards both.
+ */
+export async function landRun(
+  coverageFile: string,
+  current: RunCoverage,
+  root: string,
+  cacheRoot?: string,
+  cases?: FreshCases,
+  checks?: Uint8Array,
+  landing?: Promise<LandedTree | undefined>,
+): Promise<void> {
+  if (current.commit === undefined || laidProbes(current) === undefined) {
+    return landOn(coverageFile, current, root, cacheRoot, cases, checks);
+  }
+  const tree = await (landing ?? landedTree(root));
+  const local = localRecordOf(coverageFile);
+  if (tree !== undefined && !restsOnEdits(current, tree, root)) {
+    await landOn(coverageFile, current, root, cacheRoot, cases, checks, { tree: atCommitAlone(tree) });
+    return dropLocalTests(local, new Set(current.tests.map((test) => test.file)));
+  }
+  // The checks are the last run's wherever its rows go.
+  await landChecks(coverageFile, checks);
+  if (!(await readableUnder(local, current.instrumentation))) await dropLocalRecord(local);
+  const drop = movedEntries(local, current, root);
+  await landOn(local, current, root, cacheRoot, cases, undefined, { ...(tree === undefined ? {} : { tree }), drop, local: true });
+}
+
+/**
+ * Whether `current` loaded or rests on something its commit does not hold, by
+ * what `tree` says differs and by the digest of each text it read. A deleted
+ * file counts always, since no graph says who read it, and so does an install
+ * file, which every test rests on.
+ */
+function restsOnEdits(current: RunCoverage, { changes }: LandedTree, root: string): boolean {
+  if (changes.gone.length > 0 || changes.changed.some(readByInstall) || readOtherTexts(current, root)) return true;
+  if (changes.changed.length === 0) return false;
+  const edited = new Set(changes.changed);
+  const tests = current.tests.map((test) => test.file);
+  if (current.modules.some((module) => edited.has(module.file)) || tests.some((file) => edited.has(file))
+    || current.tests.some((test) => test.preconditions.some(({ name }) => edited.has(name)))) return true;
+  // What no run measures, such as a data file, is asked of the source graph; one that cannot say counts.
+  return ofAddon('runRestsOn')(root, tests, [...edited], false) ?? true;
+}
+
+/**
+ * Whether a module, or a test file itself, was edited while this process ran, so
+ * git calls clean a text the run did not read. One not written since then only
+ * differs by what a transform handed the runner, and that run is the commit's.
+ */
+function readOtherTexts(current: RunCoverage, root: string): boolean {
+  const read = [
+    ...current.modules.map(({ file, sourceDigest }) => [file, sourceDigest] as const),
+    ...current.tests.flatMap(({ file, preconditions }) => preconditions.filter(({ name }) => name === file).map(({ digest }) => [file, digest] as const)),
+  ];
+  return ofAddon('readOtherTexts')(root, read.map(([file]) => file), read.map(([, digest]) => digest), Date.now() - process.uptime() * 1_000);
+}
+
+/** The passes of the record at `local` that `current` may not carry: their regions moved since, or `current` read another text of one than the disk holds. */
+function movedEntries(local: string, current: RunCoverage, root: string): readonly string[] {
+  const files = current.modules.map((module) => module.file);
+  return ofAddon('movedEntries')(root, local, files, current.modules.map((module) => module.sourceDigest)) ?? [];
+}
+
+function ofAddon<Name extends 'runRestsOn' | 'movedEntries' | 'readOtherTexts'>(name: Name): NonNullable<NonNullable<ReturnType<typeof native>>[Name]> {
+  const asked = native()?.[name];
+  if (asked === undefined) throw new Error(`a run is landed by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  return asked;
+}
+
+/** Whether the record at `file` can be laid over by a run under `instrumentation`; one that is not there can. */
+async function readableUnder(file: string, instrumentation: string): Promise<boolean> {
+  const bytes = await recordBytes(file);
+  if (bytes === undefined) return true;
+  try {
+    openTestCoverage(bytes);
+  } catch {
+    return false;
+  }
+  return foreignProbes(bytes, instrumentation) === undefined;
+}
+
+/** Remove the local record at `local` and what stands beside it. */
+export async function dropLocalRecord(local: string): Promise<void> {
+  await Promise.all([local, commitRunsFile(local)].map((file) => rm(file, { force: true })));
+}
+
+/** Take `tests` out of the local record at `local`, and the record with them when it holds no other. */
+async function dropLocalTests(local: string, tests: ReadonlySet<string>): Promise<void> {
+  const bytes = await recordBytes(local);
+  if (bytes === undefined) return;
+  let view;
+  try {
+    view = openTestCoverage(bytes);
+  } catch {
+    return dropLocalRecord(local);
+  }
+  const held = view.testPath.all();
+  const drop = [...held].map((path) => view.string(path)).filter((file) => tests.has(file));
+  if (drop.length === held.length) return dropLocalRecord(local);
+  if (drop.length === 0) return;
+  const nothing = { version: 3, instrumentation: view.instrumentation, ...(view.commit === undefined ? {} : { commit: view.commit }), tests: [], modules: [] } as const;
+  const runs = await heldCommitRuns(local);
+  await writeCoverageBytes(local, withCaseSections(layRecord(bytes, encodeTestCoverage(nothing), { drop }), casesRecordedOver(local)));
+  if (runs !== undefined) await writeCommitRuns(commitRunsFile(local), without(runs, tests));
+}
+
+function without(runs: CommitRuns, tests: ReadonlySet<string>): CommitRuns {
+  const kept = <Entry extends { readonly files: readonly string[] }>(entry: Entry): Entry => ({ ...entry, files: entry.files.filter((file) => !tests.has(file)) });
+  const standing = runs.standing?.map(kept).filter((entry) => entry.files.length > 0);
+  return { ...runs, landings: runs.landings.map(kept), ...(standing === undefined ? {} : { standing }) };
+}

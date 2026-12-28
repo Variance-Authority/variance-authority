@@ -1,8 +1,6 @@
-/// <depends path="../bin.ts" />
-import { execFileSync, spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { digestString } from '@variance-authority/core/format';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
@@ -12,11 +10,7 @@ import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { expect, it } from 'vitest';
 import { checkout } from './ask-packages.fixture.js';
-
-const manifest = new URL('../../package.json', import.meta.url);
-const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance: string } };
-const executable = fileURLToPath(new URL(bin.variance, manifest));
-const nodeEntry = fileURLToPath(new URL('../../dist/bin.js', import.meta.url));
+import { commands } from './select-native.fixture.js';
 
 it.each([
   { format: 'plain', edit: 'handed' },
@@ -75,21 +69,6 @@ it.each([
     rmSync(root, { recursive: true, force: true });
   }
 });
-
-
-function commands(root: string, ci = 'false') {
-  const env = { ...process.env, CI: ci, npm_config_user_agent: '' };
-  const gitPath = join(root, '.git', 'git-path');
-  mkdirSync(gitPath);
-  const windows = process.platform === 'win32';
-  const git = execFileSync(windows ? 'where.exe' : 'which', ['git'], { encoding: 'utf8' }).split(/\r?\n/u)[0]!;
-  if (windows) copyFileSync(git, join(gitPath, 'git.exe'));
-  else symlinkSync(git, join(gitPath, 'git'));
-  return {
-    native: (args: readonly string[]) => spawnSync(executable, args, { cwd: root, env: { ...env, PATH: gitPath }, encoding: 'utf8' }),
-    oracle: (args: readonly string[]) => spawnSync(process.execPath, [nodeEntry, ...args], { cwd: root, env, encoding: 'utf8' }),
-  };
-}
 
 it.each(['clean', 'body', 'comment', 'handed', 'stale', 'precondition', 'landed', 'missing', 'case-only', 'before-read', 'before-clear', 'file-use', 'mocked'] as const)(
   'reads the named suite coverage against a %s change with Node absent from PATH',

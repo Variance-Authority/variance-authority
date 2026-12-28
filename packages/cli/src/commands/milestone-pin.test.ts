@@ -16,7 +16,7 @@ import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { checkoutRead } from './checkout-read.js';
 import { covering } from './covering.js';
-import { BEFORE, DISCOUNTS, probedModule, ROUNDS } from './mainline-fixture.js';
+import { BEFORE, DISCOUNTS, ROUNDS } from './mainline-fixture.js';
 import { git, laidWorktree, lineAged, LOCAL, publishedNext, publishedPartialNext, publishedWhole, ranAlone, refetch } from './milestone-pin.fixture.js';
 import { suiteBase } from './suite-base.js';
 
@@ -42,52 +42,22 @@ afterEach(async () => {
 });
 
 /**
- * A checkout at the mainline's next commit whose two tests ran there over one
- * uncommitted lockfile, in two working states: `total` over the lockfile
- * alone, then `other` over a new source file beside it, which gives its state
- * a tree of its own. The bump is then committed and a third test runs, so both
- * stand where they ran, on the install they ran on.
+ * A checkout at the mainline's next commit whose two tests ran there in two
+ * runs. A third test then runs at a later commit, so both stand where they ran.
  */
-async function standingOverTwoStates(): Promise<{ worktree: string; own: string; next: string; installed: Record<string, string> }> {
+async function standingOverTwoRuns(): Promise<{ worktree: string; own: string; next: string }> {
   const { ci, worktree, own } = await laidWorktree(home);
   const next = await publishedNext(home, ci);
   await git(worktree, 'fetch', '--quiet', 'origin');
   await git(worktree, 'checkout', '--quiet', '--detach', next);
-  const lock = '{ "lockfileVersion": 3, "packages": {} }\n';
-  await writeFile(join(worktree, 'package-lock.json'), lock);
   await landRun(own, ranAlone(next, 'test/total.test.ts'), worktree);
-  const edited = 'export const edited = 1;\n';
-  await writeFile(join(worktree, 'src/edited.ts'), edited);
-  await landRun(own, {
-    version: 3,
-    instrumentation: 'fixture',
-    commit: next,
-    tests: [{ file: 'test/other.test.ts', complete: true, preconditions: [] }],
-    modules: [{
-      file: 'src/edited.ts',
-      sourceDigest: digestString(edited),
-      instrumented: true,
-      blocks: [{
-        ordinal: 0, kind: 'module', digest: digestString('module'), name: '', path: 'module',
-        startLine: 1, endLine: 1, source: true, testFiles: ['test/other.test.ts'],
-      }],
-    }],
-  }, worktree);
-  const states = (await readOwnLayer(own))?.ran.filter((state) => state.commit === next);
-  expect(states?.map((state) => state.files)).toEqual([['test/total.test.ts'], ['test/other.test.ts']]);
-  await git(worktree, 'add', 'package-lock.json', 'src/edited.ts');
-  await git(worktree, 'commit', '--quiet', '-m', 'bump');
-  const bumped = await git(worktree, 'rev-parse', 'HEAD');
+  await landRun(own, ranAlone(next, 'test/other.test.ts'), worktree);
   const atNext = (await readCommitRuns(own))!;
-  await landRun(own, ranAlone(bumped, 'test/third.test.ts'), worktree);
-  const installed = { 'package-lock.json': digestString(lock) };
-  // Each run stands where it ran, with its own time, on the install it ran on.
-  expect(atNext.landings?.map((landing) => [landing.files, landing.installed])).toEqual([
-    [['test/total.test.ts'], installed],
-    [['test/other.test.ts'], installed],
-  ]);
+  expect(atNext.landings?.map((landing) => landing.files)).toEqual([['test/total.test.ts'], ['test/other.test.ts']]);
+  await git(worktree, 'commit', '--quiet', '--allow-empty', '-m', 'later');
+  await landRun(own, ranAlone(await git(worktree, 'rev-parse', 'HEAD'), 'test/third.test.ts'), worktree);
   expect((await readCommitRuns(own))?.standing).toEqual(atNext.landings!.map((landing) => ({ commit: next, ...landing })));
-  return { worktree, own, next, installed };
+  return { worktree, own, next };
 }
 
 function crossers(record: TestCoverage): readonly string[] {
@@ -232,49 +202,19 @@ describe('the milestone under a checkout', () => {
     expect(repinned!.landings.filter((landing) => landing.installed !== undefined)).toEqual([]);
   });
 
-  it('keeps the install a standing test ran on when it moves to a newer snapshot', async () => {
-    const { ci, worktree, own } = await laidWorktree(home);
-    const next = await publishedNext(home, ci);
-    await git(worktree, 'fetch', '--quiet', 'origin');
-    await git(worktree, 'checkout', '--quiet', '--detach', next);
-    // Both tests run over a lockfile not yet committed; the bump is then
-    // committed and one test runs again, so the other stands where it ran.
-    const lock = '{ "lockfileVersion": 3, "packages": {} }\n';
-    await writeFile(join(worktree, 'package-lock.json'), lock);
-    const both = ['test/other.test.ts', 'test/total.test.ts'];
-    await landRun(own, {
-      version: 3,
-      instrumentation: 'fixture',
-      commit: next,
-      tests: both.map((file) => ({ file, complete: true, preconditions: [] })),
-      modules: [probedModule(both)],
-    }, worktree);
-    await git(worktree, 'add', 'package-lock.json');
-    await git(worktree, 'commit', '--quiet', '-m', 'bump');
-    const bumped = await git(worktree, 'rev-parse', 'HEAD');
-    await landRun(own, ranAlone(bumped, 'test/total.test.ts'), worktree);
-    const installed = { 'package-lock.json': digestString(lock) };
-    expect(await readCommitRuns(own)).toMatchObject({ standing: [{ commit: next, files: ['test/other.test.ts'], installed }] });
-    await refetch(home, worktree, next);
-
-    expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, to: next } });
-
-    expect(await readCommitRuns(own)).toMatchObject({ commit: bumped, standing: [{ commit: next, files: ['test/other.test.ts'], installed }] });
-  });
-
-  it('stands the tests that ran at one commit on one install in one entry per run, each with its own time', async () => {
-    const { worktree, own, next } = await standingOverTwoStates();
+  it('stands the tests that ran at one commit in one entry per run, each with its own time', async () => {
+    const { worktree, own, next } = await standingOverTwoRuns();
     const ran = [...((await readCommitRuns(own))?.standing ?? [])].filter((entry) => entry.commit === next);
     await refetch(home, worktree, next);
     const trace = join(home, 'git-trace');
     vi.stubEnv('GIT_TRACE', trace);
 
     expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, to: next } });
-    // Two states stand on `next`, and Git is asked once whether it holds the milestone.
+    // Two runs stand on `next`, and Git is asked once whether it holds the milestone.
     const asked = (await readFile(trace, 'utf8')).split('\n').filter((line) => line.includes(`built-in: git merge-base --is-ancestor ${next} ${next}`));
     expect(asked).toHaveLength(1);
 
-    // The ledger lists `total`'s state first; each run's tests keep that run's
+    // Each run's tests keep that run's
     // time, which no other run's spans.
     const total = ran.find((entry) => entry.files.includes('test/total.test.ts'))!;
     const other = ran.find((entry) => entry.files.includes('test/other.test.ts'))!;
@@ -282,28 +222,6 @@ describe('the milestone under a checkout', () => {
     expect((await readCommitRuns(own))?.standing).toEqual([
       { ...total, files: ['test/total.test.ts'] },
       { ...other, files: ['test/other.test.ts'] },
-    ]);
-  });
-
-  it('stands the tests that ran at one commit on two installs as two entries', async () => {
-    const { worktree, own, next, installed } = await standingOverTwoStates();
-    const otherInstall = { 'package-lock.json': digestString('another lockfile') };
-    const runs = commitRunsFile(own);
-    const held = JSON.parse(await readFile(runs, 'utf8')) as Record<string, unknown>;
-    await writeFile(runs, JSON.stringify({
-      ...held,
-      standing: [
-        { commit: next, files: ['test/total.test.ts'], installed: otherInstall },
-        { commit: next, files: ['test/other.test.ts'], installed },
-      ],
-    }));
-    await refetch(home, worktree, next);
-
-    expect(await suiteBase(worktree, { env: LOCAL })).toMatchObject({ repin: { repinned: true, to: next } });
-
-    expect((await readCommitRuns(own))?.standing).toEqual([
-      { commit: next, files: ['test/total.test.ts'], installed: otherInstall },
-      { commit: next, files: ['test/other.test.ts'], installed },
     ]);
   });
 

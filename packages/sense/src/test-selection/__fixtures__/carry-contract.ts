@@ -29,9 +29,11 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { digestString } from '../../digest.js';
 import { INSTRUMENTATION_ID, instrument } from '../../instrument/index.js';
 import { caseSectionsAt } from '../case-record.js';
-import { heldToLeftOut, landRun } from '../commit-runs.js';
+import { heldToLeftOut } from '../commit-runs.js';
+import { landRun } from '../landing.js';
 import { coverageBlocks, lineAt } from '../coverage-rows.js';
 import { CrossingSets } from '../crossing-sets.js';
 import { changedLines } from '../diff-lines.js';
@@ -236,7 +238,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     instrumentation: INSTRUMENTATION_ID,
     commit: head,
     tests: files.map((file) => ({
-      file, complete, preconditions: [file, ...tests.filter((test) => fileOf(test) === file).flatMap(setupOf)].map((name) => ({ name, digest: `source:${name}` })), ...(options.ms === undefined ? {} : { duration: options.ms }),
+      file, complete, preconditions: [file, ...tests.filter((test) => fileOf(test) === file).flatMap(setupOf)].map((name) => ({ name, digest: digestString(name === file ? '' : name) })), ...(options.ms === undefined ? {} : { duration: options.ms }),
       ...(options.started?.[file] === undefined ? {} : { startedPrograms: options.started[file] }),
     })),
     modules: [{
@@ -299,7 +301,7 @@ export async function runElsewhere(walk: Walk): Promise<void> {
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit: head,
-    tests: [{ file: ELSEWHERE_TEST, complete: true, preconditions: [{ name: ELSEWHERE_TEST, digest: `source:${ELSEWHERE_TEST}` }] }],
+    tests: [{ file: ELSEWHERE_TEST, complete: true, preconditions: [{ name: ELSEWHERE_TEST, digest: digestString('') }] }],
     modules: [{
       file: ELSEWHERE,
       sourceDigest: instrumented.sourceDigest,

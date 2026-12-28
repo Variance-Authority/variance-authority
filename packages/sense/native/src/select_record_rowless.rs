@@ -14,7 +14,6 @@ use crate::side_effects::{declared_effects, resolve_sources};
 use crate::source_query::{Moved, RuntimeTree};
 
 use super::super::{patch, Read, Reading, Unread};
-use super::layers::Layer;
 use super::regions::{Reason, Selection};
 
 /// What the record and the graph hold about the files a change meets.
@@ -32,10 +31,6 @@ pub(super) struct Held<'r> {
     pub(super) tests: HashMap<&'r str, u32>,
     /// The committed text of each changed file, none for one the change adds.
     pub(super) texts: HashMap<String, String>,
-    /// The changed files whose rows were recorded from an uncommitted text.
-    pub(super) layers: HashMap<&'r str, Layer<'r>>,
-    /// The files edited again since a run held an uncommitted text of them.
-    pub(super) moved: HashSet<&'r str>,
     pub(super) files: &'r [patch::File<'r>],
     pub(super) tsconfig: Option<napi::Either<String, bool>>,
     /// The suite asks the file graph for nothing.
@@ -72,9 +67,6 @@ impl<'r> Held<'r> {
 
     /// The text of `file` after the change, or before it for one the record measured.
     fn text(&self, file: &str) -> Option<String> {
-        if let Some(layer) = self.layers.get(file) {
-            return Some(layer.text.to_owned());
-        }
         let rows = self.rows(file);
         let before = self.committed(file);
         if !rows.is_empty() {

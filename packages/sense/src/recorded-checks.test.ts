@@ -6,7 +6,7 @@ import { checksAt } from './recorded-checks.js';
 import { recordOfCases } from './test-selection/case-record.js';
 import { encodeChecks, landedChecks, type ChecksSection } from './test-selection/checks-record.js';
 import { commitRunsFile, readCommitRuns } from './test-selection/commit-runs-read.js';
-import { landChecks, landRun } from './test-selection/commit-runs.js';
+import { landChecks, landOn } from './test-selection/commit-runs.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { encodeTestCoverage } from './test-selection/format.js';
 import type { TestCoverage } from './test-selection/coverage.js';
@@ -68,7 +68,7 @@ describe('checksAt', () => {
     const recording = record();
     writeFileSync(recording, recordOfCases({ checks: encodeChecks(section), base: Buffer.from('{}') }));
     const measuredNothing: TestCoverage = { version: 3, instrumentation: 'fixture', commit: 'c'.repeat(40), tests: [{ file: 'a.test.ts', complete: true, preconditions: [] }], modules: [] };
-    await landRun(recording, measuredNothing, join(recording, '..'));
+    await landOn(recording, measuredNothing, join(recording, '..'));
 
     expect(checksAt(recording)).toEqual({ unkept: true });
   });

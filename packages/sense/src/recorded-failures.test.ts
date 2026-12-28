@@ -8,7 +8,7 @@ import { recordedFailures } from './recorded-failures.js';
 import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
 import { recordOfCases, withCaseSections } from './test-selection/case-record.js';
 import { commitRunsFile } from './test-selection/commit-runs-read.js';
-import { landRun } from './test-selection/commit-runs.js';
+import { landRun } from './test-selection/landing.js';
 import { commitRunsText } from './test-selection/commit-runs-text.js';
 import { coverageBlock } from './test-selection/coverage-rows.js';
 import { writeTestCoverage } from './test-selection/coverage-snapshot.js';

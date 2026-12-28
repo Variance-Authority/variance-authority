@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { digestString } from '../digest.js';
 import { INSTRUMENTATION_ID, instrument } from '../instrument/index.js';
 import { caseSectionsAt } from './case-record.js';
 import { caseMotion } from './case-motion.js';
-import { landRun } from './commit-runs.js';
+import { landRun } from './landing.js';
 import { repinOwnLayer } from './milestone-repin.js';
 import { markCarriedOwnStates, readOwnLayer, recordOwnCases, recordOwnRun, writeOwnLayer } from './own-layer.js';
 import { coverageBlock } from './coverage-rows.js';
@@ -72,7 +73,7 @@ function recording(file: string, text: string, tests: readonly string[], commit:
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit,
-    tests: tests.map((test) => ({ file: test, complete: true, preconditions: [{ name: test, digest: `source:${test}` }] })),
+    tests: tests.map((test) => ({ file: test, complete: true, preconditions: [{ name: test, digest: digestString('') }] })),
     modules: [{
       file,
       sourceDigest: instrument(text, file, file)!.sourceDigest,
@@ -201,7 +202,7 @@ function landThrough(text: string, edits: readonly { readonly moved: string; rea
     });
     for (const { moved, recorded } of edits) {
       await writeFile(resolve(root, FILE), moved, 'utf8');
-      if (edits.length > 1) await git('commit', '--quiet', '--all', '--message', 'an edit');
+      await git('commit', '--quiet', '--all', '--message', 'an edit');
       const commit = await git('rev-parse', 'HEAD');
       const over = recorded === FILE ? moved : OTHER_TEXT;
       const run = recording(recorded, over, [THREE], commit);

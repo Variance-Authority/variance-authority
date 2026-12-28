@@ -22,7 +22,8 @@ import {
 } from './observed.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord } from './finished-files.js';
-import { heldToLeftOut, laidProbes, landRun } from './commit-runs.js';
+import { heldToLeftOut, laidProbes } from './commit-runs.js';
+import { landRun } from './landing.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { busyIndex, withIndexLock } from './index-lock.js';

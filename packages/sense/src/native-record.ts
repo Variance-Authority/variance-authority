@@ -121,6 +121,22 @@ export interface NativeRecords {
     },
   ): Buffer | null;
   /**
+   * Of the local record at `file`, the tests among `asked` whose last run passed over everything as it
+   * is now (`held`), and every test whose last run failed or did not finish; `null` when it does not read.
+   * `since` is the commits those tests were charged from: one whose glob or declared fixture a change
+   * from there reaches is not held.
+   */
+  localEntries?(root: string, file: string, asked: string[], since: string[], noGit: boolean): { held: string[]; failed: string[] } | null;
+  /**
+   * The passes of the local record at `file` that a run may not carry: each entered a region the disk no
+   * longer holds, or one of a file in `files` that the run read at another digest than the disk has.
+   */
+  movedEntries?(root: string, file: string, files: string[], digests: string[]): string[] | null;
+  /** Whether a run read one of `files` at another digest than the disk has now: it was edited, or put back, while the run went. */
+  readOtherTexts?(root: string, files: string[], digests: string[], since: number): boolean;
+  /** Whether one of `tests` imports, declares or runs under one of the edited `files`; `null` where the source graph cannot say. */
+  runRestsOn?(root: string, tests: string[], files: string[], noGit: boolean): boolean | null;
+  /**
    * The case readings section once a run is laid over the record's, as `layReadings` documents it;
    * `null` when nothing is left to write. `fresh` absent is no run; `same` the files the run recorded
    * from the text the landed index holds, and `inputs` each test file's `[file, digest]`.

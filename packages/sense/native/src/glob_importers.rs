@@ -43,7 +43,8 @@ pub fn glob_importers(index: String, files: Vec<String>, code_extensions: Vec<St
     off_thread(move || importing(&index, &files, &code_extensions.into_iter().collect()))
 }
 
-fn importing(index: &str, files: &[String], code: &HashSet<String>) -> napi::Result<Option<Vec<GlobImport>>> {
+/// [`glob_importers`], read here.
+pub(crate) fn importing(index: &str, files: &[String], code: &HashSet<String>) -> napi::Result<Option<Vec<GlobImport>>> {
     let Some(chain) = OpenedChain::read(index).map_err(napi::Error::from_reason)? else { return Ok(None) };
     let layers = chain.layers();
     let known: HashMap<String, u32> = files.iter().cloned().zip(0..).collect();

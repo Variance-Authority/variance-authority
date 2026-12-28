@@ -6,6 +6,7 @@ use serde::Serialize;
 
 use super::super::{Read, Reading, Unread};
 use super::imports;
+use super::local::LocalEntries;
 use super::mainline::{Left, Own};
 use super::regions::{Reason, Selected, Selection};
 use crate::import_choice::many;
@@ -74,6 +75,8 @@ pub(super) struct Told<'a> {
     /// Those the record did not measure, where the suite declines relations.
     pub(super) declined: Option<Vec<String>>,
     pub(super) own: Option<Mine<'a>>,
+    /// What runs over uncommitted edits said, those it holds already left out of the charged tests.
+    pub(super) local: &'a LocalEntries,
 }
 
 /// The checkout's part of a change its mainline moved too, and what it charged.
@@ -94,8 +97,14 @@ pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
 }
 
 pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(String, String)> {
-    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, declined, own } = told;
-    let (whole, mut incomplete, mut entered) = state.finish();
+    let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, declined, own, local } = told;
+    let (mut whole, mut incomplete, mut entered) = state.finish();
+    let failed: HashSet<_> = local.failed.iter().map(String::as_str).collect();
+    whole.retain(|test| !failed.contains(test));
+    entered.retain(|one| !failed.contains(one.test));
+    incomplete.retain(|test| !failed.contains(test));
+    incomplete.extend(&failed);
+    incomplete.sort_unstable_by(|a, b| code_unit(a, b));
     let mut walked = HashSet::new();
     let parted = own.map(|mine| (mine.own, mine.state.finish().2));
     let split = parted.is_some();
@@ -121,12 +130,15 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
     let unreached = skip.len();
     if !job {
         let held: HashSet<_> = whole.iter().chain(&incomplete).copied().chain(kept).collect();
-        let (reached, others, note) = imports::unrecorded(tree, from, &held);
+        let (mut reached, others, note) = imports::unrecorded(tree, from, &held);
         notes.extend(note);
+        let passed: HashSet<_> = local.held.iter().map(String::as_str).collect();
+        left = others;
+        left.extend(reached.iter().map(|one| one.test).filter(|test| passed.contains(test)));
+        reached.retain(|one| !passed.contains(one.test));
         incomplete.extend(reached.iter().map(|one| one.test));
         incomplete.sort_unstable_by(|a, b| code_unit(a, b));
         entered.extend(reached);
-        left = others;
     }
     let theirs = mainline.tests.iter().copied().chain(mainline.added.iter().copied());
     skip.extend(theirs);
@@ -144,7 +156,7 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
     }
     if !stale.is_empty() {
         let (module, was, it) = if stale.len() == 1 { ("module", "was", "it") } else { ("modules", "were", "them") };
-        notes.push(format!("{} changed {module} {was} recorded from a text the journal's own commit does not hold and the cache did not keep, so every region of {it} was charged rather than read; the next run that loads {it} records {it} again", stale.len()));
+        notes.push(format!("{} changed {module} {was} recorded from a text the journal's own commit does not hold, so every region of {it} was charged rather than read; the next run that loads {it} records {it} again", stale.len()));
     }
     let read = |files: &[String], why: fn() -> Unread| -> Vec<Reading> {
         files.iter().map(|file| Reading { file: file.clone(), reading: Read::Unread { unread: why() } }).collect()

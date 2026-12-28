@@ -2,9 +2,10 @@
 /** A record carried through a run whose every test was skipped. */
 
 import { freshCases } from '../case-fold.js';
-import { landRun } from '../commit-runs.js';
+import { landRun } from '../landing.js';
 import { CrossingSets } from '../crossing-sets.js';
 import { encodeSetExecutionIndex } from '../execution-set-format.js';
+import { digestString } from '../../digest.js';
 import { INSTRUMENTATION_ID } from '../../instrument/index.js';
 import { caseOf, commit, held, runElsewhere, runTests, touching, walking, type Walk } from './carry-contract.js';
 import { A, B, check, effects, type Ask } from './carry-stories.js';
@@ -22,7 +23,7 @@ export async function everyTestSkippedThenRunElsewhere(ask: Ask, scope: (walk: W
     const recorded = await held(walk);
     await commit(walk, effects({ note: true }), 'a comment');
 
-    const tests = [{ file: A, complete: false, preconditions: [{ name: A, digest: `source:${A}` }] }];
+    const tests = [{ file: A, complete: false, preconditions: [{ name: A, digest: digestString('') }] }];
     const none = { bytes: encodeSetExecutionIndex({ tests: [], modules: [], sets: new CrossingSets(0).pool() }), passes: 0, crossings: 0, cases: 0 };
     await landRun(
       walk.coverageFile,

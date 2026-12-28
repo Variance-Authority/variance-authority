@@ -293,6 +293,21 @@ impl<'a, 'record> Selection<'a, 'record> {
         Governed { by, matched: named(found.matched), over: named(found.over) }
     }
 
+    /// The tests charged so far.
+    pub(super) fn tests(&self) -> impl Iterator<Item = &'record str> + '_ {
+        self.selected.keys().map(|&test| self.text.at(self.coverage.test_path[test as usize]))
+    }
+
+    /// Leave out each of `held`, tests that passed since over all they rest on. Only the reasons a
+    /// pass compares are named here, so one added later keeps its tests.
+    pub(super) fn answered(&mut self, held: &HashSet<&str>) {
+        let compared = |why: &Reason| {
+            matches!(why, Reason::Region { .. } | Reason::Precondition { .. } | Reason::Importer { .. } | Reason::Reader { .. })
+        };
+        let name = |test: u32| self.text.at(self.coverage.test_path[test as usize]);
+        self.selected.retain(|&test, via| !(held.contains(name(test)) && via.iter().all(compared)));
+    }
+
     pub(super) fn finish(self) -> (Vec<&'record str>, Vec<&'record str>, Vec<Selected<'record>>) {
         let sort = |tests: &mut Vec<&str>| tests.sort_unstable_by(|left, right| crate::order::code_unit(left, right));
         let mut whole = Vec::new();

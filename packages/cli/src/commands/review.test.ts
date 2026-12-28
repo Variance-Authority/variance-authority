@@ -261,7 +261,8 @@ describe('a review of what a change did, after the run that recorded it', () => 
     // run after the record was deleted: the run is laid over its own commit.
     const { root, first } = await changed();
     // It keeps the cases the record holds, as a cased seam's run does: one that finished the file and kept none would leave no case index.
-    const cases = { tests: [DISCOUNTS, ROUNDS], modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', 1, 3, [0]), block('round', 5, 7, [])] }] };
+    const cases = { tests: [DISCOUNTS], modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', 1, 3, [0])] }] };
+    git(root, ['stash', '--quiet']);
     await landRun(testCoverageFile(root), {
       version: 3,
       instrumentation: INSTRUMENTATION_ID,
@@ -269,6 +270,7 @@ describe('a review of what a change did, after the run that recorded it', () => 
       tests: [{ file: 'test/total.test.ts', complete: true, preconditions: [] }],
       modules: [probedModule(['test/total.test.ts'])],
     }, root, undefined, { fresh: encodeAsSetExecutionIndex(cases), run: { tests: [{ file: 'test/total.test.ts', complete: true }], commit: first } });
+    git(root, ['stash', 'pop', '--quiet']);
 
     const answer = await review(parse(['--root', root]));
 
@@ -276,7 +278,7 @@ describe('a review of what a change did, after the run that recorded it', () => 
     // The files are what its landings finished, and the landings themselves are the record's.
     expect(Object.keys(answer.runs!).sort()).toEqual(['commit', 'files', 'installed', 'latest', 'over', 'runs']);
     // From the commit it stands at, the change is the working tree's.
-    expect(formatReview(answer, 'text')).toContain('2 changed regions in 1 file');
+    expect(formatReview(answer, 'text')).toContain('1 changed region in 1 file');
   });
 
   it('names no start when git says the runs\' commit does not descend from the one they were laid over', async () => {
