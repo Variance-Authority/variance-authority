@@ -10,8 +10,8 @@ An outside view of what is cooking in Variance development: the changes, the que
 
 | The edition | What it follows |
 | --- | --- |
-| [It's Friday: evidence in motion](its-friday-evidence-in-motion.md) | An index that follows edits and test selection between commits, reviewed 28 December 2026 |
-| [It's Friday: evidence and decisions](its-friday-evidence-and-decisions.md) | Models, test budgets and performance growth, reviewed 21 December 2026 |
+| [It's Friday #2: evidence in motion](its-friday-evidence-in-motion.md) | An index that follows edits and test selection between commits, reviewed 28 December 2026 |
+| [It's Friday #1: evidence and decisions](its-friday-evidence-and-decisions.md) | Models, test budgets and performance growth, reviewed 21 December 2026 |
 
 ## The posts
 
