@@ -73,7 +73,7 @@ pub(super) struct Worktree {
 
 enum StoreHold {
     Local { _scratch: tempfile::TempDir },
-    Daemon { _request: tempfile::NamedTempFile },
+    Daemon { _request: tempfile::NamedTempFile, _store: crate::worktree_lease::BorrowedStore },
 }
 
 impl Worktree {
@@ -90,9 +90,9 @@ impl Worktree {
         let index = crate::cli::daemon::worktree_mailbox(root, index)?;
         let before = crate::cli::daemon::WorktreeInputs::capture(root.to_str()?)?;
         let (tree, store, graph, request) = crate::cli::daemon::worktree_reply(&index, &before)?;
-        let borrowing = borrowed(&store.join("objects"))?;
-        let graph = graph.then(|| store.join(prepared_graph::NAME));
-        before.stable().then_some(Self { root: root.to_owned(), borrowing, tree, graph, _hold: StoreHold::Daemon { _request: request } })
+        let borrowing = borrowed(&store.path().join("objects"))?;
+        let graph = graph.then(|| store.path().join(prepared_graph::NAME));
+        before.stable().then_some(Self { root: root.to_owned(), borrowing, tree, graph, _hold: StoreHold::Daemon { _request: request, _store: store } })
     }
 
     fn snapshot(root: &Path, scratch: tempfile::TempDir, host_clean_drivers: Option<&[String]>) -> Option<Self> {
@@ -208,7 +208,7 @@ pub struct PreparedWorktree {
     pub graph: bool,
     #[napi(readonly)]
     pub tree: String,
-    worktree: Option<Worktree>,
+    owner: Option<crate::worktree_lease::PreparedStore>,
 }
 
 #[napi_derive::napi]
@@ -222,7 +222,7 @@ impl PreparedWorktree {
 
     #[napi]
     pub fn close(&mut self) {
-        self.worktree = None;
+        self.owner = None;
     }
 }
 
@@ -238,7 +238,10 @@ impl PreparedWorktree {
         let prior = previous.filter(|name| daemon::temporary(daemon::STORE_PREFIX, name))
             .and_then(|name| index.parent().map(|cache| cache.join(name).join(prepared_graph::NAME)));
         let graph = prepared_graph::publish(root, &index, &directory, &worktree.tree, prior.as_deref()).is_some();
-        inputs.stable().then(|| Self { marker: inputs.marker, store, graph, tree: worktree.tree.clone(), worktree: Some(worktree) })
+        inputs.stable().then_some(())?;
+        let StoreHold::Local { _scratch: directory } = worktree._hold else { return None };
+        let owner = crate::worktree_lease::PreparedStore::keep(directory)?;
+        Some(Self { marker: inputs.marker, store, graph, tree: worktree.tree, owner: Some(owner) })
     }
 }
 

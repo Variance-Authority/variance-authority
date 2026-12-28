@@ -329,6 +329,7 @@ mod workspace_members;
 mod workspace_offerings;
 mod workspace_members_napi;
 mod world;
+mod worktree_lease;
 
 pub use seed::seed_files;
 

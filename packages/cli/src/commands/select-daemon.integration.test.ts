@@ -1,9 +1,9 @@
 /// <depends path="../bin.ts" />
 /// <depends path="./daemon-run.ts" />
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { digestString } from '@variance-authority/core/format';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
@@ -16,7 +16,7 @@ const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance:
 const native = fileURLToPath(new URL(bin.variance, manifest));
 const node = [process.execPath, fileURLToPath(new URL('../../dist/bin.js', import.meta.url))] as const;
 
-it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Node', node, false], ['Node with Git text normalization', node, false], ['native with a different Git view', [native], true], ['native with an edit before staging', [native], false]] as const)(
+it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Node', node, false], ['Node with Git text normalization', node, false], ['native with a different Git view', [native], true], ['native with an edit before staging', [native], false], ['Node as the daemon stops', node, false]] as const)(
   '%s selection uses the tree the daemon stages outside the checkout', async (profile, program, differentGit) => {
     const temp = realpathSync(mkdtempSync(join(tmpdir(), 'variance-select-daemon-')));
     const root = join(temp, 'checkout');
@@ -25,8 +25,10 @@ it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Nod
     const hostTrace = join(temp, 'host-git.jsonl');
     const tools = join(temp, 'bin');
     const armed = join(temp, 'late-edit');
+    const stopping = profile === 'Node as the daemon stops';
     const env = { ...process.env, CI: 'false', VARIANCE_AUTHORITY_CACHE: cache, WATCHMAN_SOCK: join(temp, 'no-watchman'),
-      ...(profile === 'native with an edit before staging' ? { PATH: `${tools}:${process.env.PATH}` } : {}) };
+      ...(profile === 'native with an edit before staging' || stopping ? { PATH: `${tools}:${process.env.PATH}` } : {}) };
+    const shell = (word: string): string => "'" + word.replaceAll("'", "'\\''") + "'";
     const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
     const select = (traced: boolean, complete = false) => spawnSync(program[0], [...program.slice(1), 'select', '--suite', 'unit', '--format', 'json'], {
       cwd: root,
@@ -85,7 +87,6 @@ it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Nod
       if (profile === 'native with an edit before staging') {
         mkdirSync(tools);
         const realGit = execFileSync('/usr/bin/which', ['git'], { encoding: 'utf8' }).trim();
-        const shell = (word: string): string => "'" + word.replaceAll("'", "'\\''") + "'";
         writeFileSync(join(tools, 'git'), `#!/bin/sh
 first_command() {
   while [ "$1" = -c ]; do shift 2; done
@@ -104,6 +105,42 @@ exec ${shell(realGit)} "$@"
         expect(complete.status, complete.stderr).toBe(0);
         expect(JSON.parse(complete.stdout)).toMatchObject({ ground: 'read', skip: [tests[1]] });
         expect(JSON.parse(accelerated.stdout)).toMatchObject({ ground: 'read', skip: [tests[1]] });
+        return;
+      }
+      if (stopping) {
+        mkdirSync(tools);
+        const realGit = execFileSync('/usr/bin/which', ['git'], { encoding: 'utf8' }).trim();
+        const reading = join(temp, 'reading');
+        const release = join(temp, 'release');
+        writeFileSync(join(tools, 'git'), `#!/bin/sh
+case "$GIT_ALTERNATE_OBJECT_DIRECTORIES" in
+  *prepared-worktree-*)
+    for arg in "$@"; do
+      if [ "$arg" = diff-tree ]; then
+        printf '%s' "$GIT_ALTERNATE_OBJECT_DIRECTORIES" > ${shell(reading)}
+        while [ ! -f ${shell(release)} ]; do sleep 0.02; done
+        break
+      fi
+    done
+    ;;
+esac
+exec ${shell(realGit)} "$@"
+`, { mode: 0o700 });
+        await start(env, 'update 1: done');
+        put(file, source.replace('return 1;', 'return 9;'));
+        const selecting = spawn(program[0], [...program.slice(1), 'select', '--suite', 'unit', '--format', 'json'], { cwd: root, env });
+        let stdout = '';
+        selecting.stdout.setEncoding('utf8').on('data', (text: string) => { stdout += text; });
+        const ended = new Promise((resolve) => { selecting.once('close', resolve); });
+        try {
+          await vi.waitFor(() => expect(existsSync(reading)).toBe(true));
+          await stop();
+        } finally {
+          writeFileSync(release, '');
+        }
+        expect(await ended).toBe(0);
+        expect(JSON.parse(stdout)).toMatchObject({ ground: 'read', skip: [tests[1]] });
+        expect(existsSync(dirname(readFileSync(reading, 'utf8').split(delimiter)[0]!))).toBe(false);
         return;
       }
       await start(differentGit ? { ...env, GIT_CONFIG_GLOBAL: daemonConfig } : env, 'update 1: done');

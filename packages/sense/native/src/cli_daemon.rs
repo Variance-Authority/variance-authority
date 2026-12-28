@@ -173,7 +173,7 @@ struct WorktreeReply {
 
 /// Read the reply through the file the caller created and keep that question
 /// alive as the lease on the staged objects until the comparison is done.
-pub(crate) fn worktree_reply(index: &Path, witness: &WorktreeInputs) -> Option<(String, PathBuf, bool, tempfile::NamedTempFile)> {
+pub(crate) fn worktree_reply(index: &Path, witness: &WorktreeInputs) -> Option<(String, crate::worktree_lease::BorrowedStore, bool, tempfile::NamedTempFile)> {
     let parent = index.parent()?;
     let key = index.to_str()?;
     let asked = PathBuf::from(questions(key));
@@ -193,7 +193,7 @@ pub(crate) fn worktree_reply(index: &Path, witness: &WorktreeInputs) -> Option<(
                 || !tree.bytes().all(|byte| byte.is_ascii_hexdigit()) { return None; }
             let store = parent.join(store);
             if store.symlink_metadata().ok()?.is_dir() && store.join("objects").symlink_metadata().ok()?.is_dir() {
-                return Some((tree, store, graph, request));
+                return Some((tree, crate::worktree_lease::BorrowedStore::open(store)?, graph, request));
             }
             return None;
         }
