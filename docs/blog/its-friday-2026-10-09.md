@@ -13,11 +13,11 @@ test file → helper → large client
     └────→ formatter actually exercised by the cases
 ```
 
-[PR #176](https://github.com/Variance-Authority/variance-authority/pull/176) describes a `distill` reading that identifies modules loaded by a test file that none of its recorded cases ran, then names the import that brought each one in. That turns a broad observation into somewhere an engineer can look. It is still an observation about the recorded run: another test, input or execution may use the same module.
+[PR #176](https://github.com/Variance-Authority/variance-authority/pull/176) describes a [`distill` report](../distill.md) that identifies modules loaded by a test file that none of its recorded cases ran. Where the report can assign a module to one unused import, it names that import. It lists shared modules and modules the import graph cannot reach in separate groups. That turns a broad observation into somewhere an engineer can look. It is still an observation about the recorded run: another test, input or execution may use the same module.
 
 ## Follow the import, then choose the remedy
 
-[PR #185](https://github.com/Variance-Authority/variance-authority/pull/185) describes a file-level reading for Jest and Vitest. It groups modules under their owning import and distinguishes an import in the test from one in the subject or further away. Depending on where the import lives, removing it, narrowing it or providing a mock can be different possible responses.
+[PR #185](https://github.com/Variance-Authority/variance-authority/pull/185) describes a file-level reading for Jest and Vitest. For modules it can place under an owning import, it distinguishes an import in the test from one in the subject or further away. Depending on where the import lives, removing it, narrowing it or providing a mock can be different possible responses.
 
 The distinction is important because test cases inside one file do not each independently pay for a module's initial evaluation. The import graph, module loading and runner behaviour determine that cost. Rewriting an individual assertion may make no difference to what the file loads.
 

@@ -46,7 +46,7 @@ The interesting turn is the change in the question. Compressing retained text wo
 
 An answer about source code can be precise and still describe yesterday's checkout. [PR #3177](https://github.com/Variance-Authority/variance-authority/pull/3177) introduced a daemon that watches for file changes and updates the [source index](../source-index.md). While it runs, a source question waits for the index to cover changes made before the question, up to a timeout.
 
-The pull request reports unchanged-checkout questions taking 0.13–0.16 seconds on a Kibana checkout on macOS without Watchman. That is a measurement under those conditions, not a general latency promise. Its small-repository experiment also reports 60 random changes followed by questions without a stale answer; a finite experiment is useful evidence, not proof for every filesystem and workload.
+In five runs on an M-series Mac running macOS with Watchman and Git’s filesystem monitor off, a question against an unchanged Kibana checkout took 0.13–0.14 seconds with the daemon running. Its small-repository experiment also reports 60 random changes followed by questions without a stale answer; a finite experiment is useful evidence, not proof for every filesystem and workload.
 
 ## A useful answer before the first recording
 
