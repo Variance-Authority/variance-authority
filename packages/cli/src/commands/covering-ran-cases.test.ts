@@ -70,7 +70,7 @@ describe('a covering answer dates each case it names by the run that last ran it
   it('never says a line a case ran the text of was written since, when a later run in part over another text wrote the record', async () => {
     const now = Date.now();
     const dirty = PAY.replace('return amount;', 'return amount + 0;');
-    const { at, commit } = await checkout({ refunds: 'enters', ranOver: dirty, kept: true, runs: inPart(now, { 'src/pay.ts': digestString(dirty) }) });
+    const { at, commit } = await checkout({ refunds: 'enters', ranOver: dirty, runs: inPart(now, { 'src/pay.ts': digestString(dirty) }) });
     await writeFile(join(at, 'src/pay.ts'), dirty);
     // `charges once` last ran over the committed text, which is the one asked; `refunds` then ran over the edit, and wrote the record.
     await writeFile(join(at, 'held.ts'), PAY);
@@ -79,23 +79,22 @@ describe('a covering answer dates each case it names by the run that last ran it
     said.push(await ask(at, '--file', 'src/pay.ts', '--line', '5'));
 
     for (const { text, json } of said) {
-      expect(json).toMatchObject({ tests: [], overwritten: [{ startLine: 5, endLine: 5 }] });
+      expect(json).toMatchObject({ frame: 'stale', gap: { reason: 'stale' } });
       expect(json).not.toHaveProperty('written');
       expect(json['ran']).toEqual({
-        named: 'entered',
         stands: [
           { commit, tests: ['src/pay.test.ts'], cases: ['charges once'], landed: { first: iso(now - 3 * DAY), latest: iso(now - 3 * DAY), runs: 1 }, text: 'held' },
           {
             commit, tests: ['src/pay.test.ts'], cases: ['refunds'], landed: { first: iso(now - HOUR), latest: iso(now - HOUR), runs: 1 },
-            text: 'other', other: ['src/pay.ts'], region: 'changed',
+            text: 'other', other: ['src/pay.ts'], region: { unknown: 'the text of src/pay.ts that run ran over is not committed' },
           },
         ],
       });
       expect(json['gap']).toMatchObject({
         remedy: 'record',
-        known: "line 5 is in a text a case ran over, but a run over another text has landed there since",
+        known: '2 named tests ran code in src/pay.ts',
       });
-      expect(text).toContain("Line 5 of src/pay.ts is in a text a case ran over, but a run over another text has landed there since, so which case ran it is not known.\n");
+      expect(text).toContain('that text could not be found, so no recorded line is a place in it');
       expect(text).not.toContain('written since');
     }
   });

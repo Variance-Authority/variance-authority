@@ -15,7 +15,7 @@ use napi_derive::napi;
 
 use crate::record_layout::LAYOUT;
 use crate::record_coverage::Coverage;
-use crate::story_regions::{record_beside, record_file, Module, Regions, Tree};
+use crate::story_regions::{local_file, record_beside, record_file, Module, Regions, Tree};
 use crate::story_file;
 use crate::story_walks::{self, Loop};
 
@@ -23,23 +23,32 @@ fn failed(error: impl ToString) -> napi::Error {
     napi::Error::from_reason(error.to_string())
 }
 
-/// The record a reading last read, by its file, size and time written: every story beside one record asks for it in
-/// turn, and decoding it is most of what a reading of one story costs.
-type Kept = (PathBuf, u64, Option<SystemTime>, Arc<Option<Coverage>>);
+/// The record a reading last read, by its file and what [`stamps`] said of it: every story beside one record asks for it
+/// in turn, and decoding it is most of what a reading of one story costs.
+type Kept = (PathBuf, [Stamp; 2], Arc<Option<Coverage>>);
 static LAST: Mutex<Option<Kept>> = Mutex::new(None);
+
+/// A file's size and time written, `None` where there is no file.
+type Stamp = Option<(u64, Option<SystemTime>)>;
+
+/// The commits' record at `file` and the local one beside it, as they lie on disk.
+fn stamps(file: &Path) -> [Stamp; 2] {
+    let of = |file: &Path| std::fs::metadata(file).ok().map(|meta| (meta.len(), meta.modified().ok()));
+    [of(file), of(&local_file(file))]
+}
 
 /// The record beside the story directory `directory`, decoded once while it is unchanged.
 pub(crate) fn record_of(directory: &Path) -> napi::Result<Arc<Option<Coverage>>> {
     let Some(file) = record_file(directory) else { return Ok(Arc::new(None)) };
-    let stat = std::fs::metadata(&file).ok().map(|meta| (meta.len(), meta.modified().ok()));
+    let now = stamps(&file);
     let mut last = LAST.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let (Some((len, written)), Some((kept, size, time, record))) = (stat, last.as_ref()) {
-        if *kept == file && *size == len && *time == written {
+    if let Some((kept, then, record)) = last.as_ref() {
+        if *kept == file && *then == now {
             return Ok(Arc::clone(record));
         }
     }
     let record = Arc::new(record_beside(directory).map_err(napi::Error::from_reason)?);
-    *last = stat.map(|(len, written)| (file, len, written, Arc::clone(&record)));
+    *last = Some((file, now, Arc::clone(&record)));
     Ok(record)
 }
 

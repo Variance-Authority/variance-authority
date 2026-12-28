@@ -60,8 +60,8 @@ import { preconditionsAt, type RunCoverage } from './format.js';
 import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
 import type { CoverageTest, TestCoverage } from './coverage.js';
-import { keepRecordedInstall, type KeptInstall } from './kept-install.js';
-import { keepRecordedTexts, landedTree, ranOverTexts, type KeptTexts, type LandedTree } from './kept-texts.js';
+import { recordedInstall, type KeptInstall } from './kept-install.js';
+import { ranOverTexts, type KeptTexts, type LandedOn } from './landed-tree.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
 import { unlessLeftOut, type HeldTests } from './left-out.js';
 import type { Machine } from './machine.js';
@@ -119,6 +119,8 @@ export interface CommitRuns {
   readonly landings: readonly Landing[];
   /** Digest of the snapshot the story run IDs describe. */
   readonly storySnapshot?: string;
+  /** Beside a local record, the digest of the snapshot these runs are of (`readCommitRuns`). */
+  readonly snapshot?: string;
   /**
    * The commit each test no landing lists last ran at, its files in code-unit
    * order. The commits are in the order their runs landed, not oldest first; after
@@ -238,28 +240,43 @@ export async function heldToLeftOut<Cases extends FreshCases | undefined>(
 }
 
 /**
- * Lay `current` over the snapshot, add it to the runs at its commit, and keep
- * the text of every module it recorded over an edit (`kept-texts.ts`). `cases`,
- * the run's own case index, is written with the coverage in the same write. The
- * caller holds the index lock: the read here and the write after it are one, so
- * two processes finishing together each add their files and their cases.
+ * Lay `current` over the commits' record at `coverageFile`, add it to the runs at
+ * its commit, and name its tests as this checkout's. `cases`, the run's own case
+ * index, goes in the same write. The caller holds the index lock: the read here
+ * and the write after it are one, so two processes finishing together each add
+ * their files and their cases.
  */
-export async function landRun(
+export async function landOn(
   coverageFile: string,
   current: RunCoverage,
   root: string,
-  cacheRoot?: string,
   cases?: FreshCases,
   checks?: Uint8Array,
-  landing?: Promise<LandedTree | undefined>,
+  on: LandedOn = {},
 ): Promise<void> {
   if (laidProbes(current) === undefined) return landUncovered(coverageFile, root, cases, checks);
+  const laid = await laidOnto(coverageFile, current, root, cases, checks, on);
+  await writeCoverageBytes(coverageFile, laid.bytes);
+  // FIXME: two writes. Killed between them, `commitRunsAfter` reads the commits' record as a retried landing.
+  await writeCommitRuns(commitRunsFile(coverageFile), laid.runs);
+  // The ledger last: it names this run's tests as this checkout's, and a
+  // landing that died before it leaves them read as the milestone's, which a
+  // re-run here corrects. A record with no ledger was laid before there was
+  // one, and gains none here: its rows are nobody's in particular.
+  await recordOwnRun(coverageFile, current.commit, laid.tests);
+}
+
+/** What landing `current` over the record at `coverageFile` writes, and the tests it lays. */
+export async function laidOnto(
+  coverageFile: string, current: RunCoverage, root: string,
+  cases: FreshCases | undefined, checks: Uint8Array | undefined, on: LandedOn,
+): Promise<{ readonly bytes: Uint8Array; readonly runs: CommitRuns; readonly tests: RunCoverage['tests'] }> {
   if (placedNothing(current)) {
     // A complete row over no module would say its file reaches nothing. An incomplete one
     // says its file must run, which is true without a module: probes fired where nothing could place them.
     const selecting = current.tests.filter((test) => !test.complete);
     if (selecting.length < current.tests.length) {
-      return landRun(coverageFile, { ...current, tests: selecting }, root, cacheRoot, cases, checks, landing);
+      return laidOnto(coverageFile, { ...current, tests: selecting }, root, cases, checks, on);
     }
   }
   const before = await recordedSnapshot(coverageFile);
@@ -278,49 +295,30 @@ export async function landRun(
     ? Promise.resolve(dropsCasesWithoutAny(current) ? {} : previous)
     : !takingCases
       ? Promise.resolve(previous)
-      : layCases(previous, cases.fresh, root, { ...cases.run, modules: current.modules, inputs: inputsOf(current) }, cases.eyes, texts, before?.commit, cacheRoot);
+      : layCases(previous, cases.fresh, root, { ...cases.run, modules: current.modules, inputs: inputsOf(current) }, cases.eyes, texts, before?.commit);
   // Handled at once: it may fail while the awaits below are pending, or be left
   // unawaited by a throw; its own failure is read where it is awaited.
   laying.catch(() => undefined);
   const over = await recordBytes(coverageFile);
-  // What differs from `HEAD` is asked once, for the rows' names and the texts kept.
-  const landed = current.commit === undefined ? undefined : await (landing ?? landedTree(root, cacheRoot));
-  const coverage = await layeredOver(coverageFile, over, current, root, cacheRoot, landed, cases?.fresh);
+  const coverage = await layeredOver(coverageFile, over, current, root, { tree: on.tree, cases: cases?.fresh, drop: on.drop });
   const laid = await laying;
   // The rows of a module this run did not record may have been re-cut to the
   // text on disk; the cases held for it are laid onto the same cut (`case-cuts.ts`).
   const standing = takingCases && texts !== undefined ? standingAt(texts, cases.fresh, textsOf(current)) : texts;
-  const followed = laid.index === undefined ? laid : followRowsIn(laid, openTestCoverage(coverage), standing, editsBetween(root, cacheRoot, [before?.commit, current.commit]));
+  const followed = laid.index === undefined ? laid : followRowsIn(laid, openTestCoverage(coverage), standing, editsBetween(root, [before?.commit, current.commit]));
   const bytes = withCaseSections(coverage, { ...followed, base: recordBase(over, current.commit, before?.commit, takeReadFor(coverageFile)), ...(checks === undefined ? {} : { checks }) });
   const held = storyRunsOver(listed, over);
   const storyRun = takingCases && laid.index !== undefined ? current.storyRun : undefined;
   const storySnapshot = storyRun === undefined && listed?.storySnapshot === undefined ? undefined : recordDigest(bytes);
   // Even a byte-identical write must invalidate the old link if the sidecar write never follows.
   if (storySnapshot !== undefined && listed?.storySnapshot === storySnapshot) await writeCommitRuns(commitRunsFile(coverageFile), withoutStoryRuns(listed));
-  await writeCoverageBytes(coverageFile, bytes);
-  // The snapshot's rows are coordinates in the texts on disk now, and the
-  // commit it names holds none of the edited ones. Kept after the write, so a
-  // text is never kept for a row that did not land.
-  const kept = await keepRecordedTexts(landed, openTestCoverage(bytes));
-  // So is the install it ran on, before the record that names it.
-  const installed = await keepRecordedInstall(landed);
-  // And the texts it ran over, named whether or not a text could be kept.
-  const ranOver = ranOverTexts(landed, current);
-  // FIXME: two writes, and nothing makes them one. A failed record write, or a
-  // process killed between them, leaves the snapshot at this run's commit
-  // beside the record of the one before: the shape `commitRunsAfter` reads as
-  // a retried landing, which the next run here repairs and nothing else does.
+  const installed = await recordedInstall(on.tree);
+  const ranOver = ranOverTexts(on.tree, current, installed);
   // A run whose cases are not in the record laid none.
   const ranCases = cases === undefined || laid.index === undefined ? 'none' : casesRan(laid);
   const ran: RanTests = { instrumentation: current.instrumentation, ...(current.commit === undefined ? {} : { commit: current.commit }), tests: current.tests, laid: ranCases, ...(storyRun === undefined ? {} : { storyRun }), ...(current.machine === undefined ? {} : { machines: () => current.machine }) };
   const record = commitRunsAfter(before, held, ran, installed, ranOver);
-  await writeCommitRuns(commitRunsFile(coverageFile), { ...record, ...(storySnapshot === undefined ? {} : { storySnapshot }) });
-  // The ledger last: it names this run's tests as this checkout's, and a
-  // landing that died before it leaves them read as the milestone's, which a
-  // re-run here corrects. A record with no ledger was laid before there was
-  // one, and gains none here: its rows are nobody's in particular.
-  // The working state names uncommitted texts the run recorded and kept.
-  await recordOwnRun(coverageFile, current.commit, current.tests, kept.length === 0 ? undefined : root);
+  return { bytes, tests: current.tests, runs: { ...record, ...(storySnapshot === undefined ? {} : { storySnapshot }) } };
 }
 
 /**
@@ -403,13 +401,13 @@ function coveredRecord(coverageFile: string, bytes: Buffer | undefined): Buffer 
  *
  * The test files are `current`'s own, as its runner recorded them. Nothing here
  * works them out again. A snapshot under other probes is no base, so the record
- * then names none; a run refuses to lay over one ({@link landRun}), and only a
+ * then names none; a run refuses to lay over one ({@link landOn}), and only a
  * caller that passes it reaches here with it.
  *
- * {@link landRun} reads both inputs off the disk. A landing of shard snapshots
+ * {@link landOn} reads both inputs off the disk. A landing of shard snapshots
  * has already read the snapshot to merge over it, and passes that.
  *
- * `installed` is the install `current` ran on, which {@link landRun} keeps,
+ * `installed` is the install `current` ran on, which {@link landOn} keeps,
  * and `texts` the texts it ran over (`ranOverTexts`); a landing of shards
  * passes what their own landings say together (`shardsInstall`, `shardsTexts`).
  */
@@ -468,9 +466,10 @@ export async function writeCommitRuns(to: string, record: CommitRuns): Promise<v
 export async function heldCommitRuns(
   coverageFile: string,
   warn: (line: string) => void = (line) => console.warn(`variance-authority: ${line}`),
+  over?: string,
 ): Promise<CommitRuns | undefined> {
   try {
-    return await readCommitRuns(coverageFile);
+    return await readCommitRuns(coverageFile, over);
   } catch (error) {
     warn(
       `${error instanceof Error ? error.message : String(error)}; this run writes it afresh, so it says ` +

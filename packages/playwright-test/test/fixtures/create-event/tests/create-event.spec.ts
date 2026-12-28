@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { test as base, expect } from '@playwright/test';
 import { varianceFixtures, type VarianceFixtures, type VarianceWorkerFixtures } from '@variance-authority/playwright-test';
 import { moduleId } from '@variance-authority/sense/journal';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 
 const test = base.extend<VarianceFixtures, VarianceWorkerFixtures>(varianceFixtures);
 
@@ -18,7 +19,7 @@ globalThis.__variance_authority_execution__ = {
   drain: () => {
     const hits = [...entered];
     entered.clear();
-    return { instrumentation: 'sense:instrument/presence-v6', modules: [{ id: '${MODULE}', hits, shared: [] }] };
+    return { instrumentation: '${INSTRUMENTATION_ID}', modules: [{ id: '${MODULE}', hits, shared: [] }] };
   },
 };
 </script>`;

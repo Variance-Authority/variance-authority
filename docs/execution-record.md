@@ -1201,7 +1201,7 @@ and `shared` the subset of `hits` whose counter had the `EVALUATING` bit set.
 already above zero in the snapshot the setup file took before the file's first
 test: regions covered as a consequence of loading. Presence only: the counts
 never leave the process. The ordinals index the recipe the build instrumented
-under — `sense:instrument/presence-v6`, or `sense:instrument/entries-v3` when
+under — `sense:instrument/presence-v7`, or `sense:instrument/entries-v3` when
 the seam was asked for `mode: 'entries'`, which numbers the module and each
 function and nothing between. Under `mode: 'loads'`, `sense:instrument/loads-v1`,
 a module has no ordinals: its id is spelled `path@~digest`, it is recorded with
@@ -1262,7 +1262,7 @@ covered under that id. [`journeys.md`](journeys.md) is their page. The type
 ```json
 {
   "version": 1,
-  "instrumentation": "sense:instrument/presence-v6",
+  "instrumentation": "sense:instrument/presence-v7",
   "head": "api",
   "scope": "journey",
   "lost": 0,

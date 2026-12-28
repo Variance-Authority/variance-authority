@@ -107,13 +107,28 @@ pub(crate) fn record_file(directory: &Path) -> Option<std::path::PathBuf> {
     Some(directory.with_file_name(format!("{name}.bin")))
 }
 
-/// The record a story directory sits beside, read; `None` where there is none.
+/// The local record beside `X.bin`, `X.local.bin`: the runs over uncommitted edits.
+pub(crate) fn local_file(record: &Path) -> std::path::PathBuf {
+    record.with_extension("local.bin")
+}
+
+/// The regions a story directory's stories ran, read: the commits' record beside it, and after it the regions of the
+/// runs over uncommitted edits. A story names the text it ran, so it is placed in the record that holds that text;
+/// `None` where there is neither. A local record another build wrote holds nothing here.
 pub(crate) fn record_beside(directory: &Path) -> Result<Option<Coverage>, String> {
     let Some(file) = record_file(directory) else { return Ok(None) };
-    match FileFrame::open(&file)? {
+    let read = |file: &Path| match FileFrame::open(file)? {
         Some(mut frame) => record_coverage::from_file(&mut frame),
         None => Ok(None),
-    }
+    };
+    let local = read(&local_file(&file)).unwrap_or_default();
+    Ok(match (read(&file)?, local) {
+        (Some(mut commits), Some(local)) => {
+            commits.add_regions_of(&local);
+            Some(commits)
+        }
+        (commits, local) => commits.or(local),
+    })
 }
 
 /// The directories `stories` sit in, sorted and each once, and the record beside each, read.

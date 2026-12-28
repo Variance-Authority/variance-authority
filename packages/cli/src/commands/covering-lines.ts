@@ -17,6 +17,7 @@
 import { linesIn, runsOfLines } from './covering-at.js';
 import type { HoldsLine } from './covering-ran.js';
 import type { Covering } from './covering.js';
+import { ownRecord } from './suite-record.js';
 
 /** The lines a question asks, as the case index reads them, before the texts the cases ran over are read. */
 export interface AskedLines {
@@ -65,4 +66,21 @@ export function lineStatus(asked: AskedLines, ranOver?: (held: number) => HoldsL
     ...(overwritten.length === 0 ? {} : { overwritten: ascending(overwritten) }),
     ...(unknown.length === 0 ? {} : { unknown: { lines: ascending(unknown), why: [...why].join('; ') } }),
   };
+}
+
+/**
+ * `ranOver`, for the held text of `file` in this checkout: a line no recorded
+ * text holds is unknown, not new, where a run over uncommitted edits entered
+ * the file in a text since written over, which nothing keeps.
+ */
+export async function overGoneText(
+  asked: { readonly root: string; readonly suite?: string; readonly execution?: string },
+  file: string,
+  ranOver: ((held: number) => HoldsLine) | undefined,
+): Promise<((held: number) => HoldsLine) | undefined> {
+  const { ranOverGoneText } = await import('@variance-authority/sense/commit-runs');
+  // `--execution` names the one record it asks.
+  if (asked.execution !== undefined || !(await ranOverGoneText(await ownRecord(asked.root, asked.suite), asked.root, file))) return ranOver;
+  const unknown = `a test ran over uncommitted edits to ${file} that have been written over since, and no record keeps that text`;
+  return (held) => ranOver?.(held) || { unknown };
 }

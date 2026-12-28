@@ -135,7 +135,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   // Under the milestone's probes, so a subset of nothing lays the milestone as it is.
   const subset = { ...ownSubset(own, kept), instrumentation, commit };
   const ownCases = caseSectionsOf(ownBytes);
-  const bytes = layCoverage(milestone, subset, await carriedSources(root, milestone, subset), undefined, undefined, ownCases.index);
+  const bytes = layCoverage(milestone, subset, await carriedSources(root, milestone, subset), undefined, undefined, { cases: ownCases.index });
 
   const milestoneCases = caseSectionsOf(milestone);
   const view = openTestCoverage(bytes);
@@ -143,7 +143,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   // re-cut to the text on disk; the cases held for it are laid onto the same cut.
   // The milestone's cases were cut at its texts and this checkout's at its own;
   // the cases land through the edit between them.
-  const edits = editsBetween(root, undefined, [record.commit, own.commit]);
+  const edits = editsBetween(root, [record.commit, own.commit]);
   const ownTexts = textsOf(own);
   const { merged, kept: keptIds, laid } = repinnedCases(milestoneCases.index, ownCases.index, whole, (file) => {
     const [from, to] = [texts.get(file), ownTexts.get(file)];

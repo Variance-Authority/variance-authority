@@ -1,7 +1,6 @@
-import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { afterEach, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { CACHE_VARIABLE } from './cache-layers.js';
@@ -10,9 +9,9 @@ import { mainlineReadRoot, writeFetchedMainline } from './mainline-layer.js';
 import { testCoverageFile } from './record-location.js';
 import { writeTestCoverage } from './coverage-snapshot.js';
 import SelectionReporter from './jest-reporter.js';
+import { checkout, TESTS } from './landing.fixture.js';
 
-const here = fileURLToPath(import.meta.url);
-const repository = resolve(dirname(here), '../../../..');
+const RAN = TESTS[0]!;
 const temporary: string[] = [];
 const cacheBefore = process.env[CACHE_VARIABLE];
 
@@ -23,9 +22,9 @@ afterEach(async () => {
 });
 
 /**
- * One Jest shard of this repository's `unit` suite, a suite given to the share,
+ * One Jest shard of a repository's `unit` suite, a suite given to the share,
  * recording into a cache of its own that holds a fetched mainline: what reading
- * the suite's times through the cli leaves there. It ran this file alone.
+ * the suite's times through the cli leaves there. It ran one file alone.
  * `handed` marks that mainline as the read `carry receive` handed the shard.
  */
 async function shard(selected: boolean, handed = false): Promise<readonly string[]> {
@@ -43,27 +42,32 @@ async function shard(selected: boolean, handed = false): Promise<readonly string
     modules: [],
   });
   await writeFetchedMainline(cache, 'unit', { mainline: 'main', commit, fetched: new Date().toISOString(), ...(handed ? { handed: true as const } : {}) });
-  const coverageFile = testCoverageFile(repository, { cacheRoot: cache, suite: 'unit' });
+  return checkout(async ({ root, git }) => {
+    await writeFile(resolve(root, 'variance.config.json'), JSON.stringify({ suites: { unit: { kind: 'unit', carry: 'share' } } }), 'utf8');
+    await git('add', '--all');
+    await git('commit', '--quiet', '--message', 'the suite');
+    const coverageFile = testCoverageFile(root, { cacheRoot: cache, suite: 'unit' });
 
-  const reporter = new SelectionReporter({ shard: { shardIndex: 1, shardCount: 2 } }, {
-    root: repository,
-    coverageFile,
-    preconditions: [],
-    ...(selected ? { selected: true as const } : {}),
+    const reporter = new SelectionReporter({ shard: { shardIndex: 1, shardCount: 2 } }, {
+      root,
+      coverageFile,
+      preconditions: [],
+      ...(selected ? { selected: true as const } : {}),
+    });
+    reporter.onRunStart({ numTotalTestSuites: 1 });
+    await reporter.onRunComplete([], {
+      testResults: [{ testFilePath: resolve(root, RAN), skipped: false, testResults: [{ status: 'passed' }] }],
+    });
+    return decodeTestCoverage(await readFile(coverageFile)).tests.map((test) => test.file).sort();
   });
-  reporter.onRunStart({ numTotalTestSuites: 1 });
-  await reporter.onRunComplete([], {
-    testResults: [{ testFilePath: here, skipped: false, testResults: [{ status: 'passed' }] }],
-  });
-  return decodeTestCoverage(await readFile(coverageFile)).tests.map((test) => test.file).sort();
 }
 
 it('records the files a Jest shard ran and nothing else when its run selects nothing', async () => {
-  expect(await shard(false)).toEqual(['packages/sense/src/test-selection/jest-shard.test.ts']);
+  expect(await shard(false)).toEqual([RAN]);
 });
 
 it('records the files a selected Jest shard ran and nothing else when it was handed a read, so its parts fold over that read', async () => {
-  expect(await shard(true, true)).toEqual(['packages/sense/src/test-selection/jest-shard.test.ts']);
+  expect(await shard(true, true)).toEqual([RAN]);
 });
 
 // Its later wave selects from this record, so a part here would hide every

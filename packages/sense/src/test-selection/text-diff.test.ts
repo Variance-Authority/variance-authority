@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { wholeEntry } from './diff-files.js';
 import { changedLines } from './diff-lines.js';
 import { hunksOf } from './patch.js';
-import { diffTextPairs, rebasedChange, textChanges } from './text-diff.js';
+import { diffTextPairs, textChanges } from './text-diff.js';
 
 const BINARY = 'one\0\ntwo\n';
 const TREE = 'one\nTWO\n';
@@ -49,11 +49,6 @@ describe('the change from a text a run read to the text the tree holds', () => {
     expect(diffTextPairs([[TREE, TREE], [BINARY, TREE]])).toEqual(['', null]);
   });
 
-  it('is not read as no change at the snapshot\'s own commit either', () => {
-    expect(rebasedChange('a.ts', BINARY, TREE, [])).toBeUndefined();
-    expect(rebasedChange('a.ts', TREE, TREE, [])).toEqual({ ranges: [], hunks: [] });
-  });
-
   it('is absent, never no change, when the texts could not be compared at all', () => {
     vi.stubEnv('TMPDIR', resolve(import.meta.dirname, 'no-such-directory'));
 
@@ -70,6 +65,5 @@ describe('the change from a text a run read to the text the tree holds', () => {
     expect([...changedLines(change!).keys()]).toEqual([file]);
     expect([...hunksOf(change!).keys()]).toEqual([file]);
     expect([...changedLines(wholeEntry(file)).keys()]).toEqual([file]);
-    expect(rebasedChange(file, 'one\ntwo\n', TREE, [])!.ranges).toHaveLength(1);
   });
 });

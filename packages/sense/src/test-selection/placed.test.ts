@@ -5,9 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
 import { digestString } from '../digest.js';
-import { repositoryLayers } from './cache-layers.js';
 import { changedLines } from './diff-lines.js';
-import { keepText } from './kept-texts.js';
 import { encodeTestCoverage } from './format.js';
 import type { TestCoverage } from './coverage.js';
 import { editLines } from './edit-lines.js';
@@ -280,21 +278,6 @@ describe('the text a snapshot recorded each held file from', () => {
     await recorded(async (root, snapshot) => {
       const placed = placeInText(snapshot, root, 'src/pay.ts', `// top\n${RAN}\0`)!;
       expect([placed.frame, placed.place({ startLine: 1, endLine: 2 })]).toEqual(['stale', undefined]);
-    });
-  });
-
-  // A git hook runs with `GIT_DIR` set, and in a linked worktree it names a directory outside the checkout.
-  it('is the text its landing kept where no commit holds it, with GIT_DIR set too', async () => {
-    await recorded(async (root, snapshot) => {
-      vi.stubEnv('GIT_DIR', join(root, '.git'));
-      try {
-        expect(await keepText(repositoryLayers(root).top, digestString(NOTED), NOTED)).toBe(true);
-        const placed = placeInText(snapshot, root, 'src/noted.ts', `// top\n${NOTED}`)!;
-        expect([placed.frame, placed.recorded]).toEqual(['mapped', NOTED]);
-        expect(placed.place({ startLine: 2, endLine: 4 })).toEqual({ lines: { startLine: 3, endLine: 5 }, moved: false });
-      } finally {
-        vi.unstubAllEnvs();
-      }
     });
   });
 });

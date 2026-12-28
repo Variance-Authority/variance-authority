@@ -17,10 +17,11 @@ import {
 import { readTestCoverage } from '@variance-authority/sense/coverage';
 import { storyDirectory } from '@variance-authority/sense/story';
 import { describe, expect, it, vi } from 'vitest';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { createStoryRecorder } from './execution.js';
 import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 
-const INSTRUMENTATION = 'sense:instrument/presence-v6';
+const INSTRUMENTATION = INSTRUMENTATION_ID;
 const SOURCE = ['export function price(amount) {', '  return amount * 2;', '}'].join('\n');
 
 const INDEX = {

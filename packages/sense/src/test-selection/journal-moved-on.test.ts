@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { testSelectionProbes, recordExecution } from './journal.js';
+import { localRecordOf } from './commit-runs-read.js';
 import { narrowByExecution } from './file-readers.js';
 import { readTestCoverage } from './coverage-snapshot.js';
 import {
@@ -233,7 +234,7 @@ describe('a file that moved on since the build', () => {
       const line = '// edited after the build\n';
       const hunk = now === MOVED_ON ? `@@ -0,0 +1,1 @@\n+${line}` : `@@ -1,1 +0,0 @@\n-${line}`;
       const edit = `--- a/price.js\n+++ b/price.js\n${hunk}`;
-      const narrowing = await narrowByExecution(coverageFile, edit, { sourceAt: () => (now === MOVED_ON ? SOURCE : MOVED_ON) });
+      const narrowing = await narrowByExecution(localRecordOf(coverageFile), edit, { sourceAt: () => (now === MOVED_ON ? SOURCE : MOVED_ON) });
       expect(narrowing.unread).toEqual([]);
       expect(narrowing.entered).toEqual(selected);
     });

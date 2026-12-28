@@ -13,12 +13,12 @@
     {
       "name": "selection loop",
       "config": [
-        "CONSTANTS Policy = \"each-over-its-texts\" Depth = 12",
+        "CONSTANTS Policy = \"contract\" Depth = 12",
         "INVARIANTS GreenIsGreen RedStaysRed AgainByName Export"
       ],
       "cases": {
         "file": "packages/cli/src/commands/__fixtures__/select-loop.cases.json",
-        "count": 148
+        "count": 294
       }
     },
     {
@@ -33,6 +33,14 @@
       "name": "credits-unfinished",
       "config": [
         "CONSTANTS Policy = \"credits-unfinished\" Depth = 7",
+        "INVARIANT RedStaysRed"
+      ],
+      "violates": "RedStaysRed"
+    },
+    {
+      "name": "undo-forgives-red",
+      "config": [
+        "CONSTANTS Policy = \"undo-forgives-red\" Depth = 7",
         "INVARIANT RedStaysRed"
       ],
       "violates": "RedStaysRed"
@@ -54,14 +62,6 @@
       "violates": "GreenIsGreen"
     },
     {
-      "name": "pull-is-a-run",
-      "config": [
-        "CONSTANTS Policy = \"pull-is-a-run\" Depth = 7",
-        "INVARIANT Grounded"
-      ],
-      "violates": "Grounded"
-    },
-    {
       "name": "compares-to-head",
       "config": [
         "CONSTANTS Policy = \"compares-to-head\" Depth = 7",
@@ -70,28 +70,36 @@
       "violates": "GreenIsGreen"
     },
     {
-      "name": "unkept-is-committed",
+      "name": "pass-holds-for-any-text",
       "config": [
-        "CONSTANTS Policy = \"unkept-is-committed\" Depth = 9",
+        "CONSTANTS Policy = \"pass-holds-for-any-text\" Depth = 7",
         "INVARIANT GreenIsGreen"
       ],
       "violates": "GreenIsGreen"
     },
     {
-      "name": "keeps-no-text",
+      "name": "edit-is-the-commit",
       "config": [
-        "CONSTANTS Policy = \"keeps-no-text\" Depth = 7",
-        "INVARIANT AgainByName"
+        "CONSTANTS Policy = \"edit-is-the-commit\" Depth = 10",
+        "INVARIANT GreenIsGreen"
       ],
-      "violates": "AgainByName"
+      "violates": "GreenIsGreen"
     },
     {
-      "name": "unknown-runs-all",
+      "name": "pull-is-a-run",
       "config": [
-        "CONSTANTS Policy = \"unknown-runs-all\" Depth = 7",
-        "INVARIANT AgainByName"
+        "CONSTANTS Policy = \"pull-is-a-run\" Depth = 7",
+        "INVARIANT Grounded"
       ],
-      "violates": "AgainByName"
+      "violates": "Grounded"
+    },
+    {
+      "name": "pass-hides-red",
+      "config": [
+        "CONSTANTS Policy = \"pass-hides-red\" Depth = 10",
+        "INVARIANT Grounded"
+      ],
+      "violates": "Grounded"
     },
     {
       "name": "charges-the-file",
@@ -102,17 +110,17 @@
       "violates": "AgainByName"
     },
     {
-      "name": "dated-by-commit skips",
+      "name": "one-record",
       "config": [
-        "CONSTANTS Policy = \"dated-by-commit\" Depth = 10",
-        "INVARIANT Grounded"
+        "CONSTANTS Policy = \"one-record\" Depth = 7",
+        "INVARIANT AgainByName"
       ],
-      "violates": "Grounded"
+      "violates": "AgainByName"
     },
     {
-      "name": "dated-by-commit runs again",
+      "name": "edit-outlives-commit",
       "config": [
-        "CONSTANTS Policy = \"dated-by-commit\" Depth = 10",
+        "CONSTANTS Policy = \"edit-outlives-commit\" Depth = 10",
         "INVARIANT AgainByName"
       ],
       "violates": "AgainByName"

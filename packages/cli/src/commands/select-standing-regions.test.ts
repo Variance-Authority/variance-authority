@@ -1,11 +1,9 @@
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { landRun } from '@variance-authority/sense/landing';
-import { repositoryLayers } from '@variance-authority/sense/record-location';
-import { landJourneys } from './land.js';
-import { forgetTexts, run, shared, TESTS } from './select-regions.fixture.js';
+import { run, shared, TESTS } from './select-regions.fixture.js';
 import { checkout } from './select-standing.fixture.js';
 import { diffSince, diffToTree } from './since.js';
 
@@ -164,7 +162,7 @@ describe('what changed after a test last ran is read region by region', () => {
   // committed as `committed`, `near` alone runs there, and the tree then holds `tree`.
   it.each([
     ['runs a test whose edit, committed after it ran over it, is taken back', 'n + 2', 'n + 1', 'test/near.test.ts\n'],
-    ['skips a test whose edit was committed as it ran over it', 'n + 2', 'n + 2', 'test/far.test.ts\ntest/near.test.ts\n'],
+    ['runs a test once more when another ran at the commit of its edit first', 'n + 2', 'n + 2', 'test/near.test.ts\n'],
     ['runs a test whose edit changed again before it was committed', 'n + 3', 'n + 3', 'test/near.test.ts\n'],
   ])('%s', async (_, committed, tree, skipped) => {
     const { repo } = await ranOverAnEdit(committed);
@@ -175,19 +173,19 @@ describe('what changed after a test last ran is read region by region', () => {
     expect(said.out).toBe(skipped);
   });
 
-  it('skips a test whose own text is back in the tree without being committed', async () => {
-    const { repo } = await ranOverAnEdit('n + 2', undefined, 'n * 3');
+  it('runs both tests when the text one ran over is back and another was committed', async () => {
+    const { repo } = await ranOverAnEdit('n + 2', 'n * 3');
     writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 2', 'n * 2'));
 
     const said = await repo.select();
 
-    expect(said.out).toBe('test/far.test.ts\n');
+    expect(said.out).toBe('');
   });
 
   it.each([
     ['skips a test whose edit is still uncommitted after a run at a later commit', 'n + 2', false, 'test/far.test.ts\ntest/near.test.ts\n'],
     ['skips a test whose edit is committed after a run at a later commit', 'n + 2', true, 'test/far.test.ts\ntest/near.test.ts\n'],
-    ['runs a test whose edit is taken back after a run at a later commit without it', 'n + 1', false, 'test/near.test.ts\n'],
+    ['skips a test whose edit is taken back after a run at a later commit without it', 'n + 1', false, 'test/far.test.ts\ntest/near.test.ts\n'],
   ])('%s', async (_, tree, committed, skipped) => {
     const repo = checkout();
     const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2'), 'src/near.ts': NEAR }, 'P');
@@ -204,38 +202,7 @@ describe('what changed after a test last ran is read region by region', () => {
     expect(said.out).toBe(skipped);
   });
 
-  it('charges a test whose run named no texts what changed from its commit', async () => {
-    const { repo, P } = await ranOverAnEdit('n + 2', forgetTexts);
-
-    const said = await repo.select();
-
-    expect(said.out).toBe('test/near.test.ts\n');
-    expect(said.err).toContain(`charged what changed from ${P.slice(0, 12)} to the tree`);
-    expect(said.err).toContain('the runs record does not say which uncommitted edits 1 test file ran over, so one taken back since may not be seen: test/far.test.ts');
-  });
-
-  it('runs a test whose shard ran over an edit the other shard did not, once the edit is committed, another run lands and the edit is taken back', async () => {
-    const repo = checkout();
-    const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2'), 'src/near.ts': NEAR }, 'P');
-    const shards = ['near', 'far'].map((name) => join(dirname(repo.file), 'shards', `${name}.bin`));
-    await landRun(shards[0]!, run(repo.root, P, ['near'], { near: 'src/near.ts' }), repo.root);
-    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 2', 'n * 2'));
-    await landRun(shards[1]!, run(repo.root, P, ['far']), repo.root);
-    await landJourneys(repo.root, shards, repo.file);
-    const C = repo.commit({}, 'C');
-    await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
-    writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 1', 'n * 2'));
-
-    const said = await repo.select();
-
-    expect(said.out).toBe('test/near.test.ts\n');
-    expect(said.err).toContain(`last ran at ${P.slice(0, 12)} over 1 uncommitted text not known here, so the file is read as changed whole: src/shared.ts`);
-  });
-
-  it.each([
-    ['skips a test that ran over an edit to a function it never ran, whose text is kept', false],
-    ['runs that test and names the file, when the text it ran over is not kept', true],
-  ])('%s', async (_, forgotten) => {
+  it('skips a test that passed over an edit to a function it never ran, once another edit of it is committed', async () => {
     const repo = checkout();
     const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2') }, 'P');
     await landRun(repo.file, run(repo.root, P, ['far', 'near']), repo.root);
@@ -243,16 +210,13 @@ describe('what changed after a test last ran is read region by region', () => {
     await landRun(repo.file, run(repo.root, P, ['far']), repo.root);
     const C = repo.commit({ 'src/shared.ts': shared('n + 1', 'n * 4') }, 'C');
     await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
-    if (forgotten) rmSync(join(repositoryLayers(repo.root).top, '.texts'), { recursive: true });
 
     const said = await repo.select();
 
-    expect(said.out).toBe(forgotten ? 'test/near.test.ts\n' : 'test/far.test.ts\ntest/near.test.ts\n');
-    const note = `last ran at ${P.slice(0, 12)} over 1 uncommitted text not known here, so the file is read as changed whole: src/shared.ts`;
-    expect(said.err.includes(note)).toBe(forgotten);
+    expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
   });
 
-  it('runs a test that ran with its own file edited, once the edit is committed, another run lands and the edit is taken back', async () => {
+  it('skips a test that ran with its own file edited, once the edit is taken back and another run lands at a later commit', async () => {
     const repo = checkout();
     const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2') }, 'P');
     await landRun(repo.file, run(repo.root, P, ['far', 'near'], {}, true), repo.root);
@@ -264,18 +228,17 @@ describe('what changed after a test last ran is read region by region', () => {
 
     const said = await repo.select();
 
-    expect(said.out).toBe('test/near.test.ts\n');
+    expect(said.out).toBe('test/far.test.ts\ntest/near.test.ts\n');
   });
 });
 
 /** `far` ran at P over `forFar` edited to `n + 2`, then `near` alone at the commit that holds `committed` and `near`. */
-async function ranOverAnEdit(committed: string, between: (file: string) => void = () => undefined, near = 'n * 2') {
+async function ranOverAnEdit(committed: string, near = 'n * 2') {
   const repo = checkout();
   const P = repo.commit({ ...TESTS, 'src/shared.ts': shared('n + 1', 'n * 2') }, 'P');
   await landRun(repo.file, run(repo.root, P, ['far', 'near']), repo.root);
   writeFileSync(join(repo.root, 'src/shared.ts'), shared('n + 2', 'n * 2'));
   await landRun(repo.file, run(repo.root, P, ['far']), repo.root);
-  between(repo.file);
   const C = repo.commit({ 'src/shared.ts': shared(committed, near) }, 'C');
   await landRun(repo.file, run(repo.root, C, ['near']), repo.root);
   return { repo, P, C };

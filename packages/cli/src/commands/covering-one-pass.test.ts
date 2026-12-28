@@ -41,7 +41,7 @@ async function perPass(at: string, ...argv: string[]): Promise<{ readonly folds:
 
 describe('one covering question, one pass', () => {
   it('folds the file once for a line the record has no place for, when the answer names no case', async () => {
-    const { at } = await checkout({ ranOver: RECORDED, kept: true, runs: committed });
+    const { at } = await checkout({ ranOver: RECORDED, runs: committed });
     await writeFile(join(at, 'src/pay.ts'), PAY.replace('{\n  if', '{ // held\n  if'));
 
     expect(await perPass(at, '--file', 'src/pay.ts', '--line', '5')).toEqual({ folds: 1, placings: 1 });

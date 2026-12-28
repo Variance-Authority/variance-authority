@@ -2,6 +2,14 @@ import type { NativeRegion } from './native-journey.js';
 import type { NativeRunCrossed } from './native-run-crossings.js';
 
 /** One shard a combine read, in the order the shards were named. */
+/** A test a change selects, as a selector holds it before any pass is read. */
+export interface Obligation {
+  test: string;
+  kinds: string[];
+  incomplete: boolean;
+  unheld: boolean;
+}
+
 export interface NativeCombinedShard {
   readonly path: string;
   /** The commit the shard names: its coverage's, or its last-run layer's. */
@@ -108,6 +116,7 @@ export interface NativeRecords {
    * `recut` is the modules whose text moved on disk, cut again in it: a record under `current`'s probes,
    * with no tests. `readings` says, per edit keyed by `editKey`, what it reached; an edit with no reading
    * reaches every region whose text moved. `cases` is the run's case index, where `current` carries none.
+   * `drop` names the tests of `previous` that leave it with everything they entered.
    */
   layRecords?(
     previous: Buffer,
@@ -116,8 +125,29 @@ export interface NativeRecords {
       readonly recut?: Buffer;
       readonly readings?: Readonly<Record<string, 'none' | 'bodies' | 'load'>>;
       readonly cases?: Buffer;
+      readonly drop?: string[];
     },
   ): Buffer | null;
+  /**
+   * Of the local record at `file`, the tests among `asked` whose last run passed over everything as it
+   * is now (`held`), and every test whose last run failed or did not finish; `null` when it does not read.
+   * `since` is the commits those tests were charged from: one whose glob or declared fixture a change
+   * from there reaches is not held.
+   */
+  regionDigests?(text: string, regions: number[]): (string | null)[];
+  RecordDigest?: new () => { update(bytes: Uint8Array): void; digest(): string };
+  /** Which of `files` no longer holds the text its digest names, under `root`. */
+  goneTexts?(root: string, files: string[], digests: string[]): boolean[];
+  localEntries?(root: string, file: string, asked: Obligation[], since: string[], noGit: boolean): { held: string[]; failed: string[] } | null;
+  /**
+   * The passes of the local record at `file` that a run may not carry: each entered a region the disk no
+   * longer holds, or one of a file in `files` that the run read at another digest than the disk has.
+   */
+  movedEntries?(root: string, file: string, files: string[], digests: string[]): string[] | null;
+  /** Whether `commit` holds each of `files` at the digest a run read it at; a file it lacks counts only when git ignores it. */
+  ranAtCommit?(root: string, commit: string, files: string[], digests: string[]): boolean;
+  /** Whether one of `tests` imports, declares or runs under one of the edited `files`; `null` where the source graph cannot say. */
+  runRestsOn?(root: string, tests: string[], files: string[], noGit: boolean): boolean | null;
   /**
    * The case readings section once a run is laid over the record's, as `layReadings` documents it;
    * `null` when nothing is left to write. `fresh` absent is no run; `same` the files the run recorded

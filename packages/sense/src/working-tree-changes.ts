@@ -2,9 +2,8 @@
  * Which paths the working tree disagrees with `HEAD` about, as git says.
  *
  * Two readers need the answer: the scan, which re-hashes those paths and takes
- * the rest from the commit (`tree.ts`), and the landing of a run, which keeps
- * the text of each recorded module the commit does not hold
- * (`test-selection/kept-texts.ts`). Both ask here, so both ask in the shape git
+ * the rest from the commit (`tree.ts`), and the landing of a run, which names
+ * the files a run may have run over (`test-selection/landed-tree.ts`). Both ask here, so both ask in the shape git
  * answers cheaply.
  */
 

@@ -1,6 +1,6 @@
 /**
  * What the walk answers for every fixture in [`spliced.test.ts`](../spliced.test.ts),
- * in both modes, under `sense:instrument/presence-v6` and
+ * in both modes, under `sense:instrument/presence-v7` and
  * `sense:instrument/entries-v3`. A change to a block here is a change to the
  * identity every recording is stored under, and comes with a new
  * instrumentation id; a change to the code alone moves the probe recipe.

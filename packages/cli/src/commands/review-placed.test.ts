@@ -13,7 +13,7 @@ describe('the regions of a record made before two lines were written at the top 
   afterEach(() => process.chdir(cwd));
 
   const recorded = async () => {
-    const { root } = await changed({ suites: ['unit'], text: AFTER, lines: AFTER_LINES, tree: `${HEAD}${AFTER}` });
+    const { root } = await changed({ suites: ['unit'], committed: true, text: AFTER, lines: AFTER_LINES, tree: `${HEAD}${AFTER}` });
     const record = testCoverageFile(root, { suite: 'unit' });
     const { relations } = await sourceGraphFor(root, ['.']);
     const ask = async (file: string, start: number, end = start) => {

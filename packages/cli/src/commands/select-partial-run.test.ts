@@ -1,11 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { digestString } from '@variance-authority/core/format';
 import { landRun } from '@variance-authority/sense/landing';
-import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import type { TestCoverage } from '@variance-authority/sense/coverage';
 import { selectOutput } from './select-command.js';
 import { indexOutput } from './index-command.js';
@@ -60,12 +60,12 @@ describe('selecting after a partial run over an edit', () => {
     expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/delta.test.ts\ntest/gamma.test.ts\n');
   });
 
-  it('runs the tests a partial run recorded over an edit, once the edit is undone', async () => {
-    // `beta` last ran `other` returning 'B'. The tree is back at the commit's
-    // text, which the diff from the commit cannot see, and `beta` has not run it.
+  it('skips the tests a partial run recorded over an edit, once the edit is undone', async () => {
+    // The tree is back at the commit's text, which `beta` passed over when the
+    // whole suite ran there, and its run over the edit says nothing about it.
     const said = await afterPartialRun(SOURCE.replace("return 'b';", "return 'B';"), ['module', 'other'], { undo: true });
 
-    expect(said.out).toBe('test/alpha.test.ts\ntest/delta.test.ts\ntest/gamma.test.ts\n');
+    expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/delta.test.ts\ntest/gamma.test.ts\n');
   });
 
   it('skips them again once they have run the undone text', async () => {
@@ -83,13 +83,7 @@ describe('selecting after a partial run over an edit', () => {
     expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/delta.test.ts\ntest/gamma.test.ts\n');
   });
 
-  it('runs them when the landing kept no text for the edit', async () => {
-    const said = await afterPartialRun(SOURCE.replace("return 'b';", "return 'B';"), ['module', 'other'], { undo: true, unkept: true });
-
-    expect(said.out).toBe('test/alpha.test.ts\ntest/delta.test.ts\ntest/gamma.test.ts\n');
-  });
-
-  it('runs a test that declared a file as a precondition, once an edit it ran over is undone', async () => {
+  it('skips a test that declared a file as a precondition, once an edit it ran over is undone', async () => {
     const { root, head } = checkout({ 'setup.ts': 'export {};\n' });
     const setup = join(root, 'setup.ts');
     // `gamma` alone declares the setup file, and enters a module of its own, so its second run lands.
@@ -111,21 +105,20 @@ describe('selecting after a partial run over an edit', () => {
     process.chdir(root);
     await indexOutput({ cwd: root });
 
-    expect((await selectOutput({ cwd: root, format: 'plain' })).out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/delta.test.ts\n');
+    expect((await selectOutput({ cwd: root, format: 'plain' })).out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/delta.test.ts\ntest/gamma.test.ts\n');
   });
 });
 
 /**
  * Land the full record at the commit, write `edited` over the module, land a
  * run of `beta` alone over it with the named regions' digests moved, and select,
- * with `unkept` after dropping the texts the landings kept, `undo` after writing
- * the commit's text back, `rerun` after landing `beta` again over that text, and
+ * with `undo` after writing the commit's text back, `rerun` after landing `beta` again over that text, and
  * `patch` handed in as the diff.
  */
 async function afterPartialRun(
   edited: string,
   moved: readonly string[],
-  { undo = false, unkept = false, rerun = false, patch }: { undo?: boolean; unkept?: boolean; rerun?: boolean; patch?: string } = {},
+  { undo = false, rerun = false, patch }: { undo?: boolean; rerun?: boolean; patch?: string } = {},
 ) {
   const { root, head } = checkout();
   await landRun(testCoverageFile(root), snapshot(head), root);
@@ -146,7 +139,6 @@ async function afterPartialRun(
       })),
     }],
   }, root);
-  if (unkept) rmSync(join(repositoryLayers(root).top, '.texts'), { recursive: true });
   if (undo) writeFileSync(join(root, 'src/widget.ts'), SOURCE);
   if (rerun) {
     const again = snapshot(head);

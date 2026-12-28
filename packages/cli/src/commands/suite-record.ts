@@ -62,6 +62,16 @@ export async function ownRecord(root: string, suite?: string): Promise<string> {
 }
 
 /**
+ * What a reader of what ran opens for the record at `file`: that record, with
+ * the runs this checkout made over uncommitted edits over it. A selection
+ * reads the two records apart, and never this.
+ */
+export async function recordToRead(root: string, suite: string | undefined, file: string): Promise<string> {
+  const { readableRecord } = await import('@variance-authority/sense/commit-runs');
+  return readableRecord(file, root, await ownRecord(root, suite));
+}
+
+/**
  * Where a command that writes the record lands it, and the mainline selected,
  * which judges the base a first landing lays: {@link ownRecord}, or `into`. A
  * target `into` names outside the cache lays no base and asks no suite or

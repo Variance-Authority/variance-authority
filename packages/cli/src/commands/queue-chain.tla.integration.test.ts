@@ -1,6 +1,6 @@
 /// <depends path="../../test/fixtures/recorded/vitest.config.mjs" />
 import { execFile } from 'node:child_process';
-import { access, cp, readFile, symlink, writeFile } from 'node:fs/promises';
+import { access, readFile, symlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { readCommitRuns } from '@variance-authority/sense/commit-runs';
@@ -44,11 +44,14 @@ export default { ...recorded, test: { ...recorded.test, pool: 'forks', reporters
 `;
 
 replays('hands evidence through one queued commit whose second shard $second', cases, async ({ second }) => {
-  const { dir, base, tested: ranAt, fork } = await queued(home(), revertedQueue(extra));
+  const { dir, base, tested: ranAt, fork } = await queued(home(), revertedQueue({
+    ...extra,
+    // Committed, as a project has it: a run under a file no commit holds is no commit's evidence.
+    'recorded.config.mjs': await readFile(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), 'utf8'),
+    'vitest.config.mjs': shardConfig,
+  }));
   const at = (name: string) => join(home(), name);
   await symlink(join(repository, 'node_modules'), at('node_modules'), 'dir');
-  await cp(join(repository, 'packages/cli/test/fixtures/recorded/vitest.config.mjs'), at('recorded.config.mjs'));
-  await writeFile(at('vitest.config.mjs'), shardConfig);
   await writeFile(at('collected.txt'), files.join('\n') + '\n');
   await indexOutput({ cwd: dir });
 
@@ -68,7 +71,7 @@ replays('hands evidence through one queued commit whose second shard $second', c
     vi.stubEnv('VARIANCE_AUTHORITY_CACHE', at(`shard-${part}`));
     await receiveBase(dir, at('base'));
     const ended = await run(process.execPath, [
-      join(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', at('vitest.config.mjs'), '--maxWorkers', '1',
+      join(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', join(dir, 'vitest.config.mjs'), '--maxWorkers', '1',
       '--shard', `${part}/2`,
     ], {
       cwd: dir,

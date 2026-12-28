@@ -37,7 +37,7 @@ import type { HeldLines } from '@variance-authority/sense/change';
 import { OperatorError } from '../exit.js';
 import { answerGap, GapRefusal, type EvidenceGap } from './evidence-gap.js';
 import { refusalGap } from './refusal-gap.js';
-import { recordedOrMainline, type FoundRecord, type RecordSource } from './suite-base.js';
+import type { FoundRecord, RecordSource } from './suite-base.js';
 import { cutGap, probesGap, probesNote, type CutGap, type ProbesGap } from './probes-gap.js';
 import { hopsToTests } from './covering-reach.js';
 import { calledInto, coveringFiles, type CoveringFile } from './covering-files.js';
@@ -47,11 +47,11 @@ import { scopeCases, type CoveringScope } from './covering-scope.js';
 import { nothingChanged } from './covering-since.js';
 import { listedIn, whereCases, whereOver, type CoveringWhere } from './covering-where.js';
 import { heldText, placementFor, type recordOf, type CoveringRange } from './covering-frame.js';
-import { missedSaid, recordAt } from './covering-read.js';
+import { foundToRead, missedSaid, recordAt } from './covering-read.js';
 import { ranOf, type CoveringRan, type RanQuestion } from './covering-ran.js';
 import { runsOnce } from './record-runs.js';
 import type { UnrunPart } from './covering-at.js';
-import { lineStatus, type AskedLines } from './covering-lines.js';
+import { lineStatus, overGoneText, type AskedLines } from './covering-lines.js';
 import { ask, readIndex, type IndexReader } from './covering-ask.js';
 import { graphOnce, type Graph } from './gap-selection.js';
 import type { CoveringAt, CoveringQuestion, ParsedCovering } from '../covering-args.js';
@@ -293,7 +293,7 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
   let found: FoundRecord | undefined;
   let from = request.execution;
   try {
-    if (request.execution === undefined) found = await recordedOrMainline(request, handed ? { fetch: 'never' } : {});
+    if (request.execution === undefined) found = await foundToRead(request, handed ? { fetch: 'never' } : {});
     ({ from, record } = await recordAt(request, found));
     if (found !== undefined) request = { ...request, record: found.at };
     text = request.since === undefined ? await heldText(request as CoveringAt) : undefined;
@@ -372,7 +372,8 @@ export async function covering(request: CoveringQuestion, graph: Graph = graphOn
       ...(unfiltered === undefined ? {} : { unfiltered }),
     });
   const ran = request.format === 'refs' ? undefined : read.ran;
-  const said: Covering = readLines === undefined ? answer : { ...answer, ...lineStatus(readLines, read.ranOver) };
+  const ranOver = answer.file === undefined || !readLines?.unplaced.length ? read.ranOver : await overGoneText(request, answer.file, read.ranOver);
+  const said: Covering = readLines === undefined ? answer : { ...answer, ...lineStatus(readLines, ranOver) };
   const source = { root: request.root, suite: request.suite, execution: request.execution, record: answer.from, graph };
   const gap = whole === undefined ? undefined : await answerGap({ ...said, ...(files === undefined ? {} : { files }) }, whole, source);
   return {

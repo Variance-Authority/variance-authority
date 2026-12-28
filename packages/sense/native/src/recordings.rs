@@ -14,6 +14,7 @@ use crate::help_unread::node_said;
 use crate::journey_columns::FileFrame;
 use crate::mainline_kept::kept_mainlines;
 use crate::record_layout::LAYOUT;
+use crate::story_regions::local_file;
 
 /// One recording a reader reads: the suite it belongs to, none for a checkout that declares no suites.
 pub(crate) struct Record {
@@ -38,7 +39,12 @@ pub(crate) fn recordings(layers: &Layers, config: Option<&Value>) -> Option<Vec<
             return Some(fetched);
         }
         let base = layers.base.join(inside);
-        Some(if handed || own == base || !base.try_exists().ok()? { own } else { base })
+        if !handed && own != base && base.try_exists().ok()? {
+            return Some(base);
+        }
+        // With no commits' record anywhere, the runs over uncommitted edits alone, as `recordWalked` reads them.
+        let local = local_file(&own);
+        Some(if local.try_exists().ok()? { local } else { own })
     };
     let Some(suites) = config.and_then(|config| config.get("suites")) else {
         return Some(vec![Record { suite: None, file: nearest(Path::new("coverage.bin"), None, false)? }]);

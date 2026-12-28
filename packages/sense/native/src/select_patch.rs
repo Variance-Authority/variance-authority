@@ -56,13 +56,6 @@ impl<'a> File<'a> {
         }
     }
 
-    /// The change `hunks` make to `file`, whose old side no blob names. None where they do not read.
-    pub(super) fn between(file: String, deleted: bool, hunks: &'a str) -> Option<File<'a>> {
-        let (hunks, ranges, added) = read_hunks(&mut hunks.lines().peekable())?;
-        let change = JourneyChange { file, ranges, read: None };
-        Some(File { change, preimage: None, created: false, deleted, hunks, part: None, added })
-    }
-
     /// The same change, read again.
     pub(super) fn again(&self) -> File<'a> {
         File {

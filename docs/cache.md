@@ -90,8 +90,9 @@ over it, so a repository that names its cache keeps one answer for everyone.
     source-index.bin             the source index, and its segments beside it
     source-index.bin.map         the code map `variance ask orient` reads
     checkout.json                the checkout this directory belongs to
-    .texts/<hash>                the text a run recorded a module from, or a lockfile or manifest it ran
-                                 on, when the commit does not hold it
+    coverage.local.bin           what the last run of each test file over uncommitted edits ran, and
+    coverage.local.runs.json     whether it passed, with digests of the edited files and never their text
+    coverage.local.view.*        both recordings read as one, for `variance covering` and `variance review`
     .run-<pid>-*/                a run in progress, removed when it ends
     .work/<worktree>/            a git worktree's own layer, the same files again
     .work/index-turn             the lock that gives the repository's checkouts one index at a time
@@ -217,7 +218,7 @@ the recording.
 
 [Probes](../packages/sense) are what variance places in your code to see which
 regions a test ran. Their recipe has a name, such as
-`sense:instrument/presence-v6`, and every recording carries the name it was made
+`sense:instrument/presence-v7`, and every recording carries the name it was made
 under. A run can only add to a recording made under its own recipe, and a change
 of [`mode`](selecting.md#record-as-finely-as-you-select) changes the recipe too.
 So what happens to a recording depends on what the release changed:
@@ -229,7 +230,7 @@ So what happens to a recording depends on what the release changed:
 | the file's layout, so this build cannot read the recording, or the recipe's name in it | fails after its tests with an error naming the file, and leaves the file as it was. You [start cold](#start-cold) |
 
 ```
-variance-authority replaced the record at <cache>/test-selection/<repository>/coverage.bin: it was written under the probes `sense:instrument/presence-v5` and this run records under `sense:instrument/presence-v6`, so this run cannot be laid over it.
+variance-authority replaced the record at <cache>/test-selection/<repository>/coverage.bin: it was written under the probes `sense:instrument/presence-v5` and this run records under `sense:instrument/presence-v7`, so this run cannot be laid over it.
 ```
 
 Each recording answers for itself. A declared suite's and a worktree's go the

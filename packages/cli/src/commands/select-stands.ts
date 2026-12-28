@@ -8,9 +8,8 @@
 
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { CommitRuns } from '@variance-authority/sense/commit-runs';
-import { knowsTexts, type Stand, type StandReading } from '@variance-authority/sense/stands';
+import type { Stand, StandReading } from '@variance-authority/sense/stands';
 import { OperatorError } from '../exit.js';
 import { listed, many } from './prose-counts.js';
 import { gitIn } from './since.js';
@@ -51,32 +50,15 @@ export async function standsOf(
   return reading === undefined ? undefined : { reading, stands: reading.stands };
 }
 
-/**
- * What the journal says about where its tests last ran, as notes after the
- * verdict: one per commit, whose tests that ran over uncommitted texts there
- * are counted apart from the rest. One more names the tests, at any commit,
- * whose run named no texts: an edit they ran over that is gone from the tree
- * leaves them out, and the reader is who can still run them.
- */
+/** What the journal says about where its tests last ran, as notes after the verdict: one per commit. */
 export function standingNotes(reading: StandReading, commit: string): readonly string[] {
-  const ran = new Map<string, { readonly at: string; readonly over: boolean; readonly files: string[] }>();
-  for (const { commit: at, texts, tests, unread } of reading.stands) {
-    if (unread !== undefined) continue;
-    const over = Object.keys(texts ?? {}).length > 0;
-    const key = `${at} ${over}`;
-    const one = ran.get(key) ?? { at: at.slice(0, 12), over, files: [] };
-    for (const test of tests) one.files.push(test);
-    ran.set(key, one);
-  }
-  const notes = [...ran.values()].map(
-    ({ at, over, files }) =>
-      `${many(files.length, 'test file')} last ran at ${at}${over ? ' over uncommitted edits' : ''}, before the journal's commit ` +
-      `${commit.slice(0, 12)}, so ${files.length === 1 ? 'it is' : 'they are'} ` +
-      `charged what changed from ${over ? `the text ${files.length === 1 ? 'it' : 'they'} ran over` : at} to the tree, read in the journal's lines`,
-  );
-  const elsewhere = reading.stands.flatMap((stand) => (knowsTexts(stand) || stand.unread !== undefined ? [] : stand.tests));
-  const unsaid = [...elsewhere, ...(reading.unsaid ?? [])].sort(codeUnitOrder);
-  if (unsaid.length > 0) notes.push(`the runs record does not say which uncommitted edits ${many(unsaid.length, 'test file')} ran over, so one taken back since may not be seen: ${listed(unsaid)}`);
+  const notes = reading.stands.filter(({ unread }) => unread === undefined).map(({ commit: stand, tests }) => {
+    const at = stand.slice(0, 12);
+    return (
+      `${many(tests.length, 'test file')} last ran at ${at}, before the journal's commit ${commit.slice(0, 12)}, so ` +
+      `${tests.length === 1 ? 'it is' : 'they are'} charged what changed from ${at} to the tree, read in the journal's lines`
+    );
+  });
   notes.push(...new Set(reading.stands.flatMap(({ unread }) => unread ?? [])));
   if (reading.assumed !== undefined) notes.push(reading.assumed);
   const gone = reading.gone ?? [];

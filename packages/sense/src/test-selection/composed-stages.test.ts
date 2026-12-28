@@ -169,8 +169,6 @@ describe('an undone built twin', () => {
       knownAs,
       // Only the source has a text at the commit, and it has no row: the built twin's frame is unchecked.
       sourceAt: (file) => (file === SOURCE ? 'export const two = 2;\n' : undefined),
-      keptText: (digest) => (digest === digestString(RAN_OVER) ? RAN_OVER : undefined),
-      keptDigests: () => [digestString(RAN_OVER)],
     });
 
     expect(narrowed.entered).toEqual([]);

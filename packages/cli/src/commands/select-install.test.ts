@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -154,11 +154,9 @@ describe('a diff that moved the install', () => {
  */
 describe('the install a recording ran on', () => {
   const cwd = process.cwd();
-  let cache: string;
 
   beforeEach(() => {
-    cache = mkdtempSync(join(tmpdir(), 'va-select-install-cache-'));
-    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', cache);
+    vi.stubEnv('VARIANCE_AUTHORITY_CACHE', mkdtempSync(join(tmpdir(), 'va-select-install-cache-')));
   });
 
   afterEach(() => {
@@ -166,11 +164,19 @@ describe('the install a recording ran on', () => {
     vi.unstubAllEnvs();
   });
 
-  /** Commit `left-pad` 1.3.0 and the tests, put `recorded` on disk, and land a run over it the way a runner's teardown does. */
-  async function recordedOver(recorded: string): Promise<{ root: string; head: string }> {
+  const head = (root: string): string => execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+
+  /** The suite run at `root` as it stands: begun after the last write, as a runner says when each file began. */
+  async function ran(root: string): Promise<void> {
+    const run = snapshot(head(root));
+    const start = Date.now() + 1_000;
+    await landRun(testCoverageFile(root), { ...run, tests: run.tests.map((test) => ({ ...test, start })) }, root);
+  }
+
+  /** Commit `left-pad` 1.3.0 and the tests, and land a run at that commit the way a runner's teardown does. */
+  async function recorded(): Promise<{ root: string; head: string }> {
     const tests = Object.fromEntries(snapshot('').tests.map((test) => [test.file, "import '../src/pad';\n"]));
     const { root, head } = checkout({ 'package-lock.json': npmLock('1.3.0'), ...tests });
-    writeFileSync(join(root, 'package-lock.json'), npmLock(recorded));
     await landRun(testCoverageFile(root), snapshot(head), root);
     process.chdir(root);
     await indexOutput({ cwd: root });
@@ -178,16 +184,17 @@ describe('the install a recording ran on', () => {
   }
 
   it('skips every test when the install is the one the run was recorded over, bump uncommitted', async () => {
-    const { root } = await recordedOver('1.4.0');
+    const { root } = await recorded();
+    writeFileSync(join(root, 'package-lock.json'), npmLock('1.4.0'));
+    await ran(root);
 
     const said = await selectOutput({ cwd: root, format: 'plain' });
 
     expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/gamma.test.ts\n');
-    expect(said.err).not.toContain('resolves');
   });
 
   it('runs the tests that entered a bumped package when the bump came after a clean recording', async () => {
-    const { root, head } = await recordedOver('1.3.0');
+    const { root, head } = await recorded();
     expect(whatLanded((await readCommitRuns(testCoverageFile(root)))!.landings)).toMatchObject({ installed: {} });
 
     writeFileSync(join(root, 'package-lock.json'), npmLock('1.4.0'));
@@ -197,60 +204,59 @@ describe('the install a recording ran on', () => {
     expect(said.err).toContain(`package-lock.json resolves 1 package differently than at ${head.slice(0, 12)} (left-pad)`);
   });
 
-  it('compares a later bump from the install the run was recorded over', async () => {
-    const { root, head } = await recordedOver('1.4.0');
+  it('runs the tests that entered a package bumped again after they passed over a first bump', async () => {
+    const { root } = await recorded();
+    writeFileSync(join(root, 'package-lock.json'), npmLock('1.4.0'));
+    await ran(root);
+    expect((await selectOutput({ cwd: root, format: 'plain' })).out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/gamma.test.ts\n');
 
     writeFileSync(join(root, 'package-lock.json'), npmLock('1.5.0'));
     const said = await selectOutput({ cwd: root, format: 'plain' });
 
     expect(said.out).toBe('test/alpha.test.ts\ntest/gamma.test.ts\n');
-    expect(said.err).toContain(
-      `package-lock.json resolves 1 package differently than the install recorded at ${head.slice(0, 12)} (left-pad)`,
-    );
+    expect(said.err).toContain(`package-lock.json resolves 1 package differently than at ${head(root).slice(0, 12)} (left-pad)`);
   });
 
-  it('runs the tests that entered a bump undone after the recording', async () => {
-    // Back to the commit's own lockfile: no change from the commit, and a
-    // change from what the tests ran on.
-    const { root } = await recordedOver('1.4.0');
+  it('skips every test once a bump is undone, since each passed on the install of the commit', async () => {
+    const { root } = await recorded();
+    writeFileSync(join(root, 'package-lock.json'), npmLock('1.4.0'));
+    await ran(root);
 
     writeFileSync(join(root, 'package-lock.json'), npmLock('1.3.0'));
     const said = await selectOutput({ cwd: root, format: 'plain' });
 
-    expect(said.out).toBe('test/alpha.test.ts\ntest/gamma.test.ts\n');
+    expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/gamma.test.ts\n');
   });
 
-  it('runs the tests beside a manifest undone after the recording', async () => {
+  it('skips every test once a manifest beside a source is undone, since each passed beside the one of the commit', async () => {
     const manifest = (type: string) => JSON.stringify({ name: 'pad', type });
     const { root, head } = checkout({ 'package-lock.json': npmLock('1.3.0'), 'src/package.json': manifest('commonjs') });
-    writeFileSync(join(root, 'src/package.json'), manifest('module'));
     await landRun(testCoverageFile(root), snapshot(head), root);
     process.chdir(root);
     await indexOutput({ cwd: root });
 
+    writeFileSync(join(root, 'src/package.json'), manifest('module'));
+    const edited = await selectOutput({ cwd: root, format: 'plain' });
+    expect(edited.out).toBe('test/alpha.test.ts\ntest/gamma.test.ts\n');
+    expect(edited.err).toContain('src/package.json moves what its importers load');
+    await ran(root);
+
     writeFileSync(join(root, 'src/package.json'), manifest('commonjs'));
     const said = await selectOutput({ cwd: root, format: 'plain' });
 
-    expect(said.out).toBe('test/alpha.test.ts\ntest/gamma.test.ts\n');
-    expect(said.err).toContain('src/package.json moves what its importers load');
+    expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/gamma.test.ts\n');
   });
 
-  it('compares a stand from the install its tests ran on once the bump is committed and a subset ran', async () => {
-    // Record over an uncommitted bump, commit it, and run one test: the other
-    // two now stand at the first commit, on the bumped install, which the next
-    // commit holds. Nothing moved for anybody.
-    const { root } = await recordedOver('1.4.0');
+  it('skips every test once the bump they passed over is committed', async () => {
+    const { root } = await recorded();
+    writeFileSync(join(root, 'package-lock.json'), npmLock('1.4.0'));
+    await ran(root);
     execFileSync('git', ['commit', '--quiet', '-am', 'the bump the suite ran on'], { cwd: root });
-    const bumped = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-    const ran = snapshot(bumped);
-    const alone = { ...ran, tests: ran.tests.slice(0, 1), modules: ran.modules.map((module) => ({ ...module, blocks: module.blocks.map((block) => ({ ...block, testFiles: [] })) })) };
-    await landRun(testCoverageFile(root), alone, root);
     await indexOutput({ cwd: root });
 
     const said = await selectOutput({ cwd: root, format: 'plain' });
 
     expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/gamma.test.ts\n');
-    expect(said.err).not.toContain('resolves');
   });
 
   it('compares from the commit when some test read there is placed on an assumption', async () => {
@@ -276,60 +282,6 @@ describe('the install a recording ran on', () => {
 
     expect(said.out).toBe('test/alpha.test.ts\ntest/gamma.test.ts\n');
     expect(said.err).toContain(`package-lock.json resolves 1 package differently than at ${head.slice(0, 12)} (left-pad)`);
-  });
-
-  it('compares from the commit, and says so, when the recorded install is not kept here', async () => {
-    const { root, head } = await recordedOver('1.4.0');
-    const kept = readdirSync(cache, { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('.texts'));
-    expect(kept).not.toEqual([]);
-    for (const path of kept) rmSync(join(cache, path), { recursive: true, force: true });
-
-    const said = await selectOutput({ cwd: root, format: 'plain' });
-
-    expect(said.out).toBe('test/alpha.test.ts\ntest/gamma.test.ts\n');
-    expect(said.err).toContain(
-      `the suite ran over a package-lock.json that ${head.slice(0, 12)} does not hold, and that text is not kept here, ` +
-        `so the install is compared from ${head.slice(0, 12)}`,
-    );
-  });
-
-  it('says so for each commit whose recorded install is not kept here', async () => {
-    // The first run, over 1.4.0, leaves beta and gamma standing at `head`; the
-    // second ran alpha over 1.5.0 at the commit of the bump. Neither text is
-    // here, so each is compared from its own commit, and each says so.
-    const { root, head } = await recordedOver('1.4.0');
-    execFileSync('git', ['commit', '--quiet', '-am', 'the bump the suite ran on'], { cwd: root });
-    const bumped = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
-    writeFileSync(join(root, 'package-lock.json'), npmLock('1.5.0'));
-    const ran = snapshot(bumped);
-    const alone = { ...ran, tests: ran.tests.slice(0, 1), modules: ran.modules.map((module) => ({ ...module, blocks: module.blocks.map((block) => ({ ...block, testFiles: [] })) })) };
-    await landRun(testCoverageFile(root), alone, root);
-    await indexOutput({ cwd: root });
-    const kept = readdirSync(cache, { recursive: true, encoding: 'utf8' }).filter((path) => path.endsWith('.texts'));
-    for (const path of kept) rmSync(join(cache, path), { recursive: true, force: true });
-
-    const said = await selectOutput({ cwd: root, format: 'plain' });
-
-    for (const at of [head, bumped].map((commit) => commit.slice(0, 12))) {
-      expect(said.err).toContain(`the suite ran over a package-lock.json that ${at} does not hold, and that text is not kept here, so the install is compared from ${at}`);
-    }
-  });
-
-  it('names a lockfile the suite ran without as the reason it cannot compare', async () => {
-    const { root, head } = checkout({ 'package-lock.json': npmLock('1.3.0') });
-    rmSync(join(root, 'package-lock.json'));
-    await landRun(testCoverageFile(root), snapshot(head), root);
-    expect(whatLanded((await readCommitRuns(testCoverageFile(root)))!.landings)).toMatchObject({ installed: { 'package-lock.json': null } });
-    writeFileSync(join(root, 'package-lock.json'), npmLock('1.3.0'));
-    process.chdir(root);
-    await indexOutput({ cwd: root });
-
-    const said = await selectOutput({ cwd: root, format: 'plain' });
-
-    expect(said.out).toBe('test/alpha.test.ts\ntest/beta.test.ts\ntest/gamma.test.ts\n');
-    expect(said.err).toContain(
-      `the suite ran at ${head.slice(0, 12)} with no package-lock.json, so there is no install to compare it against and any package in it may have moved`,
-    );
   });
 });
 

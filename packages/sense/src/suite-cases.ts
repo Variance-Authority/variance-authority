@@ -6,7 +6,7 @@
 // compass: variance-authority.reach
 
 import { keepsCases } from './test-selection/case-record.js';
-import { nearestTestCoverage } from './test-selection/nearest-record.js';
+import { recordRead, recordWalked } from './test-selection/local-view-read.js';
 import { declaredSuites } from './test-selection/suites.js';
 
 /** What one suite's record answered, or why it holds no answer. */
@@ -27,11 +27,11 @@ export type SuiteCases<Answer> = {
  * and one that could not be read, each answer with why; `read` is handed a file
  * whose header does not read, and refuses it on its own terms.
  */
-export function eachSuiteCases<Answer extends object>(root: string, read: (recording: string) => Answer): readonly SuiteCases<Answer>[] {
+export function eachSuiteCases<Answer extends object>(root: string, read: (recording: string) => Answer, found: typeof recordWalked = recordRead): readonly SuiteCases<Answer>[] {
   const suites = declaredSuites(root)?.map((declared) => declared.name) ?? [undefined];
   return suites.map((suite) => {
     const named = suite === undefined ? {} : { suite };
-    const recording = nearestTestCoverage(root, { suite });
+    const recording = found(root, { suite }).file;
     try {
       if (keepsCases(recording) === false) return { ...named, recording, unread: 'no run kept its cases there' };
       return { ...named, recording, ...read(recording) };

@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { lastCaseRunOf } from './case-last-run.js';
 import { caseSectionsAt, sharedRecord, withCaseSections } from './case-record.js';
-import { landRun } from './commit-runs.js';
+import { landOn } from './commit-runs.js';
 import { CrossingSets } from './crossing-sets.js';
 import { encodeSetExecutionIndex } from './execution-set-format.js';
 import { writeTestCoverage } from './coverage-snapshot.js';
@@ -61,13 +61,13 @@ afterEach(async () => {
 
 describe('the first run over a record that crossed a checkout', () => {
   it('names the commit the snapshot stands at as the before layer\'s, when it measured something', async () => {
-    await landRun(record, run(NOW, true), root, undefined, fresh());
+    await landOn(record, run(NOW, true), root, fresh());
 
     expect(lastCaseRunOf(caseSectionsAt(record))).toMatchObject({ commit: NOW, before: BASE });
   });
 
   it('names it too when it measured nothing and only its cases land', async () => {
-    await landRun(record, run(NOW, false), root, undefined, fresh());
+    await landOn(record, run(NOW, false), root, fresh());
 
     expect(lastCaseRunOf(caseSectionsAt(record))).toMatchObject({ commit: NOW, before: BASE });
   });

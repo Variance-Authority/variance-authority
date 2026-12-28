@@ -10,7 +10,7 @@ import { append } from '@variance-authority/core/append';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { native, nativeRefusal } from '../addon.js';
 import type { CommitRuns, StandingEntry } from './commit-runs.js';
-import type { KeptTexts } from './kept-texts.js';
+import type { KeptTexts } from './landed-tree.js';
 import type { ExecutionTest } from './reverse.js';
 
 /** Where one test last ran. */

@@ -19,6 +19,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { checkoutPath } from '../checkout-path.js';
 import { languageFor, parseWay } from '../files.js';
+import { refreshViews } from '../test-selection/local-view.js';
 import caseBreaks from '../test-selection/case-breaks.cjs';
 import { pool } from '../test-selection/pool.js';
 import { askedOrder, cutOf, extremeBreak, judgedBy, refusalFor, type Cut, type ExtremeRefusal, type ExtremeRegion } from './extreme.js';
@@ -149,6 +150,7 @@ export async function protectionOf({ root, file: asking, name, source: spelled, 
   const place = spelled === undefined ? undefined : checkoutPath(root, spelled);
   if (place !== undefined && 'outside' in place) return { refused: place.outside };
   const source = place?.path;
+  await refreshViews(root);
   const asked = askedTests(root, file, name);
   if ('refused' in asked) return asked;
   const { left, unread } = asked;

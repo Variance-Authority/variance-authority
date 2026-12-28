@@ -1,124 +1,76 @@
-//! What every test of a record ran over: its commit's own texts, and the uncommitted ones a run named.
+//! Whether every test of a record last ran at its commit.
 
 // compass: variance-authority.reach
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
 use serde_json::Value;
 
-use crate::last_run::last_finished;
 use crate::record_coverage::{Coverage, Text};
 
-/// Each file a run held uncommitted, with the digests of the texts tests last finished over: none
-/// where the run does not know its text, so the file reads as edited since. A file with no digest
-/// was held only by runs that were cut short or have been run again since.
-pub(super) type Dirty = HashMap<String, HashSet<Option<String>>>;
-
-/// The notes on how the tests stand, and the uncommitted texts they ran over.
-pub(super) fn standing(
-    file: &Path,
-    commit: &str,
-    coverage: &Coverage,
-    text: &Text<'_>,
-    handed: bool,
-) -> Option<(Vec<String>, Dirty)> {
+/// The notes on how the tests stand, or none where one of them did not last run at `commit` alone.
+pub(super) fn standing(file: &Path, commit: &str, coverage: &Coverage, text: &Text<'_>, handed: bool) -> Option<Vec<String>> {
     let bytes = match fs::read(file.with_extension("runs.json")) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            let notes = if handed || coverage.tests() == 0 {
+            return Some(if handed || coverage.tests() == 0 {
                 Vec::new()
             } else {
                 vec![format!(
                     "no runs record lies beside the snapshot, so every test is read as though it last ran at {}",
                     &commit[..12]
                 )]
-            };
-            return Some((notes, Dirty::new()));
+            });
         }
         Err(_) => return None,
         Ok(bytes) => bytes,
     };
     let runs: Value = serde_json::from_slice(&bytes).ok()?;
     let tests: Vec<_> = coverage.test_path.iter().map(|id| text.at(*id)).collect();
-    let dirty = ran_at(&runs, commit, &tests)?;
-    // A handed patch starts at the commit, and says nothing of the checkout a run held.
-    if handed && !dirty.is_empty() {
-        return None;
-    }
-    Some((Vec::new(), dirty))
+    ran_at(&runs, commit, &tests).then(Vec::new)
 }
 
-/// The uncommitted files the runs held, with the texts `tests` last finished over, or none when
-/// one of them did not finish at `commit` over its install or may have run over something unnamed.
-/// A test stands at the last run that finished it (`last_run.rs`). A run that only started it is
-/// not listed for it, so the test keeps its earlier text and is owed for what moved since.
-fn ran_at(runs: &Value, commit: &str, tests: &[&str]) -> Option<Dirty> {
-    if runs.get("commit")?.as_str()? != commit {
+/// Whether every one of `tests` finished at `commit` over nothing uncommitted. A run that only
+/// started a test is not listed for it, so the test keeps its earlier run (`last_run.rs`).
+fn ran_at(runs: &Value, commit: &str, tests: &[&str]) -> bool {
+    ran(runs, commit).is_some_and(|ran| tests.iter().all(|test| ran.contains(test)))
+}
+
+/// The tests the runs finished, or none where one of the runs did not hold `commit` alone.
+fn ran<'v>(runs: &'v Value, commit: &str) -> Option<HashSet<&'v str>> {
+    if runs.get("commit")?.as_str()? != commit || !no_retained(runs, "installed") {
         return None;
     }
-    if !no_retained(runs, "installed") {
-        return None;
+    let mut finished = HashSet::new();
+    for entry in runs.get("standing").map_or(Some([].as_slice()), |entries| entries.as_array().map(Vec::as_slice))? {
+        if entry.get("commit")?.as_str()? != commit || entry.get("assumed").is_some_and(|value| value != false) || !clean(entry) {
+            return None;
+        }
+        finished.extend(files_of(entry)?);
     }
-    let (mut runs_read, mut standing, mut landed) = (Vec::new(), Vec::new(), Vec::new());
-    let mut dirty = Dirty::new();
-    if let Some(entries) = runs.get("standing") {
-        for entry in entries.as_array()? {
-            if entry.get("commit")?.as_str()? != commit
-                || entry.get("assumed").is_some_and(|value| value != false)
-                || !no_retained(entry, "installed")
-            {
-                return None;
-            }
-            for file in ran_over(entry)?.keys() {
-                dirty.entry(file.clone()).or_default();
-            }
-            runs_read.push(entry);
-            standing.push(files_of(entry)?);
+    let mut landed = HashSet::new();
+    let landings = runs.get("landings").map_or(Some([].as_slice()), |landings| landings.as_array().map(Vec::as_slice))?;
+    for landing in landings {
+        if !clean(landing) {
+            return None;
         }
+        landed.extend(files_of(landing)?);
     }
-    if let Some(landings) = runs.get("landings") {
-        for landing in landings.as_array()? {
-            if !no_retained(landing, "installed") {
-                return None;
-            }
-            for file in ran_over(landing)?.keys() {
-                dirty.entry(file.clone()).or_default();
-            }
-            runs_read.push(landing);
-            landed.push(files_of(landing)?);
-        }
-        // An older writer can leave the list of landings beside a different
-        // flat list. That list then owns the runs and their install.
-        if let Some(legacy) = runs.get("files") {
-            if parse_files(legacy)? != landed.iter().flatten().copied().collect() {
-                return None;
-            }
-        }
-    } else {
-        // A flat list alone was written before a run named its edits.
-        if !parse_files(runs.get("files")?)?.is_empty() {
+    // An older writer can leave the list of landings beside a different flat list.
+    if let Some(flat) = runs.get("files") {
+        if parse_files(flat)? != landed {
             return None;
         }
     }
-    let last = last_finished(&standing, &landed);
-    let mut read = HashSet::new();
-    for test in tests {
-        let at = *last.get(test)?;
-        if read.insert(at) {
-            for (file, digest) in ran_over(runs_read[at])? {
-                let digest = if digest.is_null() { None } else { Some(digest.as_str()?.to_owned()) };
-                dirty.entry(file.clone()).or_default().insert(digest);
-            }
-        }
-    }
-    Some(dirty)
+    finished.extend(landed);
+    Some(finished)
 }
 
-/// The uncommitted texts the runs of `value` held. One that says nothing, as every
-/// record an older build wrote, may have run over an edit since undone.
-fn ran_over(value: &Value) -> Option<&serde_json::Map<String, Value>> {
-    value.get("dirtyTexts")?.as_object()
+/// Whether a run names no uncommitted text and no install of its own. One that says nothing, as an
+/// older build wrote it, may have run over an edit since undone, so the Node selector reads it.
+fn clean(run: &Value) -> bool {
+    run.get("dirtyTexts").and_then(Value::as_object).is_some_and(serde_json::Map::is_empty) && no_retained(run, "installed")
 }
 
 /// Whether `value` names nothing under `field`: runs that kept an install ran

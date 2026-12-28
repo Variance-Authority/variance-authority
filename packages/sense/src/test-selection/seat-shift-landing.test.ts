@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it } from 'vitest';
+import { digestString } from '../digest.js';
 import { INSTRUMENTATION_ID, instrument } from '../instrument/index.js';
 import { caseSectionsAt } from './case-record.js';
-import { landRun } from './commit-runs.js';
+import { landRun } from './landing.js';
 import { coverageBlock } from './coverage-rows.js';
 import { CrossingSets } from './crossing-sets.js';
 import { decodeExecutionIndex } from './execution-format.js';
@@ -69,7 +70,7 @@ function recording(text: string, tests: readonly string[], commit: string): Test
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit,
-    tests: tests.map((file) => ({ file, complete: true, preconditions: [{ name: file, digest: `source:${file}` }] })),
+    tests: tests.map((file) => ({ file, complete: true, preconditions: [{ name: file, digest: digestString('') }] })),
     modules: [{
       file: FILE,
       sourceDigest: fresh.sourceDigest,
@@ -147,15 +148,17 @@ async function landBoth(base: string, dirty: string): Promise<Landed> {
     const whole = (file: string) => ({ file, complete: true });
 
     // The mainline's record, made over the committed text.
-    await landRun(coverageFile, recording(base, [ONE, TWO], commit), root, cacheRoot, {
+    await landRun(coverageFile, recording(base, [ONE, TWO], commit), root, {
       fresh: casesOf(base, [ONE, TWO]),
       run: { tests: [whole(ONE), whole(TWO)], commit },
     });
-    // A local leg at the same commit, over a text with a function written in.
+    // A local leg at the next commit, over a text with a function written in.
     await writeFile(resolve(root, FILE), dirty, 'utf8');
-    await landRun(coverageFile, recording(dirty, [THREE], commit), root, cacheRoot, {
+    await git('commit', '--quiet', '--all', '--message', 'the local leg');
+    const leg = await git('rev-parse', 'HEAD');
+    await landRun(coverageFile, recording(dirty, [THREE], leg), root, {
       fresh: casesOf(dirty, [THREE]),
-      run: { tests: [whole(THREE)], commit },
+      run: { tests: [whole(THREE)], commit: leg },
     });
 
     const landed = await readTestCoverage(coverageFile);

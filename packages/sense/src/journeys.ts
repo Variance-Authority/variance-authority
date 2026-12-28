@@ -5,11 +5,10 @@
  *
  * The walk is the addon's and is paid before anyone asks: `variance index`
  * prepares the journeys beside the source index, one file per suite, stamped
- * with the recording and the index they were made from, and with the walk that
- * made them. Preparing again with none of them
- * changed keeps the file. A question reads only that file, and a file whose
- * recording, index or walk moved since answers with why it cannot, never with
- * a stale route.
+ * with the recording, the index and the walk they were made from. Preparing
+ * again with none of them changed keeps the file. A question reads only that
+ * file, and one whose recording, index or walk moved since says why it cannot
+ * answer, never a stale route.
  */
 
 // compass: variance-authority.reach.relations
@@ -25,6 +24,8 @@ import { sourceIndexPath } from './source-index.js';
 import { declaredTsconfig } from './typescript.js';
 import { nearestTestCoverage } from './test-selection/nearest-record.js';
 import { keepsCases } from './test-selection/case-record.js';
+import { recordRead, recordWalked } from './test-selection/local-view-read.js';
+import { localRecordOf } from './test-selection/commit-runs-read.js';
 import { askCoverageFile } from './test-selection/coverage-file.js';
 import { RecordWithoutCoverage } from './test-selection/format-validation.js';
 import { defaultInclude, insideRoot } from './test-selection/instrumented-modules.js';
@@ -46,12 +47,13 @@ export function journeysPath(index: string, suite?: string): string {
   return suite === undefined ? `${index}.journeys` : `${index}.${encodeURIComponent(suite)}.journeys`;
 }
 
-/** One suite's recording, found the way every reader of one finds it: the nearest snapshot, when it carries its cases. */
-function recordings(root: string, cacheRoot?: string): readonly { readonly suite?: string; readonly recording?: string; readonly looked: string }[] {
+/** One suite's recording: the nearest snapshot, when it carries its cases. A run kept in a `cacheRoot` of its own may be in the local record too, or there alone. */
+function recordings(root: string, cacheRoot?: string, found: typeof recordWalked = recordRead): readonly { readonly suite?: string; readonly recording?: string; readonly looked: string }[] {
   const suites = declaredSuites(root)?.map((suite) => suite.name) ?? [undefined];
-  return suites.map((suite) => {
-    const looked = nearestTestCoverage(root, { suite, cacheRoot });
-    return { ...(suite === undefined ? {} : { suite }), ...(keepsCases(looked) ? { recording: looked } : {}), looked };
+  return suites.flatMap((suite) => {
+    const looked = cacheRoot === undefined ? found(root, { suite }).file : nearestTestCoverage(root, { suite, cacheRoot });
+    const kept = [looked, ...(cacheRoot === undefined ? [] : [localRecordOf(looked)])].filter(keepsCases);
+    return (kept.length === 0 ? [{}] : kept.map((recording) => ({ recording }))).map((held) => ({ ...(suite === undefined ? {} : { suite }), ...held, looked }));
   });
 }
 
@@ -135,7 +137,7 @@ export async function prepareJourneys(
   // A call lands where the scan that built the index put it.
   const tsconfig = declaredTsconfig(root);
   const prepared: PreparedJourneys[] = [];
-  for (const { suite, recording, looked } of recordings(root)) {
+  for (const { suite, recording, looked } of recordings(root, undefined, recordWalked)) {
     const named = suite === undefined ? {} : { suite };
     const out = journeysPath(index, suite);
     if (recording === undefined) {
@@ -184,7 +186,7 @@ export async function prepareJourneys(
 
 /** The recording a reader of `suite` opens: with no name, the only one there is. */
 function recordingOf(root: string, suite: string | undefined): ReturnType<typeof recordings>[number] | undefined {
-  const all = recordings(root);
+  const all = recordings(root, undefined, recordWalked);
   return suite === undefined && all.length === 1 ? all[0] : all.find((recorded) => recorded.suite === suite);
 }
 
@@ -201,10 +203,9 @@ export interface JourneysAround {
  */
 export function journeysAround(root: string, asks: readonly NativeJourneysAsk[]): readonly JourneysAround[] {
   const index = sourceIndexPath(root);
-  return recordings(root).flatMap(({ suite, recording }) => {
+  return recordings(root, undefined, recordWalked).flatMap(({ suite, recording }) => {
     if (recording === undefined) return [];
-    const named = suite === undefined ? {} : { suite };
-    return [{ ...named, answer: entry('journeysFor')(root, index, recording, journeysPath(index, suite), asks.map((ask) => ({ ...ask }))) }];
+    return [{ ...(suite === undefined ? {} : { suite }), answer: entry('journeysFor')(root, index, recording, journeysPath(index, suite), asks.map((ask) => ({ ...ask }))) }];
   });
 }
 
@@ -386,8 +387,7 @@ export interface SuiteTestRan {
  * in every module it entered, asked of every declared suite that has a
  * recording. `name` chooses among several tests of the file as it does for
  * {@link testCompositions}. A module the test entered nothing of is left out.
- * `cacheRoot` reads the recordings a run kept in that cache instead of the
- * checkout's own.
+ * `cacheRoot` reads what a run kept in that cache, not the checkout's own.
  */
 export function testsRan(root: string, file: string, name?: string, cacheRoot?: string): readonly SuiteTestRan[] {
   return Array.from(eachTestRan(root, file, [name], cacheRoot), ({ ran, unread, ...suite }) => {

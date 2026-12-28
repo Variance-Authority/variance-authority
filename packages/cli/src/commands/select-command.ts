@@ -39,17 +39,18 @@
 import type { Stand, StandQuestion } from '@variance-authority/sense/stands';
 import { OperatorError } from '../exit.js';
 import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
-import { installDiffs, installDiffOfPatch, ranOn, withoutManifests, type InstallDiff } from './installed.js';
+import { installDiffs, installDiffOfPatch, withoutManifests, type InstallDiff } from './installed.js';
 import { beyondOf, compared, installReached } from './select-beyond.js';
 import { budgetedSuite } from './select-budget.js';
 import { explainedOutput } from './select-explain.js';
 import { journeyAgainst, recordAgainst, recordPerStand } from './resources.js';
 import { commitPoint, diffPoint, diffSince, diffToTree, topLevel } from './since.js';
-import { everyTest, groupsOf, heldOf, hitNote, suiteHit, uncomparedOf, undoneNote, unreadHits, unknownNote, type Group, type GroupAnswer } from './select-groups.js';
+import { everyTest, groupsOf, hitNote, suiteHit, uncomparedOf, unreadHits, type Group, type GroupAnswer } from './select-groups.js';
 import { isJobSuite, restingOf } from './select-before.js';
 import { withCases } from './select-cases.js';
 import { handedChange, isHanded, journeyReading } from './select-journey.js';
 import type { Leg } from './select-leg.js';
+import { localRecordFor, obligations, withFailures, withoutHeld } from './select-local.js';
 import { fallbackAnswer, importedOf, staleNote, unrecordedBy, withFallbackChange, type Held } from './select-fallback.js';
 import { leftToMainline, ownChange, pastRecord, withoutLeft, type PastRecord } from './mainline-owned.js';
 import { handedNotes, standingNotes, standsOf } from './select-stands.js';
@@ -149,6 +150,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const { isTestCoverageFile, recordedCommit } = await import('@variance-authority/sense/coverage');
   const { recordDigestAt } = await import('@variance-authority/sense/coverage');
   const { withoutCoverage } = await import('@variance-authority/sense/cases');
+  const { localEntries } = await import('@variance-authority/sense/commit-runs');
   const { snapshotTree } = await import('@variance-authority/sense/record-location');
   const {
     changedLines,
@@ -157,7 +159,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     changeOfFiles,
     withEveryReading,
   } = await import('@variance-authority/sense/change');
-  const { keptTexts } = await import('@variance-authority/sense/covering');
   const { unmeasuredOf } = await import('@variance-authority/sense/narrowing');
   const { standChange } = await import('@variance-authority/sense/stands');
   // A snapshot handed in by path — the JVM agent's `coverage.va` — is read the
@@ -183,7 +184,8 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const reading = suiteOf(input, leg);
     return { ...reading, handed: true, ...(read === undefined ? {} : { read }) };
   }
-  const fall = async (input: SelectInput, held?: Held, record?: string) => {
+  const fall = async (given: SelectInput, held?: Held, record?: string, failed: readonly string[] = []) => {
+    const input = withFailures(given, failed);
     const reading = suiteOf(input, leg);
     if (reading.declined === undefined) return { input, reading };
     // No import reaches a job, so its doubts are not the imports' to answer: it runs.
@@ -195,7 +197,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     const answer = await fallbackAnswer(request, reading.declined, held, record);
     const resolved: SelectInput = 'whole' in answer
       ? withEdits({ ...input, ground: { kind: 'before', whole: answer.whole.says, rests: answer.whole.rests } }, answer.changed)
-      : { ...input, fell: answer };
+      : withFailures({ ...input, fell: answer }, failed);
     return { input: resolved, reading: suiteOf(resolved, leg) };
   };
   if (
@@ -213,10 +215,12 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const { at, source } = found;
   // The record the selection reads, which a shard's record names; a skip list alone does not say which.
   const read = found.held ? recordDigestAt(at) : undefined;
+  const local = await localRecordFor(request);
   const said = async (input: SelectInput, relations?: Held['relations']): Promise<SuiteReading> => {
     const sourced = source === undefined ? input : { ...input, source };
     const held = input.edited === undefined ? undefined : { changed: input.edited, ...(relations === undefined ? {} : { relations }) };
-    const resolved = await fall(sourced, held, at);
+    const { failed } = localEntries(local, request.root, [], [], request.noGit);
+    const resolved = await fall(sourced, held, at, failed);
     const ordinary = read === undefined ? resolved.reading : { ...resolved.reading, read };
     const { root, since, ranAt, suite, noGit } = request;
     const decision = ranAt === undefined || since === undefined ? undefined
@@ -278,7 +282,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const own = at === (await ownRecord(request.root, request.suite));
   const whose = own ? '' : " It is another checkout's record, read here because this checkout holds none of its own.";
   const stood = commit === undefined || top === undefined ? undefined : await standsOf(at, top, handed, async () => `${whose}${await fetchable(request.root, request.suite)}`);
-  const reading = stood === undefined || 'unread' in stood ? undefined : stood.reading;
   // A record cut under other probes is selected from as it holds it, and the first note says what that leaves open.
   const gap = await probesGap(at, request.root, request.suite);
   const standing = [
@@ -295,21 +298,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const indexRefusal = () => (checked ??= indexUpToCheckout(here, false, !request.noGit));
   const unmeasured = unmeasuredOf(declared);
   const ignore = declared?.ignore;
-  // Asked as the charge below asks, so no file is held that it reads nothing of.
-  const held = async (undone: readonly string[]) =>
-    heldOf(undone, request.relations === undefined ? await indexRefusal() : undefined, {
-      unread: async () => {
-        const relations = request.relations ?? await relationsFor(here, ['.'], [], [], request.noGit, undone);
-        const read = async (files: readonly string[]) =>
-          (await recordAgainst(here, changeOfFiles(files), { relations, at, checkout: request.root, unmeasured, ignore, undone: false }))?.narrowing;
-        const all = await read(undone);
-        // An ignored file still selects a test that declares it, so these are held where they select one by themselves.
-        const ignored = all?.ignored ?? [];
-        const declares = ignored.length > 0 && (await read(ignored))?.entered.length !== 0;
-        return all && [...all.unread, ...(all.declined ?? []), ...(declares ? [] : ignored)];
-      },
-      rests: async () => (await restingOf(here, suite, undone, ignore)).whole?.rests,
-    });
   // One tree for every group's diff, so no file moves between two of them; none written is no diff.
   // Its store lives until every diff is read, and no longer: nothing after them reads the tree.
   const snapshot = handed || commit === undefined ? undefined : snapshotTree(here);
@@ -322,7 +310,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           ? await diffSince(request.since ?? base, [], undefined, { cwd: here })
           : await diffToTree(commit!, snapshot.tree, { cwd: here, env: snapshot.env });
       if (diff === undefined) return undefined;
-      const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, { here, commit: commit!, kept: keptTexts(request.root), held, edited: reading?.edited });
+      const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, here);
       return { diff, groups: await withFallbackChange(groups, here, request.since), ...(snapshot === undefined ? {} : { past: await pastRecord(here, commit!, snapshot) }) };
     } finally {
       snapshot?.close();
@@ -332,33 +320,16 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const { diff, groups } = changes;
   const stands = groups.flatMap(({ stand }) => stand ?? []);
 
-  // Each group's install is read from the commit it last ran at, through the
-  // install its runs kept, keyed by the stand (`undefined` for the journal's).
-  // A comparison that could not be made is named and takes nothing from what the record and the
-  // imports answer; a kept text this checkout cannot read is read whole, with one note per commit.
+  // Each group's install is read from the commit it last ran at, keyed by the stand (`undefined` for the journal's).
+  // A comparison that could not be made is named and takes nothing from what the record and the imports answer.
   const installs = new Map<Stand | undefined, InstallDiff | undefined>();
-  const unkept = new Set<string>();
-  const ranOver = new Set<Stand | undefined>();
   if (handed) installs.set(undefined, await installDiffOfPatch(diff, here));
   else {
     const read = groups.filter((group) => group.diff !== undefined);
-    const asked = await Promise.all(read.map(async ({ stand, changed }) => {
-      const from = stand?.commit ?? commit;
-      const point = commit === undefined ? await diffPoint(base, [], here) : await commitPoint(from!, [], here);
-      const installed = stand === undefined ? reading?.installed : stand.installed;
-      const ran = point === undefined || installed === undefined ? point : ranOn(point, installed, keptTexts(request.root));
-      const missing = ran !== undefined && 'missing' in ran;
-      const at = from?.slice(0, 12);
-      const note = missing
-        ? `the suite ran over a ${ran.missing} that ${at} does not hold, and that text is not kept here, so the install is compared from ${at}`
-        : undefined;
-      if (!missing && ran !== point) ranOver.add(stand);
-      // A manifest the run kept is compared whether or not the tree still
-      // differs from the commit there: one undone since moved for these tests.
-      const kept = missing || ran === point ? [] : Object.keys(installed!);
-      return { point: missing ? point : ran, changed: [...new Set([...changed, ...kept])], note };
-    }));
-    for (const { note } of asked) if (note !== undefined) unkept.add(note);
+    const asked = await Promise.all(read.map(async ({ stand, changed }) => ({
+      point: commit === undefined ? await diffPoint(base, [], here) : await commitPoint(stand?.commit ?? commit, [], here),
+      changed,
+    })));
     const answers = await installDiffs(asked, here);
     read.forEach(({ stand }, index) => installs.set(stand, answers[index]));
     // Git cannot read where these last ran, so their install is compared from where their change is.
@@ -395,7 +366,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const moved = [...new Set(groups.flatMap((group) => [...group.changed, ...beyondFiles(group)]))];
   // What the install changed whole is named whichever way the answer goes: a test it entered was entered by no line.
   const install = installReached(installs, beyond, (stand) =>
-    handed ? 'before the patch' : `${ranOver.has(stand) ? 'the install recorded ' : ''}at ${(groups.find((group) => group.stand === stand)?.base ?? stand?.commit ?? commit)?.slice(0, 12) ?? base}`,
+    handed ? 'before the patch' : `at ${(groups.find((group) => group.stand === stand)?.base ?? stand?.commit ?? commit)?.slice(0, 12) ?? base}`,
   );
   const whole = suiteHit(groups, hits);
   const hitNotes = owned === undefined && (whole?.kind === 'before' || (job && whole !== undefined)) ? [] : [...new Set(groups.flatMap((group) => {
@@ -404,9 +375,9 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
     return [hitNote(group, hit, commit, job && (owned === undefined || hit.kind === 'undiffable'))];
   }))];
   // An older graph cannot say what a file the record did not measure reaches, so each is named.
-  const unplacedNow = stale === undefined ? [] : withoutManifests((await recordAgainst(here, changeOfFiles(moved), { at, checkout: request.root, unmeasured, ignore, undone: false }))?.narrowing.unread ?? [], manifests);
+  const unplacedNow = stale === undefined ? [] : withoutManifests((await recordAgainst(here, changeOfFiles(moved), { at, unmeasured, ignore }))?.narrowing.unread ?? [], manifests);
   const beside = snapshot?.beside === undefined ? [] : [`git could not read part of the working state, which selects no test file: ${snapshot.beside}`];
-  const notes = [...(recorded.standing ?? []), ...beside, ...staleNote(stale, unplacedNow), ...unkept, ...groups.flatMap(unknownNote), ...hitNotes];
+  const notes = [...(recorded.standing ?? []), ...beside, ...staleNote(stale, unplacedNow), ...hitNotes];
   const rested = { ...recorded, ...(job ? { job: true as const } : {}), ...(notes.length === 0 ? {} : { standing: notes }), ...(resting.length === 0 ? {} : { resting }), ...(install === undefined ? {} : { install }) };
   if (whole?.kind === 'before' && owned === undefined) {
     return said(withEdits({ ...rested, ground: { kind: 'before', whole: whole.says, rests: whole.rests } }, moved));
@@ -418,7 +389,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // The tree's diff is `-U0`, so it is also the line map from the journal's commit that a stand's change is read in.
   // What the install moved is charged whole and leaves the hunks (`withWholeFiles`), so no export reading narrows it.
   const standDiff = (group: Group, installed: readonly string[]) =>
-    withWholeFiles(standChange(diff, group.diff!, group.undone ?? group.stand!.changed), installed);
+    withWholeFiles(standChange(diff, group.diff!, group.stand!.changed), installed);
   const ask = async (question: StandQuestion) => {
     const group = groups.find((one) => one.stand === question.at)!;
     const hit = hits.get(group);
@@ -429,20 +400,11 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       hit!.kind === 'before' || job ? everyTest(tests, hit!, answered) : importedOf(relations, [...group.changed, ...beyondFiles(group)], tests, answered);
     if (off && group.stand !== undefined) return doubted(group.stand.tests);
     const files = beyondFiles(group);
-    // A file the install moved is charged whole, whatever text of it was read.
-    const texts = group.ranOver && new Map([...group.ranOver].filter(([file]) => !files.includes(file)));
-    const answer = question.read === 'stand'
-      // The rows find an edit the stand does not name, one put back while the suite ran, in a file the tree holds as the journal's commit does.
-      ? await recordAgainst(here, standDiff(group, files), { ...options, ranOver: texts, placed: new Set([...groups[0]!.changed, ...Object.keys(group.stand!.texts ?? {})]) })
-      : await recordAgainst(
-          here,
-          withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]),
-          handed ? { ...options, undone: false } : { ...options, ranOver: texts },
-        );
+    const answer = await recordAgainst(here, question.read === 'stand' ? standDiff(group, files) : withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]), options);
     return !off || answer === undefined ? answer : doubted([], answer);
   };
   const charged = stands.length === 0 ? await ask({ read: 'tree', at: undefined, whole: [] }) : await recordPerStand(stands, ask);
-  const mine = owned === undefined || charged === undefined ? undefined : await recordAgainst(here, owned.change, { ...options, ranOver: groups[0]!.ranOver });
+  const mine = owned === undefined || charged === undefined ? undefined : await recordAgainst(here, owned.change, options);
   // The imports chose the tests of a group git could not diff, by this checkout's own files, so none of them is the mainline's.
   const undiffable = groups.flatMap((group) => (hits.get(group)?.kind === 'undiffable' ? group.stand?.tests ?? [] : []));
   const mainline = mine === undefined ? undefined : leftToMainline(charged!.narrowing, [...mine.narrowing.entered, ...undiffable], owned!);
@@ -458,7 +420,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // tests its wider reading finds run in neither leg.
   const later = request.atDistance !== undefined && stands.length > 0 && commit === (await headOf(here));
   const unrunAtHead = later ? stands.flatMap((stand) => (stand.commit === commit ? [] : stand.tests)).filter((test) => mainline?.tests.includes(test) !== true).sort() : [];
-  const ground: SelectGround =
+  const charging: SelectGround =
     narrowing === undefined
       ? { kind: 'no-journal' }
       : {
@@ -476,9 +438,11 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
           }),
         };
 
-  const undone = undoneNote(groups);
-  const says = undone.length === 0 ? rested : { ...rested, standing: [...undone, ...notes] };
-  const answer = await said(withEdits({ ...says, ground }, moved, groups[0]!.changed), relations);
+  // A pass over this change is no reason to run again. A patch handed in is read against its own text, and a job names no reason.
+  const asked = charging.kind !== 'read' || handed || job ? [] : obligations(charging);
+  const passed = asked.length === 0 ? [] : localEntries(local, here, asked, [...new Set(groups.map((group) => group.stand?.commit ?? commit ?? base))], request.noGit).held;
+  const ground = charging.kind === 'read' ? withoutHeld(charging, passed) : charging;
+  const answer = await said(withEdits({ ...rested, ground }, moved, groups[0]!.changed), relations);
   // FIXME: a stand's tests were read against their own diff, and the case cut
   // reads the journal's alone, so a selection with stands runs its files whole.
   if (request.grain !== 'case' || ground.kind !== 'read' || stands.length > 0) return answer;

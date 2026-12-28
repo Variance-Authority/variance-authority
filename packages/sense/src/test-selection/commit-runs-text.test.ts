@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
-import { landRun } from './commit-runs.js';
+import { landOn } from './commit-runs.js';
 import { writeTestCoverage } from './coverage-snapshot.js';
 import type { TestCoverage } from './coverage.js';
 import { whatLanded } from './landings.js';
@@ -45,8 +45,8 @@ describe('the runs record a build that keeps no landings reads', () => {
     const { root, coverageFile } = await snapshot();
     await writeTestCoverage(coverageFile, run('base', ['a.test.ts']));
 
-    await landRun(coverageFile, run('head', ['a.test.ts', 'b.test.ts'], ['a.test.ts']), root);
-    await landRun(coverageFile, run('head', ['c.test.ts']), root);
+    await landOn(coverageFile, run('head', ['a.test.ts', 'b.test.ts'], ['a.test.ts']), root);
+    await landOn(coverageFile, run('head', ['c.test.ts']), root);
 
     const written = JSON.parse(await readFile(commitRunsFile(coverageFile), 'utf8')) as Record<string, unknown>;
     expect(written['files']).toEqual(['b.test.ts', 'c.test.ts']);
@@ -92,11 +92,11 @@ describe('landing over an older runs record', () => {
       await writeTestCoverage(coverageFile, run('H', ['a.test.ts', 'b.test.ts']));
       if (held !== undefined) await writeFile(commitRunsFile(coverageFile), JSON.stringify(held));
 
-      await landRun(coverageFile, run('C', ['c.test.ts']), root);
+      await landOn(coverageFile, run('C', ['c.test.ts']), root);
       expect((await readCommitRuns(coverageFile))?.standing, name).toBeUndefined();
 
       // A run observing every test needs no record to say where each stands.
-      await landRun(coverageFile, run('C', ['a.test.ts', 'b.test.ts']), root);
+      await landOn(coverageFile, run('C', ['a.test.ts', 'b.test.ts']), root);
       expect((await readCommitRuns(coverageFile))?.standing, name).toEqual([]);
     }
   });
@@ -111,7 +111,7 @@ describe('landing over an older runs record', () => {
       await writeTestCoverage(coverageFile, run('H', ['a.test.ts', 'b.test.ts']));
       await writeFile(commitRunsFile(coverageFile), JSON.stringify(held));
 
-      await landRun(coverageFile, run('C', ['c.test.ts']), root);
+      await landOn(coverageFile, run('C', ['c.test.ts']), root);
 
       expect((await readCommitRuns(coverageFile))?.standing, name).toEqual([
         { commit: 'P', files: ['b.test.ts'], assumed: true },
@@ -130,8 +130,8 @@ describe('landing over an older runs record', () => {
       JSON.stringify({ commit: 'M2', over: 'M1', first: '', latest: '', runs: 1, files: ['a.test.ts'] }),
     );
 
-    await landRun(coverageFile, run('M3', ['c.test.ts']), root);
-    await landRun(coverageFile, run('M4', ['a.test.ts']), root);
+    await landOn(coverageFile, run('M3', ['c.test.ts']), root);
+    await landOn(coverageFile, run('M4', ['a.test.ts']), root);
 
     expect(await readCommitRuns(coverageFile)).toMatchObject({
       commit: 'M4',
@@ -173,7 +173,7 @@ describe('an absent or unreadable runs record', () => {
     await writeFile(commitRunsFile(coverageFile), '{"commit": ', 'utf8');
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      await landRun(coverageFile, run('C', ['a.test.ts']), root);
+      await landOn(coverageFile, run('C', ['a.test.ts']), root);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(`the runs record at ${commitRunsFile(coverageFile)} is not JSON`));
     } finally {
       warn.mockRestore();
@@ -189,7 +189,7 @@ describe('an absent or unreadable runs record', () => {
     await mkdir(commitRunsFile(coverageFile));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     try {
-      await expect(landRun(coverageFile, run('C', ['a.test.ts']), root)).rejects.toThrow();
+      await expect(landOn(coverageFile, run('C', ['a.test.ts']), root)).rejects.toThrow();
     } finally {
       warn.mockRestore();
     }
@@ -231,7 +231,7 @@ describe('what the runs record stores', () => {
       JSON.stringify({ commit: 'P', over: 'O', first: DAY1, latest: DAY2, runs: 2, files: ['a.test.ts'], standing: [], installed: {} }),
     );
 
-    await landRun(coverageFile, run('P', ['b.test.ts']), root);
+    await landOn(coverageFile, run('P', ['b.test.ts']), root);
 
     const written = JSON.parse(await readFile(commitRunsFile(coverageFile), 'utf8')) as Record<string, unknown>;
     expect(Object.keys(written).sort()).toEqual(['commit', 'files', 'landings', 'latest', 'over', 'runs', 'standing']);

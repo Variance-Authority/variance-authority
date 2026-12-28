@@ -5,6 +5,15 @@
 import { readFile } from 'node:fs/promises';
 import { commitRunsIn } from './commit-runs-text.js';
 import type { CommitRuns } from './commit-runs.js';
+import { recordDigestAt } from './record-digest.js';
+
+const LOCAL = '.local.bin';
+
+/** Where the last run of each test over uncommitted edits is kept: beside the commits' record at `coverageFile`. */
+export function localRecordOf(coverageFile: string): string {
+  const stem = coverageFile.endsWith('.bin') ? coverageFile.slice(0, -'.bin'.length) : coverageFile;
+  return `${stem}${LOCAL}`;
+}
 
 /** Where the runs recorded into the snapshot at `coverageFile` are listed. */
 export function commitRunsFile(coverageFile: string): string {
@@ -14,16 +23,15 @@ export function commitRunsFile(coverageFile: string): string {
 
 /**
  * The runs recorded into the snapshot at `coverageFile`, or `undefined` when no
- * run has listed itself: when there is no file at all.
+ * run has listed itself.
  *
- * A record that is there and cannot be read throws, naming the file, and so
- * does one {@link commitRunsIn} refuses: it says where each test last ran, and a
- * reader that took it for *no record* would place every test at the journal's
- * commit, which can skip a test that should run. Each caller says what the
- * record was for and what to do. A writer need not refuse: {@link heldCommitRuns}
- * lets it write a record that says less, and says so.
+ * A file that cannot be read throws, naming it: taken for *no record*, it could
+ * skip a test that should run. A writer uses {@link heldCommitRuns}, which goes on.
+ *
+ * Beside a local record, runs that name another snapshot than `over`, the
+ * file's own by default, or none, are of a write that never finished, and are no runs.
  */
-export async function readCommitRuns(coverageFile: string): Promise<CommitRuns | undefined> {
+export async function readCommitRuns(coverageFile: string, over?: string): Promise<CommitRuns | undefined> {
   const file = commitRunsFile(coverageFile);
   let text: string;
   try {
@@ -34,7 +42,17 @@ export async function readCommitRuns(coverageFile: string): Promise<CommitRuns |
       cause: error,
     });
   }
-  return commitRunsIn(text, `the runs record at ${file}`);
+  const runs = commitRunsIn(text, `the runs record at ${file}`);
+  if (!coverageFile.endsWith(LOCAL)) return runs;
+  return runs.snapshot !== undefined && runs.snapshot === (over ?? digestAt(coverageFile)) ? runs : undefined;
+}
+
+function digestAt(file: string): string | undefined {
+  try {
+    return recordDigestAt(file);
+  } catch {
+    return undefined;
+  }
 }
 
 /**

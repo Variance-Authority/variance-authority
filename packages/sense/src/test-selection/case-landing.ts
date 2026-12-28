@@ -112,11 +112,10 @@ export async function layCases(
   eyes?: EyesSection,
   held?: ModuleTexts,
   stands?: string,
-  cacheRoot?: string,
 ): Promise<CaseSections> {
   const ran = new Set(run.tests.map((test) => test.file));
   const recorded = textsOf(run);
-  const edits = editsBetween(root, cacheRoot, [stands, run.commit]);
+  const edits = editsBetween(root, [stands, run.commit]);
   const sameText = [...recorded].filter(([file, text]) => text === held?.get(file)).map(([file]) => file);
   // A module whose text is not known on both sides is unread: it is given no edit, and read as changed whole.
   // An edit is read before the lay, which may not ask for it, so one that fails to read fails only when asked.
@@ -251,7 +250,6 @@ export async function landCases(
   shard: LandedShard,
   held?: ModuleTexts,
   stands?: string,
-  cacheRoot?: string,
   snapshot?: readonly { readonly file: string }[],
 ): Promise<{ readonly landing: CaseLanding; readonly sections: CaseSections }> {
   const previous = withoutChecks(standing);
@@ -285,7 +283,7 @@ export async function landCases(
   // A section this build cannot read is laid as a run that opened none.
   // `stands`, the commit the snapshot stands at, names the before layer when
   // `previous` names no last run, and is where a text not kept is looked for.
-  const laid = await layCases(previous, fresh.bytes, root, run, readableEyes(kept.eyes), held, stands, cacheRoot);
+  const laid = await layCases(previous, fresh.bytes, root, run, readableEyes(kept.eyes), held, stands);
   const attempts = layAttempts(previous.attempts, previous.index, [{ section: kept.attempts, index: fresh.bytes, ran }], laid.index!);
   return { landing: { laid: record, shards: 1 }, sections: attempts === undefined ? laid : { ...laid, attempts } };
 }

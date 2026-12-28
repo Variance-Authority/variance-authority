@@ -11,8 +11,9 @@ export {
   landCases, textsOf, type CaseLanding, type LaidRun, type LandedShard, type ModuleTexts,
 } from '../test-selection/case-landing.js';
 export { collectedRecord } from '../test-selection/collected-record.js';
-export { commitRunsAfter, heldCommitRuns, landRun, writeCommitRuns } from '../test-selection/commit-runs.js';
+export { commitRunsAfter, heldCommitRuns, writeCommitRuns } from '../test-selection/commit-runs.js';
 export { landedCoverage, recordedRun, type RecordedRun } from '../test-selection/fold-landing.js';
+export { landRun } from '../test-selection/landing.js';
 export { foreignProbes, layeredCoverage } from '../test-selection/format-layer.js';
 export { combineRecords } from '../test-selection/record-combine.js';
 export { restateRecord } from '../test-selection/record-restate.js';

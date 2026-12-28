@@ -54,8 +54,6 @@ export interface RanOverEvidence {
   readonly absent: ReadonlyMap<string, ReadonlySet<string>>;
   /** Why git could not give an asked file's text at a run's commit, by commit and the asked name. */
   readonly refused: ReadonlyMap<string, ReadonlyMap<string, string>>;
-  /** The text behind each digest a run names that the record keeps, read when a line or a function is asked. */
-  readonly kept: ReadonlyMap<string, string>;
   /** When the run that wrote a snapshot naming no commit landed: its rows are the record of the texts it ran over. */
   readonly last: string | undefined;
   /** How each asked file's recorded lines stand in its held text, where the snapshot holds an instrumented row of it. */
@@ -89,9 +87,9 @@ export function readsTheSnapshot(run: TestPlace, last: string | undefined): bool
  * cannot say; the one that wrote a snapshot naming no commit, over its rows'.
  *
  * The held text is told by its names: the digest the run names, the git blob
- * name its commit holds, the rows' digest. A text a run names is the one
- * a landing kept, else its commit's when that is the text it names, read from
- * history and never from disk, else not known.
+ * name its commit holds, the rows' digest. A text a run names is its commit's
+ * when that is the one named, read from history and never from disk, else not
+ * known.
  */
 export function ranOver(run: TestPlace, test: string, file: string, held: HeldNames, evidence: RanOverEvidence, precondition: boolean): RanOver {
   if (run.assumed === true) return { unknown: `the record does not say where that run stood, so not which text of ${file} it ran over` };
@@ -100,7 +98,7 @@ export function ranOver(run: TestPlace, test: string, file: string, held: HeldNa
   const named = run.texts[file];
   if (named !== undefined) {
     const committed = run.commit === undefined ? undefined : evidence.committed.get(run.commit)?.get(file);
-    return ranOverNamed(named, [held.digest, held.own], (digest) => evidence.kept.get(digest), [committed]);
+    return ranOverNamed(named, [held.digest, held.own], [committed]);
   }
   const blob = run.commit === undefined ? undefined : evidence.blobs.get(run.commit)?.get(file);
   if (blob === held.blob) return 'held';
@@ -119,22 +117,21 @@ export function ranOver(run: TestPlace, test: string, file: string, held: HeldNa
 
 /**
  * What a run whose record names the text `named` ran over: the held text when
- * one of its digests, `held`, is the one named; else the text a landing kept,
- * or, where none kept it, the first of `committed` that is the one named. Never
+ * one of its digests, `held`, is the one named; else the first of `committed`
+ * that is. No record keeps a text, so an edit written over is gone. Never
  * read from disk, and with no text when none is it or the record names `null`,
  * so it is not known.
  */
 export function ranOverNamed(
   named: string | null,
   held: readonly (string | undefined)[],
-  kept: (digest: string) => string | undefined,
   committed: readonly (string | undefined)[],
 ): 'held' | { readonly text: string | undefined; readonly name?: string } {
   const addon = native();
   if (addon?.runHeld === undefined) throw new Error(`whether a run held a text is said by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
   if (addon.runHeld(named, held)) return 'held';
   if (named === null) return { text: undefined };
-  const text = kept(named) ?? committed.find((one) => one !== undefined && digestString(one) === named);
+  const text = committed.find((one) => one !== undefined && digestString(one) === named);
   return text === undefined ? { text: undefined } : { text, name: named };
 }
 

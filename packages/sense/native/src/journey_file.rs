@@ -7,7 +7,33 @@ use std::io::{Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::path::Path;
 
+use sha2::{Digest, Sha256};
+
 use super::{decode, framed_within, Decoded, Placed};
+
+/// A record as a base names it, the `sha256:` digest of its bytes, fed in pieces. This is its
+/// one definition: TypeScript asks it too (`record-digest.ts`).
+#[napi_derive::napi]
+pub struct RecordDigest(Sha256);
+
+#[napi_derive::napi]
+impl RecordDigest {
+    #[napi(constructor)]
+    pub fn new() -> Self {
+        Self(Sha256::new())
+    }
+
+    // bound: one piece of a record, at most the mebibyte `recordDigestOn` reads at a time, or bytes JS already holds.
+    #[napi]
+    pub fn update(&mut self, bytes: napi::bindgen_prelude::Uint8Array) {
+        self.0.update(&bytes[..]);
+    }
+
+    #[napi]
+    pub fn digest(&self) -> String {
+        format!("sha256:{}", crate::journeys::hex(&self.0.clone().finalize()))
+    }
+}
 
 pub(crate) struct FileFrame {
     file: File,
@@ -26,6 +52,19 @@ impl FileFrame {
         let len = usize::try_from(file.metadata().map_err(|error| error.to_string())?.len())
             .map_err(|_| "the record is too large")?;
         Self::within(file, 0..len).map(Some)
+    }
+
+    /// The snapshot this handle is open on, as a base names it.
+    pub(crate) fn digest(&self) -> Result<String, String> {
+        let mut file = &self.file;
+        file.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
+        let mut digest = RecordDigest::new();
+        let mut chunk = vec![0; 1 << 20];
+        loop {
+            let got = file.read(&mut chunk).map_err(|error| error.to_string())?;
+            if got == 0 { return Ok(digest.digest()) }
+            digest.0.update(&chunk[..got]);
+        }
     }
 
     fn within(mut file: File, bounds: Range<usize>) -> Result<Self, String> {

@@ -22,7 +22,8 @@ import {
 } from './observed.js';
 import { commitOf } from './commit.js';
 import { noteAnEmptyRecord } from './finished-files.js';
-import { heldToLeftOut, laidProbes, landRun } from './commit-runs.js';
+import { heldToLeftOut, laidProbes } from './commit-runs.js';
+import { landRun } from './landing.js';
 import { markCheckout } from './cache-layers.js';
 import { repositoryRoot } from './repository-root.js';
 import { busyIndex, withIndexLock } from './index-lock.js';
@@ -319,7 +320,7 @@ export async function recordExecution(
     // onto nothing. A no-op here and after the first run.
     await prepareRecord(lock, root, laidProbes(current), { cacheRoot: options.cacheRoot });
     const laid = await heldToLeftOut(coverageFile, current, cases, options.leftOut);
-    await landRun(coverageFile, laid.current, root, options.cacheRoot, laid.cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
+    await landRun(coverageFile, laid.current, root, laid.cases, options.checks === undefined ? undefined : landedChecks(options.checks, commit));
     markCheckout(repositoryRoot(root), options.cacheRoot);
   });
   if (!merged.held) {

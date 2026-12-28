@@ -275,7 +275,6 @@ export async function ranOf(answer: RanNamed, question: RanQuestion): Promise<Ra
       snapshot,
       repository: read.repository,
       last: at === undefined ? read.runs?.latest : undefined,
-      readKept: region !== undefined || writers.length > 0,
       placement: question.placement,
       ranOther: question.ranOther ?? holding?.ranOther,
       ...(base === undefined ? {} : { at: [base] }),

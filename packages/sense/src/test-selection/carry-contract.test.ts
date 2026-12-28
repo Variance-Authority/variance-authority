@@ -6,7 +6,6 @@ import { CONTRACT_SEED, generated, seedsOr } from './__fixtures__/carry-historie
 import { ranInProcess } from './__fixtures__/carry-ran.js';
 import { sinceInProcess } from './__fixtures__/carry-since.js';
 import {
-  bothRanOverAnUnkeptEdit,
   branchDeletedThenRun,
   branchDeletedThenRunElsewhere,
   changeRecordedThenAsked,
@@ -14,10 +13,7 @@ import {
   importEditedThenRunElsewhere,
   lackedCallbackThenComment,
   lastRunAfterCarry,
-  ranOverAnUnkeptTextThenAnother,
-  ranOverAnotherTestsRegion,
-  ranOverThenCommittedElsewhere,
-  ranOverThenKeptForgotten,
+  ranThenCommittedElsewhere,
   renamedThenEdited,
   partOfAFileThenMoved,
   pathsThenRunElsewhere,
@@ -27,10 +23,9 @@ import { endpointsThenRunElsewhere, endpointsInProcess } from './__fixtures__/ca
 import { pathsInProcess } from './__fixtures__/carry-visits.js';
 import { oneProjectThenRunElsewhere } from './__fixtures__/carry-projects.js';
 import { everyTestSkippedThenRunElsewhere } from './__fixtures__/carry-skipped.js';
-import { ranOverThenCommittedThenRunInPart, ranOverThenCommittedThenTakenBack, treeInProcess } from './__fixtures__/carry-stands.js';
+import { ranOverAnEdit, ranOverThenCommittedThenRunInPart, ranOverThenCommittedThenTakenBack, treeInProcess } from './__fixtures__/carry-stands.js';
 import { startedThenPartialRun } from './__fixtures__/carry-started.js';
 import { partialRunAfterCarry, timesInProcess } from './__fixtures__/carry-times.js';
-import { forgetKept, selectedFromTree } from './__fixtures__/carry-tree.js';
 import { lineWrittenAgainstThenRunElsewhere } from './__fixtures__/carry-written-against.js';
 
 describe('a record carried through a history, asked in-process', () => {
@@ -74,31 +69,19 @@ describe('a record carried through a history, asked in-process', () => {
     await typeWrittenThenRunElsewhere(selected);
   });
 
-  it('skips a test that ran over a kept edit and owes the one carried from the earlier text, and charges every loader once the text is forgotten', async () => {
-    await ranOverThenKeptForgotten(selectedFromTree, forgetKept);
+  it('dates a test file by the landing it last ran in, never by a later one that carried it', async () => {
+    await ranThenCommittedElsewhere(ranInProcess);
   });
 
-  it('keeps the case that ran a region in another text on it, run by an edit there and named by no reader, when a run over an edit inside it did not enter it', async () => {
-    await ranOverAnotherTestsRegion(selectedFromTree);
+  it('leaves the commits\' record as it was when a run lands over an uncommitted edit, and skips that run\'s test until a region it entered moves', async () => {
+    await ranOverAnEdit(treeInProcess);
   });
 
-  it('charges every loader when both tests ran over an uncommitted edit and no text was kept, since the digest cannot stand in for it', async () => {
-    await bothRanOverAnUnkeptEdit(selectedFromTree, forgetKept);
-  });
-
-  it('holds every case of a module flagged at each of its regions when a run lands over a text no landing kept, never as measured absence', async () => {
-    await ranOverAnUnkeptTextThenAnother(selectedFromTree, forgetKept);
-  });
-
-  it('dates a test file by the landing it last ran in, never by a later one that carried it, and holds the text it ran over only while it is kept or committed', async () => {
-    await ranOverThenCommittedElsewhere(ranInProcess, forgetKept);
-  });
-
-  it('compares a test with the text it ran over once that text is committed: nothing for the commit, its run for the edit taken back', async () => {
+  it('compares a test with the text it ran over once that text is committed: nothing for the commit, nor for the edit taken back to the text it ran at a commit', async () => {
     await ranOverThenCommittedThenTakenBack(treeInProcess);
   });
 
-  it('reads a file run in part from the text its whole run ran over, never from the part', async () => {
+  it('runs a file a commit ran only in part, whose pass over the edit that run took away', async () => {
     await ranOverThenCommittedThenRunInPart(treeInProcess);
   });
 

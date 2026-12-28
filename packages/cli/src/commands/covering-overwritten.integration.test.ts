@@ -1,9 +1,8 @@
-import { access, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { updateSourceIndex } from '@variance-authority/sense/published';
-import { repositoryLayers } from '@variance-authority/sense/record-location';
 import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import '../bin.fixture.js';
@@ -44,6 +43,8 @@ describe('a', () => {
 
 const UNKNOWN = 'is in a text a case ran over, but a run over another text has landed there since, so which case ran it is not known.';
 
+const commit = (root: string, message: string): string => git(root, ['commit', '--quiet', '--all', '--message', message]);
+
 const ask = async (root: string, ...argv: string[]): Promise<{ readonly answer: Covering; readonly text: string }> => {
   const answer = await coveringAnswer(parseCoveringArgs(readFlags(['--root', root, ...argv], 'covering', flagsFor('covering'), synopsisFor('covering')))) as Covering;
   return { answer, text: formatCovering(answer, 'text', Date.now()) };
@@ -78,8 +79,10 @@ export function fresh(): number {
   try {
     await vitest(root);
     await writeFile(join(root, 'src/a.ts'), before);
+    commit(root, 'edit');
     await vitest(root, 'src/a.test.ts');
-    git(root, ['checkout', '--quiet', 'src/a.ts']);
+    git(root, ['checkout', '--quiet', 'HEAD~1', '--', 'src/a.ts']);
+    commit(root, 'take the edit back');
     await updateSourceIndex(root);
 
     const span = [{ startLine: 4, endLine: 7 }];
@@ -111,8 +114,10 @@ describe('a region a run in part cut to another text, with a case that ran it at
     root = await checkout({ 'src/a.ts': SOURCE, 'src/a.test.ts': TEST });
     await vitest(root);
     await writeFile(join(root, 'src/a.ts'), SOURCE.replace('  return more;', '  return more + 1;'));
+    commit(root, 'edit');
     await vitest(root, 'src/a.test.ts', '-t', 'alpha doubles');
-    git(root, ['checkout', '--quiet', 'src/a.ts']);
+    git(root, ['checkout', '--quiet', 'HEAD~1', '--', 'src/a.ts']);
+    commit(root, 'take the edit back');
     await updateSourceIndex(root);
     process.chdir(root);
   }, 120_000);
@@ -211,8 +216,10 @@ describe('a region a run in part cut to another text, after a later run numbers 
     root = await checkout({ 'src/a.ts': NUMBERED, 'src/a.test.ts': BOTH, 'src/b.test.ts': ZERO });
     await vitest(root);
     await writeFile(join(root, 'src/a.ts'), `// header one\n// header two\n${NUMBERED.replace('const more = value + 1;', 'const more = value + 1 + 0;')}`);
+    commit(root, 'edit');
     await vitest(root, 'src/a.test.ts', '-t', 'alpha doubles');
-    git(root, ['checkout', '--quiet', 'src/a.ts']);
+    git(root, ['checkout', '--quiet', 'HEAD~1', '--', 'src/a.ts']);
+    commit(root, 'take the edit back');
     await vitest(root, 'src/b.test.ts');
     await updateSourceIndex(root);
     process.chdir(root);
@@ -238,55 +245,6 @@ describe('a region a run in part cut to another text, after a later run numbers 
       const { text } = await ask(root, '--file', 'src/a.ts', ...argv);
       expect(text).toMatch(/so which (other )?case ran/);
       expect(text).not.toContain('numbered in another');
-    }
-  });
-});
-
-// A full run over an uncommitted edit inside `alpha`, its kept text removed as a
-// cleared cache leaves it, and a run of the one case that does not enter `beta`
-// over the committed text. The landing cannot find the text `beta adds` ran
-// over, so where its regions stand is not known: no line of the module is
-// measured absence for it.
-describe('a module a run in part laid over a text the landing cannot find', () => {
-  const cwd = process.cwd();
-  const previous = process.env['VARIANCE_AUTHORITY_CACHE'];
-  let root: string;
-  let cache: string;
-
-  beforeAll(async () => {
-    cache = await mkdtemp(join(tmpdir(), 'variance-covering-overwritten-cache-'));
-    process.env['VARIANCE_AUTHORITY_CACHE'] = cache;
-    root = await checkout({ 'src/a.ts': SOURCE, 'src/a.test.ts': TEST });
-    await writeFile(join(root, 'src/a.ts'), SOURCE.replace('  return value * 2;', '  return value * 2 + 0;'));
-    await vitest(root);
-    const kept = join(repositoryLayers(root).top, '.texts');
-    await access(kept);
-    await rm(kept, { recursive: true });
-    git(root, ['checkout', '--quiet', 'src/a.ts']);
-    await vitest(root, 'src/a.test.ts', '-t', 'alpha doubles');
-    await updateSourceIndex(root);
-    process.chdir(root);
-  }, 120_000);
-
-  afterAll(async () => {
-    process.chdir(cwd);
-    if (previous === undefined) delete process.env['VARIANCE_AUTHORITY_CACHE'];
-    else process.env['VARIANCE_AUTHORITY_CACHE'] = previous;
-    await Promise.all([root, cache].map((path) => rm(path, { recursive: true, force: true })));
-  });
-
-  it('says a line only the case it could not place ran is not known to have run, never that no named test covered it', async () => {
-    const seven = await ask(root, '--file', 'src/a.ts', '--line', '7');
-    expect(seven.text).toContain(`Line 7 of src/a.ts ${UNKNOWN}`);
-    expect(seven.text).not.toMatch(/No named test covered|unwalked/);
-    expect(seven.answer.overwritten).toEqual([{ startLine: 7, endLine: 7 }]);
-  });
-
-  it('says so of the function it ran and of the whole file', async () => {
-    for (const argv of [['--function', 'beta'], []]) {
-      const { text } = await ask(root, '--file', 'src/a.ts', ...argv);
-      expect(text).toContain('which case ran');
-      expect(text).not.toMatch(/No named test covered|no case covered|unwalked/);
     }
   });
 });

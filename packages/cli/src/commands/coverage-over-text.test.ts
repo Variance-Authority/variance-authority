@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { sourceIndexPath } from '@variance-authority/sense/source-index';
 import { updateSourceIndex } from '@variance-authority/sense/published';
 import { commitRunsFile } from '@variance-authority/sense/commit-runs';
-import { repositoryLayers, testCoverageFile } from '@variance-authority/sense/record-location';
+import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { digestString } from '@variance-authority/core/format';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
@@ -143,20 +143,18 @@ describe('coverage parts what ran by the text it ran over', () => {
     const said = await json('--root', at);
 
     expect(said.count).toMatchObject({ run: 3, over: { older: 0, notKnown: 2 } });
-    expect(answer.out).toContain(`not known: the text of ${PAY_FILE} that run ran over is neither kept nor committed`);
+    expect(answer.out).toContain(`not known: the text of ${PAY_FILE} that run ran over is not committed`);
   });
 
-  it('counts a region as older when the rows were cut from an uncommitted text no listed run ran, though every run ran the commit\'s text and the tree holds it', async () => {
-    // A run since moved on cut the rows from `REFUNDED` at the record's commit, which holds `PAY`, as the tree does,
-    // and kept the text it ran over, as a landing keeps every text its commit does not hold.
+  it('does not say which regions are older when the rows were cut from an uncommitted text no listed run ran, and says why', async () => {
+    // A run since moved on cut the rows from `REFUNDED` at the record's commit, which holds `PAY`, as the tree does.
     const { at } = await checkout({ ...atRecord, recorded: REFUNDED });
-    const kept = join(repositoryLayers(at).top, '.texts');
-    await mkdir(kept, { recursive: true });
-    await writeFile(join(kept, digestString(REFUNDED).replace(/^[^:]+:/u, '')), REFUNDED);
 
     const said = await json('--root', at);
 
-    expect(said.count).toMatchObject({ run: 3, over: { older: 1, notKnown: 0, why: [] } });
+    expect(said.count).toMatchObject({
+      over: { older: 0, notKnown: 2, why: [`a text of ${PAY_FILE} the record or a run names cannot be found`] },
+    });
   });
 
   it('counts a region as older when the tree holds another text than the rows, by the name the source index gives the tree\'s text', async () => {

@@ -2,9 +2,10 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { cutFor } from './cut.js';
 
-const PROBES = 'sense:instrument/presence-v6';
+const PROBES = INSTRUMENTATION_ID;
 const OTHER_TEXT = `${'0'.repeat(32)}`;
 
 let root: string | undefined;

@@ -8,8 +8,9 @@
  * that conversion happens.
  */
 
+import { native, nativeRefusal } from '../addon.js';
+import { NoDigester } from '../text-digests.js';
 import { codeUnitOrder } from '@variance-authority/core/segment';
-import { digestString } from '../digest.js';
 import type { Block, ModuleId } from '../instrument/index.js';
 import { spliced, type WalkMode } from '../instrument/spliced.js';
 import type { CoverageBlock, CoverageModule } from './coverage.js';
@@ -233,35 +234,24 @@ function sameRegions(left: readonly Block[], right: readonly Block[]): boolean {
 
 /**
  * Rows digested from the lines of `text` they span: a region's own lines, with
- * the lines inside each region it owns left to that region.
+ * the lines inside each region it owns left to that region. The native addon
+ * cuts them, as it does for a selection that reads the text again.
  */
 function digested(rows: readonly CoverageBlock[], text: string): CoverageBlock[] {
-  const lines = text.split('\n');
-  const owned = new Map<number, CoverageBlock[]>();
-  for (const row of rows) {
-    if (row.owner === undefined || row.startLine === undefined || !row.source) continue;
-    const siblings = owned.get(row.owner);
-    if (siblings === undefined) owned.set(row.owner, [row]);
-    else siblings.push(row);
+  const addon = native();
+  if (addon?.regionDigests === undefined) {
+    throw new NoDigester(`a record's regions are digested by the native addon, ${nativeRefusal() ?? 'which has no `regionDigests`; build it again'}`);
   }
-  return rows.map((row) => {
-    if (row.startLine === undefined || row.endLine === undefined || !row.source) return row;
-    const own: string[] = [];
-    let line = row.startLine;
-    const inner = (owned.get(row.ordinal) ?? []).slice().sort((a, b) => a.startLine! - b.startLine!);
-    for (const child of inner) {
-      const from = Math.max(child.startLine! + 1, line);
-      const to = Math.min(child.endLine! - 1, row.endLine);
-      if (from > to) continue;
-      for (let at = line; at < Math.min(from, lines.length + 1); at += 1) own.push(lines[at - 1]!);
-      own.push('\0');
-      line = to + 1;
-    }
-    // One push per line: a region can run past the arguments one call takes.
-    for (let at = line; at <= Math.min(row.endLine, lines.length); at += 1) own.push(lines[at - 1]!);
-    return { ...row, digest: digestString(own.join('\n')) };
-  });
+  const places = new Map(rows.map((row, at) => [row.ordinal, at]));
+  const digests = addon.regionDigests(text, rows.flatMap((row) => [
+    row.source ? (row.startLine ?? 0) : 0,
+    row.endLine ?? 0,
+    (row.owner === undefined ? undefined : places.get(row.owner)) ?? NO_OWNER,
+  ]));
+  return rows.map((row, at) => (digests[at] === null || row.endLine === undefined ? row : { ...row, digest: digests[at] as CoverageBlock['digest'] }));
 }
+
+const NO_OWNER = 0xffffffff;
 
 export function lineAt(source: string, offset: number): number {
   let line = 1;

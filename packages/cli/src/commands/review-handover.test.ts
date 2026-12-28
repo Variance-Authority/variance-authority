@@ -35,7 +35,7 @@ describe('a review handed over in the pull request body, before CI', () => {
   afterEach(() => process.chdir(cwd));
 
   it('points at each changed function, whether a case reached it and from how far, and the test file to open', async () => {
-    const { root, first } = await changed();
+    const { root, first } = await changed({ committed: true });
     await writeFile(join(root, 'src/total.ts'), `${AFTER}// not run yet\n`);
 
     const { code, out } = await printed(['--since', first, '--root', root, '--format', 'handover']);
@@ -60,7 +60,7 @@ describe('a review handed over in the pull request body, before CI', () => {
   });
 
   it('suggests a command for one file that the covering parser takes', async () => {
-    const { root, first } = await changed();
+    const { root, first } = await changed({ committed: true });
     await writeFile(join(root, 'src/total.ts'), `${AFTER}// not run yet\n`);
 
     const { out } = await printed(['--since', first, '--root', root, '--format', 'handover']);
@@ -345,7 +345,7 @@ describe('a review handed over in the pull request body, before CI', () => {
   });
 
   it('suggests a command for one file that runs in a checkout declaring suites, answered from each of them', async () => {
-    const { root, first } = await changed({ suites: ['unit', 'browser'] });
+    const { root, first } = await changed({ committed: true, suites: ['unit', 'browser'] });
     await writeFile(join(root, 'src/total.ts'), `${AFTER}// not run yet\n`);
 
     for (const named of [[], ['--suite', 'unit']]) {
@@ -360,7 +360,7 @@ describe('a review handed over in the pull request body, before CI', () => {
   });
 
   it('reads every declared suite when none is named, and says why one could not be read', async () => {
-    const { root, first } = await changed({ suites: ['unit', 'browser'] });
+    const { root, first } = await changed({ committed: true, suites: ['unit', 'browser'] });
     await writeFile(join(root, 'src/total.ts'), `${AFTER}// not run yet\n`);
 
     const { code, out } = await printed(['--since', first, '--root', root, '--format', 'handover']);

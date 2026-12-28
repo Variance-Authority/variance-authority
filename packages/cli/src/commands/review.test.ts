@@ -193,7 +193,7 @@ describe('a review of what a change did, after the run that recorded it', () => 
     expect(markdown).toContain(`| 🟢 | \`applyDiscount\` | modified | [\`src/total.ts:1-3\`](https://github.com/o/r/blob/${merge}/src/total.ts#L1-L3) |`);
   });
 
-  it('says what the change might do when the record ran the changed module as other text', async () => {
+  it('says some of the change could not be placed when the record ran a text of the module nothing holds now', async () => {
     const { root, first } = await changed();
     await writeFile(join(root, 'src/total.ts'), `${AFTER}// not run yet\n`);
 
@@ -202,8 +202,7 @@ describe('a review of what a change did, after the run that recorded it', () => 
     expect(answer.record).toBe('before');
     const markdown = formatReview(answer, 'markdown');
     expect(markdown).toContain('### 🧭 What this change might do');
-    expect(markdown).toContain('> [!NOTE]\n> **1 of 2 changed functions has code the record holds no case for:** `round`.');
-    expect(markdown).toContain('<details><summary>🧪 What the record ran for 1 changed function — 1 case in 1 test file</summary>');
+    expect(markdown).toContain('Some of the changed code could not be placed, so whether a case ran it is not known.');
     expect(markdown).not.toContain('🎯');
   });
 
@@ -261,14 +260,16 @@ describe('a review of what a change did, after the run that recorded it', () => 
     // run after the record was deleted: the run is laid over its own commit.
     const { root, first } = await changed();
     // It keeps the cases the record holds, as a cased seam's run does: one that finished the file and kept none would leave no case index.
-    const cases = { tests: [DISCOUNTS, ROUNDS], modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', 1, 3, [0]), block('round', 5, 7, [])] }] };
+    const cases = { tests: [DISCOUNTS], modules: [{ file: 'src/total.ts', blocks: [block('applyDiscount', 1, 3, [0])] }] };
+    git(root, ['stash', '--quiet']);
     await landRun(testCoverageFile(root), {
       version: 3,
       instrumentation: INSTRUMENTATION_ID,
       commit: first,
       tests: [{ file: 'test/total.test.ts', complete: true, preconditions: [] }],
       modules: [probedModule(['test/total.test.ts'])],
-    }, root, undefined, { fresh: encodeAsSetExecutionIndex(cases), run: { tests: [{ file: 'test/total.test.ts', complete: true }], commit: first } });
+    }, root, { fresh: encodeAsSetExecutionIndex(cases), run: { tests: [{ file: 'test/total.test.ts', complete: true }], commit: first } });
+    git(root, ['stash', 'pop', '--quiet']);
 
     const answer = await review(parse(['--root', root]));
 
@@ -276,7 +277,7 @@ describe('a review of what a change did, after the run that recorded it', () => 
     // The files are what its landings finished, and the landings themselves are the record's.
     expect(Object.keys(answer.runs!).sort()).toEqual(['commit', 'files', 'installed', 'latest', 'over', 'runs']);
     // From the commit it stands at, the change is the working tree's.
-    expect(formatReview(answer, 'text')).toContain('2 changed regions in 1 file');
+    expect(formatReview(answer, 'text')).toContain('1 changed region in 1 file');
   });
 
   it('names no start when git says the runs\' commit does not descend from the one they were laid over', async () => {

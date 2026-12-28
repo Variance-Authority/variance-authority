@@ -8,20 +8,19 @@ import { digestString } from '../digest.js';
 import { commitRunsAfter, type CommitRuns } from './commit-runs.js';
 import { commitRunsIn, commitRunsText } from './commit-runs-text.js';
 import { commitRunsFile, readCommitRuns } from './commit-runs-read.js';
-import { installKey, keepRecordedInstall, sameInstall, shardsInstall, shardsTexts, type KeptInstall } from './kept-install.js';
-import { keptTexts, landedTree } from './kept-texts.js';
+import { installKey, recordedInstall, sameInstall, shardsInstall, shardsTexts, type KeptInstall } from './kept-install.js';
+import { landedTree } from './landed-tree.js';
 import { whatLanded } from './landings.js';
 
 /**
  * The install a run ran on is the lockfiles and manifests on disk while it ran.
- * These keep it over a real repository, the way a landing does, and merge it
+ * These name it over a real repository, the way a landing does, and merge it
  * into the runs at one commit the way the runs record does.
  */
 
-async function checkout<T>(run: (root: string, cacheRoot: string) => Promise<T>): Promise<T> {
+async function checkout<T>(run: (root: string) => Promise<T>): Promise<T> {
   const scratch = await realpath(await mkdtemp(resolve(tmpdir(), 'variance-kept-install-')));
   const root = resolve(scratch, 'repository');
-  const cacheRoot = resolve(scratch, 'cache');
   try {
     await mkdir(resolve(root, 'packages/a'), { recursive: true });
     await writeFile(resolve(root, 'package.json'), '{"name":"root"}\n');
@@ -35,7 +34,7 @@ async function checkout<T>(run: (root: string, cacheRoot: string) => Promise<T>)
     await git('config', 'user.name', 'Fixture');
     await git('add', '--all');
     await git('commit', '--quiet', '--message', 'an install');
-    return await run(root, cacheRoot);
+    return await run(root);
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -43,13 +42,13 @@ async function checkout<T>(run: (root: string, cacheRoot: string) => Promise<T>)
 
 describe('the install a run ran on', () => {
   it('is the commit\'s exactly over a clean tree', async () => {
-    await checkout(async (root, cacheRoot) => {
-      expect(await keepRecordedInstall(await landedTree(root, cacheRoot))).toEqual({});
+    await checkout(async (root) => {
+      expect(await recordedInstall(await landedTree(root))).toEqual({});
     });
   });
 
-  it('keeps each edited lockfile and manifest, names a deleted one, and leaves source alone', async () => {
-    await checkout(async (root, cacheRoot) => {
+  it('names each edited lockfile and manifest by its digest, a deleted one by none, and leaves source alone', async () => {
+    await checkout(async (root) => {
       const bumped = "lockfileVersion: '9.0'\n\npackages: {}\n";
       await writeFile(resolve(root, 'pnpm-lock.yaml'), bumped);
       await rm(resolve(root, 'packages/a/package.json'));
@@ -57,21 +56,20 @@ describe('the install a run ran on', () => {
       await writeFile(resolve(root, 'packages/b/package.json'), '{"name":"b"}\n');
       await writeFile(resolve(root, 'index.ts'), 'export const edited = 1;\n');
 
-      const installed = await keepRecordedInstall(await landedTree(root, cacheRoot));
+      const installed = await recordedInstall(await landedTree(root));
 
       expect(installed).toEqual({
         'packages/a/package.json': null,
         'packages/b/package.json': digestString('{"name":"b"}\n'),
         'pnpm-lock.yaml': digestString(bumped),
       });
-      expect(keptTexts(root, cacheRoot)(installed!['pnpm-lock.yaml']!)).toBe(bumped);
     });
   });
 
   it('cannot be said outside a checkout', async () => {
     const scratch = await mkdtemp(resolve(tmpdir(), 'variance-kept-install-'));
     try {
-      expect(await keepRecordedInstall(await landedTree(scratch, resolve(scratch, 'cache')))).toBeUndefined();
+      expect(await recordedInstall(await landedTree(scratch))).toBeUndefined();
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

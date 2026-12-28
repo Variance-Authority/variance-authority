@@ -7,7 +7,6 @@ use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
-use crate::checkout_layers::Layers;
 use crate::coverage_rows::CoverageRows;
 use crate::covering_seen::{seen, Cases, Loaders, Seen};
 use crate::journey_columns::FileFrame;
@@ -33,8 +32,6 @@ struct Suite {
     journey: Journey,
     commit: String,
     recording: String,
-    /// The cache layers a landing kept texts in, nearest first.
-    layers: Vec<String>,
     rows: OnceCell<Result<CoverageRows, String>>,
     /// The text each file was recorded from, `None` where the recording keeps cases alone.
     texts: OnceCell<Result<Option<RecordedTexts>, String>>,
@@ -60,13 +57,12 @@ struct Placed {
 impl Recordings {
     pub(crate) fn open(root: &str) -> Result<Self, String> {
         let (recorded, mut unread) = crate::recordings::found(Path::new(root))?;
-        let layers = crate::kept_texts::layers(&Layers::found(Path::new(root))?);
         let mut suites = Vec::new();
         for record in recorded {
             let of_suite = |why: String| crate::recordings::of_suite(record.suite.as_deref(), &why);
             match (record.unread, record.commit) {
                 (None, Some(commit)) => match Journey::open(&record.recording) {
-                    Ok(journey) => suites.push(Suite { name: record.suite, journey, commit, recording: record.recording, layers: layers.clone(), rows: OnceCell::new(), texts: OnceCell::new() }),
+                    Ok(journey) => suites.push(Suite { name: record.suite, journey, commit, recording: record.recording, rows: OnceCell::new(), texts: OnceCell::new() }),
                     Err(why) => unread.push(of_suite(why)),
                 },
                 (why, _) => unread.extend(why.map(of_suite)),
@@ -160,7 +156,7 @@ impl Suite {
     }
 
     fn texts(&self) -> Result<Option<&RecordedTexts>, String> {
-        let read = || Ok(Texts::read(&mut self.frame()?, None)?.map(|texts| RecordedTexts::new(texts, Some(self.commit.clone()), self.layers.clone())));
+        let read = || Ok(Texts::read(&mut self.frame()?, None)?.map(|texts| RecordedTexts::new(texts, Some(self.commit.clone()))));
         self.texts.get_or_init(read).as_ref().map(Option::as_ref).map_err(Clone::clone)
     }
 

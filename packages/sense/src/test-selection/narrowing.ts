@@ -80,15 +80,12 @@ export interface ExecutionNarrowing {
    * numbers now, which answers with other tests, or with none, and the run is
    * green over a change nothing watched.
    *
-   * A landing keeps the text of every module it recorded over an edit
-   * (`kept-texts.ts`), and a caller that supplies `keptText` has the change
-   * read from that text instead. What is left here is a module whose recorded
-   * text was not kept — a run landed by a build that did not keep texts, a
-   * text edited again while the suite ran, a cache cleared since — or whose
-   * diff does not apply to the commit's text. Each is charged whole, which is
-   * what the snapshot can still say honestly about it, and the next run that
-   * loads it records it again. Empty is the ordinary state. It is listed
-   * because the widening is a fact about the *recording*, not about the diff.
+   * A run over an edit lands in a record of its own (`local-entries.ts`), so
+   * what is left here is a module the commit's text did not cut, or whose diff
+   * does not apply to it. Each is charged whole, which is what the snapshot can
+   * still say honestly about it, and the next run that loads it records it
+   * again. Empty is the ordinary state. It is listed because the widening is a
+   * fact about the *recording*, not about the diff.
    *
    * Populated only when the caller supplies `sourceAt`. Without it nothing is
    * checked and this is empty because nothing looked — which is not the same
@@ -252,37 +249,6 @@ export interface ExecutionNarrowingOptions {
    * outside it — an unchanged importer — is still asked.
    */
   readonly sourceAt?: (file: string, commit: string | undefined, asking?: readonly string[]) => string | undefined;
-  /**
-   * The text a landing kept for a digest `modules.source` holds, when the
-   * commit on the label does not hold it (`keptTexts`).
-   *
-   * A module recorded over an edit disagrees with its commit, and with this its
-   * rows are read in the text they were cut from: the change is read as the
-   * diff from that text to the diff's new side, so the hunks land on the regions
-   * they touch. Without it, or when nothing was kept, the module is `stale`.
-   */
-  readonly keptText?: (digest: string) => string | undefined;
-  /**
-   * Every digest `keptText` holds a text for (`keptDigests`). With it, a module
-   * whose rows were cut from a kept text and that the diff does not name is
-   * read too: its edit was undone, and the change is read from the kept text to
-   * the commit's. Without it, an undone edit selects nothing.
-   */
-  readonly keptDigests?: () => readonly string[];
-  /**
-   * The files `keptDigests` finds no undone edit in though the change does not
-   * name them: what the asked tests ran over there is known, and is the tree's.
-   */
-  readonly placed?: ReadonlySet<string>;
-  /**
-   * The files the asked tests ran over another text of than the change starts
-   * from, by that text's digest, or `null` where the digest cannot place it.
-   * One with no row is charged whole: hunks from the commit do not say what
-   * moved for those tests. One the change names with no hunks is back at the
-   * commit's text, and is read by region from the text its rows were cut from
-   * where that is the text named here. Without it, the change is read as given.
-   */
-  readonly ranOver?: ReadonlyMap<string, string | null>;
   /**
    * The checkout every name is relative to, so a package's manifest can say
    * that loading a module does something (`sideEffects`). Without it, no

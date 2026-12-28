@@ -75,50 +75,24 @@ describe('a placed line', () => {
   });
 });
 
-describe('a line the record has no place for', () => {
-  it('is not known when a case ran over a known text that holds it unmoved', async () => {
-    const { at } = await checkout({ ranOver: RECORDED, kept: true, runs: committed });
-    // `charges once` last ran over the committed text, which holds line 5 as asked; the record's text does not.
-    await writeFile(join(at, 'src/pay.ts'), PAY.replace('{\n  if', '{ // held\n  if'));
+describe('a line of a file whose recorded text no commit holds', () => {
+  it('names the case that entered the file, and says which case ran the line cannot be said', async () => {
+    const { at } = await checkout({ ranOver: RECORDED, runs: committed });
     const { text, json } = await ask(at, '--file', 'src/pay.ts', '--line', '5');
 
-    expect(json).toMatchObject({ tests: [], overwritten: [{ startLine: 5, endLine: 5 }] });
+    expect(named(json)).toEqual(['charges once']);
+    expect(json).toMatchObject({ frame: 'stale', gap: { reason: 'stale', scope: 'line 5 of src/pay.ts' } });
     expect(json).not.toHaveProperty('written');
-    expect(text).toContain(`Line 5 of src/pay.ts ${UNKNOWN}`);
+    expect(text).toContain('that text could not be found, so no recorded line is a place in it.');
   });
 
-  it('is not known when the record does not say which text a case that entered the file ran over', async () => {
-    // The landing names no texts, so whether `charges once` ran over the committed text, which holds line 5, is not known.
-    const untold = (_: string, recorded: string | undefined) => {
-      const { landings: [landing], ...run } = oneRun(iso(Date.now() - HOUR), ['src/pay.test.ts']);
-      const { dirtyTexts: _texts, ...named } = landing!;
-      return { commit: recorded, ...run, landings: [named] };
-    };
-    const { at } = await checkout({ ranOver: RECORDED, kept: true, runs: untold });
+  it('never says no case ran it when the only case that crossed the file is flagged there', async () => {
+    const { at } = await checkout({ ranOver: RECORDED, runs: committed, flagged: 'pay', unentered: true });
     const { text, json } = await ask(at, '--file', 'src/pay.ts', '--line', '5');
 
-    expect(json).toMatchObject({ tests: [], unknown: { lines: [{ startLine: 5, endLine: 5 }], why: 'the runs record does not say which text of src/pay.ts its runs there ran over' } });
+    expect(json).toMatchObject({ tests: [], frame: 'stale', gap: { reason: 'stale' } });
     expect(json).not.toHaveProperty('written');
-    expect(text).toContain('Whether a case has run line 5 of src/pay.ts is not known: the runs record does not say which text of src/pay.ts its runs there ran over.\n');
-  });
-
-  it('is not known when the only case that crossed the file is flagged there, and ran over the text as it is now', async () => {
-    // `overran` ran `pay` over the committed text, and a run over the record's text has landed on it since; the disk holds the committed text again.
-    const { at } = await checkout({ ranOver: RECORDED, kept: true, runs: committed, flagged: 'pay', unentered: true });
-    const { text, json } = await ask(at, '--file', 'src/pay.ts', '--line', '5');
-
-    expect(json).toMatchObject({ tests: [], overwritten: [{ startLine: 5, endLine: 5 }] });
-    expect(json).not.toHaveProperty('written');
-    expect(text).toContain(`Line 5 of src/pay.ts ${UNKNOWN}`);
-  });
-
-  it('was written since when the only text a case ran over holds it moved', async () => {
-    const { at } = await checkout({ ranOver: RECORDED, kept: true, runs: committed });
-    await writeFile(join(at, 'src/pay.ts'), PAY.replace('return amount;', 'return amount * 1;'));
-    const { json } = await ask(at, '--file', 'src/pay.ts', '--line', '5');
-
-    expect(json).toMatchObject({ tests: [], written: [{ startLine: 5, endLine: 5 }] });
-    expect(json).not.toHaveProperty('overwritten');
+    expect(text).toContain('that text could not be found, so no recorded line is a place in it.');
   });
 });
 

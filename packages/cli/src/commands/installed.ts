@@ -84,11 +84,6 @@ export interface DiffPoint {
   readonly base: string;
   /** One file's contents at that commit, or `undefined` when it was not there. */
   at(path: string): Promise<string | undefined>;
-  /**
-   * The files the recorded run had deleted, which `at` answers as absent: the
-   * install it ran on had none, whatever the commit holds.
-   */
-  readonly ranWithout?: ReadonlySet<string>;
 }
 
 /** `point` asked for each file once: a commit's text never changes, so every stage of one command shares the first answer. */
@@ -101,36 +96,6 @@ export function askedOnce(point: DiffPoint): DiffPoint {
       texts.set(path, held);
       return held;
     },
-  };
-}
-
-/**
- * `point` as the install a recording ran on: each lockfile and manifest the
- * runs record keeps (`kept-install.ts` in sense) answers with its kept text,
- * or as absent where the run had deleted it, and every other file with the
- * commit's. `installed` names paths from the top of the checkout, as `at` does.
- *
- * `{ missing }` names the first kept path whose text `kept` cannot produce:
- * the record was copied here without it. Half an install is no install, so
- * the caller reads the commit's whole.
- */
-export function ranOn(
-  point: DiffPoint,
-  installed: Readonly<Record<string, string | null>>,
-  kept: (digest: string) => string | undefined,
-): DiffPoint | { readonly missing: string } {
-  const texts = new Map<string, string | undefined>();
-  for (const [path, digest] of Object.entries(installed)) {
-    const text = digest === null ? undefined : kept(digest);
-    if (digest !== null && text === undefined) return { missing: path };
-    texts.set(path, text);
-  }
-  if (texts.size === 0) return point;
-  const ranWithout = new Set([...texts].filter(([, text]) => text === undefined).map(([path]) => path));
-  return {
-    ...point,
-    at: async (path) => (texts.has(path) ? texts.get(path) : await point.at(path)),
-    ...(ranWithout.size === 0 ? {} : { ranWithout }),
   };
 }
 
@@ -209,9 +174,7 @@ async function installDiffAt(
   if (before === found.text) return { lockfile: path, packages: [], manifests, moved };
 
   if (before === undefined) {
-    const where = point.ranWithout?.has(path)
-      ? `the suite ran at ${point.base.slice(0, 12)} with no ${path}`
-      : `${path} is not in the tree at ${point.base.slice(0, 12)}, where this install is compared from`;
+    const where = `${path} is not in the tree at ${point.base.slice(0, 12)}, where this install is compared from`;
     return { whole: `${where}, so there is no install to compare it against and any package in it may have moved` };
   }
 

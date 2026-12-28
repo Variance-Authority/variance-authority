@@ -12,7 +12,7 @@ import { covering } from './covering.js';
 import { review, type Review } from './review.js';
 import { formatHandover } from './review-handover.js';
 import { formatReview } from './review-text.js';
-import { AFTER, AFTER_LINES, DISCOUNTS, ROUNDS, block, changed, git, keepText, recordTotal, roundedBy, type TotalLines } from './review-fixture.js';
+import { AFTER, AFTER_LINES, DISCOUNTS, ROUNDS, block, changed, git, recordTotal, roundedBy, type TotalLines } from './review-fixture.js';
 
 /** Six lines above everything, longer than `applyDiscount` and reaching `round`'s recorded lines. */
 const RATES = '// Rates by tier.\nexport const RATES = [\n  0.8,\n  0.7,\n  0.6,\n];\n';
@@ -23,12 +23,13 @@ const BLOCKS = [block('applyDiscount', ...AFTER_LINES.applyDiscount, [0]), block
 /**
  * The record was made at the commit under the base, which holds `AFTER`: its snapshot was cut from `ran`, at `lines`,
  * and its case index holds `blocks`.
- * With `kept`, `ran` is kept beside the record, as a landing keeps a text no commit holds. The base holds `held`, and `tree` is written over it and not run,
+ * With `committed`, that commit holds `ran` instead. The base holds `held`, and `tree` is written over it and not run,
  * unless by the suite `beside`.
  */
-async function editedSince(tree: string, ran: string = AFTER, lines: TotalLines = AFTER_LINES, beside?: string, held: string = AFTER, { blocks = BLOCKS, kept = false } = {}) {
+async function editedSince(tree: string, ran: string = AFTER, lines: TotalLines = AFTER_LINES, beside?: string, held: string = AFTER, { blocks = BLOCKS, committed = false } = {}) {
   const { root } = await changed({ suites: ['unit', ...(beside === undefined ? [] : [beside])] });
-  git(root, ['commit', '--quiet', '-am', 'recorded']);
+  if (committed) await writeFile(join(root, 'src/total.ts'), ran);
+  git(root, ['commit', '--quiet', '--allow-empty', '-am', 'recorded']);
   const recorded = git(root, ['rev-parse', 'HEAD']);
   await writeFile(join(root, 'src/total.ts'), held);
   git(root, ['commit', '--quiet', '--allow-empty', '-am', 'base']);
@@ -44,7 +45,6 @@ async function editedSince(tree: string, ran: string = AFTER, lines: TotalLines 
       modules: [{ file: 'src/total.ts', blocks }],
     },
   });
-  if (kept) await keepText(root, ran);
   await writeFile(join(root, 'src/total.ts'), tree);
   if (beside !== undefined) await roundedBy(root, base, beside, tree);
   await updateSourceIndex(root);
@@ -265,7 +265,7 @@ describe('a review of a change its record was cut before', () => {
     const rounding = (name: string, step: number) => `export const ${name} = { round(price: number) { return price + ${step}; } };\n`;
     const base = `export function cap(price: number): number {\n  return price;\n}\n${rounding('b', 2)}`;
     const { answer } = await editedSince(base.replace('return price;', 'return price + 1;'), `${rounding('a', 1)}${base}`, { applyDiscount: [2, 4], round: [5, 5] }, undefined, base,
-      { blocks: [block('round', 1, 1, [0]), block('cap', 2, 4, [0]), block('round', 5, 5, [1])], kept: true });
+      { blocks: [block('round', 1, 1, [0]), block('cap', 2, 4, [0]), block('round', 5, 5, [1])], committed: true });
 
     expect(regions(answer)).toEqual([['cap', 1, 3, 'modified', 1]]);
     expect(formatReview(answer, 'text')).not.toContain('what may be code of');
@@ -298,7 +298,7 @@ describe('a review of a change its record was cut before', () => {
     const guard = '  if (price < 0) {\n    return 0;\n  }\n';
     const text = AFTER.replace('  return Math.round', `${guard}  return Math.round`);
     const blocks = [BLOCKS[0]!, block('round', 5, 10, [1]), { ...block('round', 6, 8, []), kind: 'branch' as const, path: 'if' }];
-    const over = (tree: string) => editedSince(tree, text, { ...AFTER_LINES, round: [5, 10] }, undefined, text, { blocks, kept: true });
+    const over = (tree: string) => editedSince(tree, text, { ...AFTER_LINES, round: [5, 10] }, undefined, text, { blocks, committed: true });
 
     const { answer } = await over(text.replace(`${guard}  return Math.round(price);`, '  return price < 0 ? 0 : Math.round(price);'));
     expect(regions(answer)).toEqual([['round', 5, 7, 'modified', 1]]);
@@ -321,7 +321,7 @@ describe('a review of a change its record was cut before', () => {
     const last = text.split('\n').length - 1;
     const blocks = [{ ...block('', 1, last, [1]), kind: 'module' as const, path: 'module' }, BLOCKS[0]!, block('round', 5, 10, [1]), { ...block('round', 6, 8, []), kind: 'branch' as const, path: 'if' }];
     const tree = text.replace(`${guard}  return Math.round(price);`, '  return price < 0 ? 0 : Math.round(price);').replace("mode = 'a'", "mode = 'b'");
-    const { answer } = await editedSince(tree, text, { ...AFTER_LINES, round: [5, 10] }, undefined, text, { blocks, kept: true });
+    const { answer } = await editedSince(tree, text, { ...AFTER_LINES, round: [5, 10] }, undefined, text, { blocks, committed: true });
 
     const near = answer.files[0]!.regions.filter(({ reach }) => reach === 'near');
     expect(near.map(({ kind, name, partUnplaced }) => [kind, name, partUnplaced])).toEqual([['module', '', undefined], ['function', 'round', true]]);
@@ -333,7 +333,7 @@ describe('a review of a change its record was cut before', () => {
       const text = AFTER.replace('  return Math.round', '  if (price < 0) {\n    return 0;\n  }\n  return Math.round');
       const rest = { ...block('round', 9, 9, []), kind: 'continuation' as const, path: 'if#0/after' };
       const { answer } = await editedSince(text.replace('return Math.round(price);', written), text, { ...AFTER_LINES, round: [5, 10] }, undefined, text, {
-        blocks: [BLOCKS[0]!, block('round', 5, 10, [1]), rest], kept: true,
+        blocks: [BLOCKS[0]!, block('round', 5, 10, [1]), rest], committed: true,
       });
 
       expect(answer.files[0]!.regions.map(({ kind, startLine, endLine, cases, changedLineCases }) => [kind, startLine, endLine, cases, changedLineCases]))
@@ -348,7 +348,7 @@ describe('a review of a change its record was cut before', () => {
     const by = async (suite: string, ran: readonly number[]) => ({
       suite,
       review: (await editedSince(tree, text, { ...AFTER_LINES, round: [5, 10] }, undefined, text, {
-        blocks: [BLOCKS[0]!, block('round', 5, 10, [1]), { ...block('round', 6, 8, ran), kind: 'branch' as const, path: 'if' }], kept: true,
+        blocks: [BLOCKS[0]!, block('round', 5, 10, [1]), { ...block('round', 6, 8, ran), kind: 'branch' as const, path: 'if' }], committed: true,
       })).answer,
     });
     const [ran, missed] = [await by('unit', [1]), await by('web', [])];
@@ -362,13 +362,13 @@ describe('a review of a change its record was cut before', () => {
     const text = `${AFTER}export const limit = 10;\nexport let mode = 'a';\n${branch}`;
     const at = AFTER.split('\n').length + 2;
     const blocks = [{ ...block('', 1, at + 2, []), kind: 'module' as const, path: 'module', loaded: true as const }, ...BLOCKS, { ...block('', at, at + 2, []), kind: 'branch' as const, path: 'if#0/then' }];
-    const { answer } = await editedSince(text.replace(branch, "mode = limit > 20 ? 'b' : mode;\n"), text, AFTER_LINES, undefined, text, { blocks, kept: true });
+    const { answer } = await editedSince(text.replace(branch, "mode = limit > 20 ? 'b' : mode;\n"), text, AFTER_LINES, undefined, text, { blocks, committed: true });
 
     expect(formatReview(answer, 'text')).toContain('the change wrote what may be code of the top level');
     expect(formatHandover([{ review: answer }])).toContain('❔ the top level in `src/total.ts` — a part no case in the record is known to have run');
 
     const ranWith = async (how: Partial<ExecutionBlock>) => (await editedSince(text.replace(branch, "mode = limit > 20 ? 'b' : mode;\n"), text, AFTER_LINES, undefined, text, {
-      blocks: blocks.map((one) => (one.kind === 'branch' ? { ...one, ...how } : one)), kept: true,
+      blocks: blocks.map((one) => (one.kind === 'branch' ? { ...one, ...how } : one)), committed: true,
     })).answer;
     // A part that ran while the module loaded holds no crossing.
     expect(formatReview(await ranWith({ loaded: true }), 'text')).not.toContain('what may be code of');

@@ -53,7 +53,7 @@ describe.skipIf(process.platform === 'win32')('a change is read in layers, each 
     expect(selected(root)).toEqual([]);
   });
 
-  test('a test file git stores in another form than the disk holds is named by what git stores', async () => {
+  test('a test file git stores in another form than the disk holds does not run again over the text it passed on', async () => {
     const root = await checkout();
     await written(root, {
       '.git/info/attributes': '*.ts ident\n',
@@ -62,7 +62,7 @@ describe.skipIf(process.platform === 'win32')('a change is read in layers, each 
     const first = selected(root);
     expect(first).toEqual(['spare']);
     await finished(root, first);
-    expect(selected(root)).toEqual(['spare']);
+    expect(selected(root)).toEqual([]);
   });
 
   test('lines added above a function a run already held charge nothing of it', async () => {
@@ -189,7 +189,7 @@ describe.skipIf(process.platform === 'win32')('a change is read in layers, each 
       const first = selected(root);
       expect(first).toEqual(['spare']);
       await finished(root, first);
-      expect(selected(root)).toEqual(['spare']);
+      expect(selected(root)).toEqual([]);
     });
 
     test(`a second edit to a source file with CRLF line ends is answered as Node answers it with core.autocrlf ${autocrlf}`, async () => {

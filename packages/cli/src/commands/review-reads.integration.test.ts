@@ -122,12 +122,15 @@ describe('a review of new code behind new flags, from a run on the change', () =
       'test/pay.test.ts': TEST,
     });
     first = git(root, ['rev-parse', 'HEAD']);
-    await writeFile(join(root, 'src/pay.ts'), AFTER);
-    await promisify(execFile)(
+    const suite = () => promisify(execFile)(
       process.execPath,
       [resolve(repository, 'node_modules/vitest/vitest.mjs'), 'run', '--config', resolve(root, 'vitest.config.ts')],
       { cwd: root, env: { ...process.env, VARIANCE_AUTHORITY_COVERAGE: testCoverageFile(root) } },
     );
+    // The first run fails on the text before the change, and is a record at the commit all the same.
+    await suite().catch(() => undefined);
+    await writeFile(join(root, 'src/pay.ts'), AFTER);
+    await suite();
     await updateSourceIndex(root);
     process.chdir(root);
     const flags = readFlags(['--since', first, '--root', root], 'review', flagsFor('review'), synopsisFor('review'));

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, realpath, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, realpath, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
@@ -10,7 +10,7 @@ import { readFlags } from '../args.js';
 import { parseCoveringArgs } from '../covering-args.js';
 import { flagsFor, synopsisFor } from '../usage.js';
 import { covering } from './covering.js';
-import { probedModule } from './mainline-fixture.js';
+import { PROBED, probedModule } from './mainline-fixture.js';
 
 /**
  * `--cases last` over runs the real `landRun` recorded: a second run at one
@@ -54,14 +54,16 @@ it('refuses `--cases last` after a second run at one commit ran a test file agai
   git(root, ['config', 'user.email', 'fixture@example.test']);
   git(root, ['config', 'user.name', 'Fixture']);
   await writeFile(join(root, 'near.test.ts'), 'it("near", () => {});\n');
+  await mkdir(join(root, 'src'));
+  await writeFile(join(root, 'src/probed.ts'), PROBED);
   git(root, ['add', '-A']);
   git(root, ['commit', '--quiet', '-m', 'first']);
   const first = git(root, ['rev-parse', 'HEAD']);
   const execution = join(await realpath(await mkdtemp(join(tmpdir(), 'variance-cases-last-records-'))), 'coverage.bin');
   process.chdir(root);
 
-  await landRun(execution, run(first, ['near.test.ts']), root, undefined, cases(first, true));
-  await landRun(execution, run(first, ['near.test.ts']), root, undefined, cases(first, false));
+  await landRun(execution, run(first, ['near.test.ts']), root, cases(first, true));
+  await landRun(execution, run(first, ['near.test.ts']), root, cases(first, false));
 
   const refused = covering(parseCoveringArgs(readFlags(
     ['--file', 'src/probed.ts', '--cases', 'last', '--execution', execution],

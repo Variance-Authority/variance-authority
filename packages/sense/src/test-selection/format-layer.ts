@@ -9,7 +9,7 @@ import { openTestCoverage } from './format-view.js';
 import { carriedSources } from './carried-sources.js';
 import { sourceCut } from './coverage-rows.js';
 import { editReadings, type EditReadings } from './edit-readings.js';
-import { landedNames, type LandedTree } from './kept-texts.js';
+import { landedNames, textsApart, type LandedTree } from './landed-tree.js';
 import type { CoverageModule, TestCoverage } from './coverage.js';
 
 /**
@@ -18,12 +18,13 @@ import type { CoverageModule, TestCoverage } from './coverage.js';
  * A `previous` that measured nothing leaves `current` as it is; one this build
  * cannot read, or under other probes, is refused with the reason, and the caller
  * names the file. `cases` is the run's case index, where `current` carries none:
- * it says which part of a file's held time an incomplete run replaces.
+ * it says which part of a file's held time an incomplete run replaces. `drop`
+ * is the tests of `previous` that leave it with everything they entered.
  */
 export function layRecord(
   previous: Uint8Array,
   current: Uint8Array,
-  options: { readonly recut?: Buffer; readonly readings?: EditReadings; readonly cases?: Uint8Array } = {},
+  options: { readonly recut?: Buffer; readonly readings?: EditReadings; readonly cases?: Uint8Array; readonly drop?: readonly string[] } = {},
 ): Buffer {
   const lay = native()?.layRecords;
   if (lay === undefined) {
@@ -34,6 +35,7 @@ export function layRecord(
     ...(options.recut === undefined ? {} : { recut: options.recut }),
     ...(options.readings === undefined ? {} : { readings: Object.fromEntries(options.readings) }),
     ...(options.cases === undefined ? {} : { cases: bytes(options.cases) }),
+    ...(options.drop === undefined ? {} : { drop: [...options.drop] }),
   }) ?? bytes(current);
 }
 
@@ -66,8 +68,8 @@ export function foreignProbes(previous: Uint8Array | Bytes, run: string | undefi
  * (`carriedSources`); those modules are cut again in it here, under the
  * snapshot's own recipe, and the lay carries their crossings onto the fresh
  * regions. `readings` says what each edit reached ({@link editReadings}).
- * `names` is git's name for each re-cut text ({@link landedNames}), and
- * `cases` the case index `current` recorded, when it kept one.
+ * `names` is git's name for each re-cut text ({@link landedNames}), `cases` the case index `current` recorded, when it kept one, and `drop` the
+ * tests that leave the record.
  */
 export function layCoverage(
   previous: Uint8Array | undefined,
@@ -75,7 +77,7 @@ export function layCoverage(
   onDisk: ReadonlyMap<string, string> = new Map(),
   readings?: EditReadings,
   names: ReadonlyMap<string, string> = new Map(),
-  cases?: Uint8Array,
+  { cases, drop }: { readonly cases?: Uint8Array | undefined; readonly drop?: readonly string[] | undefined } = {},
 ): Buffer {
   const encoded = encodeTestCoverage(current);
   if (previous === undefined) return encoded;
@@ -83,6 +85,7 @@ export function layCoverage(
     ...(onDisk.size === 0 ? {} : { recut: cutRecord(current.instrumentation, onDisk, names) }),
     ...(readings === undefined ? {} : { readings }),
     ...(cases === undefined ? {} : { cases }),
+    ...(drop === undefined ? {} : { drop }),
   });
 }
 
@@ -111,16 +114,16 @@ export function cutRecord(instrumentation: string, onDisk: ReadonlyMap<string, s
  * over. One this build cannot read, or one under other probes, fails the run
  * with the reason and the file ({@link layRecord}).
  *
- * The edits the run was recorded over are read here too ({@link editReadings}),
- * so a body edit demotes the tests that entered the body and not every loader.
+ * A landing at a commit reads the edits since the record's here too
+ * ({@link editReadings}), so a comment demotes nobody. One in the local record,
+ * which `drop` empties of what moved, reads none.
  */
 export async function layeredCoverage(
   file: string,
   current: TestCoverage,
   root: string,
-  cacheRoot?: string,
 ): Promise<Buffer> {
-  return layeredOver(file, await recordBytes(file), current, root, cacheRoot);
+  return layeredOver(file, await recordBytes(file), current, root);
 }
 
 /** The bytes of the record at `file`; `undefined` when there is none. */
@@ -146,16 +149,15 @@ export async function layeredOver(
   previous: Buffer | undefined,
   current: RunCoverage,
   root: string,
-  cacheRoot?: string,
-  tree?: LandedTree,
-  cases?: Uint8Array,
+  { tree, ...laid }: { readonly tree?: LandedTree | undefined; readonly cases?: Uint8Array | undefined; readonly drop?: readonly string[] | undefined } = {},
 ): Promise<Buffer> {
   if (previous === undefined) return encodeTestCoverage(named(current, await landedNames(tree, current.modules, new Map())));
   try {
-    const onDisk = await carriedSources(root, previous, current);
+    const onDisk = await carriedSources(root, previous, current, (files) => textsApart(tree, files));
     const names = await landedNames(tree, current.modules, onDisk);
     const run = named(current, names);
-    return layCoverage(previous, run, onDisk, await editReadings(root, previous, run, onDisk, cacheRoot), names, cases);
+    const readings = laid.drop === undefined ? await editReadings(root, previous, run, onDisk) : undefined;
+    return layCoverage(previous, run, onDisk, readings, names, laid);
   } catch (error) {
     throw anotherBuilds(file, error);
   }

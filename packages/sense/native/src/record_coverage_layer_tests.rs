@@ -100,3 +100,17 @@ fn an_incomplete_run_keeps_what_was_entered_while_every_precondition_it_was_ente
     assert!(kept_on_the_other_region(&held, &[("a.test.ts", "two"), held[1]]).is_empty());
     assert!(kept_on_the_other_region(&held, &[held[0]]).is_empty());
 }
+
+#[test]
+fn a_dropped_test_leaves_with_everything_it_entered_and_the_rest_stays_as_it_was() {
+    use crate::record_fixture::{self as fixture, block, module, spec, test, Block};
+    let inner = |called: &[u32]| Block { owner: 0, ..block(1, called) };
+    let previous = fixture::write(&spec(vec![test("a.test.ts"), test("b.test.ts")], vec![module("src/a.ts", vec![block(0, &[0, 1]), inner(&[0])])]));
+    let current = fixture::write(&spec(vec![], vec![]));
+    let options = LayOptions { drop: Some(vec!["a.test.ts".to_owned(), "never.test.ts".to_owned()]), ..LayOptions::default() };
+    let (tests, modules) = fixture::read(&laid(&previous, &current, options).unwrap().unwrap());
+    let complete: Vec<_> = tests.iter().map(|(file, complete, _)| (file.as_str(), *complete)).collect();
+    assert_eq!(complete, [("b.test.ts", true)]);
+    assert_eq!(modules[0].2[0].1, ["b.test.ts"]);
+    assert!(modules[0].2[1].1.is_empty());
+}

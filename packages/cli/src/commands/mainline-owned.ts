@@ -124,7 +124,7 @@ export async function ownChange(
   if (kept.length === 0) return undefined;
   const changed = new Set(past.ours);
   const theirs = new Set(kept.filter((file) => !changed.has(file)));
-  const own = [...new Set([...past.ours, ...groups.flatMap((group) => [...group.changed, ...group.undone ?? []])])].filter((file) => !theirs.has(file));
+  const own = [...new Set([...past.ours, ...groups.flatMap((group) => group.changed)])].filter((file) => !theirs.has(file));
 
   if ((await restingOf(here, suite, [...own, ...installed], ignore)).whole !== undefined) return undefined;
 
@@ -135,12 +135,11 @@ export async function ownChange(
   // put back over the mainline's has its recorded text again, so the diff since the record does not name it.
   const stands = [
     standChange(diff, past.diff, past.apart),
-    ...groups.flatMap(({ stand, diff: since, undone }) => (stand === undefined ? [] : [withoutWritten(standChange(diff, since!, undone ?? stand.changed), written)])),
+    ...groups.flatMap(({ stand, diff: since }) => (stand === undefined ? [] : [withoutWritten(standChange(diff, since!, stand.changed), written)])),
   ];
-  const undone = groups.flatMap((group) => group.undone ?? []);
   return {
     past,
-    change: withWholeFiles(changeOfSides(withoutWritten(changeOfDiff(diff), written), stands, own), [...undone.filter((file) => !theirs.has(file)), ...installed]),
+    change: withWholeFiles(changeOfSides(withoutWritten(changeOfDiff(diff), written), stands, own), installed),
     added: past.added.filter((file) => !met.has(file)),
   };
 }

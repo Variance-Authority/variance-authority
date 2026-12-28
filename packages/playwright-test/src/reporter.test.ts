@@ -12,11 +12,12 @@ import { readCommitRuns } from '@variance-authority/sense/commit-runs';
 import { readTestCoverage } from '@variance-authority/sense/coverage';
 import type { FullConfig, Suite } from '@playwright/test/reporter';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { SetupFiles, SkippedFiles, fileSelection, selectFiles } from './file-selection.js';
 import ExecutionReporter from './reporter.js';
 import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 
-const INSTRUMENTATION = 'sense:instrument/presence-v6';
+const INSTRUMENTATION = INSTRUMENTATION_ID;
 const SOURCE = ['export function price(amount) {', '  return amount * 2;', '}'].join('\n');
 
 /** A run that collected no case, as Playwright hands one to `onBegin`. */

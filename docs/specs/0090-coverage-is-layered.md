@@ -24,9 +24,8 @@ its own base only if this machine fetched it then.
 [spec 0074](0074-what-ci-derived-is-reachable-from-a-checkout.md) (what CI
 derived is reachable from a checkout),
 [spec 0044](0044-many-writers-one-record.md) (many writers, one record),
-`mainlineBase` (`packages/cli/src/commands/mainline-base.ts`), the per-test
-stand in `coverage.runs.json` (`commit-runs.ts`, `stands.ts`), and the kept
-texts of a dirty run (`kept-texts.ts`).
+`mainlineBase` (`packages/cli/src/commands/mainline-base.ts`), and the per-test
+stand in `coverage.runs.json` (`commit-runs.ts`, `stands.ts`).
 
 ## Purpose
 

@@ -2,12 +2,12 @@
 /**
  * Where, when and over which text each test file a `covering` question names
  * last ran, as a walk's record carries it: the runs record beside the
- * snapshot, the committed texts and the texts landings kept.
+ * snapshot and the committed texts.
  *
  * A record carried through landings keeps, for a test that has not run since,
  * when its runs landed and the text they ran over. A landing that carries it
  * and never ran it must not re-date it or say it ran over another text, and
- * the record holds that text only while it is kept or committed. Each reader
+ * the record holds that text only while it is committed. Each reader
  * says it in the words `covering` prints, which name no digest; what a reader
  * concludes of a region is `covering`'s, and is tested there.
  */
@@ -21,7 +21,6 @@ import { caseSectionsAt } from '../case-record.js';
 import { readCommitRuns } from '../commit-runs-read.js';
 import { decodeExecutionIndex } from '../execution-format.js';
 import { readTestCoverage } from '../coverage-snapshot.js';
-import { keptTexts } from '../kept-texts.js';
 import { textsAt } from '../recorded-text.js';
 import { coveringTests } from '../reverse.js';
 import { testPlaces } from '../test-places.js';
@@ -36,7 +35,7 @@ export interface Stood {
   readonly landed?: { readonly first: string; readonly latest: string; readonly runs?: number };
   /** `asked` when it ran over the subject's text in the tree, `other` over another one; absent when the record does not say. */
   readonly text?: 'asked' | 'other';
-  /** With `other`: whether the record holds that text, kept or committed, so a region of it can be read in it. */
+  /** With `other`: whether that text is committed, so a region of it can be read in it. */
   readonly held?: boolean;
 }
 
@@ -56,8 +55,7 @@ export type Ran = (walk: Walk, asked: Asked) => Promise<Readonly<Record<string, 
  * {@link Ran} in-process, through the public readers: the test files are the
  * cases that reached the asked lines (`coveringTests`), each placed by
  * `testPlaces`; the text it ran over is the one whose digest its place names,
- * else the one committed where it ran, held when a landing kept it or that
- * commit has it.
+ * else the one committed where it ran, held when that commit has it.
  */
 export async function ranInProcess(walk: Walk, asked: Asked): Promise<Readonly<Record<string, Stood>>> {
   const { commit } = await readTestCoverage(walk.coverageFile);
@@ -67,7 +65,6 @@ export async function ranInProcess(walk: Walk, asked: Asked): Promise<Readonly<R
   const tests = [...new Set(coveringTests(index, { file: SUBJECT, lines: recorded }).map((test) => test.file))].sort();
   const { places } = testPlaces({ commit: commit!, runs: await readCommitRuns(walk.coverageFile), tests });
   const blobs = textsAt(walk.root, new Map([...places.values()].map((place) => [place.commit, [SUBJECT]])));
-  const kept = keptTexts(walk.root, walk.cacheRoot);
   const inTree = digestString(await readFile(join(walk.root, SUBJECT), 'utf8'));
   const answer: Record<string, Stood> = {};
   for (const test of tests) {
@@ -83,7 +80,7 @@ export async function ranInProcess(walk: Walk, asked: Asked): Promise<Readonly<R
         ? {}
         : digest === inTree
           ? { text: 'asked' as const }
-          : { text: 'other' as const, held: kept(digest) !== undefined || (blob !== undefined && digestString(blob) === digest) }),
+          : { text: 'other' as const, held: blob !== undefined && digestString(blob) === digest }),
     };
   }
   walk.actions.push({ action: 'ran in-process', asked, answer });

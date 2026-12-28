@@ -141,12 +141,12 @@ export async function checkout(setup: Setup): Promise<{ readonly at: string; rea
   if (setup.crlf === true) {
     const run = join(at, 'landed.bin');
     await landRun(run, coverage(() => undefined), at);
-    const view = openTestCoverage(await readFile(run));
+    // Its texts are the disk's CRLF ones, which the commit does not hold, so it landed as a local run.
+    const view = openTestCoverage(await readFile(join(at, 'landed.local.bin')));
     landed = new Map(Array.from({ length: view.modulePath.length }, (_, module) => [
       view.string(view.modulePath.at(module)),
       view.moduleBlob === undefined || view.moduleBlob.at(module) === NO_BLOB ? undefined : view.string(view.moduleBlob.at(module)),
     ]));
-    await rm(run);
   }
   await writeTestCoverage(file, coverage((path, text) => (
     setup.unkeyed === true ? undefined : landed === undefined ? hashObject(text) : landed.get(path)

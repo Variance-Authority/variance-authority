@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { parseExecutionIndex } from '@variance-authority/distill';
 import { OperatorError } from '../exit.js';
 import { shareFetchCommand } from './mainline-selected.js';
-import { suiteRecord } from './suite-record.js';
+import { recordToRead, suiteRecord } from './suite-record.js';
 import { caseSectionsAt, keepsCases } from '@variance-authority/sense/cases';
 import {
   decodeExecutionIndex,
@@ -120,7 +120,7 @@ export async function recordedExecutionFile(
   record?: string | { readonly at: string; readonly fetchCommand?: string },
 ): Promise<string> {
   const selected = typeof record === 'object' ? record : undefined;
-  const file = selected?.at ?? (await defaultExecutionFile(root, suite, typeof record === 'string' ? record : undefined));
+  const file = selected?.at ?? (await recordToRead(root, suite, await defaultExecutionFile(root, suite, typeof record === 'string' ? record : undefined)));
   if (keepsCases(file)) return file;
   const command = selected === undefined ? await shareCommand(root, suite) : selected.fetchCommand;
   throw new OperatorError(

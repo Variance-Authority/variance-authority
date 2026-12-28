@@ -29,9 +29,11 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
+import { digestString } from '../../digest.js';
 import { INSTRUMENTATION_ID, instrument } from '../../instrument/index.js';
 import { caseSectionsAt } from '../case-record.js';
-import { heldToLeftOut, landRun } from '../commit-runs.js';
+import { heldToLeftOut } from '../commit-runs.js';
+import { landRun } from '../landing.js';
 import { coverageBlocks, lineAt } from '../coverage-rows.js';
 import { CrossingSets } from '../crossing-sets.js';
 import { changedLines } from '../diff-lines.js';
@@ -93,6 +95,7 @@ export async function openWalk(text: string, hits: Readonly<Record<string, reado
   await mkdir(resolve(root, 'src'), { recursive: true });
   await mkdir(resolve(root, 'test'), { recursive: true });
   for (const test of new Set([...Object.keys(hits).map(fileOf), ELSEWHERE_TEST])) await writeFile(resolve(root, test), '', 'utf8');
+  for (const setup of new Set(Object.keys(hits).flatMap(setupOf))) await writeFile(resolve(root, setup), setup, 'utf8');
   await writeFile(resolve(root, ELSEWHERE), 'export const elsewhere = 1;\n', 'utf8');
   await writeFile(resolve(root, SUBJECT), text, 'utf8');
   await git(root, 'init', '--quiet');
@@ -236,7 +239,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
     instrumentation: INSTRUMENTATION_ID,
     commit: head,
     tests: files.map((file) => ({
-      file, complete, preconditions: [file, ...tests.filter((test) => fileOf(test) === file).flatMap(setupOf)].map((name) => ({ name, digest: `source:${name}` })), ...(options.ms === undefined ? {} : { duration: options.ms }),
+      file, complete, preconditions: [file, ...tests.filter((test) => fileOf(test) === file).flatMap(setupOf)].map((name) => ({ name, digest: digestString(name === file ? '' : name) })), ...(options.ms === undefined ? {} : { duration: options.ms }),
       ...(options.started?.[file] === undefined ? {} : { startedPrograms: options.started[file] }),
     })),
     modules: [{
@@ -280,7 +283,7 @@ export async function runTests(walk: Walk, tests: readonly string[], options: Ru
   try {
     const run = { ...coverage, ...(options.storyRun === undefined ? {} : { storyRun: options.storyRun }) };
     const laid = await heldToLeftOut(walk.coverageFile, run, { fresh, run: { tests: files.map((file) => ({ file, complete })), commit: head } }, options.leftOut);
-    await landRun(walk.coverageFile, laid.current, walk.root, walk.cacheRoot, laid.cases);
+    await landRun(walk.coverageFile, laid.current, walk.root, laid.cases);
   } finally {
     await writeFile(resolve(walk.root, SUBJECT), walk.text, 'utf8');
   }
@@ -299,14 +302,14 @@ export async function runElsewhere(walk: Walk): Promise<void> {
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit: head,
-    tests: [{ file: ELSEWHERE_TEST, complete: true, preconditions: [{ name: ELSEWHERE_TEST, digest: `source:${ELSEWHERE_TEST}` }] }],
+    tests: [{ file: ELSEWHERE_TEST, complete: true, preconditions: [{ name: ELSEWHERE_TEST, digest: digestString('') }] }],
     modules: [{
       file: ELSEWHERE,
       sourceDigest: instrumented.sourceDigest,
       instrumented: true,
       blocks: blocks.map((block) => ({ ...block, testFiles: [ELSEWHERE_TEST] })),
     }],
-  }, walk.root, walk.cacheRoot, {
+  }, walk.root, {
     fresh: encodeSetExecutionIndex({
       tests: [{ id: caseOf(ELSEWHERE_TEST), file: ELSEWHERE_TEST, name: 'runs' }],
       modules: [{

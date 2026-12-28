@@ -124,20 +124,20 @@ async function overTexts(
     rows.set(file, cut.blob);
   }
   const evidence: Evidence = await evidenceOf(places, held, {
-    root, snapshot: record, repository, last: recorded === undefined ? latest : undefined, readKept: true, placement: undefined, ranOther: undefined,
+    root, snapshot: record, repository, last: recorded === undefined ? latest : undefined, placement: undefined, ranOther: undefined,
     rows,
     ...(recorded === undefined ? {} : { at: [recorded] }),
   });
-  // Every text by its name: one the evidence read at a commit or kept, the
+  // Every text by its name: one the evidence read at a commit, the
   // checkout's by the index's name for it now, else at the record's commit.
-  const edits = editsBetween(root, undefined, [recorded], {
+  const edits = editsBetween(root, [recorded], {
     now: (file) => names.get(file),
     inHand: (file, name) => {
       for (const [commit, blobs] of evidence.blobs) {
         const text = blobs.get(file) === name ? evidence.committed.get(commit)?.get(file) : undefined;
         if (text !== undefined) return text;
       }
-      return evidence.kept.get(name);
+      return undefined;
     },
   });
   for (const [file, placed] of placedOf) {
@@ -148,22 +148,21 @@ async function overTexts(
       ? () => cut ?? { unknown: `the record holds no digest of the text of ${file} its regions were cut from` }
       : now === undefined
         ? () => absent.get(file)!
-        : chains(file, { name: cut.blob!, digest: cut.digest }, now, held.get(file)!);
+        : chains(file, { name: cut.blob! }, now, held.get(file)!);
     over.set(file, new Map(placed.map(([test, place]) => [test, answer(test, place)] as const)));
   }
   return over;
 
   /** The chain each run of `file` ran along, from the rows' text through the run's to the checkout's `now`. */
-  function chains(file: string, rows: { readonly name: string; readonly digest: string }, now: string, names: HeldNames) {
-    // The rows' text by its git name, else by its digest: a landing keeps a text no commit holds by its digest.
-    const from = (to: string): Edit | undefined => edits(file, rows.name, to) ?? edits(file, rows.digest, to);
+  function chains(file: string, rows: { readonly name: string }, now: string, names: HeldNames) {
+    const from = (to: string): Edit | undefined => edits(file, rows.name, to);
     const result = new Map<TestPlace, readonly Edit[] | RegionText>();
     for (const [test, place] of placedOf.get(file)!) {
       const ran = ranOver(place, test, file, names, evidence, false);
       if (ran === 'absent') result.set(place, 'older');
       else if (typeof ran === 'object' && 'unknown' in ran) result.set(place, ran);
       else if (ran !== 'held' && ran.rows !== true && (ran.text === undefined || ran.name === undefined)) {
-        result.set(place, { unknown: `the text of ${file} that run ran over is neither kept nor committed` });
+        result.set(place, { unknown: `the text of ${file} that run ran over is not committed` });
       } else {
         const ranName = ran === 'held' ? now : ran.rows === true ? rows.name : ran.name!;
         const along = [from(ranName), edits(file, ranName, now)];

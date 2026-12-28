@@ -133,17 +133,17 @@ describe('a checkout whose merge base is past its record', () => {
     expect([...own!.change.lines.keys()]).toEqual(['README.md', 'package-lock.json']);
   });
 
-  it('owns whole a file its tests ran over an edit of and it then undid, and not one the mainline changed', async () => {
+  it('owns the lines a file changed in since its tests ran, and none of a file the mainline changed', async () => {
     const base = await commit('total.ts', 'export const total = 2;\n');
     await commit('README.md', '# Total\n');
     const past = { fork: base, base, ours: ['README.md'], theirs: ['total.ts'], added: [], apart: [], diff: '' };
-    const undid = (file: string) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -3 +3 @@\n-edited\n+undone\n`;
+    const edited = (file: string) => `diff --git a/${file} b/${file}\n--- a/${file}\n+++ b/${file}\n@@ -3 +3 @@\n-one\n+two\n`;
     const stand = { commit: base, tests: ['test/total.test.ts'], changed: [], whole: [] };
-    const groups = [{ stand, diff: undid('tax.ts') + undid('total.ts'), changed: ['tax.ts', 'total.ts'], undone: ['tax.ts', 'total.ts'] }];
+    const groups = [{ stand, diff: edited('tax.ts') + edited('total.ts'), changed: ['tax.ts', 'total.ts'] }];
 
     const own = await ownChange(dir, undefined, undefined, relationsOf({ relations: [] }), past, { diff: '', groups });
 
-    expect(own?.change.lines).toEqual(new Map([['README.md', []], ['tax.ts', []]]));
+    expect(own?.change.lines).toEqual(new Map([['README.md', []], ['tax.ts', [{ start: 3, end: 3 }]]]));
   });
 
   it('leaves nothing to the mainline when its commits reach no test, or when no test is recorded whole and the suite runs', () => {

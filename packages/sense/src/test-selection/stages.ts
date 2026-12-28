@@ -23,8 +23,7 @@ import { readChange, readRowless, type FileReading, type ReadingContext } from '
 import { hunksFor } from './patch.js';
 import { routeOf, type Route } from './route.js';
 import { disownedIn, type Disowned } from './shadowed.js';
-import { rebasedChange } from './text-diff.js';
-import { arrivedDigests, withRanOver } from './ran-over.js';
+import { arrivedDigests } from './ran-over.js';
 
 type ReaderReason = Extract<SelectionReason, { readonly kind: 'reader' }>;
 
@@ -95,17 +94,14 @@ export function routed(run: Run, file: string): { readonly rows: ReadonlyMap<str
  * Coverage: a measured file's changed lines charged to the regions they fall
  * in, at the run's precision. At `file-use` it is every test that loaded the
  * file. Otherwise the record's frame is checked first: rows cut from a text
- * the landing kept are read against the change from that text, rows cut from
- * a text nobody holds are stale and charged whole, and a frame proved lets the
- * parser read what the lines moved. `undone` is a file the change does not
- * name whose tests ran an edit that is gone.
+ * the commit does not hold are stale and charged whole, and a frame proved lets
+ * the parser read what the lines moved.
  */
 export function chargeMeasured(
   run: Run,
   file: string,
   rows: ReadonlyMap<string, readonly number[]>,
   lines: Parameters<typeof chargeLines>[3],
-  undone = false,
 ): void {
   const { coverage, options, knownAs } = run;
   // A caller that writes one file's hunks under each of its names hands the
@@ -122,55 +118,21 @@ export function chargeMeasured(
   // in the text it was cut from. The recorder wrote a digest of that text,
   // so whether these numbers mean anything here is a question the snapshot
   // answers about itself.
-  let ranges = lines;
-  let frame = frameOf(coverage, knownAs(file), rows, options.sourceAt, options.keptText);
-  let reader: ReadingContext = run;
-  // An undone file read in the commit's own text, or not read at all, ran
-  // what is on disk: nothing changed for it.
-  if (undone && (typeof frame !== 'object' || frame.kept !== true) && frame !== 'stale') return;
-  // Lines with no hunks say where the file moved and not what it became: no
-  // text is arrived at, so none is rebased or read, and the lines are charged.
-  // An undone file is the exception: the diff never named it, so it arrives
-  // at the commit's own text.
-  const patched = undone || hunksFor(run.hunks, file) !== undefined;
-  // Lines cut against the commit's text cannot be moved onto a kept text
-  // without the hunks, so the record's line numbers say nothing here.
-  if (!patched && typeof frame === 'object' && frame.kept === true) frame = 'stale';
-  if (typeof frame === 'object' && frame.kept === true && (ranges.length > 0 || undone)) {
-    // The rows were cut from a text the landing kept, and the diff is written
-    // against the commit's. The change the tests have not run is the one from
-    // the kept text to the diff's new side, so that is what is read.
-    const rebased = rebasedChange(file, frame.text, options.sourceAt?.(file, coverage.commit), run.hunks.get(file) ?? []);
-    if (rebased === undefined) frame = 'stale';
-    else if (rebased.ranges.length === 0) {
-      // The record was taken over the text the diff arrives at, and a test
-      // carried onto it from an earlier text of an edited region was demoted
-      // when it landed. No parser was asked, so the reading says so rather
-      // than claim equal runtime text. An undone file read empty is one the
-      // diff never named, and no reading is made of it.
-      if (!undone) run.readings.push(...withRanOver([], new Set([file])));
-      return;
-    } else {
-      ranges = rebased.ranges;
-      reader = { ...run, hunks: new Map([...run.hunks, [file, rebased.hunks]]) };
-    }
-  }
+  const frame = frameOf(coverage, knownAs(file), rows, options.sourceAt);
   if (frame === 'stale') {
-    // FIXME: of the rows charged whole here, those whose digest is the arrived
-    // text's and for which no text was kept need not be: the record does not
-    // say the landing that cut them demoted what it carried, and a per-module
-    // landing marker would let the digest stand in for the kept text.
     for (const name of rows.keys()) run.stale.add(name);
     chargeLoaded(coverage, file, rows, run.charge);
     return;
   }
+  // Lines with no hunks say where the file moved and not what it became: no
+  // text is arrived at, so none is read, and the lines are charged.
   if (frame === 'unchecked') run.readings.push({ file, unread: 'source' });
-  else if (ranges.length > 0 && patched) {
-    const read = readChange(reader, file, ranges, frame, rows);
+  else if (lines.length > 0 && hunksFor(run.hunks, file) !== undefined) {
+    const read = readChange(run, file, lines, frame, rows);
     run.readings.push(read.reading);
     if (read.charged) return;
   }
-  chargeLines(coverage, file, rows, ranges, run.charge);
+  chargeLines(coverage, file, rows, lines, run.charge);
 }
 
 /**

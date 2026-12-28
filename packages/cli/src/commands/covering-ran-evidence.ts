@@ -2,8 +2,7 @@
 /**
  * What tells over which text of each asked file one run ran, for the cases of
  * a test file that run last ran (`covering-ran.ts`), read once per question:
- * the committed texts where the runs stood, the kept texts behind the digests
- * the runs name, and, for the one run that wrote a snapshot naming no commit,
+ * the committed texts where the runs stood, and, for the one run that wrote a snapshot naming no commit,
  * the snapshot's rows. Sense's `ranOver` reads the verdict from them. The edit
  * between two texts compared is read once per pair, however many runs ran over
  * the same one.
@@ -27,7 +26,6 @@ import {
   type Placement,
   type RanOverEvidence,
 } from '@variance-authority/sense/change';
-import { keptTexts } from '@variance-authority/sense/covering';
 import type { TestPlace } from '@variance-authority/sense/suites';
 import { placedRecord } from './covering-placed.js';
 
@@ -87,8 +85,6 @@ export interface EvidenceQuestion {
   readonly repository: string | undefined;
   /** When the runs record's latest run landed, under a snapshot that names no commit. */
   readonly last: string | undefined;
-  /** Whether a region comparison or an unplaced line needs the kept texts. */
-  readonly readKept: boolean;
   /** The question's own placement of its one file. */
   readonly placement: Placement | undefined;
   readonly ranOther: ReadonlyMap<string, readonly string[]> | undefined;
@@ -103,7 +99,7 @@ export interface EvidenceQuestion {
 /**
  * Read what the runs' verdicts need: the committed texts at every commit a run
  * stood at, which asked files those commits lack, git's reason for each it
- * could not read, the kept texts the runs name when needed, and the
+ * could not read, and the
  * snapshot's placements when a run wrote it — the question's own for one
  * file, else read for each held text.
  *
@@ -152,14 +148,6 @@ export async function evidenceOf(runs: readonly TestPlace[], held: ReadonlyMap<s
       if (lacks.length > 0) absent.set(commit, new Set(lacks));
     }
   }
-  const kept = new Map<string, string>();
-  if (question.readKept) {
-    const keptText = keptTexts(root);
-    for (const digest of new Set(placed.flatMap((run) => files.flatMap((file) => run.texts?.[file] ?? [])))) {
-      const text = keptText(digest);
-      if (text !== undefined) kept.set(digest, text);
-    }
-  }
   const placements = !placed.some((run) => readsTheSnapshot(run, last))
     ? new Map<string, Placement>()
     : question.placement !== undefined && files.length === 1
@@ -174,13 +162,13 @@ export async function evidenceOf(runs: readonly TestPlace[], held: ReadonlyMap<s
   };
   // The texts are in hand: the reader of edits is handed each by its name, and reads each pair once.
   const inHand = new Map<string, string>();
-  const edits = editsBetween(root, undefined, [], { inHand: (file, name) => inHand.get(`${file}\0${name}`) });
+  const edits = editsBetween(root, [], { inHand: (file, name) => inHand.get(`${file}\0${name}`) });
   const edit = (file: string, from: NamedText, to: NamedText): Edit | undefined => {
     inHand.set(`${file}\0${from.name}`, from.text);
     inHand.set(`${file}\0${to.name}`, to.text);
     return edits(file, from.name, to.name);
   };
-  return { repository: repository !== undefined, committed, blobs: names, absent, refused, kept, last, placements, ranOther: question.ranOther, rows: question.rows, across, edit };
+  return { repository: repository !== undefined, committed, blobs: names, absent, refused, last, placements, ranOther: question.ranOther, rows: question.rows, across, edit };
 }
 
 /**
@@ -203,7 +191,7 @@ export function regionVerdict(
   // A file that did not exist held no text the region is in.
   if (over === 'absent') return 'changed';
   const { text, name } = over;
-  if (text === undefined || name === undefined) return { unknown: `the text of ${file} that run ran over is neither kept nor committed` };
+  if (text === undefined || name === undefined) return { unknown: `the text of ${file} that run ran over is not committed` };
   const edit = evidence.edit(file, held, { name, text });
   if (edit === undefined) return { unknown: `git writes no line between ${file} and the text of it that run ran over` };
   return region.held.some((range) => regionTouched(range, [edit])) ? 'changed' : 'same';

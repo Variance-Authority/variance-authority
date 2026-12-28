@@ -60,23 +60,25 @@ struct Rung<'a> {
     selected: &'a [&'a str],
 }
 
-/// The test files the imports reach from a changed file, of those the checkout and the record hold.
+/// The test files the imports reach from a changed file, and those whose last run here `failed`.
 pub(super) fn fallback<'a>(
     tree: &'a RuntimeTree,
     changed: &HashSet<&str>,
-    tests: impl Iterator<Item = &'a str>,
+    failed: &'a [String],
     fell: Fell<'a>,
 ) -> Option<(String, String)> {
     let reach = tree.reach(changed.iter().copied());
     let walked = Walked {
         reached: reach.files().into_iter().collect(),
-        partial: HashSet::new(),
+        partial: failed.iter().map(String::as_str).collect(),
         unheld: reach.missing.iter().map(String::as_str).collect(),
         unchanged: changed.is_empty(),
         stale: None,
     };
-    let Choice { selected, left, because, notes } = choose(tree.files(), tests, &walked, &fell.from);
+    let Choice { selected, left, because, notes } = choose(tree.files(), failed.iter().map(String::as_str), &walked, &fell.from);
 
+    let mut only = reach.files();
+    only.extend(failed.iter().map(String::as_str).filter(|test| !reach.holds(test)));
     let mut err = format!("{because}.\n");
     render::say(&mut err, &notes, &[]);
     let out = if fell.format == Some("json") {
@@ -84,7 +86,7 @@ pub(super) fn fallback<'a>(
             ground: fell.ground,
             skip: &left,
             fell: Rung { rung: "importers", from: &fell.from, left: &left, selected: &selected },
-            only: reach.files(),
+            only,
             because,
             notes,
             journal: render::Journal { at: fell.at, commit: None, recorded: None },

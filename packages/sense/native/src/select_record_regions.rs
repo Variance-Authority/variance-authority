@@ -1,5 +1,6 @@
 //! Charge the coverage's crossings for the regions a change reaches.
 
+use super::local::discharges;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use serde::Serialize;
@@ -41,6 +42,26 @@ pub(super) enum Reason<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         region: Option<Box<Reason<'a>>>,
     },
+}
+
+/// The reasons a pass over uncommitted edits compares: the regions, what is loaded before them, the
+/// install and what an import resolves to. A reason added later is not one, so its tests run.
+const COMPARED: [&str; 4] = ["region", "precondition", "reader", "importer"];
+
+impl Reason<'_> {
+    fn kind(&self) -> &'static str {
+        match self {
+            Self::Region { .. } => "region",
+            Self::Precondition { .. } => "precondition",
+            Self::Importer { .. } => "importer",
+            Self::Reader { .. } => "reader",
+        }
+    }
+}
+
+pub(super) fn pass_answers_kinds<'k>(mut kinds: impl Iterator<Item = &'k str>) -> bool {
+    let compared = |kind| COMPARED.contains(&kind);
+    kinds.next().is_some_and(compared) && kinds.all(compared)
 }
 
 pub(super) struct Selection<'a, 'record> {
@@ -291,6 +312,22 @@ impl<'a, 'record> Selection<'a, 'record> {
             }
         }
         Governed { by, matched: named(found.matched), over: named(found.over) }
+    }
+
+    /// The tests charged so far.
+    pub(super) fn tests(&self) -> impl Iterator<Item = &'record str> + '_ {
+        self.selected.keys().map(|&test| self.text.at(self.coverage.test_path[test as usize]))
+    }
+
+    /// Leave out each of `held`, tests that passed since over all they rest on, where
+    /// `discharges` lets a pass answer for it.
+    pub(super) fn answered(&mut self, held: &HashSet<&str>) {
+        let (coverage, text) = (self.coverage, self.text);
+        self.selected.retain(|&test, via| {
+            let row = test as usize;
+            let discharged = discharges(coverage.test_complete[row] != 1, false, via.iter().map(Reason::kind));
+            !(discharged && held.contains(text.at(coverage.test_path[row])))
+        });
     }
 
     pub(super) fn finish(self) -> (Vec<&'record str>, Vec<&'record str>, Vec<Selected<'record>>) {

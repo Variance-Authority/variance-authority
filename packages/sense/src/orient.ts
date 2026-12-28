@@ -21,6 +21,7 @@ import type { ContainerMember } from './help-members.js';
 import type { NativeCasesEntered, NativeExternalOrientation, NativeOrientation } from './native-orient.js';
 import { sourceIndexPath } from './source-index.js';
 import { eachSuiteCases } from './suite-cases.js';
+import { recordWalked } from './test-selection/local-view-read.js';
 
 /** How many rows and names per row one side of a package shows; the rest are counted. */
 export interface OrientLimits {
@@ -194,5 +195,5 @@ export type RecordedCases =
  * rather than print it as a suite that ran nothing.
  */
 export function recordedCases(root: string, files: readonly string[], titles: number): readonly RecordedCases[] {
-  return eachSuiteCases(root, (recording) => ({ files: entry('casesEntered')(recording, [...files], titles, sourceIndexPath(root)) }));
+  return eachSuiteCases(root, (recording) => ({ files: entry('casesEntered')(recording, [...files], titles, sourceIndexPath(root)) }), recordWalked);
 }

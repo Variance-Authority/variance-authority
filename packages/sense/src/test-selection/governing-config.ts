@@ -17,9 +17,9 @@
  * asked.
  */
 
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import type { ModuleId } from '../instrument/index.js';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { insideRoot } from './instrumented-modules.js';
 import type { SelectionRun } from './selection-run.js';
 
@@ -39,8 +39,19 @@ export function configKey(configFile: string | undefined): string {
 /** Add absolute paths to the inputs of the configuration that owns them. */
 export function recordConfigInputs(run: SelectionRun, key: string, files: readonly string[]): void {
   const inputs = run.configs.get(key) ?? new Set<string>();
-  for (const file of files) inputs.add(file);
+  for (const file of files) inputs.add(underRoot(run.root, file));
   run.configs.set(key, inputs);
+}
+
+/**
+ * `file` as the checkout names it. A runner handed its config through a link to
+ * the checkout, as `/tmp` is on macOS, names a file outside it, which no commit
+ * holds, for one the commit does.
+ */
+function underRoot(root: string, file: string): string {
+  if (insideRoot(root, file) || !existsSync(file)) return file;
+  const [checkout, real] = [realpathSync(root), realpathSync(file)];
+  return insideRoot(checkout, real) ? resolve(root, relative(checkout, real)) : file;
 }
 
 /** Checkout paths whose probes registered in a global setup realm. */

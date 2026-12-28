@@ -7,7 +7,7 @@
 // compass: variance-authority.reach
 
 import type { CommitRuns, StandingEntry } from './commit-runs.js';
-import { keptTextsOf } from './kept-texts.js';
+import { keptTextsOf } from './landed-tree.js';
 import { whatLanded, type Landing } from './landings.js';
 import { machineOf } from './machine.js';
 import { recordDigest } from './record-digest.js';
@@ -69,6 +69,7 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
   // stand and on a landing: an install not known compares from the record's
   // commit, which skips nothing more, and texts not known say so.
   const storySnapshot = typeof parsed.storySnapshot === 'string' ? parsed.storySnapshot : undefined;
+  const snapshot = typeof parsed.snapshot === 'string' ? parsed.snapshot : undefined;
   const known = (of: Fields): Fields => {
     const { installed, texts: earlier, dirtyTexts, machine, storyRun, ...rest } = of;
     const install = keptTextsOf(installed);
@@ -93,6 +94,7 @@ export function commitRunsIn(text: string, named: string): CommitRuns {
     ...(standing === undefined ? {} : { standing: (stands as Fields[]).map(known) }),
     landings: (landings as Fields[]).map(known),
     ...(storySnapshot === undefined ? {} : { storySnapshot }),
+    ...(snapshot === undefined ? {} : { snapshot }),
   } as unknown as CommitRuns;
 }
 

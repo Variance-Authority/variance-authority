@@ -12,10 +12,11 @@
 
 import { closeSync, openSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
-import { commitRunsFile } from './commit-runs-read.js';
+import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
 import { descriptor } from './coverage-file.js';
 import { foreignProbes } from './format-layer.js';
 import type { IndexLock } from './index-lock.js';
+import { viewFiles } from './local-view-read.js';
 import { ownLayerFile } from './own-layer.js';
 import { cachedRecord } from './record-location.js';
 import { noteSeeded, seedTestCoverage } from './seed-record.js';
@@ -68,9 +69,9 @@ export async function prepareRecord(
 async function replaceForeign(file: string, run: string | undefined): Promise<string | undefined> {
   const written = foreignAt(file, run);
   if (written === undefined) return undefined;
-  await rm(commitRunsFile(file), { force: true });
-  await rm(ownLayerFile(file), { force: true });
-  await rm(file, { force: true });
+  const local = localRecordOf(file);
+  const view = Object.values(viewFiles(local));
+  for (const at of [...view, local, commitRunsFile(local), commitRunsFile(file), ownLayerFile(file), file]) await rm(at, { force: true });
   return written;
 }
 

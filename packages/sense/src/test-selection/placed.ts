@@ -1,7 +1,6 @@
 import { native, nativeRefusal } from '../addon.js';
 import { changedLines, diffPath, gapAfter, type LineRange } from './diff-lines.js';
 import { editLines, type EditLines, type PlacedLines } from './edit-lines.js';
-import { keptLayers } from './kept-texts.js';
 import { diffTextPairs } from './text-diff.js';
 
 /** Lines of the text an editor holds, inclusive. */
@@ -52,7 +51,7 @@ export function placeInTexts(snapshot: string, root: string, texts: ReadonlyMap<
     throw new Error(`the text at a recording is read by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
   }
   const files = [...texts.keys()];
-  const asked = addon.recordedDiffs(root, snapshot, keptLayers(root), files, [...texts.values()]);
+  const asked = addon.recordedDiffs(root, snapshot, files, [...texts.values()]);
   const at = asked.commit === undefined ? {} : { at: asked.commit };
   return new Map(asked.file.map((index, row): [string, Placement] => {
     const file = files[index]!;

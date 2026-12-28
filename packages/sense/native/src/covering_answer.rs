@@ -10,6 +10,7 @@ use crate::covering_view::{Body, Range, Span, Target, View, Witnesses};
 use crate::journey_columns::FileFrame;
 use crate::journey_read::Journey;
 use crate::record_layout::LAYOUT;
+use crate::story_regions::local_file;
 
 #[path = "covering_render.rs"]
 mod render;
@@ -26,6 +27,8 @@ enum Format {
 pub(crate) struct Request<'a> {
     file: String,
     record: PathBuf,
+    /// Whether `--execution` names the record, which is then asked alone.
+    named: bool,
     root: PathBuf,
     target: Option<Target<'a>>,
     format: Format,
@@ -110,7 +113,7 @@ impl<'a> Request<'a> {
         }
         let limit = flags.get("--limit").copied().unwrap_or("10").parse().ok()?;
         let offset = flags.get("--offset").copied().unwrap_or("0").parse().ok()?;
-        (limit > 0).then_some(Self { file, record, root, target, format, offset, limit, asked })
+        (limit > 0).then_some(Self { file, record, named: flags.contains_key("--execution"), root, target, format, offset, limit, asked })
     }
 }
 
@@ -130,6 +133,10 @@ fn absolute(root: &Path, value: &str) -> Option<PathBuf> {
 
 pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     let from = request.record.to_str()?;
+    // A run over uncommitted edits stands over this record, and Node lays the two together.
+    if !request.named && local_file(&request.record).exists() {
+        return None;
+    }
     let mut record = FileFrame::open(&request.record).ok()??;
     let cases = record.frame(LAYOUT.coverage.part("index")).ok()?;
     // A case index nested in a coverage record: the record keeps the coverage rows beside it.
@@ -233,5 +240,5 @@ fn recorded_frame(record: &mut FileFrame, request: &Request<'_>) -> bool {
     };
     if !texts.follows() { return false }
     let Ok(text) = std::fs::read(request.root.join(&request.file)) else { return true };
-    texts.holds(&request.file, &crate::digest::of_string(&String::from_utf8_lossy(&text))) != Some(false)
+    texts.holds(&request.file, &crate::text_digests::of_text(&text)) != Some(false)
 }

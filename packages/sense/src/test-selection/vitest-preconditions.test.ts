@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
@@ -142,6 +142,20 @@ describe('the configuration a Vitest run rests on', () => {
     }, [resolve(root, 'setup.ts')], false));
 
     expect(await finish()).toEqual(['case.test.ts']);
+  });
+
+  it('is one file of the checkout when the runner names it through a link to the checkout', async ({ onTestFinished }) => {
+    const { resolved, finish } = seam({});
+    const linked = `${root}-linked`;
+    await symlink(root, linked, 'dir');
+    onTestFinished(() => rm(linked));
+
+    resolved({
+      configFile: resolve(linked, 'vitest.config.ts'),
+      configFileDependencies: [resolve(root, 'vitest.config.ts'), resolve(linked, 'shared.ts')],
+    });
+
+    expect(await finish()).toEqual(['case.test.ts', 'shared.ts', 'vitest.config.ts']);
   });
 
   it('is the file that lists the projects, declared by a plugin that transforms nothing', async () => {

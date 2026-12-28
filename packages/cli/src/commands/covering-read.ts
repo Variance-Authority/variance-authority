@@ -15,8 +15,8 @@ import { recordOf } from './covering-frame.js';
 import { recordedExecutionFile } from './execution-input.js';
 import { GapRefusal, type EvidenceGap } from './evidence-gap.js';
 import { graphOnce, type Graph } from './gap-selection.js';
-import type { FoundRecord } from './suite-base.js';
-import { asOperator, nothingRecorded } from './suite-record.js';
+import { recordedOrMainline, type FoundRecord } from './suite-base.js';
+import { asOperator, nothingRecorded, recordToRead } from './suite-record.js';
 import { disagreement, TestFileRefusal, type Entered } from './covering-unloaded.js';
 
 /** A suite whose record could not answer, and why. */
@@ -45,6 +45,13 @@ export async function recordAt(
   const from = request.execution ?? (await recordedExecutionFile(request.root, request.suite, found));
   const record = await recordOf(found === undefined ? request : { ...request, record: found.at }, from);
   return { from, record };
+}
+
+/** The record {@link recordedOrMainline} finds, as a reader of what ran opens it ({@link recordToRead}). */
+export async function foundToRead(request: CoveringSource, options: Parameters<typeof recordedOrMainline>[1] = {}): Promise<FoundRecord> {
+  const found = await recordedOrMainline(request, options);
+  const at = await recordToRead(request.root, found.suite ?? request.suite, found.at);
+  return at === found.at ? found : { ...found, at, held: true };
 }
 
 /** What the mainline answered when no record was held: why, and the only thing a reader can act on. */

@@ -341,7 +341,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
 
   // The named suite's freshness: a module another suite recorded says nothing about whether this one ran.
   const measured = [...suiteRegions].filter(([, answer]) => answer.recorded).map(([file]) => file);
-  const fresh = ranAsTree(recorded.file, measured, changedCases, names);
+  const fresh = ranAsTree(from, measured, changedCases, names);
 
   const files: ReviewFile[] = [];
   for (const file of [...changed.keys()].sort()) {
@@ -365,7 +365,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
     const reach = affectedBy(relations, seeds, { through: IMPORT_EDGES });
     return reach.missing.length === seeds.length ? undefined : reach.files;
   });
-  const suite = heldAsPrecondition(recorded.file, [...changed.keys()].map(named));
+  const suite = heldAsPrecondition(from, [...changed.keys()].map(named));
   const beyond = await installDiff(point, [...changed.keys()], root);
   const packages = beyond === undefined || 'whole' in beyond ? undefined : await packagesReachedIn(from, relations, beyond.packages, changedCases);
   const motion = !moves ? undefined : against !== undefined
@@ -383,7 +383,7 @@ export async function review(request: ParsedReview, { motion: moves = true } = {
   // The baseline is the mainline's record whatever base the cases were read from, fetched here when nothing asked for it yet.
   const drift: ReviewDrift = runs === undefined ? { unchecked: 'no runs record stands beside this record, so which test files this change observed whole is not known' } : await readReviewDrift({
     root, declared: recorded.declared, record: own, runs, point, named, changed: [...changed.keys()], relations, sources, installed: beyond,
-    commit: head?.commit, rowBlobs: (files) => rowBlobs(recorded.file, files), blobOf: (file) => names.get(file),
+    commit: head?.commit, rowBlobs: (files) => rowBlobs(from, files), blobOf: (file) => names.get(file),
     mainline: shared ?? (await mainlineBase(root, recorded.declared)),
   });
   return {

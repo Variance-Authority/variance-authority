@@ -7,6 +7,7 @@ import { digestString } from '@variance-authority/core/format';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { encodeAsSetExecutionIndex } from '@variance-authority/sense/execution';
 import { testCoverageFile } from '@variance-authority/sense/record-location';
+import { localRecordOf } from '@variance-authority/sense/commit-runs';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { expect, it } from 'vitest';
 import { checkout, run } from './ask-packages.fixture.js';
@@ -114,6 +115,11 @@ it.each([
     const actual = spawnSync(executable, args, { cwd: root, env: { ...env, PATH: empty }, encoding: 'utf8' });
     expect(actual.error).toBeUndefined();
     expect([actual.status, actual.stdout, actual.stderr]).toEqual([expected.status, expected.stdout, expected.stderr]);
+    if (kind !== undefined) {
+      // A run over uncommitted edits stands over the record, and only Node lays the two together.
+      writeFileSync(localRecordOf(recording), '');
+      expect(spawnSync(executable, args, { cwd: root, env: { ...env, PATH: empty }, encoding: 'utf8' }).status).toBe(127);
+    }
   } finally {
     process.chdir(previous);
     rmSync(root, { recursive: true, force: true });

@@ -9,6 +9,7 @@ import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 import { recordedEyesAt } from '@variance-authority/sense/cases';
 import { recordFileFor } from '@variance-authority/sense/record-location';
 import { describe, expect, it, vi } from 'vitest';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { varianceCompletedFixtures } from './completed.js';
 import { createExecutionRecorder } from './execution.js';
 import { asSeen } from './execution.fixture.js';
@@ -23,7 +24,7 @@ vi.mock('./preconditions.js', async (original) => ({
 }));
 
 const CASE_SCOPE = Symbol.for('variance-authority.test-selection.cases');
-const INSTRUMENTATION = 'sense:instrument/presence-v6';
+const INSTRUMENTATION = INSTRUMENTATION_ID;
 const SOURCE = ['export function price(amount) {', '  return amount * 2;', '}'].join('\n');
 
 interface Scope {

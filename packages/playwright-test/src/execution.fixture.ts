@@ -3,13 +3,14 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import { moduleId, type ExecutionJournal } from '@variance-authority/sense/journal';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { varianceCompletedFixtures } from './completed.js';
 import type { ExecutionRecorder, Landing } from './execution-recorder.js';
 
 // What the execution recorder's tests drive it with: a page that hands over
 // journals, and a checkout holding one real module.
 
-export const INSTRUMENTATION = 'sense:instrument/presence-v6';
+export const INSTRUMENTATION = INSTRUMENTATION_ID;
 
 /** Land a run as it was seen: these tests are of the recorder, not of what a run may retire. */
 export const asSeen: Landing = ({ subjects }) => ({ subjects });

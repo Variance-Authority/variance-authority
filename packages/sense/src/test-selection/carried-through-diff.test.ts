@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { describe, expect, it, vi } from 'vitest';
+import { digestString } from '../digest.js';
 import { INSTRUMENTATION_ID, instrument } from '../instrument/index.js';
 import { caseSectionsAt } from './case-record.js';
-import { landRun } from './commit-runs.js';
+import { landRun } from './landing.js';
 import { coverageBlock } from './coverage-rows.js';
 import { CrossingSets } from './crossing-sets.js';
 import { changedLines } from './diff-lines.js';
@@ -79,7 +80,7 @@ function recording(text: string, tests: readonly string[], commit: string): Test
     version: 3,
     instrumentation: INSTRUMENTATION_ID,
     commit,
-    tests: tests.map((file) => ({ file, complete: true, preconditions: [{ name: file, digest: `source:${file}` }] })),
+    tests: tests.map((file) => ({ file, complete: true, preconditions: [{ name: file, digest: digestString('') }] })),
     modules: [{
       file: FILE,
       sourceDigest: fresh.sourceDigest,
@@ -144,10 +145,10 @@ interface Landed {
 
 /**
  * The mainline's run over `base` for ONE and TWO, its cut lacking the effect
- * of the call `lacks` names, then a local leg at the same commit over `dirty`
- * for THREE.
+ * of the call `lacks` names, then a local leg for THREE at the commit that
+ * made it `dirty`.
  */
-async function landBoth(base: string, dirty: string, options: { readonly commitBase?: boolean; readonly lacks?: string } = {}): Promise<Landed> {
+async function landBoth(base: string, dirty: string, options: { readonly lacks?: string } = {}): Promise<Landed> {
   const scratch = await realpath(await mkdtemp(resolve(tmpdir(), 'variance-carry-diff-')));
   const root = resolve(scratch, 'repository');
   const cacheRoot = resolve(scratch, 'cache');
@@ -155,8 +156,7 @@ async function landBoth(base: string, dirty: string, options: { readonly commitB
     await mkdir(resolve(root, 'src'), { recursive: true });
     await mkdir(resolve(root, 'test'), { recursive: true });
     for (const test of [ONE, TWO, THREE]) await writeFile(resolve(root, test), '', 'utf8');
-    // A commit that does not hold the text the first run records over leaves it to the landing's kept texts.
-    await writeFile(resolve(root, FILE), options.commitBase === false ? `// the commit holds another text\n${base}` : base, 'utf8');
+    await writeFile(resolve(root, FILE), base, 'utf8');
     const git = async (...args: string[]): Promise<string> =>
       (await promisify(execFile)('git', args, { cwd: root })).stdout.trim();
     await git('init', '--quiet');
@@ -165,18 +165,19 @@ async function landBoth(base: string, dirty: string, options: { readonly commitB
     await git('add', '--all');
     await git('commit', '--quiet', '--message', 'the mainline');
     const commit = await git('rev-parse', 'HEAD');
-    if (options.commitBase === false) await writeFile(resolve(root, FILE), base, 'utf8');
     const coverageFile = testCoverageFile(root, { cacheRoot });
     const whole = (file: string) => ({ file, complete: true });
 
-    await landRun(coverageFile, recording(base, [ONE, TWO], commit), root, cacheRoot, {
+    await landRun(coverageFile, recording(base, [ONE, TWO], commit), root, {
       fresh: casesOf(base, [ONE, TWO], options.lacks),
       run: { tests: [whole(ONE), whole(TWO)], commit },
     });
     await writeFile(resolve(root, FILE), dirty, 'utf8');
-    await landRun(coverageFile, recording(dirty, [THREE], commit), root, cacheRoot, {
+    await git('commit', '--quiet', '--all', '--message', 'the local leg');
+    const leg = await git('rev-parse', 'HEAD');
+    await landRun(coverageFile, recording(dirty, [THREE], leg), root, {
       fresh: casesOf(dirty, [THREE]),
-      run: { tests: [whole(THREE)], commit },
+      run: { tests: [whole(THREE)], commit: leg },
     });
 
     const landed = await readTestCoverage(coverageFile);
@@ -185,7 +186,6 @@ async function landBoth(base: string, dirty: string, options: { readonly commitB
     const caseModule = index.modules.find((row) => row.file === FILE)!;
     const lines = dirty.split('\n');
     // Each selection is asked of the landed text as committed, the record opened from disk.
-    await git('commit', '--quiet', '--all', '--message', 'the local leg');
     const selects: Record<string, string[]> = {};
     for (const call of Object.keys(RUNS).filter((call) => dirty.includes(call))) {
       await writeFile(resolve(root, FILE), dirty.replace(call, `${call} again();`), 'utf8');
@@ -251,13 +251,6 @@ describe('the cases of a mainline run, carried onto a local leg through the edit
     } finally {
       vi.unstubAllEnvs();
     }
-  });
-
-  it('finds the text the first run recorded over in the kept texts when the commit holds another', async () => {
-    const { cases } = await landBoth(TWO_EFFECTS, SWAPPED, { commitBase: false });
-
-    expect(cases['second();']).toEqual([caseOf(TWO)]);
-    expect(cases['third();']).not.toContain(caseOf(TWO));
   });
 
   it('names, for a later edit of each effect, the tests that ran that effect and no other', async () => {
