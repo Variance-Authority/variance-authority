@@ -23,7 +23,7 @@ mod neighbours;
 #[path = "batch_walk.rs"]
 mod walk;
 
-pub(crate) use neighbours::{neighbours, texting, Neighbours};
+pub(crate) use neighbours::{neighbours, staged_texting, texting, Neighbours};
 use walk::{read_held, read_kept, resolve_all};
 pub(crate) use walk::{walk_beyond, walk_settled, Kept, Reached, Slice, Walked, WalkedRows};
 

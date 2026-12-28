@@ -75,6 +75,21 @@ pub(crate) fn texting(root: &str) -> impl Fn(&str) -> Option<String> + Sync + '_
     move |path: &str| std::fs::read_to_string(Path::new(root).join(path)).ok()
 }
 
+/// The world's textual reads follow its capture when a staged inventory
+/// supplied it. Other updates ask the live file as before.
+pub(crate) fn staged_texting<'a>(
+    root: &'a str,
+    store: &'a TreeObjects,
+    paths: &'a HashMap<String, u32>,
+    oids: &'a [Oid],
+) -> impl Fn(&str) -> Option<String> + Sync + 'a {
+    let live = texting(root);
+    move |file| {
+        let oid = paths.get(file).map(|row| &oids[*row as usize]);
+        store.staged_text(Path::new(root), file, oid).unwrap_or_else(|| live(file))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};

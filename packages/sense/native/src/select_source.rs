@@ -213,6 +213,8 @@ pub struct PreparedWorktree {
 
 #[napi_derive::napi]
 impl PreparedWorktree {
+    /// Whether a runner still holds this capture.
+    /// bound: requests that shared this capture
     #[napi]
     pub fn used_by(&self, index: String, questions: Vec<String>) -> bool {
         questions.iter().any(|question| crate::cli::daemon::using_worktree(&index, question))
