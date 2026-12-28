@@ -81,7 +81,7 @@ This is a useful counterweight to the excitement around agent integration. More 
 
 Two visual-testing fixes show the same concern with identity in a different domain. [PR #3156](https://github.com/Variance-Authority/variance-authority/pull/3156) makes a WebKit page's baseline use WebKit; [PR #3150](https://github.com/Variance-Authority/variance-authority/pull/3150) addresses colour scheme and pixel density. A screenshot is not just an image of a subject: the environment that produced it can determine what a comparison means.
 
-And [PR #3115](https://github.com/Variance-Authority/variance-authority/pull/3115) adds commit, pull-request and CI-run provenance to builds in Tribunal, Variance's hosted review site. That gives a reviewer a path from a result back to the work and run behind it. Taken together, these changes point towards a broader idea: the source of evidence is part of the answer, whether that evidence is a test record, a screenshot or a review build.
+And [PR #3115](https://github.com/Variance-Authority/variance-authority/pull/3115) adds commit, pull-request and CI-run provenance to builds in [Tribunal](../../packages/tribunal/README.md), a self-hosted visual review app. That gives a reviewer a path from a result back to the work and run behind it. Taken together, these changes point towards a broader idea: the source of evidence is part of the answer, whether that evidence is a test record, a screenshot or a review build.
 
 ## What to watch
 
