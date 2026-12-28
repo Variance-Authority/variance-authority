@@ -13,6 +13,7 @@ use crate::read_any::{language_of, Language};
 use crate::record_coverage;
 use crate::recorded_text::cut_from;
 use crate::source_query::RuntimeTree;
+use crate::story_regions::local_file;
 
 use super::{patch, source};
 
@@ -114,9 +115,12 @@ fn snapshot(root: &Path, requested: Option<&str>) -> Option<Snapshot> {
 
 impl Snapshot {
     /// The local record: this checkout's own, whichever layer the commits' record at `file` was
-    /// found in, or the one beside a record that was named.
-    fn local(&self, file: &Path, named: bool) -> PathBuf {
-        if named { file.with_extension("local.bin") } else { self.layers.top.join(&self.inside).with_extension("local.bin") }
+    /// found in, or the one beside a record that was `named`.
+    fn local(&self, named: Option<&Path>) -> PathBuf {
+        match named {
+            Some(record) => local_file(record),
+            None => local_file(&self.layers.top.join(&self.inside)),
+        }
     }
 }
 
@@ -268,7 +272,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     };
 
     let mut all = charge::charged(&held, &coverage, &dictionary, &known, &proven, &files)?;
-    let local = held.local(&file, request.execution.is_some());
+    let local = held.local(request.execution.map(|_| file.as_path()));
     let entries = match &now {
         Some(now) if !held.job => {
             let mut asked: HashSet<_> = tree.reach(paths.iter().copied()).files().into_iter().collect();
@@ -347,7 +351,7 @@ fn unmeasured(root: &Path, request: &Request<'_>, held: &Snapshot, at: &str, cas
     }
     let (ground, from) = render::missing(at, case_only);
     let fell = imports::Fell { ground, from, at, format: request.format };
-    let failed = local::failed(&held.local(Path::new(at), request.execution.is_some())).unwrap_or_default();
+    let failed = local::failed(&held.local(request.execution.map(|_| Path::new(at)))).unwrap_or_default();
     imports::fallback(&tree, &changed, &failed, fell)
 }
 

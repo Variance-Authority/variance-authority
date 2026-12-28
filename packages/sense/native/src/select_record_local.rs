@@ -25,6 +25,7 @@ use crate::journey_columns::FileFrame;
 use crate::last_run::last_finished;
 use crate::record_coverage::{self, Coverage, Text};
 use crate::source_query::{ChangeReach, RuntimeTree};
+use crate::text_digests;
 
 /// A test a change selects, as the selector holds it, before any pass is read.
 #[napi(object)]
@@ -65,8 +66,8 @@ impl<'r> Disk<'r> {
     fn read(root: &'r Path, files: HashSet<&'r str>) -> Option<Self> {
         let digests = files
             .into_par_iter()
-            .map(|file| match fs::read(root.join(file)) {
-                Ok(bytes) => Some((file, Some(crate::digest::of_string(&String::from_utf8_lossy(&bytes))))),
+            .map(|file| match text_digests::of_file(&root.join(file)) {
+                Ok(digest) => Some((file, Some(digest))),
                 Err(error) if absent(&error) => Some((file, None)),
                 Err(_) => None,
             })
@@ -210,7 +211,7 @@ impl Ran<'_> {
         moved.extend(self.texts.keys().cloned());
         let same = |file: &str| {
             let Some(held) = self.held(file) else { return false };
-            fs::read(root.join(file)).is_ok_and(|bytes| crate::digest::of_string(&String::from_utf8_lossy(&bytes)) == held)
+            text_digests::of_file(&root.join(file)).is_ok_and(|now| now == held)
         };
         moved.retain(|file| !same(file));
         let mut arrived: HashSet<_> = now.names(self.commit, None, true)?.into_iter().collect();

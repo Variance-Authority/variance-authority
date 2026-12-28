@@ -10,6 +10,7 @@ use crate::covering_view::{Body, Range, Span, Target, View, Witnesses};
 use crate::journey_columns::FileFrame;
 use crate::journey_read::Journey;
 use crate::record_layout::LAYOUT;
+use crate::story_regions::local_file;
 
 #[path = "covering_render.rs"]
 mod render;
@@ -133,7 +134,7 @@ fn absolute(root: &Path, value: &str) -> Option<PathBuf> {
 pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     let from = request.record.to_str()?;
     // A run over uncommitted edits stands over this record, and Node lays the two together.
-    if !request.named && request.record.with_extension("local.bin").exists() {
+    if !request.named && local_file(&request.record).exists() {
         return None;
     }
     let mut record = FileFrame::open(&request.record).ok()??;
@@ -239,5 +240,5 @@ fn recorded_frame(record: &mut FileFrame, request: &Request<'_>) -> bool {
     };
     if !texts.follows() { return false }
     let Ok(text) = std::fs::read(request.root.join(&request.file)) else { return true };
-    texts.holds(&request.file, &crate::digest::of_string(&String::from_utf8_lossy(&text))) != Some(false)
+    texts.holds(&request.file, &crate::text_digests::of_text(&text)) != Some(false)
 }

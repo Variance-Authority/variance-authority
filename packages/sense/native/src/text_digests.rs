@@ -5,6 +5,8 @@
 //! as `readFile(path, 'utf8')` reads it. A run hands the whole set at once, so
 //! a precondition every test file shares is read once.
 
+use std::path::Path;
+
 use napi::{Error, Result};
 use napi_derive::napi;
 use rayon::prelude::*;
@@ -16,8 +18,8 @@ use variance_sense_instrument::digest;
 pub fn text_digests(paths: Vec<String>) -> Result<Vec<String>> {
     paths
         .par_iter()
-        .map(|path| match std::fs::read(path) {
-            Ok(bytes) => Ok(of_text(&bytes)),
+        .map(|path| match of_file(Path::new(path)) {
+            Ok(digest) => Ok(digest),
             Err(error) => Err(Error::from_reason(format!("{path} could not be read: {error}"))),
         })
         .collect()
@@ -30,15 +32,20 @@ pub fn text_digests(paths: Vec<String>) -> Result<Vec<String>> {
 pub fn read_digests(paths: Vec<String>) -> Result<Vec<Option<String>>> {
     paths
         .par_iter()
-        .map(|path| match std::fs::read(path) {
-            Ok(bytes) => Ok(Some(of_text(&bytes))),
+        .map(|path| match of_file(Path::new(path)) {
+            Ok(digest) => Ok(Some(digest)),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
             Err(error) => Err(Error::from_reason(format!("`{path}`: {error}"))),
         })
         .collect()
 }
 
-fn of_text(bytes: &[u8]) -> String {
+/// The digest of the text of the file at `path`: the one reading of a file for its digest.
+pub(crate) fn of_file(path: &Path) -> std::io::Result<String> {
+    std::fs::read(path).map(|bytes| of_text(&bytes))
+}
+
+pub(crate) fn of_text(bytes: &[u8]) -> String {
     match std::str::from_utf8(bytes) {
         Ok(_) => digest::of_sha256(Sha256::digest(bytes).as_slice()),
         Err(_) => digest::of_string(&String::from_utf8_lossy(bytes)),
