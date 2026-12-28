@@ -121,6 +121,7 @@ it.skipIf(process.platform === 'win32')('answers the original worktree question 
     symlinkSync(target, file);
     expect(worktreePending(index, question)).toBe(false);
     expect(worktreePending(index, '../unrelated')).toBe(false);
+    expect(worktreePending(index, 'invalid\0name')).toBe(false);
     worktreeAnswer(index, question, prepared);
     worktreeAnswer(index, '../unrelated', prepared);
     expect(readFileSync(target, 'utf8')).toBe('');
