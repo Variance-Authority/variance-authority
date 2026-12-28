@@ -115,13 +115,14 @@ export type KeptTexts = Readonly<Record<string, string | null>>;
  *
  * A module or a precondition is named by the digest the run recorded, not
  * the disk's. One named by two digests is `null`, since either would hide the
- * tests that held the other. Any other file is `null`: the run observed no text
- * of it, and what the disk holds now is not an observation.
+ * tests that held the other. An install file is named by `installed`. Any other
+ * file is `null`: the run observed no text of it.
  * `undefined` with no tree to ask, which is outside a checkout or git not answering.
  */
 export function ranOverTexts(
   tree: LandedTree | undefined,
   current: Pick<TestCoverage, 'modules'> & { readonly tests: readonly Pick<CoverageTest, 'preconditions'>[] },
+  installed: Readonly<Record<string, string | null>> = {},
 ): KeptTexts | undefined {
   if (tree === undefined) return undefined;
   const moved = new Set([...tree.changes.changed, ...tree.changes.gone]);
@@ -131,7 +132,8 @@ export function ranOverTexts(
   };
   for (const module of current.modules) name(module.file, module.sourceDigest);
   for (const test of current.tests) for (const held of test.preconditions) name(held.name, held.digest);
-  for (const file of moved) if (!texts.has(file)) texts.set(file, null);
+  // An install file is read once, for the install comparison (`kept-install.ts`); any other has no text observed.
+  for (const file of moved) if (!texts.has(file)) texts.set(file, installed[file] ?? null);
   return Object.fromEntries([...texts].sort(([a], [b]) => codeUnitOrder(a, b)));
 }
 
