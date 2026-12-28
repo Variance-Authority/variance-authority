@@ -156,6 +156,22 @@ describe('planCachePrune', () => {
     ]);
     expect(plan.held).toBe(3);
   });
+  test('the file texts an earlier version kept are removed from every layer, and the records stay', async () => {
+    const cacheRoot = await mkdtemp(resolve(tmpdir(), 'va-prune-cache-'));
+    const top = join(cacheRoot, 'test-selection', 'repository');
+    const work = join(top, '.work', 'worktree');
+    for (const layer of [top, work]) {
+      await put(join(layer, 'coverage.bin'), 0);
+      await put(join(layer, '.texts', 'aaaa'), 0);
+    }
+
+    const plan = await planCachePrune({ cacheRoot }, owners({}));
+
+    expect(plan.remove.map((entry) => [entry.path, entry.reason])).toEqual([
+      [join(top, '.texts'), 'unwritten'],
+      [join(work, '.texts'), 'unwritten'],
+    ]);
+  });
   test('a History summary not opened for 14 days is swept, and one opened since is kept', async () => {
     const cacheRoot = await mkdtemp(resolve(tmpdir(), 'va-prune-cache-'));
     const old = await put(join(cacheRoot, 'history', 'aaaa.json'), 15 * DAY);

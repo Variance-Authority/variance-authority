@@ -18,7 +18,6 @@ import { resolve } from 'node:path';
 import { digestString } from '../digest.js';
 import { editLines } from './edit-lines.js';
 import { readEdit, type EditReading } from './edit-readings.js';
-import { keptTexts } from './kept-texts.js';
 import { hunksOf, type HeldLines, type Hunk } from './placed.js';
 import { blobsAt, textAtRecording } from './recorded-text.js';
 import { diffTextPairs } from './text-diff.js';
@@ -63,11 +62,9 @@ export interface TextNames {
  */
 export function editsBetween(
   root: string,
-  cacheRoot: string | undefined,
   commits: readonly (string | undefined)[],
   names: TextNames = {},
 ): Edits & { readonly ahead: (asked: Iterable<readonly [file: string, from: string, to: string]>) => void } {
-  const kept = keptTexts(root, cacheRoot);
   const atRecording = textAtRecording(root, []);
   const at = [...new Set(commits)].filter((commit) => commit !== undefined);
   const onDisk = (file: string): string | undefined => {
@@ -77,10 +74,8 @@ export function editsBetween(
       return undefined;
     }
   };
-  // A digest's text is kept by a landing, at a commit the record names, or on disk, and taken only when it hashes so.
+  // A digest's text is at a commit the record names, or on disk, and taken only when it hashes so.
   const byDigest = (file: string, digest: string): string | undefined => {
-    const text = kept(digest);
-    if (text !== undefined) return text;
     for (const commit of at) {
       const found = hashingTo(atRecording(file, commit), digest);
       if (found !== undefined) return found;

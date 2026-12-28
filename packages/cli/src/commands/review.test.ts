@@ -193,7 +193,7 @@ describe('a review of what a change did, after the run that recorded it', () => 
     expect(markdown).toContain(`| 🟢 | \`applyDiscount\` | modified | [\`src/total.ts:1-3\`](https://github.com/o/r/blob/${merge}/src/total.ts#L1-L3) |`);
   });
 
-  it('says what the change might do when the record ran the changed module as other text', async () => {
+  it('says some of the change could not be placed when the record ran a text of the module nothing holds now', async () => {
     const { root, first } = await changed();
     await writeFile(join(root, 'src/total.ts'), `${AFTER}// not run yet\n`);
 
@@ -202,8 +202,7 @@ describe('a review of what a change did, after the run that recorded it', () => 
     expect(answer.record).toBe('before');
     const markdown = formatReview(answer, 'markdown');
     expect(markdown).toContain('### 🧭 What this change might do');
-    expect(markdown).toContain('> [!NOTE]\n> **1 of 2 changed functions has code the record holds no case for:** `round`.');
-    expect(markdown).toContain('<details><summary>🧪 What the record ran for 1 changed function — 1 case in 1 test file</summary>');
+    expect(markdown).toContain('Some of the changed code could not be placed, so whether a case ran it is not known.');
     expect(markdown).not.toContain('🎯');
   });
 

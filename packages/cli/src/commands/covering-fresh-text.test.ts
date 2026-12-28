@@ -87,10 +87,10 @@ describe('ranText', () => {
       { commit: 'c', tests: ['src/fee.test.ts'], landed: landed(6 * MINUTE), text: 'held' },
       { commit: 'b', tests: ['src/tax.test.ts'], landed: landed(2 * HOUR), text: 'other', other: ['src/pay.ts'], region: 'changed' },
       { commit: 'a', tests: ['src/pay.test.ts'], landed: landed(9 * HOUR), text: 'other', other: ['src/pay.ts'], region: 'same' },
-      { commit: 'd', tests: ['src/old.test.ts'], text: 'other', other: ['src/pay.ts'], region: { unknown: 'the text of src/pay.ts that run ran over is neither kept nor committed' } },
+      { commit: 'd', tests: ['src/old.test.ts'], text: 'other', other: ['src/pay.ts'], region: { unknown: 'the text of src/pay.ts that run ran over is not committed' } },
     ] };
     expect(ranText(of(ran, { target: { function: 'pay' } }), NOW)).toEqual([
-      'src/old.test.ts ran over another text of src/pay.ts, at a time the record does not hold; whether `pay` differs is not known: the text of src/pay.ts that run ran over is neither kept nor committed.',
+      'src/old.test.ts ran over another text of src/pay.ts, at a time the record does not hold; whether `pay` differs is not known: the text of src/pay.ts that run ran over is not committed.',
       'src/pay.test.ts ran over another text of src/pay.ts, in a run that landed 9 hours ago; `pay` is the same in both.',
       'src/tax.test.ts ran over another text of src/pay.ts, in a run that landed 2 hours ago; `pay` differs between the two.',
       'src/pay.ts is the text the other test file named here ran over, in a run that landed 6 minutes ago.',

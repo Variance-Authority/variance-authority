@@ -151,6 +151,16 @@ export async function planCachePrune(
 
   const scans = join(root, 'scans');
   if (existsSync(scans)) await drop(scans, 'unwritten');
+  // The file texts that runs of 0.42.0 and earlier kept in each layer.
+  const records = join(root, 'test-selection');
+  for (const repository of await directoriesIn(records)) {
+    const top = join(records, repository);
+    const work = join(top, '.work');
+    for (const layer of [top, ...(await directoriesIn(work)).map((name) => join(work, name))]) {
+      const texts = join(layer, '.texts');
+      if (existsSync(texts)) await drop(texts, 'unwritten');
+    }
+  }
 
   let held: number | undefined;
   if (options.measure === true) {

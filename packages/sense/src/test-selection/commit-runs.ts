@@ -257,7 +257,6 @@ export async function landOn(
   coverageFile: string,
   current: RunCoverage,
   root: string,
-  cacheRoot?: string,
   cases?: FreshCases,
   checks?: Uint8Array,
   on: LandedOn = {},
@@ -268,7 +267,7 @@ export async function landOn(
     // says its file must run, which is true without a module: probes fired where nothing could place them.
     const selecting = current.tests.filter((test) => !test.complete);
     if (selecting.length < current.tests.length) {
-      return landOn(coverageFile, { ...current, tests: selecting }, root, cacheRoot, cases, checks, on);
+      return landOn(coverageFile, { ...current, tests: selecting }, root, cases, checks, on);
     }
   }
   const before = await recordedSnapshot(coverageFile);
@@ -287,7 +286,7 @@ export async function landOn(
     ? Promise.resolve(dropsCasesWithoutAny(current) ? {} : previous)
     : !takingCases
       ? Promise.resolve(previous)
-      : layCases(previous, cases.fresh, root, { ...cases.run, modules: current.modules, inputs: inputsOf(current) }, cases.eyes, texts, before?.commit, cacheRoot);
+      : layCases(previous, cases.fresh, root, { ...cases.run, modules: current.modules, inputs: inputsOf(current) }, cases.eyes, texts, before?.commit);
   // Handled at once: it may fail while the awaits below are pending, or be left
   // unawaited by a throw; its own failure is read where it is awaited.
   laying.catch(() => undefined);
@@ -297,7 +296,7 @@ export async function landOn(
   // The rows of a module this run did not record may have been re-cut to the
   // text on disk; the cases held for it are laid onto the same cut (`case-cuts.ts`).
   const standing = takingCases && texts !== undefined ? standingAt(texts, cases.fresh, textsOf(current)) : texts;
-  const followed = laid.index === undefined ? laid : followRowsIn(laid, openTestCoverage(coverage), standing, editsBetween(root, cacheRoot, [before?.commit, current.commit]));
+  const followed = laid.index === undefined ? laid : followRowsIn(laid, openTestCoverage(coverage), standing, editsBetween(root, [before?.commit, current.commit]));
   const bytes = withCaseSections(coverage, { ...followed, base: recordBase(over, current.commit, before?.commit, takeReadFor(coverageFile)), ...(checks === undefined ? {} : { checks }) });
   const held = storyRunsOver(listed, over);
   const storyRun = takingCases && laid.index !== undefined ? current.storyRun : undefined;

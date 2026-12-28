@@ -10,10 +10,8 @@
  * bump is committed and recorded over; a bump undone after the run reads as no
  * change at all.
  *
- * So the landing keeps it, the way it keeps the text of an edited module
- * (`kept-texts.ts`): for each lockfile and `package.json` git says differs from
- * `HEAD`, the text on disk is written to the layer's `.texts/`, named by its
- * digest, and the runs record names each path with that digest, or with `null`
+ * So the landing names it: for each lockfile and `package.json` git says differs
+ * from `HEAD`, the runs record names the path with the digest of the text on disk, or with `null`
  * for one the run had deleted. Those are the files the install comparison
  * reads. A path the record does not name is the commit's.
  *

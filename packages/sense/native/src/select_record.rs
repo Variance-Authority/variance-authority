@@ -11,7 +11,7 @@ use crate::emitted::{Emitted, Origin};
 use crate::journey_columns::FileFrame;
 use crate::read_any::{language_of, Language};
 use crate::record_coverage;
-use crate::recorded_text::{cut_from, Cut};
+use crate::recorded_text::cut_from;
 use crate::source_query::RuntimeTree;
 
 use super::{patch, source};
@@ -248,7 +248,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     let source = |row: usize| dictionary.at(coverage.module_source[row]);
     let proven = |rows: &[usize], text: &str| {
-        cut_from(rows.iter().map(|&row| source(row)), Some(&crate::digest::of_string(text))) == Cut::Committed
+        cut_from(rows.iter().map(|&row| source(row)), &crate::digest::of_string(text))
     };
     let texts: HashMap<_, _> = recorded.file.into_iter().zip(recorded.text).collect();
     let tests = coverage.test_path.iter().enumerate().map(|(test, id)| (dictionary.at(*id), test as u32)).collect();

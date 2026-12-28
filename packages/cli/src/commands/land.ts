@@ -192,7 +192,6 @@ async function landCombined(
       { path: combinedAt, ...(run === undefined ? {} : { coverage: run }) },
       texts,
       before?.commit,
-      undefined,
       before?.tests,
     );
     // The landing laid at most one record, the combine's, and that record's
@@ -214,7 +213,7 @@ async function landCombined(
       : { ...landing, shards: landing.shards === 0 ? 0 : cased };
     const sections = landed === undefined
       ? laid
-      : followRowsIn(laid, landed, standing, editsBetween(root, undefined, [before?.commit, landed.commit]));
+      : followRowsIn(laid, landed, standing, editsBetween(root, [before?.commit, landed.commit]));
     // Shards that measured nothing and kept no case this build reads, over no
     // coverage, leave nothing to write: the target stays as it was.
     const kept = bytes !== undefined || Object.values(sections).some((part) => part !== undefined);

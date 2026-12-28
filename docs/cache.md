@@ -90,8 +90,9 @@ over it, so a repository that names its cache keeps one answer for everyone.
     source-index.bin             the source index, and its segments beside it
     source-index.bin.map         the code map `variance ask orient` reads
     checkout.json                the checkout this directory belongs to
-    .texts/<hash>                the text a run recorded a module from, or a lockfile or manifest it ran
-                                 on, when the commit does not hold it
+    coverage.local.bin           what the last run of each test file over uncommitted edits ran, and
+    coverage.local.runs.json     whether it passed, with digests of the edited files and never their text
+    coverage.local.view.*        both recordings read as one, for `variance covering` and `variance review`
     .run-<pid>-*/                a run in progress, removed when it ends
     .work/<worktree>/            a git worktree's own layer, the same files again
     .work/index-turn             the lock that gives the repository's checkouts one index at a time

@@ -5,9 +5,7 @@ import type { TestCoverageView } from './format-view.js';
 import { testPathOf } from './lookup.js';
 import { changeOfDiff, ignoredChange, type Change } from './change.js';
 import { declarable, ranOverAll, withRanOver } from './ran-over.js';
-import { cutFromText, recordedOverKept } from './kept-texts.js';
 import { rowlessNames } from './reading.js';
-import { ignoreMatcher } from './route.js';
 import { byRelations } from './precision-steps.js';
 import { withGraph } from './precision.js';
 import { arrivedAt, chargeMeasured, namedAs, readUnmeasured, routed, runOf, seenThrough, selectAnswered, walked } from './stages.js';
@@ -74,7 +72,6 @@ function readDiff(
 ): Required<Pick<ExecutionNarrowing, 'entered' | 'unread' | 'because' | 'stale' | 'readings'>> &
   Pick<ExecutionNarrowing, 'declined' | 'ignored'> {
   const named = change.lines;
-  const ignores = ignoreMatcher(asked.ignore);
   const { kept, ignored: ignoring } = ignoredChange(change, asked.ignore);
   const changed = kept.lines;
   // A checkout to read layouts in lets the record say which of its names are
@@ -113,38 +110,13 @@ function readDiff(
   }
 
   const { rowless, arrived } = arrivedAt(run, changed);
-  // A row cut from a kept text whose file the diff does not name ran an edit
-  // that is gone: the tree is back at the commit's text, which is a change the
-  // tests that ran the edit have not run. The diff from the commit cannot say
-  // so, and the record can: its rows name the text they ran over. Asked only
-  // where that text can be read, so the change is read rather than assumed.
-  // `variance select` reads the text each test ran over from the runs record
-  // (`standsAt`), which names every file git calls edited when the run lands.
-  // This finds what that leaves out, in a file with a row whose text was kept:
-  // an edit put back while the suite ran, and one an older record does not name.
-  const undone = new Set(
-    options.keptDigests === undefined || options.keptText === undefined || options.sourceAt === undefined
-      ? []
-      : recordedOverKept(coverage, options.keptDigests(), (file) => named.has(file) || options.placed?.has(file) === true || knownAs(file).some((name) => run.rowed.has(name)))
-          .filter((file) => ignores?.(file) !== true),
-  );
-  for (const file of undone) {
-    // Under every name, as a changed file is: a built twin's rows are in frame
-    // exactly when the source's are.
-    routes.set(file, routed(run, file));
-    asking.push(file, ...knownAs(file));
-  }
-
   // The state machine: a measured file goes to coverage, one the record did
   // not measure to the reading and then the walk, and one the suite declines
   // relations for to nothing but the preconditions read below.
-  for (const [file, lines] of [...changed, ...[...undone].map((file) => [file, []] as const)]) {
+  for (const [file, lines] of changed) {
     const { rows, route } = routes.get(file)!;
-    const over = options.ranOver?.get(file);
-    if (route === 'coverage') {
-      const back = over != null && cutFromText(coverage, rows, over);
-      chargeMeasured(run, file, rows, back ? [] : lines, back || undone.has(file));
-    } else if (route === 'relations') readUnmeasured(run, file, over === undefined ? lines : []);
+    if (route === 'coverage') chargeMeasured(run, file, rows, lines);
+    else if (route === 'relations') readUnmeasured(run, file, lines);
   }
 
   // A row answers for its file, and the graph is walked only for a file no

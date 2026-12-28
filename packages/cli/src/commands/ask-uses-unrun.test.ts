@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import '../bin.fixture.js';
 import { main } from '../bin.js';
 import { EXIT_CLEAN, EXIT_OPERATOR } from '../exit.js';
-import { kept, record, recordingOf, region, reindexed, SOURCES, used } from './ask-uses-unrun.fixture.js';
+import { record, recordingOf, region, reindexed, SOURCES, used } from './ask-uses-unrun.fixture.js';
 
 /**
  * `variance ask uses`, beside the recording: a line that uses the name and that
@@ -214,23 +214,22 @@ describe('variance ask uses beside a recording', () => {
     expect(stale.out).toMatch(/\nNot every use line was looked up: .*the text of src\/page\.ts/u);
   });
 
-  it('places a line by the text a landing kept, where the file changed again and no commit holds what the cases ran over', async () => {
+  it('names no line as unrun where the file changed again and no commit holds what the cases ran over', async () => {
     const above = (lines: number): string => `${'// One line above every use.\n'.repeat(lines)}${SOURCES['src/page.ts']}`;
     const root = await used({ edited: { 'src/page.ts': above(1) } });
     await record(root);
-    kept(root, 'src/page.ts');
     writeFileSync(join(root, 'src/page.ts'), above(3));
     await reindexed();
 
     const answered = await run(['ask', 'uses', '--name', 'format']);
 
-    expect(rowOf(answered.out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10; no case ran line 10');
+    expect(rowOf(answered.out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10');
     expect(answered.out).toContain('\nNot every use line was looked up: no recording holds src/idle.ts.');
     const covering = await run(['covering', '--file', 'src/page.ts', '--line', '10']);
-    expect(covering.out).toContain('No named test covered line 10');
+    expect(covering.out).not.toContain('No named test covered line 10');
   });
 
-  it('places a line of a file `.gitattributes` calls binary, by the commit and by a kept text', async () => {
+  it('places a line of a file `.gitattributes` calls binary, by the commit', async () => {
     const above = (lines: number): string => `${'// One line above every use.\n'.repeat(lines)}${SOURCES['src/page.ts']}`;
     const binary = { '.gitattributes': '*.ts binary\n' };
     const committed = await used({ more: binary });
@@ -241,13 +240,6 @@ describe('variance ask uses beside a recording', () => {
 
     const covering = await run(['covering', '--file', 'src/page.ts', '--line', '10']);
     expect(covering.out).toContain('No named test covered line 10');
-
-    const landed = await used({ more: binary, edited: { 'src/page.ts': above(1) } });
-    await record(landed);
-    kept(landed, 'src/page.ts');
-    writeFileSync(join(landed, 'src/page.ts'), above(3));
-    await reindexed();
-    expect(rowOf((await run(['ask', 'uses', '--name', 'format'])).out, 'src/page.ts')).toBe('src/page.ts:4; used on lines 6, 10; no case ran line 10');
   });
 
   it.each([

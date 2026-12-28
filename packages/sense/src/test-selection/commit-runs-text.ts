@@ -7,7 +7,7 @@
 // compass: variance-authority.reach
 
 import type { CommitRuns, StandingEntry } from './commit-runs.js';
-import { keptTextsOf } from './kept-texts.js';
+import { keptTextsOf } from './landed-tree.js';
 import { whatLanded, type Landing } from './landings.js';
 import { machineOf } from './machine.js';
 import { recordDigest } from './record-digest.js';

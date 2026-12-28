@@ -70,7 +70,7 @@ afterEach(async () => {
 
 describe('an uninstrumented run that keeps cases', () => {
   it('writes the record with its case sections and no coverage section', async () => {
-    await landOn(record, uninstrumented, root, undefined, fresh());
+    await landOn(record, uninstrumented, root, fresh());
 
     const names = sectionNames(record);
     expect(names).toEqual(expect.arrayContaining(['cases', 'cases.last']));
@@ -82,7 +82,7 @@ describe('an uninstrumented run that keeps cases', () => {
 
   it('keeps the Eyes its cases handed beside them', async () => {
     const eyes = { watched: ['a.test.ts > one'], journals: [{ case: 'a.test.ts > one', attempt: 1, journal: { complete: true } }] };
-    await landOn(record, uninstrumented, root, undefined, { ...fresh(), eyes });
+    await landOn(record, uninstrumented, root, { ...fresh(), eyes });
 
     expect(recordedEyesAt(record)).toEqual(eyes);
   });
@@ -92,7 +92,7 @@ describe('an uninstrumented run that keeps cases', () => {
     await writeTestCoverage(record, covered);
     const before = decodeTestCoverage(readFileSync(record));
 
-    await landOn(record, uninstrumented, root, undefined, fresh());
+    await landOn(record, uninstrumented, root, fresh());
 
     expect(decodeTestCoverage(readFileSync(record))).toEqual(before);
     expect(caseSectionsAt(record).index).toBeDefined();
@@ -102,14 +102,14 @@ describe('an uninstrumented run that keeps cases', () => {
     await landOn(record, {
       ...uninstrumented, storyRun: 'earlier',
       modules: [{ file: 'src/a.ts', sourceDigest: 'd', instrumented: false, blocks: [] }],
-    }, root, undefined, fresh());
+    }, root, fresh());
     const before = readFileSync(record);
     const digest = recordDigest(before);
     const paired = storyRunsOver(await readCommitRuns(record), digest);
     expect(paired?.storySnapshot).toBe(digest);
     expect(testPlaces({ commit: COMMIT, runs: paired, tests: ['a.test.ts'] }).places.get('a.test.ts')?.storyRun).toBe('earlier');
 
-    await landOn(record, uninstrumented, root, undefined, fresh());
+    await landOn(record, uninstrumented, root, fresh());
 
     const after = readFileSync(record);
     expect(decodeTestCoverage(after)).toEqual(decodeTestCoverage(before));
@@ -124,7 +124,7 @@ describe('an uninstrumented run that keeps cases', () => {
     await writeFile(commitRunsFile(record), '{');
     const before = readFileSync(record);
 
-    await landOn(record, uninstrumented, root, undefined, fresh());
+    await landOn(record, uninstrumented, root, fresh());
 
     expect(decodeTestCoverage(readFileSync(record))).toEqual(decodeTestCoverage(before));
     expect(caseSectionsAt(record).index).toBeDefined();
@@ -152,7 +152,7 @@ describe('an uninstrumented run that keeps cases', () => {
     // One build reads what it wrote: a record it cannot read is another build's.
     await writeFile(record, 'not a record');
 
-    await expect(landOn(record, uninstrumented, root, undefined, fresh())).rejects.toThrow(new RegExp(`${record}.*It was written by another build, so it is left as it was and this run lays nothing over it; deleting it is the operator's\\.$`, 'su'));
+    await expect(landOn(record, uninstrumented, root, fresh())).rejects.toThrow(new RegExp(`${record}.*It was written by another build, so it is left as it was and this run lays nothing over it; deleting it is the operator's\\.$`, 'su'));
     expect(readFileSync(record, 'utf8')).toBe('not a record');
   });
 
@@ -164,13 +164,13 @@ describe('an uninstrumented run that keeps cases', () => {
 
 describe('a record without coverage', () => {
   it('is refused by the coverage reader as unmeasured, not read as a record of nothing', async () => {
-    await landOn(record, uninstrumented, root, undefined, fresh());
+    await landOn(record, uninstrumented, root, fresh());
     expect(() => openTestCoverage(readFileSync(record))).toThrow(RecordWithoutCoverage);
     expect(() => placeInText(record, root, 'src/a.ts', '')).toThrow(new RecordWithoutCoverage().message);
   });
 
   it('is laid over by a covered run as nothing to lay over, and keeps the cases the run in part kept none of', async () => {
-    await landOn(record, uninstrumented, root, undefined, fresh());
+    await landOn(record, uninstrumented, root, fresh());
     const covered: TestCoverage = {
       ...uninstrumented,
       tests: [{ file: 'a.test.ts', complete: false, preconditions: [] }],
@@ -189,7 +189,7 @@ describe('a record without coverage', () => {
   });
 
   it('is not answered from a header the file ends inside, which a reader refuses on its own terms', async () => {
-    await landOn(record, uninstrumented, root, undefined, fresh());
+    await landOn(record, uninstrumented, root, fresh());
     const whole = readFileSync(record);
     const header = whole.readUInt32LE(0);
     await writeFile(record, whole.subarray(0, 4 + Math.floor(header / 2)));
@@ -199,7 +199,7 @@ describe('a record without coverage', () => {
   });
 
   it('is not answered from a file that ends before its header length does, as one that ends inside its header', async () => {
-    await landOn(record, uninstrumented, root, undefined, fresh());
+    await landOn(record, uninstrumented, root, fresh());
     await writeFile(record, readFileSync(record).subarray(0, 3));
 
     expect(withoutCoverage(record)).toBe(false);
@@ -207,7 +207,7 @@ describe('a record without coverage', () => {
   });
 
   it('narrows nothing: selection answers that it read no record', async () => {
-    await landOn(record, uninstrumented, root, undefined, fresh());
+    await landOn(record, uninstrumented, root, fresh());
     await expect(narrowByExecution(record, '')).rejects.toBeInstanceOf(RecordWithoutCoverage);
   });
 });

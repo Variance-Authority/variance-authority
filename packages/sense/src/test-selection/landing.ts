@@ -40,19 +40,19 @@ export async function landRun(
   landing?: Promise<LandedTree | undefined>,
 ): Promise<void> {
   if (current.commit === undefined || laidProbes(current) === undefined) {
-    return landOn(coverageFile, current, root, cacheRoot, cases, checks);
+    return landOn(coverageFile, current, root, cases, checks);
   }
   const tree = await (landing ?? landedTree(root));
   const local = localRecordOf(coverageFile);
   if (tree !== undefined && !restsOnEdits(current, tree, root)) {
-    await landOn(coverageFile, current, root, cacheRoot, cases, checks, { tree: atCommitAlone(tree) });
+    await landOn(coverageFile, current, root, cases, checks, { tree: atCommitAlone(tree) });
     return dropLocalTests(local, new Set(current.tests.map((test) => test.file)));
   }
   // The checks are the last run's wherever its rows go.
   await landChecks(coverageFile, checks);
   if (!(await readableUnder(local, current.instrumentation))) await dropLocalRecord(local);
   const drop = movedEntries(local, current, root);
-  await landOn(local, current, root, cacheRoot, cases, undefined, { ...(tree === undefined ? {} : { tree }), drop, local: true });
+  await landOn(local, current, root, cases, undefined, { ...(tree === undefined ? {} : { tree }), drop, local: true });
 }
 
 /**

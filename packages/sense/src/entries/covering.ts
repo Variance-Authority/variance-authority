@@ -16,4 +16,3 @@ export {
 export {
   coveringChange, unheldLines, type CoveringChange, type CoveringChangeOptions, type CoveringRegion,
 } from '../test-selection/covering-change.js';
-export { keptDigests, keptTexts, type KeptTexts } from '../test-selection/kept-texts.js';

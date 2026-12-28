@@ -143,7 +143,7 @@ async function repin(coverageFile: string, record: LastFetched, root: string, la
   // re-cut to the text on disk; the cases held for it are laid onto the same cut.
   // The milestone's cases were cut at its texts and this checkout's at its own;
   // the cases land through the edit between them.
-  const edits = editsBetween(root, undefined, [record.commit, own.commit]);
+  const edits = editsBetween(root, [record.commit, own.commit]);
   const ownTexts = textsOf(own);
   const { merged, kept: keptIds, laid } = repinnedCases(milestoneCases.index, ownCases.index, whole, (file) => {
     const [from, to] = [texts.get(file), ownTexts.get(file)];

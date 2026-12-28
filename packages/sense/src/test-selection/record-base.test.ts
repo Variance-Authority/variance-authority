@@ -153,7 +153,7 @@ describe('the record a run started from', () => {
     const fresh = encodeSetExecutionIndex({ tests: [{ id: 'a.test.ts > one', file: 'a.test.ts', name: 'one' }], modules: [], sets: sets.pool() });
     const uninstrumented: TestCoverage = { version: 3, instrumentation: 'fixture', commit: 'head', tests: [{ file: 'a.test.ts', complete: true, preconditions: [] }], modules: [] };
 
-    await landOn(record, uninstrumented, root, undefined, { fresh, run: { tests: [{ file: 'a.test.ts', complete: true }], commit: 'head' } });
+    await landOn(record, uninstrumented, root, { fresh, run: { tests: [{ file: 'a.test.ts', complete: true }], commit: 'head' } });
 
     expect(baseAt(record)).toBe(`none over ${restored}`);
   });

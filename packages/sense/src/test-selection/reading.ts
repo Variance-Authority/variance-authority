@@ -85,11 +85,9 @@ export type FileReading =
        */
       readonly effects?: readonly string[];
       /**
-       * A `none` the parser never decided: the record kept the text it was
-       * taken over, and the diff's new side is that text (`rebasedChange`).
-       * It says nothing of a test carried from an earlier text: the landing
-       * demoted each that ran an edited region, and it is selected as
-       * incomplete. Absent for every verdict the parser gave.
+       * A `none` the parser never decided: every test that declared the file
+       * ran the text the diff arrives at (`ran-over.ts`). Absent for every
+       * verdict the parser gave.
        */
       readonly kept?: true;
     }
@@ -361,7 +359,7 @@ function readImporter(
   const [first] = moved.keys();
   // A file with no row charges nothing by its line numbers: it is read as the
   // change leaves it.
-  const rowed = rowsOf.size === 0 ? undefined : frameOf(coverage, knownAs(importer), rowsOf, options.sourceAt, options.keptText);
+  const rowed = rowsOf.size === 0 ? undefined : frameOf(coverage, knownAs(importer), rowsOf, options.sourceAt);
   const frame = rowed ?? arrivedFrame(coverage, [importer], hunksFor(context.hunks, importer), options.sourceAt);
   const text = typeof frame === 'object' ? frame.text : undefined;
   const found = text === undefined ? null : native()!.moduleReaders!(importer, text, [...moved.keys()], true);

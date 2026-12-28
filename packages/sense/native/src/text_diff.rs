@@ -121,33 +121,6 @@ pub(crate) fn arrived<'t>(held: Option<&'t str>, added: bool, hunks: impl IntoIt
     patched(held.or(added.then_some(""))?, hunks)
 }
 
-/// A change written against one text, to be read from another.
-pub(crate) struct Rebase<'t> {
-    /// The text the change is read from.
-    pub(crate) recorded: &'t str,
-    /// The text the change arrives at, none where its hunks do not apply to the one it was written against.
-    pub(crate) arrived: Option<String>,
-}
-
-/// The hunks from each recorded text to the one its change arrives at, from one
-/// git process: empty where a run already held that text. Absent where the
-/// change does not apply, or git wrote or could compare nothing of two texts
-/// that differ; the caller charges the file whole either way.
-pub(crate) fn rebased(changes: &[Rebase]) -> Vec<Option<String>> {
-    let pairs: Vec<_> = changes.iter().map(|one| (one.recorded, one.arrived.as_deref().unwrap_or(one.recorded))).collect();
-    let hunks = changes_of(&pairs);
-    changes.iter().zip(hunks).map(|(one, hunks)| one.arrived.as_ref().and(hunks)).collect()
-}
-
-/// [`rebased`] for one file of a change the caller read: `at`, `count` and `lines` are its hunks',
-/// and `base` the text they were written against, empty for a file that had none.
-/// bound: one file's texts and its own hunks
-#[napi(catch_unwind)]
-pub fn rebased_hunks(recorded: String, base: String, at: Vec<u32>, count: Vec<u32>, lines: Vec<Vec<String>>) -> Option<String> {
-    let arrived = with_hunks(&at, &count, &lines, |hunks| patched(&base, hunks));
-    rebased(&[Rebase { recorded: &recorded, arrived }]).pop().flatten()
-}
-
 /// `base` under the diff whose hunk `at[i]` takes `count[i]` old lines and writes `lines[i]`; none when the diff was
 /// written against another text.
 /// bound: one file's text and its hunks

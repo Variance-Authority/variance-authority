@@ -1,7 +1,7 @@
 // compass: variance-authority.reach
 /**
- * The tests of one selection, grouped by the commit they last ran at and the
- * texts they ran over there, each group judged on its own change to one tree.
+ * The tests of one selection, grouped by the commit they last ran at, each
+ * group judged on its own change to one tree.
  *
  * The journal's commit is where most tests ran, and a stand is where the rest
  * did (`standsOf`, in sense). Every
@@ -18,7 +18,6 @@
  * job has no imports, so any of these doubts runs it.
  */
 
-import { codeUnitOrder } from '@variance-authority/core/segment';
 import {
   preconditionDistance,
   type ExecutionNarrowing,
@@ -28,11 +27,10 @@ import {
 import type { Snapshot } from '@variance-authority/sense/record-location';
 import type { Stand } from '@variance-authority/sense/stands';
 import type { InstallDiff } from './installed.js';
-import { blobs } from './patch-blobs.js';
-import { listed, many } from './prose-counts.js';
+import { many } from './prose-counts.js';
 import { diffToTree } from './since.js';
 
-/** The tests that last ran at one commit over the same texts, and what changed from those to the tree. */
+/** The tests that last ran at one commit, and what changed from there to the tree. */
 export interface Group {
   /** The stand they last ran at; absent for the tests read from the journal's commit. */
   readonly stand?: Stand;
@@ -42,16 +40,6 @@ export interface Group {
   readonly changed: readonly string[];
   /** Without a diff, the commit `changed` was read from instead, where one was found. */
   readonly base?: string;
-  /** The files the group ran over a text of that nobody kept, charged whole (`sinceTexts`). */
-  readonly unknown?: readonly string[];
-  /** Of a stand at the journal's own commit: the files it ran over an edit of that the tree no longer holds. */
-  readonly undone?: readonly string[];
-  /**
-   * The files its tests ran over another text of than the journal's commit
-   * holds, for a group read in that commit's lines (`recordAgainst`). The digest is given
-   * where the tree is back at the commit's text, and `null` where it is not.
-   */
-  readonly ranOver?: ReadonlyMap<string, string | null>;
 }
 
 /** What the record cannot answer of a group's change: all of it unread, its install not compared, or what the suite rests on moved by it, which alone runs it whole. */
@@ -60,97 +48,20 @@ export type Hit =
   | ({ readonly kind: 'install' } & Unreached)
   | { readonly kind: 'before'; readonly says: string; readonly rests: readonly string[] };
 
-/**
- * The journal's group first, charged `diff`, the change from `commit`, then
- * one per stand, read from what its tests ran over to the snapshot's tree
- * (`sinceTexts`). `edited` are the stands at `commit` itself: one is a group
- * only where it ran over an edit of a file `diff` does not name, which was
- * undone. The rest are read with the journal's group.
- *
- * A file whose edit is gone, the tree holding what the commit does, is a change
- * only where `held` keeps it: a run names every edited or new file it ran
- * beside, reports and scratch included, and one nothing recorded holds moved no test.
- */
+/** The journal's group first, charged `diff`, the change from its commit, then one per stand, charged the change from its own commit to the snapshot's tree. */
 export async function groupsOf(
   stands: readonly Stand[],
   diff: string,
   snapshot: Extract<Snapshot, { tree: string }> | undefined,
-  { here, commit, kept, held, edited = [] }: {
-    readonly here: string;
-    readonly commit: string;
-    readonly edited?: readonly Stand[] | undefined;
-    readonly kept: (digest: string) => string | undefined;
-    readonly held: (back: readonly string[]) => Promise<ReadonlySet<string>>;
-  },
+  here: string,
 ): Promise<readonly Group[]> {
   const { changedLines } = await import('@variance-authority/sense/change');
   const names = (change: string) => [...changedLines(change).keys()];
-  const own = { diff, changed: names(diff) };
-  if (stands.length + edited.length === 0) return [own];
-  const { sinceTexts } = await import('@variance-authority/sense/stands');
-  const unread = new Set(stands.filter((stand) => stand.unread !== undefined).map((stand) => stand.commit));
-  const since = new Map(await Promise.all([...new Set([...stands, ...edited].map((stand) => stand.commit))].map(async (at) => {
-    const one = at === commit ? diff : snapshot === undefined || unread.has(at) ? undefined : await diffToTree(at, snapshot.tree, { cwd: here, env: snapshot.env });
-    return [at, one === undefined ? undefined : { diff: one, named: new Set(names(one)) }] as const;
-  })));
-  // Read from the tree the diffs name, and by git, so an ending or a byte no hunk shows is read as it stands.
-  const name = (file: string) => `${snapshot?.tree}:${file}`;
-  const over = [...new Set([...stands, ...edited].flatMap((stand) => Object.keys(stand.texts ?? {})))];
-  const tree = await blobs(over.map(name), here, snapshot?.env);
-  // The tree holds one of these as the stand's commit does, or neither holds it.
-  const isBack = (stand: Stand, file: string) => since.get(stand.commit)?.named.has(file) === false;
-  const back = [...new Set([...stands, ...edited].flatMap((stand) => Object.keys(stand.texts ?? {}).filter((file) => isBack(stand, file))))];
-  const keeps = back.length === 0 ? new Set<string>() : await held(back);
-  const settled = (stand: Stand): Stand => {
-    const texts = Object.entries(stand.texts ?? {});
-    const left = texts.filter(([file]) => keeps.has(file) || !isBack(stand, file));
-    return left.length === texts.length ? stand : { ...stand, texts: Object.fromEntries(left) };
-  };
-  const placed = [...stands, ...edited].map(settled);
-  const written = placed.flatMap((stand) => {
-    const one = since.get(stand.commit);
-    return one === undefined ? [] : [{ stand, diff: one.diff }];
-  });
-  const read = sinceTexts(written, { root: here, commit, tree: (file) => tree.get(name(file)), kept });
-  const undoneOf = ({ stand, moved }: (typeof read)[number]) => (stand.commit === commit ? moved.filter((file) => isBack(stand, file)) : []);
-  // What ran at the journal's commit and had no edit undone. A file edited further since is named: read from the commit, it can look like no change.
-  const stayed = read.filter((one) => one.stand.commit === commit && undoneOf(one).length === 0);
-  const further = stayed.flatMap(({ moved }) => moved);
-  return [
-    further.length === 0 ? own : { ...own, ranOver: new Map(further.map((file) => [file, null])) },
-    ...placed.filter((stand) => since.get(stand.commit) === undefined).map((stand): Group => ({ stand, changed: [] })),
-    ...read.filter((one) => !stayed.includes(one)).map((one): Group => {
-      const files = undoneOf(one);
-      const texts = Object.entries(one.stand.texts ?? {});
-      return {
-        stand: one.stand,
-        diff: one.diff,
-        changed: names(one.diff),
-        ...(one.unknown.length === 0 ? {} : { unknown: one.unknown }),
-        ...(files.length === 0 ? {} : { undone: files, ranOver: new Map(texts.map(([file, digest]) => [file, files.includes(file) ? digest : null])) }),
-      };
-    }),
-  ];
-}
-
-/**
- * Of `back`, the files whose edit is gone, the ones the record holds or the
- * suite rests on. With `indexRefusal` the graph is an older commit's, which
- * cannot show that nothing reaches one, so every file is held and nothing is asked.
- */
-export async function heldOf(
-  back: readonly string[],
-  indexRefusal: string | undefined,
-  ask: {
-    /** The files the record and the graph hold nothing of. */
-    readonly unread: () => Promise<readonly string[] | undefined>;
-    /** The files the suite rests on before any test imports. */
-    readonly rests: () => Promise<readonly string[] | undefined>;
-  },
-): Promise<ReadonlySet<string>> {
-  if (indexRefusal !== undefined) return new Set(back);
-  const unread = new Set(await ask.unread());
-  return new Set([...back.filter((file) => !unread.has(file)), ...(await ask.rests()) ?? []]);
+  const read = await Promise.all(stands.map(async (stand): Promise<Group> => {
+    const since = snapshot === undefined || stand.unread !== undefined ? undefined : await diffToTree(stand.commit, snapshot.tree, { cwd: here, env: snapshot.env });
+    return since === undefined ? { stand, changed: [] } : { stand, diff: since, changed: names(since) };
+  }));
+  return [{ diff, changed: names(diff) }, ...read.filter((group) => group.diff === undefined), ...read.filter((group) => group.diff !== undefined)];
 }
 
 /** Why the reach of a group's install is not known, when it is not. */
@@ -214,31 +125,6 @@ export function suiteHit(groups: readonly Group[], hits: ReadonlyMap<Group, Hit>
   if (befores.length < groups.length) return undefined;
   const says = (journal.kind === 'before' ? journal : befores[0]!).says;
   return { kind: 'before', says, rests: [...new Set(befores.flatMap((hit) => hit.rests))].sort() };
-}
-
-/** The note for the texts `group` ran over that are not known: nobody kept one, or folded shards did not name one. */
-export function unknownNote({ stand, unknown: all, undone = [] }: Group): readonly string[] {
-  const unknown = all?.filter((file) => !undone.includes(file)) ?? [];
-  if (stand === undefined || unknown.length === 0) return [];
-  return [
-    `${many(stand.tests.length, 'test file')} last ran at ${stand.commit.slice(0, 12)} over ${many(unknown.length, 'uncommitted text')} not known here, ` +
-      `so ${unknown.length === 1 ? 'the file is' : 'the files are'} read as changed whole: ${listed(unknown)}`,
-  ];
-}
-
-/** The one note for the edits tests ran over at the journal's own commit that the tree no longer holds. */
-export function undoneNote(groups: readonly Group[]): readonly string[] {
-  const back = groups.filter((group) => group.undone !== undefined);
-  if (back.length === 0) return [];
-  const files = [...new Set(back.flatMap((group) => group.undone!))].sort(codeUnitOrder);
-  const tests = back.reduce((sum, group) => sum + group.stand!.tests.length, 0);
-  const one = files.length === 1;
-  const unkept = files.filter((file) => back.some((group) => group.undone!.includes(file) && group.unknown?.includes(file)));
-  return [
-    `${many(tests, 'test file')} last ran while the tree held ${one ? 'a text' : 'texts'} it no longer holds, ` +
-      `so ${tests === 1 ? 'it is' : 'they are'} charged what changed from ${one ? 'that text' : 'those texts'}: ${listed(files)}` +
-      (unkept.length === 0 ? '' : `; no text is kept of ${listed(unkept)}, so ${unkept.length === 1 ? 'it is' : 'they are'} read as changed whole`),
-  ];
 }
 
 /** The note a group in `hits` gives, after the verdict: why the record cannot answer for it, and what does. `runs` says a doubt runs it, as a job's does. */

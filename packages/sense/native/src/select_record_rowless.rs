@@ -9,7 +9,7 @@ use crate::module_readers::{module_readers, ModuleReaders};
 use crate::order::code_unit;
 use crate::read_any::{language_of, Language};
 use crate::reading_lines::read_over;
-use crate::recorded_text::{cut_from, Cut};
+use crate::recorded_text::cut_from;
 use crate::side_effects::{declared_effects, resolve_sources};
 use crate::source_query::{Moved, RuntimeTree};
 
@@ -72,7 +72,7 @@ impl<'r> Held<'r> {
         if !rows.is_empty() {
             let digest = before.as_deref().map(crate::digest::of_string);
             let named = rows.iter().map(|&row| (self.sources)(row));
-            return before.filter(|_| cut_from(named, digest.as_deref()) == Cut::Committed);
+            return before.filter(|_| digest.is_some_and(|digest| cut_from(named, &digest)));
         }
         match self.files.iter().find(|one| one.change.file == file) {
             Some(change) => change.arrived(before.as_deref()),

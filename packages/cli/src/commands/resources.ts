@@ -132,7 +132,6 @@ export async function journeyAgainst(
   relations?: Relations,
   /** A snapshot somewhere other than this repository's cache — one named by `--execution`. */
   at?: string,
-  checkout: string = root,
   /**
    * What the suite declares: `unmeasured: 'nothing'` for one that declines
    * relations, so a file its record did not measure selects nobody, and its
@@ -144,7 +143,7 @@ export async function journeyAgainst(
     readonly ignore?: readonly string[] | undefined;
   } = {},
 ): Promise<ExecutionNarrowing | undefined> {
-  return (await recordAgainst(root, diff, { relations, at, checkout, ...suite }))?.narrowing;
+  return (await recordAgainst(root, diff, { relations, at, ...suite }))?.narrowing;
 }
 
 /**
@@ -163,7 +162,7 @@ export async function suiteJourney(
   const { file, ...declared } = await selectingRecord(root, suite);
   const { byRelations } = await import('@variance-authority/sense/suites');
   const graph = relations ?? (byRelations(declared.precision) ? await scan() : undefined);
-  const narrowing = await journeyAgainst(root, diff, graph, file, root, declared);
+  const narrowing = await journeyAgainst(root, diff, graph, file, declared);
   // A record cut under other probes narrows as it holds it, and says what that
   // leaves open, as a note in the run's list, which ends its notes itself.
   const gap = narrowing === undefined ? undefined : await probesGap(file, root, suite);
@@ -180,28 +179,16 @@ export async function recordAgainst(
   options: {
     readonly relations?: Relations | undefined;
     readonly at?: string | undefined;
-    readonly checkout?: string | undefined;
     readonly unmeasured?: Unmeasured | undefined;
     /** The suite's `ignore` globs; absent ignores nothing. */
     readonly ignore?: readonly string[] | undefined;
     /** The suite's precision; absent reads regions. */
     readonly precision?: Precision | undefined;
     readonly distances?: boolean;
-    /**
-     * `false` for a diff that is the whole change as given, as a patch handed
-     * in is: a module recorded over a kept text it does not name is left
-     * unread, rather than read as an edit undone since.
-     */
-    readonly undone?: false;
-    /** The files a stand already places (`ExecutionNarrowingOptions.placed`). */
-    readonly placed?: ReadonlySet<string> | undefined;
-    /** The files the asked tests ran over another text of, by digest (`ExecutionNarrowingOptions.ranOver`). */
-    readonly ranOver?: ReadonlyMap<string, string | null> | undefined;
   },
 ): Promise<{ readonly narrowing: ExecutionNarrowing; readonly distances?: readonly TestDistance[] } | undefined> {
-  const { relations, at, checkout = root, unmeasured, ignore, precision } = options;
+  const { relations, at, unmeasured, ignore, precision } = options;
   const { textAtRecording, changedLines } = await import('@variance-authority/sense/change');
-  const { keptTexts, keptDigests } = await import('@variance-authority/sense/covering');
   const { distanceByExecution, narrowByExecution } = await import('@variance-authority/sense/selection');
   const { RecordWithoutCoverage } = await import('@variance-authority/sense/record');
   // FIXME: reads what this machine holds, not the record `select` reads, so a new worktree answers from a stale record (#962).
@@ -209,10 +196,6 @@ export async function recordAgainst(
   const sourceAt = textAtRecording(root, (typeof diff === 'string' ? changedLines(diff) : diff.lines).keys());
   const asked = {
     sourceAt,
-    keptText: keptTexts(checkout),
-    ...(options.undone === false ? {} : { keptDigests: keptDigests(checkout) }),
-    ...(options.placed === undefined ? {} : { placed: options.placed }),
-    ...(options.ranOver === undefined ? {} : { ranOver: options.ranOver }),
     root,
     ...(relations === undefined ? {} : { relations }),
     ...(unmeasured === undefined ? {} : { unmeasured }),

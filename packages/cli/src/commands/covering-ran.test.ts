@@ -172,9 +172,9 @@ describe('a covering answer says when the test files it names last ran, and over
     const both = await ask(at, '--file', 'src/pay.ts', '--function', 'pay');
 
     expect(mixed.json['ran']).toMatchObject({ stands: [{ tests: ['src/pay.test.ts'], unknown: expect.stringContaining('its cases ran in runs over different texts of src/pay.ts') }] });
-    expect(both.json['ran']).toMatchObject({ stands: [{ tests: ['src/pay.test.ts'], text: 'other', region: { unknown: 'the text of src/pay.ts that run ran over is neither kept nor committed' } }] });
+    expect(both.json['ran']).toMatchObject({ stands: [{ tests: ['src/pay.test.ts'], text: 'other', region: { unknown: 'the text of src/pay.ts that run ran over is not committed' } }] });
     expect(both.text).toContain(
-      'src/pay.test.ts ran over another text of src/pay.ts, in runs that landed from 9 hours ago to 6 minutes ago; whether `pay` differs is not known: the text of src/pay.ts that run ran over is neither kept nor committed.\n',
+      'src/pay.test.ts ran over another text of src/pay.ts, in runs that landed from 9 hours ago to 6 minutes ago; whether `pay` differs is not known: the text of src/pay.ts that run ran over is not committed.\n',
     );
   });
 

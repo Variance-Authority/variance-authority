@@ -2,15 +2,13 @@
  * A diff between two texts nobody committed, from git.
  *
  * Git owns the hunk arithmetic every other reading of a change here takes, so a
- * change read against a text only the cache holds is written by the same
- * `diff`, over scratch files the addon writes (`text_diff.rs`), rather than by
- * a second implementation.
+ * change between two texts the caller holds is written by the same `diff`, over
+ * scratch files the addon writes (`text_diff.rs`), rather than by a second
+ * implementation.
  */
 
 import { native, nativeRefusal } from '../addon.js';
 import { gitPath } from './diff-files.js';
-import { changedLines, type LineRange } from './diff-lines.js';
-import { hunkColumns, hunksOf, type Hunk } from './patch.js';
 
 /**
  * The `-U0` hunks, headers and bodies, for each pair: empty where the two are equal, and `null` where
@@ -53,37 +51,4 @@ export function textChanges(pairs: readonly TextPair[]): readonly (string | unde
     const change = hunks[at] ?? undefined;
     return change ? patchOf(file, change) : change;
   });
-}
-
-/** One file's change, as `changedLines` and `hunksOf` read it. */
-export interface Rebased {
-  readonly ranges: readonly LineRange[];
-  readonly hunks: readonly Hunk[];
-}
-
-/**
- * The change a diff makes to `file`, read from `recorded` instead of the text
- * the diff was written against.
- *
- * The diff's new side is its old side — `base`, the text at the commit, or
- * nothing for a file the commit does not hold — with its hunks applied. The
- * change from the recorded text to that is what the tests have not run. Absent
- * when the hunks do not apply to `base`, because the diff was written against
- * some other text and there is no new side to read, and when git wrote no
- * change between two texts that differ ({@link textChanges}). The caller
- * charges the module whole either way. The addon puts the steps together
- * (`text_diff.rs`), as its own selector does.
- */
-export function rebasedChange(
-  file: string,
-  recorded: string,
-  base: string | undefined,
-  hunks: readonly Hunk[],
-): Rebased | undefined {
-  const addon = native();
-  if (addon?.rebasedHunks === undefined) throw notCompared();
-  const change = addon.rebasedHunks(recorded, base ?? '', ...hunkColumns(hunks));
-  if (change === null) return undefined;
-  const patch = patchOf(file, change);
-  return { ranges: changedLines(patch).get(file) ?? [], hunks: hunksOf(patch).get(file) ?? [] };
 }

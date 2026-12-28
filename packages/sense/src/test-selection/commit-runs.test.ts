@@ -85,11 +85,11 @@ describe('the runs recorded at one commit', () => {
     // `-t` matched b's case alone: a.test.ts's every case skipped and its row laid, so it ran in part.
     const { root, coverageFile } = await recorded('base');
     await writeFile(join(root, 'a.test.ts'), '');
-    await landOn(coverageFile, run('head', ['a.test.ts']), root, undefined, kept('head', run('head', ['a.test.ts']).tests, ['a.test.ts']));
+    await landOn(coverageFile, run('head', ['a.test.ts']), root, kept('head', run('head', ['a.test.ts']).tests, ['a.test.ts']));
     const partial = run('head', ['a.test.ts', 'b.test.ts']);
     const tests = partial.tests.map((test) => ({ ...test, complete: test.file !== 'a.test.ts' }));
 
-    await landOn(coverageFile, { ...partial, tests }, root, undefined, kept('head', tests, ['b.test.ts']));
+    await landOn(coverageFile, { ...partial, tests }, root, kept('head', tests, ['b.test.ts']));
 
     expect((await readCommitRuns(coverageFile))?.landings.at(-1)).toMatchObject({ files: ['b.test.ts'], partly: ['a.test.ts'], cases: { 'a.test.ts': [] } });
     expect(decodeExecutionTests(caseSectionsAt(coverageFile).index!).map((test) => test.id)).toEqual(['a.test.ts > one', 'b.test.ts > one']);
