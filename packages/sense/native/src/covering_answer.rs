@@ -26,6 +26,8 @@ enum Format {
 pub(crate) struct Request<'a> {
     file: String,
     record: PathBuf,
+    /// Whether `--execution` names the record, which is then asked alone.
+    named: bool,
     root: PathBuf,
     target: Option<Target<'a>>,
     format: Format,
@@ -110,7 +112,7 @@ impl<'a> Request<'a> {
         }
         let limit = flags.get("--limit").copied().unwrap_or("10").parse().ok()?;
         let offset = flags.get("--offset").copied().unwrap_or("0").parse().ok()?;
-        (limit > 0).then_some(Self { file, record, root, target, format, offset, limit, asked })
+        (limit > 0).then_some(Self { file, record, named: flags.contains_key("--execution"), root, target, format, offset, limit, asked })
     }
 }
 
@@ -130,6 +132,10 @@ fn absolute(root: &Path, value: &str) -> Option<PathBuf> {
 
 pub(crate) fn answer(request: Request<'_>) -> Option<(i32, String)> {
     let from = request.record.to_str()?;
+    // A run over uncommitted edits stands over this record, and Node lays the two together.
+    if !request.named && request.record.with_extension("local.bin").exists() {
+        return None;
+    }
     let mut record = FileFrame::open(&request.record).ok()??;
     let cases = record.frame(LAYOUT.coverage.part("index")).ok()?;
     // A case index nested in a coverage record: the record keeps the coverage rows beside it.

@@ -6,6 +6,7 @@
 // compass: variance-authority.reach
 
 export { commitRunsFile, localRecordOf, namedCommits, readCommitRuns } from '../test-selection/commit-runs-read.js';
+export { ranOverGoneText, readableRecord } from '../test-selection/local-view.js';
 export { localEntries, type LocalEntries } from '../test-selection/local-entries.js';
 export { commitRunsIn } from '../test-selection/commit-runs-text.js';
 export type { CommitRuns, RecordedTests, StandingEntry } from '../test-selection/commit-runs.js';

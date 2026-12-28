@@ -16,6 +16,7 @@ import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
 import { descriptor } from './coverage-file.js';
 import { foreignProbes } from './format-layer.js';
 import type { IndexLock } from './index-lock.js';
+import { viewFiles } from './local-view.js';
 import { ownLayerFile } from './own-layer.js';
 import { cachedRecord } from './record-location.js';
 import { noteSeeded, seedTestCoverage } from './seed-record.js';
@@ -69,7 +70,8 @@ async function replaceForeign(file: string, run: string | undefined): Promise<st
   const written = foreignAt(file, run);
   if (written === undefined) return undefined;
   const local = localRecordOf(file);
-  for (const at of [local, commitRunsFile(local), commitRunsFile(file), ownLayerFile(file), file]) await rm(at, { force: true });
+  const view = Object.values(viewFiles(local));
+  for (const at of [...view, local, commitRunsFile(local), commitRunsFile(file), ownLayerFile(file), file]) await rm(at, { force: true });
   return written;
 }
 

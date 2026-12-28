@@ -15,6 +15,7 @@ import { native, nativeRefusal } from '../addon.js';
 import type { FreshCases } from './case-landing.js';
 import { casesRecordedOver, withCaseSections } from './case-record.js';
 import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
+import { viewFiles } from './local-view.js';
 import { heldCommitRuns, laidProbes, landChecks, landOn, writeCommitRuns, type CommitRuns } from './commit-runs.js';
 import { foreignProbes, layRecord, recordBytes } from './format-layer.js';
 import { encodeTestCoverage, type RunCoverage } from './format.js';
@@ -108,9 +109,10 @@ async function readableUnder(file: string, instrumentation: string): Promise<boo
   return foreignProbes(bytes, instrumentation) === undefined;
 }
 
-/** Remove the local record at `local` and what stands beside it. */
+/** Remove the local record at `local`, what stands beside it, and the view a reader made of it. */
 export async function dropLocalRecord(local: string): Promise<void> {
-  await Promise.all([local, commitRunsFile(local)].map((file) => rm(file, { force: true })));
+  const { record, runs, key } = viewFiles(local);
+  await Promise.all([local, commitRunsFile(local), record, runs, key].map((file) => rm(file, { force: true })));
 }
 
 /** Take `tests` out of the local record at `local`, and the record with them when it holds no other. */

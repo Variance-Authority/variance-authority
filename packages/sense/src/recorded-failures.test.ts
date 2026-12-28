@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
 import { INSTRUMENTATION_ID, instrument } from './instrument/index.js';
+import { digestString } from './digest.js';
 import { recordedFailures } from './recorded-failures.js';
 import { attemptsSection } from './test-selection/__fixtures__/attempts.js';
 import { recordOfCases, withCaseSections } from './test-selection/case-record.js';
@@ -82,7 +83,7 @@ async function recordedOver(ends: Readonly<Record<string, string>>): Promise<str
     const rows = blocks.map((block) => coverageBlock(text, block));
     await landRun(at, {
       version: 3, instrumentation: INSTRUMENTATION_ID, commit,
-      tests: [{ file: 'one.test.ts', complete, preconditions: [{ name: 'one.test.ts', digest: 'source:1' }] }],
+      tests: [{ file: 'one.test.ts', complete, preconditions: [{ name: 'one.test.ts', digest: digestString('') }] }],
       modules: [{ file: 'one.ts', sourceDigest, instrumented: true, blocks: rows.map((row) => ({ ...row, testFiles: ['one.test.ts'] })) }],
     }, root, join(root, '.git', 'va'), {
       fresh: encodeAsSetExecutionIndex({

@@ -27,14 +27,14 @@ import type { ParsedGrow } from '../grow-args.js';
 import { OperatorError } from '../exit.js';
 import { packageName, packageOf } from '../package-home.js';
 import { readIndex, recordedChange } from './covering-ask.js';
-import { askEach, missedSaid, recordAt, suitesToRead } from './covering-read.js';
+import { askEach, foundToRead, missedSaid, recordAt, suitesToRead } from './covering-read.js';
 import { changeSince, listedChange, nothingChanged, type ListedChange } from './covering-since.js';
 import type { StatedChange } from './covering.js';
 import { unreadDiff } from './base-diff.js';
 import { storyCommand } from './evidence-gap.js';
 import { graphOnce, type Graph } from './gap-selection.js';
 import { diffSince } from './since.js';
-import { recordedOrMainline } from './suite-base.js';
+import type { recordedOrMainline } from './suite-base.js';
 
 /** A read suite's record: the commit it names, and its files as the record says them. */
 export interface GrowRecord {
@@ -156,7 +156,7 @@ function sourceOf(request: ParsedGrow) {
 
 /** Where one suite's record lies, refused as `wholeFiles` refuses it. */
 async function recordFrom(source: Parameters<typeof wholeFiles>[0]): Promise<{ readonly from: string }> {
-  const found = source.execution === undefined ? await recordedOrMainline(source) : undefined;
+  const found = source.execution === undefined ? await foundToRead(source) : undefined;
   try {
     return { from: (await recordAt(source, found)).from };
   } catch (error) {
@@ -205,7 +205,7 @@ async function wholeFiles(
   graph: Graph,
   functions: readonly string[] = [],
 ): Promise<WholeFiles> {
-  const found = source.execution === undefined ? await recordedOrMainline(source) : undefined;
+  const found = source.execution === undefined ? await foundToRead(source) : undefined;
   try {
     const { from, record } = await recordAt(source, found);
     // Before the index, so a snapshot replaced since is told by its digest; only a named function's Values ask for it.
