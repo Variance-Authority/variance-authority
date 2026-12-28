@@ -17,7 +17,10 @@ afterEach(() => {
 
 const says = (name: string, value: string): string => `export function ${name}() {\n  return ${value};\n}\n`;
 
-/** A run made while a file of the commit was missing resolved what it imported differently. */
+/**
+ * A run made while a file of the commit was missing resolved what it imported differently. No text of
+ * that file was observed, so the pass speaks for none: the test runs while the file is gone.
+ */
 describe('`variance select` after tests ran while a file of the commit was missing', () => {
   const FILE = 'src/config.ts';
   const FOLDER = 'src/config/index.ts';
@@ -31,7 +34,7 @@ describe('`variance select` after tests ran while a file of the commit was missi
     repo.edit({ [FILE]: null });
     expect(repo.runs()).toEqual(['config']);
     await repo.ran(['config'], throughFolder);
-    expect(repo.runs()).toEqual([]);
+    expect(repo.runs()).toEqual(['config']);
     repo.edit({ [FILE]: says('config', "'file'") });
     expect(repo.runs()).toEqual([]);
     repo.edit({ [FILE]: says('config', "'broken'") });
@@ -43,7 +46,7 @@ describe('`variance select` after tests ran while a file of the commit was missi
     await repo.ran(['config'], throughFile);
     repo.edit({ [FILE]: null, [FOLDER]: says('config', "'other'") });
     await repo.ran(['config'], throughFolder);
-    expect(repo.runs()).toEqual([]);
+    expect(repo.runs()).toEqual(['config']);
     repo.edit({ [FILE]: says('config', "'broken'") });
     expect(repo.runs()).toEqual(['config']);
   });

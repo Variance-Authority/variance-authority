@@ -55,8 +55,8 @@ Passes(test) == \A piece \in Rests[test] : tree[piece] # "broken"
 \* What the policy remembers: `commits`, which git's diff is compared with, and `edits`, the last run
 \* of a test over uncommitted edits. `landed` is what the last run's commit held. The right policy
 \* never asks it: it is here so that the histories which differ in it are all replayed.
-Ran == [passed |-> TRUE, over |-> First]
-None == [kind |-> "none", over |-> First]
+Ran == [passed |-> TRUE, over |-> First, unseen |-> FALSE]
+None == [kind |-> "none", over |-> First, unseen |-> FALSE]
 Init ==
   /\ tree = First /\ mine = First /\ on = "mine" /\ pulled = FALSE
   /\ last = [test \in Tests |-> Ran] /\ clean = last /\ lost = {} /\ gone = {}
@@ -77,6 +77,7 @@ Selected(test) ==
       red == edits[test].kind = "failed"
       holds == /\ edits[test].kind = "passed"
                /\ Policy = "pass-holds-for-any-text" \/ \A piece \in rests : edits[test].over[piece] = tree[piece]
+               /\ Policy = "pass-holds-for-any-text" \/ ~("data" \in rests /\ edits[test].unseen)
   IN CASE Policy = "undo-forgives-red" -> ~commits[test].passed \/ (moved /\ ~holds)
        [] Policy = "pass-hides-red" -> red \/ ((moved \/ ~commits[test].passed) /\ ~holds)
        [] OTHER -> red \/ ~commits[test].passed \/ (moved /\ ~holds)
@@ -130,7 +131,7 @@ Select ==
 \* every file it loaded is the commit's, whatever else is edited.
 Happened(done, cut) ==
   LET atCommit == \A test \in done \cup cut : \A piece \in Loads[test] : tree[piece] = Committed[piece]
-      After(was) == [test \in Tests |-> CASE test \in done -> [passed |-> Passes(test), over |-> tree]
+      After(was) == [test \in Tests |-> CASE test \in done -> [passed |-> Passes(test), over |-> tree, unseen |-> tree.data # Committed.data]
                        [] test \in cut -> [was[test] EXCEPT !.passed = FALSE] [] OTHER -> was[test]]
   IN /\ last' = After(last)
      /\ clean' = IF atCommit THEN After(clean) ELSE clean
@@ -149,9 +150,9 @@ Lands(done, cut) ==
       \* A record holds one text of a file it measures: a test left out has no whole run over another.
       Kept(test, texts) == IF "code" \in Rests[test] /\ commits[test].over.code # texts.code
                            THEN [commits[test] EXCEPT !.passed = FALSE] ELSE commits[test]
-      At(texts) == [test \in Tests |-> IF test \in named THEN [passed |-> Green(test), over |-> texts] ELSE Kept(test, texts)]
+      At(texts) == [test \in Tests |-> IF test \in named THEN [passed |-> Green(test), over |-> texts, unseen |-> FALSE] ELSE Kept(test, texts)]
       Moved(test) == edits[test].kind = "passed" /\ "code" \in Rests[test] /\ edits[test].over.code # tree.code
-      Over == [test \in Tests |-> CASE test \in named -> [kind |-> IF Green(test) THEN "passed" ELSE "failed", over |-> tree]
+      Over == [test \in Tests |-> CASE test \in named -> [kind |-> IF Green(test) THEN "passed" ELSE "failed", over |-> tree, unseen |-> tree.data # Committed.data]
                  [] Moved(test) -> None [] OTHER -> edits[test]]
       Without == [test \in Tests |-> IF test \in named THEN None ELSE edits[test]]
   IN CASE Policy = "one-record" -> commits' = At(tree) /\ edits' = edits
@@ -188,7 +189,8 @@ requested == IF phase = "start" THEN {} ELSE {Question(test) : test \in Tests}
 
 \* A run speaks for a test when it passed over these texts: the test's last run, or its last one at a
 \* commit when the edits since are undone. A failure is not spoken over, neither by an undo nor, at a
-\* commit, by a pass over an edit. Written out by test, apart from the operators the selection uses.
+\* commit, by a pass over an edit. A run sees no text of data that was edited and not committed, so
+\* its pass over such data speaks for no text. Written out by test, apart from the operators the selection uses.
 Same(run, test) ==
   CASE test = "coder" -> run.over.code = tree.code
     [] test = "feeder" -> run.over.data = tree.data
@@ -196,7 +198,9 @@ Same(run, test) ==
     [] OTHER -> TRUE
 Stands(test) ==
   /\ last[test].passed /\ clean[test].passed /\ test \notin gone
-  /\ Same(clean[test], test) \/ (Same(last[test], test) /\ test \notin lost)
+  /\ \/ Same(clean[test], test)
+     \/ /\ Same(last[test], test) /\ test \notin lost
+        /\ "data" \in Rests[test] => ~last[test].unseen
 readings == IF published THEN {Finding(test) : test \in {one \in Tests : Stands(one)}} ELSE {}
 \* Keeps: ../promises/evidence-belongs-to-its-text.md
 claims == IF published THEN {Finding(test) : test \in Tests \ Runs} ELSE {}
@@ -214,6 +218,9 @@ RedStaysRed == published => {test \in Tests : ~last[test].passed \/ ~clean[test]
 AgainByName == published => \A test \in Runs :
   \/ ~last[test].passed \/ ~clean[test].passed
   \/ test \in gone
+  \* No run sees the text of data edited but not committed, so its pass says nothing of it.
+  \/ /\ "data" \in Rests[test] /\ last[test].unseen
+     /\ \E piece \in Rests[test] : clean[test].over[piece] # tree[piece]
   \/ /\ \E piece \in Rests[test] : clean[test].over[piece] # tree[piece]
      /\ test \in lost \/ \E piece \in Rests[test] : last[test].over[piece] # tree[piece]
 
