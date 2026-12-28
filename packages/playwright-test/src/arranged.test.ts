@@ -8,6 +8,7 @@ import { decodeExecutionIndex } from '@variance-authority/sense/execution';
 import { repositoryRoot } from '@variance-authority/sense/cache-root';
 import { rowOf } from '@variance-authority/sense/case-said';
 import { describe, expect, it } from 'vitest';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { arrangedText, snapshotCaseOf, type SnapshotCase } from './arranged.js';
 import { createExecutionRecorder } from './execution.js';
 import { asSeen } from './execution.fixture.js';
@@ -119,7 +120,7 @@ describe('snapshotCaseOf', () => {
 
       // Reading what a case holds leaves it in place for the row.
       const drained = {
-        evaluate: async () => ({ instrumentation: 'sense:instrument/presence-v6', modules: [{ id: moduleId('price.js', source), hits: [0], shared: [] }] }),
+        evaluate: async () => ({ instrumentation: INSTRUMENTATION_ID, modules: [{ id: moduleId('price.js', source), hits: [0], shared: [] }] }),
       } as unknown as Page;
       await recorder.note(drained, owner, { name: 'mocked > pays', id: 'one' });
       recorder.mark(owner, true, { name: 'mocked > pays', id: 'one' });

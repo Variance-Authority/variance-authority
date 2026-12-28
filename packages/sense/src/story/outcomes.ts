@@ -7,8 +7,10 @@
  * `compare.ts` tells it for stories, and the rest is counted.
  */
 
+import { existsSync } from 'node:fs';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { caseSectionsAt, type CaseSections } from '../test-selection/case-record.js';
+import { localRecordOf } from '../test-selection/commit-runs-read.js';
 import { lineOf } from '../test-selection/case-lines.js';
 import { readingsOf, type Reading } from '../test-selection/case-readings.js';
 import type { ReadRegion } from '../test-selection/readings-bytes.js';
@@ -75,15 +77,23 @@ export interface NamedCase {
 /**
  * Every case the records of this checkout hold under `name` (its whole name,
  * or `<file> > <name>`), in `file` when given, read with the case sections
- * `parts` names. A name two files hold is both, for the caller to refuse.
+ * `parts` names. A name two files hold is both, for the caller to refuse. A
+ * case that ran over uncommitted edits is answered from that run, unless it
+ * holds nothing that `answers`.
  */
-export function* namedCases(root: string, name: string, file: string | undefined, parts: readonly (keyof CaseSections)[]): Generator<NamedCase> {
-  for (const record of checkoutRecords(root)) {
-    const sections = caseSectionsAt(record, parts);
-    const opened = sections.index === undefined ? undefined : openSetExecutionIndex(sections.index);
-    for (const test of opened?.tests ?? []) {
-      if (file !== undefined && test.file !== file) continue;
-      if (test.name === name || test.id === name) yield { record, sections, opened: opened!, test };
+export function* namedCases(root: string, name: string, file: string | undefined, parts: readonly (keyof CaseSections)[], answers: (named: NamedCase) => boolean = () => true): Generator<NamedCase> {
+  for (const commits of checkoutRecords(root)) {
+    const answered = new Set<string>();
+    for (const record of [localRecordOf(commits), commits]) {
+      const sections = existsSync(record) ? caseSectionsAt(record, parts) : {};
+      const opened = sections.index === undefined ? undefined : openSetExecutionIndex(sections.index);
+      for (const test of opened?.tests ?? []) {
+        if ((file !== undefined && test.file !== file) || (test.name !== name && test.id !== name) || answered.has(test.id)) continue;
+        const named = { record, sections, opened: opened!, test };
+        if (record !== commits && !answers(named)) continue;
+        answered.add(test.id);
+        yield named;
+      }
     }
   }
 }
@@ -91,9 +101,10 @@ export function* namedCases(root: string, name: string, file: string | undefined
 /** Every case {@link namedCases} finds that keeps earlier readings, with its readings. */
 export function recordedReadings(root: string, name: string, file?: string): RecordedCase[] {
   const found: RecordedCase[] = [];
-  for (const { sections: { index, readings }, test } of namedCases(root, name, file, ['index', 'readings'])) {
-    const read = readings === undefined ? undefined : readingsOf(readings, index!, test.id);
-    if (read !== undefined) found.push({ file: test.file, name: test.name, readings: read });
+  const read = ({ sections: { index, readings }, test }: NamedCase) => (readings === undefined ? undefined : readingsOf(readings, index!, test.id));
+  for (const named of namedCases(root, name, file, ['index', 'readings'], (local) => read(local) !== undefined)) {
+    const readings = read(named);
+    if (readings !== undefined) found.push({ file: named.test.file, name: named.test.name, readings });
   }
   return found;
 }

@@ -5,11 +5,14 @@
 import { readFile } from 'node:fs/promises';
 import { commitRunsIn } from './commit-runs-text.js';
 import type { CommitRuns } from './commit-runs.js';
+import { recordDigestAt } from './record-digest.js';
+
+const LOCAL = '.local.bin';
 
 /** Where the last run of each test over uncommitted edits is kept: beside the commits' record at `coverageFile`. */
 export function localRecordOf(coverageFile: string): string {
   const stem = coverageFile.endsWith('.bin') ? coverageFile.slice(0, -'.bin'.length) : coverageFile;
-  return `${stem}.local.bin`;
+  return `${stem}${LOCAL}`;
 }
 
 /** Where the runs recorded into the snapshot at `coverageFile` are listed. */
@@ -28,8 +31,12 @@ export function commitRunsFile(coverageFile: string): string {
  * commit, which can skip a test that should run. Each caller says what the
  * record was for and what to do. A writer need not refuse: {@link heldCommitRuns}
  * lets it write a record that says less, and says so.
+ *
+ * Beside a local record it is the runs of one exact snapshot, `over` where the
+ * caller has read one and the file's otherwise. Runs that name another, or
+ * none, are of a write that never finished, and are no runs.
  */
-export async function readCommitRuns(coverageFile: string): Promise<CommitRuns | undefined> {
+export async function readCommitRuns(coverageFile: string, over?: string): Promise<CommitRuns | undefined> {
   const file = commitRunsFile(coverageFile);
   let text: string;
   try {
@@ -40,7 +47,17 @@ export async function readCommitRuns(coverageFile: string): Promise<CommitRuns |
       cause: error,
     });
   }
-  return commitRunsIn(text, `the runs record at ${file}`);
+  const runs = commitRunsIn(text, `the runs record at ${file}`);
+  if (!coverageFile.endsWith(LOCAL)) return runs;
+  return runs.snapshot !== undefined && runs.snapshot === (over ?? digestAt(coverageFile)) ? runs : undefined;
+}
+
+function digestAt(file: string): string | undefined {
+  try {
+    return recordDigestAt(file);
+  } catch {
+    return undefined;
+  }
 }
 
 /**

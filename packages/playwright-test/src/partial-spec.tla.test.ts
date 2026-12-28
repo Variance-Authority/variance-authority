@@ -5,6 +5,7 @@ import type { FullConfig, Suite, TestCase } from '@playwright/test/reporter';
 import { moduleId, stageExecution, stagingDirectory, type ExecutionJournal } from '@variance-authority/sense/journal';
 import { decodeTestCoverage } from '@variance-authority/sense/coverage';
 import { decodeExecutionIndex } from '@variance-authority/sense/execution';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { replays } from '../../../tools/tla-replay.js';
 import plans from './__fixtures__/partial-spec.cases.json' with { type: 'json' };
 import ExecutionReporter from './reporter.js';
@@ -23,7 +24,7 @@ type Fate = (typeof plans)[number]['question']['removes'][number];
 const entered = (name: Name, run: number) => `${name}-${run}.js`;
 
 const journal = (name: Name, run: number): ExecutionJournal => ({
-  instrumentation: 'sense:instrument/presence-v6',
+  instrumentation: INSTRUMENTATION_ID,
   modules: [{ id: moduleId(entered(name, run), SOURCE), hits: [0, 1], shared: [] }],
 });
 

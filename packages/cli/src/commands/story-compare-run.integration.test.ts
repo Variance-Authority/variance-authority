@@ -328,6 +328,6 @@ describe('a served change compared over a whole run, on the stories Vitest write
     const run = await compare('give-head,give-base');
 
     expect(run.entries.map(({ open }) => open.name).sort()).toEqual(['checks', 'rates']);
-    expect(run).toMatchObject({ cases: 4, parted: 2, same: 0, cannotTell: { cases: 2 } });
+    expect(run).toMatchObject({ cases: 4, parted: 2, same: 2, cannotTell: { cases: 0, leftOut: [] } });
   });
 });

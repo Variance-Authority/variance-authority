@@ -299,6 +299,35 @@ impl Coverage {
             .collect()
     }
 
+    /// Adds the modules of `other` and their regions after this record's own, for a reader of regions alone: which
+    /// tests entered them is not carried, and their sets name none.
+    pub fn add_regions_of(&mut self, other: &Coverage) {
+        let (strings, bytes, blocks) = (self.offsets.len() as u32 - 1, self.blob.len() as u32, self.block_ordinal.len() as u32);
+        self.blob.extend_from_slice(&other.blob);
+        self.offsets.extend(other.offsets.iter().skip(1).map(|at| at + bytes));
+        let text = |to: &mut Vec<u32>, from: &[u32]| to.extend(from.iter().map(|id| id + strings));
+        text(&mut self.module_path, &other.module_path);
+        text(&mut self.module_source, &other.module_source);
+        if let Some(blob) = &mut self.module_blob {
+            blob.extend(other.module_path.iter().map(|_| LAYOUT.coverage.no_blob));
+        }
+        self.module_instrumented.extend_from_slice(&other.module_instrumented);
+        self.module_blocks.extend(other.module_blocks.iter().skip(1).map(|at| at + blocks));
+        self.block_ordinal.extend_from_slice(&other.block_ordinal);
+        self.block_kind.extend_from_slice(&other.block_kind);
+        self.block_owner.extend_from_slice(&other.block_owner);
+        text(&mut self.block_digest, &other.block_digest);
+        text(&mut self.block_name, &other.block_name);
+        text(&mut self.block_path, &other.block_path);
+        self.block_start.extend_from_slice(&other.block_start);
+        self.block_end.extend_from_slice(&other.block_end);
+        self.block_source.extend_from_slice(&other.block_source);
+        let none = self.set_offsets.len() as u32 - 1;
+        self.set_offsets.push(self.set_bytes.len() as u32);
+        self.block_set.resize(self.block_ordinal.len(), none);
+        self.block_loaded_set.resize(self.block_ordinal.len(), none);
+    }
+
     /// The blocks of module `module`, as a range of block rows.
     pub fn blocks(&self, module: usize) -> std::ops::Range<usize> {
         self.module_blocks[module] as usize..self.module_blocks[module + 1] as usize

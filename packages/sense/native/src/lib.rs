@@ -220,6 +220,7 @@ mod read_napi;
 mod reading_lines;
 mod ready_index;
 mod record;
+mod ran_at_commit;
 mod recorded_text;
 mod recordings;
 mod record_case_names;

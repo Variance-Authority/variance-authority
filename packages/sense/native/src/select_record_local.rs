@@ -10,8 +10,6 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
-#[cfg(unix)]
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use napi_derive::napi;
@@ -216,9 +214,10 @@ pub(super) struct Checkout<'c> {
 /// where there is no such record or it does not read; no pass holds where git or the source
 /// graph cannot say what moved.
 pub(super) fn entries(file: &Path, checkout: &Checkout, asked: &HashSet<&str>) -> Option<LocalEntries> {
-    let coverage = read(file)?;
+    let mut frame = FileFrame::open(file).ok()??;
+    let coverage = record_coverage::from_file(&mut frame).ok()??;
     let record = Record::of(&coverage)?;
-    let held = passes(file, &record, checkout, asked).and_then(|held| answered(held, checkout));
+    let held = runs_of(file, &frame).and_then(|runs| passes(&runs, &record, checkout, asked)).and_then(|held| answered(held, checkout));
     Some(LocalEntries { held: sorted(held.unwrap_or_default().into_iter()), failed: failures(&record) })
 }
 
@@ -266,7 +265,14 @@ fn sorted<'a>(tests: impl Iterator<Item = &'a str>) -> Vec<String> {
     tests
 }
 
-fn passes<'c>(file: &Path, record: &Record<'c>, checkout: &Checkout, asked: &HashSet<&str>) -> Option<Vec<&'c str>> {
+/// The runs beside the local record at `file`, where they name the snapshot `frame` is open on. A write
+/// that never finished leaves none, or those of another snapshot, and then no pass is known.
+fn runs_of(file: &Path, frame: &FileFrame) -> Option<Value> {
+    let runs: Value = serde_json::from_slice(&fs::read(file.with_extension("runs.json")).ok()?).ok()?;
+    (runs.get("snapshot")?.as_str()? == frame.digest().ok()?).then_some(runs)
+}
+
+fn passes<'c>(runs: &Value, record: &Record<'c>, checkout: &Checkout, asked: &HashSet<&str>) -> Option<Vec<&'c str>> {
     let &Checkout { root, now, tree, .. } = checkout;
     let tests: Vec<_> = record.tests(true).filter(|&test| asked.contains(record.test(test))).collect();
     if tests.is_empty() {
@@ -276,8 +282,7 @@ fn passes<'c>(file: &Path, record: &Record<'c>, checkout: &Checkout, asked: &Has
     let named = coverage.module_path.iter().chain(&coverage.precondition_name).map(|&id| record.text.at(id));
     let disk = Disk::read(root, named.collect())?;
     let moved = record.moved(&disk)?;
-    let runs: Value = serde_json::from_slice(&fs::read(file.with_extension("runs.json")).ok()?).ok()?;
-    let ran = Runs::of(&runs)?;
+    let ran = Runs::of(runs)?;
     let cut = record.cut_files();
     let mut since = HashMap::new();
     let mut held = Vec::new();
@@ -404,30 +409,6 @@ pub fn moved_entries(root: String, file: String, files: Vec<String>, digests: Ve
     let rows = (0..coverage.modules()).filter(|&row| passed_by.contains(named(row)));
     moved.extend(record.entered(rows.flat_map(|row| coverage.blocks(row)))?);
     Some(sorted(record.tests(true).filter(|test| moved.contains(test)).map(|test| record.test(test))))
-}
-
-/// Whether one of `files` was written since `since`, in milliseconds of the epoch, and the disk holds
-/// it at another digest than the run read, in the order of `digests`: it was edited while the run went.
-/// One not written since differs because a transform handed the runner another text, and that is no edit.
-/// bound: the files the run loaded
-#[napi(catch_unwind)]
-#[allow(clippy::needless_pass_by_value)]
-pub fn read_other_texts(root: String, files: Vec<String>, digests: Vec<String>, since: f64) -> bool {
-    let root = Path::new(&root);
-    let written: Vec<_> = files.par_iter().zip(&digests).filter(|(file, _)| written_since(&root.join(file), since)).collect();
-    let Some(disk) = Disk::read(root, written.iter().map(|(file, _)| file.as_str()).collect()) else { return true };
-    written.iter().any(|(file, digest)| disk.digests[file.as_str()].as_ref().is_some_and(|now| now != *digest))
-}
-
-/// Whether the file at `path` was written, or put there by a rename, at `since` or later.
-fn written_since(path: &Path, since: f64) -> bool {
-    let Ok(at) = fs::metadata(path) else { return false };
-    #[cfg(unix)]
-    let put = std::time::Duration::new(u64::try_from(at.ctime()).unwrap_or(0), u32::try_from(at.ctime_nsec()).unwrap_or(0));
-    #[cfg(not(unix))]
-    let put = std::time::Duration::ZERO;
-    let wrote = at.modified().ok().and_then(|at| at.duration_since(std::time::UNIX_EPOCH).ok()).unwrap_or(std::time::Duration::MAX);
-    wrote.max(put).as_secs_f64() * 1_000.0 >= since
 }
 
 /// Whether one of `files` is one that every test runs under: a `before` entry of the repository, or

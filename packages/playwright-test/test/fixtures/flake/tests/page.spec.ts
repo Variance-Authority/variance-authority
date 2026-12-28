@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { test as base, expect } from '@playwright/test';
 import { varianceFixtures, type VarianceFixtures, type VarianceWorkerFixtures } from '@variance-authority/playwright-test';
 import { moduleId } from '@variance-authority/sense/journal';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 
 // Every statement below ends in a comment naming it, which is how the test that
 // records this file finds the line each region should be charged to.
@@ -21,7 +22,7 @@ globalThis.__variance_authority_execution__ = {
   drain: () => {
     const hits = [...entered];
     entered.clear();
-    return { instrumentation: 'sense:instrument/presence-v6', modules: [{ id: '${PAGE}', hits, shared: [] }] };
+    return { instrumentation: '${INSTRUMENTATION_ID}', modules: [{ id: '${PAGE}', hits, shared: [] }] };
   },
 };
 addEventListener('DOMContentLoaded', () => {

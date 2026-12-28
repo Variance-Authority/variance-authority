@@ -3,13 +3,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, describe, expect, it } from 'vitest';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { serve } from './server.js';
 import type { Served, Tool } from './tools.js';
 
 // The claim under test is that a checkout the host cannot read costs one call
 // its answer, and not the connection every later call arrives on.
 
-const PROBES = 'sense:instrument/presence-v6';
+const PROBES = INSTRUMENTATION_ID;
 
 const names: Tool<null> = {
   name: 'names',

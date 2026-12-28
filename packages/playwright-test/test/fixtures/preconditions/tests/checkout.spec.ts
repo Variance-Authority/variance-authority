@@ -3,6 +3,7 @@ import { test as base, expect } from '@playwright/test';
 import { varianceFixtures, type VarianceFixtures, type VarianceWorkerFixtures } from '@variance-authority/playwright-test';
 import { moduleId } from '@variance-authority/sense/journal';
 import { variancePrecondition } from '@variance-authority/sense/precondition';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 
 // Every call below ends in a comment naming it, which is how the test that
 // records this file finds the line each row should cite.
@@ -16,7 +17,7 @@ const CART = moduleId(
   readFileSync(new URL('../src/cart.ts', import.meta.url), 'utf8'),
 );
 const COLLECTOR = `globalThis.__variance_authority_execution__ = {
-  drain: () => ({ instrumentation: 'sense:instrument/presence-v6', modules: [{ id: '${CART}', hits: [0], shared: [] }] }),
+  drain: () => ({ instrumentation: '${INSTRUMENTATION_ID}', modules: [{ id: '${CART}', hits: [0], shared: [] }] }),
 };`;
 
 test.beforeEach(async ({ page }) => {

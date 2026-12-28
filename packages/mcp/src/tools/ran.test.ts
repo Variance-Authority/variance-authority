@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { JOURNEY_VARIABLE } from '@variance-authority/sense/journey';
 import { STORY_VARIABLE } from '@variance-authority/sense/story';
 import type { VantageState, WatchedExecution } from '@variance-authority/vantage';
+import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
 import { handle, VANTAGE } from '../protocol.js';
 import { JOURNEYS, ran } from './ran.js';
 import type { CutModules } from './tool.js';
@@ -10,7 +11,7 @@ import type { CutModules } from './tool.js';
 const { encodeStory } = (await import('../../../sense/dist/story/format.cjs')).default as typeof import('../../../sense/src/story/format.cjs');
 
 const ADDRESS = 'http://127.0.0.1:53411';
-const PROBES = 'sense:instrument/presence-v6';
+const PROBES = INSTRUMENTATION_ID;
 const ACTIONS = 'app/actions.ts@aa11';
 const STORE = 'lib/store.ts@bb22';
 const PAGE = 'app/page.tsx@cc33';

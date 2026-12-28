@@ -7,6 +7,8 @@ use std::io::{Read, Seek, SeekFrom};
 use std::ops::Range;
 use std::path::Path;
 
+use sha2::{Digest, Sha256};
+
 use super::{decode, framed_within, Decoded, Placed};
 
 pub(crate) struct FileFrame {
@@ -26,6 +28,15 @@ impl FileFrame {
         let len = usize::try_from(file.metadata().map_err(|error| error.to_string())?.len())
             .map_err(|_| "the record is too large")?;
         Self::within(file, 0..len).map(Some)
+    }
+
+    /// The snapshot this handle is open on, as a base names it (`recordDigest`).
+    pub(crate) fn digest(&self) -> Result<String, String> {
+        let mut file = &self.file;
+        file.seek(SeekFrom::Start(0)).map_err(|error| error.to_string())?;
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes).map_err(|error| error.to_string())?;
+        Ok(format!("sha256:{}", crate::journeys::hex(&Sha256::digest(&bytes))))
     }
 
     fn within(mut file: File, bounds: Range<usize>) -> Result<Self, String> {

@@ -23,6 +23,7 @@ import { openTestCoverage } from './format-view.js';
 import { readByInstall } from './kept-install.js';
 import { atCommitAlone, landedTree, type LandedTree } from './landed-tree.js';
 import { writeCoverageBytes } from './record-bytes.js';
+import { recordDigest } from './record-digest.js';
 
 /**
  * Lay `current` over the record its texts belong to: the commits' record at
@@ -42,7 +43,9 @@ export async function landRun(
   if (current.commit === undefined || laidProbes(current) === undefined) {
     return landOn(coverageFile, current, root, cases, checks);
   }
-  const tree = await (landing ?? landedTree(root));
+  const landed = await (landing ?? landedTree(root));
+  // With another commit checked out since the run began, the tree says nothing of what the run read.
+  const tree = landed?.commit === current.commit ? landed : undefined;
   const local = localRecordOf(coverageFile);
   if (tree !== undefined && !restsOnEdits(current, tree, root)) {
     await landOn(coverageFile, current, root, cases, checks, { tree: atCommitAlone(tree) });
@@ -56,13 +59,14 @@ export async function landRun(
 }
 
 /**
- * Whether `current` loaded or rests on something its commit does not hold, by
- * what `tree` says differs and by the digest of each text it read. A deleted
- * file counts always, since no graph says who read it, and so does an install
- * file, which every test rests on.
+ * Whether `current` loaded or rests on something its commit does not hold: by
+ * what `tree` says differs, and by the digest of each text the run recorded. A
+ * deleted file counts always, since no graph says who read it, and so does an
+ * install file, which every test rests on.
  */
-function restsOnEdits(current: RunCoverage, { changes }: LandedTree, root: string): boolean {
-  if (changes.gone.length > 0 || changes.changed.some(readByInstall) || readOtherTexts(current, root)) return true;
+function restsOnEdits(current: RunCoverage, tree: LandedTree, root: string): boolean {
+  const { changes } = tree;
+  if (changes.gone.length > 0 || changes.changed.some(readByInstall) || !ranAtCommit(current, tree)) return true;
   if (changes.changed.length === 0) return false;
   const edited = new Set(changes.changed);
   const tests = current.tests.map((test) => test.file);
@@ -73,16 +77,16 @@ function restsOnEdits(current: RunCoverage, { changes }: LandedTree, root: strin
 }
 
 /**
- * Whether a module, or a test file itself, was edited while this process ran, so
- * git calls clean a text the run did not read. One not written since then only
- * differs by what a transform handed the runner, and that run is the commit's.
+ * Whether the commit holds every module and precondition `current` recorded, at
+ * the digest the run read it at. A clean tree does not say so: a file may have
+ * been edited while the run went and put back, or changed by what handed it over.
  */
-function readOtherTexts(current: RunCoverage, root: string): boolean {
+function ranAtCommit(current: RunCoverage, { repository, commit }: LandedTree): boolean {
   const read = [
     ...current.modules.map(({ file, sourceDigest }) => [file, sourceDigest] as const),
-    ...current.tests.flatMap(({ file, preconditions }) => preconditions.filter(({ name }) => name === file).map(({ digest }) => [file, digest] as const)),
+    ...current.tests.flatMap(({ preconditions }) => preconditions.map(({ name, digest }) => [name, digest] as const)),
   ];
-  return ofAddon('readOtherTexts')(root, read.map(([file]) => file), read.map(([, digest]) => digest), Date.now() - process.uptime() * 1_000);
+  return ofAddon('ranAtCommit')(repository, commit, read.map(([file]) => file), read.map(([, digest]) => digest));
 }
 
 /** The passes of the record at `local` that `current` may not carry: their regions moved since, or `current` read another text of one than the disk holds. */
@@ -91,7 +95,7 @@ function movedEntries(local: string, current: RunCoverage, root: string): readon
   return ofAddon('movedEntries')(root, local, files, current.modules.map((module) => module.sourceDigest)) ?? [];
 }
 
-function ofAddon<Name extends 'runRestsOn' | 'movedEntries' | 'readOtherTexts'>(name: Name): NonNullable<NonNullable<ReturnType<typeof native>>[Name]> {
+function ofAddon<Name extends 'runRestsOn' | 'movedEntries' | 'ranAtCommit'>(name: Name): NonNullable<NonNullable<ReturnType<typeof native>>[Name]> {
   const asked = native()?.[name];
   if (asked === undefined) throw new Error(`a run is landed by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
   return asked;
@@ -130,9 +134,11 @@ async function dropLocalTests(local: string, tests: ReadonlySet<string>): Promis
   if (drop.length === held.length) return dropLocalRecord(local);
   if (drop.length === 0) return;
   const nothing = { version: 3, instrumentation: view.instrumentation, ...(view.commit === undefined ? {} : { commit: view.commit }), tests: [], modules: [] } as const;
-  const runs = await heldCommitRuns(local);
-  await writeCoverageBytes(local, withCaseSections(layRecord(bytes, encodeTestCoverage(nothing), { drop }), casesRecordedOver(local)));
-  if (runs !== undefined) await writeCommitRuns(commitRunsFile(local), without(runs, tests));
+  const runs = await heldCommitRuns(local, undefined, recordDigest(bytes));
+  const left = withCaseSections(layRecord(bytes, encodeTestCoverage(nothing), { drop }), casesRecordedOver(local));
+  await rm(commitRunsFile(local), { force: true });
+  await writeCoverageBytes(local, left);
+  if (runs !== undefined) await writeCommitRuns(commitRunsFile(local), { ...without(runs, tests), snapshot: recordDigest(left) });
 }
 
 function without(runs: CommitRuns, tests: ReadonlySet<string>): CommitRuns {

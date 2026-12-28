@@ -15,13 +15,16 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import { namesOnDisk } from '../tree.js';
 import { workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
+import { commitOf } from './commit.js';
 import type { CoverageModule, CoverageTest, TestCoverage } from './coverage.js';
 import { isMissing } from './instrumented-modules.js';
 import { blobsAt, textsAt } from './recorded-text.js';
 import { repositoryRoot } from './repository-root.js';
-/** The checkout a run lands in: its top, and what git says differs from `HEAD`. */
+/** The checkout a run lands in: its top, its commit, and what git says differs from it. */
 export interface LandedTree {
   readonly repository: string;
+  /** The commit checked out when git was asked. Every read of a committed text names it, since `HEAD` moves. */
+  readonly commit: string;
   readonly changes: WorkingTreeChanges;
   /** Files edited on disk that the run rests on in none of its tests: it is a run of the commit, and their text is the commit's. */
   readonly apart?: readonly string[];
@@ -29,14 +32,14 @@ export interface LandedTree {
 
 /** `tree` as a run of the commit alone sees it: nothing differs, and what does on disk is read at the commit. */
 export function atCommitAlone(tree: LandedTree): LandedTree {
-  return { repository: tree.repository, changes: { changed: [], gone: [] }, apart: tree.changes.changed };
+  return { repository: tree.repository, commit: tree.commit, changes: { changed: [], gone: [] }, apart: tree.changes.changed };
 }
 
 /** The commit's texts of the files `tree` holds apart, those among `files`; a file the commit lacks is left out. */
 export function textsApart(tree: LandedTree | undefined, files: readonly string[]): ReadonlyMap<string, string> {
   const apart = new Set(tree?.apart);
   const asked = files.filter((file) => apart.has(file));
-  return tree === undefined || asked.length === 0 ? new Map() : textsAt(tree.repository, new Map([['HEAD', asked]])).get('HEAD') ?? new Map();
+  return tree === undefined || asked.length === 0 ? new Map() : textsAt(tree.repository, new Map([[tree.commit, asked]])).get(tree.commit) ?? new Map();
 }
 
 /**
@@ -51,8 +54,11 @@ export async function landedTree(root: string): Promise<LandedTree | undefined> 
     return undefined;
   }
   // Asked as the scan asks it, so a checkout's untracked cache answers it.
+  // The commit on both sides of it: what differs is said of a `HEAD` that stood still.
+  const before = await commitOf(repository);
   const changes = await workingTreeChanges(repository, '');
-  return changes === undefined ? undefined : { repository, changes };
+  const commit = await commitOf(repository);
+  return changes === undefined || commit === undefined || commit !== before ? undefined : { repository, commit, changes };
 }
 
 /**
@@ -73,7 +79,7 @@ export async function landedNames(
   // A clean module by the commit, whose text the run read unless it was edited and put back while it ran.
   const clean = asked.filter((file) => !dirty.has(file));
   const names = new Map([
-    ...clean.length === 0 ? [] : blobsAt(tree.repository, new Map([['HEAD', clean]])).get('HEAD') ?? [],
+    ...clean.length === 0 ? [] : blobsAt(tree.repository, new Map([[tree.commit, clean]])).get(tree.commit) ?? [],
     ...await namesOnDisk(tree.repository, asked.filter((file) => dirty.has(file))),
   ]);
   // A dirty one only when the disk holds the text its row was cut from, since

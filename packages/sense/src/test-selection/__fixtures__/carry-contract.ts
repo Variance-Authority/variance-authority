@@ -95,6 +95,7 @@ export async function openWalk(text: string, hits: Readonly<Record<string, reado
   await mkdir(resolve(root, 'src'), { recursive: true });
   await mkdir(resolve(root, 'test'), { recursive: true });
   for (const test of new Set([...Object.keys(hits).map(fileOf), ELSEWHERE_TEST])) await writeFile(resolve(root, test), '', 'utf8');
+  for (const setup of new Set(Object.keys(hits).flatMap(setupOf))) await writeFile(resolve(root, setup), setup, 'utf8');
   await writeFile(resolve(root, ELSEWHERE), 'export const elsewhere = 1;\n', 'utf8');
   await writeFile(resolve(root, SUBJECT), text, 'utf8');
   await git(root, 'init', '--quiet');

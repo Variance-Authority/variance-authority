@@ -132,8 +132,8 @@ export interface NativeRecords {
    * longer holds, or one of a file in `files` that the run read at another digest than the disk has.
    */
   movedEntries?(root: string, file: string, files: string[], digests: string[]): string[] | null;
-  /** Whether a run read one of `files` at another digest than the disk has now: it was edited, or put back, while the run went. */
-  readOtherTexts?(root: string, files: string[], digests: string[], since: number): boolean;
+  /** Whether `commit` holds each of `files` at the digest a run read it at; a file it lacks counts only when git ignores it. */
+  ranAtCommit?(root: string, commit: string, files: string[], digests: string[]): boolean;
   /** Whether one of `tests` imports, declares or runs under one of the edited `files`; `null` where the source graph cannot say. */
   runRestsOn?(root: string, tests: string[], files: string[], noGit: boolean): boolean | null;
   /**

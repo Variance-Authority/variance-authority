@@ -80,11 +80,11 @@ async function landed(root: string, file: string, record: string, text: string, 
 
 describe('the git name a landing gives the text a module row was cut from', () => {
   it('is the name the commit gives a clean file, where git cleans the file on the way in', async () => {
-    // `core.autocrlf` stores the text with LF and leaves CRLF on disk: the bytes the run read are not the blob's.
+    // `core.autocrlf` stores the text with LF and leaves CRLF on disk: the bytes the run read are not the blob's, so the run stays local.
     const crlf = CART.replaceAll('\n', '\r\n');
     const { root, git, file, record } = await checkout(crlf, [['core.autocrlf', 'true']]);
 
-    expect(await landed(root, file, record, crlf, git('rev-parse', 'HEAD'))).toBe(`git:${git('rev-parse', 'HEAD:src/cart.js')}`);
+    expect(await landed(root, file, record, crlf, git('rev-parse', 'HEAD'), localRecordOf(record))).toBe(`git:${git('rev-parse', 'HEAD:src/cart.js')}`);
   });
 
   it('is the name git hashes a dirty file to', async () => {

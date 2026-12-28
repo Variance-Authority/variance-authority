@@ -119,6 +119,8 @@ export interface CommitRuns {
   readonly landings: readonly Landing[];
   /** Digest of the snapshot the story run IDs describe. */
   readonly storySnapshot?: string;
+  /** Beside a local record, the digest of the snapshot these runs are of (`readCommitRuns`). */
+  readonly snapshot?: string;
   /**
    * The commit each test no landing lists last ran at, its files in code-unit
    * order. The commits are in the order their runs landed, not oldest first; after
@@ -303,18 +305,16 @@ export async function landOn(
   const storySnapshot = storyRun === undefined && listed?.storySnapshot === undefined ? undefined : recordDigest(bytes);
   // Even a byte-identical write must invalidate the old link if the sidecar write never follows.
   if (storySnapshot !== undefined && listed?.storySnapshot === storySnapshot) await writeCommitRuns(commitRunsFile(coverageFile), withoutStoryRuns(listed));
+  if (on.local === true) await rm(commitRunsFile(coverageFile), { force: true });
   await writeCoverageBytes(coverageFile, bytes);
   const installed = await recordedInstall(on.tree);
   const ranOver = await ranOverTexts(on.tree, current);
-  // FIXME: two writes, and nothing makes them one. A failed record write, or a
-  // process killed between them, leaves the snapshot at this run's commit
-  // beside the record of the one before: the shape `commitRunsAfter` reads as
-  // a retried landing, which the next run here repairs and nothing else does.
+  // FIXME: two writes. Killed between them, `commitRunsAfter` reads a commits' record as a retried landing; a local one has no runs.
   // A run whose cases are not in the record laid none.
   const ranCases = cases === undefined || laid.index === undefined ? 'none' : casesRan(laid);
   const ran: RanTests = { instrumentation: current.instrumentation, ...(current.commit === undefined ? {} : { commit: current.commit }), tests: current.tests, laid: ranCases, ...(storyRun === undefined ? {} : { storyRun }), ...(current.machine === undefined ? {} : { machines: () => current.machine }) };
   const record = commitRunsAfter(before, held, ran, installed, ranOver);
-  await writeCommitRuns(commitRunsFile(coverageFile), { ...record, ...(storySnapshot === undefined ? {} : { storySnapshot }) });
+  await writeCommitRuns(commitRunsFile(coverageFile), { ...record, ...(storySnapshot === undefined ? {} : { storySnapshot }), ...(on.local === true ? { snapshot: recordDigest(bytes) } : {}) });
   // The ledger last: it names this run's tests as this checkout's, and a
   // landing that died before it leaves them read as the milestone's, which a
   // re-run here corrects. A record with no ledger was laid before there was
@@ -467,9 +467,10 @@ export async function writeCommitRuns(to: string, record: CommitRuns): Promise<v
 export async function heldCommitRuns(
   coverageFile: string,
   warn: (line: string) => void = (line) => console.warn(`variance-authority: ${line}`),
+  over?: string,
 ): Promise<CommitRuns | undefined> {
   try {
-    return await readCommitRuns(coverageFile);
+    return await readCommitRuns(coverageFile, over);
   } catch (error) {
     warn(
       `${error instanceof Error ? error.message : String(error)}; this run writes it afresh, so it says ` +

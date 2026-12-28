@@ -21,9 +21,11 @@ import { landCases, recordedTexts } from './case-landing.js';
 import type { CommitRuns, StandingEntry } from './commit-runs.js';
 import { heldCommitRuns, writeCommitRuns } from './commit-runs.js';
 import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
+import { decodeExecutionTests } from './execution-format.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
 import { layRecord } from './format-layer.js';
 import type { TestCoverage } from './coverage.js';
+import { partlyIn, partOf } from './landings.js';
 import { writeCoverageBytes } from './record-bytes.js';
 
 /** The files of the view beside the local record at `local`. */
@@ -115,23 +117,54 @@ async function laidOver(coverageFile: string, local: string, root: string, cover
   const over = layRecord(commits, live, index === undefined ? {} : { cases: index });
   const { sections } = await landCases(coverageFile, casesRecordedOver(coverageFile), root, { path: local, coverage }, recordedTexts(coverageFile), stands?.commit);
   await writeCoverageBytes(to, withCaseSections(over, sections));
-  await writeCommitRuns(commitRunsFile(to), bothRuns(stands, runs, new Set(coverage.tests.map(({ file }) => file)), decodeTestCoverage(over).commit));
+  await writeCommitRuns(commitRunsFile(to), bothRuns(stands, runs, ranHere(coverage, commitsHold(commits), index), decodeTestCoverage(over).commit));
 }
 
-/** The runs of `stands`, and those of `local` for the tests in `taken`, as the runs of a record that stands at `commit`. */
-function bothRuns(stands: CommitRuns | undefined, local: CommitRuns | undefined, taken: ReadonlySet<string>, commit: string | undefined): CommitRuns {
+/** The test files the record in `commits` holds. */
+const commitsHold = (commits: Uint8Array): ReadonlySet<string> => new Set(decodeTestCoverage(commits).tests.map(({ file }) => file));
+
+/** The local runs' test files: each run whole, or the cases it ran of a file whose others the commits' record answers for. */
+function ranHere(coverage: TestCoverage, held: ReadonlySet<string>, index: Uint8Array | undefined): ReadonlyMap<string, 'whole' | readonly string[]> {
+  const cases = index === undefined ? [] : decodeExecutionTests(index);
+  return new Map(coverage.tests.map(({ file, complete }) => [
+    file,
+    complete || !held.has(file) ? 'whole' : cases.filter((test) => test.file === file).map(({ id }) => id),
+  ]));
+}
+
+/**
+ * The runs of `stands`, and those of `local` for what `ran` says they ran, as
+ * the runs of a record that stands at `commit`. A file the local runs ran in
+ * part stays where it stood, with their cases listed beside it, so a case is
+ * said to have run over the text it did run over.
+ */
+function bothRuns(stands: CommitRuns | undefined, local: CommitRuns | undefined, ran: ReadonlyMap<string, 'whole' | readonly string[]>, commit: string | undefined): CommitRuns {
   const at = (runs: CommitRuns | undefined): readonly StandingEntry[] => [
     ...(runs?.standing ?? []),
     ...(runs?.commit === undefined ? [] : runs.landings.map((landing) => ({ ...landing, commit: runs.commit! }))),
   ];
-  const keep = (entries: readonly StandingEntry[], files: (file: string) => boolean): StandingEntry[] =>
-    entries.map((entry) => ({ ...entry, files: entry.files.filter(files) })).filter((entry) => entry.files.length > 0);
+  const kept = ({ partly: _partly, cases: _cases, ...entry }: StandingEntry, files: readonly string[], part: Pick<StandingEntry, 'partly' | 'cases'>): StandingEntry[] =>
+    files.length === 0 && part.partly === undefined ? [] : [{ ...entry, files, ...part }];
+  const whole = (file: string): boolean => ran.get(file) === 'whole';
+  const here = at(local);
+  // The cases an entry names are its own; a file it lists has the rest.
+  const named = new Set(here.flatMap(({ cases }) => Object.values(cases ?? {}).flat()));
   return {
     ...(commit === undefined ? {} : { commit }),
     latest: local?.latest ?? stands?.latest ?? new Date(0).toISOString(),
     runs: (stands?.runs ?? 0) + (local?.runs ?? 0),
     landings: [],
-    standing: [...keep(at(stands), (file) => !taken.has(file)), ...keep(at(local), (file) => taken.has(file))],
+    standing: [
+      ...at(stands).flatMap((entry) => kept(entry, entry.files.filter((file) => !whole(file)), partlyIn(entry, (file) => !whole(file)))),
+      ...here.flatMap((entry) => {
+        const parts = new Map((entry.partly ?? []).filter((file) => ran.has(file)).map((file) => [file, entry.cases?.[file]] as const));
+        for (const file of entry.files) {
+          const cases = ran.get(file);
+          if (cases !== undefined && cases !== 'whole') parts.set(file, cases.filter((id) => !named.has(id)));
+        }
+        return kept(entry, entry.files.filter(whole), parts.size === 0 ? {} : partOf(parts));
+      }),
+    ],
   };
 }
 

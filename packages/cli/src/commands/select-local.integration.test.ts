@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -192,6 +192,21 @@ describe('`variance select` after tests ran over uncommitted edits', () => {
     expect(repo.runs()).toEqual([]);
 
     repo.commit({ 'src/shared.ts': shared('n + 3', 'n * 2') }, 'C');
+    expect(repo.runs()).toEqual(['far']);
+  });
+
+  it('runs a test whose pass the runs beside the local record say of another write of it', async () => {
+    const repo = await recorded();
+    const beside = repo.file.replace(/\.bin$/, '.local.runs.json');
+    repo.edit(FAR);
+    await repo.ran(['far']);
+    const first = readFileSync(beside);
+    await repo.ran(['far', 'near']);
+    expect(repo.runs()).toEqual([]);
+
+    writeFileSync(beside, first);
+    expect(repo.runs()).toEqual(['far']);
+    rmSync(beside);
     expect(repo.runs()).toEqual(['far']);
   });
 });

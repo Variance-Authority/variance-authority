@@ -112,6 +112,35 @@ describe('a reading held to the merge base with a ref', () => {
   });
 });
 
+describe('a run an earlier build kept among the commits’ over uncommitted edits', () => {
+  it.each([
+    ['the texts it ran over', { texts: { 'src/near.ts': 'sha256:edited' } }],
+    ['that an edited file may be missing from them', { texts: {}, measuredOnly: true as const }],
+  ])('leaves its test no commit to be read from when the record names %s', async (_, over) => {
+    const git = await repository();
+    const commit = git('rev-parse', 'HEAD').trim();
+    const landed = { first: '2026-01-01T00:00:00.000Z', latest: '2026-01-01T00:00:00.000Z', runs: 1 };
+
+    const { stands } = readingFrom({
+      commit,
+      ref: undefined,
+      runs: {
+        commit,
+        latest: landed.latest,
+        runs: 2,
+        landings: [
+          { ...landed, files: ['edited.test.ts'], ...over },
+          { ...landed, files: ['clean.test.ts'], texts: {} },
+        ],
+      },
+      tests: ['clean.test.ts', 'edited.test.ts'],
+      git,
+    });
+
+    expect(stands).toMatchObject([{ commit, tests: ['edited.test.ts'], unread: expect.stringContaining('over uncommitted edits') }]);
+  });
+});
+
 describe('the change from the snapshot’s commit back to a stand', () => {
   it.each([
     ['diff.noprefix', 'true'],

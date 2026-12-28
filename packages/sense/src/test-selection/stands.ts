@@ -137,6 +137,16 @@ function groupedByCommit(stands: Iterable<readonly [string, { readonly commit: s
   return [...grouped].map(([commit, tests]) => ({ commit, tests }));
 }
 
+/**
+ * Whether the runs at `place` are known to have read a text its commit does not
+ * hold. A run over an edit has a record of its own, and an earlier build kept it
+ * among the commits': no diff from the commit shows what it read, so its tests
+ * have no pass to keep.
+ */
+function overEdits({ texts, measuredOnly, partly = [] }: TestPlace): boolean {
+  return measuredOnly === true || Object.keys(texts ?? {}).length > 0 || partly.some(overEdits);
+}
+
 /** The merge base with `ref`, or why there is none to read from. */
 function mergeBase(git: Git, ref: string): { readonly merged: string } | { readonly refused: string } {
   try {
@@ -185,6 +195,11 @@ export function readingFrom({
 
   const { stands, assumed } = standsOf({ commit, runs, tests });
   const also = assumed === undefined ? {} : { assumed };
+  const edited = groupedByCommit([...stands].filter(([, stand]) => overEdits(stand))).map(({ commit: stand, tests: those }): Stand => {
+    for (const test of those) stands.delete(test);
+    const unread = `${those.length} test(s) last ran at ${stand.slice(0, 12)} over uncommitted edits an earlier build recorded, so no commit says what they read`;
+    return { commit: stand, tests: those.sort(), changed: [], whole: [], unread };
+  });
   let note = '';
   if (merged !== undefined && merged !== commit) {
     if (isAncestor(git, merged, commit)) {
@@ -213,13 +228,13 @@ export function readingFrom({
   ];
   const landed = groupedByCommit([...stands].filter(([, stand]) => stand.commit !== commit)).sort((a, b) => order.indexOf(a.commit) - order.indexOf(b.commit));
   const said = assumed === undefined ? '' : `; ${assumed}`;
-  if (landed.length === 0) return { base: commit, from: commit, stands: [], says: `where the snapshot was recorded${note}${said}`, ...also };
+  if (landed.length === 0) return { base: commit, from: commit, stands: edited, says: `where the snapshot was recorded${note}${said}`, ...also };
 
   const at = commit.slice(0, 12);
   const first = landed[0]!.commit;
   const reason =
     first === merged ? `the merge base with ${ref}` : `where ${landed.reduce((sum, { commit: stand, tests: those }) => sum + (stand === first ? those.length : 0), 0)} test(s) the runs at ${at} did not run last ran`;
-  const read: Stand[] = [];
+  const read: Stand[] = [...edited];
   for (const { commit: stand, tests: standing } of landed) {
     standing.sort();
     try {
