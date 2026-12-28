@@ -1,8 +1,8 @@
 //! Charge the coverage's crossings for the regions a change reaches.
 
+use super::local::discharges;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use napi_derive::napi;
 use serde::Serialize;
 
 use crate::crossing_sets::{decode_set, set_slice};
@@ -59,17 +59,9 @@ impl Reason<'_> {
     }
 }
 
-fn pass_answers_kinds<'k>(mut kinds: impl Iterator<Item = &'k str>) -> bool {
+pub(super) fn pass_answers_kinds<'k>(mut kinds: impl Iterator<Item = &'k str>) -> bool {
     let compared = |kind| COMPARED.contains(&kind);
     kinds.next().is_some_and(compared) && kinds.all(compared)
-}
-
-/// Whether a pass over uncommitted edits answers for a test named for the reasons of `kinds`.
-/// bound: the reasons of one test
-#[napi(catch_unwind)]
-#[allow(clippy::needless_pass_by_value)]
-pub fn pass_answers(kinds: Vec<String>) -> bool {
-    pass_answers_kinds(kinds.iter().map(String::as_str))
 }
 
 pub(super) struct Selection<'a, 'record> {
@@ -327,11 +319,15 @@ impl<'a, 'record> Selection<'a, 'record> {
         self.selected.keys().map(|&test| self.text.at(self.coverage.test_path[test as usize]))
     }
 
-    /// Leave out each of `held`, tests that passed since over all they rest on, where a pass answers
-    /// for every reason it was named for.
+    /// Leave out each of `held`, tests that passed since over all they rest on, where
+    /// `discharges` lets a pass answer for it.
     pub(super) fn answered(&mut self, held: &HashSet<&str>) {
-        let name = |test: u32| self.text.at(self.coverage.test_path[test as usize]);
-        self.selected.retain(|&test, via| !(held.contains(name(test)) && pass_answers_kinds(via.iter().map(Reason::kind))));
+        let (coverage, text) = (self.coverage, self.text);
+        self.selected.retain(|&test, via| {
+            let row = test as usize;
+            let discharged = discharges(coverage.test_complete[row] != 1, false, via.iter().map(Reason::kind));
+            !(discharged && held.contains(text.at(coverage.test_path[row])))
+        });
     }
 
     pub(super) fn finish(self) -> (Vec<&'record str>, Vec<&'record str>, Vec<Selected<'record>>) {

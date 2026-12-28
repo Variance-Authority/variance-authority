@@ -5,12 +5,12 @@
  *
  * A test that failed, or did not finish, runs again whatever the change says.
  * One that passed over everything it rests on, as the disk holds it now, was
- * already run for this change, so it is left out, but only where each reason it
- * was named for is one its pass compared: `passAnswers` of the native addon
- * says which, for this selector and the native one alike.
+ * already run for this change, so it is left out. Which tests a pass discharges
+ * is the native addon's answer, for this selector and the native one alike.
  */
 
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import type { Obligation } from '@variance-authority/sense/commit-runs';
 import type { ExecutionNarrowing } from '@variance-authority/sense/narrowing';
 import { ownRecord } from './suite-record.js';
 import type { SelectGround, SelectInput } from './select.js';
@@ -45,17 +45,21 @@ export function withFailures(input: SelectInput, failed: readonly string[]): Sel
   };
 }
 
-/** The tests `ground` selects only for reasons a pass compares. */
-export async function comparedTests({ narrowing, unheld = [] }: Read): Promise<readonly string[]> {
-  const { passAnswers } = await import('@variance-authority/sense/commit-runs');
-  // One the commits' record holds as unfinished runs again, whatever passed over an edit.
-  const unfinished = new Set((narrowing.incomplete ?? []).filter((test) => !unheld.includes(test)));
+/** The tests `ground` selects, as `localEntries` is asked about them: which of them a pass discharges is its answer. */
+export function obligations({ narrowing, unheld = [] }: Read): readonly Obligation[] {
+  const incomplete = new Set(narrowing.incomplete);
+  const unrowed = new Set(unheld);
   const reasons = new Map<string, string[]>();
-  // A reason reached by nothing is one no pass compared: it is listed as a kind of its own.
+  // A reason reached by nothing is listed as a kind of its own.
   for (const { test, via } of narrowing.because ?? []) {
     reasons.set(test, [...(reasons.get(test) ?? []), ...(via.length === 0 ? [''] : via.map(({ kind }) => kind))]);
   }
-  return [...new Set([...narrowing.entered, ...unheld])].filter((test) => !unfinished.has(test) && passAnswers(reasons.get(test) ?? []));
+  return [...new Set([...narrowing.entered, ...unheld])].map((test) => ({
+    test,
+    kinds: reasons.get(test) ?? [],
+    incomplete: incomplete.has(test),
+    unheld: unrowed.has(test),
+  }));
 }
 
 /** `ground` without the tests in `held`, which passed over this change already. */

@@ -3081,6 +3081,7 @@
       "./commit-runs": {
         "CommitRuns": "interface",
         "LocalEntries": "interface",
+        "Obligation": "interface",
         "RecordedTests": "type",
         "StandingEntry": "interface",
         "commitRunsFile": "function",
@@ -3088,7 +3089,6 @@
         "localEntries": "function",
         "localRecordOf": "function",
         "namedCommits": "function",
-        "passAnswers": "function",
         "ranOverGoneText": "function",
         "readCommitRuns": "function",
         "readableRecord": "function",

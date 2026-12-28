@@ -61,7 +61,7 @@ import { RecordWithoutCoverage } from './format-validation.js';
 import { openTestCoverage } from './format-view.js';
 import type { CoverageTest, TestCoverage } from './coverage.js';
 import { recordedInstall, type KeptInstall } from './kept-install.js';
-import { ranOverTexts, type KeptTexts, type LandedOn, type LandedTree } from './landed-tree.js';
+import { ranOverTexts, type KeptTexts, type LandedOn } from './landed-tree.js';
 import { landingsAfter, observedBy, whatLanded, type Landing, type RanTests } from './landings.js';
 import { unlessLeftOut, type HeldTests } from './left-out.js';
 import type { Machine } from './machine.js';

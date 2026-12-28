@@ -55,7 +55,7 @@ const testsIn = async (record: string): Promise<readonly string[]> =>
 
 const landedIn = async (at: Checkout) => ({ commits: await testsIn(recordIn(at)), local: await testsIn(localRecordOf(recordIn(at))) });
 
-const entries = (at: Checkout) => localEntries(localRecordOf(recordIn(at)), at.root, TESTS, [at.commit]);
+const entries = (at: Checkout) => localEntries(localRecordOf(recordIn(at)), at.root, TESTS.map((test) => ({ test, kinds: ['region'], incomplete: false, unheld: false })), [at.commit]);
 
 describe('which record a run is written to', () => {
   it('writes a run over an edit beside the record of the commits, which it leaves as it was', async () => {

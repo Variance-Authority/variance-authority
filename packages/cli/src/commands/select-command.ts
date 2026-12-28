@@ -50,7 +50,7 @@ import { isJobSuite, restingOf } from './select-before.js';
 import { withCases } from './select-cases.js';
 import { handedChange, isHanded, journeyReading } from './select-journey.js';
 import type { Leg } from './select-leg.js';
-import { comparedTests, localRecordFor, withFailures, withoutHeld } from './select-local.js';
+import { localRecordFor, obligations, withFailures, withoutHeld } from './select-local.js';
 import { fallbackAnswer, importedOf, staleNote, unrecordedBy, withFallbackChange, type Held } from './select-fallback.js';
 import { leftToMainline, ownChange, pastRecord, withoutLeft, type PastRecord } from './mainline-owned.js';
 import { handedNotes, standingNotes, standsOf } from './select-stands.js';
@@ -439,7 +439,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
         };
 
   // A pass over this change is no reason to run again. A patch handed in is read against its own text, and a job names no reason.
-  const asked = charging.kind !== 'read' || handed || job ? [] : await comparedTests(charging);
+  const asked = charging.kind !== 'read' || handed || job ? [] : obligations(charging);
   const passed = asked.length === 0 ? [] : localEntries(local, here, asked, [...new Set(groups.map((group) => group.stand?.commit ?? commit ?? base))], request.noGit).held;
   const ground = charging.kind === 'read' ? withoutHeld(charging, passed) : charging;
   const answer = await said(withEdits({ ...rested, ground }, moved, groups[0]!.changed), relations);

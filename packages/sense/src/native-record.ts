@@ -2,6 +2,14 @@ import type { NativeRegion } from './native-journey.js';
 import type { NativeRunCrossed } from './native-run-crossings.js';
 
 /** One shard a combine read, in the order the shards were named. */
+/** A test a change selects, as a selector holds it before any pass is read. */
+export interface Obligation {
+  test: string;
+  kinds: string[];
+  incomplete: boolean;
+  unheld: boolean;
+}
+
 export interface NativeCombinedShard {
   readonly path: string;
   /** The commit the shard names: its coverage's, or its last-run layer's. */
@@ -127,10 +135,9 @@ export interface NativeRecords {
    * from there reaches is not held.
    */
   regionDigests?(text: string, regions: number[]): (string | null)[];
-  passAnswers?(kinds: string[]): boolean;
   /** Which of `files` no longer holds the text its digest names, under `root`. */
   goneTexts?(root: string, files: string[], digests: string[]): boolean[];
-  localEntries?(root: string, file: string, asked: string[], since: string[], noGit: boolean): { held: string[]; failed: string[] } | null;
+  localEntries?(root: string, file: string, asked: Obligation[], since: string[], noGit: boolean): { held: string[]; failed: string[] } | null;
   /**
    * The passes of the local record at `file` that a run may not carry: each entered a region the disk no
    * longer holds, or one of a file in `files` that the run read at another digest than the disk has.

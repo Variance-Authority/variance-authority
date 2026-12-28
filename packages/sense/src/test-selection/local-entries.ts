@@ -1,5 +1,6 @@
 // compass: variance-authority.reach
 
+import type { Obligation } from '../native-record.js';
 import { existsSync } from 'node:fs';
 import { native } from '../addon.js';
 
@@ -15,12 +16,7 @@ export interface LocalEntries {
  * tests were charged from. A record that is absent or cannot be read says nothing, which costs runs and
  * skips none.
  */
-export function localEntries(local: string, root: string, asked: readonly string[], since: readonly string[], noGit = false): LocalEntries {
+export function localEntries(local: string, root: string, asked: readonly Obligation[], since: readonly string[], noGit = false): LocalEntries {
   const none = { held: [], failed: [] };
   return existsSync(local) ? (native()?.localEntries?.(root, local, [...asked], [...since], noGit) ?? none) : none;
-}
-
-/** Whether a pass over uncommitted edits answers for a test named for the reasons of `kinds`. With no addon it answers for none. */
-export function passAnswers(kinds: readonly string[]): boolean {
-  return native()?.passAnswers?.([...kinds]) ?? false;
 }

@@ -17,6 +17,7 @@ use rayon::prelude::*;
 use serde_json::Value;
 use variance_sense_instrument::Mode;
 
+use super::regions::pass_answers_kinds;
 use super::source::{self, Worktree};
 use crate::checkout_layers::{root_config, tsconfig};
 use crate::crossing_sets::{decode_set, set_slice};
@@ -25,11 +26,30 @@ use crate::last_run::last_finished;
 use crate::record_coverage::{self, Coverage, Text};
 use crate::source_query::{ChangeReach, RuntimeTree};
 
+/// A test a change selects, as the selector holds it, before any pass is read.
+#[napi(object)]
+pub struct Obligation {
+    pub test: String,
+    /// The kinds of reason it is named for; none where the selector gives it none.
+    pub kinds: Vec<String>,
+    /// The record holds its last run as unfinished.
+    pub incomplete: bool,
+    /// The record read from has no row for it.
+    pub unheld: bool,
+}
+
+/// Whether a pass over uncommitted edits can discharge a selection: the one rule both selectors
+/// drop a test by. One the commits' record holds as unfinished runs, whatever passed since, and so
+/// does one named for a reason a pass does not compare.
+pub(super) fn discharges<'k>(incomplete: bool, unheld: bool, kinds: impl Iterator<Item = &'k str>) -> bool {
+    (unheld || !incomplete) && pass_answers_kinds(kinds)
+}
+
 /// What the local record says of its tests, each list in code-unit order.
 #[napi(object)]
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct LocalEntries {
-    /// The tests asked about whose last run passed, over everything as it is now.
+    /// The tests asked about that a pass discharges: their last run passed over everything as it is now.
     pub held: Vec<String>,
     /// Every test whose last run failed or did not finish.
     pub failed: Vec<String>,
@@ -384,10 +404,11 @@ impl<'t> Reached<'t> {
 /// bound: the tests asked and the files their record names
 #[napi(catch_unwind)]
 #[allow(clippy::needless_pass_by_value)]
-pub fn local_entries(root: String, file: String, asked: Vec<String>, since: Vec<String>, no_git: bool) -> Option<LocalEntries> {
+pub fn local_entries(root: String, file: String, asked: Vec<Obligation>, since: Vec<String>, no_git: bool) -> Option<LocalEntries> {
     let (at, root) = (PathBuf::from(file), PathBuf::from(root));
     let failed = failed(&at)?;
-    let asked: HashSet<_> = asked.iter().map(String::as_str).collect();
+    let asked = asked.iter().filter(|one| discharges(one.incomplete, one.unheld, one.kinds.iter().map(String::as_str)));
+    let asked: HashSet<_> = asked.map(|one| one.test.as_str()).collect();
     let since: Vec<_> = since.iter().map(String::as_str).collect();
     let compared = || {
         let (tree, now) = (refreshed(&root, no_git)?, Worktree::take(&root)?);

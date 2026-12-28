@@ -204,6 +204,9 @@ these.
   files. Neither sees a long flow re-typed with new names; the needs list
   `yarn test:loop` ends with is the lead while it is written, and the
   Alignment reviewer looks for that.
+- **One decision.** Where two consumers act on one piece of evidence, ask who
+  decides what it changes. Sharing the predicate is not enough: two callers
+  that each choose what to drop on it are two implementations of the rule.
 - **One implementation.** A second way to compute an answer that already has
   one is a defect, however it is spelled: a new flag beside an old one, a fast
   path beside the general path, a fallback beside the reader that refused. The
