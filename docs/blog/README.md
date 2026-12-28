@@ -6,12 +6,24 @@ You don't need any particular tool to read the posts or to try what they suggest
 
 ## It's Friday
 
-An outside view of what is cooking in Variance development: the changes, the questions behind them, and links to the work. The first editions are adapted from reviews written before the Friday series began.
+An outside view of what is cooking in Variance development: the changes, the questions behind them, and links to the work. The archive is reconstructed from the public record; the two most recent editions adapt reviews written before the Friday series began.
 
 | The edition | What it follows |
 | --- | --- |
-| [It's Friday #2: evidence in motion](its-friday-evidence-in-motion.md) | An index that follows edits and test selection between commits, reviewed 28 December 2026 |
-| [It's Friday #1: evidence and decisions](its-friday-evidence-and-decisions.md) | Models, test budgets and performance growth, reviewed 21 December 2026 |
+| [It's Friday #14: evidence in motion](its-friday-evidence-in-motion.md) | An index that follows edits and test selection between commits, reviewed 28 December 2026 |
+| [It's Friday #13: evidence and decisions](its-friday-evidence-and-decisions.md) | Models, test budgets and performance growth, reviewed 21 December 2026 |
+| [It's Friday #12: States are not journeys](its-friday-2026-12-11.md) | A retrospective on the week ending 2026-12-11 |
+| [It's Friday #11: Which test should exist?](its-friday-2026-12-04.md) | A retrospective on the week ending 2026-12-04 |
+| [It's Friday #10: A record you can open](its-friday-2026-11-27.md) | A retrospective on the week ending 2026-11-27 |
+| [It's Friday #9: Beyond JavaScript](its-friday-2026-11-20.md) | A retrospective on the week ending 2026-11-20 |
+| [It's Friday #8: A queue that remembers](its-friday-2026-11-13.md) | A retrospective on the week ending 2026-11-13 |
+| [It's Friday #7: Evidence has a date](its-friday-2026-11-06.md) | A retrospective on the week ending 2026-11-06 |
+| [It's Friday #6: When a test fails sometimes](its-friday-2026-10-30.md) | A retrospective on the week ending 2026-10-30 |
+| [It's Friday #5: The values a test meets](its-friday-2026-10-23.md) | A retrospective on the week ending 2026-10-23 |
+| [It's Friday #4: Questions that can be combined](its-friday-2026-10-16.md) | A retrospective on the week ending 2026-10-16 |
+| [It's Friday #3: What a test loads](its-friday-2026-10-09.md) | A retrospective on the week ending 2026-10-09 |
+| [It's Friday #2: A record remembers its cases](its-friday-2026-10-02.md) | A retrospective on the week ending 2026-10-02 |
+| [It's Friday #1: Evidence at the line](its-friday-2026-09-25.md) | A retrospective on the week ending 2026-09-25 |
 
 ## The posts
 

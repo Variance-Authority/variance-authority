@@ -1,8 +1,8 @@
-# It's Friday #1: evidence and decisions
+# It's Friday #13: evidence and decisions
 
 A tool can choose which tests to run after an edit, but the choice is only as useful as the reasons behind it. During 14–21 December 2026, Variance development put those reasons under a closer examination: formal models described decisions, tests compared parts of the implementation with those models, and selection rules drew a sharper line around work that must run.
 
-*Archive edition: based on the review of 14–21 December 2026. “It's Friday” follows Variance development from the outside. This edition preserves the original review date.*
+*Archive edition: based on the reviews of 16 and 21 December 2026, with a look back at 12–13 December. “It's Friday” follows Variance development from the outside. This edition preserves the original review date.*
 
 ## A picture of the emerging system
 
@@ -19,6 +19,12 @@ decisions about what to run or trust
 ```
 
 This is an analytical sketch, not a published architecture diagram. Each step depends on the one above it without becoming the same thing. A test that did not run a region is different from a test for which there is no usable recording. A selection decision is different from proof that every selected test finished. Confusing either pair can produce a reassuring answer that the underlying evidence does not support.
+
+## A lead-in: making more codebases legible
+
+In the weekend before this review, source understanding was also being extended for Java. [PR #2449](https://github.com/Variance-Authority/variance-authority/pull/2449) added the lines in a Java consumer that use an imported type, and [PR #2435](https://github.com/Variance-Authority/variance-authority/pull/2435) treated Maven modules as packages on the code map. Those are small but consequential distinctions: a search for a spelling is not the same as identifying which imported declaration a use belongs to.
+
+The midweek review also followed `grow` and `proves` as they moved towards questions about what tests should cover and what those tests can demonstrate. This fits the same theme as the model work below: a confident answer needs a clear account of the observation behind it.
 
 ## Models check what an answer can claim
 

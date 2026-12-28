@@ -1,8 +1,8 @@
-# It's Friday #2: evidence in motion
+# It's Friday #14: evidence in motion
 
 A test-selection tool is only as trustworthy as the evidence behind its choices. In the week ending 28 December 2026, Variance development moved toward keeping that evidence useful as code changes between commits. A background index of the code, a faster selection path, and questions about retained source text all point in the same direction: the useful unit of work is no longer necessarily a commit.
 
-*Archive edition: based on the review of 21–28 December 2026. “It's Friday” is a series following Variance development from the outside. This edition preserves the original review date.*
+*Archive edition: based on the reviews of 23 and 28 December 2026. “It's Friday” is a series following Variance development from the outside. This edition preserves the original review date.*
 
 ## The week in one picture
 
@@ -60,6 +60,12 @@ That distinction can save duplicated work, but it also makes the boundary visibl
 Another development moves evidence from reporting towards action. [PR #3157](https://github.com/Variance-Authority/variance-authority/pull/3157) adds an action that can identify a merge associated with failed tests on main and open a pull request to revert it. A person still decides whether to merge that revert. The PR describes guards for cases such as an existing revert or a conflict, and says the step had not yet opened a real GitHub pull request at the time of its description. [PR #3159](https://github.com/Variance-Authority/variance-authority/pull/3159) connects the step to this repository's workflow.
 
 This is a significant change in the role of a diagnosis. A suggestion can be read with skepticism; an automatically opened revert starts a delivery process. It therefore matters whether a failure is a regression, an infrastructure problem, or a test that fails intermittently, and whether the proposed revert is safe in the presence of later work. Those are questions to examine in the running system, not guarantees established by this review.
+
+## A model is tested against the implementation
+
+The 23 December checkpoint highlighted [PR #2977](https://github.com/Variance-Authority/variance-authority/pull/2977): a shared replay harness compares every answer a model case lists with the implementation's answer. Replays became tests selected alongside other unit and integration tests, while the model-checking job runs the model checker itself.
+
+That is an appealing loop: a model describes a case, the implementation answers it, and a test compares the two. It also raises a question about independence. If a selection system chooses which tests exercise its own selection logic, which small set of safety checks should remain independent of that choice? The checkpoint raised that as a design question; it did not establish a final policy.
 
 ## A model starts with a promise
 
