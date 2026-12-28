@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { daemonPlaces } from '@variance-authority/sense/source-index';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { answer, claim, questionsAt, worktreeAnswer } from './daemon-files.js';
+import { answer, claim, questionsAt, worktreeAnswer, worktreeQuestionsAt } from './daemon-files.js';
 
 let cache: string;
 let index: string;
@@ -40,7 +40,7 @@ it('can keep the source index with no usable capture mailbox', () => {
 });
 
 it('can poll a missing capture mailbox without hiding a missing source mailbox', () => {
-  expect(questionsAt(index, 'worktrees')).toEqual([]);
+  expect(worktreeQuestionsAt(index)).toEqual([]);
   expect(() => questionsAt(index)).toThrow();
 });
 

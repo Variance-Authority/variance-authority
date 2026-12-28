@@ -48,8 +48,21 @@ pub(crate) struct BorrowedStore {
 impl BorrowedStore {
     pub(crate) fn open(path: PathBuf) -> Option<Self> {
         let readers = File::options().read(true).write(true).open(path.join(READERS)).ok()?;
+        Self::borrow(path, readers)
+    }
+
+    fn borrow(path: PathBuf, readers: File) -> Option<Self> {
         readers.try_lock_shared().ok()?;
-        Some(Self { path, readers })
+        let named = fs::metadata(path.join(READERS)).ok()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let held = readers.metadata().ok()?;
+            if (held.dev(), held.ino()) != (named.dev(), named.ino()) {
+                return None;
+            }
+        }
+        named.is_file().then(|| Self { path, readers })
     }
 
     pub(crate) fn path(&self) -> &Path {
@@ -64,5 +77,21 @@ impl Drop for BorrowedStore {
         if owner.try_lock_shared().is_ok() && self.readers.try_lock().is_ok() {
             let _ = fs::remove_dir_all(&self.path);
         }
+    }
+}
+
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reader_opened_before_shutdown_cannot_lease_a_removed_store() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().to_owned();
+        let owner = PreparedStore::keep(directory).unwrap();
+        let readers = File::options().read(true).write(true).open(path.join(READERS)).unwrap();
+        drop(owner);
+        assert!(BorrowedStore::borrow(path, readers).is_none());
     }
 }

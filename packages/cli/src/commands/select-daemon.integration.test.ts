@@ -17,7 +17,7 @@ const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance:
 const native = fileURLToPath(new URL(bin.variance, manifest));
 const node = [process.execPath, fileURLToPath(new URL('../../dist/bin.js', import.meta.url))] as const;
 
-it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Node', node, false], ['Node after a local pass', node, false], ['Node without Git source reads', node, false], ['Node with an unreadable graph', node, false], ['Node with Git text normalization', node, false], ['native with a different Git view', [native], true], ['native with an edit before staging', [native], false], ['Node as the daemon stops', node, false]] as const)(
+it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Node', node, false], ['Node after a local pass', node, false], ['Node when live bytes return to a local pass', node, false], ['Node without Git source reads', node, false], ['Node with an unreadable graph', node, false], ['Node with Git text normalization', node, false], ['native with a different Git view', [native], true], ['native with an edit before staging', [native], false], ['Node as the daemon stops', node, false]] as const)(
   '%s selection uses the tree the daemon stages outside the checkout', async (profile, program, differentGit) => {
     const temp = realpathSync(mkdtempSync(join(tmpdir(), 'variance-select-daemon-')));
     const root = join(temp, 'checkout');
@@ -27,12 +27,13 @@ it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Nod
     const tools = join(temp, 'bin');
     const armed = join(temp, 'late-edit');
     const stopping = profile === 'Node as the daemon stops';
-    const locallyPassed = profile === 'Node after a local pass';
+    const restoresPass = profile === 'Node when live bytes return to a local pass';
+    const locallyPassed = profile === 'Node after a local pass' || restoresPass;
     const normalizes = profile === 'Node with Git text normalization';
     const noGit = profile === 'Node without Git source reads';
     const unreadable = profile === 'Node with an unreadable graph';
     const env = { ...process.env, CI: 'false', VARIANCE_AUTHORITY_CACHE: cache, WATCHMAN_SOCK: join(temp, 'no-watchman'),
-      ...(profile === 'native with an edit before staging' || stopping || unreadable ? { PATH: `${tools}:${process.env.PATH}` } : {}) };
+      ...(profile === 'native with an edit before staging' || stopping || unreadable || restoresPass ? { PATH: `${tools}:${process.env.PATH}` } : {}) };
     const shell = (word: string): string => "'" + word.replaceAll("'", "'\\''") + "'";
     const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
     const select = (traced: boolean, complete = false) => spawnSync(program[0], [...program.slice(1), 'select', '--suite', 'unit', '--format', 'json', ...(noGit ? ['--no-git'] : [])], {
@@ -131,6 +132,23 @@ esac
 exec ${shell(realGit)} "$@"
 `, { mode: 0o700 });
       }
+      if (restoresPass) {
+        mkdirSync(tools);
+        const realGit = execFileSync('/usr/bin/which', ['git'], { encoding: 'utf8' }).trim();
+        writeFileSync(join(tools, 'git'), `#!/bin/sh
+case "$GIT_ALTERNATE_OBJECT_DIRECTORIES" in
+  *prepared-worktree-*)
+    for arg in "$@"; do
+      if [ "$arg" = diff-tree ] && [ -f ${shell(armed)} ]; then
+        mv ${shell(armed)} ${shell(join(root, file))} || exit
+        break
+      fi
+    done
+    ;;
+esac
+exec ${shell(realGit)} "$@"
+`, { mode: 0o700 });
+      }
       if (stopping) {
         mkdirSync(tools);
         const realGit = execFileSync('/usr/bin/which', ['git'], { encoding: 'utf8' }).trim();
@@ -182,10 +200,14 @@ exec ${shell(realGit)} "$@"
           })) }],
         }, root);
       }
+      if (restoresPass) {
+        writeFileSync(armed, edited);
+        put(file, source.replace('return 1;', 'return 11;'));
+      }
       if (differentGit) put('src/new.ts', 'export const added = 1;\n');
       const accelerated = select(true);
       expect(accelerated.status, accelerated.stderr).toBe(0);
-      expect(JSON.parse(accelerated.stdout)).toMatchObject({ ground: 'read', skip: locallyPassed ? tests : [tests[1]] });
+      expect(JSON.parse(accelerated.stdout)).toMatchObject({ ground: 'read', skip: locallyPassed && !restoresPass ? tests : [tests[1]] });
       const events = readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { event: string; argv?: string[] });
       const adds = events.flatMap(({ event, argv }) => event === 'start' && argv?.includes('add') ? [argv] : []);
       expect(adds).toEqual(differentGit || normalizes || noGit || unreadable ? [expect.arrayContaining(['add', '-A'])] : []);
@@ -197,7 +219,7 @@ exec ${shell(realGit)} "$@"
         expect(hostAdds).toEqual(noGit ? [] : [expect.arrayContaining(['add', '-A'])]);
       }
       await stop();
-      expect(select(false).stdout).toBe(accelerated.stdout);
+      if (!restoresPass) expect(select(false).stdout).toBe(accelerated.stdout);
 
       if (profile !== 'native') return;
       await start(env, 'Keeping the index');

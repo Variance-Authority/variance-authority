@@ -43,6 +43,25 @@ fn a_shared_git_view_reports_configured_external_clean_programs() {
 }
 
 #[test]
+fn lf_checkout_is_verbatim_but_staging_a_crlf_edit_is_not() {
+    let root = repository("prepared-eol", &[
+        (".gitattributes", b"src.ts eol=lf\n"),
+        ("src.ts", b"export {};\n"),
+    ]);
+    let checkout = crate::git_store::Rewrites::asked_on(&root, false);
+    assert!(checkout.keeps(&root, "src.ts"));
+    assert_eq!(checkout.asks(), 0, "LF attributes need no checkout rewrite lookup");
+
+    write(&root, "src.ts", b"export const changed = true;\r\n");
+    let scratch = tempfile::tempdir().unwrap();
+    let directory = scratch.path().to_owned();
+    let staged = Worktree::snapshot(&root, scratch, Some(&[])).unwrap();
+    assert!(staged.diff("HEAD", None).unwrap().contains("+export const changed = true;\n"));
+    assert!(prepared_graph::publish(&root, &root.join("missing-index.bin"), &directory, &staged.tree, None).is_none(),
+        "the checkout-only attribute rule would admit normalized staged bytes");
+}
+
+#[test]
 fn the_prepared_source_graph_reads_staged_imports_after_a_later_edit() {
     let root = repository("prepared-graph", &[("src.ts", b"export {};\n"), ("first.ts", b"export {};\n"), ("late.ts", b"export {};\n")]);
     let scratch = tempfile::tempdir().unwrap();
@@ -107,19 +126,23 @@ fn the_prepared_source_graph_resolves_staged_workspace_names() {
 #[test]
 fn the_prepared_source_graph_resolves_mock_loads_from_the_capture() {
     let root = repository("prepared-mock", &[
+        ("variance.config.json", br#"{"typescript":{"tsconfig":"test-tsconfig.json"}}"#),
+        ("test-tsconfig.json", br#"{"compilerOptions":{"baseUrl":".","paths":{"@other":["./other.ts"]}}}"#),
         ("src.ts", b"export {};\n"),
         ("other.ts", b"export const real = 1;\n"),
-        ("src.test.ts", b"import { vi } from 'vitest';\nimport './src.js';\nvi.mock('./src.js', async () => ({ ...await vi.importActual('./other.js') }));\n"),
+        ("src.test.ts", b"import { vi } from 'vitest';\nimport './src.js';\nvi.mock('./src.js', async () => ({ ...await vi.importActual('@other') }));\n"),
     ]);
     let scratch = tempfile::tempdir().unwrap();
     let directory = scratch.path().to_owned();
-    let staged = Worktree::snapshot(&root, scratch, Some(&[])).unwrap();
+    let mut staged = Worktree::snapshot(&root, scratch, Some(&[])).unwrap();
+    std::fs::remove_file(root.join("test-tsconfig.json")).unwrap();
     prepared_graph::publish(&root, &root.join("missing-index.bin"), &directory, &staged.tree, None).unwrap();
-    let graph = directory.join(prepared_graph::NAME);
-    let reached = || refresh(&root, false, Tsconfig::Auto, Some(&graph)).unwrap().reach(std::iter::once("other.ts")).holds("src.test.ts");
+    staged.graph = Some(directory.join(prepared_graph::NAME));
+    let reached = || refresh(&root, false, Tsconfig::Auto, Some(&staged)).unwrap().reach(std::iter::once("other.ts")).holds("src.test.ts");
     assert!(reached());
+    write(&root, "variance.config.json", br#"{"typescript":{"tsconfig":false}}"#);
     std::fs::remove_file(root.join("other.ts")).unwrap();
-    assert!(reached(), "a live deletion must not erase a staged mock load");
+    assert!(reached(), "live edits to the target or its resolver configuration cannot erase a captured mock load");
 }
 
 #[test]

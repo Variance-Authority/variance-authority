@@ -50,12 +50,16 @@ export function claim(index: string, root: string): Claim | undefined {
 }
 
 /** The questions left beside the index: every file there is one that still waits. */
-export function questionsAt(index: string, lane: 'questions' | 'worktrees' = 'questions'): readonly string[] {
+export function questionsAt(index: string): readonly string[] {
+  return readdirSync(daemonPlaces(index).questions);
+}
+
+/** The optional capture mailbox. Selectors compare locally when it is unavailable. */
+export function worktreeQuestionsAt(index: string): readonly string[] {
   try {
-    return readdirSync(daemonPlaces(index)[lane]);
-  } catch (error) {
-    if (lane === 'worktrees') return [];
-    throw error;
+    return readdirSync(daemonPlaces(index).worktrees);
+  } catch {
+    return [];
   }
 }
 

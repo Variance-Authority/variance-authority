@@ -18,7 +18,11 @@ use serde_json::Value;
 use variance_sense_instrument::Mode;
 
 use super::regions::pass_answers_kinds;
-use super::source::{self, Worktree};
+use super::source::{self, CapturedTexts, Worktree};
+
+#[path = "select_record_local_texts.rs"]
+mod texts;
+use texts::Disk;
 use crate::checkout_layers::{root_config, tsconfig};
 use crate::crossing_sets::{decode_set, set_slice};
 use crate::journey_columns::FileFrame;
@@ -56,42 +60,14 @@ pub struct LocalEntries {
     pub failed: Vec<String>,
 }
 
-/// The texts of the checkout's own disk, read where a record names them.
-struct Disk<'r> {
-    root: &'r Path,
-    digests: HashMap<&'r str, Option<String>>,
-}
-
-impl<'r> Disk<'r> {
-    fn read(root: &'r Path, files: HashSet<&'r str>) -> Option<Self> {
-        let digests = files
-            .into_par_iter()
-            .map(|file| match text_digests::of_file(&root.join(file)) {
-                Ok(digest) => Some((file, Some(digest))),
-                Err(error) if absent(&error) => Some((file, None)),
-                Err(_) => None,
-            })
-            .collect::<Option<_>>()?;
-        Some(Self { root, digests })
-    }
-
-    fn holds(&self, file: &str, digest: &str) -> bool {
-        self.digests.get(file).is_some_and(|now| now.as_deref() == Some(digest))
-    }
-}
-
 /// Which of `files` no longer holds the text its digest in `digests` names, or does not read: the
 /// rule `select` holds a local pass to, for the readers in TypeScript.
 /// bound: the files of one local record
 #[napi(catch_unwind)]
 #[allow(clippy::needless_pass_by_value)]
 pub fn gone_texts(root: String, files: Vec<String>, digests: Vec<String>) -> Vec<bool> {
-    let held = Disk::read(Path::new(&root), files.iter().map(String::as_str).collect());
+    let held = Disk::read(Path::new(&root), None, files.iter().map(String::as_str).collect());
     files.iter().zip(&digests).map(|(file, digest)| !held.as_ref().is_some_and(|disk| disk.holds(file, digest))).collect()
-}
-
-fn absent(error: &std::io::Error) -> bool {
-    matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory)
 }
 
 /// A record read whole, with its dictionary beside it.
@@ -153,7 +129,7 @@ impl<'c> Record<'c> {
     fn moved_regions(&self, disk: &Disk, row: usize, entries: bool) -> Vec<usize> {
         let (coverage, text) = (self.coverage, &self.text);
         let file = text.at(coverage.module_path[row]);
-        let source = fs::read(disk.root.join(file)).ok().map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
+        let source = disk.bytes(file).map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
         let cut = source.as_deref().and_then(|source| Some((source, crate::instrument::cut_of(source, file, entries)?)));
         let Some((source, cut)) = cut else {
             return coverage.blocks(row).collect();
@@ -206,12 +182,12 @@ impl Ran<'_> {
 
     /// The files that differ from what this run held, those it did not see among them told apart.
     /// None where git cannot say.
-    fn since(&self, now: &Worktree, root: &Path) -> Option<Since> {
+    fn since(&self, now: &Worktree, disk: &Disk) -> Option<Since> {
         let mut moved: BTreeSet<_> = now.names(self.commit, None, false)?.into_iter().collect();
         moved.extend(self.texts.keys().cloned());
         let same = |file: &str| {
             let Some(held) = self.held(file) else { return false };
-            text_digests::of_file(&root.join(file)).is_ok_and(|now| now == held)
+            disk.bytes(file).is_some_and(|bytes| text_digests::of_text(&bytes) == held)
         };
         moved.retain(|file| !same(file));
         let mut arrived: HashSet<_> = now.names(self.commit, None, true)?.into_iter().collect();
@@ -311,7 +287,8 @@ fn passes<'c>(runs: &Value, record: &Record<'c>, checkout: &Checkout, asked: &Ha
     }
     let coverage = record.coverage;
     let named = coverage.module_path.iter().chain(&coverage.precondition_name).map(|&id| record.text.at(id));
-    let disk = Disk::read(root, named.collect())?;
+    let captured = if now.graph().is_some() { Some(now.captured()?) } else { None };
+    let disk = Disk::read(root, captured, named.collect())?;
     let moved = record.moved(&disk)?;
     let ran = Runs::of(runs)?;
     let cut = record.cut_files();
@@ -322,7 +299,7 @@ fn passes<'c>(runs: &Value, record: &Record<'c>, checkout: &Checkout, asked: &Ha
         let Some(&at) = ran.last.get(name) else { continue };
         let reach = since.entry(at).or_insert_with(|| {
             let ran = ran.at[at].as_ref()?;
-            Reached::of(&ran.since(now, root)?, root, tree, &cut)
+            Reached::of(&ran.since(now, &disk)?, &disk, tree, &cut)
         });
         let Some(reach) = reach else { continue };
         if !reach.holds(record, test)? {
@@ -366,14 +343,14 @@ struct Reached<'t> {
 }
 
 impl<'t> Reached<'t> {
-    fn of(since: &Since, root: &Path, tree: &'t RuntimeTree, cut: &HashSet<&str>) -> Option<Self> {
+    fn of(since: &Since, disk: &Disk, tree: &'t RuntimeTree, cut: &HashSet<&str>) -> Option<Self> {
         let moved = since.moved.iter().map(String::as_str).collect();
-        if since.moved.iter().any(|file| super::installs(file)) || rests_before(root, tree, &moved)? {
+        if since.moved.iter().any(|file| super::installs(file)) || rests_before(disk.config()?.as_ref(), tree, &moved)? {
             return None;
         }
         let regionless: Vec<_> = since.moved.iter().map(String::as_str).filter(|file| !cut.contains(file)).collect();
         // The graph no longer says who read a file that is gone.
-        if regionless.iter().any(|file| !root.join(file).exists()) {
+        if regionless.iter().any(|file| !disk.exists(file)) {
             return None;
         }
         let arrived = since.moved.iter().filter(|file| cut.contains(file.as_str()) && since.arrived.contains(*file));
@@ -423,7 +400,7 @@ pub(in super::super) fn local_entries_at(root: &Path, at: &Path, asked: &[Obliga
                 &local
             }
         };
-        let tree = refreshed(root, no_git, now.graph())?;
+        let tree = refreshed(root, no_git, Some(now))?;
         entries(at, &Checkout { root, now, tree: &tree, since: &since }, &asked)
     };
     let held = if asked.is_empty() { None } else { compared() };
@@ -431,9 +408,13 @@ pub(in super::super) fn local_entries_at(root: &Path, at: &Path, asked: &[Obliga
 }
 
 
-fn refreshed(root: &Path, no_git: bool, graph: Option<&Path>) -> Option<RuntimeTree> {
-    let config = root_config(root)?;
-    source::refresh(root, no_git, tsconfig(root, config.as_ref())?, graph)
+fn refreshed(root: &Path, no_git: bool, worktree: Option<&Worktree>) -> Option<RuntimeTree> {
+    let tsconfig = if worktree.and_then(Worktree::graph).is_some() && !no_git {
+        crate::resolve::Tsconfig::Auto
+    } else {
+        tsconfig(root, root_config(root)?.as_ref())?
+    };
+    source::refresh(root, no_git, tsconfig, worktree)
 }
 
 /// The passes of the local record at `file` that a run may not carry: each entered a region
@@ -447,7 +428,7 @@ pub fn moved_entries(root: String, file: String, files: Vec<String>, digests: Ve
     let coverage = read(Path::new(&file))?;
     let record = Record::of(&coverage)?;
     let named = |row: usize| record.text.at(coverage.module_path[row]);
-    let disk = Disk::read(&root, (0..coverage.modules()).map(named).chain(files.iter().map(String::as_str)).collect())?;
+    let disk = Disk::read(&root, None, (0..coverage.modules()).map(named).chain(files.iter().map(String::as_str)).collect())?;
     let passed_by: HashSet<_> = files.iter().zip(&digests).filter(|(file, digest)| !disk.holds(file, digest)).map(|(file, _)| file.as_str()).collect();
     let mut moved = record.moved(&disk)?;
     let rows = (0..coverage.modules()).filter(|&row| passed_by.contains(named(row)));
@@ -457,11 +438,10 @@ pub fn moved_entries(root: String, file: String, files: Vec<String>, digests: Ve
 
 /// Whether one of `files` is one that every test runs under: a `before` entry of the repository, or
 /// of any of its suites, covers it. None where the configuration does not read.
-fn rests_before(root: &Path, tree: &RuntimeTree, files: &HashSet<&str>) -> Option<bool> {
-    let config = root_config(root)?;
+fn rests_before(config: Option<&Value>, tree: &RuntimeTree, files: &HashSet<&str>) -> Option<bool> {
     let before = |value: Option<&Value>| super::listed(value.and_then(|value| value.get("before")));
-    let mut entries = before(config.as_ref())?;
-    for suite in config.as_ref().and_then(|config| config.get("suites")).and_then(Value::as_object).into_iter().flat_map(|suites| suites.values()) {
+    let mut entries = before(config)?;
+    for suite in config.and_then(|config| config.get("suites")).and_then(Value::as_object).into_iter().flat_map(|suites| suites.values()) {
         entries.extend(before(Some(suite))?);
     }
     Some(entries.iter().any(|entry| !tree.before_reaches(entry, files).1.is_empty()))
@@ -476,7 +456,7 @@ pub fn run_rests_on(root: String, tests: Vec<String>, files: Vec<String>, no_git
     let root = PathBuf::from(root);
     let tree = refreshed(&root, no_git, None)?;
     let files: HashSet<_> = files.iter().map(String::as_str).collect();
-    if rests_before(&root, &tree, &files)? {
+    if rests_before(root_config(&root)?.as_ref(), &tree, &files)? {
         return Some(true);
     }
     let (reach, declared) = (tree.reach(files.iter().copied()), tree.declared_readers(files.iter().copied()));

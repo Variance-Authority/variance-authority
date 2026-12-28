@@ -94,11 +94,14 @@ impl TreeObjects {
         self.missing_staged.as_ref()
     }
 
+    pub(crate) fn staged_blob(&self, root: &Path, oid: &Oid) -> Option<Vec<u8>> {
+        self.staging()?;
+        self.held(root)?.with(|reader| reader.blob(&ObjectId::from_bytes_or_panic(oid)).map(<[u8]>::to_vec))
+    }
+
     pub(crate) fn staged_text(&self, root: &Path, file: &str, oid: Option<&Oid>) -> Option<Option<String>> {
         self.staging()?;
-        let source = oid.and_then(|oid| self.held(root)?.with(|reader| {
-            String::from_utf8(reader.blob(&ObjectId::from_bytes_or_panic(oid))?.to_vec()).ok()
-        }));
+        let source = oid.and_then(|oid| String::from_utf8(self.staged_blob(root, oid)?).ok());
         if source.is_none() && (oid.is_some() || root.join(file).exists()) {
             self.unstaged(file);
         }

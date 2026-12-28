@@ -18,14 +18,11 @@ pub(super) fn publish(root: &Path, reuse: &Path, directory: &Path, tree: &str, p
     std::fs::create_dir_all(objects.join("info")).ok()?;
     std::fs::write(objects.join("info/alternates"), format!("{real}\n")).ok()?;
     let (tree, missing) = staged(root, &objects, snapshot, true)?;
-    let config_file = "variance.config.json";
-    let config_oid = tree.at.get(config_file).map(|row| &tree.oids[*row as usize]);
-    let config: Option<serde_json::Value> = tree.store.staged_text(root, config_file, config_oid)?
-        .map(|bytes| serde_json::from_str(&bytes)).transpose().ok()?;
+    let config = config_of(root, &tree)?;
     if config.as_ref().and_then(|value| value.pointer("/share/sourceIndex")).and_then(serde_json::Value::as_bool) == Some(true) {
         return None;
     }
-    let tsconfig = crate::checkout_layers::tsconfig(root, config.as_ref())?;
+    let tsconfig = tsconfig_of(root, config.as_ref(), &tree)?;
     let graph = directory.join(NAME);
     let current = graph.to_str()?;
     let reused = prior.and_then(Path::to_str).is_some_and(|prior| fork_graph(prior, current).is_some());
@@ -38,14 +35,73 @@ pub(super) fn publish(root: &Path, reuse: &Path, directory: &Path, tree: &str, p
     (update.refused.is_none() && update.files != 0 && !missing.load(Ordering::Relaxed)).then_some(())
 }
 
-/// Reopen the captured inputs when a test adds or cuts a mock edge.
-pub(super) fn mocking(root: &Path, index: &Path, tsconfig: crate::resolve::Tsconfig, code: Vec<String>) -> Option<(crate::source_tree::Mocking, Arc<AtomicBool>)> {
-    let directory = index.parent()?;
-    let snapshot = crate::git::staged(&directory.join("index"))?;
-    let (tree, missing) = staged(root, &directory.join("objects"), snapshot, false)?;
-    let checkout = crate::resolve::checkout_root(root);
-    let view = crate::emitted::Emitted::walked(&checkout, tree.listing(), &tree.store);
-    Some((crate::source_tree::Mocking::over(checkout, tsconfig, code, view), missing))
+/// The staged file view, opened once per client and shared by mock resolution
+/// and local-pass checks.
+pub(in super::super) struct CapturedTexts {
+    tree: crate::git_tree::GitTree,
+    missing: Arc<AtomicBool>,
+    config: std::sync::OnceLock<Option<Option<serde_json::Value>>>,
+}
+
+impl CapturedTexts {
+    pub(super) fn open(root: &Path, graph: &Path) -> Option<Self> {
+        let directory = graph.parent()?;
+        let snapshot = crate::git::staged(&directory.join("index"))?;
+        let (tree, missing) = staged(root, &directory.join("objects"), snapshot, false)?;
+        Some(Self { tree, missing, config: Default::default() })
+    }
+
+    pub(in super::super) fn read(&self, root: &Path, file: &str) -> Option<Option<Vec<u8>>> {
+        let Some(&row) = self.tree.at.get(file) else {
+            return match std::fs::symlink_metadata(root.join(file)) {
+                Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory) => Some(None),
+                _ => None,
+            };
+        };
+        let row = row as usize;
+        self.tree.regular[row].then_some(())?;
+        self.tree.store.staged_blob(root, &self.tree.oids[row]).map(Some)
+    }
+
+    pub(in super::super) fn contains(&self, file: &str) -> bool {
+        has_file(&self.tree, file)
+    }
+
+    pub(in super::super) fn config(&self, root: &Path) -> Option<Option<&serde_json::Value>> {
+        self.config.get_or_init(|| config_of(root, &self.tree)).as_ref().map(Option::as_ref)
+    }
+
+    pub(super) fn tsconfig(&self, root: &Path) -> Option<crate::resolve::Tsconfig> {
+        tsconfig_of(root, self.config(root)?, &self.tree)
+    }
+
+    pub(super) fn mocking(&self, root: &Path, tsconfig: crate::resolve::Tsconfig, code: Vec<String>) -> crate::source_tree::Mocking {
+        let checkout = crate::resolve::checkout_root(root);
+        let view = crate::emitted::Emitted::walked(&checkout, self.tree.listing(), &self.tree.store);
+        crate::source_tree::Mocking::over(checkout, tsconfig, code, view)
+    }
+
+    pub(super) fn missing(&self) -> bool {
+        self.missing.load(Ordering::Relaxed)
+    }
+}
+
+fn has_file(tree: &crate::git_tree::GitTree, file: &str) -> bool {
+    tree.at.get(file).is_some_and(|row| tree.regular[*row as usize])
+}
+
+fn tsconfig_of(root: &Path, config: Option<&serde_json::Value>, tree: &crate::git_tree::GitTree) -> Option<crate::resolve::Tsconfig> {
+    crate::checkout_layers::tsconfig_from(root, config, |path| {
+        path.strip_prefix(root).ok().and_then(Path::to_str).is_some_and(|path| has_file(tree, path))
+    })
+}
+
+fn config_of(root: &Path, tree: &crate::git_tree::GitTree) -> Option<Option<serde_json::Value>> {
+    let file = "variance.config.json";
+    let oid = tree.at.get(file).filter(|row| tree.regular[**row as usize]).map(|row| &tree.oids[*row as usize]);
+    let bytes = tree.store.staged_text(root, file, oid)?;
+    let value = bytes.map(|text| serde_json::from_str(&text)).transpose().ok()?;
+    (!tree.store.staging()?.load(Ordering::Relaxed)).then_some(value)
 }
 
 fn staged(root: &Path, objects: &Path, snapshot: crate::git::Snapshot, publish: bool) -> Option<(crate::git_tree::GitTree, Arc<AtomicBool>)> {

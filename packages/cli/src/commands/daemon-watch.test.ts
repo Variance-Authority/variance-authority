@@ -127,6 +127,25 @@ it('closes a reopened capture watch even when shutdown comes before it is ready'
   await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
 });
 
+it('closes the earlier capture watch when cache reopens overlap', async () => {
+  const first = vi.fn();
+  const second = vi.fn();
+  const { watch } = await start();
+  const openings: ((watch: TreeWatch) => void)[] = [];
+  captureOpen = () => new Promise((resolve) => { openings.push(resolve); });
+  watch.beat(true);
+  watch.beat(true);
+  openings[1]!({ ...WATCH, close: second });
+  openings[0]!({ ...WATCH, close: first });
+  try {
+    await vi.waitFor(() => expect(first).toHaveBeenCalledOnce());
+    expect(second).not.toHaveBeenCalled();
+  } finally {
+    watch.close();
+  }
+  expect(second).toHaveBeenCalledOnce();
+});
+
 it('closes the capture watcher when opening the source question watcher fails', async () => {
   const close = vi.fn();
   openingFailure = new Error('source mailbox is unavailable');

@@ -7,7 +7,7 @@
 // compass: variance-authority.reach.source-index
 
 import { gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, watchWorktreeQuestions, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
-import { questionsAt } from './daemon-files.js';
+import { questionsAt, worktreeQuestionsAt } from './daemon-files.js';
 import { questions } from './daemon.js';
 
 /** Paths that moved, from the watched root, or undefined when the watcher cannot say which. */
@@ -85,15 +85,15 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   const captureAt = (): Promise<TreeWatch | undefined> =>
     partial ? Promise.resolve(undefined) : watchWorktreeQuestions(root, index, ({ asked }) => { for (const question of asked) capture(question); });
   let mailbox: TreeWatch | undefined;
-  const opening = captureAt();
-  const ready = (next: TreeWatch | undefined): void => {
-    if (closed) next?.close();
+  let opening = captureAt();
+  const ready = (pending: Promise<TreeWatch | undefined>): Promise<void> => pending.then((next) => {
+    if (closed || opening !== pending) next?.close();
     else mailbox = next;
-  };
+  });
   try {
-    await Promise.all([tree, opening.then(ready)]);
+    await Promise.all([tree, ready(opening)]);
     for (const question of questionsAt(index)) hear(question);
-    if (mailbox !== undefined) for (const question of questionsAt(index, 'worktrees')) capture(question);
+    if (mailbox !== undefined) for (const question of worktreeQuestionsAt(index)) capture(question);
   } catch (error) {
     closed = true;
     teller?.close();
@@ -110,7 +110,8 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
         onTree(tree, (watch) => watch.again());
         mailbox?.close();
         mailbox = undefined;
-        void captureAt().then(ready);
+        opening = captureAt();
+        void ready(opening).catch((error: unknown) => say(String(error)));
       }
       const missed = known.missed(questionsAt(index));
       if (missed.length > 0) {
@@ -118,7 +119,7 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
         heard.moved(undefined);
       }
       for (const question of missed) hear(question);
-      if (mailbox !== undefined) for (const question of captures.missed(questionsAt(index, 'worktrees'))) capture(question);
+      if (mailbox !== undefined) for (const question of captures.missed(worktreeQuestionsAt(index))) capture(question);
     },
     close: () => {
       closed = true;

@@ -40,10 +40,10 @@ pub(super) fn diff_since(root: &Path, since: &str) -> Option<String> {
     String::from_utf8(patch).ok()
 }
 
-pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig, prepared: Option<&Path>) -> Option<RuntimeTree> {
+pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig, prepared: Option<&Worktree>) -> Option<RuntimeTree> {
     let owned;
     let prepared = prepared.filter(|_| !no_git);
-    let index = match prepared {
+    let index = match prepared.and_then(Worktree::graph) {
         Some(index) => index.to_str()?,
         None => {
             owned = crate::published_index::source_index(root)?;
@@ -58,15 +58,16 @@ pub(super) fn refresh(root: &Path, no_git: bool, tsconfig: Tsconfig, prepared: O
     let chain = OpenedChain::read(index).ok()??;
     let code = super::super::source::code_extensions();
     let (mocking, missing) = match prepared.filter(|_| source_tree::has_mocks(chain.layers())) {
-        Some(prepared) => {
-            let (mocking, missing) = prepared_graph::mocking(root, prepared, tsconfig, code)?;
-            (mocking, Some(missing))
+        Some(prepared) if prepared.graph().is_some() => {
+            let captured = prepared.captured()?;
+            let tsconfig = captured.tsconfig(root)?;
+            (captured.mocking(root, tsconfig, code), Some(captured))
         }
-        None => (Mocking::at(root.to_str()?, tsconfig, code), None),
+        _ => (Mocking::at(root.to_str()?, tsconfig, code), None),
     };
     let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking), "").ok()?;
     let cuts = source_tree::mock_cuts(chain.layers(), &mocking);
-    if missing.is_some_and(|missing| missing.load(std::sync::atomic::Ordering::Relaxed)) { return None; }
+    if missing.is_some_and(CapturedTexts::missing) { return None; }
     Some(RuntimeTree::new(tree, &cuts))
 }
 
@@ -77,6 +78,7 @@ pub(super) struct Worktree {
     borrowing: OsString,
     tree: String,
     graph: Option<PathBuf>,
+    captured: std::sync::OnceLock<Option<CapturedTexts>>,
     _hold: StoreHold,
 }
 
@@ -101,7 +103,7 @@ impl Worktree {
         let (tree, store, request) = crate::cli::daemon::worktree_reply(&index, &before)?;
         let borrowing = borrowed(&store.path().join("objects"))?;
         let graph = Some(store.path().join(prepared_graph::NAME));
-        before.stable().then_some(Self { root: root.to_owned(), borrowing, tree, graph, _hold: StoreHold::Daemon { _request: request, _store: store } })
+        before.stable().then_some(Self { root: root.to_owned(), borrowing, tree, graph, captured: Default::default(), _hold: StoreHold::Daemon { _request: request, _store: store } })
     }
 
     fn snapshot(root: &Path, scratch: tempfile::TempDir, host_clean_drivers: Option<&[String]>) -> Option<Self> {
@@ -147,11 +149,15 @@ impl Worktree {
         };
         git(&["add", "-A"])?;
         let tree = String::from_utf8(git(&["write-tree"])?).ok()?.trim().to_owned();
-        Some(Self { root: root.to_owned(), borrowing, tree, graph: None, _hold: StoreHold::Local { _scratch: scratch } })
+        Some(Self { root: root.to_owned(), borrowing, tree, graph: None, captured: Default::default(), _hold: StoreHold::Local { _scratch: scratch } })
     }
 
     pub(super) fn graph(&self) -> Option<&Path> {
         self.graph.as_deref()
+    }
+
+    pub(super) fn captured(&self) -> Option<&CapturedTexts> {
+        self.captured.get_or_init(|| CapturedTexts::open(&self.root, self.graph()?)).as_ref()
     }
 
     /// `git diff-tree` between two trees, the checkout's own where `to` names none.
@@ -175,6 +181,8 @@ impl Worktree {
         Some(out.split('\0').filter(|name| !name.is_empty()).map(str::to_owned).collect())
     }
 }
+
+pub(super) use prepared_graph::CapturedTexts;
 
 /// Keep the daemon's observation alive until the Node selector finishes comparing it.
 #[napi_derive::napi]
