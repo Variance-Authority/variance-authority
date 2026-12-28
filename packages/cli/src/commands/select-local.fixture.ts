@@ -59,7 +59,8 @@ export async function recorded(more: Readonly<Record<string, string>> = {}) {
   };
   /** What a run of `names` holds before it lands, read from the disk as it is now. */
   const run = (names: readonly string[], { complete = true, entered }: Ran = {}) => recordOfRun(root, repo.git('rev-parse', 'HEAD'), names.map((name) => ({
-    test: { file: TEST(name), complete, preconditions: [{ name: TEST(name), digest: digestString(readFileSync(join(root, TEST(name)), 'utf8')) }] },
+    // After the edits before it, as a real run starts.
+    test: { file: TEST(name), complete, start: Date.now() + 1_000, preconditions: [{ name: TEST(name), digest: digestString(readFileSync(join(root, TEST(name)), 'utf8')) }] },
     entered: entered ?? ENTERS[name] ?? {},
   })));
   const ran = (names: readonly string[], how?: Ran): Promise<void> => landRun(repo.file, run(names, how), root);

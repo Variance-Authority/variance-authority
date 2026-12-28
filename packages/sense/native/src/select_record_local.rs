@@ -331,7 +331,8 @@ struct Reached<'t> {
 
 impl<'t> Reached<'t> {
     fn of(since: &Since, root: &Path, tree: &'t RuntimeTree, cut: &HashSet<&str>) -> Option<Self> {
-        if since.moved.iter().any(|file| super::installs(file)) {
+        let moved = since.moved.iter().map(String::as_str).collect();
+        if since.moved.iter().any(|file| super::installs(file)) || rests_before(root, tree, &moved)? {
             return None;
         }
         let regionless: Vec<_> = since.moved.iter().map(String::as_str).filter(|file| !cut.contains(file)).collect();
@@ -429,6 +430,18 @@ fn written_since(path: &Path, since: f64) -> bool {
     wrote.max(put).as_secs_f64() * 1_000.0 >= since
 }
 
+/// Whether one of `files` is one that every test runs under: a `before` entry of the repository, or
+/// of any of its suites, covers it. None where the configuration does not read.
+fn rests_before(root: &Path, tree: &RuntimeTree, files: &HashSet<&str>) -> Option<bool> {
+    let config = root_config(root)?;
+    let before = |value: Option<&Value>| super::listed(value.and_then(|value| value.get("before")));
+    let mut entries = before(config.as_ref())?;
+    for suite in config.as_ref().and_then(|config| config.get("suites")).and_then(Value::as_object).into_iter().flat_map(|suites| suites.values()) {
+        entries.extend(before(Some(suite))?);
+    }
+    Some(entries.iter().any(|entry| !tree.before_reaches(entry, files).1.is_empty()))
+}
+
 /// Whether one of `tests` rests on one of the uncommitted `files`: imports it, declares it, or runs
 /// under a `before` entry that covers it. `null` where the source graph cannot say.
 /// bound: the uncommitted files the run did not load
@@ -438,13 +451,7 @@ pub fn run_rests_on(root: String, tests: Vec<String>, files: Vec<String>, no_git
     let root = PathBuf::from(root);
     let tree = refreshed(&root, no_git)?;
     let files: HashSet<_> = files.iter().map(String::as_str).collect();
-    let config = root_config(&root)?;
-    let before = |value: Option<&Value>| super::listed(value.and_then(|value| value.get("before")));
-    let mut entries = before(config.as_ref())?;
-    for suite in config.as_ref().and_then(|config| config.get("suites")).and_then(Value::as_object).into_iter().flat_map(|suites| suites.values()) {
-        entries.extend(before(Some(suite))?);
-    }
-    if entries.iter().any(|entry| !tree.before_reaches(entry, &files).1.is_empty()) {
+    if rests_before(&root, &tree, &files)? {
         return Some(true);
     }
     let (reach, declared) = (tree.reach(files.iter().copied()), tree.declared_readers(files.iter().copied()));
