@@ -333,13 +333,16 @@ impl Direction {
 
     /// The spelling of a possible rewrite. Git interprets patterns and macros.
     fn names_a_rewrite(self, bytes: &[u8]) -> bool {
-        match self {
-            Direction::Checkout => [&b"working-tree-encoding"[..], b"ident", b"eol=crlf"].iter()
-                .any(|word| memchr::memmem::find(bytes, word).is_some()),
-            Direction::Stage => bytes.split(|byte| !byte.is_ascii_alphanumeric() && !matches!(byte, b'-' | b'_'))
-                .any(|token| matches!(token.strip_prefix(b"-").unwrap_or(token),
-                    b"filter" | b"working-tree-encoding" | b"ident" | b"eol" | b"text" | b"crlf")),
-        }
+        let words: &[&[u8]] = match self {
+            Direction::Checkout => &[b"working-tree-encoding", b"ident", b"eol=crlf"],
+            Direction::Stage => &[b"filter", b"working-tree-encoding", b"ident", b"eol", b"text", b"crlf"],
+        };
+        bytes.split(|byte| !byte.is_ascii_alphanumeric() && !matches!(byte, b'-' | b'_' | b'='))
+            .any(|token| {
+                let token = token.strip_prefix(b"-").unwrap_or(token);
+                let name = token.split(|byte| *byte == b'=').next().unwrap_or_default();
+                words.contains(&token) || words.contains(&name)
+            })
     }
 }
 
