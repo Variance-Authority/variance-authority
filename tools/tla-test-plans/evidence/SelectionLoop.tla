@@ -146,9 +146,9 @@ Lands(done, cut) ==
       dirty == \E test \in named : \E piece \in Loads[test] : tree[piece] # Committed[piece]
       Green(test) == \/ test \in done /\ (Passes(test) \/ Policy = "forgets-red")
                      \/ test \in cut /\ Policy = "credits-unfinished"
-      \* A record holds one text of a file it measures: a test left out keeps no run over another.
+      \* A record holds one text of a file it measures: a test left out has no whole run over another.
       Kept(test, texts) == IF "code" \in Rests[test] /\ commits[test].over.code # texts.code
-                           THEN [commits[test] EXCEPT !.over.code = "none"] ELSE commits[test]
+                           THEN [commits[test] EXCEPT !.passed = FALSE] ELSE commits[test]
       At(texts) == [test \in Tests |-> IF test \in named THEN [passed |-> Green(test), over |-> texts] ELSE Kept(test, texts)]
       Moved(test) == edits[test].kind = "passed" /\ "code" \in Rests[test] /\ edits[test].over.code # tree.code
       Over == [test \in Tests |-> CASE test \in named -> [kind |-> IF Green(test) THEN "passed" ELSE "failed", over |-> tree]
@@ -195,8 +195,8 @@ Same(run, test) ==
     [] test = "both" -> run.over.code = tree.code /\ run.over.data = tree.data
     [] OTHER -> TRUE
 Stands(test) ==
-  /\ last[test].passed /\ clean[test].passed
-  /\ (Same(clean[test], test) /\ test \notin gone) \/ (Same(last[test], test) /\ test \notin lost)
+  /\ last[test].passed /\ clean[test].passed /\ test \notin gone
+  /\ Same(clean[test], test) \/ (Same(last[test], test) /\ test \notin lost)
 readings == IF published THEN {Finding(test) : test \in {one \in Tests : Stands(one)}} ELSE {}
 \* Keeps: ../promises/evidence-belongs-to-its-text.md
 claims == IF published THEN {Finding(test) : test \in Tests \ Runs} ELSE {}
@@ -213,7 +213,8 @@ RedStaysRed == published => {test \in Tests : ~last[test].passed \/ ~clean[test]
 \* Keeps: ../promises/every-run-has-a-reason.md
 AgainByName == published => \A test \in Runs :
   \/ ~last[test].passed \/ ~clean[test].passed
-  \/ /\ test \in gone \/ \E piece \in Rests[test] : clean[test].over[piece] # tree[piece]
+  \/ test \in gone
+  \/ /\ \E piece \in Rests[test] : clean[test].over[piece] # tree[piece]
      /\ test \in lost \/ \E piece \in Rests[test] : last[test].over[piece] # tree[piece]
 
 \* What is replayed: two steps of the developer at most, with every run that lands between and after them,

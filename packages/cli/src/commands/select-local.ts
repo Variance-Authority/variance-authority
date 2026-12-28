@@ -51,11 +51,13 @@ export function withFailures(input: SelectInput, failed: readonly string[]): Sel
 
 /** The tests `ground` selects only for reasons a pass compares. */
 export function comparedTests({ narrowing, unheld = [] }: Read): readonly string[] {
+  // One the commits' record holds as unfinished runs again, whatever passed over an edit.
+  const unfinished = new Set((narrowing.incomplete ?? []).filter((test) => !unheld.includes(test)));
   const reasons = new Map<string, boolean>();
   for (const { test, via } of narrowing.because ?? []) {
     reasons.set(test, reasons.get(test) !== false && via.length > 0 && via.every(({ kind }) => COMPARED.has(kind)));
   }
-  return [...new Set([...narrowing.entered, ...unheld])].filter((test) => reasons.get(test) === true);
+  return [...new Set([...narrowing.entered, ...unheld])].filter((test) => reasons.get(test) === true && !unfinished.has(test));
 }
 
 /** `ground` without the tests in `held`, which passed over this change already. */
