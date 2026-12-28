@@ -98,10 +98,11 @@ pub(super) fn say(err: &mut String, notes: &[String], readings: &[Reading]) {
 
 pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(String, String)> {
     let Told { at, commit, format, job, tree, changed, mut notes, mut readings, stale, unread, declined, own, local } = told;
-    let (mut whole, mut incomplete, mut entered) = state.finish();
+    let (mut whole, mut incomplete, entered) = state.finish();
     let failed: HashSet<_> = local.failed.iter().map(String::as_str).collect();
     whole.retain(|test| !failed.contains(test));
-    entered.retain(|one| !failed.contains(one.test));
+    // A test that failed here runs whatever the change says, and is still told what the change says of it.
+    let (owed, mut entered): (Vec<_>, Vec<_>) = entered.into_iter().partition(|one| failed.contains(one.test));
     incomplete.retain(|test| !failed.contains(test));
     incomplete.extend(&failed);
     incomplete.sort_unstable_by(|a, b| code_unit(a, b));
@@ -128,6 +129,10 @@ pub(super) fn answer<'a>(told: Told<'a>, state: Selection<'_, 'a>) -> Option<(St
     let kept: HashSet<_> = entered.iter().map(|one| one.test).collect();
     let mut skip: Vec<_> = whole.iter().copied().filter(|test| !kept.contains(test) && !mainline.tests.contains(test)).collect();
     let unreached = skip.len();
+    if !owed.is_empty() {
+        entered.extend(owed);
+        entered.sort_by(|a, b| code_unit(a.test, b.test));
+    }
     if !job {
         let held: HashSet<_> = whole.iter().chain(&incomplete).copied().chain(kept).collect();
         let (mut reached, others, note) = imports::unrecorded(tree, from, &held);
