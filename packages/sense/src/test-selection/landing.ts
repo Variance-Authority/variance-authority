@@ -12,6 +12,7 @@
 
 import { rm } from 'node:fs/promises';
 import { native, nativeRefusal } from '../addon.js';
+import { AGENT_DIFF } from './agent-diff.js';
 import type { FreshCases } from './case-landing.js';
 import { casesRecordedOver, withCaseSections } from './case-record.js';
 import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
@@ -55,6 +56,9 @@ export async function landRun(
   if (!(await readableUnder(local, current.instrumentation))) await dropLocalRecord(local);
   const drop = movedEntries(local, current, root);
   await landLocal(local, current, root, cases, { ...(tree === undefined ? {} : { tree }), drop });
+  if (tree === undefined && process.env[AGENT_DIFF] !== undefined) {
+    process.stderr.write('variance-authority: saved the run locally because the agent patch could not establish the recorded commit’s working state\n');
+  }
 }
 
 /**

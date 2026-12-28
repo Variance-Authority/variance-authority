@@ -2,12 +2,13 @@
 // compass: variance-authority.reach
 
 import { readFile, realpath, stat } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { digestBytes } from '@variance-authority/core/format';
+import { checkoutPath } from '@variance-authority/sense/checkout-path';
+import { READABLE } from '@variance-authority/sense/names';
 import { readPublishedSources } from '@variance-authority/sense/published';
-import { daemonCaughtUp, outsideCheckout, readAgentDiff, sourceIndexPath } from '@variance-authority/sense/source-index';
+import { daemonCaughtUp, decidesResolution, namesOnDisk, readAgentDiff, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { headOf } from '../share-lines.js';
-import { workingBlobNames } from './patch-blobs.js';
 import { sourceGraphFor } from './source-graph.js';
 
 export async function agentDiffFor(root: string, file: string, base: string | undefined, recorded: string | undefined) {
@@ -16,21 +17,22 @@ export async function agentDiffFor(root: string, file: string, base: string | un
     const evidence = await readAgentDiff(root, file, base);
     if (evidence === undefined) return undefined;
     const index = sourceIndexPath(root);
-    if (!outsideCheckout(await realpath(root), await realpath(dirname(index)))) return undefined;
+    if (!('outside' in checkoutPath(await realpath(root), await realpath(dirname(index))))) return undefined;
     if (await daemonCaughtUp(index, () => {}) !== true) return undefined;
     const before = await stat(index, { bigint: true });
     const published = await readPublishedSources(index);
     if (published.state !== 'published') return undefined;
     const names = new Map(published.records.map(({ file: path, digest }) => [path, digest]));
-    if (evidence.changes.gone.some((path) => names.has(path))) return undefined;
+    if (evidence.changes.gone.some((path) => names.has(path) || decidesResolution(path))) return undefined;
     const gitPaths = evidence.changes.changed.filter((path) => names.get(path)?.startsWith('git:'));
-    if (gitPaths.some((path) => path.includes('\n'))) return undefined;
-    const blobs = await workingBlobNames(root, gitPaths.map((path) => join(root, path)), true);
-    const gitVerified = gitPaths.every((path, at) => names.get(path) === `git:${blobs[at]}`);
+    const blobs = await namesOnDisk(root, gitPaths, 'raw');
+    const gitVerified = gitPaths.every((path) => names.get(path) === blobs.get(path));
     if (!gitVerified) return undefined;
     const current = await Promise.all(evidence.changes.changed.filter((path) => !names.get(path)?.startsWith('git:')).map(async (path) => {
       const expected = names.get(path);
-      return expected !== undefined && digestBytes(await readFile(join(root, path))) === expected;
+      // A file outside the parser's inputs still moves as a whole in the selection.
+      if (expected === undefined) return !READABLE.has(extname(path)) && !decidesResolution(path);
+      return digestBytes(await readFile(join(root, path))) === expected;
     }));
     if (!current.every(Boolean)) return undefined;
     const paths = [...evidence.changes.changed, ...evidence.changes.gone];

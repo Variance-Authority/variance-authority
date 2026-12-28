@@ -71,6 +71,25 @@ describe('which record a run is written to', () => {
     });
   });
 
+  it('names a local-only run when its agent patch cannot establish the commit', async () => {
+    await checkout(async (at) => {
+      const record = await ranOver(at, COMMITTED);
+      const before = await readFile(record);
+      vi.stubEnv('VARIANCE_AUTHORITY_DIFF', resolve(at.cacheRoot, 'absent.patch'));
+      vi.stubEnv('VARIANCE_AUTHORITY_SINCE', at.commit);
+      const said = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+      try {
+        await ranOver(at, FIRST_EDITED);
+        expect(await readFile(record)).toEqual(before);
+        expect(await testsIn(localRecordOf(record))).toEqual(TESTS);
+        expect(said).toHaveBeenCalledWith(expect.stringContaining('saved the run locally because the agent patch'));
+      } finally {
+        said.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    });
+  });
+
   it('stores no text of a file the tests ran over, whatever they were run over', async () => {
     await checkout(async (at) => {
       await ranOver(at, NOTED);

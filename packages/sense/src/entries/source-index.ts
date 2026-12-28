@@ -39,6 +39,6 @@ export {
   type ScopeToList, type ScopedGrep, type ScopesToCount, type SizeSum, type SourceLink, type SourceTree,
   type SourceWalk,
 } from '../source-tree.js';
-export { gitDigests } from '../tree.js';
+export { gitDigests, namesOnDisk } from '../tree.js';
 
-export { outsideCheckout, readAgentDiff } from '../test-selection/agent-diff.js';
+export { readAgentDiff } from '../test-selection/agent-diff.js';

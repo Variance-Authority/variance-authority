@@ -103,6 +103,8 @@ it.skipIf(process.platform === 'win32')('requires the daemon to publish the curr
     expect(result.status).toBe(0);
     return result.stdout.trim();
   };
+  write('.gitattributes', 'price.ts filter=agent-test\n');
+  git('config', 'filter.agent-test.clean', "sed '/agent-only/d'");
   write('price.ts', 'export const price = 1;\n');
   write('price.test.ts', 'import "./price.js";\n');
   write('other.test.ts', 'export {};\n');
@@ -133,15 +135,25 @@ it.skipIf(process.platform === 'win32')('requires the daemon to publish the curr
   await started();
   expect(said).toContain('Watchman says what moved');
   expect(await read()).toMatchObject({ paths: ['price.ts'] });
+  writeFileSync(join(root, 'price.ts'), 'export const price = 1;\nimport "./other.js"; // agent-only\n');
+  expect(git('hash-object', 'price.ts')).toBe(git('rev-parse', 'HEAD:price.ts'));
+  expect(await read()).toBeUndefined();
   // The fake Watchman has yet to report the new content.
   writeFileSync(join(root, 'price.ts'), 'export const price = 2;\n');
   expect(await read()).toBeUndefined();
   write('price.ts', 'export const price = 2;\n');
+  const unpublished = join(sockets, 'unpublished.patch');
+  writeFileSync(join(root, 'style.css'), '@import "./theme.css";\n');
+  writeFileSync(unpublished, 'diff --git a/style.css b/style.css\n');
+  expect(await agentDiffFor(root, unpublished, head, head)).toBeUndefined();
+  rmSync(join(root, 'style.css'));
+  writeFileSync(join(root, 'README.md'), 'Updated documentation.\n');
+  writeFileSync(patch, 'diff --git a/price.ts b/price.ts\ndiff --git a/README.md b/README.md\n');
   const selected = await select();
   expect(selected).toMatchObject({ skip: new Set(['other.test.ts']) });
   expect(selected).not.toHaveProperty('cases');
   const held = await read();
-  expect(held?.paths).toEqual(['price.ts']);
+  expect(held?.paths).toEqual(['price.ts', 'README.md']);
   const missing = new Error('the before tree could not be opened');
   await expect(held!.whilePublished(Promise.reject(missing))).rejects.toBe(missing);
   rmSync(sourceIndexPath(root));

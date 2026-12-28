@@ -2,7 +2,8 @@
 // compass: variance-authority.reach
 
 import { lstat, readFile, realpath } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { isAbsolute, join } from 'node:path';
+import { checkoutPath } from '../checkout-path.js';
 import { commitOf } from './commit.js';
 import { changedLines, gitPaths } from './diff-lines.js';
 import type { WorkingTreeChanges } from '../working-tree-changes.js';
@@ -12,12 +13,6 @@ export const AGENT_DIFF = 'VARIANCE_AUTHORITY_DIFF';
 interface AgentDiff {
   readonly patch: string;
   readonly changes: WorkingTreeChanges;
-}
-
-/** Whether a resolved path is outside the checkout, including its root. */
-export function outsideCheckout(root: string, file: string): boolean {
-  const offset = relative(root, file);
-  return offset === '..' || offset.startsWith(`..${sep}`) || isAbsolute(offset);
 }
 
 function agentPaths(patch: string): ReadonlySet<string> | undefined {
@@ -42,7 +37,7 @@ export async function readAgentDiff(root: string, file: string, base: string | u
   if (!isAbsolute(file) || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u.test(base ?? '')) return undefined;
   try {
     const [checkout, path] = await Promise.all([realpath(root), realpath(file)]);
-    if (!outsideCheckout(checkout, path) || await commitOf(checkout) !== base) return undefined;
+    if (!('outside' in checkoutPath(checkout, path)) || await commitOf(checkout) !== base) return undefined;
     const patch = await readFile(path, 'utf8');
     const paths = agentPaths(patch);
     if (paths === undefined) return undefined;

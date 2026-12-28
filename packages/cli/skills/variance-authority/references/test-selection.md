@@ -249,7 +249,8 @@ The runner waits through the existing daemon mailbox, checks each named file
 against the published source index, and selects at file granularity. If the
 daemon or evidence cannot answer, the suite runs whole. Recording uses the
 same patch to identify edited files and keeps passes over them in the local
-record.
+record. If recording cannot verify the patch or its base, it reports that it
+saved the run locally and keeps the commit record intact.
 
 ### Hand a merge queue selection to its shards
 

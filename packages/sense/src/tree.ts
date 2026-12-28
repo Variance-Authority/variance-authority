@@ -28,7 +28,7 @@
 
 import { execFile } from 'node:child_process';
 import { stat } from 'node:fs/promises';
-import { isAbsolute, join } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import type { Digest } from '@variance-authority/core/format';
@@ -81,20 +81,18 @@ export async function gitDigests(
   }
 
   if (changed === undefined) await overlayWorkingTree(root, digests, prefix);
-  else await overlayKnownChanges(root, digests, changed, prefix);
+  else await overlayKnownChanges(root, digests, changed);
 
   return digests;
 }
 
 /**
- * The name git gives the bytes on disk at each of `paths`, spelled from the top
- * of the checkout at `repository`, as {@link gitDigests} names a file the
- * working tree changed: one `hash-object --stdin-paths`, which cleans each file
- * on the way in (`core.autocrlf`, a filter) and names it in the repository's
- * own hash. A path that is not a file on disk has none. Never throws.
+ * Git's blob identity for each existing named file, in one batch. The default
+ * compares what Git would store after its clean filters. Use raw bytes to
+ * compare file content read by a caller that bypasses those filters.
  */
-export async function namesOnDisk(repository: string, paths: readonly string[]): Promise<ReadonlyMap<string, Digest>> {
-  return hashOnDisk(repository, '', await filesAmong(repository, paths.filter((path) => !path.includes('\n'))));
+export async function namesOnDisk(repository: string, paths: readonly string[], contents: 'filtered' | 'raw' = 'filtered'): Promise<ReadonlyMap<string, Digest>> {
+  return hashOnDisk(repository, await filesAmong(repository, paths.filter((path) => !path.includes('\n'))), contents);
 }
 
 /** Whether `HEAD` names a branch nobody has committed to yet; asked only after `ls-tree` failed. */
@@ -112,7 +110,6 @@ async function overlayKnownChanges(
   root: string,
   digests: Map<string, Digest>,
   changed: readonly string[],
-  prefix: string,
 ): Promise<void> {
   const paths = [...new Set(changed)];
   for (const path of paths) {
@@ -124,7 +121,7 @@ async function overlayKnownChanges(
     // the committed object name from claiming the old bytes are still present.
     digests.delete(path);
   }
-  for (const [path, digest] of await hashOnDisk(root, prefix, await filesAmong(root, paths))) digests.set(path, digest);
+  for (const [path, digest] of await hashOnDisk(root, await filesAmong(root, paths))) digests.set(path, digest);
 }
 
 /**
@@ -151,7 +148,7 @@ async function overlayWorkingTree(root: string, digests: Map<string, Digest>, pr
   // unreadable, or vanished between the two calls — hands the question back to
   // the scan rather than keeping a committed digest for contents nobody saw.
   for (const path of changes.changed) digests.delete(path);
-  for (const [path, digest] of await hashOnDisk(root, prefix, await filesAmong(root, changes.changed))) digests.set(path, digest);
+  for (const [path, digest] of await hashOnDisk(root, await filesAmong(root, changes.changed))) digests.set(path, digest);
 }
 
 /**
@@ -176,29 +173,28 @@ async function filesAmong(root: string, paths: readonly string[]): Promise<strin
 /**
  * Blob digests for the bytes currently on disk.
  *
- * One subprocess for every path, because `hash-object` reads its list from stdin.
- * The paths come back in the order they went in, which is the only thing pairing
- * them — `hash-object` prints digests and nothing else.
- *
- * `--stdin-paths` reads each path from the top of the checkout, whatever
- * directory it runs in, so a scan-root path goes in behind `prefix` and comes
- * back under its own spelling.
+ * One subprocess names the batch. Git returns digests in input order.
+ * Absolute paths work from nested scan roots and start with a directory
+ * separator, so Git cannot mistake a filename beginning with a quote for a
+ * quoted input line.
  */
 async function hashOnDisk(
   root: string,
-  prefix: string,
   paths: readonly string[],
+  contents: 'filtered' | 'raw' = 'filtered',
 ): Promise<ReadonlyMap<string, Digest>> {
   const hashed = new Map<string, Digest>();
   if (paths.length === 0) return hashed;
+  const files = paths.map((path) => resolve(join(root, path)));
+  if (files.some((file) => file.includes('\n'))) return hashed;
 
   let stdout: string;
   try {
-    const child = run('git', ['hash-object', '--stdin-paths'], {
+    const child = run('git', ['hash-object', '--stdin-paths', ...(contents === 'raw' ? ['--no-filters'] : [])], {
       cwd: root,
       maxBuffer: MAX_OUTPUT,
     });
-    child.child.stdin?.end(`${paths.map((path) => `${prefix}${path}`).join('\n')}\n`);
+    child.child.stdin?.end(`${files.join('\n')}\n`);
     ({ stdout } = await child);
   } catch {
     return hashed;

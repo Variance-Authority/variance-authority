@@ -12,6 +12,7 @@
 import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { namesOnDisk } from '@variance-authority/sense/source-index';
 
 /** A file a patch changes, and the blob names its `index` line gives each end. */
 export interface PatchEntry {
@@ -106,13 +107,6 @@ export async function blobs(ids: readonly string[], root: string, env?: Readonly
   return texts;
 }
 
-/** Git's blob names for the given absolute paths in order, using raw bytes when asked. */
-export async function workingBlobNames(root: string, files: readonly string[], raw = false): Promise<readonly string[]> {
-  if (files.length === 0) return [];
-  const stdout = await run('git', ['hash-object', '--stdin-paths', ...(raw ? ['--no-filters'] : [])], root, `${files.join('\n')}\n`);
-  return stdout.toString('utf8').trim().split('\n');
-}
-
 /**
  * The working-tree text of each entry whose file, under `root`, hashes to its
  * after-blob name. A file that does not read is left out before git is asked,
@@ -124,21 +118,16 @@ async function worktree(entries: readonly PatchEntry[], root: string): Promise<R
     entries.map(async (entry) => {
       const file = join(root, entry.path);
       const text = await readFile(file, 'utf8').catch(() => undefined);
-      return text === undefined ? [] : [{ entry, file, text }];
+      return text === undefined ? [] : [{ entry, text }];
     }),
   );
   const found = read.flat();
   const texts = new Map<string, string>();
   if (found.length === 0) return texts;
-  let hashes: readonly string[];
-  try {
-    hashes = await workingBlobNames(root, found.map((one) => one.file));
-  } catch {
-    return texts;
+  const hashes = await namesOnDisk(root, found.map((one) => one.entry.path));
+  for (const { entry, text } of found) {
+    if (hashes.get(entry.path)?.slice('git:'.length).startsWith(entry.after!)) texts.set(entry.path, text);
   }
-  found.forEach((one, at) => {
-    if (hashes[at]?.startsWith(one.entry.after!)) texts.set(one.entry.path, one.text);
-  });
   return texts;
 }
 
