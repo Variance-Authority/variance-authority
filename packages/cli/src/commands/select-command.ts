@@ -152,7 +152,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const { recordDigestAt } = await import('@variance-authority/sense/coverage');
   const { withoutCoverage } = await import('@variance-authority/sense/cases');
   const { localEntries } = await import('@variance-authority/sense/commit-runs');
-  const { selectionSnapshot } = await import('@variance-authority/sense/record-location');
+  const { selectionSnapshot, snapshotTree } = await import('@variance-authority/sense/record-location');
   const {
     changedLines,
     withWholeFiles,
@@ -301,22 +301,33 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const ignore = declared?.ignore;
   // One tree for every group's diff, so no file moves between two of them; none written is no diff.
   // Its objects and private graph stay open through the reads that use them.
-  const snapshot = handed || commit === undefined ? undefined : selectionSnapshot(here);
-  if (snapshot !== undefined && 'unwritten' in snapshot) return said({ ...recorded, ground: { kind: 'no-diff', from: commit!.slice(0, 12), unwritten: snapshot.unwritten } });
+  const localDiff = (unwritten: string) => said({ ...recorded, ground: { kind: 'no-diff', from: commit!.slice(0, 12), unwritten } });
+  const first = handed || commit === undefined ? undefined : request.noGit ? snapshotTree(here) : selectionSnapshot(here);
+  if (first !== undefined && 'unwritten' in first) return localDiff(first.unwritten);
+  let snapshot = first;
   using _lease = { [Symbol.dispose]: () => snapshot?.close() };
-  const changes = await (async (): Promise<{ readonly diff: string; readonly groups: readonly Group[]; readonly past?: PastRecord | undefined; readonly graph?: Relations } | undefined> => {
+  const compare = async (now: typeof snapshot): Promise<{ readonly diff: string; readonly groups: readonly Group[]; readonly past?: PastRecord | undefined; readonly graph?: Relations } | undefined> => {
     const diff = handed
       ? await handedChange(request)
-      : snapshot === undefined
+      : now === undefined
         ? await diffSince(request.since ?? base, [], undefined, { cwd: here })
-        : await diffToTree(commit!, snapshot.tree, { cwd: here, env: snapshot.env });
+        : await diffToTree(commit!, now.tree, { cwd: here, env: now.env });
     if (diff === undefined) return undefined;
-    const placedGroups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, here);
+    const placedGroups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, now, here);
     const groups = await withFallbackChange(placedGroups, here, request.since);
-    const graph = snapshot?.graph === undefined || request.noGit || request.relations !== undefined ? undefined
-      : await relationsFor(here, ['.'], [], [], false, groups.flatMap((group) => group.changed), snapshot.graph).catch(() => undefined);
-    return { diff, groups, ...(snapshot === undefined ? {} : { past: await pastRecord(here, commit!, snapshot) }), ...(graph === undefined ? {} : { graph }) };
-  })();
+    const graph = now?.graph === undefined || request.relations !== undefined ? undefined
+      : await relationsFor(here, ['.'], [], [], false, groups.flatMap((group) => group.changed), now.graph).catch(() => undefined);
+    return { diff, groups, ...(now === undefined ? {} : { past: await pastRecord(here, commit!, now) }), ...(graph === undefined ? {} : { graph }) };
+  };
+  let changes = await compare(snapshot);
+  if (snapshot?.graph !== undefined && request.relations === undefined && changes?.graph === undefined) {
+    snapshot.close();
+    snapshot = undefined;
+    const complete = snapshotTree(here);
+    if ('unwritten' in complete) return localDiff(complete.unwritten);
+    snapshot = complete;
+    changes = await compare(snapshot);
+  }
   if (changes === undefined) return said({ ...recorded, ground: { kind: 'no-diff', from: base } });
   const { diff, groups } = changes;
   const stands = groups.flatMap(({ stand }) => stand ?? []);

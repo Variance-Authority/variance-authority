@@ -17,7 +17,7 @@ const { bin } = JSON.parse(readFileSync(manifest, 'utf8')) as { bin: { variance:
 const native = fileURLToPath(new URL(bin.variance, manifest));
 const node = [process.execPath, fileURLToPath(new URL('../../dist/bin.js', import.meta.url))] as const;
 
-it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Node', node, false], ['Node after a local pass', node, false], ['Node with Git text normalization', node, false], ['native with a different Git view', [native], true], ['native with an edit before staging', [native], false], ['Node as the daemon stops', node, false]] as const)(
+it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Node', node, false], ['Node after a local pass', node, false], ['Node without Git source reads', node, false], ['Node with an unreadable graph', node, false], ['Node with Git text normalization', node, false], ['native with a different Git view', [native], true], ['native with an edit before staging', [native], false], ['Node as the daemon stops', node, false]] as const)(
   '%s selection uses the tree the daemon stages outside the checkout', async (profile, program, differentGit) => {
     const temp = realpathSync(mkdtempSync(join(tmpdir(), 'variance-select-daemon-')));
     const root = join(temp, 'checkout');
@@ -29,11 +29,13 @@ it.skipIf(process.platform === 'win32').each([['native', [native], false], ['Nod
     const stopping = profile === 'Node as the daemon stops';
     const locallyPassed = profile === 'Node after a local pass';
     const normalizes = profile === 'Node with Git text normalization';
+    const noGit = profile === 'Node without Git source reads';
+    const unreadable = profile === 'Node with an unreadable graph';
     const env = { ...process.env, CI: 'false', VARIANCE_AUTHORITY_CACHE: cache, WATCHMAN_SOCK: join(temp, 'no-watchman'),
-      ...(profile === 'native with an edit before staging' || stopping ? { PATH: `${tools}:${process.env.PATH}` } : {}) };
+      ...(profile === 'native with an edit before staging' || stopping || unreadable ? { PATH: `${tools}:${process.env.PATH}` } : {}) };
     const shell = (word: string): string => "'" + word.replaceAll("'", "'\\''") + "'";
     const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
-    const select = (traced: boolean, complete = false) => spawnSync(program[0], [...program.slice(1), 'select', '--suite', 'unit', '--format', 'json'], {
+    const select = (traced: boolean, complete = false) => spawnSync(program[0], [...program.slice(1), 'select', '--suite', 'unit', '--format', 'json', ...(noGit ? ['--no-git'] : [])], {
       cwd: root,
       encoding: 'utf8',
       env: { ...env, GIT_SSH_COMMAND: 'false', ...(traced ? { GIT_TRACE2_EVENT: trace, VARIANCE_AUTHORITY_INDEX_STAGES: '1' } : {}),
@@ -111,6 +113,24 @@ exec ${shell(realGit)} "$@"
         expect(JSON.parse(accelerated.stdout)).toMatchObject({ ground: 'read', skip: [tests[1]] });
         return;
       }
+      if (unreadable) {
+        mkdirSync(tools);
+        const realGit = execFileSync('/usr/bin/which', ['git'], { encoding: 'utf8' }).trim();
+        writeFileSync(join(tools, 'git'), `#!/bin/sh
+case "$GIT_ALTERNATE_OBJECT_DIRECTORIES" in
+  *prepared-worktree-*)
+    for arg in "$@"; do
+      if [ "$arg" = diff-tree ]; then
+        capture=${'$'}{GIT_ALTERNATE_OBJECT_DIRECTORIES%%:*}
+        rm -f "${'$'}{capture%/objects}/sources.bin"
+        break
+      fi
+    done
+    ;;
+esac
+exec ${shell(realGit)} "$@"
+`, { mode: 0o700 });
+      }
       if (stopping) {
         mkdirSync(tools);
         const realGit = execFileSync('/usr/bin/which', ['git'], { encoding: 'utf8' }).trim();
@@ -168,13 +188,13 @@ exec ${shell(realGit)} "$@"
       expect(JSON.parse(accelerated.stdout)).toMatchObject({ ground: 'read', skip: locallyPassed ? tests : [tests[1]] });
       const events = readFileSync(trace, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { event: string; argv?: string[] });
       const adds = events.flatMap(({ event, argv }) => event === 'start' && argv?.includes('add') ? [argv] : []);
-      expect(adds).toEqual(differentGit || normalizes ? [expect.arrayContaining(['add', '-A'])] : []);
+      expect(adds).toEqual(differentGit || normalizes || noGit || unreadable ? [expect.arrayContaining(['add', '-A'])] : []);
       if (!differentGit) {
-        if (normalizes) expect(accelerated.stderr).toContain('variance stage listing:');
-        else expect(accelerated.stderr).not.toContain('variance stage listing:');
+        if (normalizes || unreadable) expect(accelerated.stderr).toContain('variance stage listing:');
+        else if (!noGit) expect(accelerated.stderr).not.toContain('variance stage listing:');
         const hostEvents = readFileSync(hostTrace, 'utf8').trim().split('\n').map((line) => JSON.parse(line) as { event: string; argv?: string[] });
         const hostAdds = hostEvents.flatMap(({ event, argv }) => event === 'start' && argv?.includes('add') ? [argv] : []);
-        expect(hostAdds).toEqual([expect.arrayContaining(['add', '-A'])]);
+        expect(hostAdds).toEqual(noGit ? [] : [expect.arrayContaining(['add', '-A'])]);
       }
       await stop();
       expect(select(false).stdout).toBe(accelerated.stdout);
