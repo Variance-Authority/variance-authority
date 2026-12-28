@@ -43,15 +43,14 @@ const OTHER = "it('stands alone', () => {});\n";
 export const DISCOUNTS = { id: 'test/total.test.ts > discounts', file: 'test/total.test.ts', name: 'discounts', stopped: false };
 export const ROUNDS = { id: 'test/total.test.ts > rounds', file: 'test/total.test.ts', name: 'rounds', stopped: false };
 
-/**
- * The one module a fixture run instrumented, entered by `files`. A run that
- * instruments no module records no coverage and no runs, so a run that stands
- * for one carries this.
- */
+/** The text of the module `probedModule` holds, committed wherever a run of it is landed. */
+export const PROBED = 'export const probed = true;\n';
+
+/** The one module a fixture run instrumented, entered by `files`: a run with none records no coverage and no runs. */
 export function probedModule(files: readonly string[]): TestCoverage['modules'][number] {
   return {
     file: 'src/probed.ts',
-    sourceDigest: 'probed',
+    sourceDigest: digestString(PROBED),
     instrumented: true,
     blocks: [{ ordinal: 0, kind: 'module', digest: 'probed', name: '', path: '', startLine: 1, endLine: 1, source: true, testFiles: [...files].sort() }],
   };
@@ -108,6 +107,7 @@ export async function published(
   await mkdir(join(dir, 'src'));
   await mkdir(join(dir, 'test'));
   await writeFile(join(dir, 'src/total.ts'), BEFORE);
+  await writeFile(join(dir, 'src/probed.ts'), PROBED);
   await writeFile(join(dir, 'test/total.test.ts'), TOTAL);
   await writeFile(join(dir, 'test/other.test.ts'), OTHER);
   await writeFile(join(dir, 'variance.config.json'), JSON.stringify({
@@ -157,6 +157,7 @@ export async function gitPublished(
   await mkdir(join(ci, 'src'));
   await mkdir(join(ci, 'test'));
   await writeFile(join(ci, 'src/total.ts'), BEFORE);
+  await writeFile(join(ci, 'src/probed.ts'), PROBED);
   await writeFile(join(ci, 'test/total.test.ts'), "it('discounts', () => {});\n");
   await writeFile(join(ci, 'test/other.test.ts'), "it('stands alone', () => {});\n");
   const suites = options.suites ?? { unit: { kind: 'unit', carry: 'share' } };

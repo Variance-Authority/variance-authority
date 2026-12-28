@@ -14,6 +14,7 @@ import { testCoverageFile } from '@variance-authority/sense/record-location';
 import { withCaseSections } from '@variance-authority/sense/cases';
 import { writeTestCoverage } from '@variance-authority/sense/coverage';
 import { INSTRUMENTATION_ID } from '@variance-authority/sense/instrument';
+import { PROBED } from './mainline-fixture.js';
 
 /** The name `git hash-object` gives `text`, as a landing names the text a record's rows were cut from and the source index names a file. */
 export const hashObject = (text: string): string =>
@@ -83,6 +84,7 @@ export async function changed(options: {
   git(root, ['config', 'user.email', 'fixture@example.test']);
   git(root, ['config', 'user.name', 'Fixture']);
   await writeFile(join(root, 'src/total.ts'), BEFORE);
+  await writeFile(join(root, 'src/probed.ts'), PROBED);
   await writeFile(join(root, 'test/total.test.ts'), TEST);
   await writeFile(join(root, 'config.json'), '{}\n');
   for (const [file, [base]] of Object.entries(options.others ?? {})) await writeFile(join(root, file), base);

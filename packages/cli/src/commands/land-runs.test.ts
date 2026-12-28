@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -8,7 +8,7 @@ import { landRun } from '@variance-authority/sense/landing';
 import { readTestCoverage, writeTestCoverage, type TestCoverage } from '@variance-authority/sense/coverage';
 import { whatLanded } from '@variance-authority/sense/record-upkeep';
 import { landJourneys } from './land.js';
-import { probedModule } from './mainline-fixture.js';
+import { PROBED, probedModule } from './mainline-fixture.js';
 
 /**
  * The runs record a landing leaves beside the snapshot it lands on.
@@ -44,7 +44,12 @@ beforeEach(async () => {
   // A checkout whose files are the commit's: a run it cannot say that of is kept apart from the commits' record.
   git('init', '--quiet');
   await writeFile(join(home, '.git/info/exclude'), '*\n');
-  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '-m', 'first');
+  await mkdir(join(home, 'src'));
+  await writeFile(join(home, 'src/probed.ts'), PROBED);
+  git('add', '--force', 'src/probed.ts');
+  P = commit('P');
+  H = commit('H');
+  C = commit('C');
 });
 
 afterEach(async () => {
@@ -52,9 +57,24 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
-const git = (...args: string[]) => execFileSync('git', args, { cwd: home, stdio: 'ignore' });
+const git = (...args: string[]) => execFileSync('git', args, { cwd: home, stdio: 'pipe', encoding: 'utf8' }).trim();
+
+/** Three commits in a line, each holding the probed module; a run at one of them names it. */
+let P: string;
+let H: string;
+let C: string;
+
+function commit(message: string): string {
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '--quiet', '--allow-empty', '-m', message);
+  return git('rev-parse', 'HEAD');
+}
 
 const ALL = ['far.test.ts', 'near.test.ts', 'other.test.ts'];
+
+/** Check `commit` out, as the job that ran there had it; one the fixture did not make leaves the tree alone. */
+function at(commit: string): void {
+  if ([P, H, C].includes(commit)) git('checkout', '--quiet', '--detach', commit);
+}
 
 /** A run of `files` that instrumented one module: `landRun` records no runs for a run that instrumented none. */
 function run(commit: string, files: readonly string[], instrumentation = 'fixture'): TestCoverage {
@@ -76,6 +96,7 @@ async function land(...runs: TestCoverage[]): Promise<void> {
       return path;
     }),
   );
+  at(runs[0]!.commit!);
   await landJourneys(home, shards, into);
 }
 
@@ -87,23 +108,25 @@ async function landedFiles(): Promise<readonly string[] | undefined> {
 
 /** P ran every test, then H ran `near` alone. */
 async function partial(): Promise<void> {
-  await landRun(into, run('P', ALL), home);
-  await landRun(into, run('H', ['near.test.ts']), home);
+  at(P);
+  await landRun(into, run(P, ALL), home);
+  at(H);
+  await landRun(into, run(H, ['near.test.ts']), home);
 }
 
 describe('a landing records its fold as one run at the shards\' commit', () => {
   it('at a new commit, names the commit the snapshot stood at and carries where every other test last ran', async () => {
     await partial();
 
-    await land(run('C', ['other.test.ts']));
+    await land(run(C, ['other.test.ts']));
 
     expect(await readCommitRuns(into)).toMatchObject({
-      commit: 'C',
-      over: 'H',
+      commit: C,
+      over: H,
       runs: 1,
       standing: [
-        { commit: 'P', files: ['far.test.ts'] },
-        { commit: 'H', files: ['near.test.ts'] },
+        { commit: P, files: ['far.test.ts'] },
+        { commit: H, files: ['near.test.ts'] },
       ],
     });
     expect(await landedFiles()).toEqual(['other.test.ts']);
@@ -113,8 +136,8 @@ describe('a landing records its fold as one run at the shards\' commit', () => {
     const runner = { arch: 'x64', cores: 4, workers: 3 };
     const laptop = { arch: 'arm64', cores: 12, workers: 3 };
     const shards = [join(home, 'shard-a.bin'), join(home, 'shard-b.bin')];
-    await landRun(shards[0]!, { ...run('C', ['far.test.ts', 'near.test.ts']), machine: runner }, home);
-    await landRun(shards[1]!, { ...run('C', ['other.test.ts']), machine: laptop }, home);
+    await landRun(shards[0]!, { ...run(C, ['far.test.ts', 'near.test.ts']), machine: runner }, home);
+    await landRun(shards[1]!, { ...run(C, ['other.test.ts']), machine: laptop }, home);
 
     await landJourneys(home, shards, into);
 
@@ -126,13 +149,13 @@ describe('a landing records its fold as one run at the shards\' commit', () => {
     await partial();
     const before = await readCommitRuns(into);
     const atP = before!.standing![0]!;
-    expect(atP).toEqual({ commit: 'P', files: ['far.test.ts', 'other.test.ts'], first: expect.any(String), latest: atP.first, runs: 1, installed: {}, texts: {} });
+    expect(atP).toEqual({ commit: P, files: ['far.test.ts', 'other.test.ts'], first: expect.any(String), latest: atP.first, runs: 1, installed: {}, texts: {} });
 
-    await land(run('H', ['other.test.ts']));
+    await land(run(H, ['other.test.ts']));
 
     expect(await readCommitRuns(into)).toEqual({
-      commit: 'H',
-      over: 'P',
+      commit: H,
+      over: P,
       latest: expect.any(String),
       runs: 2,
       // Each run keeps its own time: the first is not dated by the second.
@@ -146,10 +169,10 @@ describe('a landing records its fold as one run at the shards\' commit', () => {
     await partial();
     await rm(commitRunsFile(into));
 
-    await land(run('C', ['other.test.ts']));
+    await land(run(C, ['other.test.ts']));
 
     const runs = await readCommitRuns(into);
-    expect(runs).toMatchObject({ commit: 'C', over: 'H' });
+    expect(runs).toMatchObject({ commit: C, over: H });
     expect(whatLanded(runs!.landings).files).toEqual(['other.test.ts']);
     expect(runs).not.toHaveProperty('standing');
   });
@@ -157,7 +180,7 @@ describe('a landing records its fold as one run at the shards\' commit', () => {
   it('names none of the cases of a held file its shards ran in part when they kept no cases', async () => {
     // Shards that kept no cases lay none: every case the index holds of the file is the earlier run's.
     await partial();
-    const shard = run('H', ['near.test.ts', 'other.test.ts']);
+    const shard = run(H, ['near.test.ts', 'other.test.ts']);
 
     await land({ ...shard, tests: shard.tests.map((test) => ({ ...test, complete: test.file !== 'near.test.ts' })) });
 
@@ -167,9 +190,9 @@ describe('a landing records its fold as one run at the shards\' commit', () => {
   it('says every test stands where it ran when the shards between them ran every test', async () => {
     await partial();
 
-    await land(run('C', ['far.test.ts', 'near.test.ts']), run('C', ['other.test.ts']));
+    await land(run(C, ['far.test.ts', 'near.test.ts']), run(C, ['other.test.ts']));
 
-    expect(await readCommitRuns(into)).toMatchObject({ commit: 'C', over: 'H', standing: [] });
+    expect(await readCommitRuns(into)).toMatchObject({ commit: C, over: H, standing: [] });
     expect(await landedFiles()).toEqual(ALL);
   });
 
@@ -177,7 +200,7 @@ describe('a landing records its fold as one run at the shards\' commit', () => {
     await partial();
     const before = await readCommitRuns(into);
 
-    await expect(land(run('C', ['other.test.ts'], 'other probes'))).rejects.toThrow(
+    await expect(land(run(C, ['other.test.ts'], 'other probes'))).rejects.toThrow(
       /probes `fixture` and the run under `other probes`[^]*another build; delete it and land again/,
     );
 
@@ -209,15 +232,15 @@ describe('a landing records its fold as one run at the shards\' commit', () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     let said: string;
     try {
-      await land(run('C', ['other.test.ts']));
+      await land(run(C, ['other.test.ts']));
     } finally {
       said = stderr.mock.calls.map(([line]) => String(line)).join('');
       stderr.mockRestore();
     }
 
-    expect((await readTestCoverage(into)).commit).toBe('C');
+    expect((await readTestCoverage(into)).commit).toBe(C);
     const runs = await readCommitRuns(into);
-    expect(runs).toMatchObject({ commit: 'C', over: 'H' });
+    expect(runs).toMatchObject({ commit: C, over: H });
     expect(whatLanded(runs!.landings).files).toEqual(['other.test.ts']);
     expect(runs).not.toHaveProperty('standing');
     expect(said).toContain(
@@ -228,23 +251,23 @@ describe('a landing records its fold as one run at the shards\' commit', () => {
   it('landed again after the record was not renamed, names the commit the interrupted landing was laid over, and where each test stood there', async () => {
     await partial();
     interrupted.runs = true;
-    await expect(land(run('C', ['other.test.ts']))).rejects.toThrow('EIO');
+    await expect(land(run(C, ['other.test.ts']))).rejects.toThrow('EIO');
     // The snapshot landed and the record beside it is still the one before.
-    expect((await readTestCoverage(into)).commit).toBe('C');
-    expect(await readCommitRuns(into)).toMatchObject({ commit: 'H', over: 'P' });
+    expect((await readTestCoverage(into)).commit).toBe(C);
+    expect(await readCommitRuns(into)).toMatchObject({ commit: H, over: P });
     interrupted.runs = false;
 
-    await land(run('C', ['other.test.ts']));
+    await land(run(C, ['other.test.ts']));
 
     // The record the interrupted landing left still says where each test
     // stood over H, and the retry carries it as a landing that finished would.
     expect(await readCommitRuns(into)).toMatchObject({
-      commit: 'C',
-      over: 'H',
+      commit: C,
+      over: H,
       runs: 1,
       standing: [
-        { commit: 'P', files: ['far.test.ts'] },
-        { commit: 'H', files: ['near.test.ts'] },
+        { commit: P, files: ['far.test.ts'] },
+        { commit: H, files: ['near.test.ts'] },
       ],
     });
     expect(await landedFiles()).toEqual(['other.test.ts']);
@@ -253,7 +276,7 @@ describe('a landing records its fold as one run at the shards\' commit', () => {
   it('leaves no staged file beside the snapshot or the record', async () => {
     await partial();
 
-    await land(run('C', ['other.test.ts']));
+    await land(run(C, ['other.test.ts']));
 
     expect((await readdir(home)).filter((name) => name.endsWith('.tmp'))).toEqual([]);
   });

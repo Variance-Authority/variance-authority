@@ -25,6 +25,7 @@ import { nearestTestCoverage } from './nearest-record.js';
 import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
 import { decodeExecutionTests } from './execution-format.js';
 import { decodeTestCoverage, encodeTestCoverage } from './format.js';
+import { openTestCoverage } from './format-view.js';
 import { layRecord } from './format-layer.js';
 import type { TestCoverage } from './coverage.js';
 import { partlyIn, partOf } from './landings.js';
@@ -130,11 +131,14 @@ async function laidOver(coverageFile: string, local: string, root: string, cover
   const over = layRecord(commits, live, index === undefined ? {} : { cases: index });
   const { sections } = await landCases(coverageFile, casesRecordedOver(coverageFile), root, { path: local, coverage }, recordedTexts(coverageFile), stands?.commit);
   await writeCoverageBytes(to, withCaseSections(over, sections));
-  await writeCommitRuns(commitRunsFile(to), bothRuns(stands, runs, ranHere(coverage, commitsHold(commits), index), decodeTestCoverage(over).commit));
+  await writeCommitRuns(commitRunsFile(to), bothRuns(stands, runs, ranHere(coverage, commitsHold(commits), index), openTestCoverage(over).commit));
 }
 
 /** The test files the record in `commits` holds. */
-const commitsHold = (commits: Uint8Array): ReadonlySet<string> => new Set(decodeTestCoverage(commits).tests.map(({ file }) => file));
+function commitsHold(commits: Uint8Array): ReadonlySet<string> {
+  const view = openTestCoverage(commits);
+  return new Set(Array.from(view.testPath.all(), (id) => view.string(id)));
+}
 
 /** The local runs' test files: each run whole, or the cases it ran of a file whose others the commits' record answers for. */
 function ranHere(coverage: TestCoverage, held: ReadonlySet<string>, index: Uint8Array | undefined): ReadonlyMap<string, 'whole' | readonly string[]> {
