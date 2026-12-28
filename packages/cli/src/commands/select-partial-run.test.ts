@@ -97,7 +97,7 @@ describe('selecting after a partial run over an edit', () => {
       return unwritten ? { unwritten: 'fixture local Git could not write a tree' } : stage(root);
     });
     try {
-      const answer = await afterPartialRun(SOURCE.replace("return 'a';", "return 'A';"), ['module', 'widget'], { format: 'json' });
+      const answer = await afterPartialRun(SOURCE.replace("return 'a';", "return 'A';"), ['module', 'widget'], { format: 'json', since: 'HEAD' });
       const json = JSON.parse(answer.out);
       expect(json.ground).toBe(unwritten ? 'no-diff' : 'read');
       expect(retry).toHaveBeenCalledOnce();
@@ -163,7 +163,9 @@ describe('selecting after a partial run over an edit', () => {
 async function afterPartialRun(
   edited: string,
   moved: readonly string[],
-  { undo = false, rerun = false, patch, format = 'plain' }: { undo?: boolean; rerun?: boolean; patch?: string; format?: 'plain' | 'json' } = {},
+  { undo = false, rerun = false, patch, format = 'plain', since }: {
+    undo?: boolean; rerun?: boolean; patch?: string; format?: 'plain' | 'json'; since?: string;
+  } = {},
 ) {
   const { root, head } = checkout();
   await landRun(capture.testCoverageFile(root), snapshot(head), root);
@@ -202,7 +204,7 @@ async function afterPartialRun(
   process.chdir(root);
 
   await indexOutput({ cwd: root });
-  if (patch === undefined) return selectOutput({ cwd: root, format });
+  if (patch === undefined) return selectOutput({ cwd: root, format, ...(since === undefined ? {} : { since }) });
   const handed = join(mkdtempSync(join(tmpdir(), 'va-partial-patch-')), 'change.patch');
   writeFileSync(handed, patch);
   return selectOutput({ cwd: root, format: 'plain', diff: handed });
