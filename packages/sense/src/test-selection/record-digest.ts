@@ -1,13 +1,21 @@
 import { closeSync, openSync, readSync } from 'node:fs';
-import { sha256Hex } from '../digest.js';
+import { native, nativeRefusal } from '../addon.js';
 
 /**
- * A record as a base names it: the `sha256:` digest of its bytes. Not
- * `digestBytes`: its `v1:` digest keeps 32 hex digits, and the base is the
- * whole SHA-256, as `record_start.rs` reads it.
+ * A record as a base names it: the `sha256:` digest of its bytes. The native
+ * addon defines it, because its reader checks the same digest over the file it
+ * holds open. Not `digestBytes`: that keeps 32 hex digits, a base all 64.
  */
 export function recordDigest(bytes: Uint8Array): string {
-  return `sha256:${sha256Hex(bytes)}`;
+  return digestOver([bytes]);
+}
+
+function digestOver(chunks: Iterable<Uint8Array>): string {
+  const Digest = native()?.RecordDigest;
+  if (Digest === undefined) throw new Error(`a record is named by the native addon, which ${nativeRefusal() || 'is older than this package'}`);
+  const digest = new Digest();
+  for (const chunk of chunks) digest.update(chunk);
+  return digest.digest();
 }
 
 /**
@@ -27,7 +35,7 @@ export function recordDigestAt(file: string): string {
 
 /** The digest of the snapshot an already open descriptor names. */
 export function recordDigestOn(fd: number): string {
-  return `sha256:${sha256Hex(chunksOn(fd))}`;
+  return digestOver(chunksOn(fd));
 }
 
 /** What {@link chunksOn} reads at a time: a mebibyte. */

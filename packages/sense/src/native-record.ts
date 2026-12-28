@@ -135,6 +135,7 @@ export interface NativeRecords {
    * from there reaches is not held.
    */
   regionDigests?(text: string, regions: number[]): (string | null)[];
+  RecordDigest?: new () => { update(bytes: Uint8Array): void; digest(): string };
   /** Which of `files` no longer holds the text its digest names, under `root`. */
   goneTexts?(root: string, files: string[], digests: string[]): boolean[];
   localEntries?(root: string, file: string, asked: Obligation[], since: string[], noGit: boolean): { held: string[]; failed: string[] } | null;
