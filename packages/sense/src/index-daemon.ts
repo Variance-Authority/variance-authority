@@ -148,8 +148,8 @@ export async function watchQuestions(index: string, tell: (told: TreeTold) => vo
 }
 
 /** Tell which requests are waiting for a captured working tree. */
-export async function watchWorktreeQuestions(index: string, tell: (told: TreeTold) => void): Promise<TreeWatch> {
-  return watching().watchWorktreeQuestions(index, tell);
+export async function watchWorktreeQuestions(root: string, index: string, tell: (told: TreeTold) => void): Promise<TreeWatch | undefined> {
+  return await native()?.watchWorktreeQuestions?.(root, index, tell) ?? undefined;
 }
 
 function watching(): NonNullable<ReturnType<typeof native>> {

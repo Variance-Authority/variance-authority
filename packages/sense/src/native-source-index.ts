@@ -42,7 +42,7 @@ export interface NativeSourceIndexes {
   /** Tell which questions are left for `index`. */
   watchQuestions(index: string, tell: (told: TreeTold) => void): Promise<TreeWatch>;
   /** Tell which requests are waiting for a captured working tree. */
-  watchWorktreeQuestions(index: string, tell: (told: TreeTold) => void): Promise<TreeWatch>;
+  watchWorktreeQuestions?(root: string, index: string, tell: (told: TreeTold) => void): Promise<TreeWatch | null>;
   /**
    * A source-index generation as bytes, from the JSON documents
    * `sourceIndexDocuments` writes of it. The only encoder of the format.

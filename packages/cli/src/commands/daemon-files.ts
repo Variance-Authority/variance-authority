@@ -19,10 +19,9 @@ export interface Claim {
 
 /** Take the checkout at `root` for this process; undefined while another daemon keeps it. */
 export function claim(index: string, root: string): Claim | undefined {
-  const { hold, runs, questions, worktrees } = daemonPlaces(index);
+  const { hold, runs, questions } = daemonPlaces(index);
   const take = (): HeldFile | undefined => {
     mkdirSync(questions, { recursive: true });
-    mkdirSync(worktrees, { recursive: true, mode: 0o700 });
     const checkout = holdFile(hold);
     if (checkout === undefined) return undefined;
     try {
@@ -40,7 +39,7 @@ export function claim(index: string, root: string): Claim | undefined {
       if (!existsSync(root)) return 'gone';
       const holder = held?.holder();
       if (holder === 'another') return 'taken';
-      if (holder === 'this' && existsSync(hold) && existsSync(runs) && existsSync(questions) && existsSync(worktrees)) return 'kept';
+      if (holder === 'this' && existsSync(hold) && existsSync(runs) && existsSync(questions)) return 'kept';
       // A held file went with the cache, so what is held is no longer what another daemon would find.
       held?.release();
       held = take();
@@ -52,7 +51,12 @@ export function claim(index: string, root: string): Claim | undefined {
 
 /** The questions left beside the index: every file there is one that still waits. */
 export function questionsAt(index: string, lane: 'questions' | 'worktrees' = 'questions'): readonly string[] {
-  return readdirSync(daemonPlaces(index)[lane]);
+  try {
+    return readdirSync(daemonPlaces(index)[lane]);
+  } catch (error) {
+    if (lane === 'worktrees') return [];
+    throw error;
+  }
 }
 
 /** Let a question go: its file away, or written in when the update failed. */

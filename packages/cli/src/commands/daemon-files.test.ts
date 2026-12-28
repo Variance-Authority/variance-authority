@@ -29,6 +29,16 @@ it('refuses a checkout another daemon keeps, and takes it once that one is gone,
   next.release();
 });
 
+it('can keep the source index with no usable capture mailbox', () => {
+  writeFileSync(worktrees, '');
+  const held = claim(index, cache)!;
+  try {
+    expect(held.keep()).toBe('kept');
+  } finally {
+    held.release();
+  }
+});
+
 it('writes its files again after the cache is deleted', () => {
   const held = claim(index, cache)!;
   for (const name of readdirSync(cache)) rmSync(join(cache, name), { recursive: true });
@@ -86,6 +96,7 @@ it('stops on a file it cannot read or write, rather than taking it for one that 
 
 it.skipIf(process.platform === 'win32')('answers the original worktree question once without following a link or recreating a cancelled question', () => {
   const held = claim(index, cache)!;
+  mkdirSync(worktrees);
   const question = 'Abc123';
   const file = join(worktrees, question);
   const target = join(cache, 'unrelated');

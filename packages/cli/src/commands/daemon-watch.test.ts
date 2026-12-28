@@ -19,7 +19,7 @@ vi.mock('@variance-authority/sense/source-index', async (actual) => ({
   watchmanMoved: async () => ({ clock: 'c:1', files: [] }),
   watchmanSettled: async () => settled,
   watchQuestions: async (_index: string, tell: Tell) => { questions = tell; return WATCH; },
-  watchWorktreeQuestions: async (_index: string, tell: Tell) => { worktreeQuestions = tell; return WATCH; },
+  watchWorktreeQuestions: async (_root: string, _index: string, tell: Tell) => { worktreeQuestions = tell; return WATCH; },
   watchTree: () => new Promise<TreeWatch>((set, fail) => { own = { set, fail }; }),
 }));
 

@@ -82,16 +82,23 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   const by = teller === undefined ? 'system' : 'watchman';
   let tree = teller === undefined ? watchTree(root, index, tell) : watchQuestions(index, tell);
   const capture = (question: string): void => { if (!closed && captures.first(question)) heard.capture(question); };
-  const mailbox = watchWorktreeQuestions(index, ({ asked }) => { for (const question of asked) capture(question); });
+  const captureAt = (): Promise<TreeWatch | undefined> =>
+    partial ? Promise.resolve(undefined) : watchWorktreeQuestions(root, index, ({ asked }) => { for (const question of asked) capture(question); });
+  let mailbox: TreeWatch | undefined;
+  const opening = captureAt();
+  const ready = (next: TreeWatch | undefined): void => {
+    if (closed) next?.close();
+    else mailbox = next;
+  };
   try {
-    await Promise.all([tree, mailbox]);
+    await Promise.all([tree, opening.then(ready)]);
     for (const question of questionsAt(index)) hear(question);
-    for (const question of questionsAt(index, 'worktrees')) capture(question);
+    if (mailbox !== undefined) for (const question of questionsAt(index, 'worktrees')) capture(question);
   } catch (error) {
     closed = true;
     teller?.close();
     onTree(tree, (watch) => watch.close());
-    onTree(mailbox, (watch) => watch.close());
+    mailbox?.close();
     throw error;
   }
 
@@ -101,7 +108,9 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
       teller?.beat();
       if (again) {
         onTree(tree, (watch) => watch.again());
-        onTree(mailbox, (watch) => watch.again());
+        mailbox?.close();
+        mailbox = undefined;
+        void captureAt().then(ready);
       }
       const missed = known.missed(questionsAt(index));
       if (missed.length > 0) {
@@ -109,13 +118,13 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
         heard.moved(undefined);
       }
       for (const question of missed) hear(question);
-      for (const question of captures.missed(questionsAt(index, 'worktrees'))) capture(question);
+      if (mailbox !== undefined) for (const question of captures.missed(questionsAt(index, 'worktrees'))) capture(question);
     },
     close: () => {
       closed = true;
       teller?.close();
       onTree(tree, (watch) => watch.close());
-      onTree(mailbox, (watch) => watch.close());
+      mailbox?.close();
     },
   };
 }

@@ -158,10 +158,20 @@ pub fn watch_questions(index: String, tell: Tell) -> AsyncTask<OffThread<TreeWat
     off_thread_on_libuv(move || open(None, &crate::cli::daemon::questions(&index), tell))
 }
 
-/// Tell which requests are waiting for a captured working tree.
-#[napi(ts_return_type = "Promise<TreeWatch>", ts_args_type = "index: string, tell: (told: TreeTold) => void")]
-pub fn watch_worktree_questions(index: String, tell: Tell) -> AsyncTask<OffThread<TreeWatch>> {
-    off_thread_on_libuv(move || open(None, &crate::cli::daemon::worktrees(&index), tell))
+/// Listen for capture requests on a checkout this daemon can serve.
+#[napi(ts_return_type = "Promise<TreeWatch | null>", ts_args_type = "root: string, index: string, tell: (told: TreeTold) => void")]
+pub fn watch_worktree_questions(root: String, index: String, tell: Tell) -> AsyncTask<OffThread<Option<TreeWatch>>> {
+    off_thread_on_libuv(move || {
+        let listen = || {
+            let key = crate::cli::daemon::worktree_mailbox(Path::new(&root), Path::new(&index))?;
+            let directory = crate::cli::daemon::worktrees(key.to_str()?);
+            std::fs::create_dir_all(&directory).ok()?;
+            // If the cache permits the mailbox but FSEvents cannot watch it, the
+            // daemon still reads it on each beat.
+            Some(open(None, &directory, tell).unwrap_or(TreeWatch(None)))
+        };
+        Ok(listen())
+    })
 }
 
 type Tell = ThreadsafeFunction<TreeTold, (), TreeTold, napi::Status, false>;
