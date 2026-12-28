@@ -1,8 +1,8 @@
 # It's Friday #2: A record remembers its cases
 
-*Retrospective edition. Development through 2026-10-02; written later from the linked public record.*
-
 Two tests can run the same function and still be answering very different questions. One might use a mocked network and another a real one; a retry might fail once and pass later. In the week ending 2 October, several changes made the identity and context of an individual test case more important to the record.
+
+*Retrospective edition. Development through 2026-10-02; written later from the linked public record.*
 
 ## Coverage needs a companion
 

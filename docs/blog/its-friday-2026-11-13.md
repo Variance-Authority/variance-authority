@@ -1,8 +1,8 @@
 # It's Friday #8: A queue that remembers
 
-*Retrospective edition. Development through 2026-11-13; written later from the linked public record.*
-
 A merge queue exists to test a combination of changes before it lands. It can also end up repeating work that has already tested exactly the same tree. The week's queue work asks a narrower question than “can tests be skipped?”: what, precisely, has already been tested, and what evidence must arrive before a result is accepted?
+
+*Retrospective edition. Development through 2026-11-13; written later from the linked public record.*
 
 ## The same tree can arrive by two paths
 

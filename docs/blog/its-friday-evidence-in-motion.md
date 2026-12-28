@@ -1,6 +1,6 @@
 # It's Friday #14: evidence in motion
 
-A test-selection tool is only as trustworthy as the evidence behind its choices. In the week ending 28 December 2026, Variance development moved toward keeping that evidence useful as code changes between commits. A background index of the code, a faster selection path, and questions about retained source text all point in the same direction: the useful unit of work is no longer necessarily a commit.
+A test-selection tool is only as trustworthy as the evidence behind its choices. In the week ending 28 December 2026, Variance development moved toward keeping that evidence useful as code changes between commits. A background index of the code, a faster selection path, and a change in how local evidence is recorded all point in the same direction: the useful unit of work is no longer necessarily a commit.
 
 *Archive edition: based on the reviews of 23 and 28 December 2026. “It's Friday” is a series following Variance development from the outside. This edition preserves the original review date.*
 
@@ -18,17 +18,29 @@ edit source → update source index → ask a question
 
 This is an interpretation of how the developments fit together, not a diagram of one implementation. The index helps describe the checkout; test records describe what happened in a run. Both are useful, and neither means the same thing as the other. The interesting engineering question is what happens when they describe different moments.
 
-## The test run becomes a reference point
+## From saved texts to local evidence
 
-A developer can edit a file, run tests, and then edit the file again without committing either change. What should the next selection compare against? The interesting answer is the source the test actually ran, rather than only the last Git commit.
+A developer can edit a file, run tests, and edit it again without making a commit. The next selection needs to account for both the committed baseline and the last local run. A passing test is useful evidence only for the inputs and reasons it actually covers.
 
-[PR #3180](https://github.com/Variance-Authority/variance-authority/pull/3180) extended the native selection path to use the saved text from a run over uncommitted edits. Its description says that some less common cases still use the Node implementation. This is a practical change for a tight edit-and-test loop, but its significance is broader: a record is useful only if its observations remain attached to the source that produced them.
+The existing approach made the local run a reference point by keeping source text. [PR #3180](https://github.com/Variance-Authority/variance-authority/pull/3180) extended the native selection path to compare a file with the saved text from an uncommitted run. The PR reports that this avoided starting Node for that path; some less common cases still used Node. It was an optimization of the mechanism in place at the time.
 
-Consider a small example. A test runs after a developer changes a function from version A to version B. Before any commit is made, the developer changes B to C and asks for another selection. Comparing C with A answers what changed since the commit; comparing C with B answers what changed since that test ran. Those are different questions. The second is the useful one for deciding what new work the latest edit requires.
+Then the cost of keeping those texts came into focus. A single record held runs over commits and edits together. An uncommitted run could replace a committed reading with rows that referred to a text Git did not have, so the cache needed a copy of that text to interpret the rows. Copies accumulated and could outlive the edit. [PR #3182](https://github.com/Variance-Authority/variance-authority/pull/3182) proposed compressing the copies and clearing ones no longer referenced. It was closed without merging.
 
-The catch is that a partial run can leave different tests with different histories. One test may last have seen A, another B. Treating the whole suite as if it shared one convenient snapshot would erase that distinction. This is why saved source text is part of the correctness story, not merely a cache detail.
+[PR #3184](https://github.com/Variance-Authority/variance-authority/pull/3184), merged on 28 December, took a different direction: **keep committed and local evidence apart, and stop storing source texts**. The commit record holds runs shown to match the commit's inputs; Git supplies the committed text for comparison. A separate local record holds the latest local run for each test file using digests, not source copies.
 
-That also raises a storage question. Retained copies are needed while records still refer to them. [PR #3182](https://github.com/Variance-Authority/variance-authority/pull/3182) explored compressing those copies and clearing the ones no longer needed; it was closed without merging, so it is an example of work under consideration here, not a shipped guarantee.
+```text
+committed run → commit record → compare the checkout with Git
+                                      ↓
+                              tests initially selected
+                                      ↓
+local run → local record → keep or remove a test only as its evidence permits
+```
+
+The diagram shows the decision at a high level. A failed or incomplete local run adds work. A local pass can remove a selected test only while what that pass depended on remains unchanged and the pass addresses the reason the test was selected. If a needed uncommitted input was not measured, the safe answer can be to run the test again. `variance covering` reports that it does not know when the text a line ran in is no longer available.
+
+Consider a test run over edit B, followed by edit C. The earlier approach kept B's text for a later comparison. The new one starts with the committed comparison and asks whether the local pass over B still applies to the relevant parts of C. It preserves the distinction between what ran at the commit and what ran locally without requiring a copy of B. This can cost an extra run where the evidence cannot establish a safe skip; [the PR](https://github.com/Variance-Authority/variance-authority/pull/3184) names those limits.
+
+The interesting turn is the change in the question. Compressing retained text would have made the store smaller. Separating the two kinds of record removes the need for that store in this design, while making the boundary between committed observations and local passes explicit. The tradeoff is equally important: once an old uncommitted text is gone, a reader cannot always recover the precise line-level answer it might have given.
 
 ## An index that keeps up with edits
 

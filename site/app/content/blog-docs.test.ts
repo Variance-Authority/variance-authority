@@ -19,6 +19,24 @@ describe("a blog post", () => {
     expect(metadata.description).toContain("five lines");
   });
 
+  it.each([
+    ["2026-09-25", "A coloured line"],
+    ["2026-10-02", "Two tests can run"],
+    ["2026-10-09", "A test file can spend time"],
+    ["2026-10-16", "A useful question"],
+    ["2026-10-23", "A test can say"],
+    ["2026-10-30", "A flaky test"],
+    ["2026-11-06", "A test result"],
+    ["2026-11-13", "A merge queue"],
+    ["2026-11-20", "A test may begin"],
+    ["2026-11-27", "A test record"],
+    ["2026-12-04", "Test selection asks"],
+    ["2026-12-11", "A test suite may reach"],
+  ])("describes retrospective %s by its subject", async (date, opening) => {
+    const metadata = await generateMetadata(params(`its-friday-${date}`));
+    expect(metadata.description).toMatch(new RegExp(`^${opening}`));
+  });
+
   it("is not found under a name nobody wrote", async () => {
     expect(await generateMetadata(params("no-such-post"))).toEqual({});
     await expect(BlogPost(params("no-such-post"))).rejects.toThrow("not found");

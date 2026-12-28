@@ -1,8 +1,8 @@
 # It's Friday #5: The values a test meets
 
-*Retrospective edition. Development through 2026-10-23; written later from the linked public record.*
-
 A test can say it enabled a flag without the code under test ever reading that flag. That sounds obvious, but it makes two kinds of evidence easy to confuse: what a test arranged and what execution actually encountered. The distinction became a development theme this week.
+
+*Retrospective edition. Development through 2026-10-23; written later from the linked public record.*
 
 ## Set is not read
 

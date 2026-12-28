@@ -1,8 +1,8 @@
 # It's Friday #11: Which test should exist?
 
-*Retrospective edition. Development through 2026-12-04; written later from the linked public record.*
-
 Test selection asks which existing tests should run after an edit. A harder question comes earlier: which test is missing in the first place? This week's work gives an agent more evidence for that decision—and a way to check whether its proposed test actually addressed the region it named.
+
+*Retrospective edition. Development through 2026-12-04; written later from the linked public record.*
 
 ## From a changed area to a candidate gap
 

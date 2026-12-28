@@ -1,8 +1,8 @@
 # It's Friday #9: Beyond JavaScript
 
-*Retrospective edition. Development through 2026-11-20; written later from the linked public record.*
-
 A test may begin in one language or process and end in another. This week's changes extended what Variance could record about Rust tests, browser activity and visual differences. The common question is how much of a run can be explained without flattening different kinds of evidence into one number.
+
+*Retrospective edition. Development through 2026-11-20; written later from the linked public record.*
 
 ## Rust tests join the record
 

@@ -1,8 +1,8 @@
 # It's Friday #6: When a test fails sometimes
 
-*Retrospective edition. Development through 2026-10-30; written later from the linked public record.*
-
 A flaky test gives a particularly frustrating kind of information: the same case can fail and then pass, and the second result can overwrite the first. If the interesting evidence disappears with the failure, a green rerun tells very little about why it changed.
+
+*Retrospective edition. Development through 2026-10-30; written later from the linked public record.*
 
 ## Keep both outcomes
 

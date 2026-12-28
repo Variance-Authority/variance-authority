@@ -1,8 +1,8 @@
 # It's Friday #7: Evidence has a date
 
-*Retrospective edition. Development through 2026-11-06; written later from the linked public record.*
-
 A test result is always about a particular version of code. That becomes awkward when a pull request receives another push, or when its branch is behind main. This week, several changes made the age and identity of recorded evidence more visible in decisions about what to run next.
+
+*Retrospective edition. Development through 2026-11-06; written later from the linked public record.*
 
 ## The second push is a new question
 

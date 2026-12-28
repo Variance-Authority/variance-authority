@@ -1,8 +1,8 @@
 # It's Friday #10: A record you can open
 
-*Retrospective edition. Development through 2026-11-27; written later from the linked public record.*
-
 A test record is useful to a machine, but an engineer investigating a run often wants to browse it: the cases, files, timings and conditions in one place. This week brought a self-contained view, an export to a [trace](../trace.md) format, and a recording path for Python tests.
+
+*Retrospective edition. Development through 2026-11-27; written later from the linked public record.*
 
 ## One run, one page
 

@@ -1,8 +1,8 @@
 # It's Friday #1: Evidence at the line
 
-*Retrospective edition. Development through 2026-09-25; written later from the linked public record.*
-
 A coloured line can be surprisingly easy to misunderstand. Did a test run that code? Did the file merely load? Has the code changed since the test ran? In late September, Variance began bringing those distinctions closer to the places where people actually read code.
+
+*Retrospective edition. Development through 2026-09-25; written later from the linked public record.*
 
 ## The line is the meeting point
 

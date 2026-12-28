@@ -1,8 +1,8 @@
 # It's Friday #12: States are not journeys
 
-*Retrospective edition. Development through 2026-12-11; written later from the linked public record.*
-
 A test suite may reach both a loading state and an error state without ever moving from loading to error. If the defect is a late response or stale state, the order is the whole problem. This week, the test-growth work began to distinguish a collection of states from the transitions between them.
+
+*Retrospective edition. Development through 2026-12-11; written later from the linked public record.*
 
 ## Seeing both ends is not seeing the move
 

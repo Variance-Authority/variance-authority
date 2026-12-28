@@ -1,8 +1,8 @@
 # It's Friday #4: Questions that can be combined
 
-*Retrospective edition. Development through 2026-10-16; written later from the linked public record.*
-
 A useful question about a codebase often has more than one condition. Which file declares a name, is reachable from a particular page, and imports a given dependency? This week, development joined source questions together and used recorded evidence to narrow a different kind of work: which pages need another visual run.
+
+*Retrospective edition. Development through 2026-10-16; written later from the linked public record.*
 
 ## The problem with intersecting short answers
 

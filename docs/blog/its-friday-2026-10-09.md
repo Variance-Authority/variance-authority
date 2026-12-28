@@ -1,8 +1,8 @@
 # It's Friday #3: What a test loads
 
-*Retrospective edition. Development through 2026-10-09; written later from the linked public record.*
-
 A test file can spend time loading code that none of its cases calls. The awkward part is finding the import responsible: the unused module may be several files away from the test itself. The development thread this week gives that problem a name and a path back to a concrete change.
+
+*Retrospective edition. Development through 2026-10-09; written later from the linked public record.*
 
 ## Loaded is not the same as used
 
