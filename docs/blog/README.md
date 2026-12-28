@@ -1,8 +1,17 @@
 # Blog
 
-Small puzzles from everyday programming, each taken apart to see how it works inside. Every post begins with something you may know, such as a slow test, a misspelled word or a bug that passed review, and then goes through the mechanism behind it one step at a time, shows where that mechanism stops working, and leaves you something to try in your own code. You can read them in any order, and each one uses a different project, so you meet Django, Rich, Hono, Immer and others on the way.
+Engineering posts take small puzzles from everyday programming apart to see how it works inside. Each begins with something you may know, such as a slow test, a misspelled word or a bug that passed review, and then goes through the mechanism behind it one step at a time, shows where that mechanism stops working, and leaves you something to try in your own code. You can read these posts in any order, and each one uses a different project, so you meet Django, Rich, Hono, Immer and others on the way.
 
 You don't need any particular tool to read the posts or to try what they suggest. They are written by the people who build [Variance Authority](../README.md), which records what each test runs, and where a post used it, the last section says so.
+
+## It's Friday
+
+An outside view of what is cooking in Variance development: the changes, the questions behind them, and links to the work. The first editions are adapted from reviews written before the Friday series began.
+
+| The edition | What it follows |
+| --- | --- |
+| [It's Friday: evidence in motion](its-friday-evidence-in-motion.md) | An index that follows edits and test selection between commits, reviewed 28 December 2026 |
+| [It's Friday: evidence and decisions](its-friday-evidence-and-decisions.md) | Models, test budgets and performance growth, reviewed 21 December 2026 |
 
 ## The posts
 
@@ -20,4 +29,4 @@ You don't need any particular tool to read the posts or to try what they suggest
 | [The test that left ten seconds early](passes-without-the-code.md) | Why a test passes with the code deleted: it stops looking too early |
 | [The second loop is not in your test](slower-than-it-grows.md) | Why a test slows down faster than its data grows: counting work at several sizes, in three libraries and a small shop |
 
-Every post says when it was run and on which versions. A number in a post explains what happened on one project.
+Each engineering post says when its example was run and on which versions. A number in a post explains what happened on one project.
