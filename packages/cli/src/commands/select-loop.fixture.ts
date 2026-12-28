@@ -93,6 +93,8 @@ async function landed(root: string, ran: readonly Test[], whole: readonly Test[]
     test: {
       file: TESTS[test],
       complete: whole.includes(test) && passed(test),
+      // After the edits before it, as a real run starts.
+      start: Date.now() + 1_000,
       preconditions: [{ name: TESTS[test], digest: digestString(read(TESTS[test])) }],
     },
     entered: ENTERS[test],
