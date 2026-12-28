@@ -72,3 +72,33 @@ fn the_prepared_source_graph_does_not_read_through_a_staged_link() {
     assert!(prepare("unreadable-link").is_some());
     assert!(prepare("source-link.ts").is_none());
 }
+
+#[test]
+fn the_prepared_source_graph_resolves_staged_workspace_names() {
+    let root = repository("prepared-workspace", &[
+        ("package.json", br#"{"workspaces":["packages/*"]}"#),
+        ("packages/one/package.json", br#"{"name":"one","main":"index.ts"}"#),
+        ("packages/one/index.ts", b"export {};\n"),
+        ("src.ts", b"import 'one';\n"),
+    ]);
+    let stage = || {
+        let scratch = tempfile::tempdir().unwrap();
+        let directory = scratch.path().to_owned();
+        (directory, Worktree::snapshot(&root, scratch, Some(&[])).unwrap())
+    };
+    let (steady, first) = stage();
+    let (moved, second) = stage();
+    let from = root.join("missing-index.bin");
+    let count = |at: &Path| {
+        let index = at.join(prepared_graph::NAME);
+        let chain = OpenedChain::read(index.to_str().unwrap()).unwrap().unwrap();
+        let mocking = Mocking::at(root.to_str().unwrap(), Tsconfig::Auto, super::super::super::source::code_extensions());
+        let tree = SourceTree::read(&source_tree::tree(chain.layers(), &mocking), "").unwrap();
+        tree.importers(vec!["packages/one/index.ts".to_owned()])
+    };
+    prepared_graph::publish(&root, &from, &steady, &first.tree, None).unwrap();
+    assert_eq!(count(&steady), vec![1], "the staged workspace edge resolves before the edit");
+    write(&root, "packages/one/package.json", br#"{"name":"other","main":"index.ts"}"#);
+    prepared_graph::publish(&root, &from, &moved, &second.tree, None).unwrap();
+    assert_eq!(count(&moved), vec![1], "an edit after staging cannot remove the captured workspace edge");
+}

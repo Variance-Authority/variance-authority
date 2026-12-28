@@ -120,17 +120,17 @@ fn the_limit_of_watches_is_named_by_its_setting() {
 }
 
 #[test]
-fn worktree_questions_need_no_source_event_ordering() {
+fn a_mailbox_watched_without_a_checkout_needs_no_source_event_ordering() {
     let at = fixture("elsewhere");
     let (sender, queue) = channel();
     let mut heard = Heard {
-        root: Some(at.root.canonicalize().unwrap()),
+        root: None,
         questions: at.questions.canonicalize().unwrap(),
         sender: channel().0,
         watcher: None,
-        blind: Some("no checkout watch".to_owned()),
+        blind: None,
     };
-    let question = "worktree-123abc";
+    let question = "123abc";
     let created = notify::Event::new(notify::EventKind::Create(notify::event::CreateKind::File))
         .add_path(heard.questions.join(question));
     sender.send(Wake::Event(Ok(created))).unwrap();

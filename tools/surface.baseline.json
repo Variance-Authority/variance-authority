@@ -3641,7 +3641,6 @@
         "inIndexTurn": "function",
         "indexReads": "function",
         "indexTurnPath": "function",
-        "isWorktreeQuestion": "function",
         "memoryParseCache": "function",
         "openSourceTree": "function",
         "placeSourceIndex": "function",
@@ -3659,6 +3658,7 @@
         "treeShapeOf": "function",
         "watchQuestions": "function",
         "watchTree": "function",
+        "watchWorktreeQuestions": "function",
         "watchmanMoved": "function",
         "watchmanSettled": "function"
       },

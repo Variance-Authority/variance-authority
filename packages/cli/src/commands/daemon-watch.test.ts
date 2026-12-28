@@ -10,6 +10,7 @@ const WATCH: TreeWatch = { again: () => undefined, close: () => undefined };
 
 /** What the system tells the questions with, and how its own watch of the checkout ends. */
 let questions: Tell;
+let worktreeQuestions: Tell;
 let own: { set(watch: TreeWatch): void; fail(why: Error): void };
 let settled: WatchmanMoved | undefined;
 
@@ -18,6 +19,7 @@ vi.mock('@variance-authority/sense/source-index', async (actual) => ({
   watchmanMoved: async () => ({ clock: 'c:1', files: [] }),
   watchmanSettled: async () => settled,
   watchQuestions: async (_index: string, tell: Tell) => { questions = tell; return WATCH; },
+  watchWorktreeQuestions: async (_index: string, tell: Tell) => { worktreeQuestions = tell; return WATCH; },
   watchTree: () => new Promise<TreeWatch>((set, fail) => { own = { set, fail }; }),
 }));
 
@@ -26,6 +28,7 @@ beforeEach(() => {
   settled = undefined;
   folder = mkdtempSync(join(tmpdir(), 'daemon-watch-'));
   mkdirSync(join(folder, 'index.asked'));
+  mkdirSync(join(folder, 'index.worktrees'));
 });
 afterEach(() => rmSync(folder, { recursive: true }));
 
@@ -34,6 +37,7 @@ const heard = async (partial = false): Promise<string[]> => {
   await hearTree(folder, join(folder, 'index'), { partial }, {
     moved: (files) => { told.push(files === undefined ? 'all moved' : files.join()); },
     asked: (question) => { told.push(question); },
+    capture: (question) => { told.push(`capture ${question}`); },
   }, () => undefined);
   return told;
 };
@@ -52,9 +56,9 @@ it('answers from the index while Watchman says nothing moved', async () => {
 
 it('passes a worktree question once without asking the source watcher to settle', async () => {
   const told = await heard();
-  await ask(told, 'worktree-Abc123');
-  await ask(told, 'worktree-Abc123');
-  expect(told).toEqual(['worktree-Abc123']);
+  worktreeQuestions({ files: [], asked: ['Abc123'] });
+  worktreeQuestions({ files: [], asked: ['Abc123'] });
+  expect(told).toEqual(['capture Abc123']);
 });
 
 it('takes everything as moved before each question of one folder of a repository, where no watch reaches all it reads', async () => {

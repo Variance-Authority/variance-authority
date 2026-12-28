@@ -6,7 +6,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { gitState, isWorktreeQuestion, watchmanMoved, watchmanSettled, watchQuestions, watchTree, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
+import { gitState, watchmanMoved, watchmanSettled, watchQuestions, watchTree, watchWorktreeQuestions, type TreeTold, type TreeWatch } from '@variance-authority/sense/source-index';
 import { questionsAt } from './daemon-files.js';
 import { questions } from './daemon.js';
 
@@ -17,6 +17,8 @@ export interface Heard {
   readonly moved: Moved;
   /** Somebody asked, and every change made before the question has been told. Once for each question. */
   readonly asked: (question: string) => void;
+  /** A selector asked for a working tree comparison. */
+  readonly capture: (question: string) => void;
 }
 
 export interface Watcher {
@@ -40,6 +42,7 @@ interface Watchman {
  */
 export async function hearTree(root: string, index: string, { partial }: Pick<GitHeard, 'partial'>, heard: Heard, say: (line: string) => void): Promise<Watcher> {
   const known = questions();
+  const captures = questions();
   let closed = false;
   let teller: Watchman | undefined;
   // From the loss of Watchman until the system's own watch is set, nobody says what moved.
@@ -51,7 +54,6 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   };
   const hear = (question: string): void => {
     if (!known.first(question)) return;
-    if (isWorktreeQuestion(question)) { heard.asked(question); return; }
     if (teller === undefined) ask(question);
     else void teller.settled().then(() => ask(question));
   };
@@ -79,22 +81,42 @@ export async function hearTree(root: string, index: string, { partial }: Pick<Gi
   });
   const by = teller === undefined ? 'system' : 'watchman';
   let tree = teller === undefined ? watchTree(root, index, tell) : watchQuestions(index, tell);
-  await tree;
-  for (const question of questionsAt(index)) hear(question);
+  const capture = (question: string): void => { if (!closed && captures.first(question)) heard.capture(question); };
+  const mailbox = watchWorktreeQuestions(index, ({ asked }) => { for (const question of asked) capture(question); });
+  try {
+    await Promise.all([tree, mailbox]);
+    for (const question of questionsAt(index)) hear(question);
+    for (const question of questionsAt(index, 'worktrees')) capture(question);
+  } catch (error) {
+    closed = true;
+    teller?.close();
+    onTree(tree, (watch) => watch.close());
+    onTree(mailbox, (watch) => watch.close());
+    throw error;
+  }
 
   return {
     by,
     beat: (again) => {
       teller?.beat();
-      if (again) onTree(tree, (watch) => watch.again());
+      if (again) {
+        onTree(tree, (watch) => watch.again());
+        onTree(mailbox, (watch) => watch.again());
+      }
       const missed = known.missed(questionsAt(index));
-      if (missed.some((question) => !isWorktreeQuestion(question))) {
+      if (missed.length > 0) {
         onTree(tree, (watch) => watch.again());
         heard.moved(undefined);
       }
       for (const question of missed) hear(question);
+      for (const question of captures.missed(questionsAt(index, 'worktrees'))) capture(question);
     },
-    close: () => { closed = true; teller?.close(); onTree(tree, (watch) => watch.close()); },
+    close: () => {
+      closed = true;
+      teller?.close();
+      onTree(tree, (watch) => watch.close());
+      onTree(mailbox, (watch) => watch.close());
+    },
   };
 }
 

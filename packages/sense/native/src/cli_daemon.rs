@@ -15,13 +15,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use serde::Deserialize;
 
-const WORKTREE_PREFIX: &str = "worktree-";
 pub(crate) const STORE_PREFIX: &str = "prepared-worktree-";
-
-/// Worktree questions use a live Git comparison rather than the ordering of source events.
-pub(crate) fn is_worktree_question(question: &str) -> bool {
-    temporary(WORKTREE_PREFIX, question)
-}
 
 pub(crate) fn temporary(prefix: &str, name: &str) -> bool {
     name.strip_prefix(prefix).is_some_and(|id| id.len() == 6 && id.bytes().all(|byte| byte.is_ascii_alphanumeric()))
@@ -44,6 +38,11 @@ pub(crate) fn runs(index: &str) -> String {
 /// The folder questions leave their files in. Every file in it is one.
 pub(crate) fn questions(index: &str) -> String {
     format!("{index}.asked")
+}
+
+/// The folder where a selector asks for a captured working tree.
+pub(crate) fn worktrees(index: &str) -> String {
+    format!("{index}.worktrees")
 }
 
 /// The line on standard error for a question the daemon could not bring the index up to, for the reason `why`.
@@ -104,8 +103,8 @@ fn locked(path: &Path) -> bool {
 }
 
 pub(crate) fn using_worktree(index: &str, question: &str) -> bool {
-    if !is_worktree_question(question) { return false; }
-    let path = PathBuf::from(questions(index)).join(question);
+    if !temporary("", question) { return false; }
+    let path = PathBuf::from(worktrees(index)).join(question);
     if locked(&path) { return true; }
     // A client killed before it could unlink its question no longer holds the lease.
     let _ = fs::remove_file(path);
@@ -176,9 +175,9 @@ struct WorktreeReply {
 pub(crate) fn worktree_reply(index: &Path, witness: &WorktreeInputs) -> Option<(String, crate::worktree_lease::BorrowedStore, bool, tempfile::NamedTempFile)> {
     let parent = index.parent()?;
     let key = index.to_str()?;
-    let asked = PathBuf::from(questions(key));
+    let asked = PathBuf::from(worktrees(key));
     owned(&asked.canonicalize().ok()?).then_some(())?;
-    let mut request = tempfile::Builder::new().prefix(WORKTREE_PREFIX).tempfile_in(asked).ok()?;
+    let mut request = tempfile::Builder::new().prefix("").tempfile_in(asked).ok()?;
     request.as_file().try_lock().ok()?;
     let until = Instant::now() + PATIENCE;
     while Instant::now() < until && alive(key) {

@@ -22,6 +22,8 @@ export interface DaemonPlaces {
   readonly runs: string;
   /** The folder questions leave their files in. */
   readonly questions: string;
+  /** The folder where a selector asks for a captured working tree. */
+  readonly worktrees: string;
 }
 
 /** Tell questions that this process keeps the index at `index`, until it lets go or ends. Only for the one that holds `DaemonPlaces.hold`. */
@@ -67,11 +69,6 @@ export interface GitState {
 /** How what git reads in the checkout at `root` looks now; undefined outside a repository. */
 export async function gitState(root: string): Promise<GitState | undefined> {
   return await native()?.gitState(root) ?? undefined;
-}
-
-/** Whether a mailbox name requests a fresh Git comparison. */
-export function isWorktreeQuestion(question: string): boolean {
-  return native()?.isWorktreeQuestion?.(question) === true;
 }
 
 /** The host's staged tree, held until the selector finishes comparing it. */
@@ -148,6 +145,11 @@ export async function watchTree(root: string, index: string, tell: (told: TreeTo
 /** Tell which questions are left for the index at `index`. Resolves once every later one is told. */
 export async function watchQuestions(index: string, tell: (told: TreeTold) => void): Promise<TreeWatch> {
   return watching().watchQuestions(index, tell);
+}
+
+/** Tell which requests are waiting for a captured working tree. */
+export async function watchWorktreeQuestions(index: string, tell: (told: TreeTold) => void): Promise<TreeWatch> {
+  return watching().watchWorktreeQuestions(index, tell);
 }
 
 function watching(): NonNullable<ReturnType<typeof native>> {

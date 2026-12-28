@@ -48,12 +48,14 @@ pub struct DaemonPlaces {
     pub runs: String,
     /// The folder questions leave their files in.
     pub questions: String,
+    /// The folder where a selector asks for a captured working tree.
+    pub worktrees: String,
 }
 
 /// Where the daemon of the index at `index` keeps its files.
 #[napi]
 pub fn daemon_places(index: String) -> DaemonPlaces {
-    DaemonPlaces { hold: crate::cli::daemon::hold(&index), runs: crate::cli::daemon::runs(&index), questions: crate::cli::daemon::questions(&index) }
+    DaemonPlaces { hold: crate::cli::daemon::hold(&index), runs: crate::cli::daemon::runs(&index), questions: crate::cli::daemon::questions(&index), worktrees: crate::cli::daemon::worktrees(&index) }
 }
 
 /// Tell questions that a daemon keeps the index at `index`, until released or this process ends. Only the one that holds
@@ -96,12 +98,6 @@ pub fn git_state(root: String) -> AsyncTask<OffThread<Option<GitState>>> {
     off_thread_on_libuv(move || {
         Ok(crate::git_inputs::watched(&root).map(|(directory, files)| GitState { directory, partial: crate::git_inputs::partial(Path::new(&root)), was: crate::git_inputs::looks(&files) }))
     })
-}
-
-/// Whether the daemon name requests a fresh Git comparison.
-#[napi]
-pub fn is_worktree_question(question: String) -> bool {
-    crate::cli::daemon::is_worktree_question(&question)
 }
 
 /// Capture the working tree for the mailbox consumers on this checkout.
@@ -153,20 +149,25 @@ impl TreeWatch {
 /// happened. Resolves once every later change is told.
 #[napi(ts_return_type = "Promise<TreeWatch>", ts_args_type = "root: string, index: string, tell: (told: TreeTold) => void")]
 pub fn watch_tree(root: String, index: String, tell: Tell) -> AsyncTask<OffThread<TreeWatch>> {
-    off_thread_on_libuv(move || open(Some(Path::new(&root)), &index, tell))
+    off_thread_on_libuv(move || open(Some(Path::new(&root)), &crate::cli::daemon::questions(&index), tell))
 }
 
 /// Tell which questions are left for the index at `index`. Resolves once every later one is told.
 #[napi(ts_return_type = "Promise<TreeWatch>", ts_args_type = "index: string, tell: (told: TreeTold) => void")]
 pub fn watch_questions(index: String, tell: Tell) -> AsyncTask<OffThread<TreeWatch>> {
-    off_thread_on_libuv(move || open(None, &index, tell))
+    off_thread_on_libuv(move || open(None, &crate::cli::daemon::questions(&index), tell))
+}
+
+/// Tell which requests are waiting for a captured working tree.
+#[napi(ts_return_type = "Promise<TreeWatch>", ts_args_type = "index: string, tell: (told: TreeTold) => void")]
+pub fn watch_worktree_questions(index: String, tell: Tell) -> AsyncTask<OffThread<TreeWatch>> {
+    off_thread_on_libuv(move || open(None, &crate::cli::daemon::worktrees(&index), tell))
 }
 
 type Tell = ThreadsafeFunction<TreeTold, (), TreeTold, napi::Status, false>;
 
-fn open(root: Option<&Path>, index: &str, tell: Tell) -> napi::Result<TreeWatch> {
-    let questions = crate::cli::daemon::questions(index);
-    crate::tree_watch::TreeWatch::open(root, Path::new(&questions), move |told| {
+fn open(root: Option<&Path>, questions: &str, tell: Tell) -> napi::Result<TreeWatch> {
+    crate::tree_watch::TreeWatch::open(root, Path::new(questions), move |told| {
         tell.call(TreeTold { files: told.files, asked: told.asked, said: told.said }, ThreadsafeFunctionCallMode::NonBlocking);
     })
     .map(|watch| TreeWatch(Some(watch)))

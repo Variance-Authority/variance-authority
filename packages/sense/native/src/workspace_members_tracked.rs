@@ -5,11 +5,11 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use serde_json::Value;
 
-use super::{braces, kind, never, yaml};
+use super::{braces, kind, never, yaml, StagedWorkspace};
 use crate::checkout_layers::physical;
 use crate::conditions::normalize;
 use crate::git_store::{LeftOutEntry, LeftOutLazily};
@@ -23,6 +23,7 @@ const HOPS: usize = 40;
 pub(crate) struct Tracked {
     pub(super) root: PathBuf,
     left_out: LeftOutLazily,
+    staged: Option<Arc<StagedWorkspace>>,
     /// Every look taken at the disk, with what it answered, while the checkout is observed: what a publication keeps
     /// so that a later keep asks the disk the same again rather than read the manifests.
     seen: Option<Mutex<Vec<Observed>>>,
@@ -35,8 +36,13 @@ impl Tracked {
     /// twice. Its `..` are resolved by name, as Node's `path.resolve` does, so
     /// a member's path is spelt as it is from the absolute root.
     pub(crate) fn new(root: &Path) -> Tracked {
+        Self::over(root, None)
+    }
+
+    /// The same member list reader with a captured checkout as its file view.
+    pub(crate) fn over(root: &Path, staged: Option<Arc<StagedWorkspace>>) -> Tracked {
         let root = normalize(&std::path::absolute(root).unwrap_or_else(|_| root.to_owned()));
-        Tracked { left_out: LeftOutLazily::new(&root), root, seen: None }
+        Tracked { left_out: LeftOutLazily::new(&root), root, staged, seen: None }
     }
 
     /// The checkout's root, as every path it reads is spelled from.
@@ -127,11 +133,13 @@ impl Tracked {
     /// The one spelling of the directory at `path`, the links the disk holds
     /// and those the checkout leaves out followed alike.
     pub(super) fn physical(&self, path: &Path) -> PathBuf {
+        if self.staged.is_some() { return normalize(path); }
         physical(&self.resolved(path).unwrap_or_else(|| path.to_owned()))
     }
 
     /// Whether a file is at `path`, on the disk or left out of it.
     pub(crate) fn is_file(&self, path: &Path) -> bool {
+        if let Some(staged) = &self.staged { return staged.is_file(path); }
         let Some(resolved) = self.resolved(path) else {
             self.note(path, "unknown", None);
             return false;
@@ -166,6 +174,7 @@ impl Tracked {
 
     /// Whether a directory is at `path`, on the disk or left out of it.
     pub(crate) fn is_dir(&self, path: &Path) -> bool {
+        if let Some(staged) = &self.staged { return staged.is_dir(path); }
         let Some(resolved) = self.resolved(path) else {
             self.note(path, "unknown", None);
             return false;
@@ -189,6 +198,7 @@ impl Tracked {
 
     /// As [`Tracked::read`], with nothing there answered as `None`.
     pub(crate) fn held(&self, path: &Path) -> Result<Option<Vec<u8>>, String> {
+        if let Some(staged) = &self.staged { return Ok(staged.read(path)); }
         let Some(resolved) = self.resolved(path) else {
             self.note(path, "unknown", None);
             return Ok(None);
@@ -310,6 +320,9 @@ impl Tracked {
     /// The name of the manifest in `directory` that `names` prefers, as the
     /// directory spells it: a manifest at another casing is not one.
     fn manifest_in(&self, directory: &Path, names: &[&'static str]) -> Option<&'static str> {
+        if let Some(staged) = &self.staged {
+            return names.iter().copied().find(|name| staged.is_file(&directory.join(name)));
+        }
         let asked = directory;
         let directory = &self.resolved(directory)?;
         let mut held: HashSet<String> = HashSet::new();
@@ -335,6 +348,17 @@ impl Tracked {
     /// The files and directories in `at` whose name the glob `name` matches,
     /// each with whether it is a directory.
     fn entries(&self, at: &Path, name: &str, dot: bool) -> Result<Vec<(PathBuf, bool)>, String> {
+        let matches = |child: &str| !never(child)
+            && (dot || !child.starts_with('.') || name.starts_with('.'))
+            && fast_glob::glob_match(name.as_bytes(), child.as_bytes());
+        let candidates = match &self.staged {
+            Some(staged) => staged.entries(at, matches),
+            None => self.disk_entries(at)?.into_iter().filter(|(child, _)| matches(child)).collect(),
+        };
+        Ok(candidates.into_iter().map(|(child, directory)| (at.join(child), directory)).collect())
+    }
+
+    fn disk_entries(&self, at: &Path) -> Result<Vec<(String, bool)>, String> {
         let mut candidates: Vec<(String, bool)> = Vec::new();
         let Some(listed) = self.resolved(at) else {
             self.note(at, "unknown", None);
@@ -364,13 +388,7 @@ impl Tracked {
             self.note(at, "unknown", None);
         }
         candidates.extend(left_out.into_iter().filter(|(child, _)| !on_disk.contains(child)));
-        Ok(candidates
-            .into_iter()
-            .filter(|(child, _)| {
-                !never(child) && (dot || !child.starts_with('.') || name.starts_with('.')) && fast_glob::glob_match(name.as_bytes(), child.as_bytes())
-            })
-            .map(|(child, directory)| (at.join(child), directory))
-            .collect())
+        Ok(candidates)
     }
 
     /// `dir` and every directory under it, following directory links, each
@@ -378,7 +396,7 @@ impl Tracked {
     fn descendants(&self, dir: PathBuf, dot: bool, found: &mut Vec<PathBuf>) -> Result<(), String> {
         // A link is followed within the root, or within the directory the entry
         // names, and not out of both: `**` beside a link to `/` walks no disk.
-        let within = [physical(&self.root), physical(&dir)];
+        let within = [self.physical(&self.root), self.physical(&dir)];
         let mut pending = vec![(dir, Vec::new())];
         while let Some((at, mut ancestors)) = pending.pop() {
             if !self.is_dir(&at) {

@@ -23,8 +23,6 @@ export interface NativeSourceIndexes {
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
   /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */
   snapshotLine(at: string, compared: boolean, why: string | undefined): string;
-  /** Whether a mailbox name requests a fresh Git comparison. */
-  isWorktreeQuestion?(question: string): boolean;
   /** Capture the working tree for the mailbox consumers. */
   prepareWorktree?(root: string, index: string, previous: string | undefined): Promise<PreparedWorktree | null>;
   /** Where that daemon keeps its files. */
@@ -43,6 +41,8 @@ export interface NativeSourceIndexes {
   watchTree(root: string, index: string, tell: (told: TreeTold) => void): Promise<TreeWatch>;
   /** Tell which questions are left for `index`. */
   watchQuestions(index: string, tell: (told: TreeTold) => void): Promise<TreeWatch>;
+  /** Tell which requests are waiting for a captured working tree. */
+  watchWorktreeQuestions(index: string, tell: (told: TreeTold) => void): Promise<TreeWatch>;
   /**
    * A source-index generation as bytes, from the JSON documents
    * `sourceIndexDocuments` writes of it. The only encoder of the format.

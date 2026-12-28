@@ -17,8 +17,9 @@ use std::sync::{Arc, OnceLock};
 use rayon::prelude::*;
 use rustc_hash::FxBuildHasher;
 
-use crate::emitted::{is_config, Links};
+use crate::emitted::{is_config, Blobs, Links};
 use crate::git::Oid;
+use crate::workspace_members::StagedWorkspace;
 
 /// What git lists under the root the tree was read from: every file, which of
 /// them it vouches are regular files, and in every directory it descended, the
@@ -40,6 +41,7 @@ pub struct Listing {
     unhashed_above: HashSet<String, FxBuildHasher>,
     /// The workspace's members by name, read the first time one is asked for.
     links: OnceLock<Arc<Links>>,
+    workspace: OnceLock<Arc<StagedWorkspace>>,
     /// The members of each workspace beneath the root, by its directory
     /// spelled from the root, and none for a directory that declares none:
     /// a cell each, so the first to ask reads them and the rest wait.
@@ -99,7 +101,7 @@ impl Listing {
             }
         }
         let unhashed = unhashed.iter().cloned().collect();
-        Self { files, regular, oids: Arc::default(), directories, real, unhashed, unhashed_above, links: OnceLock::new(), beneath: Default::default() }
+        Self { files, regular, oids: Arc::default(), directories, real, unhashed, unhashed_above, links: OnceLock::new(), workspace: OnceLock::new(), beneath: Default::default() }
     }
 
     /// The listing, holding the blob each file's bytes are, by its index.
@@ -121,6 +123,17 @@ impl Listing {
             let Some((parent, _)) = at.rsplit_once('/') else { return false };
             at = parent;
         }
+    }
+
+    pub(crate) fn stage_workspace(&self, root: &Path, blobs: Arc<Blobs>) {
+        self.workspace.get_or_init(|| Arc::new(StagedWorkspace::new(
+            root.to_owned(), Arc::clone(&self.files), Arc::clone(&self.oids),
+            self.directories.keys(), &self.unhashed, blobs,
+        )));
+    }
+
+    pub(crate) fn staged_workspace(&self) -> Option<Arc<StagedWorkspace>> {
+        self.workspace.get().cloned()
     }
 
     /// The members of the workspace at `root`, the checkout this lists.

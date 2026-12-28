@@ -10,10 +10,11 @@ let index: string;
 let hold: string;
 let holder: string;
 let questions: string;
+let worktrees: string;
 beforeEach(() => {
   cache = mkdtempSync(join(tmpdir(), 'va-daemon-'));
   index = join(cache, 'source-index.bin');
-  ({ hold, questions } = daemonPlaces(index));
+  ({ hold, questions, worktrees } = daemonPlaces(index));
   holder = `${hold}.holder`;
 });
 afterEach(() => { rmSync(cache, { recursive: true, force: true }); });
@@ -85,8 +86,8 @@ it('stops on a file it cannot read or write, rather than taking it for one that 
 
 it.skipIf(process.platform === 'win32')('answers the original worktree question once without following a link or recreating a cancelled question', () => {
   const held = claim(index, cache)!;
-  const question = 'worktree-Abc123';
-  const file = join(questions, question);
+  const question = 'Abc123';
+  const file = join(worktrees, question);
   const target = join(cache, 'unrelated');
   const prepared = { marker: 'same-git-view', store: 'prepared-worktree-Xyz456', tree: 'captured-tree', graph: true };
   try {

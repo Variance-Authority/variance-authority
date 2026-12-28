@@ -3,8 +3,8 @@
 // compass: variance-authority.reach.source-index
 
 import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { daemonPlaces, daemonRuns, holdFile, isWorktreeQuestion, type HeldFile, type PreparedWorktree } from '@variance-authority/sense/source-index';
+import { dirname, join } from 'node:path';
+import { daemonPlaces, daemonRuns, holdFile, type HeldFile, type PreparedWorktree } from '@variance-authority/sense/source-index';
 
 /** This process's hold on a checkout. */
 export interface Claim {
@@ -19,9 +19,10 @@ export interface Claim {
 
 /** Take the checkout at `root` for this process; undefined while another daemon keeps it. */
 export function claim(index: string, root: string): Claim | undefined {
-  const { hold, runs, questions } = daemonPlaces(index);
+  const { hold, runs, questions, worktrees } = daemonPlaces(index);
   const take = (): HeldFile | undefined => {
     mkdirSync(questions, { recursive: true });
+    mkdirSync(worktrees, { recursive: true, mode: 0o700 });
     const checkout = holdFile(hold);
     if (checkout === undefined) return undefined;
     try {
@@ -39,7 +40,7 @@ export function claim(index: string, root: string): Claim | undefined {
       if (!existsSync(root)) return 'gone';
       const holder = held?.holder();
       if (holder === 'another') return 'taken';
-      if (holder === 'this' && existsSync(hold) && existsSync(runs) && existsSync(questions)) return 'kept';
+      if (holder === 'this' && existsSync(hold) && existsSync(runs) && existsSync(questions) && existsSync(worktrees)) return 'kept';
       // A held file went with the cache, so what is held is no longer what another daemon would find.
       held?.release();
       held = take();
@@ -50,8 +51,8 @@ export function claim(index: string, root: string): Claim | undefined {
 }
 
 /** The questions left beside the index: every file there is one that still waits. */
-export function questionsAt(index: string): readonly string[] {
-  return readdirSync(daemonPlaces(index).questions);
+export function questionsAt(index: string, lane: 'questions' | 'worktrees' = 'questions'): readonly string[] {
+  return readdirSync(daemonPlaces(index)[lane]);
 }
 
 /** Let a question go: its file away, or written in when the update failed. */
@@ -68,8 +69,9 @@ export function answer(index: string, question: string, updated: boolean): void 
 
 /** Reply in the inode the caller created. A cancellation unlinks it even if the answer is still being written. */
 export function worktreeAnswer(index: string, question: string, found: Pick<PreparedWorktree, 'marker' | 'store' | 'tree' | 'graph'> | undefined): void {
-  if (!isWorktreeQuestion(question) || constants.O_NOFOLLOW === undefined) return;
-  const path = join(daemonPlaces(index).questions, question);
+  const { worktrees } = daemonPlaces(index);
+  const path = join(worktrees, question);
+  if (dirname(path) !== worktrees || constants.O_NOFOLLOW === undefined) return;
   try {
     const fd = openSync(path, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {

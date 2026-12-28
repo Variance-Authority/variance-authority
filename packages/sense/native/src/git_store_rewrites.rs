@@ -33,8 +33,16 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
+#[derive(Clone, Copy)]
+enum Direction { Checkout, Stage }
+
+const ATTRIBUTES: [&str; 6] = ["filter", "working-tree-encoding", "ident", "eol", "text", "crlf"];
+
 /// What a checkout's configuration may rewrite.
 pub(crate) struct Rewrites {
+    direction: Direction,
+    clean_line_endings: bool,
+    named_attributes: bool,
     /// The filters configured to clean, smudge or process a checkout, but
     /// git-lfs's, whose pointers the blob reader already refuses.
     drivers: Vec<String>,
@@ -76,6 +84,26 @@ pub(crate) fn rewritten(file: &str, how: &str) -> String {
 const UNSET: [&str; 3] = ["unspecified", "unset", "set"];
 
 impl Rewrites {
+    /// Whether a staged inventory can also supply the working source bytes.
+    /// Staging can normalize input even where checkout would write the blob verbatim.
+    pub(crate) fn stage_keeps(root: &Path, snapshot: &crate::git::Snapshot, objects: &crate::git_store::Objects) -> bool {
+        let Some(rewrites) = Rewrites::configured(root, false, Direction::Stage) else { return false; };
+        if rewrites.clean_line_endings || rewrites.sparse { return false; }
+        let unchanged = snapshot.paths.iter().zip(&snapshot.oids).filter(|(path, _)| {
+            Path::new(path).file_name().is_some_and(|name| name == ".gitattributes")
+        }).all(|(_, oid)| {
+            objects.with(|reader| reader.blob(&gix_hash::ObjectId::from_bytes_or_panic(oid))
+                .is_some_and(|bytes| !Direction::Stage.names_a_rewrite(bytes)))
+        });
+        if !unchanged { return false; }
+        let files: Vec<_> = snapshot.paths.iter().map(String::as_str).collect();
+        if !rewrites.named_attributes && std::env::var_os("GIT_ATTR_SOURCE").is_none() && !rewrites.attributes_may_rewrite(root, &files) {
+            return true;
+        }
+        crate::git::check_attr(root, &files, ATTRIBUTES)
+            .is_some_and(|attributes| attributes.iter().flatten().all(|value| matches!(value.as_str(), "unspecified" | "unset")))
+    }
+
     /// What the checkout `root` lies in may rewrite, as its configuration says.
     pub(crate) fn asked(root: &Path) -> Rewrites {
         Rewrites::asked_on(root, cfg!(windows))
@@ -84,18 +112,18 @@ impl Rewrites {
     /// [`Rewrites::asked`] on a platform whose native line ending is CRLF, or
     /// is not.
     pub(crate) fn asked_on(root: &Path, native_crlf: bool) -> Rewrites {
-        Rewrites::configured(root, native_crlf).unwrap_or_else(Rewrites::unread)
+        Rewrites::configured(root, native_crlf, Direction::Checkout).unwrap_or_else(Rewrites::unread)
     }
 
     /// A configuration that could not be read: every file is rewritten.
     pub(crate) fn unread() -> Rewrites {
-        Rewrites { drivers: Vec::new(), autocrlf: false, eol: None, sparse: true, unread: true, asks: AtomicUsize::new(0), answers: Mutex::default(), outside: OnceLock::new(), directories: Mutex::default() }
+        Rewrites { direction: Direction::Checkout, clean_line_endings: true, named_attributes: false, drivers: Vec::new(), autocrlf: false, eol: None, sparse: true, unread: true, asks: AtomicUsize::new(0), answers: Mutex::default(), outside: OnceLock::new(), directories: Mutex::default() }
     }
 
-    fn configured(root: &Path, native_crlf: bool) -> Option<Rewrites> {
-        let listed = config(root, &["--null", "--get-regexp", r"^(filter\..*\.(clean|smudge|process)|core\.autocrlf|core\.eol|core\.sparsecheckout)$"])?;
+    fn configured(root: &Path, native_crlf: bool, direction: Direction) -> Option<Rewrites> {
+        let listed = config(root, &["--null", "--get-regexp", r"^(filter\..*\.(clean|smudge|process)|core\.autocrlf|core\.eol|core\.sparsecheckout|attr\.tree)$"])?;
         let mut drivers = Vec::new();
-        let (mut autocrlf, mut eol, mut sparse) = (None, None, false);
+        let (mut autocrlf, mut eol, mut sparse, mut named_attributes) = (None, None, false, false);
         for entry in listed.split('\0').filter(|entry| !entry.is_empty()) {
             let (key, value) = entry.split_once('\n').map_or((entry, None), |(key, value)| (key, Some(value)));
             match key.strip_prefix("filter.").and_then(|rest| rest.rsplit_once('.')) {
@@ -103,6 +131,7 @@ impl Rewrites {
                 Some(_) => {}
                 None if key == "core.autocrlf" => autocrlf = Some(value.unwrap_or_default().to_owned()),
                 None if key == "core.sparsecheckout" => sparse = boolean(root, "core.sparseCheckout")?,
+                None if key == "attr.tree" => named_attributes = true,
                 None => eol = value.map(str::to_ascii_lowercase),
             }
         }
@@ -121,7 +150,7 @@ impl Rewrites {
             None if native_crlf => Some("core.eol's default, native, whose line ending is CRLF here"),
             _ => None,
         };
-        Some(Rewrites { drivers, autocrlf, eol, sparse, unread: false, asks: AtomicUsize::new(0), answers: Mutex::default(), outside: OnceLock::new(), directories: Mutex::default() })
+        Some(Rewrites { direction, clean_line_endings: autocrlf || input, named_attributes, drivers, autocrlf, eol, sparse, unread: false, asks: AtomicUsize::new(0), answers: Mutex::default(), outside: OnceLock::new(), directories: Mutex::default() })
     }
 
     /// How many times `git check-attr` was asked.
@@ -186,7 +215,7 @@ impl Rewrites {
         asking.dedup();
         if !asking.is_empty() {
             self.asks.fetch_add(1, Ordering::Relaxed);
-            for (file, [filter, encoding, ident, eol, text]) in asking.iter().zip(crate::git::check_attr(root, &asking, ["filter", "working-tree-encoding", "ident", "eol", "text"])?) {
+            for (file, [filter, encoding, ident, eol, text, _]) in asking.iter().zip(crate::git::check_attr(root, &asking, ATTRIBUTES)?) {
                 answers.insert((*file).to_owned(), self.how(&filter, &encoding, &ident, &eol, &text));
             }
         }
@@ -211,7 +240,11 @@ impl Rewrites {
         if !self.drivers.is_empty() || self.autocrlf || self.eol.is_some() || self.sparse {
             return true;
         }
-        let Some((top, outside)) = self.outside.get_or_init(|| outside(root)) else { return true };
+        self.attributes_may_rewrite(root, files)
+    }
+
+    fn attributes_may_rewrite(&self, root: &Path, files: &[&str]) -> bool {
+        let Some((top, outside)) = self.outside.get_or_init(|| outside(root, self.direction)) else { return true };
         if *outside {
             return true;
         }
@@ -236,7 +269,7 @@ impl Rewrites {
             }
             wanted.into_iter().filter(|directory| !directories.contains_key(directory)).collect()
         };
-        let read: Vec<(bool, PathBuf)> = missing.into_iter().map(|directory| (names_a_rewrite(&directory.join(".gitattributes")), directory)).collect();
+        let read: Vec<(bool, PathBuf)> = missing.into_iter().map(|directory| (self.direction.reads_a_rewrite(&directory.join(".gitattributes")), directory)).collect();
         let named = read.iter().any(|(names, _)| *names);
         if !read.is_empty() {
             let mut directories = self.directories.lock().unwrap_or_else(PoisonError::into_inner);
@@ -275,7 +308,7 @@ impl Rewrites {
 /// The top of the worktree `root` lies in, and whether git's system, global or
 /// `info` attributes file names a rewrite; `None` where git could not say, as
 /// git before 2.42 names no system or global file to `git var`.
-fn outside(root: &Path) -> Option<(PathBuf, bool)> {
+fn outside(root: &Path, direction: Direction) -> Option<(PathBuf, bool)> {
     let (located, listed) = std::thread::scope(|scope| {
         let listed = scope.spawn(|| crate::git_inputs::attribute_files(&root.to_string_lossy()));
         (git(root, &["rev-parse", "--show-prefix", "--git-path", "info/attributes"]), listed.join().ok().flatten())
@@ -286,17 +319,27 @@ fn outside(root: &Path) -> Option<(PathBuf, bool)> {
     let top = root.ancestors().nth(prefix.matches('/').count())?.to_owned();
     // Git resolves a relative `core.attributesFile` from the top of the worktree.
     let files = listed.map(|path| (!path.is_empty()).then(|| top.join(path)));
-    let outside = files.into_iter().flatten().chain([info]).any(|path| names_a_rewrite(&path));
+    let outside = files.into_iter().flatten().chain([info]).any(|path| direction.reads_a_rewrite(&path));
     Some((top, outside))
 }
 
-/// Whether the attributes file at `path` names what can rewrite a checkout
-/// with no filter configured and no CRLF default, or cannot be read; a file
-/// that is not there names nothing.
-fn names_a_rewrite(path: &Path) -> bool {
-    match std::fs::read(path) {
-        Ok(bytes) => [&b"working-tree-encoding"[..], b"ident", b"eol=crlf"].iter().any(|word| memchr::memmem::find(&bytes, word).is_some()),
-        Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+impl Direction {
+    fn reads_a_rewrite(self, path: &Path) -> bool {
+        match std::fs::read(path) {
+            Ok(bytes) => self.names_a_rewrite(&bytes),
+            Err(error) => error.kind() != std::io::ErrorKind::NotFound,
+        }
+    }
+
+    /// The spelling of a possible rewrite. Git interprets patterns and macros.
+    fn names_a_rewrite(self, bytes: &[u8]) -> bool {
+        match self {
+            Direction::Checkout => [&b"working-tree-encoding"[..], b"ident", b"eol=crlf"].iter()
+                .any(|word| memchr::memmem::find(bytes, word).is_some()),
+            Direction::Stage => bytes.split(|byte| !byte.is_ascii_alphanumeric() && !matches!(byte, b'-' | b'_'))
+                .any(|token| matches!(token.strip_prefix(b"-").unwrap_or(token),
+                    b"filter" | b"working-tree-encoding" | b"ident" | b"eol" | b"text" | b"crlf")),
+        }
     }
 }
 

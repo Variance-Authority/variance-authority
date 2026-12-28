@@ -39,6 +39,12 @@ pub(crate) struct Blobs {
 }
 
 impl Blobs {
+    pub(crate) fn missing(&self) {
+        if let Some(missing) = &self.missing_staged {
+            missing.store(true, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
     pub(crate) fn of(objects: Arc<crate::git_store::Objects>, rewrites: Arc<crate::git_store::Rewrites>) -> Self {
         Blobs { objects, rewrites, missing_staged: None }
     }
@@ -47,7 +53,7 @@ impl Blobs {
     /// as [`committed`](crate::git_store::committed) reads one; `None` for the
     /// disk to answer. A file an attributes source may rewrite is the disk's
     /// without asking git, which costs a process per file.
-    fn bytes(&self, root: &Path, file: &str, oid: &crate::git::Oid) -> Option<Vec<u8>> {
+    pub(crate) fn bytes(&self, root: &Path, file: &str, oid: &crate::git::Oid) -> Option<Vec<u8>> {
         if self.missing_staged.is_none() && !self.rewrites.keeps(root, file) {
             return None;
         }
@@ -92,7 +98,7 @@ impl Links {
     /// none where the list is refused, as `variance index` then publishes no
     /// package either.
     pub(crate) fn of(root: &Path, listing: &Listing) -> Self {
-        let checkout = Tracked::new(root);
+        let checkout = Tracked::over(root, listing.staged_workspace());
         let named = members(&checkout).map(|listed| named(checkout.root(), &listed)).unwrap_or_default();
         Links::named(listing, &named)
     }
@@ -111,7 +117,7 @@ impl Links {
         if !listed("pnpm-workspace.yaml") && manifest().and_then(declares) == Some(false) {
             return None;
         }
-        let listed = members(&Tracked::new(&root.join(directory))).ok().filter(|listed| listed.workspaces)?;
+        let listed = members(&Tracked::over(&root.join(directory), listing.staged_workspace())).ok().filter(|listed| listed.workspaces)?;
         Some(Links::named(listing, &named(root, &listed)))
     }
 
@@ -330,6 +336,9 @@ impl Emitted {
         let blobs = store.held(root).zip(store.rewrites(root)).map(|(objects, rewrites)| {
             Arc::new(Blobs { objects, rewrites: Arc::clone(rewrites), missing_staged: store.staging().cloned() })
         });
+        if let Some(blobs) = blobs.as_ref().filter(|_| store.staging().is_some()) {
+            listing.stage_workspace(root, Arc::clone(blobs));
+        }
         Self::listed(root, Some(listing)).with_blobs(blobs)
     }
 

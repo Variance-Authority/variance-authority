@@ -29,7 +29,6 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 
-use crate::checkout_layers::physical;
 
 /// The manifest names a member directory is read by, the preferred first:
 /// npm and yarn read only `package.json`, and pnpm also reads `package.yaml`.
@@ -98,7 +97,7 @@ pub(crate) fn members(checkout: &Tracked) -> Result<Members, String> {
             excluded.extend(checkout.matched(&file, body, names, true)?);
         }
     }
-    let mut seen = HashSet::from([physical(root)]);
+    let mut seen = HashSet::from([checkout.physical(root)]);
     let mut manifests = vec![(path, first)];
     for entry in entries.iter().filter(|entry| !entry.starts_with('!')) {
         for manifest in checkout.matched(&file, entry, names, false)? {
@@ -235,6 +234,10 @@ fn braces(pattern: &str) -> Vec<String> {
 #[path = "workspace_members_tracked.rs"]
 mod tracked;
 pub(crate) use tracked::Tracked;
+pub(crate) use staged::StagedWorkspace;
+
+#[path = "workspace_members_staged.rs"]
+mod staged;
 
 #[cfg(test)]
 #[path = "workspace_members_tests.rs"]

@@ -3,7 +3,7 @@
 // compass: variance-authority.reach.source-index
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
-import { daemonPlaces, indexReads, isWorktreeQuestion, prepareWorktree, sourceIndexPath, type PreparedWorktree } from '@variance-authority/sense/source-index';
+import { daemonPlaces, indexReads, prepareWorktree, sourceIndexPath, type PreparedWorktree } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, moves, type Step } from './daemon.js';
 import { answer, claim, worktreeAnswer } from './daemon-files.js';
@@ -60,11 +60,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     }
   };
 
-  const asked = (question: string): void => {
-    if (!isWorktreeQuestion(question)) {
-      lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); });
-      return;
-    }
+  const capture = (question: string): void => {
     if (git.partial) { worktreeAnswer(index, question, undefined); return; }
     worktrees.add(question);
     if (!readingWorktree) void readWorktrees();
@@ -110,7 +106,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   let tree: Watcher;
   try {
-    tree = await hearTree(root, index, git, { moved: tell, asked }, (line) => streams.err(`${line}\n`));
+    tree = await hearTree(root, index, git, { moved: tell, asked: (question) => lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); }), capture }, (line) => streams.err(`${line}\n`));
   } catch (error) {
     claimed.release();
     throw error;
