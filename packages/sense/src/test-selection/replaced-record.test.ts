@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { instrumentationId } from '../instrument/index.js';
 import { evaluate, SOURCE } from './__fixtures__/browser-page.js';
-import { commitRunsFile } from './commit-runs-read.js';
+import { commitRunsFile, localRecordOf } from './commit-runs-read.js';
 import { LOCK_POLL_MS, withIndexLock } from './index-lock.js';
 import { readTestCoverage, writeTestCoverage } from './coverage-snapshot.js';
 import { testCoverageFile } from './record-location.js';
@@ -69,10 +69,14 @@ describe('prepareRecord', () => {
     await writeTestCoverage(file, recorded('older'));
     await writeFile(commitRunsFile(file), 'runs of the older build');
     await writeFile(ownLayerFile(file), '{"ran":[]}');
+    const local = localRecordOf(file);
+    await writeTestCoverage(local, recorded('older'));
+    await writeFile(commitRunsFile(local), 'local runs of the older build');
 
     await prepare(file, 'newer');
 
-    expect([await present(file), await present(commitRunsFile(file)), await present(ownLayerFile(file))]).toEqual([false, false, false]);
+    const beside = [file, commitRunsFile(file), ownLayerFile(file), local, commitRunsFile(local)];
+    expect(await Promise.all(beside.map(present))).toEqual(beside.map(() => false));
     expect(warn.mock.calls).toEqual([[expect.stringMatching(/^variance-authority replaced the record at .*`older`.*`newer`, so this run cannot be laid over it\.$/u)]]);
   });
 
