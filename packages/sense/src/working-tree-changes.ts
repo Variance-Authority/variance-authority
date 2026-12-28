@@ -41,17 +41,21 @@ export interface WorkingTreeChanges {
  * large checkout; an override here would quietly cost a user who turned them on
  * the whole saving, and turning them on from here would start a daemon nobody
  * asked for. What is chosen here is the shape of the question, in
- * [`untrackedQuestion`](#untrackedquestion).
+ * [`untrackedQuestion`](#untrackedquestion). A staging caller asks for
+ * individual paths without renames or index writes, and supplies a deadline.
  */
-export async function workingTreeChanges(root: string, prefix: string): Promise<WorkingTreeChanges | undefined> {
-  const args = ['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))];
+export async function workingTreeChanges(root: string, prefix: string, staging?: { readonly signal: AbortSignal }): Promise<WorkingTreeChanges | undefined> {
+  const args = staging === undefined
+    ? ['status', '--porcelain=v1', '-z', ...untrackedQuestion(prefix, await untrackedSettings(root))]
+    : ['--no-optional-locks', 'status', '--porcelain=v1', '-z', '--no-renames', '--ignore-submodules=none', '--untracked-files=all'];
   let status: string;
   try {
-    ({ stdout: status } = await run('git', args, { cwd: root, maxBuffer: MAX_OUTPUT }));
+    ({ stdout: status } = await run('git', args, { cwd: root, maxBuffer: MAX_OUTPUT, signal: staging?.signal }));
   } catch {
     return undefined;
   }
 
+  if (staging !== undefined && (status.includes('�') || (status !== '' && !status.endsWith('\0')))) return undefined;
   const changed: string[] = [];
   const gone: string[] = [];
   const collapsed: string[] = [];
@@ -62,6 +66,10 @@ export async function workingTreeChanges(root: string, prefix: string): Promise<
     if (entry.length < 4) continue;
 
     const codes = entry.slice(0, 2);
+    // Staging must account for every path. A nested repository, conflicting
+    // stages or an unfamiliar status is left to Git's complete staging walk.
+    if (staging !== undefined && (entry.endsWith('/') || (codes !== '??' && !/^[ MTAD]{2}$/u.test(codes)) ||
+      codes === 'AA' || codes === 'DD' || entry[2] !== ' ')) return undefined;
 
     // A rename carries its old path as the next field, and that path is gone.
     if (codes.includes('R')) {

@@ -21,6 +21,7 @@ import { readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
+import { native } from '../addon.js';
 import type { CoverageTest } from './coverage.js';
 import { writeCoverageBytes } from './record-bytes.js';
 
@@ -254,6 +255,8 @@ export type Snapshot =
  * `close` removes the scratch store, and the tree with it.
  */
 export function snapshotTree(repository: string): Snapshot {
+  const kept = native()?.daemonSnapshot?.(repository);
+  if (kept != null) return { tree: kept.tree, env: { GIT_ALTERNATE_OBJECT_DIRECTORIES: kept.alternates }, close: () => kept.close() };
   const scratch = mkdtempSync(join(tmpdir(), 'variance-tree-'));
   const close = () => rmSync(scratch, { recursive: true, force: true });
   try {

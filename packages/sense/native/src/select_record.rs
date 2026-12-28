@@ -166,7 +166,8 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
         None => held.file.clone(),
     };
     let places = &held.layers;
-    follow_ups::source_readied(&places.top.join("source-index.bin"), waiting)?;
+    let source_index = places.top.join("source-index.bin");
+    follow_ups::source_readied(&source_index, waiting)?;
     let root_text = root.to_str()?;
     let at = file.to_str()?;
     let Some(mut opened) = FileFrame::open(&file).ok()? else {
@@ -192,7 +193,7 @@ pub(super) fn answer(root: &Path, request: Request<'_>, waiting: &mut impl FnMut
     }
     let handed = request.diff.is_some();
     let mut notes = standing::standing(&file, commit, &coverage, &dictionary, handed)?;
-    let now = if handed { None } else { Some(source::Worktree::take(root)?) };
+    let now = if handed { None } else { Some(source::Worktree::take_after_daemon(root, &source_index)?) };
     let (patch, past) = match (request.diff, &now) {
         (None, Some(now)) => (now.diff(commit, None)?, mainline::past(root_text, root_config(root)?.as_ref(), commit, now)),
         (path, _) => (fs::read_to_string(root.join(path?)).ok()?, None),

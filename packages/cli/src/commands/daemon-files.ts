@@ -2,7 +2,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { daemonPlaces, daemonRuns, holdFile, type HeldFile } from '@variance-authority/sense/source-index';
 
@@ -63,5 +63,27 @@ export function answer(index: string, question: string, updated: boolean): void 
     writeFileSync(path, 'failed\n', { flag: 'r+' });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
+/** A worktree question requests one fixed Git comparison without supplying a path or arguments. */
+export function worktreeQuestion(question: string): boolean {
+  return /^worktree-[a-zA-Z0-9]{6}$/u.test(question);
+}
+
+/** Reply in the inode the caller created. A cancellation unlinks it even if the answer is still being written. */
+export function worktreeAnswer(index: string, question: string, paths: readonly string[] | undefined): void {
+  if (!worktreeQuestion(question) || constants.O_NOFOLLOW === undefined) return;
+  const path = join(daemonPlaces(index).questions, question);
+  try {
+    const fd = openSync(path, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+    try {
+      const file = fstatSync(fd);
+      if (file.isFile() && file.nlink === 1 && file.size === 0) writeFileSync(fd, JSON.stringify(paths ?? null));
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    // Gone, replaced, or inaccessible. The caller still has its own deadline.
   }
 }

@@ -296,6 +296,19 @@ VARIANCE_AUTHORITY_SINCE= VARIANCE_AUTHORITY_AT_DISTANCE=3- npx vitest run
   on each other's order, keep the default, `VARIANCE_AUTHORITY_GRAIN=file`,
   before you call the edit verified.
 
+### Share the daemon with a sandboxed runner
+
+On macOS, start `variance daemon` in an authorized native terminal in the
+checkout. Give the daemon and the sandboxed runner the same
+`VARIANCE_AUTHORITY_CACHE` absolute path outside the source watch roots. A
+configured `cacheRoot` takes precedence. Record and select with that same
+cache so the runner finds the suite's record.
+
+The runner requests a fresh Git comparison from the daemon before selecting
+tests. It stages the reported paths in a temporary Git index and uses the
+complete checkout comparison if the daemon cannot answer. Test workers receive
+the runner's existing selection and need no connection of their own.
+
 ## Use the repository's own entry point if it has one
 
 Read `package.json`'s `scripts` and the repository's instructions first. A

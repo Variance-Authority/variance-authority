@@ -9,7 +9,7 @@
 
 use std::fs::{self, File, TryLockError};
 use std::io::ErrorKind;
-use std::path::Path;
+use std::path::{Component, Path};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
 
@@ -83,4 +83,34 @@ pub(crate) fn caught_up(index: &Path) -> Option<Result<(), String>> {
 /// Whether a daemon keeps the index at `index` now. Asked shared and let go at once, so questions never refuse each other.
 fn alive(index: &str) -> bool {
     File::open(runs(index)).is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)))
+}
+
+/// The worktree fast path shares the mailbox only when the cache is outside
+/// the checkout. The default cache can be inside other tools' source watches.
+pub(crate) fn keeps_worktree(root: &Path, index: &Path) -> bool {
+    cfg!(unix)
+        && ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"].into_iter().all(|name| std::env::var_os(name).is_none())
+        && index.to_str().is_some_and(alive)
+        && index.parent().and_then(|path| path.canonicalize().ok()).zip(root.canonicalize().ok())
+            .is_some_and(|(cache, root)| !cache.starts_with(root))
+}
+
+/// The host's Git comparison in response to a new question, never a cached
+/// empty list. Drop unlinks the question on timeout or on successful reading.
+pub(crate) fn worktree_paths(index: &Path) -> Option<Vec<String>> {
+    let index = index.to_str()?;
+    let request = tempfile::Builder::new().prefix("worktree-").tempfile_in(questions(index)).ok()?;
+    let until = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < until && alive(index) {
+        // The daemon may still be writing. Parse only a complete JSON value.
+        let bytes = fs::read(request.path()).ok()?;
+        if let Ok(answer) = serde_json::from_slice::<Option<Vec<String>>>(&bytes) {
+            let paths = answer?;
+            return paths.iter().all(|path| {
+                !path.is_empty() && !path.contains('\0') && Path::new(path).components().all(|part| matches!(part, Component::Normal(_)))
+            }).then_some(paths);
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
+    None
 }

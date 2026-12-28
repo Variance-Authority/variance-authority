@@ -67,6 +67,23 @@ pub(super) struct Worktree {
 
 impl Worktree {
     pub(super) fn take(root: &Path) -> Option<Self> {
+        Self::snapshot(root, None)
+    }
+
+    pub(super) fn take_after_daemon(root: &Path, index: &Path) -> Option<Self> {
+        Self::from_daemon(root, index).or_else(|| Self::take(root))
+    }
+
+    fn from_daemon(root: &Path, index: &Path) -> Option<Self> {
+        crate::cli::daemon::keeps_worktree(root, index).then_some(())?;
+        let (_, git) = crate::git_inputs::inputs(root.to_str()?)?;
+        let before = crate::git_inputs::looks(&git);
+        let paths = crate::cli::daemon::worktree_paths(index)?;
+        let snapshot = Self::snapshot(root, Some(&paths))?;
+        crate::git_inputs::stand(&before, |_| false).then_some(snapshot)
+    }
+
+    fn snapshot(root: &Path, paths: Option<&[String]>) -> Option<Self> {
         use std::fs::{self, File, FileTimes};
 
         let root_text = root.to_str()?;
@@ -104,7 +121,16 @@ impl Worktree {
             let out = command.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", &writing).output().ok()?;
             out.status.success().then_some(out.stdout)
         };
-        git(&["add", "-A"])?;
+        match paths {
+            None => { git(&["add", "-A"])?; }
+            Some([]) => {}
+            Some(paths) => {
+                let pathspec = scratch.path().join("paths");
+                let literal: Vec<_> = paths.iter().flat_map(|path| path.bytes().chain([0])).collect();
+                fs::write(&pathspec, literal).ok()?;
+                git(&["--literal-pathspecs", "add", "-A", "--pathspec-from-file", pathspec.to_str()?, "--pathspec-file-nul"])?;
+            }
+        }
         let tree = String::from_utf8(git(&["write-tree"])?).ok()?.trim().to_owned();
         Some(Self { root: root.to_owned(), borrowing, tree, _scratch: scratch })
     }
@@ -129,6 +155,33 @@ impl Worktree {
         let out = self.compared(&options, from, to)?;
         Some(out.split('\0').filter(|name| !name.is_empty()).map(str::to_owned).collect())
     }
+}
+
+/// Keep the same snapshot alive for the Node selector as for the standalone CLI.
+#[napi_derive::napi]
+pub struct DaemonSnapshot {
+    #[napi(readonly)]
+    pub tree: String,
+    #[napi(readonly)]
+    pub alternates: String,
+    scratch: Option<tempfile::TempDir>,
+}
+
+#[napi_derive::napi]
+impl DaemonSnapshot {
+    #[napi]
+    pub fn close(&mut self) {
+        self.scratch = None;
+    }
+}
+
+/// A snapshot staged from the daemon's path evidence, if it answered.
+#[napi_derive::napi(catch_unwind)]
+pub fn daemon_snapshot(root: String) -> Option<DaemonSnapshot> {
+    let root = Path::new(&root);
+    let index = crate::published_index::source_index(root)?;
+    let Worktree { tree, borrowing, _scratch, .. } = Worktree::from_daemon(root, &index)?;
+    Some(DaemonSnapshot { tree, alternates: borrowing.into_string().ok()?, scratch: Some(_scratch) })
 }
 
 /// What the checkout changed since `commit`.

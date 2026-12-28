@@ -25,3 +25,18 @@ fn the_operators_diff_settings_do_not_reword_the_change_since_a_ref() {
 fn the_operators_diff_settings_do_not_reword_the_change_since_a_record() {
     reads_alike("select-recorded", |root| recorded_diff(root, "HEAD"));
 }
+
+#[cfg(unix)]
+#[test]
+fn staging_the_daemons_literal_paths_writes_the_full_worktree_tree() {
+    let root = repository("worktree-paths", &[("edited.ts", b"before\n"), ("deleted.ts", b"old\n"), ("staged.ts", b"before\n")]);
+    write(&root, "staged.ts", b"staged\n");
+    git(&root, &["add", "--", "staged.ts"]);
+    write(&root, "edited.ts", b"edited\n");
+    std::fs::remove_file(root.join("deleted.ts")).unwrap();
+    write(&root, ":(glob)**.ts", b"literal name\n");
+    let paths = ["edited.ts", "deleted.ts", ":(glob)**.ts"].map(str::to_owned);
+    let narrower = Worktree::snapshot(&root, Some(&paths)).unwrap();
+    let whole = Worktree::take(&root).unwrap();
+    assert_eq!(narrower.tree, whole.tree);
+}

@@ -17,6 +17,8 @@ export interface GlobImport extends FileEdge {
 }
 
 export interface NativeSourceIndexes {
+  /** Stage a tree from a running daemon's path evidence. Close its object store after reading the tree. */
+  daemonSnapshot?(root: string): { readonly tree: string; readonly alternates: string; close(): void } | null;
   /** Wait off this thread for `variance daemon` to index every edit made before the call; `said` is why it did not, empty without a daemon. */
   daemonCaughtUp(index: string): Promise<{ readonly caughtUp?: boolean; readonly why?: string; readonly said?: string }>;
   /** The line that dates an answer; `unseen` is why its generation was not compared with the checkout, empty with no reason to give. */

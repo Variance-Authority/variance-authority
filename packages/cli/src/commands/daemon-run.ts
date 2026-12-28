@@ -3,10 +3,13 @@
 // compass: variance-authority.reach.source-index
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process';
+import { realpathSync } from 'node:fs';
+import { dirname, isAbsolute, relative, sep } from 'node:path';
+import { workingTreeChanges } from '@variance-authority/sense/checkout';
 import { daemonPlaces, indexReads, sourceIndexPath } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, moves, type Step } from './daemon.js';
-import { answer, claim } from './daemon-files.js';
+import { answer, claim, worktreeAnswer, worktreeQuestion } from './daemon-files.js';
 import { hearGit, hearTree, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
@@ -27,6 +30,39 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
   let child: ChildProcess | undefined;
   let stopping = false;
   let updates = 0;
+  const worktrees = new Set<string>();
+  const cacheFromRoot = relative(realpathSync(root), realpathSync(dirname(index)));
+  const externalCache = cacheFromRoot === '..' || cacheFromRoot.startsWith(`..${sep}`) || isAbsolute(cacheFromRoot);
+  const ownGit = ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_COMMON_DIR'].every((name) => process.env[name] === undefined);
+  const worktreeAbort = new AbortController();
+  let readingWorktree = false;
+
+  const readWorktrees = async (): Promise<void> => {
+    readingWorktree = true;
+    try {
+      while (worktrees.size > 0 && !stopping) {
+        const batch = [...worktrees];
+        worktrees.clear();
+        // The mailbox event says when to ask Git. It vouches for no source paths.
+        const signal = AbortSignal.any([worktreeAbort.signal, AbortSignal.timeout(1_500)]);
+        const found = await workingTreeChanges(root, '', { signal });
+        const paths = found === undefined ? undefined : [...found.gone, ...found.changed];
+        if (!stopping) for (const question of batch) worktreeAnswer(index, question, paths);
+      }
+    } finally {
+      readingWorktree = false;
+    }
+  };
+
+  const asked = (question: string): void => {
+    if (!worktreeQuestion(question)) {
+      lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); });
+      return;
+    }
+    if (!externalCache || !ownGit || git.partial) { worktreeAnswer(index, question, undefined); return; }
+    worktrees.add(question);
+    if (!readingWorktree) void readWorktrees();
+  };
 
   const update = async (): Promise<boolean> => {
     const started = Date.now();
@@ -68,7 +104,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   let tree: Watcher;
   try {
-    tree = await hearTree(root, index, git, { moved: tell, asked: (question) => lookNow(() => { if (!stopping) take(states.asked(question, Date.now())); }) }, (line) => streams.err(`${line}\n`));
+    tree = await hearTree(root, index, git, { moved: tell, asked }, (line) => streams.err(`${line}\n`));
   } catch (error) {
     claimed.release();
     throw error;
@@ -90,6 +126,7 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
 
   await new Promise<void>((resolve) => { stop = resolve; for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => resolve()); });
   stopping = true;
+  worktreeAbort.abort();
   tree.close();
   clearTimeout(soon);
   clearInterval(beat);
