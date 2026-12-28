@@ -89,9 +89,8 @@ describe('the Vitest integration', () => {
 
   it('counts a module every file consumed when the runner shares one module graph across files', async () => {
     // `--no-isolate` evaluates `src/decide.ts` once; each file's own factory
-    // still counts the module's block for every file that consumed it, not delta,
-    // which never entered it. `--no-cache` runs the files largest first, so
-    // delta never runs first and loads the module through the setup file.
+    // still counts the module's block for every file that consumed it. The
+    // fixture puts delta last so a consumer evaluates the shared setup first.
     const directory = await mkdtemp(resolve(tmpdir(), 'variance-authority-vitest-'));
     temporary.push(directory);
     const coverageFile = resolve(directory, 'coverage.bin');
