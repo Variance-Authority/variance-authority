@@ -6,7 +6,7 @@ import type { ChildProcess, SpawnOptions } from 'node:child_process';
 import { daemonPlaces, indexReads, prepareWorktree, sourceIndexPath, type PreparedWorktree } from '@variance-authority/sense/source-index';
 import { EXIT_CLEAN, EXIT_OPERATOR, type ExitCode } from '../exit.js';
 import { machine, moves, type Step } from './daemon.js';
-import { answer, claim, worktreeAnswer } from './daemon-files.js';
+import { answer, claim, worktreeAnswer, worktreePending } from './daemon-files.js';
 import { hearGit, hearTree, type Watcher } from './daemon-watch.js';
 
 /** Events are looked at together this often. */
@@ -44,8 +44,9 @@ export async function runDaemon(root: string, launch: Launch, streams: { readonl
     readingWorktree = true;
     try {
       while (worktrees.size > 0 && !stopping) {
-        const batch = [...worktrees];
+        const batch = [...worktrees].filter((question) => worktreePending(index, question));
         worktrees.clear();
+        if (batch.length === 0) continue;
         const capture = await prepareWorktree(root, index, latestGraph?.store).catch(() => undefined);
         if (stopping) {
           capture?.close();

@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { daemonPlaces } from '@variance-authority/sense/source-index';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { answer, claim, questionsAt, worktreeAnswer, worktreeQuestionsAt } from './daemon-files.js';
+import { answer, claim, questionsAt, worktreeAnswer, worktreePending, worktreeQuestionsAt } from './daemon-files.js';
 
 let cache: string;
 let index: string;
@@ -108,14 +108,19 @@ it.skipIf(process.platform === 'win32')('answers the original worktree question 
   const prepared = { marker: 'same-git-view', store: 'prepared-worktree-Xyz456', tree: 'captured-tree' };
   try {
     writeFileSync(file, '');
+    expect(worktreePending(index, question)).toBe(true);
     worktreeAnswer(index, question, prepared);
     worktreeAnswer(index, question, undefined);
+    expect(worktreePending(index, question)).toBe(false);
     expect(JSON.parse(readFileSync(file, 'utf8'))).toEqual({ marker: prepared.marker, capture: prepared.store, tree: prepared.tree });
     rmSync(file);
+    expect(worktreePending(index, question)).toBe(false);
     worktreeAnswer(index, question, prepared);
     expect(existsSync(file)).toBe(false);
     writeFileSync(target, '');
     symlinkSync(target, file);
+    expect(worktreePending(index, question)).toBe(false);
+    expect(worktreePending(index, '../unrelated')).toBe(false);
     worktreeAnswer(index, question, prepared);
     worktreeAnswer(index, '../unrelated', prepared);
     expect(readFileSync(target, 'utf8')).toBe('');

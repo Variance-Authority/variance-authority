@@ -146,6 +146,25 @@ it('closes the earlier capture watch when cache reopens overlap', async () => {
   expect(second).toHaveBeenCalledOnce();
 });
 
+it('reports a failed capture reopen and keeps answering source questions', async () => {
+  const say = vi.fn();
+  const told: string[] = [];
+  settled = { clock: 'c:1', files: [] };
+  const watch = await hearTree(folder, join(folder, 'index'), { partial: false }, {
+    moved: () => undefined,
+    asked: (question) => { told.push(question); },
+    capture: () => undefined,
+  }, say);
+  try {
+    captureOpen = async () => { throw new Error('capture mailbox cannot be reopened'); };
+    watch.beat(true);
+    await vi.waitFor(() => expect(say).toHaveBeenCalledWith('Error: capture mailbox cannot be reopened'));
+    await ask(told, 'source after capture failed');
+  } finally {
+    watch.close();
+  }
+});
+
 it('closes the capture watcher when opening the source question watcher fails', async () => {
   const close = vi.fn();
   openingFailure = new Error('source mailbox is unavailable');

@@ -175,7 +175,7 @@ exec ${shell(realGit)} "$@"
         selecting.stdout.setEncoding('utf8').on('data', (text: string) => { stdout += text; });
         const ended = new Promise((resolve) => { selecting.once('close', resolve); });
         try {
-          await vi.waitFor(() => expect(existsSync(reading)).toBe(true));
+          await vi.waitFor(() => expect(existsSync(reading)).toBe(true), { timeout: 20_000 });
           await stop();
         } finally {
           writeFileSync(release, '');

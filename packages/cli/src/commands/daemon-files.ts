@@ -2,7 +2,7 @@
 
 // compass: variance-authority.reach.source-index
 
-import { closeSync, constants, existsSync, fstatSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readdirSync, rmSync, writeFileSync, type Stats } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { daemonPlaces, daemonRuns, holdFile, type HeldFile, type PreparedWorktree } from '@variance-authority/sense/source-index';
 
@@ -75,16 +75,35 @@ export function answer(index: string, question: string, updated: boolean): void 
   }
 }
 
-/** Reply in the inode the caller created. A cancellation unlinks it even if the answer is still being written. */
-export function worktreeAnswer(index: string, question: string, found: Pick<PreparedWorktree, 'marker' | 'store' | 'tree'> | undefined): void {
+function worktreeQuestionPath(index: string, question: string): string | undefined {
   const { worktrees } = daemonPlaces(index);
   const path = join(worktrees, question);
-  if (dirname(path) !== worktrees || constants.O_NOFOLLOW === undefined) return;
+  return dirname(path) === worktrees ? path : undefined;
+}
+
+function unanswered(file: Stats | undefined): boolean {
+  return file !== undefined && file.isFile() && file.nlink === 1 && file.size === 0;
+}
+
+/** An unanswered request still present when the daemon starts its batch. */
+export function worktreePending(index: string, question: string): boolean {
+  const path = worktreeQuestionPath(index, question);
+  if (path === undefined) return false;
+  try {
+    return unanswered(lstatSync(path, { throwIfNoEntry: false }));
+  } catch {
+    return false;
+  }
+}
+
+/** Reply in the inode the caller created. A cancellation unlinks it even if the answer is still being written. */
+export function worktreeAnswer(index: string, question: string, found: Pick<PreparedWorktree, 'marker' | 'store' | 'tree'> | undefined): void {
+  const path = worktreeQuestionPath(index, question);
+  if (path === undefined || constants.O_NOFOLLOW === undefined) return;
   try {
     const fd = openSync(path, constants.O_WRONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
     try {
-      const file = fstatSync(fd);
-      if (file.isFile() && file.nlink === 1 && file.size === 0) writeFileSync(fd, JSON.stringify(found === undefined ? null : { marker: found.marker, capture: found.store, tree: found.tree }));
+      if (unanswered(fstatSync(fd))) writeFileSync(fd, JSON.stringify(found === undefined ? null : { marker: found.marker, capture: found.store, tree: found.tree }));
     } finally {
       closeSync(fd);
     }
