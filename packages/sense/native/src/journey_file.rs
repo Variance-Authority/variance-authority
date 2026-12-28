@@ -23,6 +23,7 @@ impl RecordDigest {
         Self(Sha256::new())
     }
 
+    // bound: one piece of a record, at most the mebibyte `recordDigestOn` reads at a time, or bytes JS already holds.
     #[napi]
     pub fn update(&mut self, bytes: napi::bindgen_prelude::Uint8Array) {
         self.0.update(&bytes[..]);
