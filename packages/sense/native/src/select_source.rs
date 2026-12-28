@@ -191,6 +191,7 @@ pub struct DaemonSnapshot {
 #[napi_derive::napi]
 impl DaemonSnapshot {
     /// Recheck passes against this selection's captured tree.
+    /// bound: the tests asked and the files their record names
     #[napi]
     pub fn local_entries(&self, file: String, asked: Vec<Obligation>, since: Vec<String>, no_git: bool) -> Option<LocalEntries> {
         let captured = self.worktree.as_ref()?;
