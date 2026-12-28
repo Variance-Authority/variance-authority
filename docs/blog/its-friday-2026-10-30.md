@@ -16,7 +16,7 @@ same case, unchanged inputs
                compare the observations
 ```
 
-The key phrase is “unchanged inputs.” If the source or setup differs, an apparent passing-versus-failing distinction may be explained by the changed environment rather than a flaky execution. The PR describes retaining the texts and preconditions that let the readings be interpreted in context.
+The key phrase is “unchanged inputs.” If the source or setup differs, an apparent passing-versus-failing distinction may be explained by the changed environment rather than a flaky execution. The record identifies a test file's inputs by a digest derived from the source fingerprints of the modules it loaded or ran and from its declared preconditions.
 
 ## A difference is a lead
 

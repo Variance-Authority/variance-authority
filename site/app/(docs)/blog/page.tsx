@@ -20,7 +20,7 @@ export default function Page() {
   return (
     <DocsPage
       current="/blog"
-      eyebrow="Engineering blog"
+      eyebrow="Blog"
       title={title}
       description={<MarkdownLead source={source} sourcePath={sourcePath} />}
       toc={documentToc(source)}

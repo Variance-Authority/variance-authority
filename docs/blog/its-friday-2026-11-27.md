@@ -6,7 +6,7 @@ A test record is useful to a machine, but an engineer investigating a run often 
 
 ## One run, one page
 
-[PR #1823](https://github.com/Variance-Authority/variance-authority/pull/1823) describes `variance view`, a self-contained HTML page with the recorded run embedded in it. Its proposed tabs include files, cases, modules, regions and preconditions, with links into the relevant records. A person can inspect what the recording contains without first setting up a separate server or account.
+[PR #1823](https://github.com/Variance-Authority/variance-authority/pull/1823) describes [`variance view`](../view.md), a self-contained HTML page with the recorded run embedded in it. Its tabs include files, cases, modules, regions and preconditions, with links into the relevant records. A person can inspect what the recording contains without first setting up a separate server or account.
 
 ```text
 recorded test run → self-contained page → cases, files, regions and context

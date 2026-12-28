@@ -1,8 +1,8 @@
-# It's Friday #13: evidence and decisions
+# It's Friday #13: Evidence and decisions
 
-A tool can choose which tests to run after an edit, but the choice is only as useful as the reasons behind it. During 14–21 December 2026, Variance development put those reasons under a closer examination: formal models described decisions, tests compared parts of the implementation with those models, and selection rules drew a sharper line around work that must run.
+A tool can choose which tests to run after an edit, but the choice is only as useful as the reasons behind it. From 12 to 21 December 2026, Variance development put those reasons under a closer examination: formal models described decisions, tests compared parts of the implementation with those models, and selection rules drew a sharper line around work that must run.
 
-*Archive edition: based on the reviews of 16 and 21 December 2026, with a look back at 12–13 December. “It's Friday” follows Variance development from the outside. This edition preserves the original review date.*
+*Archive edition, assembled later from the linked public record.*
 
 ## A picture of the emerging system
 
@@ -22,9 +22,7 @@ This is an analytical sketch, not a published architecture diagram. Each step de
 
 ## A lead-in: making more codebases legible
 
-In the weekend before this review, source understanding was also being extended for Java. [PR #2449](https://github.com/Variance-Authority/variance-authority/pull/2449) added the lines in a Java consumer that use an imported type, and [PR #2435](https://github.com/Variance-Authority/variance-authority/pull/2435) treated Maven modules as packages on the code map. Those are small but consequential distinctions: a search for a spelling is not the same as identifying which imported declaration a use belongs to.
-
-The midweek review also followed `grow` and `proves` as they moved towards questions about what tests should cover and what those tests can demonstrate. This fits the same theme as the model work below: a confident answer needs a clear account of the observation behind it.
+On 12 December, two changes extended the [source index](../source-index.md) for Java. [PR #2449](https://github.com/Variance-Authority/variance-authority/pull/2449) added the lines in a Java consumer that use an imported type, and [PR #2435](https://github.com/Variance-Authority/variance-authority/pull/2435) treated Maven modules as packages on the code map. Those are small but consequential distinctions: a search for a spelling is not the same as identifying which imported declaration a use belongs to.
 
 ## Models check what an answer can claim
 
@@ -50,7 +48,7 @@ Measurement has its own risk: the act of recording can change the workload. The 
 
 ### When the observer changes the result
 
-There is a particularly instructive example in [PR #2908](https://github.com/Variance-Authority/variance-authority/pull/2908). In a jsdom 26 experiment, reading live child lists during recording made later DOM insertions grow quadratically, even though the unrecorded workload grew linearly. The proposed fix for growth measurement turns off the page watch that those measurements do not need. The PR reports runs on one machine across several DOM implementations; the numbers are useful for understanding the mechanism, not a universal benchmark.
+There is a particularly instructive example in [PR #2908](https://github.com/Variance-Authority/variance-authority/pull/2908). In a jsdom 26 experiment, reading live child lists during recording made later DOM insertions grow quadratically, even though the unrecorded workload grew linearly. The merged change adds an option to turn off the page watch for stories recorded in Node. The growth test suite uses it. The [wider investigation](https://github.com/Variance-Authority/variance-authority/issues/2905) stayed open for a jsdom regression case and a new React measurement. The PR reports measurements from one machine and several DOM implementations.
 
 That suggests a more demanding question for performance tooling than “is recording overhead small?” A constant overhead may make a run slower without changing its shape. An observer that turns linear work into quadratic work can change the conclusion. If the tool is meant to find growth, the shape of the observed workload matters.
 

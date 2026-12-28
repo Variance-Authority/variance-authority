@@ -13,7 +13,7 @@ test declares a value → code may read it → a path executes
        setup                observation       outcome
 ```
 
-[PR #508](https://github.com/Variance-Authority/variance-authority/pull/508) adds a way for instrumented code to record selected values it reads, beside what the test declared. The PR states that the initial recording supported Vitest, Jest and Rstest in Node, with Playwright and the page carrier not yet recording those reads. That scope is part of the story: an absent reading outside the supported path should not be treated as a measured absence.
+[PR #508](https://github.com/Variance-Authority/variance-authority/pull/508) lets the code under test report a value it reads by calling `varianceBreadcrumb`. The recorder places that observation beside what the test declared. The PR states that the initial recording supported Vitest, Jest and Rstest in Node, with Playwright and the page carrier not yet recording those reads. That scope is part of the story: an absent reading outside the supported path should not be treated as a measured absence.
 
 ## A story has arguments as well as steps
 

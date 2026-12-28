@@ -12,7 +12,7 @@ But “previous” must refer to a compatible state, not just a conveniently rec
 
 ## Where the branch separated matters
 
-[PR #934](https://github.com/Variance-Authority/variance-authority/pull/934) keeps published mainline records by commit so a checkout behind main can find a record at its merge base, or the nearest suitable earlier record. The merge base is the shared history from which the branch and current main diverged. A record from later main may include changes the branch never had.
+[PR #934](https://github.com/Variance-Authority/variance-authority/pull/934) lets a [Git-backed share](../sharing.md) keep published mainline records by commit so a checkout behind main can find a record at its merge base, or the nearest suitable earlier record. Directory and HTTP shares keep only the latest record. The share falls back to the latest record when there is no suitable record at or before the merge base. The merge base is the shared history from which the branch and current main diverged. A record from later main may include changes the branch never had.
 
 ```text
 shared commit ───── newer main

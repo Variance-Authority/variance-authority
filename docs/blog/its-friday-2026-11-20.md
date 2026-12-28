@@ -12,7 +12,7 @@ A test may begin in one language or process and end in another. This week's chan
 Cargo test → Rust coverage counters → per-test record → selection / covering
 ```
 
-The diagram is a conceptual path, not a claim that every Rust test environment is supported. The important step is that a consumer can ask which recorded tests ran a function without assuming JavaScript is the only source of evidence.
+Cargo suites joined JavaScript and JVM suites in the same record format. A reader could now ask which recorded tests reached a Rust function using the same commands.
 
 ## A browser can add its own account
 

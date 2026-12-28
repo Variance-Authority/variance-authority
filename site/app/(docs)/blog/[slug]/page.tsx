@@ -39,7 +39,7 @@ export default async function Page({ params }: PageProps) {
   return (
     <DocsPage
       current={`/blog/${slug}`}
-      eyebrow="Engineering blog"
+      eyebrow="Blog"
       title={title}
       description={<MarkdownLead source={source} sourcePath={sourcePath} />}
       toc={documentToc(source)}

@@ -1,8 +1,8 @@
-# It's Friday #14: evidence in motion
+# It's Friday #14: Evidence in motion
 
-A test-selection tool is only as trustworthy as the evidence behind its choices. In the week ending 28 December 2026, Variance development moved toward keeping that evidence useful as code changes between commits. A background index of the code, a faster selection path, and a change in how local evidence is recorded all point in the same direction: the useful unit of work is no longer necessarily a commit.
+A test-selection tool is only as trustworthy as the evidence behind its choices. From 22 to 28 December 2026, Variance development moved toward keeping that evidence useful as code changes between commits. A background index of the code, a faster selection path, and a change in how local evidence is recorded all point in the same direction: the useful unit of work is no longer necessarily a commit.
 
-*Archive edition: based on the reviews of 23 and 28 December 2026. “It's Friday” is a series following Variance development from the outside. This edition preserves the original review date.*
+*Archive edition, assembled later from the linked public record.*
 
 ## The week in one picture
 
@@ -36,7 +36,7 @@ committed run → commit record → compare the checkout with Git
 local run → local record → keep or remove a test only as its evidence permits
 ```
 
-The diagram shows the decision at a high level. A failed or incomplete local run adds work. A local pass can remove a selected test only while what that pass depended on remains unchanged and the pass addresses the reason the test was selected. If a needed uncommitted input was not measured, the safe answer can be to run the test again. `variance covering` reports that it does not know when the text a line ran in is no longer available.
+The diagram shows the decision at a high level. A local failure adds the test to the next selection. A local pass can remove a selected test only while what that pass depended on remains unchanged and the pass addresses the reason the test was selected. If a needed uncommitted input was not measured, the safe answer can be to run the test again. `variance covering` reports that it does not know when the text a line ran in is no longer available.
 
 Consider a test run over edit B, followed by edit C. The earlier approach kept B's text for a later comparison. The new one starts with the committed comparison and asks whether the local pass over B still applies to the relevant parts of C. It preserves the distinction between what ran at the commit and what ran locally without requiring a copy of B. This can cost an extra run where the evidence cannot establish a safe skip; [the PR](https://github.com/Variance-Authority/variance-authority/pull/3184) names those limits.
 
@@ -63,9 +63,7 @@ The two answers have different meanings. Execution is an observation from a part
 
 ## Faster CI needs a division of responsibility
 
-A pull request is checked against a changing main branch. If another change has already landed on main, should every open pull request rerun tests affected only by that other change? [PR #3145](https://github.com/Variance-Authority/variance-authority/pull/3145) separates a pull request's own tests from work attributed to main. The merge queue is where the combined result must still be checked.
-
-That distinction can save duplicated work, but it also makes the boundary visible: the argument relies on the mainline and the merge queue doing their respective jobs. A green pull request is a statement about a particular candidate and its checks, not a universal claim about every future combination of changes.
+A pull request is checked against a changing main branch. If another change has already landed on main, should every open pull request rerun tests affected only by that other change? [PR #3145](https://github.com/Variance-Authority/variance-authority/pull/3145) assigns tests reached only by changes on main to main's own CI run. The pull request checks work reached by its own changes since the branches separated. The prior selection still applies when the source index is out of date. The merge queue keeps its separate rule.
 
 ## When a diagnosis can open a revert
 
@@ -75,9 +73,9 @@ This is a significant change in the role of a diagnosis. A suggestion can be rea
 
 ## A model is tested against the implementation
 
-The 23 December checkpoint highlighted [PR #2977](https://github.com/Variance-Authority/variance-authority/pull/2977): a shared replay harness compares every answer a model case lists with the implementation's answer. Replays became tests selected alongside other unit and integration tests, while the model-checking job runs the model checker itself.
+[PR #2977](https://github.com/Variance-Authority/variance-authority/pull/2977), merged on 22 December, added a shared replay harness that compares each answer in a model case with the implementation's answer. Replays became tests selected alongside other unit and integration tests, while the model-checking job runs the model checker itself.
 
-That is an appealing loop: a model describes a case, the implementation answers it, and a test compares the two. It also raises a question about independence. If a selection system chooses which tests exercise its own selection logic, which small set of safety checks should remain independent of that choice? The checkpoint raised that as a design question; it did not establish a final policy.
+That is an appealing loop: a model describes a case, the implementation answers it, and a test compares the two. It also raises a question about independence. If a selection system chooses which tests exercise its own selection logic, which small set of safety checks should remain independent of that choice? The replay work leaves that design question open.
 
 ## A model starts with a promise
 
@@ -91,7 +89,7 @@ A model checker can find contradictions in a model. It cannot, by itself, establ
 
 ## The small print of useful agent help
 
-[PR #3174](https://github.com/Variance-Authority/variance-authority/pull/3174), open at the time of the review, proposes adding declaration and importer context to an agent's ordinary code search. The original search output remains available. The author also tested how often the current parser would recognize a search in repository transcripts: the PR describes the opportunity as rare and calls its analysis a replay, not an observed saving.
+[PR #3174](https://github.com/Variance-Authority/variance-authority/pull/3174), open at the end of the period, proposes adding declaration and importer context to an agent's ordinary code search. The original search output remains available. The author also tested how often the current parser would recognize a search in repository transcripts: the PR describes the opportunity as rare and calls its analysis a replay, not an observed saving.
 
 This is a useful counterweight to the excitement around agent integration. More context is not automatically useful context. The question is how often the note arrives at a decision where it saves a real next step, and whether its answer is current enough to trust.
 

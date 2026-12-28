@@ -22,7 +22,7 @@ The difference is not a cleverer spelling of a search. It is preserving the full
 
 [PR #361](https://github.com/Variance-Authority/variance-authority/pull/361) tackles a related but separate decision. A page run can record browser code, server code attributed to a page's journey, and files the page says it showed. The next visual run can use those readings to select pages affected by a change.
 
-This is not the same operation as the source-question intersection above. Both developments make an answer depend on more than one source of information, but page selection combines evidence to decide what to rerun. The PR describes a wider run when a changed input cannot be attributed, such as CSS or build configuration in its example. That boundary is as important as the narrowing: a missing reading is not evidence that no page is affected.
+The site's suite listed shared inputs, such as CSS and build configuration, under `before` so edits to them would rerun every page. With selection by import relationships disabled, changing a file outside that list selected no pages unless a page had recorded it. The suite's list determined where an edit triggered a full run.
 
 ## How much precision is comfortable?
 

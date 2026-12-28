@@ -187,7 +187,7 @@ research, not an advertisement, and the other tool is its subject:
   such as a tool being discontinued. A price is linked, never quoted. The
   section on versions of ourselves applies in full.
 
-A post in `docs/blog/` is a lesson: one puzzle an engineer meets, the mechanism
+An engineering post in `docs/blog/` is a lesson: one puzzle an engineer meets, the mechanism
 that explains it taken step by step on a small example, where that mechanism
 stops working, and something to try without our product. The example is code the
 reader knows, can fetch or finds whole in the post, never this repository's own
@@ -206,8 +206,21 @@ never at somebody else's expense. The post opens on something concrete that the
 reader may know, and its title names something in the post and never quizzes the
 reader.
 
-The journal is where "we tried X, it cost Y, we changed to Z" goes. It is
-written for us, and it is the only place that shape is welcome.
+The internal journal records what the team tried, what it cost, and what it
+decided. It is written for contributors who need to recover those decisions.
+
+### It's Friday development series
+
+It's Friday follows Variance development from the perspective of a reader
+outside the project. Each edition connects public changes over a stated
+period, explains why they matter, and distinguishes what happened from the
+writer's interpretation and open questions.
+
+Use dated, numbered editions. A retrospective names the period it covers
+and identifies itself as a retrospective. Link factual claims to public pull
+requests, issues or runs. Describe proposals, merged work, measurements and
+open follow-up by their status in that record. Internal reviews may inform
+what to cover. Cite the public evidence readers can open.
 
 ## Who the reader is, and what they already know
 

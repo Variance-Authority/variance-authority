@@ -1,17 +1,15 @@
 # Blog
 
-Engineering posts take small puzzles from everyday programming apart to see how it works inside. Each begins with something you may know, such as a slow test, a misspelled word or a bug that passed review, and then goes through the mechanism behind it one step at a time, shows where that mechanism stops working, and leaves you something to try in your own code. You can read these posts in any order, and each one uses a different project, so you meet Django, Rich, Hono, Immer and others on the way.
-
-You don't need any particular tool to read the posts or to try what they suggest. They are written by the people who build [Variance Authority](../README.md), which records what each test runs, and where a post used it, the last section says so.
+Follow Variance development in It's Friday or read standalone lessons about problems engineers encounter in their own code.
 
 ## It's Friday
 
-An outside view of what is cooking in Variance development: the changes, the questions behind them, and links to the work. The archive is reconstructed from the public record; the two most recent editions adapt reviews written before the Friday series began.
+An outside view of [Variance Authority](../README.md) development, with links to the changes and questions behind them. The archive follows the public record. The dates mark the periods the editions cover.
 
 | The edition | What it follows |
 | --- | --- |
-| [It's Friday #14: evidence in motion](its-friday-evidence-in-motion.md) | An index that follows edits and test selection between commits, reviewed 28 December 2026 |
-| [It's Friday #13: evidence and decisions](its-friday-evidence-and-decisions.md) | Models, test budgets and performance growth, reviewed 21 December 2026 |
+| [It's Friday #14: Evidence in motion](its-friday-2026-12-28.md) | An index that follows edits and test selection between commits, 22–28 December 2026 |
+| [It's Friday #13: Evidence and decisions](its-friday-2026-12-21.md) | Models, test budgets and performance growth, 12–21 December 2026 |
 | [It's Friday #12: States are not journeys](its-friday-2026-12-11.md) | A retrospective on the week ending 2026-12-11 |
 | [It's Friday #11: Which test should exist?](its-friday-2026-12-04.md) | A retrospective on the week ending 2026-12-04 |
 | [It's Friday #10: A record you can open](its-friday-2026-11-27.md) | A retrospective on the week ending 2026-11-27 |
@@ -25,7 +23,11 @@ An outside view of what is cooking in Variance development: the changes, the que
 | [It's Friday #2: A record remembers its cases](its-friday-2026-10-02.md) | A retrospective on the week ending 2026-10-02 |
 | [It's Friday #1: Evidence at the line](its-friday-2026-09-25.md) | A retrospective on the week ending 2026-09-25 |
 
-## The posts
+## Engineering posts
+
+Each lesson begins with a slow test, a misspelled word, a bug that passed review or another problem you may know. It explains how the mechanism behind it works, where it stops working, and what you can try in your own code. Read the lessons in any order. They use different projects, including Django, Rich, Hono and Immer.
+
+The people who build Variance write these lessons. You can read and try them without installing Variance. When a lesson uses it to gather evidence, the final section explains how.
 
 | The post | What it explains |
 | --- | --- |

@@ -8,9 +8,18 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("next/link", () => ({ default: "a" }));
 
+const { default: BlogIndex } = await import("../(docs)/blog/page");
 const { generateMetadata, default: BlogPost } = await import("../(docs)/blog/[slug]/page");
 
 const params = (slug: string) => ({ params: Promise.resolve({ slug }) });
+
+it("uses the blog label on the index and development editions", async () => {
+  const post = await BlogPost(params("its-friday-2026-09-25"));
+  expect({
+    index: BlogIndex().props.eyebrow,
+    post: post.props.eyebrow,
+  }).toEqual({ index: "Blog", post: "Blog" });
+});
 
 describe("a blog post", () => {
   it("is described by its own title and opening", async () => {
@@ -32,6 +41,8 @@ describe("a blog post", () => {
     ["2026-11-27", "A test record"],
     ["2026-12-04", "Test selection asks"],
     ["2026-12-11", "A test suite may reach"],
+    ["2026-12-21", "A tool can choose"],
+    ["2026-12-28", "A test-selection tool"],
   ])("describes retrospective %s by its subject", async (date, opening) => {
     const metadata = await generateMetadata(params(`its-friday-${date}`));
     expect(metadata.description).toMatch(new RegExp(`^${opening}`));
