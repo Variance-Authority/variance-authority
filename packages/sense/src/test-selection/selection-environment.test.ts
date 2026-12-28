@@ -82,6 +82,23 @@ describe('the selection the environment asks for', () => {
     }
   });
 
+  it('hands the daemon-backed selector the agent-supplied patch and its base', async () => {
+    const root = await mkdtemp(resolve(tmpdir(), 'variance-selection-agent-diff-'));
+    try {
+      const cli = resolve(root, 'node_modules', '@variance-authority', 'cli');
+      await mkdir(cli, { recursive: true });
+      await writeFile(resolve(cli, 'package.json'), JSON.stringify({ name: '@variance-authority/cli', type: 'module', main: 'index.js' }));
+      await writeFile(resolve(cli, 'index.js'), 'export async function selectSuite(request) { return { notes: [JSON.stringify({ patch: request.agentDiff, base: request.since })] }; }');
+      const patch = resolve(tmpdir(), 'complete-edit.patch');
+      const base = 'a'.repeat(40);
+      const ask = selectionFrom({ VARIANCE_AUTHORITY_SINCE: base, VARIANCE_AUTHORITY_DIFF: patch }, { root }, () => {})!;
+
+      expect((await ask()).notes).toEqual([JSON.stringify({ patch, base })]);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
   it('asks the cli to cut the selection to VARIANCE_AUTHORITY_BUDGET seconds, and refuses what is not a positive number', async () => {
     const root = await mkdtemp(resolve(tmpdir(), 'variance-selection-budget-'));
     try {

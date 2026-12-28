@@ -38,6 +38,7 @@
 
 import type { Stand, StandQuestion } from '@variance-authority/sense/stands';
 import { OperatorError } from '../exit.js';
+import { agentDiffFor } from './select-agent-diff.js';
 import { handReading, handedReading, queueAnswer, queueIdentity } from './select-hand.js';
 import { installDiffs, installDiffOfPatch, withoutManifests, type InstallDiff } from './installed.js';
 import { beyondOf, compared, installReached } from './select-beyond.js';
@@ -187,7 +188,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const fall = async (given: SelectInput, held?: Held, record?: string, failed: readonly string[] = []) => {
     const input = withFailures(given, failed);
     const reading = suiteOf(input, leg);
-    if (reading.declined === undefined) return { input, reading };
+    if (reading.declined === undefined || request.agentDiff !== undefined) return { input, reading };
     // No import reaches a job, so its doubts are not the imports' to answer: it runs.
     if (await isJobSuite((await topLevel(request.root)) ?? request.root, request.suite)) {
       const job: SelectInput = { ...input, job: true };
@@ -251,7 +252,15 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // here and throws by name a moment later, where the message belongs.
   const commit = await recordedCommit(at);
   const from = commit ?? request.since;
-  const handed = isHanded(request);
+  const top = await topLevel(request.root);
+  const here = top ?? request.root;
+  const agent = request.agentDiff === undefined ? undefined : await agentDiffFor(here, request.agentDiff, request.since, commit);
+  if (request.agentDiff !== undefined && agent === undefined) {
+    const reason = 'the agent patch or the daemon source index could not be verified';
+    return said({ at, ground: { kind: 'no-diff', from: from ?? 'HEAD', evidenceRefusal: reason } });
+  }
+  const suppliedRelations = agent?.relations ?? request.relations;
+  const handed = agent !== undefined || isHanded(request);
   if (from === undefined && !handed) {
     // `recordedCommit` answers `undefined` for two different files: one that
     // names no commit, and one this build cannot read at all. Those are an
@@ -277,14 +286,17 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   // patch handed in is the whole change, read for every test alike.
   // The stands, the diff, the installs and the import graph are named from the top
   // of the checkout `cwd` is in, as git spells it, which is how the journal names files.
-  const top = await topLevel(request.root);
-  const here = top ?? request.root;
   const own = at === (await ownRecord(request.root, request.suite));
   const whose = own ? '' : " It is another checkout's record, read here because this checkout holds none of its own.";
   const stood = commit === undefined || top === undefined ? undefined : await standsOf(at, top, handed, async () => `${whose}${await fetchable(request.root, request.suite)}`);
+  if (agent !== undefined && (stood === undefined || 'unread' in stood || stood.stands.length > 0 || stood.reading.assumed !== undefined)) {
+    const evidenceRefusal = 'the agent patch does not cover every test’s recorded starting point';
+    return said({ at, ground: { kind: 'no-diff', from: from ?? 'HEAD', evidenceRefusal } });
+  }
   // A record cut under other probes is selected from as it holds it, and the first note says what that leaves open.
   const gap = await probesGap(at, request.root, request.suite);
   const standing = [
+    ...(agent === undefined ? [] : ['read the agent patch against the daemon source index']),
     // A note in this list is a clause the reader ends, so the sentence's own period goes.
     ...(gap === undefined ? [] : [probesNote(gap, undefined, '--execution').replace(/\.$/, '')]),
     ...(stood === undefined ? [] : 'unread' in stood ? [stood.unread] : handed ? handedNotes(stood.reading, commit!) : standingNotes(stood.reading, commit!)),
@@ -305,12 +317,12 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const changes = await (async (): Promise<{ readonly diff: string; readonly groups: readonly Group[]; readonly past?: PastRecord | undefined } | undefined> => {
     try {
       const diff = handed
-        ? await handedChange(request)
+        ? agent?.patch ?? await handedChange(request)
         : snapshot === undefined
           ? await diffSince(request.since ?? base, [], undefined, { cwd: here })
           : await diffToTree(commit!, snapshot.tree, { cwd: here, env: snapshot.env });
       if (diff === undefined) return undefined;
-      const groups = handed ? [{ diff, changed: [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, here);
+      const groups = handed ? [{ diff, changed: agent?.paths ?? [...changedLines(diff).keys()] }] : await groupsOf(placed, diff, snapshot, here);
       return { diff, groups: await withFallbackChange(groups, here, request.since), ...(snapshot === undefined ? {} : { past: await pastRecord(here, commit!, snapshot) }) };
     } finally {
       snapshot?.close();
@@ -339,12 +351,12 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   }
   // Read the index to part the mainline's change from this one, or for a stand still open to narrowing.
   const readIndex = !job || changes.past !== undefined || [...installs.values()].some((installed) => installed === undefined || !('whole' in installed));
-  const stale = request.relations === undefined && readIndex ? await indexRefusal() : undefined;
+  const stale = suppliedRelations === undefined && readIndex ? await indexRefusal() : undefined;
   const hits = unreadHits(groups, installs, stale);
   // A lockfile whose reach is not known stays among the changed files no test was selected for.
   const manifests = groups.flatMap((group) => (uncomparedOf(hits.get(group)) === undefined ? compared(installs.get(group.stand))?.manifests ?? [] : []));
   const unread = suiteHit(groups, hits);
-  const graph = () => request.relations ?? relationsFor(here, ['.'], [], [], request.noGit, groups.flatMap((group) => group.changed));
+  const graph = () => suppliedRelations ?? relationsFor(here, ['.'], [], [], request.noGit, groups.flatMap((group) => group.changed));
   // An install or `before` file only the mainline moved widens nothing here; only a current graph can part the two changes.
   const ownedGraph = changes.past !== undefined && stale === undefined ? await graph() : undefined;
   const owned = ownedGraph === undefined ? undefined : await ownChange(here, suite, ignore, ownedGraph, changes.past!, { ...changes, job });
@@ -400,7 +412,7 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
       hit!.kind === 'before' || job ? everyTest(tests, hit!, answered) : importedOf(relations, [...group.changed, ...beyondFiles(group)], tests, answered);
     if (off && group.stand !== undefined) return doubted(group.stand.tests);
     const files = beyondFiles(group);
-    const answer = await recordAgainst(here, question.read === 'stand' ? standDiff(group, files) : withWholeFiles(changeOfDiff(diff), [...question.whole, ...files]), options);
+    const answer = await recordAgainst(here, question.read === 'stand' ? standDiff(group, files) : withWholeFiles(changeOfDiff(diff), [...question.whole, ...files, ...(agent?.paths ?? [])]), options);
     return !off || answer === undefined ? answer : doubted([], answer);
   };
   const charged = stands.length === 0 ? await ask({ read: 'tree', at: undefined, whole: [] }) : await recordPerStand(stands, ask);
@@ -445,6 +457,6 @@ async function readSuite(request: SuiteRequest): Promise<SuiteReading> {
   const answer = await said(withEdits({ ...rested, ground }, moved, groups[0]!.changed), relations);
   // FIXME: a stand's tests were read against their own diff, and the case cut
   // reads the journal's alone, so a selection with stands runs its files whole.
-  if (request.grain !== 'case' || ground.kind !== 'read' || stands.length > 0) return answer;
+  if (request.grain !== 'case' || agent !== undefined || ground.kind !== 'read' || stands.length > 0) return answer;
   return await withCases(answer, at, ground.narrowing, owned?.change.lines ?? changedLines(diff));
 }

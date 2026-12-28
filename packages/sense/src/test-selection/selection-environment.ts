@@ -24,6 +24,7 @@ import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { recordedTimes } from '../recorded-durations.js';
+import { AGENT_DIFF } from './agent-diff.js';
 import { distanceRange } from './at-distance.js';
 import { readsHanded } from './nearest-record.js';
 import { notingRead } from './record-base.js';
@@ -64,6 +65,7 @@ interface Selector {
   selectSuite(request: {
     readonly root: string;
     readonly since?: string;
+    readonly agentDiff?: string;
     readonly suite?: string;
     readonly atDistance?: { readonly from: number; readonly to: number; readonly by?: 'environment' };
     /** Absent from a cli older than placing a shard's waves as one. */
@@ -104,7 +106,9 @@ export function selectionFrom(
 ): ReadSelection | undefined {
   const since = env['VARIANCE_AUTHORITY_SINCE'];
   const distance = env['VARIANCE_AUTHORITY_AT_DISTANCE'];
+  const agentDiff = env[AGENT_DIFF];
   if (since === undefined) {
+    if (agentDiff !== undefined) say('variance-authority: VARIANCE_AUTHORITY_DIFF needs VARIANCE_AUTHORITY_SINCE set to its base commit');
     if (distance !== undefined && !toldDistance) {
       say('variance-authority: VARIANCE_AUTHORITY_AT_DISTANCE is read beside VARIANCE_AUTHORITY_SINCE, which is not set, so every file runs');
     }
@@ -135,6 +139,9 @@ export function selectionFrom(
   // The hops of every wave the shard runs, which each wave places as one; read only beside a distance.
   // Every shard of a run cuts the one reading its plan made, so none reads the change apart from its siblings.
   const reading = handedReadingFile(env);
+  if (agentDiff !== undefined && (reading !== undefined || (ranAt !== undefined && ranAt !== ''))) {
+    throw new Error('VARIANCE_AUTHORITY_DIFF cannot be combined with VARIANCE_AUTHORITY_READING or VARIANCE_AUTHORITY_RAN_AT');
+  }
   const placing = env['VARIANCE_AUTHORITY_PLACE_AT_DISTANCE'];
   const span = placing === undefined ? undefined : distanceRange(placing);
   if (placing !== undefined && span === undefined) {
@@ -148,6 +155,7 @@ export function selectionFrom(
     return selectSuite({
       root: request.root,
       ...(since === '' ? {} : { since }),
+      ...(agentDiff === undefined ? {} : { agentDiff }),
       ...(request.suite === undefined ? {} : { suite: request.suite }),
       ...(leg === undefined ? {} : { atDistance: { ...leg, by: 'environment' } }),
       ...(leg === undefined || span === undefined ? {} : { placeAtDistance: span }),

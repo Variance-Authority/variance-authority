@@ -18,6 +18,7 @@ import type { FileRecord, Relations } from '@variance-authority/core/relate';
 import {
   publishedNames,
   publishedSources,
+  readPublishedSources,
   SourceIndexUnpublished,
   sourcesWithin,
   updateSourceIndex,
@@ -156,8 +157,9 @@ export async function sourceGraphFor(
   before: readonly string[] = [],
   noGit = false,
   changed: readonly string[] = [],
+  opened?: Awaited<ReturnType<typeof readPublishedSources>>,
 ): Promise<SourceGraph> {
-  const read = await publishedWithin(root, dirs, before, noGit);
+  const read = await publishedWithin(root, dirs, before, noGit, opened);
   const records = await withChangedMatches(read.path, read.records, changed);
 
   // The mocks are read unasked, as every reader of the checkout's graph reads
@@ -192,10 +194,11 @@ async function publishedWithin(
   dirs: readonly string[],
   before: readonly string[],
   noGit: boolean,
+  opened?: Awaited<ReturnType<typeof readPublishedSources>>,
 ) {
   let published;
   try {
-    published = await publishedSources(root, {
+    published = opened ?? await publishedSources(root, {
       ci: isCI,
       step: noGit ? 'variance index --no-git' : 'variance index',
       announce: (line) => process.stderr.write(`variance: ${line}\n`),

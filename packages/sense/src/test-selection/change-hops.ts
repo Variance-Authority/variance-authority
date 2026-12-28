@@ -17,6 +17,7 @@ import { readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { codeUnitOrder } from '@variance-authority/core/segment';
 import { changedAndNew, changedFiles, gitReading } from '../git-plain.js';
+import { AGENT_DIFF } from './agent-diff.js';
 import type { TestDistance } from './distance.js';
 import { installed } from './selection-environment.js';
 import type { SuiteTimes } from './suite-selection.js';
@@ -61,6 +62,7 @@ type Change = Omit<HandedHops, 'hops'>;
 export async function changeHops(root: string, times: SuiteTimes, from: string = root, reading?: string): Promise<ChangeHops> {
   return unreadWhere(async () => {
     if (reading !== undefined) return readingHops(reading);
+    if (process.env[AGENT_DIFF] !== undefined) return { unread: 'agent patch runs order by time alone' };
     const change = await changeOf(root, times, from);
     if ('unread' in change) return change;
     const handed = 'recording' in times && times.recording !== undefined ? await handedHops(times.recording) : undefined;

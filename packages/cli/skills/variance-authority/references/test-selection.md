@@ -232,6 +232,23 @@ covering`, in [covering](covering.md).
 For what the commands do not print, read [selection API](selection-api.md): a
 distance per test outside a leg, or a diff that is not a ref.
 
+### Selecting in an agent-owned checkout
+
+Start `variance daemon` on macOS and give it and the sandboxed runner the same
+permitted `VARIANCE_AUTHORITY_CACHE` outside the source watch roots. For a
+checkout whose edits the agent controls, set `VARIANCE_AUTHORITY_DIFF` to the
+absolute path of its complete patch outside the checkout. Set
+`VARIANCE_AUTHORITY_SINCE` to the full commit hash used to make the patch. It
+must match HEAD and the commit every recorded test last ran at. Include every path the agent
+changed, including new, deleted, renamed, and restored files. Keep the patch
+and checkout stable until recording finishes.
+
+The runner waits through the existing daemon mailbox, checks each named file
+against the published source index, and selects at file granularity. If the
+daemon or evidence cannot answer, the suite runs whole. Recording uses the
+same patch to identify edited files and keeps passes over them in the local
+record.
+
 ### Hand a merge queue selection to its shards
 
 On the planner's clean checkout of the merge commit, run

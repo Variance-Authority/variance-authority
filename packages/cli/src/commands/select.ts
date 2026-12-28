@@ -71,6 +71,8 @@ export type SelectGround =
       readonly from: string;
       /** What git said when it could not write the working state as the tree every diff is read to, so no diff was asked. */
       readonly unwritten?: string;
+      /** Why a supplied patch could not be used. */
+      readonly evidenceRefusal?: string;
     }
   | { readonly kind: 'no-install'; readonly whole: string }
   | {
@@ -279,9 +281,9 @@ function readingOf(input: SelectInput): TestSelection {
   if (input.ground.kind === 'no-diff') {
     return {
       ...base,
-      widened: input.ground.unwritten !== undefined
+      widened: input.ground.evidenceRefusal ?? (input.ground.unwritten !== undefined
         ? `git could not write the working state as a tree to read what changed since ${input.ground.from}: ${input.ground.unwritten}`
-        : `cannot read what changed since ${input.ground.from}`,
+        : `cannot read what changed since ${input.ground.from}`),
       because: 'no diff, so every test file runs',
     };
   }

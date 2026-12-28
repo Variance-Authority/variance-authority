@@ -67,6 +67,7 @@ function restsOnEdits(current: RunCoverage, tree: LandedTree, root: string): boo
   const { changes } = tree;
   if (changes.gone.length > 0 || changes.changed.some(readByInstall) || !ranAtCommit(current, tree)) return true;
   if (changes.changed.length === 0) return false;
+  if (tree.agent) return true;
   const edited = new Set(changes.changed);
   const tests = current.tests.map((test) => test.file);
   if (current.modules.some((module) => edited.has(module.file)) || tests.some((file) => edited.has(file))

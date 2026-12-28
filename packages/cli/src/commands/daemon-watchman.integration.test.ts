@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { agentDiffFor } from './select-agent-diff.js';
 
 const bin = fileURLToPath(new URL('../../dist/bin.js', import.meta.url));
 
@@ -90,6 +91,30 @@ it.skipIf(process.platform === 'win32')('a question sees an edit Watchman names'
   expect(said).toContain('Watchman says what moved');
   write('price.ts', 'export const price = 1;\n');
   expect(await symbol('price')).toContain('price.ts');
+}, 90_000);
+
+it.skipIf(process.platform === 'win32')('requires the daemon to publish the current bytes of each agent edit', async () => {
+  const git = (...args: string[]) => {
+    const result = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t.invalid', ...args], { cwd: root, encoding: 'utf8' });
+    expect(result.status).toBe(0);
+    return result.stdout.trim();
+  };
+  write('price.ts', 'export const price = 1;\n');
+  git('add', '.');
+  git('commit', '-qm', 'one');
+  const head = git('rev-parse', 'HEAD');
+  const patch = join(sockets, 'change.patch');
+  writeFileSync(patch, 'diff --git a/price.ts b/price.ts\n');
+  vi.stubEnv('VARIANCE_AUTHORITY_CACHE', join(realpathSync(sockets), 'cache'));
+  const read = () => agentDiffFor(root, patch, head, head);
+  expect(await read()).toBeUndefined();
+  await started();
+  expect(said).toContain('Watchman says what moved');
+  // The fake Watchman has yet to report the new content.
+  writeFileSync(join(root, 'price.ts'), 'export const price = 2;\n');
+  expect(await read()).toBeUndefined();
+  write('price.ts', 'export const price = 2;\n');
+  expect(await read()).toMatchObject({ paths: ['price.ts'] });
 }, 90_000);
 
 it.skipIf(process.platform === 'win32')('leaves a Watchman told to ignore a folder alone, since it would not name an edit there', async () => {

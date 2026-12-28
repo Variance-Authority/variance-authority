@@ -40,3 +40,5 @@ export {
   type SourceWalk,
 } from '../source-tree.js';
 export { gitDigests } from '../tree.js';
+
+export { outsideCheckout, readAgentDiff } from '../test-selection/agent-diff.js';

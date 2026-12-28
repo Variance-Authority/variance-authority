@@ -15,6 +15,7 @@ import { codeUnitOrder } from '@variance-authority/core/segment';
 import { digestString } from '../digest.js';
 import { namesOnDisk } from '../tree.js';
 import { workingTreeChanges, type WorkingTreeChanges } from '../working-tree-changes.js';
+import { AGENT_DIFF, readAgentDiff } from './agent-diff.js';
 import { commitOf } from './commit.js';
 import type { CoverageModule, CoverageTest, TestCoverage } from './coverage.js';
 import { blobsAt, textsAt } from './recorded-text.js';
@@ -25,6 +26,8 @@ export interface LandedTree {
   /** The commit checked out when git was asked. Every read of a committed text names it, since `HEAD` moves. */
   readonly commit: string;
   readonly changes: WorkingTreeChanges;
+  /** Edits supplied by the checkout writer, kept in the local record. */
+  readonly agent?: true;
   /** Files edited on disk that the run rests on in none of its tests: it is a run of the commit, and their text is the commit's. */
   readonly apart?: readonly string[];
 }
@@ -51,6 +54,12 @@ export async function landedTree(root: string): Promise<LandedTree | undefined> 
     repository = repositoryRoot(root);
   } catch {
     return undefined;
+  }
+  const file = process.env[AGENT_DIFF];
+  if (file !== undefined) {
+    const commit = process.env['VARIANCE_AUTHORITY_SINCE'];
+    const evidence = await readAgentDiff(repository, file, commit);
+    return evidence === undefined || commit === undefined ? undefined : { repository, commit, changes: evidence.changes, agent: true };
   }
   // Asked as the scan asks it, so a checkout's untracked cache answers it.
   // The commit on both sides of it: what differs is said of a `HEAD` that stood still.
