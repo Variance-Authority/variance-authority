@@ -188,9 +188,6 @@ fn nth<'a>(seen: &mut HashMap<(&'a str, &'a str), u32>, name: &'a str, path: &'a
     (name, path, *count)
 }
 
-/// What a run names the text of a file by that was not there while it ran, as `ranOverTexts` writes it.
-const ABSENT: &str = "absent";
-
 /// One run of the local record: the commit it ran at and the uncommitted texts it held.
 struct Ran<'v> {
     commit: &'v str,
@@ -198,13 +195,12 @@ struct Ran<'v> {
 }
 
 impl Ran<'_> {
-    /// The digest the run held of `file`, where it was uncommitted then and the run knows its text,
-    /// or [`ABSENT`].
+    /// The digest the run held of `file`, where it was uncommitted then and the run knows its text.
     fn held(&self, file: &str) -> Option<&str> { self.texts.get(file).and_then(Value::as_str) }
 
-    /// The uncommitted files the run saw no text of: those that were gone, and those it does not know.
+    /// The uncommitted files the run saw no text of.
     fn unseen(&self) -> impl Iterator<Item = &String> {
-        self.texts.iter().filter(|(_, held)| held.as_str().is_none_or(|held| held == ABSENT)).map(|(file, _)| file)
+        self.texts.iter().filter(|(_, held)| held.as_str().is_none()).map(|(file, _)| file)
     }
 
     /// The files that differ from what this run held, those it did not see among them told apart.
@@ -214,10 +210,7 @@ impl Ran<'_> {
         moved.extend(self.texts.keys().cloned());
         let same = |file: &str| {
             let Some(held) = self.held(file) else { return false };
-            match fs::read(root.join(file)) {
-                Ok(bytes) => crate::digest::of_string(&String::from_utf8_lossy(&bytes)) == held,
-                Err(error) => held == ABSENT && absent(&error),
-            }
+            fs::read(root.join(file)).is_ok_and(|bytes| crate::digest::of_string(&String::from_utf8_lossy(&bytes)) == held)
         };
         moved.retain(|file| !same(file));
         let mut arrived: HashSet<_> = now.names(self.commit, None, true)?.into_iter().collect();

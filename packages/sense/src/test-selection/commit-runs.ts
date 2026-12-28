@@ -313,7 +313,7 @@ export async function laidOnto(
   // Even a byte-identical write must invalidate the old link if the sidecar write never follows.
   if (storySnapshot !== undefined && listed?.storySnapshot === storySnapshot) await writeCommitRuns(commitRunsFile(coverageFile), withoutStoryRuns(listed));
   const installed = await recordedInstall(on.tree);
-  const ranOver = await ranOverTexts(on.tree, current);
+  const ranOver = ranOverTexts(on.tree, current);
   // A run whose cases are not in the record laid none.
   const ranCases = cases === undefined || laid.index === undefined ? 'none' : casesRan(laid);
   const ran: RanTests = { instrumentation: current.instrumentation, ...(current.commit === undefined ? {} : { commit: current.commit }), tests: current.tests, laid: ranCases, ...(storyRun === undefined ? {} : { storyRun }), ...(current.machine === undefined ? {} : { machines: () => current.machine }) };
